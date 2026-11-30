@@ -91,8 +91,11 @@ public sealed class AdminTenantRealmTests(KeycloakFixture keycloak, PostgreSqlFi
         Assert.NotEmpty(AdminScenario.Cipher.Decrypt(id, TenantSecretFields.RealmAgentClientSecret, row.RealmAgentClientSecret!).Reveal());
         var activation = AdminScenario.Cipher.Decrypt(id, TenantSecretFields.RealmActivationClientSecret, row.RealmActivationClientSecret!).Reveal();
         var users = AdminScenario.Cipher.Decrypt(id, TenantSecretFields.RealmUsersClientSecret, row.RealmUsersClientSecret!).Reveal();
-        Assert.NotEmpty(await TokenAsync(http, id, "axis-activation", activation));
+        var activationToken = await TokenAsync(http, id, "axis-activation", activation);
         Assert.NotEmpty(await TokenAsync(http, id, "axis-users", users));
+        // The admin API of Keycloak 26.8.2 and later accepts only a token that carries the scope kc-admin-api.
+        using var listed = await SendAsync(http, activationToken, HttpMethod.Get, $"admin/realms/{id}/clients?clientId=axis");
+        Assert.Equal(HttpStatusCode.OK, listed.StatusCode);
         await scenario.AssertNoSecretsAsync();
     }
 
