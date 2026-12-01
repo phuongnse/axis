@@ -148,13 +148,19 @@ describe('SignInPage', () => {
     expect(element.querySelector('input[name=credentialId][type=hidden]')).toHaveValue('')
   })
 
-  it('shows the error above the form and keeps the username', () => {
+  it("shows the error as the account form's message, before its fields, and keeps the username", () => {
     const { container } = render(
       <SignInPage context={{ ...context, error: 'Invalid email, username or password.' }} />,
       { wrapper: ThemeModeProvider },
     )
 
-    expect(screen.getByText('Invalid email, username or password.')).toBeInTheDocument()
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('Invalid email, username or password.')
+    expect(alert.closest('form')).toBe(form(container))
+    expect(
+      alert.compareDocumentPosition(form(container).querySelector('input[name=username]') as Element) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     expect(form(container).querySelector('input[name=username]')).toHaveValue('alex.morgan@contoso.example')
   })
 

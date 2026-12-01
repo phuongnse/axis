@@ -263,14 +263,14 @@ person reads it before the content it is about.
 - **A message about a page, section, form or dialog comes first.** It sits above the content it is about, whatever its
   kind: an error, a warning, an info or a success. A person reads it before what it is about. The error summaries of
   GOV.UK and the CMS design system sit at the top in the same way.
-- **A form's message goes to `AxisForm`.** `AxisForm`'s `message` draws it first, `spacing-lg` above the first field, as
-  [which widget](shared-widgets.md#which-widget) says. A Vitest check refuses an `AxisAlert` among a form's children, so
-  no form draws its message after its fields. A site's form shows its own message above the form, see
+- **A form's message goes to `AxisForm`.** `AxisForm`'s `message` draws it first, `spacing-md` above the form's parts,
+  as [which widget](shared-widgets.md#which-widget) says. A Vitest check refuses an `AxisAlert` among a form's children,
+  so no form draws its message after its fields. A site's form shows its own message above the form, see
   [saving](form-widget.md#saving).
-- **Under the title, before the intro** _(planned, #5389)_. On a card page or in a dialog, the form's message sits right
+- **Under the title, before the intro.** On a card page or in a dialog, the form's message sits right
   under the title, above the text that introduces the task. The intro text is the form's first part after its
   `message`, and a Vitest check refuses an `AxisAlert` just before `<AxisForm`.
-- **A form's message spacing** _(planned, #5389)_. `AxisForm` draws its `message` through `SectionPart`'s message
+- **A form's message spacing.** `AxisForm` draws its `message` through `SectionPart`'s message
   block: several messages are `spacing-sm` apart, `spacing-md` sits above the form's parts, and the parts stay
   `spacing-lg` apart.
 - **A dialog's message.** A dialog with a form gives its message to the form, as above. A dialog with no form draws its

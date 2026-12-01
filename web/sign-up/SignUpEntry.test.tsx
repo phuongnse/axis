@@ -235,7 +235,7 @@ describe('SignUpEntry', () => {
       expect(stack).toHaveStyle({ gap: `${designTokensFor('light').spacing.lg}px` })
     })
 
-    it('draws a failed sign-up alert in the same stack, before the privacy notice and the first field, and takes the focus to it', async () => {
+    it("draws a failed sign-up alert as the form's message, spacing-md above the stack of the privacy notice and the fields, and takes the focus to it", async () => {
       vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US')
       stubServer(undefined, () => new Response(null, { status: 500 }))
       const user = userEvent.setup()
@@ -245,12 +245,18 @@ describe('SignUpEntry', () => {
       await user.click(screen.getByRole('button', { name: 'Sign up' }))
 
       const wrapper = (await screen.findByRole('alert')).parentElement as HTMLElement
+      const form = wrapper.closest('form') as HTMLElement
       const fullName = formItem(screen.getByRole('textbox', { name: 'Full name' }))
+      const { spacing } = designTokensFor('light')
       const notice = screen.getByText(/Your name and email are used/)
-      const stack = wrapper.parentElement as HTMLElement
+      const stack = fullName.parentElement as HTMLElement
       expect(wrapper).toHaveFocus()
-      expect(stack).toBe(fullName.parentElement)
-      expect(stack).toHaveStyle({ gap: `${designTokensFor('light').spacing.lg}px` })
+      // The message block is the form's first child, apart from the stack that holds the notice and the fields.
+      expect(wrapper.parentElement).toBe(form.firstElementChild)
+      expect(wrapper.parentElement).toHaveStyle({ marginBottom: `${spacing.md}px` })
+      expect(wrapper.parentElement).not.toBe(stack)
+      expect(stack).toHaveStyle({ gap: `${spacing.lg}px` })
+      expect(wrapper.parentElement?.nextElementSibling).toBe(stack)
       expect(wrapper.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       expect(notice.compareDocumentPosition(fullName) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       expect([...stack.children].some((child) => child.contains(notice))).toBe(true)

@@ -80,12 +80,19 @@ describe('UpdateProfilePage', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
-  it('shows an error that belongs to no field above the form', () => {
+  it('shows an error that belongs to no field first in the form, before its first field', () => {
     render(<UpdateProfilePage context={{ ...context, notice: undefined, error: 'Something went wrong.' }} />, {
       wrapper: ThemeModeProvider,
     })
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Something went wrong.')
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('Something went wrong.')
+    const form = alert.closest('form') as HTMLFormElement
+    expect(form).not.toBeNull()
+    expect(
+      alert.compareDocumentPosition(form.querySelector('input:not([type=hidden])') as Element) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
   })
 
   it('shows no alert without a reminder or an error', () => {

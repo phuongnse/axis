@@ -1381,6 +1381,9 @@ export const identitySignInContext: SignInContext = {
 /** The message of the sign-in page after a wrong password. */
 export const identityInvalid = 'Invalid email, username or password.'
 
+/** The message of the two-step page after a wrong code. */
+export const identityInvalidCode = 'Invalid authenticator code.'
+
 /** The texts of the two-step verification page, in English. */
 export const identityTwoStepTexts: TwoStepTexts = {
   title: 'Two-step verification',
