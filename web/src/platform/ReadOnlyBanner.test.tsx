@@ -29,6 +29,7 @@ const user: CurrentUser = {
   tenantStatus: 'readOnly',
   billingUrl: null,
   tenantExports: false,
+  operatorTerms: null,
 }
 
 /** Stubs `GET /api/me` with `current`. Every other request is a 404. */

@@ -8,6 +8,7 @@ import { MemoryRouter, type InitialEntry } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyDescription } from '../test/antd'
 import { antLocaleFor, dayjsLocaleFor } from './antLocale'
+import { resetCurrentUser, sharedCurrentUser } from './currentUserCache'
 import { ContentInsetContext } from './contentInsetContext'
 import { designTokensFor, sizeTokens, spacingTokens } from './designTokens'
 import { PreferencesMenu } from './PreferencesMenu'
@@ -125,9 +126,12 @@ function stubAbout(version: string | null) {
   )
 }
 
-// The 401 answers the footer's GET /api/about, so the footer shows no version. The 404 answers the account
-// button's GET /api/me, so the button shows nothing.
-beforeEach(() => stubAbout(null))
+// The 401 answers the footer's GET /api/about, so the footer shows no version. Nobody is signed in, so the shell
+// draws its frame at once, as it waits for GET /api/me before it draws anything.
+beforeEach(async () => {
+  stubAbout(null)
+  await sharedCurrentUser(async () => null)
+})
 
 afterEach(() => {
   dayjs.locale('en')
@@ -1040,6 +1044,8 @@ describe('Shell account slot', () => {
   ]
 
   function renderWith(account?: ReactNode) {
+    // This user is the one that GET /api/me answers, not the signed-out one that the file's setup settled.
+    resetCurrentUser()
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string) =>

@@ -33,7 +33,7 @@ export function sharedCurrentUser(load: () => Promise<CurrentUser | null>): Prom
   return shared
 }
 
-/** Forgets the loaded user. For tests. */
+/** Forgets the loaded user, so the next caller loads it again: after a test, and when the design system changes state. */
 export function resetCurrentUser(): void {
   shared = undefined
   settled = undefined

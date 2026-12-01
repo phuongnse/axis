@@ -136,6 +136,7 @@ const signedInUser: CurrentUser = {
   tenantStatus: 'active',
   billingUrl: null,
   tenantExports: false,
+  operatorTerms: null,
 }
 
 const e2eSite: ApplicationSite = {

@@ -1,6 +1,24 @@
 import { useEffect, useState } from 'react'
 import { apiFetch } from './api'
 import { settledCurrentUser, sharedCurrentUser } from './currentUserCache'
+import { assignLocation } from './navigation'
+
+/** A document of the operator whose new version waits for acceptance: the version and the address that tells it, `null` without one. */
+export interface OperatorTermsDocument {
+  version: string
+  url: string | null
+}
+
+/**
+ * The documents of the operator that wait for acceptance, see docs/reference/security.md#roles-and-the-current-user.
+ * `terms` and `dpa` are `null` while that document does not wait. The Privacy policy is told, never accepted, but its
+ * version is sent with the acceptance.
+ */
+export interface OperatorTerms {
+  terms: OperatorTermsDocument | null
+  dpa: OperatorTermsDocument | null
+  privacy: OperatorTermsDocument
+}
 
 /** The signed-in user, as served by `GET /api/me`. */
 export interface CurrentUser {
@@ -31,6 +49,11 @@ export interface CurrentUser {
   billingUrl: string | null
   /** Whether the user may export the tenant's data: an administrator in a cell tenant that is not a preview tenant. */
   tenantExports: boolean
+  /**
+   * The operator's new terms that wait for the user to accept, or `null` when nothing waits or the user is not a tenant
+   * administrator in a cell, see docs/reference/security.md#roles-and-the-current-user.
+   */
+  operatorTerms: OperatorTerms | null
 }
 
 /**
@@ -49,26 +72,44 @@ export async function fetchCurrentUser(signal?: AbortSignal): Promise<CurrentUse
 }
 
 /**
- * The signed-in user, `null` when nobody is signed in, and `undefined` while it loads. Every caller shares one
- * `GET /api/me` for the page, see `docs/reference/shared-widgets.md#which-widget`.
+ * The signed-in user as `useCurrentUser` gives it, and whether loading it failed. `enabled` false asks nothing and gives
+ * `undefined`, for a shell that has no tenant, see docs/reference/shell.md#the-operators-new-terms.
  */
-export function useCurrentUser(): CurrentUser | null | undefined {
+export function useCurrentUserLoad(enabled = true): { user: CurrentUser | null | undefined; failed: boolean } {
   const [user, setUser] = useState<CurrentUser | null | undefined>(settledCurrentUser)
+  const [failed, setFailed] = useState(false)
   useEffect(() => {
+    if (!enabled) {
+      return
+    }
     let mounted = true
     sharedCurrentUser(() => fetchCurrentUser()).then(
       (loaded) => {
         if (mounted) {
           setUser(loaded)
+          setFailed(false)
         }
       },
-      (error: unknown) => console.warn('Loading the current user failed', error),
+      (error: unknown) => {
+        if (mounted) {
+          setFailed(true)
+          console.warn('Loading the current user failed', error)
+        }
+      },
     )
     return () => {
       mounted = false
     }
-  }, [])
-  return user
+  }, [enabled])
+  return enabled ? { user, failed } : { user: undefined, failed: false }
+}
+
+/**
+ * The signed-in user, `null` when nobody is signed in, and `undefined` while it loads or when loading failed. Every
+ * caller shares one `GET /api/me` for the page, see `docs/reference/shared-widgets.md#which-widget`.
+ */
+export function useCurrentUser(enabled = true): CurrentUser | null | undefined {
+  return useCurrentUserLoad(enabled).user
 }
 
 /** Ends the session and returns the identity provider's sign-out address, for the browser to go to. */
@@ -79,4 +120,28 @@ export async function signOutSession(): Promise<string> {
   }
   const body = (await response.json()) as { signOutUrl: string }
   return body.signOutUrl
+}
+
+/** Ends the session and sends the browser to the identity provider's sign-out page. */
+export function signOut(): void {
+  signOutSession().then(assignLocation, (error: unknown) => console.warn('Signing out failed', error))
+}
+
+/**
+ * Records the acceptance of the operator's new terms, see docs/reference/security.md#roles-and-the-current-user. A
+ * document that does not wait leaves out its version.
+ */
+export async function acceptOperatorTerms(body: {
+  termsVersion?: string
+  dpaVersion?: string
+  privacyVersion: string
+}): Promise<void> {
+  const response = await apiFetch('/api/me/operator-terms', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) {
+    throw new Error(`Accepting the operator's terms failed with status ${response.status}.`)
+  }
 }

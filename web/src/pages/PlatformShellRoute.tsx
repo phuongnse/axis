@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { fetchCurrentUser, type CurrentUser } from '../platform/currentUser'
+import { useCurrentUser } from '../platform/currentUser'
 import { storeLocale } from '../platform/locale'
 import { Shell } from '../platform/Shell'
 import type { NavigationItem } from '../platform/site'
@@ -29,25 +29,11 @@ export function PlatformShellRoute({ children, account }: { children: ReactNode;
   const { site, fallbackTexts, current, setCurrent, development } = usePlatform()
   const [localeFailed, setLocaleFailed] = useState(false)
   const localeRequest = useRef<AbortController>(undefined)
-  const [user, setUser] = useState<CurrentUser | null>(null)
   const cellConsole = site.cellConsole === true
+  // The cell console never asks for the user, as it has no tenant.
+  const user = useCurrentUser(!cellConsole)
 
   useEffect(() => () => localeRequest.current?.abort(), [])
-
-  useEffect(() => {
-    if (cellConsole) {
-      return
-    }
-    const controller = new AbortController()
-    fetchCurrentUser(controller.signal)
-      .then(setUser)
-      .catch((error: unknown) => {
-        if (!controller.signal.aborted) {
-          console.warn('Loading the current user failed', error)
-        }
-      })
-    return () => controller.abort()
-  }, [cellConsole])
 
   // Keeps the current texts until the new locale has loaded, and drops a superseded switch.
   const changeLocale = useCallback(
