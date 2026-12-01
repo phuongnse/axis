@@ -88,7 +88,7 @@ A person accepts the tenant's terms in a step of the identity provider, once and
 - **Once, then on each new version.** After a person's first sign-in, and again when the tenant's terms change
   version, the identity provider asks them to accept the terms in a step of its own, never as a box on every sign-in.
   It is Keycloak's Terms and Conditions required action, drawn as an Axis page.
-- **One link for a legal document** _(planned, #5390)_. `DocumentLink`, beside `AcceptTermsField`, draws every legal
+- **One link for a legal document**. `DocumentLink`, beside `AcceptTermsField`, draws every legal
   document named in a sentence: in the terms box and in the text that tells the Privacy policy. It is a link in
   `primaryText` that opens in a new tab, or the plain name while its address is not known.
 - **The tenant's terms.** The step asks for the tenant's terms and privacy policy, whichever client signs the person
