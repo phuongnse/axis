@@ -32,7 +32,7 @@ public sealed class PlatformMigrationTests(PostgreSqlFixture database) : IClassF
             platform,
             "SELECT table_name FROM information_schema.tables WHERE table_schema = 'platform' ORDER BY table_name");
 
-        Assert.Equal(["__platform_migrations", "audit_records", "data_protection_keys", "deleted_tenants", "host_keys", "jobs", "operator_sessions", "restore_checks", "tenant_backup_keys", "tenant_backups", "tenant_bindings", "tenant_daily_counters", "tenant_data_keys", "tenant_host_requests", "tenant_hosts", "tenant_leases", "tenant_platform_providers", "tenant_quotas", "tenant_site_legal_links", "tenant_token_usage", "tenant_usage", "tenant_usage_latest", "tenants"], tables);
+        Assert.Equal(["__platform_migrations", "audit_records", "data_protection_keys", "deleted_tenants", "host_keys", "jobs", "operator_sessions", "restore_checks", "tenant_backup_keys", "tenant_backups", "tenant_bindings", "tenant_daily_counters", "tenant_data_keys", "tenant_host_requests", "tenant_hosts", "tenant_leases", "tenant_operator_terms", "tenant_operator_terms_acceptances", "tenant_platform_providers", "tenant_quotas", "tenant_site_legal_links", "tenant_token_usage", "tenant_usage", "tenant_usage_latest", "tenants"], tables);
     }
 
     [Theory]
@@ -111,13 +111,28 @@ public sealed class PlatformMigrationTests(PostgreSqlFixture database) : IClassF
                 (bool)(await ScalarAsync(platform, $"SELECT has_table_privilege('{readerRole}', 'platform.tenant_host_requests', 'UPDATE')"))!,
                 (bool)(await ScalarAsync(platform, $"SELECT has_table_privilege('{readerRole}', 'platform.tenant_host_requests', 'DELETE')"))!,
                 (bool)(await ScalarAsync(platform, $"SELECT has_table_privilege('{readerRole}', 'platform.tenant_host_requests', 'TRUNCATE')"))!));
+        // The operator's acceptances can be inserted, and never updated, deleted or truncated. The current terms have no write right at all.
+        Assert.Equal(
+            (true, false, false, false),
+            (
+                (bool)(await ScalarAsync(platform, $"SELECT has_table_privilege('{readerRole}', 'platform.tenant_operator_terms_acceptances', 'INSERT')"))!,
+                (bool)(await ScalarAsync(platform, $"SELECT has_table_privilege('{readerRole}', 'platform.tenant_operator_terms_acceptances', 'UPDATE')"))!,
+                (bool)(await ScalarAsync(platform, $"SELECT has_table_privilege('{readerRole}', 'platform.tenant_operator_terms_acceptances', 'DELETE')"))!,
+                (bool)(await ScalarAsync(platform, $"SELECT has_table_privilege('{readerRole}', 'platform.tenant_operator_terms_acceptances', 'TRUNCATE')"))!));
+        Assert.Equal(
+            (false, false, false, false),
+            (
+                (bool)(await ScalarAsync(platform, $"SELECT has_table_privilege('{readerRole}', 'platform.tenant_operator_terms', 'INSERT')"))!,
+                (bool)(await ScalarAsync(platform, $"SELECT has_table_privilege('{readerRole}', 'platform.tenant_operator_terms', 'UPDATE')"))!,
+                (bool)(await ScalarAsync(platform, $"SELECT has_table_privilege('{readerRole}', 'platform.tenant_operator_terms', 'DELETE')"))!,
+                (bool)(await ScalarAsync(platform, $"SELECT has_table_privilege('{readerRole}', 'platform.tenant_operator_terms', 'TRUNCATE')"))!));
         Assert.Equal(
             0L,
             await ScalarAsync(
                 platform,
                 $"""
                 SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-                WHERE n.nspname = 'platform' AND c.relkind IN ('r', 'p') AND c.relname NOT IN ('data_protection_keys', 'host_keys', 'jobs', 'operator_sessions', 'tenant_daily_counters', 'tenant_host_requests', 'tenant_leases', 'tenant_token_usage', 'tenant_usage', 'tenant_usage_latest')
+                WHERE n.nspname = 'platform' AND c.relkind IN ('r', 'p') AND c.relname NOT IN ('data_protection_keys', 'host_keys', 'jobs', 'operator_sessions', 'tenant_daily_counters', 'tenant_host_requests', 'tenant_leases', 'tenant_operator_terms_acceptances', 'tenant_token_usage', 'tenant_usage', 'tenant_usage_latest')
                 AND has_table_privilege('{readerRole}', c.oid, 'INSERT,UPDATE,DELETE,TRUNCATE')
                 """));
     }
@@ -301,7 +316,7 @@ public sealed class PlatformMigrationTests(PostgreSqlFixture database) : IClassF
             }));
         using var client = factory.CreateClient();
 
-        Assert.Equal(["__platform_migrations", "audit_records", "data_protection_keys", "deleted_tenants", "host_keys", "jobs", "operator_sessions", "restore_checks", "tenant_backup_keys", "tenant_backups", "tenant_bindings", "tenant_daily_counters", "tenant_data_keys", "tenant_host_requests", "tenant_hosts", "tenant_leases", "tenant_platform_providers", "tenant_quotas", "tenant_site_legal_links", "tenant_token_usage", "tenant_usage", "tenant_usage_latest", "tenants"], probe.Tables);
+        Assert.Equal(["__platform_migrations", "audit_records", "data_protection_keys", "deleted_tenants", "host_keys", "jobs", "operator_sessions", "restore_checks", "tenant_backup_keys", "tenant_backups", "tenant_bindings", "tenant_daily_counters", "tenant_data_keys", "tenant_host_requests", "tenant_hosts", "tenant_leases", "tenant_operator_terms", "tenant_operator_terms_acceptances", "tenant_platform_providers", "tenant_quotas", "tenant_site_legal_links", "tenant_token_usage", "tenant_usage", "tenant_usage_latest", "tenants"], probe.Tables);
     }
 
     private async Task<string> StartServerAsync(bool directory)
