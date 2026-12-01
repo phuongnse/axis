@@ -956,7 +956,14 @@ export const tenantUsage: TenantUsage = {
       workItemsRun: 60,
     },
   ],
-  subscription: { planName: { en: 'Trial', vi: 'Dùng thử' }, state: 'trialing', nextAt: '2026-12-15T00:00:00Z' },
+  // The trial ends 14 days from the day the preview shows, so its sentence always reads "in 14 days".
+  subscription: {
+    planName: { en: 'Trial', vi: 'Dùng thử' },
+    state: 'trialing',
+    nextAt: new Date(
+      Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() + 14),
+    ).toISOString(),
+  },
 }
 
 /** The texts of the instance's release: its process's title and its steps' labels, in English. */

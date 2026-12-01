@@ -1,5 +1,8 @@
 import { Flex, Progress, Typography } from 'antd'
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
+import { ColumnGrid, ColumnGridCell } from '../platform/ColumnGrid'
+import { FoldButton } from '../platform/FoldButton'
+import { useDesignTokens } from '../platform/themeMode'
 import { TenantUsageDayTable } from '../platform/TenantUsageDayTable'
 import { SectionPart } from '../platform/SectionParts'
 import { useText } from '../platform/texts'
@@ -38,6 +41,11 @@ function namedDay({ state, nextAt }: TenantSubscription): Date {
   return state === 'active' ? new Date(next.getTime() - dayInMilliseconds) : next
 }
 
+/** The whole days from now to `at`, at least 0, for the relative words of the state's sentence. */
+function daysUntil(at: string): number {
+  return Math.max(0, Math.ceil((new Date(at).getTime() - Date.now()) / dayInMilliseconds))
+}
+
 /**
  * The "Usage" section of the users page for an administrator in a cell tenant. It renders nothing unless
  * `GET /api/tenant/usage` answers `200`, so it stays hidden outside a cell and for a non-administrator.
@@ -47,6 +55,9 @@ export function TenantUsageSection() {
   const { locale } = usePlatform().current
   const [usage, setUsage] = useState<TenantUsage | null>(null)
   const [billingUrl, setBillingUrl] = useState<string | null>(null)
+  const [daysOpen, setDaysOpen] = useState(false)
+  const daysId = useId()
+  const { colour, spacing } = useDesignTokens()
 
   useEffect(() => {
     const controller = new AbortController()
@@ -84,76 +95,111 @@ export function TenantUsageSection() {
 
   const amount = (key: string, value: number) =>
     key === 'storage' ? formatBytes(value, locale) : value.toLocaleString(locale)
+  const quotaName = (key: string) => t(`shell.users.usage.quota.${key}`)
 
-  function quotaRow(key: string, { limit, used }: TenantQuotaUse) {
-    const name = t(`shell.users.usage.quota.${key}`)
-    const atLimit = limit !== null && used !== null && used >= limit
-    let lines: string[]
-    if (limit === null) {
-      lines = used === null ? [t('shell.users.usage.noLimit')] : [t('shell.users.usage.noLimit'), amount(key, used)]
-    } else if (used === null) {
-      lines = [amount(key, limit)]
-    } else {
-      lines = [
-        t('shell.users.usage.usedOfLimit').replace('{used}', amount(key, used)).replace('{limit}', amount(key, limit)),
-      ]
-    }
+  /**
+   * Proposed: a quota whose use the server counts is a meter: its name and "{used} of {limit}" on one line over a thin bar.
+   * The bar turns to `warning` from 80% and stays `warning` at the limit, where the "At limit" tag says so in words, so the
+   * bar never reads as done. A quota with no limit shows its use and "No limit".
+   */
+  function meter(key: string, { limit, used }: TenantQuotaUse & { used: number }) {
+    const name = quotaName(key)
+    const atLimit = limit !== null && used >= limit
+    const share = limit === null ? 0 : Math.min(used / limit, 1)
+    const figure =
+      limit === null
+        ? `${amount(key, used)} · ${t('shell.users.usage.noLimit')}`
+        : t('shell.users.usage.usedOfLimit').replace('{used}', amount(key, used)).replace('{limit}', amount(key, limit))
     return (
-      <Flex key={key} vertical gap="small" data-testid={`tenant-usage-quota-${key}`}>
-        <Typography.Text strong>{name}</Typography.Text>
-        {limit !== null && used !== null && (
-          <Progress percent={atLimit ? 100 : (used / limit) * 100} showInfo={false} aria-label={name} />
-        )}
-        <Flex gap="small" align="center" wrap>
-          <Flex vertical>
-            {lines.map((line, index) => (
-              <Typography.Text key={index}>{line}</Typography.Text>
-            ))}
+      <ColumnGridCell key={key} width={6}>
+        <Flex vertical gap={spacing.xs / 2} data-testid={`tenant-usage-quota-${key}`}>
+          <Flex justify="space-between" align="center" gap="small" wrap>
+            <Typography.Text strong>{name}</Typography.Text>
+            <Flex gap="small" align="center">
+              {atLimit && <StatusTag tone="attention">{t('shell.users.usage.atLimit')}</StatusTag>}
+              <Typography.Text style={{ fontVariantNumeric: 'tabular-nums' }}>{figure}</Typography.Text>
+            </Flex>
           </Flex>
-          {atLimit && <StatusTag tone="attention">{t('shell.users.usage.atLimit')}</StatusTag>}
+          {limit !== null && (
+            <Progress
+              percent={share * 100}
+              status="normal"
+              showInfo={false}
+              size={{ height: 6 }}
+              strokeColor={share >= 0.8 ? colour.warning : undefined}
+              aria-label={name}
+            />
+          )}
         </Flex>
-      </Flex>
+      </ColumnGridCell>
     )
   }
 
+  const counted = Object.entries(usage.quotas).filter(
+    (entry): entry is [string, TenantQuotaUse & { used: number }] => entry[1].used !== null,
+  )
+  const limitsOnly = Object.entries(usage.quotas).filter(([, quota]) => quota.used === null)
+
   const subscription = usage.subscription ?? null
   const day = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeZone: 'UTC' })
+  const relative = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' })
 
-  // Proposed: the plan and the subscription first, see docs/reference/subscriptions.md#what-a-tenant-administrator-sees.
+  // Proposed: the plan first, as a block with no frame, see docs/reference/subscriptions.md#what-a-tenant-administrator-sees.
   const plan = subscription && (
-    <TermList
-      row
-      terms={[
-        {
-          key: 'plan',
-          term: t('shell.users.usage.plan'),
-          value: subscription.planName[locale] ?? subscription.planName.en ?? Object.values(subscription.planName)[0],
-        },
-        {
-          key: 'status',
-          term: t('shell.users.usage.status'),
-          value: (
-            <Flex gap="small" align="center" wrap>
-              <StatusTag tone={stateTones[subscription.state]}>
-                {t(`shell.users.usage.state.${subscription.state}`)}
-              </StatusTag>
-              <Typography.Text>
-                {t(`shell.users.usage.next.${subscription.state}`).replace(
-                  '{date}',
-                  day.format(namedDay(subscription)),
-                )}
-              </Typography.Text>
-            </Flex>
-          ),
-        },
-      ]}
-    />
+    <Flex vertical gap={spacing.xs / 2} data-testid="tenant-usage-plan">
+      <Flex gap="small" align="center" wrap>
+        <Typography.Text style={{ fontSize: 20, lineHeight: '28px', fontWeight: 600 }}>
+          {subscription.planName[locale] ?? subscription.planName.en ?? Object.values(subscription.planName)[0]}
+        </Typography.Text>
+        <StatusTag tone={stateTones[subscription.state]}>
+          {t(`shell.users.usage.state.${subscription.state}`)}
+        </StatusTag>
+      </Flex>
+      <Typography.Text type="secondary">
+        {t(`shell.users.usage.next.${subscription.state}`)
+          .replace('{date}', day.format(namedDay(subscription)))
+          .replace('{relative}', relative.format(daysUntil(subscription.nextAt), 'day'))}
+      </Typography.Text>
+    </Flex>
+  )
+
+  // Proposed: the limits that the server counts no use for are the plan's limits, a strip of facts under the meters.
+  const limits = limitsOnly.length > 0 && (
+    <Flex vertical gap="small" data-testid="tenant-usage-limits">
+      <Typography.Text strong>{t('shell.users.usage.limits')}</Typography.Text>
+      <TermList
+        row
+        terms={limitsOnly.map(([key, { limit }]) => ({
+          key,
+          term: quotaName(key),
+          value: limit === null ? t('shell.users.usage.noLimit') : amount(key, limit),
+        }))}
+      />
+    </Flex>
+  )
+
+  // Proposed: the days fold, closed at first, so the section reads as the plan and its use.
+  const days = (
+    <Flex vertical gap="small">
+      <Flex align="center" gap={spacing.xs / 2}>
+        <FoldButton
+          open={daysOpen}
+          onToggle={() => setDaysOpen((open) => !open)}
+          names={{ show: 'shell.users.usage.days.show', hide: 'shell.users.usage.days.hide' }}
+          controls={daysId}
+        />
+        <Typography.Text strong>{t('shell.users.usage.days.title')}</Typography.Text>
+      </Flex>
+      <div id={daysId}>
+        {daysOpen && <TenantUsageDayTable days={usage.days} locale={locale} testId="tenant-usage-days" />}
+      </div>
+    </Flex>
   )
 
   return (
     <SectionPart
       testName="tenant-usage"
-      heading={{ title: t('shell.users.usage.title') }}
+      heading={{ title: t(subscription ? 'shell.users.usage.titleWithPlan' : 'shell.users.usage.title') }}
       action={
         subscription && billingUrl ? (
           <AxisButton role="secondary" href={billingUrl}>
@@ -162,12 +208,11 @@ export function TenantUsageSection() {
         ) : undefined
       }
     >
-      <Flex vertical gap="middle">
+      <Flex vertical gap={spacing.lg}>
         {plan}
-        <Flex vertical gap="middle">
-          {Object.entries(usage.quotas).map(([key, quota]) => quotaRow(key, quota))}
-        </Flex>
-        <TenantUsageDayTable days={usage.days} locale={locale} testId="tenant-usage-days" />
+        <ColumnGrid>{counted.map(([key, quota]) => meter(key, quota))}</ColumnGrid>
+        {limits}
+        {days}
       </Flex>
     </SectionPart>
   )
