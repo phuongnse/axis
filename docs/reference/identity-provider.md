@@ -335,6 +335,11 @@ provider's admin rights over every realm, from the `IdentityProvider` settings o
   client `axis-agent`. It stores their secrets and the platform client's secret encrypted in the
   tenant directory and points the tenant's `Oidc` block at the realm. A rerun keeps each secret.
   It also:
+  - makes the built-in client scope `kc-admin-api` a default scope of `axis-activation` and
+    `axis-users`. Keycloak 26.8.2 and later refuse a token on its admin API unless the token names
+    the realm's admin API in its audience, and this scope adds it. A realm made before the upgrade to
+    26.8.2 gets the scope at the next `tenant create` for it, because its clients cannot reach the
+    admin API until then.
   - makes `axis-agent` a confidential client that can do one thing, standard token exchange
     ([RFC 8693](https://www.rfc-editor.org/rfc/rfc8693)), where it trades a person's token for a new
     token for that person. It cannot sign people in, use the password flow or act as a service account,

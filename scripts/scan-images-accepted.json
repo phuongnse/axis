@@ -2,7 +2,6 @@
   "accepted": [
     { "advisory": "CVE-2026-102554", "package": "com.google.guava:guava", "found": "2026-10-31", "reason": "Inside the Keycloak 26.8 image, which ships guava 33.6.0; fixed in 33.7.2 once Keycloak takes it" },
     { "advisory": "CVE-2026-91403", "package": "java-21-openjdk-headless", "found": "2026-10-31", "until": "2026-12-31", "assessment": "The unfixed JDK still trusts certificates issued under the eMudhra intermediate CAs. Keycloak uses the JDK trust store only for its own outbound TLS calls, such as to an external identity provider or a mail server. An attack needs a mis-issued eMudhra certificate for one of those hosts and a position on the network path. Axis's own .NET services do not use this trust store.", "reason": "No fixed OpenJDK 21 in the Keycloak 26.8 image yet" },
-    { "advisory": "CVE-2026-114938", "package": "java-21-openjdk-headless", "found": "2026-11-18", "reason": "No fixed OpenJDK 21 in the Keycloak 26.8 image yet" },
     { "advisory": "CVE-2026-114939", "package": "java-21-openjdk-headless", "found": "2026-11-19", "reason": "No fixed OpenJDK 21 in the Keycloak 26.8 image yet" },
     { "advisory": "CVE-2026-114940", "package": "java-21-openjdk-headless", "found": "2026-11-19", "reason": "No fixed OpenJDK 21 in the Keycloak 26.8 image yet" },
     { "advisory": "CVE-2026-114941", "package": "java-21-openjdk-headless", "found": "2026-11-19", "reason": "No fixed OpenJDK 21 in the Keycloak 26.8 image yet" },

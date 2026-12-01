@@ -55,10 +55,15 @@ internal sealed class StubIdentityProvider : HttpMessageHandler
 
     private static string Body(Uri uri)
     {
+        // Keycloak 26.8.2 has the built-in scope that TenantRealm gives its service clients, and no other scope exists in the stub.
+        if (uri.AbsolutePath.EndsWith("/client-scopes", StringComparison.Ordinal))
+        {
+            return """[{"id":"kc-admin-api","name":"kc-admin-api"}]""";
+        }
+
         if (uri.AbsolutePath.EndsWith("/users", StringComparison.Ordinal)
             || uri.AbsolutePath.EndsWith("/protocol-mappers/models", StringComparison.Ordinal)
             || uri.AbsolutePath.EndsWith("/identity-provider/instances", StringComparison.Ordinal)
-            || uri.AbsolutePath.EndsWith("/client-scopes", StringComparison.Ordinal)
             || uri.AbsolutePath.EndsWith("/default-optional-client-scopes", StringComparison.Ordinal)
             || uri.AbsolutePath.EndsWith("/default-default-client-scopes", StringComparison.Ordinal)
             || uri.AbsolutePath.EndsWith("/optional-client-scopes", StringComparison.Ordinal)
