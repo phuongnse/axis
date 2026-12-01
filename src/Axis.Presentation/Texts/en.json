@@ -22,6 +22,7 @@
   "shell.operatorTerms.required": "Accept the new terms to go on.",
   "shell.operatorTerms.privacyPolicy": "Privacy policy",
   "shell.operatorTerms.continue": "Continue",
+  "shell.operatorTerms.failed": "Your acceptance could not be saved. Try again.",
   "shell.preferences.label": "Language and theme",
   "shell.theme.label": "Theme",
   "shell.theme.system": "System",

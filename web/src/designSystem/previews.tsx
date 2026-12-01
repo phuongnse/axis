@@ -389,6 +389,22 @@ export const previews: Record<string, readonly PreviewState[]> = {
       frameHeight: shellFrameHeight,
     },
     {
+      caption: 'Accepting the new terms failed',
+      draw: () => (
+        <ClickOnMount selector='[data-testid="card-page-card"] button[type="submit"]'>
+          <ClickOnMount selector='[data-testid="card-page-card"] input[type="checkbox"]'>
+            <ShellPreview />
+          </ClickOnMount>
+        </ClickOnMount>
+      ),
+      fixtures: {
+        '/api/me': () => ({ ...currentUser, operatorTerms: operatorTermsWaiting.both }),
+        '/api/me/operator-terms': () => new Response(null, { status: 500 }),
+      },
+      entry: '/',
+      frameHeight: shellFrameHeight,
+    },
+    {
       caption: 'New data processing agreement',
       draw: () => <ShellPreview />,
       fixtures: { '/api/me': () => ({ ...currentUser, operatorTerms: operatorTermsWaiting.dpa }) },

@@ -151,6 +151,7 @@ describe('design-system previews', () => {
         'Users page',
         'User page',
         'New terms',
+        'Accepting the new terms failed',
         'New data processing agreement',
       ],
     ],

@@ -1,6 +1,7 @@
 import { Typography } from 'antd'
 import { useState } from 'react'
 import { AcceptTermsField, DocumentLink } from './AcceptTermsField'
+import { AxisAlert } from './AxisAlert'
 import { AxisButton } from './AxisButton'
 import { AxisForm } from './AxisForm'
 import { CardPage } from './CardPage'
@@ -19,7 +20,7 @@ import { useDesignTokens } from './themeMode'
  * It is the centred card of the sign-in Terms step, with no header and no navigation, as no other page opens until
  * someone accepts. The shared terms box names only the documents that wait, the Privacy policy is told in the text above it, as at
  * sign-up, and the gear and the legal line stay. Continue records the acceptance and opens the page the person asked
- * for. Sign out ends the session.
+ * for, and the form's message says so when it fails. Sign out ends the session.
  */
 export function OperatorTermsPage({
   terms,
@@ -40,6 +41,7 @@ export function OperatorTermsPage({
   const legalLinks = useShellLegalLinks(legal)
   const { colour } = useDesignTokens()
   const [sending, setSending] = useState(false)
+  const [failed, setFailed] = useState(false)
   const documents = {
     ...(terms.terms && { terms: { label: t('shell.operatorTerms.termsOfService'), href: terms.terms.url } }),
     ...(terms.dpa && { dpa: { label: t('shell.operatorTerms.dpa'), href: terms.dpa.url } }),
@@ -52,9 +54,11 @@ export function OperatorTermsPage({
 
   const accept = () => {
     setSending(true)
+    setFailed(false)
     onAccept(terms).then(reloadLocation, (error: unknown) => {
       console.warn('Accepting the terms failed', error)
       setSending(false)
+      setFailed(true)
     })
   }
 
@@ -72,7 +76,14 @@ export function OperatorTermsPage({
           }}
         />
       </Typography.Paragraph>
-      <AxisForm name="operator-terms" unmarked onFinish={accept}>
+      <AxisForm
+        name="operator-terms"
+        unmarked
+        onFinish={accept}
+        // Proposed: a failed acceptance is the form's message, drawn first, see
+        // docs/reference/actions-and-controls.md#messages.
+        message={failed && <AxisAlert kind="error" message={t('shell.operatorTerms.failed')} />}
+      >
         <AcceptTermsField
           name="accept"
           text={t(sentence)}

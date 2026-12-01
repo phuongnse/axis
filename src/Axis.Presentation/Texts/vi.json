@@ -22,6 +22,7 @@
   "shell.operatorTerms.required": "Đồng ý với điều khoản mới để tiếp tục.",
   "shell.operatorTerms.privacyPolicy": "Chính sách quyền riêng tư",
   "shell.operatorTerms.continue": "Tiếp tục",
+  "shell.operatorTerms.failed": "Chưa lưu được việc đồng ý của bạn. Hãy thử lại.",
   "shell.preferences.label": "Ngôn ngữ và giao diện",
   "shell.theme.label": "Giao diện",
   "shell.theme.system": "Theo hệ thống",
