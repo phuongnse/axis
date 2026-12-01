@@ -242,7 +242,7 @@ These rules hold for every Ant Design form in the SPA and in the identity provid
 - **One way to the first error**. A refused action that submits what a person typed, such as Save, Add, Done or Next,
   moves the focus to the first box in error and scrolls it into view. `AxisForm` sets
   `scrollToFirstError={{ focus: true }}`, as the form widget and the filter bar do, and a Vitest check refuses a form
-  in `web/src` that does not, the sign-in pages included. A button that sends a dialog's form submits the form, so a refused click focuses the field. A file
+  in `web/src` or `web/sign-up` that does not, the sign-in pages included. A button that sends a dialog's form submits the form, so a refused click focuses the field. A file
   picker cannot take the focus, so its dialog focuses its Choose button.
 - **A screen that holds its fields focuses its first error**. Such a screen calls `focusFirstError` after a refused
   action, such as Done, so the focus moves to the first box in error and scrolls it into view. The resource form's
