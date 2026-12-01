@@ -28,7 +28,7 @@ internal sealed record TenantRealmSecrets(string Platform, string Activation, st
 /// realm's default roles, as Axis's account page replaces Keycloak's. It also gets four clients: the platform client
 /// <c>axis</c>, which <see cref="EnsureForTenantAsync"/> gives the redirect addresses of the tenant's hosts and whose access token names <c>axis-agent</c> in its audience (<see cref="RealmAgentClient.AudienceMapperName"/>), <c>axis-activation</c> with rights over the realm's providers and clients and over the realm's texts (<c>manage-realm</c>, which
 /// Keycloak requires for them and which also covers every realm setting), and <c>axis-users</c> with
-/// rights over its users only, and the agent host's client <see cref="RealmAgentClient.ClientId"/>, which can only exchange a token and has no roles
+/// rights over its users only. Both get the default client scope <see cref="AdminApiScope"/>, which Keycloak's admin API asks of their tokens. The fourth client is the agent host's client <see cref="RealmAgentClient.ClientId"/>, which can only exchange a token and has no roles
 /// (<c>docs/reference/identity-provider.md#keeping-the-realm-in-step</c>). The realm uses the Axis theme <see cref="LoginTheme"/> as its login theme and <see cref="EmailTheme"/> as its email theme. The identity provider
 /// must hold the themes and the breached-password list file. The realm's mail server (<c>smtpServer</c>) is the one that
 /// <see cref="RealmMailServer"/> maps from the tenant's mail settings or the host's, so a password reset link is sent. A second run updates what the first made, and sets the themes, the client and the roles again. An error names the step and the status code,
@@ -821,7 +821,9 @@ internal sealed class TenantRealm(HttpClient http, IdentityProviderAdmin admin)
 
     /// <summary>
     /// Makes the built-in client scope <see cref="AdminApiScope"/> a default scope of each client, so its access token names the realm's admin API in its audience.
-    /// Keycloak 26.8.2 and later refuse a token without it on the admin API with 401, and an older one has no such scope. A client update does not touch scopes, so a rerun needs this step.
+    /// Keycloak 26.8.2 and later refuse a token without it on the admin API with 401, and an older one has no such scope, so this step fails there.
+    /// A client update does not touch scopes, so a rerun needs this step
+    /// (<c>docs/reference/identity-provider.md#keeping-the-realm-in-step</c>).
     /// </summary>
     internal async Task EnsureAdminApiScopeAsync(string token, string realmPath, IReadOnlyList<string> clientUuids, CancellationToken cancellationToken)
     {
@@ -833,8 +835,7 @@ internal sealed class TenantRealm(HttpClient http, IdentityProviderAdmin admin)
             .FirstOrDefault();
         if (scopeId is null)
         {
-            // An identity provider before 26.8.2 has no such scope and asks for none.
-            return;
+            throw new InvalidOperationException($"Could not add '{AdminApiScope}' to the default client scopes of a client: the identity provider has no such client scope.");
         }
 
         foreach (var clientUuid in clientUuids)
