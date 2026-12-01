@@ -157,7 +157,7 @@ that holds it.
   [D137](decisions/d137-authentication-by-default-and-the-owner-guards-the-security-checks-alone.md)
   agrees. NexKit cannot merge it until the owner approves it, and then NexKit merges it. The owner checks
   one thing: whether the change accepts a risk, adds an exception or loosens a check, and why.
-- **A change adds no exception to a check and loosens none:** no new entry in an accepted list or
+- **A change adds no exception to a check and loosens none:** no new entry or acceptance in an accepted list or
   rise of a baseline count, and no rule removed, narrowed or skipped in a check script under
   `scripts/` or its test. The review checklist refuses such a change, and NexKit then mentions the
   owner, as [D137](decisions/d137-authentication-by-default-and-the-owner-guards-the-security-checks-alone.md)
