@@ -8,8 +8,9 @@ import { applyAccepted, parseJson, printReport, readAccepted, todayFromEnv } fro
 // finding that scripts/scan-accepted.json records with the date it was found passes until its time
 // frame ends, then fails again, unless the owner accepted it past its time frame for a short time
 // with an `until` date and an assessment (D172). That acceptance ends when `until` passes and when
-// npm audit names a fix. NuGet's report names none, so a NuGet acceptance ends on its date. DOTNET and NPM name the commands, SCAN_ACCEPTED the accepted list
-// and SCAN_TODAY (YYYY-MM-DD) the date, so the tests can replace them.
+// npm audit names a fix. NuGet's report names none, so a NuGet acceptance ends on its date. DOTNET
+// and NPM name the commands, SCAN_ACCEPTED the accepted list and SCAN_TODAY (YYYY-MM-DD) the date,
+// so the tests can replace them.
 const root = fileURLToPath(new URL('..', import.meta.url))
 const dotnet = process.env.DOTNET ?? 'dotnet'
 const npm = process.env.NPM ?? 'npm'

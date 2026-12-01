@@ -375,8 +375,8 @@ that adds a source changes this section too. A package's own dependencies belong
 "reason": "<why it waits>" }`. `found` is the day the scan first found it. The scan then passes
   the finding until `found` plus its time frame, and prints `accepted until <date>`.
 - **Past the deadline.** After that date the scan fails again and prints
-  `past its time frame since <date>` on the finding's line. Update or remove the package, and delete
-  the entry.
+  `past its time frame since <date>` on the finding's line, unless the owner accepts it, see below.
+  Update or remove the package, and delete the entry.
 - **The owner's acceptance.** When no fix exists anywhere, the owner may accept a finding past its
   time frame for a short time. The entry then also holds `"until": "YYYY-MM-DD"` and
   `"assessment": "<why the finding cannot be reached or does little harm in Axis, and what limits

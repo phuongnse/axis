@@ -262,6 +262,17 @@ describe('scripts/scan.sh', () => {
     assert.match(result.stderr, /accepted list: GHSA-5crp-9r3c-p9vr Newtonsoft\.Json: found must be a date/)
   })
 
+  for (const file of ['accepted-high-assessment-no-until.json', 'accepted-high-until-invalid.json']) {
+    test(`fails on the bad acceptance of ${file} and names the entry`, () => {
+      const result = scan({ dotnet: 'dotnet-high.json', accepted: file })
+      assert.equal(result.status, 1)
+      assert.match(
+        result.stderr,
+        /accepted list: GHSA-5crp-9r3c-p9vr Newtonsoft\.Json: until must be a date as YYYY-MM-DD/,
+      )
+    })
+  }
+
   test('fails when the accepted list cannot be read', () => {
     const result = scan({ accepted: 'missing.json' })
     assert.equal(result.status, 1)

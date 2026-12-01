@@ -244,6 +244,8 @@ describe('scripts/scan-images.sh', () => {
     ['accepted-missing-date.json', /accepted list: CVE-2023-4911 libc6: found must be a date/],
     ['accepted-invalid-date.json', /accepted list: CVE-2023-4911 libc6: found must be a date/],
     ['accepted-future-date.json', /accepted list: CVE-2023-4911 libc6: found is after today/],
+    ['accepted-high-assessment-no-until.json', /accepted list: CVE-2023-4911 libc6: until must be a date as YYYY-MM-DD/],
+    ['accepted-high-until-invalid.json', /accepted list: CVE-2023-4911 libc6: until must be a date as YYYY-MM-DD/],
   ]) {
     test(`fails on the bad entry of ${file} and names it`, () => {
       const result = scan({ trivy: 'trivy-high.json', accepted: file })
