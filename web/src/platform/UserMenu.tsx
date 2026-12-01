@@ -1,11 +1,9 @@
 import { Avatar, Dropdown } from 'antd'
-import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import { AxisButton } from './AxisButton'
 import { startSignIn } from './api'
-import { fetchCurrentUser, signOutSession, type CurrentUser } from './currentUser'
+import { signOut, useCurrentUser } from './currentUser'
 import { menuOf } from './menuActions'
-import { assignLocation } from './navigation'
 import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
 
@@ -29,17 +27,7 @@ export function UserMenu() {
   const t = useText()
   const { colour, spacing } = useDesignTokens()
   const { pathname } = useLocation()
-  const [user, setUser] = useState<CurrentUser | null | undefined>(undefined)
-
-  useEffect(() => {
-    const controller = new AbortController()
-    fetchCurrentUser(controller.signal).then(setUser, (error: unknown) => {
-      if (!controller.signal.aborted) {
-        console.warn('Loading the current user failed', error)
-      }
-    })
-    return () => controller.abort()
-  }, [])
+  const user = useCurrentUser()
 
   if (user === undefined) {
     return null
@@ -57,9 +45,6 @@ export function UserMenu() {
     )
   }
 
-  const signOut = () => {
-    signOutSession().then(assignLocation, (error: unknown) => console.warn('Signing out failed', error))
-  }
   // Your account is the menu's one choice, marked while the account page is open. Sign out is an action
   // after a divider.
   const menu = menuOf(

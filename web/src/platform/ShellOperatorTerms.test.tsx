@@ -1,0 +1,265 @@
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { MemoryRouter, type InitialEntry } from 'react-router'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
+import { assignLocation, reloadLocation } from './navigation'
+import type { CurrentUser, OperatorTerms } from './currentUser'
+import { Shell } from './Shell'
+import { TextProvider } from './TextProvider'
+import { ThemeModeProvider } from './theme'
+
+vi.mock('./navigation', () => ({ assignLocation: vi.fn(), reloadLocation: vi.fn() }))
+
+const catalogs = [{ texts: { ...platformEnglish, 'site.title': 'Workspace' }, fallbackTexts: {} }]
+
+const user: CurrentUser = {
+  id: 'u1',
+  displayName: 'Ada Admin',
+  roles: [],
+  studio: false,
+  studioPublisher: false,
+  studioCreate: false,
+  studioPreviewHost: null,
+  studioTest: false,
+  studioAi: false,
+  studioDeveloper: false,
+  console: false,
+  users: true,
+  tenantStatus: 'active',
+  billingUrl: null,
+  tenantExports: false,
+  operatorTerms: null,
+}
+
+const termsDocument = { version: '4', url: 'https://legal.example.test/terms' }
+const dpaDocument = { version: '3', url: 'https://legal.example.test/dpa' }
+const privacy = { version: '7', url: 'https://legal.example.test/privacy' }
+
+function waiting(operatorTerms: Partial<OperatorTerms>): CurrentUser {
+  return { ...user, operatorTerms: { terms: null, dpa: null, privacy, ...operatorTerms } }
+}
+
+function json(body: unknown, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+}
+
+/** Answers `GET /api/me` with `me` (or fails it), and the acceptance with the next of `accepts`. */
+function stubServer(me: CurrentUser | 'fails', accepts: number[] = [204]) {
+  const answers = [...accepts]
+  const fetchMock = vi.fn<typeof fetch>(async (input) => {
+    const url = String(input)
+    if (url === '/api/me') {
+      return me === 'fails' ? json({ title: 'Broken' }, 500) : json(me)
+    }
+    if (url === '/api/me/operator-terms') {
+      return new Response(null, { status: answers.shift() ?? 204 })
+    }
+    if (url === '/api/sites') {
+      return json({ sites: [] })
+    }
+    return new Response(null, { status: 404 })
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+function meCalls(fetchMock: ReturnType<typeof stubServer>) {
+  return fetchMock.mock.calls.filter(([input]) => String(input) === '/api/me')
+}
+
+function renderShell(options: { account?: React.ReactNode; initialEntries?: InitialEntry[] } = {}) {
+  return render(
+    <MemoryRouter initialEntries={options.initialEntries ?? ['/']}>
+      <ThemeModeProvider>
+        <TextProvider catalogs={catalogs} development={false}>
+          <Shell
+            titleKey="site.title"
+            navigation={[
+              { key: 'home', path: '/', labelKey: 'site.title' },
+              { key: 'notes', path: '/notes', labelKey: 'site.title' },
+            ]}
+            locales={['en']}
+            locale="en"
+            onLocaleChange={() => {}}
+            legal={{ privacyUrl: 'https://legal.example.test/privacy', termsUrl: 'https://legal.example.test/terms' }}
+            account={options.account}
+          >
+            <p>the page</p>
+          </Shell>
+        </TextProvider>
+      </ThemeModeProvider>
+    </MemoryRouter>,
+  )
+}
+
+describe('The operator terms in the shell', () => {
+  beforeEach(() => {
+    vi.mocked(reloadLocation).mockReset()
+    vi.mocked(assignLocation).mockReset()
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('draws only the acceptance page, names the documents that wait and posts their versions', async () => {
+    const fetchMock = stubServer(waiting({ terms: termsDocument, dpa: dpaDocument }))
+    renderShell()
+
+    expect(await screen.findByRole('heading', { name: 'Accept the new terms' })).toBeInTheDocument()
+    expect(screen.queryByText('the page')).toBeNull()
+    expect(screen.queryByRole('banner')).toBeNull()
+    expect(screen.queryByRole('navigation', { name: 'Menu' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Language and theme' })).toBeInTheDocument()
+    const legal = screen.getByRole('navigation', { name: 'Legal' })
+    expect(within(legal).getByRole('link', { name: 'Licences' })).toHaveAttribute('href', '/licences')
+
+    const box = screen.getByRole('checkbox')
+    expect(box.closest('label')).toHaveTextContent(
+      'On behalf of my business, I accept the new Terms of service and the new Data processing agreement.',
+    )
+    expect(screen.getByRole('link', { name: 'Terms of service' })).toHaveAttribute('href', termsDocument.url)
+    expect(screen.getByRole('link', { name: 'Data processing agreement' })).toHaveAttribute('href', dpaDocument.url)
+    // The Privacy policy is told above the box, never on a line of its own under it.
+    const policy = screen.getByRole('link', { name: 'Privacy policy' })
+    expect(policy).toHaveAttribute('href', privacy.url)
+    expect(policy.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(document.activeElement).toBe(document.body)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(await screen.findByText('Accept the new terms to go on.')).toBeInTheDocument()
+    expect(fetchMock.mock.calls.some(([input]) => String(input) === '/api/me/operator-terms')).toBe(false)
+
+    await userEvent.click(box)
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await waitFor(() => expect(reloadLocation).toHaveBeenCalledTimes(1))
+    const post = fetchMock.mock.calls.find(([input]) => String(input) === '/api/me/operator-terms')
+    expect(post?.[1]).toMatchObject({ method: 'POST' })
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual({
+      termsVersion: '4',
+      dpaVersion: '3',
+      privacyVersion: '7',
+    })
+  })
+
+  it.each([
+    [
+      'terms',
+      waiting({ terms: termsDocument }),
+      'the new Terms of service.',
+      { termsVersion: '4', privacyVersion: '7' },
+    ],
+    [
+      'the data processing agreement',
+      waiting({ dpa: dpaDocument }),
+      'the new Data processing agreement.',
+      { dpaVersion: '3', privacyVersion: '7' },
+    ],
+  ])('names only the %s while only it waits', async (_name, current, sentence, body) => {
+    const fetchMock = stubServer(current)
+    renderShell()
+
+    const box = await screen.findByRole('checkbox')
+    expect(box.closest('label')).toHaveTextContent(`On behalf of my business, I accept ${sentence}`)
+    expect(screen.getAllByRole('link', { name: /Terms of service|Data processing agreement/ })).toHaveLength(1)
+    await userEvent.click(box)
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await waitFor(() => expect(reloadLocation).toHaveBeenCalled())
+    const post = fetchMock.mock.calls.find(([input]) => String(input) === '/api/me/operator-terms')
+    expect(JSON.parse(String(post?.[1]?.body))).toEqual(body)
+  })
+
+  it('shows the error alert as the form message when saving fails, keeps the box ticked and hides it on a new try', async () => {
+    stubServer(waiting({ terms: termsDocument }), [500, 204])
+    renderShell()
+
+    const box = await screen.findByRole('checkbox')
+    await userEvent.click(box)
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Your acceptance could not be saved. Try again.')
+    expect(box).toBeChecked()
+    expect(reloadLocation).not.toHaveBeenCalled()
+    // The message comes first, under the title, before the text that introduces the task.
+    const intro = screen.getByRole('link', { name: 'Privacy policy' })
+    expect(alert.compareDocumentPosition(intro) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+    await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await waitFor(() => expect(reloadLocation).toHaveBeenCalledTimes(1))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('signs out from the page', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+      const url = String(input)
+      if (url === '/api/me') {
+        return json(waiting({ terms: termsDocument }))
+      }
+      if (url === '/api/auth/sign-out') {
+        return json({ signOutUrl: '/signed-out' })
+      }
+      return new Response(null, { status: 404 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+    renderShell()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+    await waitFor(() => expect(assignLocation).toHaveBeenCalledWith('/signed-out'))
+  })
+
+  it('opens the Licences page while terms wait', async () => {
+    stubServer(waiting({ terms: termsDocument }))
+    renderShell({ initialEntries: ['/licences'] })
+
+    expect(await screen.findByText('the page')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Accept the new terms' })).toBeNull()
+  })
+
+  it('draws the frame for a user with nothing waiting', async () => {
+    stubServer(user)
+    renderShell()
+
+    expect(await screen.findByText('the page')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Accept the new terms' })).toBeNull()
+  })
+
+  it('draws nothing before GET /api/me answers', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => {})),
+    )
+    renderShell()
+
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(screen.queryByText('the page')).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Accept the new terms' })).toBeNull()
+  })
+
+  it('draws the frame when GET /api/me fails', async () => {
+    stubServer('fails')
+    renderShell()
+
+    expect(await screen.findByText('the page')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Accept the new terms' })).toBeNull()
+  })
+
+  it('never asks for the user and draws the frame in a shell given an account', async () => {
+    const fetchMock = stubServer(waiting({ terms: termsDocument }))
+    renderShell({ account: <span>Ada Operator</span> })
+
+    expect(await screen.findByText('the page')).toBeInTheDocument()
+    expect(screen.getByText('Ada Operator')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Accept the new terms' })).toBeNull()
+    expect(meCalls(fetchMock)).toHaveLength(0)
+  })
+
+  it('asks GET /api/me once for a page', async () => {
+    const fetchMock = stubServer(user)
+    renderShell()
+
+    expect(await screen.findByText('the page')).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Switch to' })).toBeInTheDocument()
+    expect(meCalls(fetchMock)).toHaveLength(1)
+  })
+})

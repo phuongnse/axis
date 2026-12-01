@@ -3,7 +3,7 @@ import { Dropdown } from 'antd'
 import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import { AxisButton } from './AxisButton'
-import { fetchCurrentUser, type CurrentUser } from './currentUser'
+import { useCurrentUser } from './currentUser'
 import { menuOf, type AxisAction } from './menuActions'
 import { fetchSites, siteTitle, type SiteListItem } from './site'
 import { useText } from './texts'
@@ -25,27 +25,24 @@ function isCurrent(address: string, pathname: string): boolean {
 export function AppSwitcher({ locale }: { locale: string }) {
   const t = useText()
   const { pathname } = useLocation()
-  const [user, setUser] = useState<CurrentUser | null | undefined>(undefined)
+  const user = useCurrentUser()
   const [sites, setSites] = useState<SiteListItem[]>([])
 
   useEffect(() => {
-    const controller = new AbortController()
-    const warn = (message: string) => (error: unknown) => {
-      if (!controller.signal.aborted) {
-        console.warn(message, error)
-      }
+    if (!user) {
+      return
     }
-    fetchCurrentUser(controller.signal)
-      .then((current) => {
-        setUser(current)
-        if (current === null) {
-          return undefined
+    const controller = new AbortController()
+    fetchSites(controller.signal).then(
+      (listed) => setSites(listed ?? []),
+      (error: unknown) => {
+        if (!controller.signal.aborted) {
+          console.warn('Loading the sites failed', error)
         }
-        return fetchSites(controller.signal).then((listed) => setSites(listed ?? []), warn('Loading the sites failed'))
-      })
-      .catch(warn('Loading the current user failed'))
+      },
+    )
     return () => controller.abort()
-  }, [])
+  }, [user])
 
   if (!user) {
     return null

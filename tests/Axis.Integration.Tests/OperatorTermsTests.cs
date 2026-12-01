@@ -236,15 +236,40 @@ public sealed class OperatorTermsTests(PostgreSqlFixture database, KeycloakFixtu
         using var stale = await AcceptAsync(administrator, """{"termsVersion":"1","dpaVersion":"1","privacyVersion":"3"}""");
         using var otherCase = await AcceptAsync(administrator, """{"termsVersion":"2","dpaVersion":"1","privacyVersion":"3 "}""");
         using var missing = await AcceptAsync(administrator, """{"termsVersion":"2"}""");
+        using var waitingLeftOut = await AcceptAsync(administrator, """{"dpaVersion":"1","privacyVersion":"3"}""");
+        using var staleLeftIn = await AcceptAsync(administrator, """{"termsVersion":"2","dpaVersion":"0","privacyVersion":"3"}""");
         using var list = await ListAsync(console, token, "a");
 
         Assert.Equal(HttpStatusCode.BadRequest, unset.StatusCode);
         Assert.Equal(HttpStatusCode.OK, set.StatusCode);
         Assert.Equal(["/termsVersion"], await ErrorKeysAsync(stale));
         Assert.Equal(["/privacyVersion"], await ErrorKeysAsync(otherCase));
-        Assert.Equal(["/dpaVersion", "/privacyVersion"], await ErrorKeysAsync(missing));
+        // The data processing agreement does not wait, so leaving out its version is no fault, but the privacy version is always needed.
+        Assert.Equal(["/privacyVersion"], await ErrorKeysAsync(missing));
+        Assert.Equal(["/termsVersion"], await ErrorKeysAsync(waitingLeftOut));
+        Assert.Equal(["/dpaVersion"], await ErrorKeysAsync(staleLeftIn));
         Assert.Empty((await list.Content.ReadFromJsonAsync<JsonElement>(CancellationToken)).GetProperty("items").EnumerateArray());
         Assert.Equal(JsonValueKind.Object, (await MeAsync(administrator)).GetProperty("operatorTerms").ValueKind);
+    }
+
+    [Fact]
+    public async Task A_document_that_does_not_wait_may_leave_out_its_version_and_only_the_waiting_one_is_recorded()
+    {
+        await using var factory = await StartAsync();
+        using var administrator = factory.CreateClient().SignedInAs("admin");
+        using var console = CreateConsoleClient(factory);
+        var token = await TokenAsync(_realm, ClientId, ClientSecret);
+        using var set = await PutAsync(console, token, "a", Body(terms: ("2", "1"), dpa: ("1", "1"), privacy: "3"));
+
+        using var accept = await AcceptAsync(administrator, """{"termsVersion":"2","privacyVersion":"3"}""");
+        using var list = await ListAsync(console, token, "a");
+
+        Assert.Equal(HttpStatusCode.OK, set.StatusCode);
+        Assert.Equal(HttpStatusCode.NoContent, accept.StatusCode);
+        var item = Assert.Single((await list.Content.ReadFromJsonAsync<JsonElement>(CancellationToken)).GetProperty("items").EnumerateArray());
+        Assert.Equal("terms", item.GetProperty("document").GetString());
+        Assert.Equal("2", item.GetProperty("version").GetString());
+        Assert.Equal(JsonValueKind.Null, (await MeAsync(administrator)).GetProperty("operatorTerms").ValueKind);
     }
 
     [Fact]

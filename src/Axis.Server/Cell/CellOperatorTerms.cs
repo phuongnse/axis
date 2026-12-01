@@ -15,7 +15,7 @@ namespace Axis.Server.CellApi;
 /// <summary>
 /// The operator's terms of a tenant: the current version and addresses of the terms of service, the data processing agreement and the
 /// Privacy policy, and the acceptances of a tenant administrator, see <c>docs/reference/tenant-lifecycle.md#routes</c> and
-/// <c>docs/reference/sign-up.md#terms-acceptance</c>. The gate that refuses other calls while a document waits is <see cref="Axis.Server.Tenancy.OperatorTermsGate"/>, and no page asks for the acceptance yet.
+/// <c>docs/reference/sign-up.md#terms-acceptance</c>. The gate that refuses other calls while a document waits is <see cref="Axis.Server.Tenancy.OperatorTermsGate"/>, and the tenant's shell asks for the acceptance on <c>OperatorTermsPage</c>, see <c>docs/reference/shell.md#the-operators-new-terms</c>.
 /// <para>
 /// <c>PUT /api/cell/tenants/{id}/operator-terms</c> sets the three documents at once, see <see cref="SetAsync"/>.
 /// <c>GET /api/cell/tenants/{id}/operator-terms/acceptances</c> lists the acceptances, see <see cref="ListAcceptancesAsync"/>.
@@ -155,7 +155,8 @@ internal static class CellOperatorTerms
         document is null ? null : new OperatorTermsDocument(document.Version, vietnamese ? document.UrlVi : document.UrlEn);
 
     /// <summary>
-    /// <c>POST /api/me/operator-terms</c>. The versions of the body must equal the current ones, as sign-up checks them, and then one
+    /// <c>POST /api/me/operator-terms</c>. The versions of the body must equal the current ones, as sign-up checks them, except that a document
+    /// that does not wait may leave out its version (the privacy version is always needed), and then one
     /// acceptance is recorded for each waiting document and the answer is <c>204</c>. A second acceptance of a version records nothing,
     /// so the answer is <c>204</c> when nothing waits. The checks run in this order: a session (<c>401</c>), the administrator role
     /// (<c>403</c>), a cell tenant that is not a preview tenant (<c>404</c>) and the body (<c>400</c>). The route is open in a read-only
@@ -190,10 +191,17 @@ internal static class CellOperatorTerms
 
         await using var platform = CellEndpoints.Open(dataSource);
         var rows = await platform.TenantOperatorTerms.AsNoTracking().Where(row => row.TenantId == tenantId).ToListAsync(cancellationToken);
+        await using var transaction = await platform.Database.BeginTransactionAsync(cancellationToken);
+        var recorded = (await platform.TenantOperatorTermsAcceptances.AsNoTracking()
+            .Where(row => row.TenantId == tenantId)
+            .Select(row => new { row.Document, row.Version })
+            .ToListAsync(cancellationToken))
+            .Select(row => (row.Document, row.Version))
+            .ToHashSet();
         var errors = new SortedDictionary<string, string[]>(StringComparer.Ordinal);
-        CheckVersion(rows, Terms, request?.TermsVersion, "/termsVersion", errors);
-        CheckVersion(rows, Dpa, request?.DpaVersion, "/dpaVersion", errors);
-        CheckVersion(rows, Privacy, request?.PrivacyVersion, "/privacyVersion", errors);
+        CheckVersion(rows, recorded, Terms, request?.TermsVersion, "/termsVersion", errors);
+        CheckVersion(rows, recorded, Dpa, request?.DpaVersion, "/dpaVersion", errors);
+        CheckVersion(rows, recorded, Privacy, request?.PrivacyVersion, "/privacyVersion", errors);
         if (errors.Count > 0)
         {
             return Results.ValidationProblem(errors);
@@ -208,13 +216,6 @@ internal static class CellOperatorTerms
         var privacyVersion = request!.PrivacyVersion!;
         var address = httpContext.Connection.RemoteIpAddress;
         var now = time.GetUtcNow();
-        await using var transaction = await platform.Database.BeginTransactionAsync(cancellationToken);
-        var recorded = (await platform.TenantOperatorTermsAcceptances.AsNoTracking()
-            .Where(row => row.TenantId == tenantId)
-            .Select(row => new { row.Document, row.Version })
-            .ToListAsync(cancellationToken))
-            .Select(row => (row.Document, row.Version))
-            .ToHashSet();
         foreach (var row in rows.Where(row => row.Document != Privacy && TenantOperatorTerms.IsWaiting(row, recorded)))
         {
             await platform.Database.ExecuteSqlAsync(
@@ -240,15 +241,24 @@ internal static class CellOperatorTerms
         return Results.NoContent();
     }
 
-    // A missing document row, a missing version and a version that is not the current one are all the same error.
+    // A missing document row and a version that is not the current one are the same error. A missing version is one too, except for
+    // the terms and the data processing agreement while that document does not wait: GET /api/me names no version for it.
     private static void CheckVersion(
         List<TenantOperatorTermsRow> rows,
+        HashSet<(string Document, string Version)> recorded,
         string document,
         string? version,
         string pointer,
         SortedDictionary<string, string[]> errors)
     {
-        if (rows.Find(row => row.Document == document) is not { } current || !string.Equals(version, current.Version, StringComparison.Ordinal))
+        if (rows.Find(row => row.Document == document) is not { } current)
+        {
+            errors[pointer] = ["operatorTerms.version"];
+            return;
+        }
+
+        var mayBeLeftOut = document != Privacy && !TenantOperatorTerms.IsWaiting(current, recorded);
+        if (version is null ? !mayBeLeftOut : !string.Equals(version, current.Version, StringComparison.Ordinal))
         {
             errors[pointer] = ["operatorTerms.version"];
         }

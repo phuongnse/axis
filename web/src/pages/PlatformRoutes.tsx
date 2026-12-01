@@ -11,6 +11,7 @@ import { ConsolePage } from './ConsolePage'
 import { usePlatform } from './context'
 import { HomePage } from './HomePage'
 import { LicencesPage } from './LicencesPage'
+import { licencesPath } from '../platform/shellLegalLinks'
 import { NotFoundPage } from './NotFoundPage'
 import { PageRoute, RecordPageRoute } from './PageRoute'
 import { PlatformShellRoute } from './PlatformShellRoute'
@@ -114,7 +115,7 @@ export function PlatformRoutes() {
         }
       />
       <Route
-        path="licences"
+        path={licencesPath.slice(1)}
         element={
           <PlatformShellRoute>
             <LicencesPage />

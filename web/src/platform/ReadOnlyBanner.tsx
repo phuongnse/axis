@@ -1,6 +1,5 @@
 import { AxisAlert } from './AxisAlert'
-import { useEffect, useState } from 'react'
-import { fetchCurrentUser, type CurrentUser } from './currentUser'
+import { useCurrentUser } from './currentUser'
 import { useText } from './texts'
 
 /**
@@ -11,17 +10,7 @@ import { useText } from './texts'
  */
 export function ReadOnlyBanner() {
   const t = useText()
-  const [user, setUser] = useState<CurrentUser | null | undefined>(undefined)
-
-  useEffect(() => {
-    const controller = new AbortController()
-    fetchCurrentUser(controller.signal).then(setUser, (error: unknown) => {
-      if (!controller.signal.aborted) {
-        console.warn('Loading the current user failed', error)
-      }
-    })
-    return () => controller.abort()
-  }, [])
+  const user = useCurrentUser()
 
   if (user?.tenantStatus !== 'readOnly') {
     return null

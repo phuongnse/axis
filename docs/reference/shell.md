@@ -510,7 +510,7 @@ to the frame shows in every state. How previews work is in
 
   | Preview          | States                                                                                                                                                                                                                                                                                                                                                                                        |
   | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `shell`          | Application site, Navigation collapsed, Form page, Default record page, Saved record, Saved record with a change, Record not found, Task, Task not found, Dashboard, Process instance, Platform site, App switcher, Language and theme, Account page, Account notifications, Users page, and User page                                                                                        |
+  | `shell`          | Application site, Navigation collapsed, Form page, Default record page, Saved record, Saved record with a change, Record not found, Task, Task not found, Dashboard, Process instance, Platform site, App switcher, Language and theme, Account page, Account notifications, Users page, User page, New terms, New data processing agreement, and Accepting the new terms failed                                                                      |
   | `signIn`         | Sign-in refused, Signed out and Session ended, with the organization's heading over the cards                                                                                                                                                                                                                                                                                                 |
   | `identitySignIn` | The sign-in page of [Axis's identity provider](identity-provider.md#theme) in Sign in, Wrong password, Fields left empty, Organization sign-in only, Two-step verification, Wrong code, Forgot password, Set password, Add an authenticator, Choose how to sign in, Update your profile, Terms and privacy, Terms not accepted, Sign out, Notice, Error, and Language and theme with the gear's menu open |
 
@@ -530,6 +530,11 @@ to the frame shows in every state. How previews work is in
   first person listed. Both use fixtures of `GET /api/users`, `GET /api/users/{id}/roles` and
   `GET /api/me/tables/users`. The five tenant sections of the users page, `GET /api/tenant/outside-clients`, `usage`,
   `hosts`, `model-key` and `application-packages`, answer `404`, so the page shows only its people.
+- **New terms states.** The `shell` preview gains New terms, New data processing agreement and Accepting the new
+  terms failed, each at `/` for a tenant administrator whose `GET /api/me` fixture has `operatorTerms` waiting: only
+  `terms`, only `dpa`, and both. The State control forgets the loaded user when it changes state, so the shell reads
+  the state's `GET /api/me` again. Accepting the new terms failed also answers `POST /api/me/operator-terms` with
+  `500`, ticks the box and presses Continue, so the error alert shows.
 - **The preview draws the platform's own routes.** `ShellPreview` renders `PlatformRoutes`, the route table that the app
   draws, so the preview's platform pages cannot drift from the real ones.
 - **Process instance.** The `shell` preview gains Process instance, which opens a waiting instance from the fixture

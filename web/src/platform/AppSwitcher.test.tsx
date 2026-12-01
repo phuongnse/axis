@@ -26,6 +26,7 @@ const requester: CurrentUser = {
   tenantStatus: 'active',
   billingUrl: null,
   tenantExports: false,
+  operatorTerms: null,
 }
 const author: CurrentUser = { ...requester, id: 'author', displayName: 'Author User', roles: ['author'], studio: true }
 const olga: CurrentUser = { ...requester, id: 'olga', displayName: 'Olga Operator', roles: ['operator'], console: true }
@@ -40,6 +41,7 @@ const una: CurrentUser = {
   tenantStatus: 'active',
   billingUrl: null,
   tenantExports: false,
+  operatorTerms: null,
 }
 
 const sites: SiteListItem[] = [
