@@ -63,6 +63,7 @@
   "specs/sessions.spec.ts": 1,
   "specs/shell.spec.ts": 18,
   "specs/sign-in.spec.ts": 9,
+  "specs/sign-up-journey.spec.ts": 60,
   "specs/sign-up.spec.ts": 13,
   "specs/site-host.spec.ts": 3,
   "specs/site-sign-in-journey.spec.ts": 7,

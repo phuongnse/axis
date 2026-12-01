@@ -37,12 +37,13 @@ export interface AdminResult {
 
 /**
  * Runs `Axis.Admin` with `args` against the E2E stack, for example `['tenant', 'create', 'acme', ...]`, and waits for
- * it to end. It kills the tool after `timeoutMs`, which leaves `status` null.
+ * it to end. It kills the tool after `timeoutMs`, which leaves `status` null. `env` adds settings to the tool's
+ * environment, such as the `Cell__*` settings that `cell operator client add` needs.
  */
-export function runAdmin(args: string[], timeoutMs = 120_000): Promise<AdminResult> {
+export function runAdmin(args: string[], timeoutMs = 120_000, env: Record<string, string> = {}): Promise<AdminResult> {
   return new Promise((resolve, reject) => {
     const child = spawn('dotnet', [adminDll, ...args], {
-      env: { ...process.env, ...adminEnv() },
+      env: { ...process.env, ...adminEnv(), ...env },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     let stdout = ''
