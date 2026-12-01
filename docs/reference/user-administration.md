@@ -275,7 +275,7 @@ switch routes, and lists and revokes the consents through the connected apps rou
 - **Store, then the realm.** `PUT` stores the change and its record in one transaction and then brings the realm in step:
   it turns outside clients on or off and opens or closes registration. When the identity provider fails, the route answers
   `502` with a fixed title and the stored change and its record stay. Repeating the `PUT` applies it. Two `PUT` requests
-  at the same moment can leave the realm matching the earlier one until the next `PUT` or a rerun of `tenant create`.
+  at the same moment can leave the realm matching the earlier one until the next `PUT`.
 - **Audit.** Each accepted `PUT` writes one platform audit record, also when the values are unchanged, and the record
   holds no client id and no domain, see [when a record is written](tenant-setting-commands.md#when-a-record-is-written). The change does
   not need a recent sign-in, and the storage quota never refuses it. A revoke writes the tenant audit record
