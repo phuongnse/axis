@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Axis.Server.Tenancy;
 using Axis.Server.Tests;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -95,6 +96,7 @@ public sealed class OperatorTermsTests(PostgreSqlFixture database, KeycloakFixtu
         Assert.Equal(JsonValueKind.Null, (await MeAsync(administrator)).GetProperty("operatorTerms").ValueKind);
 
         using var set = await PutAsync(console, token, "a", Body(terms: ("2", "1"), dpa: ("1", "1"), privacy: "3"));
+        await RefreshAsync(factory);
         var me = await MeAsync(administrator);
         var vietnamese = await MeAsync(administrator, "vi-VN,vi;q=0.9");
         var unknownLanguage = await MeAsync(administrator, "fr-FR");
@@ -148,9 +150,11 @@ public sealed class OperatorTermsTests(PostgreSqlFixture database, KeycloakFixtu
         var token = await TokenAsync(_realm, ClientId, ClientSecret);
 
         using var first = await PutAsync(console, token, "a", Body(terms: ("2", null), dpa: ("5", "4"), privacy: "3"));
+        await RefreshAsync(factory);
         var both = (await MeAsync(administrator)).GetProperty("operatorTerms");
         using var accept = await AcceptAsync(administrator, """{"termsVersion":"2","dpaVersion":"5","privacyVersion":"3"}""");
         using var newer = await PutAsync(console, token, "a", Body(terms: ("3", null), dpa: ("5", "4"), privacy: "3"));
+        await RefreshAsync(factory);
         var waiting = (await MeAsync(administrator)).GetProperty("operatorTerms");
         using var list = await ListAsync(console, token, "a");
 
@@ -175,6 +179,7 @@ public sealed class OperatorTermsTests(PostgreSqlFixture database, KeycloakFixtu
         using var console = CreateConsoleClient(factory);
         var token = await TokenAsync(_realm, ClientId, ClientSecret);
         using var set = await PutAsync(console, token, "a", Body(terms: ("2", "1"), dpa: ("1", "1"), privacy: "3"));
+        await RefreshAsync(factory);
         Assert.Equal(HttpStatusCode.OK, set.StatusCode);
 
         const string body = """{"termsVersion":"2","dpaVersion":"1","privacyVersion":"3"}""";
@@ -227,6 +232,7 @@ public sealed class OperatorTermsTests(PostgreSqlFixture database, KeycloakFixtu
 
         using var unset = await AcceptAsync(administrator, """{"termsVersion":"2","dpaVersion":"1","privacyVersion":"3"}""");
         using var set = await PutAsync(console, token, "a", Body(terms: ("2", "1"), dpa: ("1", "1"), privacy: "3"));
+        await RefreshAsync(factory);
         using var stale = await AcceptAsync(administrator, """{"termsVersion":"1","dpaVersion":"1","privacyVersion":"3"}""");
         using var otherCase = await AcceptAsync(administrator, """{"termsVersion":"2","dpaVersion":"1","privacyVersion":"3 "}""");
         using var missing = await AcceptAsync(administrator, """{"termsVersion":"2"}""");
@@ -274,6 +280,7 @@ public sealed class OperatorTermsTests(PostgreSqlFixture database, KeycloakFixtu
         using var console = CreateConsoleClient(factory);
         var token = await TokenAsync(_realm, ClientId, ClientSecret);
         using var set = await PutAsync(console, token, "a", Body(terms: ("1", "1"), dpa: ("2", "1"), privacy: "3"));
+        await RefreshAsync(factory);
 
         var me = await MeAsync(administrator);
         using var accept = await AcceptAsync(administrator, """{"termsVersion":"1","dpaVersion":"2","privacyVersion":"3"}""");
@@ -329,6 +336,10 @@ public sealed class OperatorTermsTests(PostgreSqlFixture database, KeycloakFixtu
         using var badUnknown = await PutAsync(console, token, "nope", "null");
         Assert.Equal(HttpStatusCode.BadRequest, badUnknown.StatusCode);
     }
+
+    // A host reads what waits from its tenant catalogue, which it reloads at each directory refresh, so a test refreshes after each set.
+    private static Task RefreshAsync(WebApplicationFactory<Program> factory) =>
+        factory.Services.GetRequiredService<TenantDirectoryRefresh>().RefreshAsync(CancellationToken);
 
     private static string Body((string Version, string? Accepted) terms, (string Version, string? Accepted) dpa, string privacy) =>
         JsonSerializer.Serialize(new
@@ -486,6 +497,9 @@ public sealed class OperatorTermsTests(PostgreSqlFixture database, KeycloakFixtu
             builder.UseEnvironment("Testing");
             builder.UseTestPlatform(platform);
             builder.UseSetting("Tenancy:Source", "directory");
+
+            // An hour, so the timer never races the refresh that a test triggers itself.
+            builder.UseSetting("Tenancy:RefreshInterval", "01:00:00");
             builder.UseSetting("Cell:Id", "vn-1");
             builder.UseSetting("Cell:Region", "vn");
             builder.UseSetting("Cell:TenantDomain", "vn.example.test");

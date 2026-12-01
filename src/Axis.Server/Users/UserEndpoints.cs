@@ -13,7 +13,6 @@ using Axis.Server.Tenancy;
 using Axis.Studio;
 using Axis.Tenancy;
 using Axis.Tenancy.Realms;
-using Npgsql;
 
 namespace Axis.Server.Users;
 
@@ -209,9 +208,8 @@ internal static partial class UserEndpoints
         CellOptions cell,
         ITenantCatalog catalog,
         ITenantContextAccessor tenants,
-        NpgsqlDataSource dataSource,
-        ITextResourceProvider texts,
-        CancellationToken cancellationToken)
+        OperatorTermsHere here,
+        ITextResourceProvider texts)
     {
         if (await CurrentUsers.FindAsync(request.HttpContext) is not { } user)
         {
@@ -220,13 +218,9 @@ internal static partial class UserEndpoints
 
         var administrator = users.Allows(user.Roles);
         var cellTenant = administrator ? TenantExportEndpoints.CellTenant(cell, catalog, tenants) : null;
-        OperatorTermsMe? operatorTerms = null;
-        if (cellTenant is not null)
-        {
-            await using var platform = CellEndpoints.Open(dataSource);
-            var vietnamese = RequestLocale.Choose(request, texts).Locale == "vi";
-            operatorTerms = await CellOperatorTerms.ReadWaitingAsync(platform, cellTenant, vietnamese, cancellationToken);
-        }
+        var operatorTerms = cellTenant is null
+            ? null
+            : CellOperatorTerms.ToMe(here.Waiting(catalog, cellTenant), RequestLocale.Choose(request, texts).Locale == "vi");
 
         return Results.Ok(new CurrentUserMeResponse(
             user.Id,
@@ -324,7 +318,7 @@ internal sealed record CurrentUserResponse(string Id, string DisplayName, IReadO
 /// holds the administrator role and the tenant is a cell tenant that is not a preview tenant, the tenants whose export routes answer.
 /// <c>OperatorTerms</c> is <c>null</c> unless <c>TenantExports</c> is true, and also when the control plane has set no terms for the tenant or
 /// nothing waits. Otherwise it names the documents of the operator that wait for the administrator's acceptance, see
-/// <see cref="CellOperatorTerms.ReadWaitingAsync"/> and <c>docs/reference/security.md#roles-and-the-current-user</c>. Its <c>url</c> follows the
+/// <see cref="CellOperatorTerms.ToMe"/>, which reads the tenant catalogue, and <c>docs/reference/security.md#roles-and-the-current-user</c>. Its <c>url</c> follows the
 /// request's <c>Accept-Language</c>.
 /// </summary>
 internal sealed record CurrentUserMeResponse(

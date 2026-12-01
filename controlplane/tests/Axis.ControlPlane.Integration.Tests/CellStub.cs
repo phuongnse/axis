@@ -19,7 +19,9 @@ internal sealed record PutCall(string Path, IReadOnlyDictionary<string, long> Se
 /// <c>PUT /api/cell/tenants/{id}/quotas</c>, <c>GET /api/cell/tenants/{id}</c> and <c>GET /api/cell/tenants/{id}/usage-days</c>. It records each call that changes a tenant with its <c>Idempotency-Key</c>, and a read
 /// in <see cref="Reads"/> only. While <see cref="FailResumes"/> is set a resume answers <c>500</c> and is still recorded. A tenant read answers <see cref="Usage"/>, or
 /// <c>500</c> while <see cref="FailReads"/> is set. A usage days read records its path and query in <see cref="UsageDayReads"/> and answers one page that holds
-/// <see cref="UsageDay"/>, or no item while it is null, or <c>500</c> while <see cref="FailReads"/> is set.
+/// <see cref="UsageDay"/>, or no item while it is null, or <c>500</c> while <see cref="FailReads"/> is set. <c>PUT /api/cell/tenants/{id}/operator-terms</c> records
+/// its body in <see cref="OperatorTermsPuts"/> and answers <c>200</c>, and <c>GET /api/cell/tenants/{id}/operator-terms/acceptances</c> answers the items of
+/// <see cref="Acceptances"/> for the tenant. Both answer <c>404</c> for a tenant in <see cref="UnknownTenants"/>.
 /// </summary>
 internal sealed class CellStub : HttpMessageHandler
 {
@@ -29,6 +31,7 @@ internal sealed class CellStub : HttpMessageHandler
     private readonly ConcurrentQueue<string> _reads = new();
     private readonly ConcurrentQueue<string> _usageDayReads = new();
     private readonly ConcurrentQueue<string> _calls = new();
+    private readonly ConcurrentQueue<(string TenantId, string Body)> _operatorTermsPuts = new();
 
     public bool FailResumes { get; set; }
 
@@ -45,6 +48,15 @@ internal sealed class CellStub : HttpMessageHandler
 
     /// <summary>The one day row that a usage days read answers with, as the cell's JSON object, or null for a cell that has no row.</summary>
     public object? UsageDay { get; set; }
+
+    /// <summary>The tenants whose operator terms calls answer <c>404</c>, as a cell does for a tenant it does not know.</summary>
+    public ConcurrentDictionary<string, bool> UnknownTenants { get; } = new();
+
+    /// <summary>The acceptances that a tenant's acceptances read answers with, as the cell's JSON objects, by tenant id.</summary>
+    public ConcurrentDictionary<string, List<object>> Acceptances { get; } = new();
+
+    /// <summary>The tenant id and the JSON body of each operator terms call, in the order it came.</summary>
+    public IReadOnlyList<(string TenantId, string Body)> OperatorTermsPuts => [.. _operatorTermsPuts];
 
     public IReadOnlyList<ChangeCall> Resumes => [.. _resumes];
 
@@ -88,6 +100,22 @@ internal sealed class CellStub : HttpMessageHandler
             _calls.Enqueue($"POST {path}");
             _readOnlys.Enqueue(new ChangeCall(path, request.Headers.TryGetValues("Idempotency-Key", out var keys) ? keys.Single() : null));
             return Json(new { id = Guid.NewGuid(), kind = "read-only", tenantId = "any", state = "queued", createdAt = DateTimeOffset.UnixEpoch }, HttpStatusCode.Accepted);
+        }
+
+        const string TenantsPrefix = "/api/cell/tenants/";
+        if (request.Method == HttpMethod.Put && path.StartsWith(TenantsPrefix, StringComparison.Ordinal) && path.EndsWith("/operator-terms", StringComparison.Ordinal))
+        {
+            var tenant = path[TenantsPrefix.Length..^"/operator-terms".Length];
+            _operatorTermsPuts.Enqueue((tenant, await request.Content!.ReadAsStringAsync(cancellationToken)));
+            return UnknownTenants.ContainsKey(tenant) ? new HttpResponseMessage(HttpStatusCode.NotFound) : Json(new { });
+        }
+
+        if (request.Method == HttpMethod.Get && path.StartsWith(TenantsPrefix, StringComparison.Ordinal) && path.EndsWith("/operator-terms/acceptances", StringComparison.Ordinal))
+        {
+            var tenant = path[TenantsPrefix.Length..^"/operator-terms/acceptances".Length];
+            return UnknownTenants.ContainsKey(tenant)
+                ? new HttpResponseMessage(HttpStatusCode.NotFound)
+                : Json(new { items = Acceptances.TryGetValue(tenant, out var items) ? items.ToArray() : [] });
         }
 
         if (request.Method == HttpMethod.Get && path.StartsWith("/api/cell/tenants/", StringComparison.Ordinal) && path.EndsWith("/usage-days", StringComparison.Ordinal))

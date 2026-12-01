@@ -18,6 +18,8 @@ namespace Axis.ControlPlane.Cells;
 /// <see cref="ListTenantsAsync"/> reads the cell's whole tenant list, page by page, <see cref="GetTenantAsync"/> one tenant's status and usage, <see cref="GetTenantStatusAsync"/> only its status and
 /// <see cref="ListAdministratorsAsync"/> its administrators and <see cref="GetUsageDayAsync"/> one day of its usage, with the same token and the same failures. <see cref="PutQuotasAsync"/> sets a
 /// tenant's quotas with a <c>PUT</c> that carries no idempotency key: it sets every key it names, so a repeat gives the same rows.
+/// <see cref="PutOperatorTermsAsync"/> sets a tenant's operator terms the same way, and <see cref="ListOperatorTermsAcceptancesAsync"/> reads the acceptances
+/// of its administrators, see <c>docs/reference/sign-up.md#terms-acceptance</c>.
 /// </summary>
 internal sealed class CellClient : IDisposable
 {
@@ -98,6 +100,41 @@ internal sealed class CellClient : IDisposable
         var content = JsonSerializer.SerializeToUtf8Bytes(new { set }, JsonSerializerOptions.Web);
         await CallAsync(
             HttpMethod.Put, $"/api/cell/tenants/{Uri.EscapeDataString(tenantId)}/quotas", null, content, ReadQuotasWrittenAsync, cancellationToken);
+    }
+
+    /// <summary>
+    /// Sets the operator's terms of one tenant, <c>PUT /api/cell/tenants/{id}/operator-terms</c>, see <c>docs/reference/sign-up.md#terms-acceptance</c>. The body
+    /// names <c>terms</c>, <c>dpa</c> and <c>privacy</c> with their versions and addresses, and the accepted version of the first two, written as <c>null</c> when
+    /// the tenant has none. The call carries no idempotency key: it sets every document, so a repeat gives the same rows. The result is true when the cell
+    /// answers <c>200</c>, and false when it answers <c>404</c> because it does not know the tenant.
+    /// </summary>
+    public Task<bool> PutOperatorTermsAsync(string tenantId, CellOperatorTermsBody body, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
+        ArgumentNullException.ThrowIfNull(body);
+
+        var content = JsonSerializer.SerializeToUtf8Bytes(
+            new
+            {
+                terms = new { version = body.Terms.Version, urls = new { en = body.Terms.En, vi = body.Terms.Vi }, accepted = body.Terms.Accepted },
+                dpa = new { version = body.Dpa.Version, urls = new { en = body.Dpa.En, vi = body.Dpa.Vi }, accepted = body.Dpa.Accepted },
+                privacy = new { version = body.Privacy.Version, urls = new { en = body.Privacy.En, vi = body.Privacy.Vi } },
+            },
+            JsonSerializerOptions.Web);
+        return CallAsync(
+            HttpMethod.Put, $"/api/cell/tenants/{Uri.EscapeDataString(tenantId)}/operator-terms", null, content, ReadOperatorTermsWrittenAsync, cancellationToken);
+    }
+
+    /// <summary>
+    /// Reads the acceptances of one tenant's administrators, <c>GET /api/cell/tenants/{id}/operator-terms/acceptances</c>, each with the cell's id of it. A cell
+    /// that does not know the tenant answers <c>404</c>, and the result is null. A body that holds an acceptance without an id, a document that is not
+    /// <c>terms</c> or <c>dpa</c>, a blank version or user id, no time or an address that does not parse throws, so no acceptance is dropped quietly.
+    /// </summary>
+    public Task<IReadOnlyList<CellOperatorTermsAcceptance>?> ListOperatorTermsAcceptancesAsync(string tenantId, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
+        return CallAsync(
+            HttpMethod.Get, $"/api/cell/tenants/{Uri.EscapeDataString(tenantId)}/operator-terms/acceptances", null, null, ReadOperatorTermsAcceptancesAsync, cancellationToken);
     }
 
     /// <summary>Reads a job with its steps and its error.</summary>
@@ -384,6 +421,81 @@ internal sealed class CellClient : IDisposable
         }
 
         throw new CellCallException($"The call {call} to the cell '{CellId}' answered with a body that is not an administrator list.", status);
+    }
+
+    private Task<bool> ReadOperatorTermsWrittenAsync(HttpResponseMessage response, string call, CancellationToken cancellationToken)
+    {
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return Task.FromResult(false);
+        }
+
+        return ReadQuotasWrittenAsync(response, call, cancellationToken);
+    }
+
+    private async Task<IReadOnlyList<CellOperatorTermsAcceptance>?> ReadOperatorTermsAcceptancesAsync(HttpResponseMessage response, string call, CancellationToken cancellationToken)
+    {
+        var status = (int)response.StatusCode;
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        if (response.StatusCode != HttpStatusCode.OK)
+        {
+            throw new CellCallException($"The call {call} to the cell '{CellId}' answered with the status {status.ToString(CultureInfo.InvariantCulture)}.", status);
+        }
+
+        try
+        {
+            var list = await response.Content.ReadFromJsonAsync<CellOperatorTermsAcceptanceList>(JsonSerializerOptions.Web, cancellationToken);
+            if (list?.Items is { } items)
+            {
+                var acceptances = new List<CellOperatorTermsAcceptance>(items.Count);
+                foreach (var item in items)
+                {
+                    if (ToAcceptance(item) is not { } acceptance)
+                    {
+                        acceptances = null;
+                        break;
+                    }
+
+                    acceptances.Add(acceptance);
+                }
+
+                if (acceptances is not null)
+                {
+                    return acceptances;
+                }
+            }
+        }
+        catch (JsonException)
+        {
+            // The body is not an acceptance list, which the fixed text below says without quoting it.
+        }
+
+        throw new CellCallException($"The call {call} to the cell '{CellId}' answered with a body that is not an acceptance list.", status);
+    }
+
+    private static CellOperatorTermsAcceptance? ToAcceptance(CellOperatorTermsAcceptanceItem? item)
+    {
+        if (item is not { Id: { } id, AcceptedAt: { } acceptedAt }
+            || id == Guid.Empty
+            || item.Document is not ("terms" or "dpa")
+            || string.IsNullOrWhiteSpace(item.Version)
+            || string.IsNullOrWhiteSpace(item.PrivacyVersion)
+            || string.IsNullOrWhiteSpace(item.UserId))
+        {
+            return null;
+        }
+
+        IPAddress? address = null;
+        if (item.ClientAddress is not null && !IPAddress.TryParse(item.ClientAddress, out address))
+        {
+            return null;
+        }
+
+        return new CellOperatorTermsAcceptance(id, item.Document, item.Version, item.PrivacyVersion, item.UserId, acceptedAt, address, item.UserAgent);
     }
 
     private async Task<CellUsageDay?> ReadUsageDayAsync(HttpResponseMessage response, string call, DateOnly day, CancellationToken cancellationToken)

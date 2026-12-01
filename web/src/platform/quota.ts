@@ -1,9 +1,11 @@
-/** The problem reasons of the tenant refusals whose title the SPA shows, see docs/reference/subscriptions.md#the-read-only-tenant. */
-const tenantRefusalReasons: readonly string[] = ['quota-exceeded', 'tenant-read-only']
+/** The problem reasons of the tenant refusals whose title the SPA shows, see docs/reference/subscriptions.md#the-read-only-tenant
+ * and docs/reference/security.md#the-operators-new-terms. */
+const tenantRefusalReasons: readonly string[] = ['quota-exceeded', 'tenant-read-only', 'operator-terms-pending']
 
 /**
- * The title of a `403` that refuses a write for the tenant's sake: past a quota (`quota-exceeded`) or while the tenant is
- * read-only (`tenant-read-only`). It gives `null` for any other answer. It reads a clone of the body. See
+ * The title of a `403` that refuses a call for the tenant's sake: a write past a quota (`quota-exceeded`) or while the tenant is
+ * read-only (`tenant-read-only`), or any call of a tenant administrator while the operator's new terms wait
+ * (`operator-terms-pending`). It gives `null` for any other answer. It reads a clone of the body. See
  * docs/reference/subscriptions.md#the-read-only-tenant.
  */
 export async function quotaRefusalTitle(response: Response): Promise<string | null> {
@@ -24,7 +26,7 @@ export async function quotaRefusalTitle(response: Response): Promise<string | nu
 }
 
 /**
- * A write refused for the tenant's sake: past a quota or while the tenant is read-only, see
- * docs/reference/subscriptions.md#the-read-only-tenant. `message` is the problem's title, which the SPA shows as is.
+ * A call refused for the tenant's sake: a write past a quota or while the tenant is read-only, or a call while the operator's new
+ * terms wait, see docs/reference/subscriptions.md#the-read-only-tenant and docs/reference/security.md#the-operators-new-terms. `message` is the problem's title, which the SPA shows as is.
  */
 export class QuotaRefusedError extends Error {}
