@@ -28,6 +28,9 @@ Every service that reads `Platform__SecretKey` also mounts the key file `KeyServ
 - **The agent host** runs the `axis-agent` image. It mounts the `ConnectionStrings__Platform`, `Platform__SecretKey` and
   `KeyService__KeyFile` files and no folder, and it publishes only its health port on `127.0.0.1`. The example gives it no
   `Ai:DefaultBinding`, so AI authoring is off. To turn it on, see [the installation key](#the-secret-files) for the host key file.
+- **The engine** _(planned for M35)_ is a service that runs NexKit's image `ghcr.io/phuongnse/nexkit-engine`, at the version Axis pins, as
+  `nexkit-engine serve`, see [the images](installation.md#images). It sits on a network that only the agent host joins, so only the agent host
+  reaches it, and it publishes no port.
 - **The package hosts** are `package-host-dotnet`, `package-host-python` and `package-host-node`. They run the `axis-package-host-dotnet`, `axis-package-host-python` and `axis-package-host-node`
   images with the command `host`, and run the C#, the `python` and the `node` package operations of the worker, see [package runners](package-runners.md#package-runners).
   Each has a read-only root file system apart from a `/tmp` tmpfs, no environment, secret or published port, and `/extensions` read-only and

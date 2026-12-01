@@ -3,8 +3,8 @@
 The agent host calls a model through an adapter, by a binding that the installation names, so no
 model provider is built into Axis and a closed network can use a model of its own. An authoring eval
 decides which models Axis supports: a model earns its place by what it does, whoever makes it. This
-page gives the bindings and their settings, who pays for a model, a person's own key, a tenant's own key
-and the eval. The reasons are in [D150](../decisions/d150-each-authors-own-ai-with-axis-counting-no-requests.md).
+page gives the bindings and their settings, the runner of NexKit's engine, who pays for a model, a person's own
+key, a tenant's own key and the eval. The reasons are in [D150](../decisions/d150-each-authors-own-ai-with-axis-counting-no-requests.md).
 
 ## Bindings
 
@@ -63,6 +63,26 @@ The agent host reads these settings:
 - **Axis SaaS** _(planned for M35)_. It uses an `anthropic` binding with Claude by default, because it does
   well at long runs of tool calls. That is a setting of the cell, not a rule of the platform. No plan
   includes requests, because each author's own key pays.
+
+## The runner
+
+_(planned for M35)_
+
+The agent host is the runner of [NexKit's engine](authoring-request-engine.md). It carries out each `runAgent` action by
+the engine's runner contract, so the engine never sees a key.
+
+- **What it reads.** The `runAgent` action gives the stage, the change version it starts from, the access, the prompt
+  and the stage's result schema, the model and effort, the budget in tokens, time and model calls, a session id and,
+  for a fix round, the checks to diagnose first (`diagnose`). The access is read for the plan and the review, and write
+  for the change and the fix.
+- **How it runs.** It runs the session through [the request's binding](#bindings), on [the author's own key](#a-persons-own-key),
+  with each stage's tools as [the states](authoring-requests.md#states) give them. The budget of the action is the
+  [budgets](authoring-requests.md#budgets) of the request.
+- **What it answers.** It answers `output`, `tokens` (input, cached and output), `seconds`, `limit` with its reset,
+  `transient`, `timedOut`, `noResult`, `error`, `session`, `untrusted` and `changeVersion`. A rate limit the
+  [retries](#bindings) cannot wait out is `limit`, which pauses the request until its reset.
+- **No key leaves the host.** The key is read for the call only, as [secrets](#bindings) say, and the engine's state,
+  its prompts and its answers hold none.
 
 ## A person's own key
 

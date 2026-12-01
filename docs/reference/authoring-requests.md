@@ -31,7 +31,8 @@ no shortcut of its own.
   program beside `axis-agent`, at the version Axis pins. The agent host is its host: it keeps the
   engine's state in the request's row, sends it what happens to the request, carries out what it
   answers through the MCP server and the publisher, and runs each model session itself, so the engine
-  never sees a key. The policies on this page are the ones Axis gives the engine. The reason is in
+  never sees a key. Axis's policies for the engine, and how its states, events and actions map to this page, are in
+  [authoring requests on NexKit's engine](authoring-request-engine.md). The reason is in
   [D171](../decisions/d171-axis-owns-the-engines-that-run-an-application-and-runs-authoring-requests-on-nexkits-engine.md).
 
 ## Acting for the author
@@ -111,6 +112,7 @@ an accept, which [accepting](#accepting) describes.
 | `POST /api/studio/apps/{application}/authoring-requests/{id}/request-changes`                     | Moves a request from `ready` back to `working` and keeps the comment as a `changeRequest` step             |
 | `GET /api/studio/apps/{application}/authoring-requests/{id}/diff`                                 | Reads the changes of the request, as the [draft diff](authoring-revisions.md#draft-diff) shows them        |
 | `GET /api/studio/ai` _(planned for M35)_                                                          | Tells the session's author whether their AI is connected, and the address of the MCP server                |
+| `POST /api/studio/apps/{application}/authoring-requests/{id}/answer` _(planned for M35)_          | Keeps the author's answer to a question of the engine as an `answer` step                                  |
 | `POST /api/studio/apps/{application}/drafts/{draft}/preview`                                      | Tries the draft on the preview tenant, see [the draft preview](#routes)                                    |
 
 - **Order of checks.** A send checks the session (`401`), the author role (`403`), in a cell the
@@ -158,6 +160,8 @@ an accept, which [accepting](#accepting) describes.
   whose `title` or `text` contains the text. The route answers `{ items, page, pageSize, totalCount }` through the
   [shared list query](shared-widgets.md#which-widget), and a parameter that is invalid is `400`, as
   [the revision list](authoring-revisions.md#list) answers.
+- **Filtering by the engine's states** _(planned for M35)_. The values of a filter on `state` also include `split`
+  and `noChange`, which sort after `accepted`, see [authoring requests on NexKit's engine](authoring-request-engine.md#states).
 - **Requesting changes.** Only the author of the request (`403` to anyone else) takes `{ comment }`
   of 1 to 2,000 characters. The route answers `409` unless the request is `ready`, and while the draft has an
   accept queued or running, so an accept cannot commit a draft that AI is changing. It keeps the draft, sets `round`
@@ -220,6 +224,8 @@ the checks, an independent review and fix rounds.
 | `accepted`         | The draft is in the working folder as a revision                                                                                                  | none                                                        |
 | `dropped`          | The author dropped the request at any state before `accepted`, and its draft is deleted                                                           | none                                                        |
 | `failed`           | A budget ran out, the token ended, or a step failed in a way a retry does not help. The draft is kept for the author                              | `dropped`                                                   |
+| `split` _(planned for M35)_ | The plan was split into parts, each a request of its own. The request waits for its parts, see [splits](#states)                         | none                                                        |
+| `noChange` _(planned for M35)_ | The plan found that no change is needed, so no draft was made. The commit that ends it erases the refresh token, as an accept does | none                                                        |
 
 - **Built-in modules first.** When a request matches a built-in module, the plan declares the module
   and writes a [customization layer](customization-layers.md) over it instead of new resources, so the
@@ -312,11 +318,12 @@ the checks, an independent review and fix rounds.
   request stops as `failed` with the outcome `keyRefused`. When the key is removed, or no longer opens, the
   request stops as `failed` with the outcome `noKey`. The draft is kept in both cases.
 - **Disabled authors** _(planned for M35)_. Disabling a user stops each of their requests that is not `accepted`,
-  `dropped` or `failed` as `failed`, with the outcome `authorDisabled`, and erases its refresh token. A stopped
+  `noChange`, `dropped` or `failed` as `failed`, with the outcome `authorDisabled`, and erases its refresh token. A stopped
   request sends no more model calls with the author's key.
 - **The frame** _(planned for M35)_. Every request, from Studio or from an outside app, follows the same six
   steps: Plan (`planning`), Approval (`awaitingApproval`), Change (`working` and `fixing`), Checks (`checking`),
-  Review (`reviewing`) and Ready (`ready`). `accepted`, `dropped` or `failed` ends it.
+  Review (`reviewing`) and Ready (`ready`). `accepted`, `noChange`, `dropped` or `failed` ends it, and `split` ends
+  when its parts end.
 - **Requesting changes.** A `ready` request goes back to `working` when its author requests
   changes, see [routes](#routes). The next working step works in the same draft and sees every
   `changeRequest` comment, oldest first.
@@ -394,9 +401,12 @@ Each step of a request has a kind that belongs to one step of [the frame](#state
 | `changeRequest` | Ready      | none, the comment is in `input_summary`           | null                               |
 | `retry`         | Ready      | none                                              | null                               |
 | `accept`        | Ready      | `accepted`, `refused`, `conflict`, `notAccepted`  | null                               |
+| `question`      | Change     | none, the question is in `input_summary`          | null                               |
+| `answer`        | Change     | none, the answer is in `input_summary`            | null                               |
 
 Any step may also end `interrupted`, `tokenEnded`, `overBudget`, `timedOut`, `keyRefused`, `noKey` or
-`authorDisabled`.
+`authorDisabled`. A step that the author's usage limit pauses ends `limited`, and the request carries on when the
+limit resets. The `question` and `answer` kinds are those of [the engine](authoring-request-engine.md#what-the-engine-adds).
 
 ## Budgets
 
