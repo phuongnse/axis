@@ -7,6 +7,16 @@ public sealed class ApplicationTimeZoneCompilerTests
 {
     private const string ApplicationId = "0d3a1c52-2f0b-4b1e-9a51-6c0f7a1d2e01";
 
+    // Builds on Windows run without invariant globalization so that IANA time zones are found,
+    // see docs/development.md#build
+    [Fact]
+    public void The_runtime_is_invariant_everywhere_but_windows()
+    {
+        var invariant = AppContext.TryGetSwitch("System.Globalization.Invariant", out var on) && on;
+
+        Assert.Equal(!OperatingSystem.IsWindows(), invariant);
+    }
+
     [Fact]
     public void A_manifest_with_an_iana_time_zone_compiles_into_the_model_and_survives_the_stored_resources()
     {
