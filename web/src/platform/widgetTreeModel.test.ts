@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PageWidgetMetadata, PlaceholderWidgetMetadata, TabsWidgetMetadata, WidgetMetadata } from './site'
-import { isContainer, leafWidgets, tabParameters } from './widgetTree'
+import { isContainer, leafWidgets, tabParameters } from './widgetTreeModel'
 
 function leaf(type: WidgetMetadata['type'], process: string | null = null): WidgetMetadata {
   return {

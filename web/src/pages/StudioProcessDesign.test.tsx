@@ -16,7 +16,7 @@ import { chooseRowAction } from '../test/antd'
 import { stubResizeObserver } from '../test/resizeObserver'
 import { ShellAsideHost } from '../test/shellAsideHost'
 import type { DesignerLayer } from './LayerMarkViews'
-import { paletteEntries } from './processPalette'
+import { paletteEntries } from './processPaletteModel'
 import StudioProcessDesign from './StudioProcessDesign'
 
 // A download is saved through `saveFile`, which the test reads instead of clicking a link jsdom cannot follow.

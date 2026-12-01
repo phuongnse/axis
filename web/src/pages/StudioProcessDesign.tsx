@@ -17,7 +17,7 @@ import { choiceLabel, type ConnectChoice, connectChoices, connectEdit } from './
 import { buildProcessGraph, type ProcessGraphTransition, transitionName, transitionPointer } from './processGraph'
 import { ProcessStepPanel } from './ProcessEditor'
 import { ProcessPalette } from './ProcessPalette'
-import { addStep, entryLabel, insertInto, moved, type Added, type PaletteEntry } from './processPalette'
+import { addStep, entryLabel, insertInto, moved, type Added, type PaletteEntry } from './processPaletteModel'
 import type { ChangeHandler } from './SchemaForm'
 import StudioProcessGraph from './StudioProcessGraph'
 

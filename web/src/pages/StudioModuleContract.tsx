@@ -24,7 +24,7 @@ import {
 } from '../platform/studio'
 import { PlatformContext } from './context'
 import { useStudioConnection } from '../platform/studioConnection'
-import type { FilterKind } from '../platform/tableFilter'
+import type { FilterKind } from '../platform/tableFilterModel'
 import { recordPageSize } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'

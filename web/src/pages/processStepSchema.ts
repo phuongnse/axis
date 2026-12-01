@@ -1,5 +1,5 @@
 import type { JsonSchema } from '../platform/studioSchemas'
-import { requiredStepKeys } from './processPalette'
+import { requiredStepKeys } from './processPaletteModel'
 import { setOwn } from '../platform/ownProperty'
 
 type Content = Record<string, unknown>

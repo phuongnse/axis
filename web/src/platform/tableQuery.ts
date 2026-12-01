@@ -1,6 +1,6 @@
 import type { FieldMetadata } from './site'
 import { setOwn } from './ownProperty'
-import { parseFilter, type FilterGroup } from './tableFilter'
+import { parseFilter, type FilterGroup } from './tableFilterModel'
 
 /** The page sizes a table offers. */
 export const pageSizes = [10, 20, 50, 100]

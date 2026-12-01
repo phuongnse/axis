@@ -19,7 +19,7 @@ import {
   type FilterKind,
   type FilterNode,
   type FilterValue,
-} from './tableFilter'
+} from './tableFilterModel'
 import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
 

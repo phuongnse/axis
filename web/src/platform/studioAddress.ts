@@ -1,4 +1,4 @@
-import type { FilterGroup } from './tableFilter'
+import type { FilterGroup } from './tableFilterModel'
 
 /**
  * The address of a Studio resource, optionally at a path and with a field's drawer open, see

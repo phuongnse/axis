@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { fetchPage } from './site'
-import { leafWidgets } from './widgetTree'
+import { leafWidgets } from './widgetTreeModel'
 import { siteAddress } from './siteLinks'
 
 /** The address of an instance on its inspector page, as the router has it. */

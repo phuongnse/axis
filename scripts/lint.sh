@@ -36,6 +36,26 @@ if git grep -nE --untracked '(^|[^[:alnum:]_])(Stopwatch|GetElapsedTime)([^[:aln
   exit 1
 fi
 
+# Two paths whose names differ only in letter case collide on a case-insensitive file system such as Windows, where an
+# extensionless import then resolves to the wrong file. The extension is left out of the name, so TableFilter.tsx and
+# tableFilter.ts collide too. Two files with the same name and different extensions, such as index.ts and index.js, do not.
+# A path that the index holds but the working tree has deleted is skipped, so a renamed file counts once, under its new name.
+collisions=$(git ls-files --cached --others --exclude-standard | while IFS= read -r path; do
+  if [ -e "$path" ]; then printf '%s\n' "$path"; fi
+done | awk '
+  {
+    path = $0; name = path; sub(/.*\//, "", name); stem = path
+    if (match(name, /\.[^.]+$/) && name !~ /^\.[^.]+$/) stem = substr(path, 1, length(path) - RLENGTH)
+    key = tolower(stem)
+    if (!(key in first)) { first[key] = path; firstStem[key] = stem }
+    else if (firstStem[key] != stem) print first[key] "  and  " path
+  }')
+if [ -n "$collisions" ]; then
+  printf '%s\n' "$collisions" >&2
+  echo 'These paths differ only in letter case and collide on Windows. Rename one path of each pair.' >&2
+  exit 1
+fi
+
 node scripts/check-links.mjs
 node scripts/check-docs.mjs
 
