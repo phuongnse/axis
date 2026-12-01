@@ -25,12 +25,9 @@ their own controls where they expect them.
   sidebar, on every page of every site. It says that the workspace is read-only and why. An
   administrator in a cell also gets a link to the billing page, the `billingUrl` of
   `GET /api/me`, see [the current user](security.md#roles-and-the-current-user). The cell console's host has no tenant, so it shows no banner.
-- **The operator's new terms** _(planned for M34)_. While a new version of the operator's terms or data processing
-  agreement waits for acceptance, a tenant administrator in a cell sees an acceptance page in place of every other
-  page, with Continue and sign out. It uses the shared terms box, `AcceptTermsField`, see
-  [the terms box](legal.md#accepting-the-terms). One administrator's acceptance covers the tenant for that version,
-  and no other administrator is asked. Other people work as before. The record is as at sign-up, see
-  [terms acceptance](sign-up.md#terms-acceptance).
+- **The operator's new terms** _(planned for M34, #4105)_. While a new version of the operator's terms waits for a
+  tenant administrator's acceptance, the shell shows that administrator the acceptance page in place of every other
+  page, see [the operator's new terms](#the-operators-new-terms).
 - **Mark and title.** The mark is the first letter of the site's title on a `primary` tile with
   `radius-base` corners, and the mark and the title are one link to the site's first navigation page.
   The platform site's title and mark name Axis, because the tenant has no name yet, as the
@@ -466,6 +463,40 @@ re-authentication that Axis asks for every 8 hours.
   notification bell's calls and Studio's readiness checks stay quiet as well.
 - **Texts.** The platform texts are `shell.signInPrompt.title` and `shell.signInPrompt.message`. The
   button reuses `shell.account.signIn`.
+
+## The operator's new terms
+
+_(planned for M34, #4105)_
+
+While a new version of the operator's terms waits, a tenant administrator sees this acceptance page before any
+other page of the shell.
+
+- **Who is asked.** A tenant administrator in a cell sees the page in place of every page. One acceptance covers
+  the tenant for that version, and no other administrator is asked. Other people work as before. The record is as
+  at sign-up, see [terms acceptance](sign-up.md#terms-acceptance).
+- **The frame.** The page is one centred card, the [card page](shared-widgets.md#which-widget) of the sign-in Terms
+  step, with no shell header and no navigation, since no other page opens until someone accepts. The "Language and
+  theme" gear and the [legal line](legal.md#legal-line) stay. A shell with no tenant, such as the cell console's,
+  never shows the page.
+- **The parts, in order.** The title is "Accept the new terms". A `textMuted` paragraph says that the service's
+  terms have a new version for the business, that accepting is needed to go on, and that one administrator accepts
+  for the whole business, so nobody else is asked. Then comes the shared terms box, `AcceptTermsField`. Then Continue,
+  a `finish` button, and Sign out, a `secondary` button, both full width, as on the sign-in Terms step.
+- **The box names only what waits.** Its sentence names the Terms of service and the Data processing agreement, or
+  only the one whose new version waits. The Privacy policy stays out of it, because it is told and not accepted.
+  See [accepting the terms](legal.md#accepting-the-terms).
+- **The Privacy policy is told above the box.** The paragraph under the title names the Privacy policy as a link. It
+  never sits on a line of its own under the box.
+- **Spacing.** The page's form is an `AxisForm`, so its parts are `spacing-lg` apart, with no margin of its own on
+  the paragraph or the buttons.
+- **A failed acceptance.** When saving the acceptance fails, the page shows an `error` alert as the form's `message`,
+  which reads "Your acceptance could not be saved. Try again.", in `vi` "Chưa lưu được việc đồng ý của bạn. Hãy thử
+  lại.". The box stays ticked, so Continue tries again, and a new try hides the alert.
+- **No focus moves.** The page is the first page the shell draws once `GET /api/me` answers, not a swap after an
+  action. The focus stays where a page load leaves it, and no field takes it, so the person reads the text before the
+  box.
+- **Licences stays open.** While a new version waits, the [Licences page](legal.md#open-source-licences) still opens,
+  so the legal line's Licences link never leads back to this page.
 
 ## Design system previews
 

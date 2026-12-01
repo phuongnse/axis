@@ -267,6 +267,12 @@ person reads it before the content it is about.
   [which widget](shared-widgets.md#which-widget) says. A Vitest check refuses an `AxisAlert` among a form's children, so
   no form draws its message after its fields. A site's form shows its own message above the form, see
   [saving](form-widget.md#saving).
+- **Under the title, before the intro** _(planned, #5389)_. On a card page or in a dialog, the form's message sits right
+  under the title, above the text that introduces the task. The intro text is the form's first part after its
+  `message`, and a Vitest check refuses an `AxisAlert` just before `<AxisForm`.
+- **A form's message spacing** _(planned, #5389)_. `AxisForm` draws its `message` through `SectionPart`'s message
+  block: several messages are `spacing-sm` apart, `spacing-md` sits above the form's parts, and the parts stay
+  `spacing-lg` apart.
 - **A dialog's message.** A dialog with a form gives its message to the form, as above. A dialog with no form draws its
   message first in its body, above the text.
 - **A table's message goes through `AxisTable`.** `below` draws it under the toolbar and the filter chips, above the
