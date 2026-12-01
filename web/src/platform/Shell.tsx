@@ -108,7 +108,23 @@ function activeNavigationKey(navigation: readonly NavigationItem[], pathname: st
  * column on every page, see `ReadOnlyBanner`. A shell given `account` has no tenant and shows no banner.
  */
 export function Shell(props: ShellProps) {
-  return props.account === undefined ? <TenantShell {...props} /> : <ShellLayout {...props} />
+  const { mode } = useThemeMode()
+  const { colour } = useDesignTokens()
+  const { locale, account } = props
+
+  useEffect(() => {
+    dayjs.locale(dayjsLocaleFor(locale))
+  }, [locale])
+
+  // This provider sets the locale. The text colour is set here, once, so text with no colour of its own in any page
+  // follows the mode.
+  return (
+    <div data-theme-mode={mode} style={{ colorScheme: mode, color: colour.text }}>
+      <ConfigProvider locale={antLocaleFor(locale)}>
+        {account === undefined ? <TenantShell {...props} /> : <ShellLayout {...props} />}
+      </ConfigProvider>
+    </div>
+  )
 }
 
 /**
@@ -116,24 +132,18 @@ export function Shell(props: ShellProps) {
  * and the shell's frame, see docs/reference/shell.md#layout. A shell given `account` has no tenant, so it never asks.
  */
 function TenantShell(props: ShellProps) {
-  const { mode } = useThemeMode()
-  const { colour } = useDesignTokens()
   const operatorTerms = useCurrentUser()?.operatorTerms
   if (!operatorTerms) {
     return <ShellLayout {...props} />
   }
   return (
-    <div data-theme-mode={mode} style={{ colorScheme: mode, color: colour.text }}>
-      <ConfigProvider locale={antLocaleFor(props.locale)}>
-        <OperatorTermsPage
-          terms={operatorTerms}
-          locales={props.locales}
-          locale={props.locale}
-          onLocaleChange={props.onLocaleChange}
-          legal={props.legal}
-        />
-      </ConfigProvider>
-    </div>
+    <OperatorTermsPage
+      terms={operatorTerms}
+      locales={props.locales}
+      locale={props.locale}
+      onLocaleChange={props.onLocaleChange}
+      legal={props.legal}
+    />
   )
 }
 
@@ -150,7 +160,6 @@ function ShellLayout({
   children,
 }: ShellProps) {
   const t = useText()
-  const { mode } = useThemeMode()
   const { pathname, state } = useLocation()
   const { colour, spacing } = useDesignTokens()
   // A page that matches no entry, such as a form opened from a table, marks the entry of the address it was opened
@@ -214,16 +223,11 @@ function ShellLayout({
     }
   }
 
-  useEffect(() => {
-    dayjs.locale(dayjsLocaleFor(locale))
-  }, [locale])
-
-  // This provider sets the locale, and the tighter menu items while a page claims the sidebar, as the page draws its
-  // own navigation there. It inherits the rest of the theme from the provider in theme.tsx.
-  // The text colour is set here, once, so text with no colour of its own in any page follows the mode.
+  // This provider sets the tighter menu items while a page claims the sidebar, as the page draws its own navigation
+  // there. It inherits the rest of the theme, and the locale, from the providers above it.
   return (
-    <div data-theme-mode={mode} style={{ colorScheme: mode, color: colour.text }}>
-      <ConfigProvider locale={antLocaleFor(locale)} theme={claimed ? claimedTheme : siteTheme}>
+    <>
+      <ConfigProvider theme={claimed ? claimedTheme : siteTheme}>
         {/* A design-system frame sets --shell-min-height to its own height, so its states fit their card. */}
         <Layout style={{ minHeight: 'var(--shell-min-height, 100vh)' }}>
           <Layout.Header
@@ -375,6 +379,6 @@ function ShellLayout({
           {!sidebar && <ShellFooter legal={legal} />}
         </Layout>
       </ConfigProvider>
-    </div>
+    </>
   )
 }

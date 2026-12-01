@@ -5,9 +5,10 @@ import { AxisButton } from './AxisButton'
 import { AxisForm } from './AxisForm'
 import { CardPage } from './CardPage'
 import { apiFetch } from './api'
-import { signOutSession, type OperatorTerms } from './currentUser'
+import { signOut, type OperatorTerms } from './currentUser'
 import { FilledText } from './FilledText'
-import { assignLocation } from './navigation'
+import { reloadLocation } from './navigation'
+import { useShellLegalLinks } from './shellLegalLinks'
 import type { SiteLegal } from './site'
 import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
@@ -36,6 +37,7 @@ export function OperatorTermsPage({
   onAccept?: (terms: OperatorTerms) => Promise<void>
 }) {
   const t = useText()
+  const legalLinks = useShellLegalLinks(legal)
   const { colour } = useDesignTokens()
   const [sending, setSending] = useState(false)
   const documents = {
@@ -50,33 +52,17 @@ export function OperatorTermsPage({
 
   const accept = () => {
     setSending(true)
-    onAccept(terms).then(
-      () => window.location.reload(),
-      (error: unknown) => {
-        console.warn('Accepting the terms failed', error)
-        setSending(false)
-      },
-    )
-  }
-  const signOut = () => {
-    signOutSession().then(assignLocation, (error: unknown) => console.warn('Signing out failed', error))
+    onAccept(terms).then(reloadLocation, (error: unknown) => {
+      console.warn('Accepting the terms failed', error)
+      setSending(false)
+    })
   }
 
   return (
     <CardPage
       title={t('shell.operatorTerms.title')}
       preferences={{ locales, locale, onLocaleChange }}
-      legal={{
-        privacyUrl: legal?.privacyUrl ?? undefined,
-        termsUrl: legal?.termsUrl ?? undefined,
-        licencesUrl: '/licences',
-        texts: {
-          legal: t('shell.legal.label'),
-          privacy: t('shell.legal.privacy'),
-          terms: t('shell.legal.terms'),
-          licences: t('shell.legal.licences'),
-        },
-      }}
+      legal={legalLinks}
     >
       <Typography.Paragraph style={{ margin: 0, color: colour.textMuted }}>
         <FilledText

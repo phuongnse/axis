@@ -3,9 +3,8 @@ import { useEffect, useState } from 'react'
 import { useLocation } from 'react-router'
 import { AxisButton } from './AxisButton'
 import { startSignIn } from './api'
-import { fetchCurrentUser, signOutSession, type CurrentUser } from './currentUser'
+import { fetchCurrentUser, signOut, type CurrentUser } from './currentUser'
 import { menuOf } from './menuActions'
-import { assignLocation } from './navigation'
 import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
 
@@ -57,9 +56,6 @@ export function UserMenu() {
     )
   }
 
-  const signOut = () => {
-    signOutSession().then(assignLocation, (error: unknown) => console.warn('Signing out failed', error))
-  }
   // Your account is the menu's one choice, marked while the account page is open. Sign out is an action
   // after a divider.
   const menu = menuOf(

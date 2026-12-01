@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { apiFetch } from './api'
+import { assignLocation } from './navigation'
 import { settledCurrentUser, sharedCurrentUser } from './currentUserCache'
 
 /** The signed-in user, as served by `GET /api/me`. */
@@ -99,4 +100,9 @@ export async function signOutSession(): Promise<string> {
   }
   const body = (await response.json()) as { signOutUrl: string }
   return body.signOutUrl
+}
+
+/** Ends the session and sends the browser to the identity provider's sign-out page, as every Sign out does. */
+export function signOut(): void {
+  signOutSession().then(assignLocation, (error: unknown) => console.warn('Signing out failed', error))
 }

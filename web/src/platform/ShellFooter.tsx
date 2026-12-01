@@ -2,8 +2,8 @@ import { Layout } from 'antd'
 import { useEffect, useState } from 'react'
 import { fetchAboutVersion } from './about'
 import { LegalLine } from './LegalLine'
+import { useShellLegalLinks } from './shellLegalLinks'
 import type { SiteLegal } from './site'
-import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
 
 /**
@@ -13,7 +13,7 @@ import { useDesignTokens } from './themeMode'
  */
 export function ShellFooter({ legal }: { legal?: SiteLegal | null }) {
   const { colour, spacing } = useDesignTokens()
-  const t = useText()
+  const legalLinks = useShellLegalLinks(legal)
   const [year] = useState(() => new Date().getFullYear())
   // `null` when nobody is signed in, `undefined` while it loads or when loading failed.
   const [version, setVersion] = useState<string | null | undefined>(undefined)
@@ -39,21 +39,7 @@ export function ShellFooter({ legal }: { legal?: SiteLegal | null }) {
         borderTop: `1px solid ${colour.borderSubtle}`,
       }}
     >
-      <LegalLine
-        copyright={copyright}
-        version={version != null ? `v${version}` : undefined}
-        links={{
-          privacyUrl: legal?.privacyUrl ?? undefined,
-          termsUrl: legal?.termsUrl ?? undefined,
-          licencesUrl: '/licences',
-          texts: {
-            legal: t('shell.legal.label'),
-            privacy: t('shell.legal.privacy'),
-            terms: t('shell.legal.terms'),
-            licences: t('shell.legal.licences'),
-          },
-        }}
-      />
+      <LegalLine copyright={copyright} version={version != null ? `v${version}` : undefined} links={legalLinks} />
     </Layout.Footer>
   )
 }
