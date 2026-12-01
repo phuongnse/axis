@@ -88,6 +88,7 @@
 # The cell quota journey serves a cell on the offset 4 and signs in an operator account of its own. Both start their cell
 # through tests/e2e/cell.ts. The sign-up journey serves a cell on the offset 13 and starts a control plane of its own, which
 # provisions its tenant in that cell, see docs/testing.md.
+# The operator's new terms journey serves its tenant on the offset 14, from a directory server with the cell settings.
 # The Ask AI agent spec serves its directory tenant on the offset 9, and the AI authoring journey spec on the offset 10. Each
 # makes its own certificate for `*.eval.localhost` and starts its own agent host and tunnel proxy, and stops them when it
 # ends, see docs/testing.md.

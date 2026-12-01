@@ -472,13 +472,13 @@ changed.
   the version of the Privacy policy that [the terms box](#the-terms-box) showed.
 - **At sign-up.** A confirm that succeeds records one acceptance of each document. A confirm that is
   refused records none.
-- **A new version** _(planned for M34, #4105)_. When a new version of either document is published, a tenant
+- **A new version**. When a new version of either document is published, a tenant
   administrator accepts it in the shell before any other page, see [the shell](shell.md#the-operators-new-terms). The control
   plane sends each tenant's cell the current versions and their addresses through the
   [provisioning API](tenant-lifecycle.md#provisioning-api). It reads back each acceptance that the cell keeps,
   and appends it to `control_plane.terms_acceptances` with the same columns as at sign-up. The `account` is
   the administrator's user id. One acceptance by any administrator covers the tenant for that document version.
-  The control plane's side is built, and the cell's page and gate are not:
+  The control plane's side works as follows:
   - **The job.** The recurring job `syncOperatorTerms` runs every 24 hours when the directory and a cell are set,
     and queues one `syncTenantOperatorTerms` job for each tenant that is not `deleting` or `deleted`, so a tenant
     that fails never stops the others. It queues nothing while the sign-up document settings are not set.
