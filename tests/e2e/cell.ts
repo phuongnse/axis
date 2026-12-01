@@ -7,7 +7,8 @@ import { startPublisher } from './admin-tool'
 import { startDirectoryServer } from './directory-server'
 import { required } from './server-settings'
 
-const cellSettings = {
+/** The settings that make a server or a tool a cell, which `runAdmin` also needs for `cell operator client add`. */
+export const cellSettings = {
   Cell__Id: 'vn-1',
   Cell__Region: 'vn',
   Cell__TenantDomain: 'localhost',

@@ -225,14 +225,39 @@ export async function decideFromInbox(page: Page, sitePath: string, title: strin
   await expect(page).toHaveURL(new RegExp(`/${sitePath}/approvals/todecide$`))
 }
 
-/** Saves a draft `title` of the type `typeName` with `amount` from My requests, and submits it. The current user is the requester. */
-export async function submitRequest(page: Page, sitePath: string, typeName: string, title: string, amount: string) {
-  await page.goto(`${journeyURL}/${sitePath}/approvals/myrequests`)
+/**
+ * Opens a new request from My requests on the site at `baseUrl`, with the type `typeName`, `title` and `amount` filled in.
+ * It does not save the form, so the caller clicks Save.
+ */
+export async function openNewRequest(
+  page: Page,
+  sitePath: string,
+  typeName: string,
+  title: string,
+  amount: string,
+  baseUrl = journeyURL,
+) {
+  await page.goto(`${baseUrl}/${sitePath}/approvals/myrequests`)
   await page.getByRole('button', { name: 'New request', exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/${sitePath}/approvals/requestform/new$`))
   await choose(page, 'type', 'Type', typeName)
   await page.getByRole('textbox', { name: 'Title', exact: true }).fill(title)
   await page.getByLabel(fieldLabel('Amount')).fill(amount)
+}
+
+/**
+ * Saves a draft `title` of the type `typeName` with `amount` from My requests, and submits it. The current user is the
+ * requester. `baseUrl` is the site's address, and it defaults to the journey tenant's.
+ */
+export async function submitRequest(
+  page: Page,
+  sitePath: string,
+  typeName: string,
+  title: string,
+  amount: string,
+  baseUrl = journeyURL,
+) {
+  await openNewRequest(page, sitePath, typeName, title, amount, baseUrl)
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/${sitePath}/approvals/myrequests$`))
 

@@ -149,7 +149,8 @@ export async function deleteRecord(recordsPath: string, id: string, signal?: Abo
  * Creates a record when `id` is `null`, and updates the record otherwise. `body` is the prepared
  * body text, so number text reaches the server unchanged. With `form`, the request names that form
  * in `?form=`, so the server also enforces the form's `requiredWhen`. A 400 or 409, and a 403 for a
- * quota refusal, come back as the problem; any other failure throws.
+ * tenant refusal (past a quota or while the tenant is read-only, see
+ * docs/reference/subscriptions.md#the-read-only-tenant), come back as the problem; any other failure throws.
  */
 export async function saveRecord(
   recordsPath: string,

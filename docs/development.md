@@ -5,6 +5,14 @@ scripts set up: the database roles, the Keycloak realms and their users, and the
 Production installs follow [installation](reference/installation.md), the short list of commands is
 in [AGENTS.md](../AGENTS.md#commands), and the test levels and rules are in [testing](testing.md).
 
+## Hosts
+
+This section says which machines run the scripts, so a developer knows before running `scripts/setup.sh`.
+The scripts run on Linux, on macOS and on Windows inside WSL2, the same Linux that Docker Desktop uses there.
+Native Windows, such as Git Bash, is not supported yet. There `scripts/setup.sh` stops with an "Unsupported
+operating system" error, because `install_tools` in `scripts/lib/tools.sh` installs its pinned tools only on
+Linux and macOS.
+
 ## Scripts
 
 The scripts build, check and run Axis, and NexKit and CI run the same ones as their checks. Run them
@@ -81,8 +89,8 @@ file, the `Dockerfile` or a test script names an image that the list lacks.
    `Microsoft.AspNetCore.OpenApi`. The server registers the generator and serves no document.
 
 **Globalization.** `Directory.Build.props` builds every project with invariant globalization, except on
-Windows. .NET on Windows needs ICU to find an IANA time zone such as `Asia/Ho_Chi_Minh`, and the samples
-name one. Builds on Linux, on macOS and in the images stay invariant.
+native Windows. .NET on native Windows needs ICU to find an IANA time zone such as `Asia/Ho_Chi_Minh`, and
+the samples name one. Builds on Linux, on macOS, inside WSL2, which is Linux, and in the images stay invariant.
 
 #### Bundle budget
 
@@ -204,7 +212,7 @@ runs Playwright in Chromium. It:
   `axis_journey_schema` and `axis_journey_runtime`, and its server on `127.0.0.2`, which the worker
   and the publisher serve too;
 - starts Mailpit with its SMTP and API ports published on 127.0.0.1, and gives Playwright its API address
-  as `AXIS_E2E_MAILPIT_URL`;
+  as `AXIS_E2E_MAILPIT_URL` and its SMTP port as `AXIS_E2E_MAILPIT_SMTP_PORT`;
 - starts the control plane with its databases `axis_controlplane` and `axis_directory`, which sends its emails
   to that Mailpit, see [the E2E stack](testing.md#the-e2e-stack);
 - makes a throwaway TLS certificate for the run, which the https server of each spec that runs `tenant create`

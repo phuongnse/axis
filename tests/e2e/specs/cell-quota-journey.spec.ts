@@ -1,5 +1,6 @@
 import type { Browser, Page } from '@playwright/test'
 import { expect, test } from '../test'
+import { giveApplicationRole } from '../application-roles'
 import { startCell } from '../cell'
 import { confirmDialog, waitForDialog } from '../dialogs'
 import { fieldLabel } from '../fields'
@@ -76,24 +77,6 @@ async function signInFirstAdministrator(tenant: string): Promise<Page> {
   return page
 }
 
-/** Gives the administrator the `admin` role of the Approvals application, on the users page. */
-async function giveApplicationAdmin(page: Page, tenant: string) {
-  const email = `first-admin@${tenant}.test`
-  await page.goto(`https://${host(tenant)}/users`)
-  const main = page.getByRole('main')
-  await main.getByRole('searchbox', { name: 'Search', exact: true }).fill(email)
-  await page.keyboard.press('Enter')
-  await main.getByRole('row').filter({ hasText: email }).getByRole('link').click()
-
-  const section = page.getByTestId('user-roles').getByRole('region', { name: 'Approvals', exact: true })
-  const role = section.getByTestId('user-role').filter({ hasText: 'admin' })
-  await role.getByRole('button', { name: 'Give', exact: true }).click()
-  const dialog = await waitForDialog(page, 'Give this role?')
-  await expect(dialog).toContainText('Role: admin')
-  await dialog.getByRole('button', { name: 'Give', exact: true }).click()
-  await expect(role.getByText('Given', { exact: true })).toBeVisible()
-}
-
 /** Opens the form of a new department on `tenant`'s Departments page, fills it and saves. */
 async function openNewDepartment(page: Page, tenant: string, code: string, name: string) {
   await page.goto(`https://${host(tenant)}${departments}`)
@@ -132,7 +115,7 @@ test('the operator creates two tenants from the approvals application and their 
 
   for (const tenant of [full, room]) {
     administrators[tenant] = await signInFirstAdministrator(tenant)
-    await giveApplicationAdmin(administrators[tenant], tenant)
+    await giveApplicationRole(administrators[tenant], `https://${host(tenant)}`, `first-admin@${tenant}.test`, 'Approvals', 'admin')
     // Both tenants save a department while neither is over its quota.
     await saveDepartment(administrators[tenant], tenant, 'FIRST', `First department of ${tenant}`)
   }
