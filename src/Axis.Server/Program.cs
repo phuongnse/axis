@@ -186,6 +186,7 @@ builder.Services.AddSingleton<TenantUsageStore>();
 builder.Services.AddSingleton<HostKeyStore>();
 builder.Services.AddSingleton<TenantDailyCounterStore>();
 builder.Services.AddSingleton<IStudioWriteLock, PlatformStudioWriteLock>();
+builder.Services.AddSingleton<OperatorTermsHere>();
 builder.Services.AddSingleton(provider => new TenantLeases(provider.GetRequiredService<NpgsqlDataSource>(), provider.GetRequiredService<ILogger<TenantLeases>>()));
 builder.Services.AddSingleton<QueryLeases>();
 builder.Services.AddSingleton<IStudioFileWriter, StudioFileWriter>();
@@ -340,6 +341,8 @@ app.UseAuthentication();
 // After the session, so a service account or session is known, and before the limiter and every route, so a refused write
 // reads no body and uses no limit.
 app.UseReadOnlyTenant();
+// After the session and the read-only check, before the limiter and the routes.
+app.UseOperatorTermsGate();
 
 // After authentication, so the caller is known and a refused request still gets its 401 or 403 first.
 app.UseWhen(context => !RateLimits.IsCallback(context), branch => branch.UseRateLimiter());

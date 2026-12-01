@@ -346,7 +346,7 @@ platform tools they may open.
 | `tenantStatus`      | `readOnly` while the tenant is [read-only](subscriptions.md#the-read-only-tenant), otherwise `active`. A suspended tenant is never served                   |
 | `billingUrl`        | The operator's billing page from [`Cell:BillingPageUrl`](host-settings.md#cell-settings), with `{tenantId}` replaced by the tenant's id, for a user who holds the administrator role in a tenant of a cell. Otherwise null, also in a preview tenant and without the setting |
 | `tenantExports`     | True for a user who holds the administrator role in a tenant of a cell that is not a preview tenant, the tenants whose [export routes](tenant-lifecycle.md#exports-by-a-tenant-administrator) answer. Otherwise false |
-| `operatorTerms`     | For a user who holds the administrator role in a tenant of a cell that is not a preview tenant, the documents of the operator that wait for acceptance, or `null` when the control plane has set no terms for the tenant or nothing waits. Otherwise `null`. It is `{ "terms", "dpa", "privacy" }`: `terms` and `dpa` are each `{ "version", "url" }`, or `null` when that document does not wait, and `privacy` is the Privacy policy's `{ "version", "url" }`, which is told and never accepted. A document waits when its current version, set through [the provisioning API](tenant-lifecycle.md#routes), differs from the version the tenant last accepted and from every acceptance the cell has recorded. The `url` is the document's address in the language of the request's `Accept-Language`, picked as the platform texts are, with English as the fallback, or `null` while the document has no address |
+| `operatorTerms`     | For a user who holds the administrator role in a tenant of a cell that is not a preview tenant, the documents of the operator that wait for acceptance, or `null` when the control plane has set no terms for the tenant or nothing waits. Otherwise `null`. It is `{ "terms", "dpa", "privacy" }`: `terms` and `dpa` are each `{ "version", "url" }`, or `null` when that document does not wait, and `privacy` is the Privacy policy's `{ "version", "url" }`, which is told and never accepted. A document waits when its current version, set through [the provisioning API](tenant-lifecycle.md#routes), differs from the version the tenant last accepted and from every acceptance the cell has recorded. The host reads what waits from the tenant catalogue, on the [same terms as the gate](#the-operators-new-terms), so a version set through the provisioning API shows at the host's next directory refresh and an acceptance on the host shows at once. The `url` is the document's address in the language of the request's `Accept-Language`, picked as the platform texts are, with English as the fallback, or `null` while the document has no address |
 
 - **The tenant's setting** _(planned for M35)_. `studioAi` is also false while the tenant's [AI authoring](user-administration.md#ai-authoring) setting is off.
 
@@ -377,6 +377,33 @@ no session, see [machine callers](#machine-callers). The routes that stay open, 
 needs them before anyone signs in, are on [the open list](#authentication-by-default), and the
 identity provider's return to `GET /api/auth/callback` is open too. `POST /api/auth/sign-out` needs
 the CSRF header but no session.
+
+### The operator's new terms
+
+While a new version of the operator's terms of service or data processing agreement waits for a tenant administrator,
+the cell refuses that administrator's other API calls. The shell's acceptance page is in
+[the operator's new terms](shell.md#the-operators-new-terms), and the record of an acceptance is in
+[terms acceptance](sign-up.md#terms-acceptance).
+
+- **Who is refused.** A person whose session holds the administrator role, in a cell tenant that is not a preview
+  tenant, while a document waits for the tenant. Every call under `/api/` is refused, including a call to a path that
+  has no route. The answer is a `403` problem details response with the title "Accept the new terms to go on." and
+  the `reason` `operator-terms-pending`. The title never names the tenant, and the SPA shows it as it shows the
+  [read-only](subscriptions.md#the-read-only-tenant) and [quota](tenant-quotas.md#refusals) refusals.
+- **Six calls stay open.** `GET /api/me`, `POST /api/me/operator-terms`, `POST /api/auth/sign-out`,
+  `GET /api/licences`, `GET /api/site` and `GET /api/texts/{locale}`. The first four are the acceptance page's own
+  calls and the Licences page. The last two are anonymous and let the SPA draw any page.
+- **Nobody else is refused.** Other people in the tenant, a machine caller or service account with a bearer token, a
+  preview tenant and the cell console never get this refusal.
+- **The tenant catalogue holds what waits.** Each host reads the waiting documents with the rest of the
+  [tenant catalogue](../architecture.md#tenant-directory) at every directory refresh, so the check reads no database on a call.
+  A version set through the provisioning API starts to wait on a host at that host's next refresh. The host that
+  takes an acceptance keeps a memory of it, so it lets the administrator through on the next call, and the other
+  hosts follow at their next refresh. A refresh that read the tenant before an acceptance never brings the wait back
+  on the host that took it, and a newer version waits again.
+- **The order.** In a [read-only tenant](subscriptions.md#the-read-only-tenant) a write is refused as read-only first,
+  and the acceptance route is on the read-only open list, so an administrator can still accept. The refusal comes
+  after the session is read and before the rate limiter and the route, so it reads no request body.
 
 ### CSRF header
 

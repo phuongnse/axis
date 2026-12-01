@@ -497,6 +497,8 @@ other page of the shell.
   box.
 - **Licences stays open.** While a new version waits, the [Licences page](legal.md#open-source-licences) still opens,
   so the legal line's Licences link never leads back to this page.
+- **The server refuses other calls.** While a new version waits, the server refuses the administrator's other API
+  calls, so no page's calls run before the acceptance, see [the operator's new terms](security.md#the-operators-new-terms).
 
 ## Design system previews
 
