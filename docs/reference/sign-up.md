@@ -41,9 +41,9 @@ sends nothing outside the region.
   fields, as every platform form does.
 - **Languages.** The page is in `en` and `vi`. It starts in `vi` for a Vietnamese browser and in `en`
   otherwise, and the shared "Language and theme" menu switches between them.
-- **No trial told on the page** _(planned for M33)_. No text of the page says whether an email already
+- **No trial told on the page**. No text of the page says whether an email already
   had a trial, see [one trial for each email](#bots-and-abuse).
-- **Sign up** _(planned for M33)_. The finish button Sign up, as wide as the card, ends the form. A click
+- **Sign up**. The finish button Sign up, as wide as the card, ends the form. A click
   checks every field, an email's format included, focuses the first that is wrong and sends nothing,
   and sends nothing while the subdomain is refused or still being checked. The button is busy while the
   sign-up is sent and is never off because the form is wrong. A success goes on to

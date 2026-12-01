@@ -110,7 +110,7 @@ cannot use up a replica.
   its client address.
 - **Open routes.** `GET /api/site`, `GET /api/texts/{locale}`, `GET /.well-known/oauth-protected-resource/mcp`, `/health` and
   the SPA's static files and pages have no limit.
-- **The control plane** _(planned for M33)_. The [control plane](control-plane.md) is another service with limits of
+- **The control plane**. The [control plane](control-plane.md) is another service with limits of
   its own: the `sign_up` partition of [sign-up](sign-up.md#bots-and-abuse). It counts its refusals in the same metric, with `sign_up` as
   `axis.partition`, see [the control plane's metrics](control-plane.md).
 - **The billing API** _(planned for M34)_. The control plane's [billing API](billing-api.md#rate-limits) has a `billing`

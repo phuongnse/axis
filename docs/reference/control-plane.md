@@ -34,8 +34,6 @@ through a cell's API.
 
 ## Two parts
 
-_(planned for M33)_
-
 The control plane has a directory for all regions and one regional part in each region, so that
 personal data stays in its region.
 

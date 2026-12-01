@@ -50,8 +50,6 @@ The directory sends a new tenant to the least full cell of its region that has r
 
 ## Routing a host
 
-_(planned for M33)_
-
 A tenant's traffic goes from DNS straight to its cell, so nothing global sits in its path.
 
 - **DNS, not a router.** Each tenant's subdomain gets a `CNAME` record of its own to its cell's
