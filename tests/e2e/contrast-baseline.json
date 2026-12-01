@@ -1,29 +1,5 @@
 [
   {
-    "preview": "field-boolean",
-    "state": "Editable",
-    "mode": "dark",
-    "element": "border checkbox \"Urgent\""
-  },
-  {
-    "preview": "field-boolean",
-    "state": "Required, help text and error",
-    "mode": "dark",
-    "element": "border checkbox \"urgent\""
-  },
-  {
-    "preview": "form",
-    "state": "Read-only by a condition",
-    "mode": "dark",
-    "element": "border checkbox \"urgent\""
-  },
-  {
-    "preview": "form",
-    "state": "Wizard steps",
-    "mode": "dark",
-    "element": "border checkbox \"urgent\""
-  },
-  {
     "preview": "states",
     "state": "Loading",
     "mode": "dark",

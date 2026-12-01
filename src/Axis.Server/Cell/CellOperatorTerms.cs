@@ -15,7 +15,7 @@ namespace Axis.Server.CellApi;
 /// <summary>
 /// The operator's terms of a tenant: the current version and addresses of the terms of service, the data processing agreement and the
 /// Privacy policy, and the acceptances of a tenant administrator, see <c>docs/reference/tenant-lifecycle.md#routes</c> and
-/// <c>docs/reference/sign-up.md#terms-acceptance</c>. The gate that refuses other calls while a document waits is <see cref="Axis.Server.Tenancy.OperatorTermsGate"/>, and no page asks for the acceptance yet.
+/// <c>docs/reference/sign-up.md#terms-acceptance</c>. The gate that refuses other calls while a document waits is <see cref="Axis.Server.Tenancy.OperatorTermsGate"/>, and the tenant's shell asks for the acceptance on <c>OperatorTermsPage</c>, see <c>docs/reference/shell.md#the-operators-new-terms</c>.
 /// <para>
 /// <c>PUT /api/cell/tenants/{id}/operator-terms</c> sets the three documents at once, see <see cref="SetAsync"/>.
 /// <c>GET /api/cell/tenants/{id}/operator-terms/acceptances</c> lists the acceptances, see <see cref="ListAcceptancesAsync"/>.
