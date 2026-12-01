@@ -1,7 +1,9 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { designTokensFor } from '../src/platform/designTokens'
 import { formItem, isRequiredLabel } from '../src/test/antd'
+import { withAntdStyles } from '../src/test/antdStyles'
 import { SignUpEntry } from './SignUpEntry'
 
 // Web Crypto is unreliable under jsdom, so the solver answers at once. The end-to-end sign-up journey runs the real one.
@@ -202,6 +204,53 @@ describe('SignUpEntry', () => {
     for (let index = 1; index < inOrder.length; index++) {
       expect(inOrder[index - 1].compareDocumentPosition(inOrder[index]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     }
+  })
+
+  describe('the form layout', () => {
+    withAntdStyles()
+
+    it('stacks the fields, the terms box, the privacy notice and the button spacing-lg apart in one stack', async () => {
+      vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US')
+      stubServer()
+      render(<SignUpEntry />)
+      await screen.findByRole('radio', { name: /Approvals/ })
+
+      const stack = screen.getByRole('button', { name: 'Sign up' }).closest('form')?.firstElementChild as HTMLElement
+      const elements = [
+        formItem(screen.getByRole('textbox', { name: 'Full name' })),
+        formItem(screen.getByRole('textbox', { name: 'Work email' })),
+        formItem(screen.getByRole('textbox', { name: 'Business name' })),
+        formItem(screen.getByRole('textbox', { name: 'Subdomain' })),
+        formItem(screen.getByRole('combobox', { name: 'Language' })),
+        formItem(screen.getByRole('radiogroup', { name: 'Start from' })),
+        formItem(screen.getByRole('checkbox')),
+        screen.getByText(/Your name and email are used/),
+        screen.getByRole('button', { name: 'Sign up' }),
+      ]
+
+      // Each part is one child of the stack, which is what spaces it: the item that holds it, or the part itself.
+      const parts = elements.map((element) => [...stack.children].find((child) => child.contains(element)))
+      expect(parts).not.toContain(undefined)
+      expect(new Set(parts).size).toBe(elements.length)
+      expect(stack).toHaveStyle({ gap: `${designTokensFor('light').spacing.lg}px` })
+    })
+
+    it('draws a failed sign-up alert in the same stack, before the first field, and takes the focus to it', async () => {
+      vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US')
+      stubServer(undefined, () => new Response(null, { status: 500 }))
+      const user = userEvent.setup()
+      render(<SignUpEntry />)
+      await fillForm(user)
+
+      await user.click(screen.getByRole('button', { name: 'Sign up' }))
+
+      const wrapper = (await screen.findByRole('alert')).parentElement as HTMLElement
+      const fullName = formItem(screen.getByRole('textbox', { name: 'Full name' }))
+      expect(wrapper).toHaveFocus()
+      expect(wrapper.parentElement).toBe(fullName.parentElement)
+      expect(wrapper.parentElement).toHaveStyle({ gap: `${designTokensFor('light').spacing.lg}px` })
+      expect(wrapper.compareDocumentPosition(fullName) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    })
   })
 
   it('marks the required fields and gives each field its help', () => {

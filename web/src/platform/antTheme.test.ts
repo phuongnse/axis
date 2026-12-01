@@ -305,7 +305,14 @@ describe('the Ant Design theme with page values', () => {
 
 describe('theme values', () => {
   const sources = import.meta.glob(
-    ['../**/*.{ts,tsx}', '!../**/*.test.{ts,tsx}', '!./designTokens.ts', '!./antTheme.ts'],
+    [
+      '../**/*.{ts,tsx}',
+      '!../**/*.test.{ts,tsx}',
+      '!./designTokens.ts',
+      '!./antTheme.ts',
+      '../../sign-up/**/*.{ts,tsx}',
+      '!../../sign-up/**/*.test.{ts,tsx}',
+    ],
     {
       query: '?raw',
       import: 'default',
@@ -324,6 +331,11 @@ describe('theme values', () => {
 
   it('finds the sources', () => {
     expect(Object.keys(sources).length).toBeGreaterThan(50)
+  })
+
+  it('reads the sign-up sources and no sign-up test', () => {
+    expect(Object.keys(sources)).toContain('../../sign-up/SignUpPage.tsx')
+    expect(Object.keys(sources)).not.toContain('../../sign-up/SignUpEntry.test.tsx')
   })
 
   it('takes the width of every dialog from a dialog size token', () => {

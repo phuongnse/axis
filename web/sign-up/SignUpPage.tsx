@@ -5,9 +5,9 @@ import { AcceptTermsField } from '../src/platform/AcceptTermsField'
 import { AxisAlert } from '../src/platform/AxisAlert'
 import { AxisButton } from '../src/platform/AxisButton'
 import { AxisField, type AxisFieldStatus } from '../src/platform/AxisField'
+import { AxisForm } from '../src/platform/AxisForm'
 import { FilledText } from '../src/platform/FilledText'
 import { placeProblemErrors } from '../src/platform/problemErrors'
-import { requiredMark } from '../src/platform/requiredMark'
 import { StartFromField } from '../src/platform/StartFromField'
 import { useText } from '../src/platform/texts'
 import { useDesignTokens } from '../src/platform/themeMode'
@@ -351,11 +351,6 @@ export function SignUpPage({
       titleRef={titleRef}
       documents={documents}
     >
-      {formErrors.length > 0 && (
-        <div ref={formErrorRef} tabIndex={-1}>
-          <AxisAlert kind="error" message={formErrors.join(' ')} />
-        </div>
-      )}
       {sent && (
         <Flex vertical gap={spacing.md} align="flex-start">
           <Typography.Paragraph style={{ margin: 0 }}>
@@ -379,15 +374,19 @@ export function SignUpPage({
         </Flex>
       )}
       <div hidden={sent !== null}>
-        <Form
+        <AxisForm<SignUpValues>
           form={form}
           name="sign-up"
-          layout="vertical"
-          requiredMark={requiredMark}
           noValidate
           initialValues={{ language: locale }}
-          scrollToFirstError={{ focus: true }}
           onFinish={send}
+          message={
+            formErrors.length > 0 ? (
+              <div ref={formErrorRef} tabIndex={-1}>
+                <AxisAlert kind="error" message={formErrors.join(' ')} />
+              </div>
+            ) : undefined
+          }
         >
           <AxisField
             label={t('signUp.fullName')}
@@ -490,10 +489,10 @@ export function SignUpPage({
               }}
             />
           </Typography.Paragraph>
-          <AxisButton role="finish" htmlType="submit" block loading={sending} style={{ marginTop: spacing.lg }}>
+          <AxisButton role="finish" htmlType="submit" block loading={sending}>
             {t('signUp.submit')}
           </AxisButton>
-        </Form>
+        </AxisForm>
       </div>
     </SignUpFrame>
   )
