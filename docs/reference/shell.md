@@ -25,7 +25,7 @@ their own controls where they expect them.
   sidebar, on every page of every site. It says that the workspace is read-only and why. An
   administrator in a cell also gets a link to the billing page, the `billingUrl` of
   `GET /api/me`, see [the current user](security.md#roles-and-the-current-user). The cell console's host has no tenant, so it shows no banner.
-- **The operator's new terms** _(planned for M34, #4105)_. While a new version of the operator's terms waits for a
+- **The operator's new terms**. While a new version of the operator's terms waits for a
   tenant administrator's acceptance, the shell shows that administrator the acceptance page in place of every other
   page, see [the operator's new terms](#the-operators-new-terms).
 - **Mark and title.** The mark is the first letter of the site's title on a `primary` tile with
@@ -465,8 +465,6 @@ re-authentication that Axis asks for every 8 hours.
   button reuses `shell.account.signIn`.
 
 ## The operator's new terms
-
-_(planned for M34, #4105)_
 
 While a new version of the operator's terms waits, a tenant administrator sees this acceptance page before any
 other page of the shell.
