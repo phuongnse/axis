@@ -1111,3 +1111,53 @@ describe('antLocaleFor', () => {
     expect(dayjsLocaleFor('fr')).toBe('en')
   })
 })
+
+describe("Shell with the operator's new terms waiting", () => {
+  /** Answers GET /api/me with an administrator for whom the operator's new terms wait. */
+  function stubWaitingTerms() {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: string) =>
+        input === '/api/me'
+          ? new Response(
+              JSON.stringify({
+                id: 'u1',
+                displayName: 'Alex Morgan',
+                roles: ['Administrator'],
+                users: true,
+                tenantStatus: 'active',
+                operatorTerms: {
+                  terms: { version: '2026-12-01', url: 'https://example.com/terms' },
+                  dpa: null,
+                  privacyUrl: 'https://example.com/privacy',
+                },
+              }),
+              { status: 200 },
+            )
+          : new Response(null, { status: 404 }),
+      ),
+    )
+  }
+
+  it('shows the acceptance page in place of the page, with the focus on its title', async () => {
+    stubWaitingTerms()
+    renderShell('en', ['/'], [], <p>The page</p>)
+
+    const title = await screen.findByRole('heading', { name: 'shell.operatorTerms.title' })
+    await waitFor(() => expect(title).toHaveFocus())
+    expect(screen.queryByText('The page')).not.toBeInTheDocument()
+  })
+
+  it('keeps the Licences page open, so its link never leads back to the acceptance page', async () => {
+    stubWaitingTerms()
+    renderShell('en', ['/licences'], [], <p>The licences</p>)
+
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/me', expect.anything()))
+    // Lets the loaded user reach the shell, which would draw the acceptance page by now.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    })
+    expect(screen.getByText('The licences')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'shell.operatorTerms.title' })).not.toBeInTheDocument()
+  })
+})

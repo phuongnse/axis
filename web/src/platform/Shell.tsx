@@ -8,6 +8,7 @@ import { AxisButton } from './AxisButton'
 import { antLocaleFor, dayjsLocaleFor } from './antLocale'
 import { NotificationBell } from './NotificationBell'
 import { OperatorTermsPage } from './OperatorTermsPage'
+import { licencesPath } from './shellLegalLinks'
 import { useCurrentUser } from './currentUser'
 import { ReadOnlyBanner } from './ReadOnlyBanner'
 import { PreferencesMenu } from './PreferencesMenu'
@@ -133,7 +134,9 @@ export function Shell(props: ShellProps) {
  */
 function TenantShell(props: ShellProps) {
   const operatorTerms = useCurrentUser()?.operatorTerms
-  if (!operatorTerms) {
+  // The legal pages stay readable before anyone accepts, so the Licences link never leads back here.
+  const legalPage = useLocation().pathname === licencesPath
+  if (!operatorTerms || legalPage) {
     return <ShellLayout {...props} />
   }
   return (
