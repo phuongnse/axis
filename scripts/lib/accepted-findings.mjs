@@ -4,6 +4,11 @@ import { readFileSync } from 'node:fs'
 // (scripts/scan-images.mjs) share, so their time frames and messages cannot drift apart. A high or
 // critical finding fails unless an entry of the accepted list names its advisory and package and
 // its time frame, counted from the date it was found, has not ended.
+//
+// Past its time frame, a finding with no fix may pass on the owner's acceptance, an `until` date and
+// an `assessment` of the entry (D172, docs/development.md#dependency-updates). `until` is at most
+// the severity's time frame after the day of the scan. The acceptance fails once `until` has passed
+// and as soon as the scanner names a fixed version of the finding.
 const failing = new Set(['high', 'critical'])
 const timeFrameDays = { critical: 7, high: 30 }
 const datePattern = /^\d{4}-\d{2}-\d{2}$/
@@ -57,13 +62,22 @@ export function readAccepted(file, today) {
     else if (!entry.package) failures.push(`accepted list: ${name}: has no package`)
     else if (found === null) failures.push(`accepted list: ${name}: found must be a date as YYYY-MM-DD`)
     else if (found > today) failures.push(`accepted list: ${name}: found is after today`)
-    else entries.push({ advisory: entry.advisory, package: entry.package, found })
+    else if (entry.until !== undefined || entry.assessment !== undefined) {
+      const until = parseDay(entry.until)
+      if (until === null) failures.push(`accepted list: ${name}: until must be a date as YYYY-MM-DD`)
+      else if (typeof entry.assessment !== 'string' || entry.assessment.trim() === '') {
+        failures.push(`accepted list: ${name}: an acceptance needs an assessment`)
+      } else entries.push({ advisory: entry.advisory, package: entry.package, found, until })
+    } else entries.push({ advisory: entry.advisory, package: entry.package, found, until: null })
   })
   return { entries, failures }
 }
 
-// Marks each high or critical finding: blocking, or accepted until its deadline.
+// Marks each high or critical finding: blocking, accepted until its deadline, or accepted past its
+// deadline until the owner's `until` date. Returns the failures of the entries that went too far.
 export function applyAccepted(findings, entries, today) {
+  const failures = []
+  const tooFar = new Set()
   for (const finding of findings) {
     const severity = String(finding.severity).toLowerCase()
     if (!failing.has(severity)) continue
@@ -74,10 +88,27 @@ export function applyAccepted(findings, entries, today) {
     if (today <= deadline) {
       finding.blocking = false
       finding.note = `accepted until ${formatDay(deadline)}`
-    } else {
+    } else if (entry.until === null) {
       finding.note = `past its time frame since ${formatDay(deadline)}`
+    } else if (entry.until > today + timeFrameDays[severity] * dayMs) {
+      finding.note = `past its time frame since ${formatDay(deadline)}`
+      if (!tooFar.has(entry)) {
+        tooFar.add(entry)
+        failures.push(
+          `accepted list: ${entry.advisory} ${entry.package}: until is more than ${timeFrameDays[severity]} days after today`,
+        )
+      }
+    } else if (finding.fixedVersion) {
+      finding.note = `a fix exists: ${finding.fixedVersion}`
+    } else if (today > entry.until) {
+      finding.note = `acceptance ended ${formatDay(entry.until)}`
+    } else {
+      finding.blocking = false
+      finding.acceptedPast = true
+      finding.note = `accepted past its time frame until ${formatDay(entry.until)}`
     }
   }
+  return failures
 }
 
 // Prints each finding, the totals and the failures, and returns the exit code: 1 when a finding
@@ -98,11 +129,12 @@ export function printReport(findings, failures, { sourceWidth = 12 } = {}) {
 
   const blocking = findings.filter((finding) => finding.blocking)
   const high = findings.filter((finding) => finding.blocking !== undefined)
-  const within = high.length - blocking.length
+  const past = findings.filter((finding) => finding.acceptedPast).length
+  const within = high.length - blocking.length - past
   if (findings.length === 0 && failures.length === 0) console.log('No known vulnerabilities')
   if (findings.length > 0) {
     console.log(
-      `${findings.length} known vulnerabilities, ${high.length} high or critical, ${within} accepted within their time frame`,
+      `${findings.length} known vulnerabilities, ${high.length} high or critical, ${within} accepted within their time frame, ${past} accepted past their time frame`,
     )
   }
   for (const failure of failures) console.error(`Scan failed, ${failure}`)

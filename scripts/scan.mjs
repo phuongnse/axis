@@ -6,7 +6,9 @@ import { applyAccepted, parseJson, printReport, readAccepted, todayFromEnv } fro
 // Scans the .NET solution and the npm packages for known vulnerabilities. It prints every finding
 // and fails on a high or critical one, and on any scan that cannot complete. A high or critical
 // finding that scripts/scan-accepted.json records with the date it was found passes until its time
-// frame ends, then fails again. DOTNET and NPM name the commands, SCAN_ACCEPTED the accepted list
+// frame ends, then fails again, unless the owner accepted it past its time frame for a short time
+// with an `until` date and an assessment (D172). That acceptance ends when `until` passes and when
+// npm audit names a fix. NuGet's report names none, so a NuGet acceptance ends on its date. DOTNET and NPM name the commands, SCAN_ACCEPTED the accepted list
 // and SCAN_TODAY (YYYY-MM-DD) the date, so the tests can replace them.
 const root = fileURLToPath(new URL('..', import.meta.url))
 const dotnet = process.env.DOTNET ?? 'dotnet'
@@ -73,6 +75,14 @@ function scanNuGet() {
   }
 }
 
+// Names the fix that npm audit offers for the package: its version, or `npm audit fix` when npm can
+// fix it in place. `fixAvailable` describes the whole package, not one advisory.
+function fixedVersion(fixAvailable, name) {
+  if (fixAvailable === true) return 'npm audit fix'
+  if (typeof fixAvailable !== 'object' || fixAvailable === null) return undefined
+  return fixAvailable.name === name ? fixAvailable.version : `${fixAvailable.name} ${fixAvailable.version}`
+}
+
 function scanNpm(folder) {
   const audit = run(npm, ['audit', '--audit-level=high', '--json'], path.join(root, folder))
   const report = parseJson(audit.stdout, `npm audit in ${folder}`)
@@ -97,6 +107,7 @@ function scanNpm(folder) {
         advisory: id,
         url: via.url,
         title: via.title,
+        fixedVersion: fixedVersion(vulnerability.fixAvailable, via.name ?? name),
       })
     }
   }
@@ -114,5 +125,5 @@ for (const [name, scan] of scans) {
 const today = todayFromEnv()
 const { entries, failures: listFailures } = readAccepted(acceptedPath, today)
 failures.push(...listFailures)
-applyAccepted(findings, entries, today)
+failures.push(...applyAccepted(findings, entries, today))
 process.exit(printReport(findings, failures))
