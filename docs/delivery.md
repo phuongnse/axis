@@ -126,8 +126,8 @@ that holds it.
   mark. Autopilot's `max_parallel` setting caps how many issues run at once, so that their agent
   sessions fit in the Claude usage limits and their rounds of checks in the runner jobs. The owner
   tunes it, as [D144](decisions/d144-branches-need-not-be-up-to-date.md) agrees.
-- **A second Claude subscription takes over at the usage limit,** as the fallback agent in
-  `agents`, so NexKit pauses only when both are at their limit.
+- **One Claude subscription runs every agent,** the one agent in `agents`. A run that reaches its
+  usage limit pauses and resumes after the reset, with NexKit's `usage_limit` setting at its default.
 - **A run that stops on a transient error runs again after NexKit's waits,** its
   [`retry`][nexkit-retry] setting, which Axis leaves at NexKit's default, so an outage of an outside
   service delays a round and asks for the owner only when it outlasts the waits, as
