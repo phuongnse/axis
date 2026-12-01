@@ -1,12 +1,11 @@
 import { Flex, Form, Input, Select, Typography } from 'antd'
 import { useEffect, useRef, useState } from 'react'
 import { apiFetch } from '../src/platform/api'
-import { AcceptTermsField } from '../src/platform/AcceptTermsField'
+import { AcceptTermsField, PrivacyNotice } from '../src/platform/AcceptTermsField'
 import { AxisAlert } from '../src/platform/AxisAlert'
 import { AxisButton } from '../src/platform/AxisButton'
 import { AxisField, type AxisFieldStatus } from '../src/platform/AxisField'
 import { AxisForm } from '../src/platform/AxisForm'
-import { FilledText } from '../src/platform/FilledText'
 import { placeProblemErrors } from '../src/platform/problemErrors'
 import { StartFromField } from '../src/platform/StartFromField'
 import { useText } from '../src/platform/texts'
@@ -388,6 +387,10 @@ export function SignUpPage({
             ) : undefined
           }
         >
+          <PrivacyNotice
+            text={t('signUp.privacyNotice')}
+            privacy={{ label: t('signUp.privacyNotice.privacyPolicy'), href: documents?.privacy.urls[locale] }}
+          />
           <AxisField
             label={t('signUp.fullName')}
             help={t('signUp.fullName.help')}
@@ -470,25 +473,6 @@ export function SignUpPage({
             }}
             requiredMessage={t('signUp.terms.required')}
           />
-          <Typography.Paragraph style={{ margin: 0, color: colour.textMuted }}>
-            <FilledText
-              text={t('signUp.privacyNotice')}
-              parts={{
-                privacy: documents ? (
-                  <Typography.Link
-                    href={documents.privacy.urls[locale]}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{ color: colour.primaryText }}
-                  >
-                    {t('signUp.privacyNotice.privacyPolicy')}
-                  </Typography.Link>
-                ) : (
-                  t('signUp.privacyNotice.privacyPolicy')
-                ),
-              }}
-            />
-          </Typography.Paragraph>
           <AxisButton role="finish" htmlType="submit" block loading={sending}>
             {t('signUp.submit')}
           </AxisButton>
