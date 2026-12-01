@@ -35,6 +35,8 @@ sends nothing outside the region.
   6. Start from, see [start from](#start-from).
   7. The box that accepts the terms, see [the terms box](#the-terms-box).
   8. The privacy notice under the box.
+- **The privacy notice first** _(planned, #5390)_. The privacy notice sits under the title "Sign up", before the first
+  field, and the form's errors stay above it.
 - **Required fields**. Full name, work email, business name, subdomain and language
   carry the shared required mark and show a message when empty. Start from and the terms box are not
   marked, because each always has a value or a check of its own. The sign-up pages mark their required
@@ -84,6 +86,8 @@ The box accepts the business's agreements.
   policy as a link and has no box: the person's name and email are used to run the contract, which needs
   no separate consent. The operator has a lawyer confirm this before sign-up opens. If Vietnamese law needs an explicit
   consent, it is a box of its own, never joined to the terms.
+- **Told under the title** _(planned, #5390)_. The privacy notice is in the text under the title, never on a line
+  under the box. It names the Privacy policy through [`DocumentLink`](shared-widgets.md#which-widget).
 
 ### The documents
 
@@ -468,8 +472,8 @@ changed.
   the version of the Privacy policy that [the terms box](#the-terms-box) showed.
 - **At sign-up.** A confirm that succeeds records one acceptance of each document. A confirm that is
   refused records none.
-- **A new version** _(planned for M34)_. When a new version of either document is published, a tenant
-  administrator accepts it in the shell before any other page, see [the shell](shell.md#layout). The control
+- **A new version** _(planned for M34, #4105)_. When a new version of either document is published, a tenant
+  administrator accepts it in the shell before any other page, see [the shell](shell.md#the-operators-new-terms). The control
   plane sends each tenant's cell the current versions and their addresses through the
   [provisioning API](tenant-lifecycle.md#provisioning-api). It reads back each acceptance that the cell keeps,
   and appends it to `control_plane.terms_acceptances` with the same columns as at sign-up. The `account` is
