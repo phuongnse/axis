@@ -15,11 +15,11 @@ namespace Axis.Server.CellApi;
 /// <summary>
 /// The operator's terms of a tenant: the current version and addresses of the terms of service, the data processing agreement and the
 /// Privacy policy, and the acceptances of a tenant administrator, see <c>docs/reference/tenant-lifecycle.md#routes</c> and
-/// <c>docs/reference/sign-up.md#terms-acceptance</c>. Nothing here gates a request and no page asks for the acceptance yet.
+/// <c>docs/reference/sign-up.md#terms-acceptance</c>. The gate that refuses other calls while a document waits is <see cref="Axis.Server.Tenancy.OperatorTermsGate"/>, and no page asks for the acceptance yet.
 /// <para>
 /// <c>PUT /api/cell/tenants/{id}/operator-terms</c> sets the three documents at once, see <see cref="SetAsync"/>.
 /// <c>GET /api/cell/tenants/{id}/operator-terms/acceptances</c> lists the acceptances, see <see cref="ListAcceptancesAsync"/>.
-/// <c>GET /api/me</c> names the documents that wait for a tenant administrator, see <see cref="ReadWaitingAsync"/>, and
+/// <c>GET /api/me</c> names the documents that wait for a tenant administrator, read from the tenant catalogue, see <see cref="ToMe"/>, and
 /// <c>POST /api/me/operator-terms</c> accepts them, see <see cref="AcceptAsync"/>.
 /// </para>
 /// </summary>
@@ -143,37 +143,16 @@ internal static class CellOperatorTerms
     }
 
     /// <summary>
-    /// The documents of the tenant that wait for acceptance, or <see langword="null"/> when the tenant has no terms set or nothing
-    /// waits. A document waits when its current version differs from the version the tenant last accepted and no acceptance of that
-    /// version is recorded. <paramref name="vietnamese"/> picks the Vietnamese address for <c>url</c>, otherwise the English one.
+    /// The <c>operatorTerms</c> of <c>GET /api/me</c> from what waits in the tenant catalogue, or <see langword="null"/> when nothing
+    /// waits. <paramref name="vietnamese"/> picks the Vietnamese address for <c>url</c>, otherwise the English one.
     /// </summary>
-    internal static async Task<OperatorTermsMe?> ReadWaitingAsync(
-        PlatformDbContext platform,
-        string tenantId,
-        bool vietnamese,
-        CancellationToken cancellationToken)
-    {
-        var rows = await platform.TenantOperatorTerms.AsNoTracking()
-            .Where(row => row.TenantId == tenantId)
-            .ToListAsync(cancellationToken);
-        var privacy = rows.Find(row => row.Document == Privacy);
-        if (privacy is null)
-        {
-            return null;
-        }
-
-        var recorded = (await platform.TenantOperatorTermsAcceptances.AsNoTracking()
-            .Where(row => row.TenantId == tenantId)
-            .Select(row => new { row.Document, row.Version })
-            .ToListAsync(cancellationToken))
-            .Select(row => (row.Document, row.Version))
-            .ToHashSet();
-        var terms = Waiting(rows.Find(row => row.Document == Terms), recorded, vietnamese);
-        var dpa = Waiting(rows.Find(row => row.Document == Dpa), recorded, vietnamese);
-        return terms is null && dpa is null
+    internal static OperatorTermsMe? ToMe(TenantOperatorTerms? waiting, bool vietnamese) =>
+        waiting is null
             ? null
-            : new OperatorTermsMe(terms, dpa, new OperatorTermsDocument(privacy.Version, Url(privacy, vietnamese)));
-    }
+            : new OperatorTermsMe(Document(waiting.Terms, vietnamese), Document(waiting.Dpa, vietnamese), Document(waiting.Privacy, vietnamese)!);
+
+    private static OperatorTermsDocument? Document(TenantOperatorTermsDocument? document, bool vietnamese) =>
+        document is null ? null : new OperatorTermsDocument(document.Version, vietnamese ? document.UrlVi : document.UrlEn);
 
     /// <summary>
     /// <c>POST /api/me/operator-terms</c>. The versions of the body must equal the current ones, as sign-up checks them, and then one
@@ -187,6 +166,7 @@ internal static class CellOperatorTerms
         HttpContext httpContext,
         NpgsqlDataSource dataSource,
         TimeProvider time,
+        OperatorTermsHere here,
         CancellationToken cancellationToken)
     {
         var services = httpContext.RequestServices;
@@ -235,7 +215,7 @@ internal static class CellOperatorTerms
             .ToListAsync(cancellationToken))
             .Select(row => (row.Document, row.Version))
             .ToHashSet();
-        foreach (var row in rows.Where(row => row.Document != Privacy && IsWaiting(row, recorded)))
+        foreach (var row in rows.Where(row => row.Document != Privacy && TenantOperatorTerms.IsWaiting(row, recorded)))
         {
             await platform.Database.ExecuteSqlAsync(
                 $"""
@@ -249,6 +229,14 @@ internal static class CellOperatorTerms
         }
 
         await transaction.CommitAsync(cancellationToken);
+
+        // This host stops asking at once, whatever its catalogue holds. It also clears when nothing was inserted, so a host with a
+        // stale catalogue lets the administrator through.
+        foreach (var row in rows.Where(row => row.Document != Privacy))
+        {
+            here.Accepted(tenantId, row.Document, row.Version);
+        }
+
         return Results.NoContent();
     }
 
@@ -265,14 +253,6 @@ internal static class CellOperatorTerms
             errors[pointer] = ["operatorTerms.version"];
         }
     }
-
-    private static bool IsWaiting(TenantOperatorTermsRow row, HashSet<(string Document, string Version)> recorded) =>
-        !string.Equals(row.Version, row.Accepted, StringComparison.Ordinal) && !recorded.Contains((row.Document, row.Version));
-
-    private static OperatorTermsDocument? Waiting(TenantOperatorTermsRow? row, HashSet<(string Document, string Version)> recorded, bool vietnamese) =>
-        row is not null && IsWaiting(row, recorded) ? new OperatorTermsDocument(row.Version, Url(row, vietnamese)) : null;
-
-    private static string? Url(TenantOperatorTermsRow row, bool vietnamese) => vietnamese ? row.UrlVi : row.UrlEn;
 
     private static CellOperatorTermsDocumentResponse Stored(CellOperatorTermsDocumentRequest body) =>
         new(body.Version!, StoredUrls(body), body.Accepted);
