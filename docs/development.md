@@ -80,6 +80,10 @@ file, the `Dockerfile` or a test script names an image that the list lacks.
    memory with the settings of the server unit tests and takes the document from the generator of
    `Microsoft.AspNetCore.OpenApi`. The server registers the generator and serves no document.
 
+**Globalization.** `Directory.Build.props` builds every project with invariant globalization, except on
+Windows. .NET on Windows needs ICU to find an IANA time zone such as `Asia/Ho_Chi_Minh`, and the samples
+name one. Builds on Linux, on macOS and in the images stay invariant.
+
 #### Bundle budget
 
 The bundle budget keeps the SPA's first load small. The main bundle is the entry script of
