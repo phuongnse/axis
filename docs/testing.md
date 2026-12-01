@@ -327,7 +327,14 @@ from `cell operator client add`, and its token URL is a small https proxy to Key
 token's issuer matches the cell's. The control plane trusts and presents the run's certificate. A person signs up with
 Approvals chosen, confirms from Mailpit and the progress page reaches ready with no SQL, because the cell creates the
 tenant through the provisioning API. The spec then opens the tenant host's sign-in route in the cell's browser and
-expects an answer other than `404`.
+expects an answer other than `404`. The journey goes on with the person's invitation: the spec takes the identity
+provider's action link from the newest Mailpit email to the person that has one, sets a password and an authenticator
+there, and signs in on the tenant's host. As the first administrator, the person gives themselves the Approvals roles
+`admin` and `employee` on the users page, creates a request type and submits a request, which shows that the process
+has started. The trial then ends by SQL: the spec moves the subscription's `next_at` and `trial_ends_at` into the past
+and backdates the last `advanceSubscriptions` job, so the control plane's clock makes the tenant read-only. The tenant
+shows the read-only banner, a save of a new request is refused with the banner's title in the form's error area, and
+the administrator starts an export on the users page and downloads its ZIP.
 
 **The purchasing system.** The E2E run starts the [purchasing system stub](#purchasing-system-stub)
 from the build output, and fails if it does not answer. Specs find it at `AXIS_E2E_PURCHASING_URL`.

@@ -16,8 +16,21 @@ describe('quotaRefusalTitle', () => {
     expect(await response.json()).toEqual(quotaProblem)
   })
 
+  it('gives the title of a refusal while the tenant is read-only', async () => {
+    const body = { title: 'This workspace is read-only.', status: 403, reason: 'tenant-read-only' }
+
+    expect(await quotaRefusalTitle(new Response(JSON.stringify(body), { status: 403 }))).toBe(
+      'This workspace is read-only.',
+    )
+  })
+
   it.each([
     ['a 403 without a reason', 403, JSON.stringify({ title: 'You may not import records here.', status: 403 })],
+    [
+      'a 403 with another reason',
+      403,
+      JSON.stringify({ title: 'You may not save this.', status: 403, reason: 'denied' }),
+    ],
     ['a 403 with an empty body', 403, ''],
     ['a 403 whose body is not JSON', 403, '<html>Forbidden</html>'],
     ['a quota refusal with an empty title', 403, JSON.stringify({ ...quotaProblem, title: '' })],

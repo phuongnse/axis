@@ -2500,6 +2500,21 @@ describe('FormWidget', () => {
     expect(await screen.findByTestId('form-error')).toHaveTextContent('This tenant has reached its storage quota.')
   })
 
+  it('shows the read-only title when a save is refused in a read-only tenant', async () => {
+    stubFetch({
+      status: 403,
+      body: JSON.stringify({
+        title: 'This workspace is read-only.',
+        status: 403,
+        reason: 'tenant-read-only',
+      }),
+    })
+    renderForm()
+    submitForm()
+
+    expect(await screen.findByTestId('form-error')).toHaveTextContent('This workspace is read-only.')
+  })
+
   it('keeps the generic message for a 403 without a reason', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     stubFetch({ status: 403, body: '{"title":"You may not save this record.","status":403}' })
