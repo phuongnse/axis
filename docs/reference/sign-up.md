@@ -34,9 +34,8 @@ sends nothing outside the region.
      and follows it until the person chooses one.
   6. Start from, see [start from](#start-from).
   7. The box that accepts the terms, see [the terms box](#the-terms-box).
-  8. The privacy notice under the box.
-- **The privacy notice first** _(planned, #5390)_. The privacy notice sits under the title "Sign up", before the first
-  field, and the form's errors stay above it.
+- **The privacy notice first**. The privacy notice sits under the title "Sign up", before the first field, and the
+  form's errors stay above it.
 - **Required fields**. Full name, work email, business name, subdomain and language
   carry the shared required mark and show a message when empty. Start from and the terms box are not
   marked, because each always has a value or a check of its own. The sign-up pages mark their required
@@ -82,12 +81,11 @@ The box accepts the business's agreements.
   khoản dịch vụ và Thỏa thuận xử lý dữ liệu.". It names each document as a link, in the page's language,
   opening in a new tab, and it is never ticked at first. See
   [accepting the terms](legal.md#accepting-the-terms).
-- **The privacy notice**. A line under the box, before sending, names the Privacy
-  policy as a link and has no box: the person's name and email are used to run the contract, which needs
-  no separate consent. The operator has a lawyer confirm this before sign-up opens. If Vietnamese law needs an explicit
-  consent, it is a box of its own, never joined to the terms.
-- **Told under the title** _(planned, #5390)_. The privacy notice is in the text under the title, never on a line
-  under the box. It names the Privacy policy through [`DocumentLink`](shared-widgets.md#which-widget).
+- **The privacy notice**. A notice in the text under the title, before the first field, names the Privacy
+  policy as a link through [`PrivacyNotice`](shared-widgets.md#which-widget) and
+  [`DocumentLink`](shared-widgets.md#which-widget), and has no box: the person's name and email are used to run the
+  contract, which needs no separate consent. The operator has a lawyer confirm this before sign-up opens. If
+  Vietnamese law needs an explicit consent, it is a box of its own, never joined to the terms.
 
 ### The documents
 
