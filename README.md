@@ -64,7 +64,7 @@ flowchart LR
 
 ## Try it
 
-You need Docker, the .NET 10 SDK and Node.js.
+You need Docker, the .NET 10 SDK and Node.js. The scripts run on Linux, on macOS and on Windows inside WSL2, as [the supported hosts](docs/development.md#hosts) says.
 
 ```sh
 scripts/setup.sh
