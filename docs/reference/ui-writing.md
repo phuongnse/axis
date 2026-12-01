@@ -18,7 +18,7 @@ These principles hold in every language.
   is the source of the keys, not of the sentences.
 - **The person's words.** Name what the person sees and does, in the terms of the people who use the screen. Write
   "The record could not be saved", not the name of the API call that failed.
-- **Axis names the product, never what a business gets** _(planned for M33)_. A text of the sign-up names
+- **Axis names the product, never what a business gets**. A text of the sign-up names
   Axis only as the product the person signs up for, in a title, an email's subject and its sender. It never
   makes Axis the subject of a help text, which needs none, and never calls what a business gets "your Axis",
   which reads as the product, an account or an address at once: it names the address the person signs in

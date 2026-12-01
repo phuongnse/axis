@@ -1,7 +1,5 @@
 # Threat model: the control plane
 
-_(planned for M33)_
-
 This page holds the threats to the control plane, the **C** scope of the
 [threat model](threat-model.md). The control plane runs sign-up, trials, subscriptions and plans for Axis SaaS,
 apart from the cells. How its rows are found, rated and checked is in
@@ -66,7 +64,7 @@ flowchart LR
 
 | Id | Threat | Boundary | Category | Rating | Status | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| C1 | Sign-up spam fills the cells with tenants that nobody uses. | Sign-up page and API | Denial of service | High | **Gap** | Closed by [#2460](https://github.com/phuongnse/axis/issues/2460), which adds proof of work and rate limits, and by [#2461](https://github.com/phuongnse/axis/issues/2461), which allows one trial per verified email and refuses disposable domains. |
+| C1 | Sign-up spam fills the cells with tenants that nobody uses. | Sign-up page and API | Denial of service | High | **Mitigated** | `SignUpTests` covers the limits: the sixth try in an hour from one client address and the 21st in a day for one company domain answer 429, a verified address gets the trial-used email and nothing is stored, and a disposable domain is refused. `SignUpChallengeTests` covers the proof of work: a forged or expired solution is refused. |
 | C3 | A sign-up answer for a verified email reveals whether that email has signed up. | Sign-up page and API | Information disclosure | Medium | **Mitigated** | The answer is `202` with a `{ resend }` token for every address. The token is encrypted, so it looks alike for a new address and one that already had a trial, and `POST /api/sign-up/resend` answers `202` for every token, good or not. An address that already verified a sign-up gets the trial-used email and nothing is stored. Each address gets at most three sign-up emails in 24 hours, and past that the answer is still `202`. `SignUpTests` shows each of these. |
 | C4 | A replayed or leaked verification link creates a tenant for someone else. | Sign-up page and API | Spoofing | High | **Mitigated** | The link is single-use and works for 24 hours. Verification changes nothing, the first confirm sets `verified` in one conditional update and a second answers `409`, and both routes refuse an expired or unknown token. Only the SHA-256 of the token is stored. The token travels after `#` and in the request body, so no request line holds it. The confirm answers a random progress secret and stores only its SHA-256. `SignUpTests` shows each of these. |
 | C5 | A forged or replayed proof of work passes the bot check. | Sign-up page and API | Tampering | Medium | **Mitigated** | The control plane signs each challenge with its own key and it expires after 10 minutes. `POST /api/sign-up` checks the solution before the limits and the form, and refuses a missing, malformed, wrong, expired or used one under `/altcha`. It stores each accepted solution in the database until it expires, so the solution works once across replicas, and a try without a good solution never uses up the address's limit. `SignUpTests` shows each of these. |
@@ -103,9 +101,9 @@ flowchart LR
 
 | Id | Threat | Boundary | Category | Rating | Status | Evidence |
 | --- | --- | --- | --- | --- | --- | --- |
-| C6 | A stolen control plane client certificate or secret acts on every tenant of a cell. | Control plane to cells | Spoofing | Critical | **Gap** | [#2995](https://github.com/phuongnse/axis/issues/2995) adds the listener's check of the client certificate. The control plane's secrets reach it only as projected files, see `scripts/helm-controlplane.test.mjs`. |
+| C6 | A stolen control plane client certificate or secret acts on every tenant of a cell. | Control plane to cells | Spoofing | Critical | **Mitigated** | `CellInternalListenerTests` shows that a call needs both the region authority's client certificate and an operator-realm token. The control plane's secrets reach it only as projected files, see `scripts/helm-controlplane.test.mjs`. Theft of both is still possible, so the threat is reduced, not removed. |
 | C7 | The control plane calls a cell without mutual TLS. | Control plane to cells | Information disclosure | High | **Mitigated** | `CellClientTests` (the client presents its certificate and a bearer token over https, a client without the certificate fails, a certificate of another authority is not trusted, and http is never called) and `ControlPlaneOptionsTests` (an http internal or token URL of a cell, and a listed cell without its client certificate, stop the start). |
-| C8 | A cell's internal listener accepts a call without the control plane's certificate. | Control plane to cells | Spoofing | Critical | **Gap** | Closed by [#2995](https://github.com/phuongnse/axis/issues/2995), which requires a client certificate from the region's internal certificate authority on the internal listener. |
+| C8 | A cell's internal listener accepts a call without the control plane's certificate. | Control plane to cells | Spoofing | Critical | **Mitigated** | `CellInternalListenerTests` shows that a call without a client certificate fails, a certificate of another authority fails, and a valid certificate with a tenant-realm token answers 401. |
 
 Repudiation does not need a row: each job writes a platform audit record with its actor, see
 [provisioning API](tenant-lifecycle.md#provisioning-api).
