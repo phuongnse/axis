@@ -18,10 +18,29 @@ export interface TenantUsageDay {
   workItemsRun: number
 }
 
+/**
+ * The states of a subscription that a tenant administrator can see, see docs/reference/subscriptions.md#states. A
+ * `deleting` or `deleted` tenant is suspended or gone, so nobody signs in to see it.
+ */
+export type TenantSubscriptionState = 'trialing' | 'active' | 'pastDue' | 'readOnly' | 'cancelled'
+
+/**
+ * Proposed: the cell's copy of the tenant's subscription, which the control plane sends, only to show it: the plan's name
+ * by locale, the state and the next date, see docs/reference/subscriptions.md#what-a-tenant-administrator-sees.
+ */
+export interface TenantSubscription {
+  planName: Record<string, string>
+  state: TenantSubscriptionState
+  /** The instant of the next step: the trial's end, the day after the paid-through date, or the next step of the clock. */
+  nextAt: string
+}
+
 /** The tenant's quotas by key, and its last 30 days, newest first. */
 export interface TenantUsage {
   quotas: Record<string, TenantQuotaUse>
   days: TenantUsageDay[]
+  /** Proposed: the cell's copy of the subscription, `null` for a tenant with none in the control plane. */
+  subscription?: TenantSubscription | null
 }
 
 const units = ['byte', 'kilobyte', 'megabyte', 'gigabyte'] as const

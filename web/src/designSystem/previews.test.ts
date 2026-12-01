@@ -150,6 +150,7 @@ describe('design-system previews', () => {
         'Account notifications',
         'Users page',
         'User page',
+        'Usage',
       ],
     ],
     ['signIn', ['Sign-in refused', 'Signed out', 'Session ended']],

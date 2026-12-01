@@ -64,6 +64,18 @@ export function ClickOnMount({ selector, children }: { selector: string; childre
   return <div ref={wrapper}>{children}</div>
 }
 
+/** Scrolls `target` to the top of the frame, below the shell's sticky top bar. `scrollIntoView` is optional, as jsdom has none. */
+const scrollIntoView = (target: HTMLElement) => {
+  target.style.scrollMarginTop = '64px'
+  target.scrollIntoView?.({ block: 'start' })
+}
+
+/** Scrolls the first element matching `selector` to the top of the frame once the shell draws it, so a state shows it. */
+export function ScrolledOnMount({ selector, children }: { selector: string; children: ReactNode }) {
+  const wrapper = useActOnMount(selector, scrollIntoView)
+  return <div ref={wrapper}>{children}</div>
+}
+
 /** Types `text` after the value of the first input matching `selector` once the shell draws it, so a state shows a change. */
 export function TypedOnMount({ selector, text, children }: { selector: string; text: string; children: ReactNode }) {
   const type = useCallback(

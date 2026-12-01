@@ -48,6 +48,7 @@ import type {
   UpdateProfileTexts,
 } from '../identitySignIn/signInContext'
 import type { UserList, UserRoles } from '../platform/users'
+import type { TenantUsage } from '../platform/tenantUsage'
 import type { FixtureRoute } from './fixtureFetch'
 
 /** The fixture application. Its name is also the marker that tells a design-system build from the production SPA. */
@@ -901,6 +902,61 @@ export const currentUser: CurrentUser = {
   tenantStatus: 'active',
   billingUrl: null,
   tenantExports: false,
+}
+
+/** The current user of the Usage state: an administrator in a cell whose operator has a billing page. */
+export const usageUser: CurrentUser = { ...currentUser, billingUrl: 'https://billing.example.com/axis' }
+
+/**
+ * The usage of a tenant on its trial, as `GET /api/tenant/usage` answers it: every quota key, with no use for the
+ * concurrency quotas, `workerWeight` and `authoringRequests`, and its days, newest first. The `subscription` is Proposed.
+ */
+export const tenantUsage: TenantUsage = {
+  quotas: {
+    storage: { limit: 2147483648, used: 412090368 },
+    users: { limit: 10, used: 4 },
+    applications: { limit: 3, used: 3 },
+    emailsPerDay: { limit: 200, used: 37 },
+    packageCpuSecondsPerDay: { limit: 600, used: 48 },
+    concurrentImports: { limit: 1, used: null },
+    concurrentConnectorCalls: { limit: 5, used: null },
+    concurrentQueries: { limit: 5, used: null },
+    workerWeight: { limit: 1, used: null },
+    authoringRequests: { limit: 50, used: null },
+  },
+  days: [
+    {
+      day: '2026-12-01',
+      databaseBytes: 301989888,
+      fileBytes: 110100480,
+      users: 4,
+      applications: 3,
+      emailsSent: 37,
+      connectorCalls: 212,
+      workItemsRun: 96,
+    },
+    {
+      day: '2026-11-30',
+      databaseBytes: 297795584,
+      fileBytes: 109051904,
+      users: 4,
+      applications: 3,
+      emailsSent: 52,
+      connectorCalls: 340,
+      workItemsRun: 141,
+    },
+    {
+      day: '2026-11-29',
+      databaseBytes: 289406976,
+      fileBytes: 104857600,
+      users: 3,
+      applications: 2,
+      emailsSent: 18,
+      connectorCalls: 95,
+      workItemsRun: 60,
+    },
+  ],
+  subscription: { planName: { en: 'Trial', vi: 'Dùng thử' }, state: 'trialing', nextAt: '2026-12-15T00:00:00Z' },
 }
 
 /** The texts of the instance's release: its process's title and its steps' labels, in English. */

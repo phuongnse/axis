@@ -19,7 +19,7 @@ import { IdentitySignIn } from './IdentitySignIn'
 import { SignUpPreview } from './SignUpPreview'
 import { StatusTagPreview } from './StatusTagPreview'
 import { SubmittedOnMount } from './SubmittedOnMount'
-import { ClickOnMount, ShellPreview, TypedOnMount } from './ShellPreview'
+import { ClickOnMount, ScrolledOnMount, ShellPreview, TypedOnMount } from './ShellPreview'
 import {
   authoringRequestId,
   packageRevisionId,
@@ -67,6 +67,8 @@ import {
   sectionWidgets,
   shellRequestId,
   shellUserId,
+  tenantUsage,
+  usageUser,
   signUpApplications,
   signUpDocuments,
   signUpRegion,
@@ -376,6 +378,17 @@ export const previews: Record<string, readonly PreviewState[]> = {
       caption: 'User page',
       draw: () => <ShellPreview />,
       entry: `/users/${shellUserId}`,
+      frameHeight: shellFrameHeight,
+    },
+    {
+      caption: 'Usage',
+      draw: () => (
+        <ScrolledOnMount selector='[data-testid="studio-section-tenant-usage"]'>
+          <ShellPreview />
+        </ScrolledOnMount>
+      ),
+      fixtures: { '/api/tenant/usage': () => tenantUsage, '/api/me': () => usageUser },
+      entry: '/users',
       frameHeight: shellFrameHeight,
     },
   ],
