@@ -25,7 +25,7 @@ The chart has these objects:
   `publisher`. It uses the `Recreate` strategy, so a rollout never runs two publishers. It has no
   Service, no container port, no probe and no Ingress, because the publisher has no HTTP endpoint. Its
   termination grace period is 360 seconds, longer than the five-minute lease. Outside a cell it mounts
-  the same secrets as the migrate Job. When `studio.folders` is set, it also mounts the Studio volume
+  `platformSchemaConnection` and `platformSecretKey`, and `scenarioServerConnection` when it is set, but not the identity provider client secret that the migrate Job has. When `studio.folders` is set, it also mounts the Studio volume
   and gets the folders and `platformConnection`, as the server does.
 - **The package hosts.** For each of the C#, the Node.js and the Python hosts, a Deployment, a Service on port 5310 and a NetworkPolicy, all named `<release>-package-host-dotnet`, `<release>-package-host-node` or `<release>-package-host-python`, see [package runners](package-runners.md#package-runners). The worker gets `Extensions__Runners__Dotnet`, `Extensions__Runners__Node` and `Extensions__Runners__Python`, one for each Service. **The application package host** is the exception: only with `applicationPackageHost.enabled`, which is off by default, so a cluster without a gVisor RuntimeClass still installs. A Deployment, a Service on port 5310 and a NetworkPolicy, all named `<release>-application-package-host`, rendered by the templates of the package hosts from the `axis-package-host-node` image. Its pod sets `runtimeClassName` from `applicationPackageHost.runtimeClassName`, `gvisor` by default, and the pods of the other package hosts set none, see [an application's packages](package-runners.md#an-applications-packages). The worker and the publisher get `Extensions__Runners__Application` for its Service, and its NetworkPolicy admits publisher pods on port 5310 as well as worker pods. The chart does not set `Extensions__ApplicationPackages`.
 - **The identity provider**, see [below](#the-identity-provider-in-the-chart).
@@ -220,7 +220,7 @@ values schema rejects any field in a reference other than `name` and `key`.
 | Worker | `platformConnection` and `platformSecretKey` |
 | Agent host | `platformConnection` and `platformSecretKey`, and no other secret |
 | C#, Node.js, Python and application package hosts | None, and no env entry |
-| Migrate Job | `platformSchemaConnection` and `platformSecretKey` |
+| Migrate Job | `platformSchemaConnection`, `platformSecretKey` and `identityAdminClientSecret` |
 | Publisher | `platformSchemaConnection` and `platformSecretKey`, and `scenarioServerConnection` when it is set, and `platformConnection` when `studio.folders` is set. In a cell also `platformConnection`, `adminConnection`, `identityAdminClientSecret` and `cellBackupKey`, see [the publisher in a cell](#the-publisher-in-a-cell) |
 | Identity provider | The four `axis-identity` files, and `identityCertificate` read-only at `/identity-tls`, and no other secret |
 | PgBouncer | `pgbouncerAuth` and `pgbouncerCertificate`, which no other pod mounts |
@@ -228,7 +228,7 @@ values schema rejects any field in a reference other than `name` and `key`.
 | Cell restore-check CronJob | The backup CronJob's secrets except `identityCredentialsConnection`, `adminConnection`, `identityAdminClientSecret`, and `scenarioServerConnection` when it is set |
 
 So outside a cell no pod has an `Admin:ConnectionString`, and in a cell only the publisher and the
-restore-check CronJob have the admin role. Only those two, besides the identity provider, get
+restore-check CronJob have the admin role. Only those two and the migrate Job, besides the identity provider, get
 `IdentityProvider__AdminClientSecret`, and only the two CronJobs get the storage credentials. The cell backup CronJob alone gets
 `identityCredentialsConnection`.
 
@@ -279,7 +279,7 @@ The values of the chart, with their defaults:
 | `identity.passwordBlacklists.volume` | none, required | A Kubernetes volume source with the breached-password list of `deploy/keycloak/password-blacklists`, mounted read-only at `/opt/keycloak/data/password-blacklists`. Without it `tenant create` fails at its realm step. Rendering fails with a message that names the value when it is missing. |
 | `identity.databaseAuthority.volume` | empty | Optional. A volume source with `root.crt`, the authority certificate of the PostgreSQL server, mounted read-only at `/db-ca`. A database with a public certificate can use `sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory` in the JDBC URL instead. |
 | `secrets.identityDatabaseUrl`, `secrets.identityDatabaseUsername`, `secrets.identityDatabasePassword` | keys `KC_DB_URL`, `KC_DB_USERNAME`, `KC_DB_PASSWORD` | Identity provider only. Secret `name` and `key` of Keycloak's database settings. All three names are required. |
-| `secrets.identityAdminClientSecret` | key `IdentityProvider__AdminClientSecret` | Identity provider, the cell restore-check CronJob and, in a cell, the publisher. Secret `name` and `key` of the `axis-admin` client secret. Required. |
+| `secrets.identityAdminClientSecret` | key `IdentityProvider__AdminClientSecret` | Identity provider, the migrate Job, the cell restore-check CronJob and, in a cell, the publisher. Secret `name` and `key` of the `axis-admin` client secret. Required. |
 | `secrets.identityCertificate` | none, required | Secret `name` of a Kubernetes TLS Secret with `tls.crt` and `tls.key`, for the DNS name of the identity Service. It has no `key`. Rendering fails with a message that names `secrets.identityCertificate.name` when it is missing. |
 | `publisher.resources` | none | Kubernetes resource requests and limits of the publisher. |
 | `secrets.scenarioServerConnection` | empty | Publisher and the cell restore-check CronJob. Secret `name` and `key` of `Scenarios:ServerConnectionString`. The chart mounts it only when it is set. A cell whose tenants have Studio applications needs it set for the weekly restore check to pass. Create the role as in [the scenario role](installation-on-premises.md#the-scenario-role). |
@@ -328,6 +328,11 @@ restore check. It has no Job for tenants and releases.
 - **The migrate Job.** A `pre-upgrade` hook Job runs `axis-admin migrate` with the new admin image
   before the Deployments roll out. A failed migration fails the upgrade, and the Deployments stay as
   they are. The Job never retries. Helm keeps a failed Job for its logs and deletes a successful one.
+  It gets the `IdentityProvider` settings for the [`realm` step](administration.md#migrate): `IdentityProvider:Url` as
+  `https://<identity.hostname>/`, `IdentityProvider:AdminClientId` as `axis-admin`, and `secrets.identityAdminClientSecret`
+  as a file. The step needs the identity provider of the new release, so an upgrade takes two runs, see
+  [upgrade](upgrade.md#upgrade). The Job's pod reaches the identity provider at its public host name, so a cluster
+  whose pods cannot reach that host fails the upgrade at the Job.
   The Job does not run on the first install, because a first install has no tenants, see
   [the first install](installation-open-points.md#open-points). Helm waits 5 minutes for a hook, so an installation with many
   tenants needs a longer wait, such as `helm upgrade --install --timeout 30m`.

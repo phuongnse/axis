@@ -338,7 +338,7 @@ services:
       <<: *host-environment
       # No value: this passes through from the shell.
       AXIS_OIDC_CLIENT_SECRET:
-      # `tenant create` creates each tenant's realm in the identity provider, at its public address.
+      # `tenant create` creates each tenant's realm in the identity provider, and `migrate` brings the realm of each tenant in step, at its public address.
       IdentityProvider__Url: https://${AXIS_IDENTITY_HOST:?Set AXIS_IDENTITY_HOST}/
       IdentityProvider__AdminClientId: axis-admin
     volumes:

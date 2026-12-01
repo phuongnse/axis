@@ -39,10 +39,15 @@ spec:
             - migrate
             - --parallel
             - {{ .Values.migrate.parallel | quote }}
-          {{- with include "axis.keyServiceEnv" . }}
           env:
+            {{- with include "axis.keyServiceEnv" . }}
             {{- . | nindent 12 }}
-          {{- end }}
+            {{- end }}
+            # The realm step reaches the identity provider at its public address, as the restore check does.
+            - name: IdentityProvider__Url
+              value: {{ printf "https://%s/" (required "identity.hostname is required: the host name of the identity provider" .Values.identity.hostname) | quote }}
+            - name: IdentityProvider__AdminClientId
+              value: axis-admin
           securityContext:
             {{- include "axis.containerSecurityContext" . | nindent 12 }}
           {{- with .Values.migrate.resources }}
@@ -54,6 +59,6 @@ spec:
             - name: tmp
               mountPath: /tmp
       volumes:
-        - {{ include "axis.secretsVolume" (dict "root" . "entries" (list "platformSchemaConnection" "platformSecretKey")) | nindent 10 | trim }}
+        - {{ include "axis.secretsVolume" (dict "root" . "entries" (list "platformSchemaConnection" "platformSecretKey" "identityAdminClientSecret")) | nindent 10 | trim }}
         - name: tmp
           emptyDir: {}

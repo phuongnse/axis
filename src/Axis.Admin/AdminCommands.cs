@@ -228,7 +228,7 @@ internal static partial class AdminCommands
         new("tenant host add", AuditMark.OnePerTenant, TenantSettings.HostAddAsync),
         new("tenant host remove", AuditMark.OnePerTenant, TenantSettings.HostRemoveAsync),
         new("tenant host move", AuditMark.OnePerTenant, TenantSettings.HostMoveAsync),
-        new("migrate", AuditMark.OnePerTenant, run => MigrateAsync(run.Command.Name, run.Args, run.Configuration, run.Output, run.Error, run.CancellationToken)),
+        new("migrate", AuditMark.OnePerTenant, run => MigrateAsync(run.Command.Name, run.Args, run.Configuration, run.Output, run.Error, run.IdentityProviderHandler, run.CancellationToken)),
         new("activate", AuditMark.OnePerTenant, run => ActivateAsync(run.Command.Name, run.Args, run.Configuration, run.Output, run.Error, run.IdentityProviderHandler, run.CancellationToken)),
         new("platform rekey", AuditMark.OnePerRun, run => RekeyAsync(run.Command.Name, run.Args, run.Configuration, run.Output, run.Error, run.CancellationToken)),
         new("platform key wrap", AuditMark.None, KeyWrapAsync),
@@ -1152,6 +1152,7 @@ internal static partial class AdminCommands
         IConfiguration configuration,
         TextWriter output,
         TextWriter error,
+        HttpMessageHandler? identityProviderHandler,
         CancellationToken cancellationToken)
     {
         var request = ParseMigrate(args);
@@ -1172,6 +1173,19 @@ internal static partial class AdminCommands
         {
             error.WriteLine(problem);
             return 2;
+        }
+
+        // The identity provider settings are optional here: only the realm step of a tenant with its own realm needs them. A value that is given must still be valid.
+        IdentityProviderAdmin? identityProvider = null;
+        if (!string.IsNullOrWhiteSpace(configuration[IdentityProviderUrlSetting]))
+        {
+            var environment = new AdminEnvironment(configuration[DotnetEnvironmentSetting] ?? Environments.Production);
+            identityProvider = ReadIdentityProvider(configuration, environment, out problem);
+            if (identityProvider is null)
+            {
+                error.WriteLine(problem);
+                return 2;
+            }
         }
 
         IReadOnlyList<TenantRow> tenants;
@@ -1228,7 +1242,9 @@ internal static partial class AdminCommands
             tenants = [.. tenants.Where(row => row.Status != Provisioning)];
         }
 
-        return await new TenantMigrate(settings, tenants, request.Parallel, new TenantAudit(command, settings.PlatformConnectionString), output, cancellationToken).RunAsync();
+        using var http = IdentityProviderClient(identityProviderHandler);
+        var realm = identityProvider is null ? null : new TenantRealm(http, identityProvider);
+        return await new TenantMigrate(settings, tenants, request.Parallel, new TenantAudit(command, settings.PlatformConnectionString), realm, output, cancellationToken).RunAsync();
     }
 
     private static async Task<int> ActivateAsync(
