@@ -609,7 +609,7 @@ These are the pages a person meets while signing in, setting a password or addin
   session when the browser closes, never past the 8-hour lifetime of
   [sessions](security.md#session-lifetimes-and-re-authentication).
 - **A wrong password** keeps the username, marks the password and reads "Invalid email, username or
-  password." above the form, never saying which one was wrong.
+  password." above the fields, never saying which one was wrong.
 - **One provider.** A site that allows one brokered provider and no accounts shows its button alone,
   under one line that names it.
 - **Two-step verification** asks for the 6-digit code in six boxes, one digit each, with "Back to sign
@@ -622,7 +622,7 @@ These are the pages a person meets while signing in, setting a password or addin
 - **Set a password.** The page that sets a password, which an invitation and a reset link both open,
   asks for "New password" and "Confirm password" and has no way back, because it is a required step.
   The browser checks only that both fields are filled and match. Keycloak checks the password rules and
-  its error shows above the form. Setting a password signs the person out on other devices, as
+  its error shows first, under the title. Setting a password signs the person out on other devices, as
   Keycloak does by default.
 - **Add an authenticator.** A person who must add one sees the QR code, the key to type by hand, the
   6-digit code in the same six boxes and the device name. The device name is required only when the

@@ -96,12 +96,18 @@ describe('TwoStepPage', () => {
     expect(screen.queryByRole('button', { name: 'Try another way' })).not.toBeInTheDocument()
   })
 
-  it('shows an error above the form', () => {
+  it('shows an error first in the form, before the intro text', () => {
     render(<TwoStepPage context={{ ...context, error: 'Invalid authenticator code.' }} />, {
       wrapper: ThemeModeProvider,
     })
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Invalid authenticator code.')
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('Invalid authenticator code.')
+    expect(alert.closest('form')).not.toBeNull()
+    expect(
+      alert.compareDocumentPosition(screen.getByText(context.texts.message)) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(alert.closest('form')).toBe(screen.getByText(context.texts.message).closest('form'))
   })
 
   it('shows no alert without an error', () => {

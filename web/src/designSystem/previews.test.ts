@@ -161,6 +161,7 @@ describe('design-system previews', () => {
         'Fields left empty',
         'Organization sign-in only',
         'Two-step verification',
+        'Wrong code',
         'Forgot password',
         'Set password',
         'Add an authenticator',

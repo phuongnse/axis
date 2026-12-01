@@ -49,16 +49,37 @@ describe('AxisForm', () => {
     expect(first.closest('form')).toHaveClass('ant-form-vertical')
   })
 
-  it('draws its message first, spacing-lg above its first field', () => {
+  it('draws its message first, spacing-md above its parts, which stay spacing-lg apart', () => {
     renderForm({ message: <AxisAlert data-testid="form-message" kind="error" message="Not saved" /> })
     const message = screen.getByTestId('form-message')
     const first = screen.getByRole('textbox', { name: 'First' }).closest('.ant-form-item') as HTMLElement
     const { spacing } = designTokensFor('light')
+    const block = message.parentElement as HTMLElement
 
-    expect(message.parentElement).toBe(first.parentElement)
-    expect(message.parentElement).toHaveStyle({ gap: `${spacing.lg}px` })
-    expect(message.parentElement?.firstElementChild).toBe(message)
-    expect(message.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(block.parentElement).toBe(first.closest('form'))
+    expect(block.parentElement?.firstElementChild).toBe(block)
+    expect(block).toHaveStyle({ marginBottom: `${spacing.md}px` })
+    expect(first.parentElement).toHaveStyle({ gap: `${spacing.lg}px` })
+    expect(
+      block.compareDocumentPosition(first.parentElement as HTMLElement) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(first.parentElement?.contains(message)).toBe(false)
+  })
+
+  it('draws two messages spacing-sm apart', () => {
+    renderForm({
+      message: (
+        <>
+          <AxisAlert data-testid="first-message" kind="info" message="Reminder" />
+          <AxisAlert data-testid="second-message" kind="error" message="Not saved" />
+        </>
+      ),
+    })
+    const first = screen.getByTestId('first-message')
+    const { spacing } = designTokensFor('light')
+
+    expect(first.parentElement).toBe(screen.getByTestId('second-message').parentElement)
+    expect(first.parentElement).toHaveStyle({ gap: `${spacing.sm}px` })
   })
 
   it('draws no message before its first field when it has none', () => {
