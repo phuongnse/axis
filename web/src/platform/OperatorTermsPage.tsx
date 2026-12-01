@@ -88,7 +88,7 @@ export function OperatorTermsPage({
           documents={documents}
           requiredMessage={t('shell.operatorTerms.required')}
         />
-        <Typography.Paragraph style={{ color: colour.textMuted }}>
+        <Typography.Paragraph style={{ margin: 0, color: colour.textMuted }}>
           <FilledText
             text={t('shell.operatorTerms.privacyNotice')}
             parts={{
