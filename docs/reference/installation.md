@@ -38,6 +38,9 @@ an installation, see [control plane](control-plane.md#image-and-chart).
 Build an image from the repository root with `docker build --target axis-server --build-arg AXIS_VERSION=<version> .`, and use
 `axis-worker`, `axis-agent`, `axis-admin` or a package host image as the target for another. `AXIS_VERSION` defaults to `0.0.0-dev`.
 
+- **NexKit's engine** _(planned for M35)_. The engine of [authoring requests](authoring-request-engine.md) runs from NexKit's
+  image `ghcr.io/phuongnse/nexkit-engine`, at the version Axis pins, 7.0.1, as `nexkit-engine serve`, beside `axis-agent`.
+  Only the agent host reaches it. Axis runs the image and does not build it, so the counts of images above are Axis's own.
 - **Environment.** The images run the `Production` environment.
 - **User.** All run as a non-root user, UID 1654. The four host images work with a read-only root file system.
 - **Settings.** The four host images read settings only from environment variables and from files in `/run/secrets`.

@@ -104,6 +104,8 @@ The page shows one word for the state of a request, the same for every reader. T
 | `accepted`         | Accepted          | `success`   |
 | `dropped`          | Dropped           | `muted`     |
 | `failed`           | Failed            | `danger`    |
+| `split` _(planned for M35)_ | Split    | `neutral`   |
+| `noChange` _(planned for M35)_ | No change needed | `muted` |
 
 A fix round reads as Working too.
 
@@ -130,6 +132,9 @@ to show. The page has no tabs and no stages bar.
   while the request is ready, done once it is accepted and idle when it failed. It is described in
   [the diff](#the-diff).
 - **Dropped** is an idle item with the word Dropped and the time the request was dropped.
+- **For what the engine adds** _(planned for M35)_. A plan that finds no change shows its reason in the Plan item,
+  and no Work item follows it. A request that is split shows an item, Parts, which is waiting while a part runs and
+  done once the parts have ended. The Parts item is [a split request's](#a-split-request).
 
 ### The Work item
 
@@ -143,6 +148,10 @@ else. Its line says what the work is doing or did.
 - When the work stopped, an alert above the line says "AI could not finish this request.", with the
   failure as its message.
 - **For an outside app's request** _(planned for M35)_. The line is the [app's line](#an-outside-apps-request).
+- **Questions, diagnosis and findings** _(planned for M35)_. While AI waits for an answer, the line reads "AI has a
+  question for you", with the question under it. While a fix round diagnoses the checks, the line reads "Finding out
+  what failed". Findings that the review followed from the round before show with the round's findings, see
+  [what the review found](#what-the-review-found).
 - **Show the steps**. The line ends with **Show the steps** or **Hide the steps**, which folds
   the History in and out.
 
@@ -193,6 +202,10 @@ bar, never in the heading. Only the request's author sees its actions.
 | Failed                                        | AI could not finish                                      | Send again, which sends its words and its auto-accept choice as a new request, and opens it                       | Drop…                                                               |
 | Accepted                                      | Accepted. Live once published                            | none                                                                                                              | none                                                                |
 | Dropped                                       | Dropped. Nothing changed                                 | none                                                                                                              | none                                                                |
+| AI asks a question _(planned for M35)_        | "AI has a question for you"                              | Answer…, which opens the reply as "Your answer"                                                                   | Drop…                                                               |
+| AI waits for the usage limit _(planned for M35)_ | "Paused until <time>. AI carries on then"             | none                                                                                                              | Drop…                                                               |
+| The parts run _(planned for M35)_             | "<n> of <m> parts are done"                              | none                                                                                                              | Drop…                                                               |
+| The plan found no change _(planned for M35)_  | "No change needed"                                       | none                                                                                                              | none                                                                |
 
 ### Replies
 
@@ -201,6 +214,9 @@ to 2,000 characters, and its dialog has Cancel. A failure shows inside the dialo
 
 - **Change the plan…** is a secondary action for a plan that waits with no questions. Its `medium` dialog,
   "Change the plan", asks "What should the plan do differently?", and its button is **Ask for a new plan**.
+- **Answering a question** _(planned for M35)_. **Answer…** is the main action while AI waits for an answer. Its `medium` dialog, "Answer AI's question",
+  asks for "Your answer", and its button is **Send the answer**. It sends the answer route, see
+  [authoring requests on NexKit's engine](authoring-request-engine.md#what-the-engine-adds).
 - **Answer…** is the main action while the plan has questions. Its `medium` dialog, "Answer the plan's
   questions", asks for "Your answers". Its help says "AI writes the plan again with your answers, and you
   approve it." Its button is **Ask for a new plan**, and it sends the answers as a change of plan.
@@ -212,6 +228,18 @@ to 2,000 characters, and its dialog has Cancel. A failure shows inside the dialo
   destructive tone. A failed drop shows in [the page's alert](#the-heading).
 - **Send again** is the main action of a failed request. It sends the request's words and its auto-accept choice as a new
   request, and opens that request's page.
+
+### A split request
+
+_(planned for M35)_
+
+A request whose approved plan is split into parts is a request of its own that waits for its parts, see
+[splits](authoring-requests.md#states). The page shows the parts, and the author opens each as any request.
+
+- **The parts.** The Parts item lists each part as a link to its request, with its state word from [the states](#the-states)
+  and, for a part that waits, the parts before it that it needs.
+- **The bar.** While a part runs, the bar reads "<n> of <m> parts are done" and offers Drop…. It has no main action. Once the parts have ended, the request ends with them.
+- **A part is one request.** Each part has its own plan, draft, checks and review, and the author approves it as any plan.
 
 ### An outside app's request
 

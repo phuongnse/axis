@@ -21,6 +21,9 @@ The chart has these objects:
 - **The agent host.** A Deployment with a startup, liveness and readiness probe over plain HTTP on port
   5209, and the chart sets `Health__Urls` to `http://0.0.0.0:5209` so that the kubelet can reach it. It
   has no Service. It mounts only `platformConnection` and `platformSecretKey`, which it reads with AI authoring on.
+  - **The engine** _(planned for M35)_. A second container in the agent host's pod runs NexKit's image `ghcr.io/phuongnse/nexkit-engine`,
+    at the version Axis pins, as `nexkit-engine serve`, see [the images](installation.md#images). It listens only on the pod's loopback,
+    so only the agent host reaches it, and it mounts no secret.
 - **The publisher.** A Deployment with one replica that runs the `axis-admin` image with the command
   `publisher`. It uses the `Recreate` strategy, so a rollout never runs two publishers. It has no
   Service, no container port, no probe and no Ingress, because the publisher has no HTTP endpoint. Its
