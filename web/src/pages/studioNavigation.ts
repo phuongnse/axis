@@ -8,7 +8,7 @@ import {
   studioViewAddress,
 } from '../platform/studioAddress'
 import { kindGroup, kindGroupNames, kindName, studioKind, studioKinds } from '../platform/studioKinds'
-import { type FilterGroup, parseFilter } from '../platform/tableFilter'
+import { type FilterGroup, parseFilter } from '../platform/tableFilterModel'
 import { requestFields } from './studioAuthoringRequest'
 
 /**

@@ -1,6 +1,6 @@
 import type { StudioMatrixRole, StudioMatrixTarget } from '../platform/studio'
 import type { JsonSchema } from '../platform/studioSchemas'
-import { uniqueStepName } from './processPalette'
+import { uniqueStepName } from './processPaletteModel'
 
 // The file the server embeds, loaded with the page, so a grant's checkboxes need no loading state.
 const policySchema = Object.values(

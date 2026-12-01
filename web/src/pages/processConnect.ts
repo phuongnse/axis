@@ -1,5 +1,5 @@
 import { fillText } from '../platform/fillText'
-import { uniqueStepName } from './processPalette'
+import { uniqueStepName } from './processPaletteModel'
 
 export type ConnectChoice =
   | { kind: 'next' }

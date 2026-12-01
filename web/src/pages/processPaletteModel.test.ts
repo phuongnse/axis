@@ -8,7 +8,7 @@ import {
   paletteEntries,
   uniqueStepName,
   type PaletteEntry,
-} from './processPalette'
+} from './processPaletteModel'
 
 const entry = (key: string): PaletteEntry => paletteEntries.find((candidate) => candidate.key === key)!
 

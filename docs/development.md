@@ -129,6 +129,8 @@ build also fails when the login theme has no `theme.properties`, `login.ftl` or
   Oxlint runs these rules too, and a use that predates them carries a disable comment with its reason, see
   [shared widgets](reference/shared-widgets.md#what-the-build-checks);
 - that no test outside a `*PerformanceTests` class measures elapsed time;
+- that no two files have names that differ only in letter case, ignoring the extension, because such a pair
+  collides on Windows;
 - the Markdown link and anchor check and the docs structure check, see
   [writing the docs](writing-docs.md#how-the-docs-stay-correct);
 - that the authoring eval's cases and its supported models list follow their schemas, see

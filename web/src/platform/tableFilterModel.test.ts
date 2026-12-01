@@ -6,7 +6,7 @@ import {
   pruneFilter,
   type FilterGroup,
   type FilterReader,
-} from './tableFilter'
+} from './tableFilterModel'
 
 interface Row {
   name: string | null

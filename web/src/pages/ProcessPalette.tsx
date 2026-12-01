@@ -2,7 +2,7 @@ import { useDraggable } from '@dnd-kit/core'
 import { Flex, Typography } from 'antd'
 import { AxisButton } from '../platform/AxisButton'
 import { useText } from '../platform/texts'
-import { entryLabel, type PaletteEntry, paletteEntries } from './processPalette'
+import { entryLabel, type PaletteEntry, paletteEntries } from './processPaletteModel'
 
 /**
  * The palette of the step types and the built-in operations that the process schema defines, with one entry for an

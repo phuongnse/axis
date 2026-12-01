@@ -13,7 +13,7 @@ import {
 import { PartBoundary, SectionPart, SectionParts } from './SectionParts'
 import { useText } from './texts'
 import { useAddressTab } from './useAddressTab'
-import { tabParameters } from './widgetTree'
+import { tabParameters } from './widgetTreeModel'
 
 type RenderLeaf = (widget: WidgetMetadata) => ReactNode
 type RenderPlaceholder = (widget: PlaceholderWidgetMetadata) => ReactNode
