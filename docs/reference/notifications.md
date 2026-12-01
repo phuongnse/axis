@@ -81,7 +81,8 @@ the notification fills from its `values`.
   recipient expression, and the check uses the release being compiled.
 
 Values are formatted for the reader when the notification is read. A built-in table gives the formats,
-because the backend runs with invariant globalization and cannot load the data of a locale. A locale
+because the backend runs with invariant globalization on Linux and in the images, and cannot load the
+data of a locale, see [build](../development.md#build). A locale
 whose language is `vi` uses `vi`, and every other locale uses `en`.
 
 | Value type           | `en`                   | `vi`               |
