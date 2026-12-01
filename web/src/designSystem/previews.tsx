@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { resetCurrentUser } from '../platform/currentUserCache'
 import type { InitialEntry } from 'react-router'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { SignInCard } from '../pages/HomePage'
@@ -78,6 +79,8 @@ import {
   taskInboxWidget,
   wizardFormRoutes,
   wizardRequestForm,
+  currentUser,
+  operatorTermsWaiting,
 } from './fixtures'
 
 const fieldTypes: readonly PreviewFieldType[] = [
@@ -378,6 +381,20 @@ export const previews: Record<string, readonly PreviewState[]> = {
       entry: `/users/${shellUserId}`,
       frameHeight: shellFrameHeight,
     },
+    {
+      caption: 'New terms',
+      draw: () => <ShellPreview />,
+      fixtures: { '/api/me': () => ({ ...currentUser, operatorTerms: operatorTermsWaiting.both }) },
+      entry: '/',
+      frameHeight: shellFrameHeight,
+    },
+    {
+      caption: 'New data processing agreement',
+      draw: () => <ShellPreview />,
+      fixtures: { '/api/me': () => ({ ...currentUser, operatorTerms: operatorTermsWaiting.dpa }) },
+      entry: '/',
+      frameHeight: shellFrameHeight,
+    },
   ],
   studio: [
     { caption: 'Typical', fixtures: studioFixtures.typical, entry: `/studio?app=${application}` },
@@ -538,6 +555,8 @@ let chosen: Record<string, FixtureRoute> = {}
 /** Makes `state` the one whose `fixtures` answer, before it is drawn. */
 export function chooseFixtures(state: PreviewState): void {
   chosen = state.fixtures ?? {}
+  // The shell loads the signed-in user once a page, so a state that answers `/api/me` itself is read again.
+  resetCurrentUser()
 }
 
 /**

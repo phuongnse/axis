@@ -1752,6 +1752,23 @@ export const signUpDocuments = {
   licencesUrl: 'https://axis.example.com/licences',
 }
 
+/**
+ * Proposed: the operator's documents that wait for a tenant administrator's acceptance, as `GET /api/me` would give them
+ * once #4105 builds the route: both documents, or only the data processing agreement.
+ */
+export const operatorTermsWaiting = {
+  both: {
+    terms: { version: '2026-12-01', url: signUpDocuments.terms.urls.en },
+    dpa: { version: '2026-12-01', url: signUpDocuments.dpa.urls.en },
+    privacyUrl: signUpDocuments.privacy.urls.en,
+  },
+  dpa: {
+    terms: null,
+    dpa: { version: '2026-12-01', url: signUpDocuments.dpa.urls.en },
+    privacyUrl: signUpDocuments.privacy.urls.en,
+  },
+} as const
+
 export const signUpRegion = { tenantDomain: 'vn.example.com' }
 
 /** The API paths that the fixtures answer. A request outside them is not a fixture's to answer. */

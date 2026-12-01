@@ -31,6 +31,26 @@ export interface CurrentUser {
   billingUrl: string | null
   /** Whether the user may export the tenant's data: an administrator in a cell tenant that is not a preview tenant. */
   tenantExports: boolean
+  /**
+   * Proposed: the operator's documents whose new version waits for the tenant's acceptance, for an administrator in a
+   * cell, and `null` otherwise or once any administrator has accepted, see docs/reference/shell.md#layout. #4105 gives it.
+   */
+  operatorTerms?: OperatorTerms | null
+}
+
+/** Proposed: a version of one of the operator's documents and its address in the person's language. */
+export interface OperatorDocument {
+  version: string
+  url: string
+}
+
+/** Proposed: the operator's documents that wait for acceptance, and the Privacy policy the page tells. */
+export interface OperatorTerms {
+  /** The terms of service, when its new version waits. */
+  terms: OperatorDocument | null
+  /** The data processing agreement, when its new version waits. */
+  dpa: OperatorDocument | null
+  privacyUrl: string
 }
 
 /**

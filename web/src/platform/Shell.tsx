@@ -7,6 +7,8 @@ import { AppSwitcher } from './AppSwitcher'
 import { AxisButton } from './AxisButton'
 import { antLocaleFor, dayjsLocaleFor } from './antLocale'
 import { NotificationBell } from './NotificationBell'
+import { OperatorTermsPage } from './OperatorTermsPage'
+import { useCurrentUser } from './currentUser'
 import { ReadOnlyBanner } from './ReadOnlyBanner'
 import { PreferencesMenu } from './PreferencesMenu'
 import { sizeTokens } from './designTokens'
@@ -105,7 +107,38 @@ function activeNavigationKey(navigation: readonly NavigationItem[], pathname: st
  * and the account button. While the tenant is read-only, a banner tops the content
  * column on every page, see `ReadOnlyBanner`. A shell given `account` has no tenant and shows no banner.
  */
-export function Shell({
+export function Shell(props: ShellProps) {
+  return props.account === undefined ? <TenantShell {...props} /> : <ShellLayout {...props} />
+}
+
+/**
+ * Proposed: a tenant's shell. While the operator's new terms wait for an administrator, their page replaces every page
+ * and the shell's frame, see docs/reference/shell.md#layout. A shell given `account` has no tenant, so it never asks.
+ */
+function TenantShell(props: ShellProps) {
+  const { mode } = useThemeMode()
+  const { colour } = useDesignTokens()
+  const operatorTerms = useCurrentUser()?.operatorTerms
+  if (!operatorTerms) {
+    return <ShellLayout {...props} />
+  }
+  return (
+    <div data-theme-mode={mode} style={{ colorScheme: mode, color: colour.text }}>
+      <ConfigProvider locale={antLocaleFor(props.locale)}>
+        <OperatorTermsPage
+          terms={operatorTerms}
+          locales={props.locales}
+          locale={props.locale}
+          onLocaleChange={props.onLocaleChange}
+          legal={props.legal}
+        />
+      </ConfigProvider>
+    </div>
+  )
+}
+
+/** The shell's frame and pages, which `Shell` draws. */
+function ShellLayout({
   titleKey,
   navigation,
   locales,
