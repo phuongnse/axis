@@ -17,6 +17,7 @@ internal static class ReadOnlyTenant
         "DELETE /api/me/sessions",
         "DELETE /api/me/sessions/{id}",
         "POST /api/tenant/exports",
+        "POST /api/me/operator-terms",
     ];
 
     /// <summary>

@@ -553,6 +553,12 @@ The publisher and the server also write records for the operator's work in a cel
 - **Quotas.** The quotas route of the provisioning API, `PUT /api/cell/tenants/{id}/quotas`, writes
   `tenant quotas set` in one transaction with the quota rows, with the quota keys it was given in
   `changed` and the operator or the machine caller as actor.
+- **Operator terms.** The operator terms route of the provisioning API,
+  `PUT /api/cell/tenants/{id}/operator-terms`, writes `tenant operator-terms set` in one transaction with the
+  rows, with `terms`, `dpa` and `privacy` in `changed`, never a version or an address, and the operator or the
+  machine caller as actor. A tenant administrator's acceptance, `POST /api/me/operator-terms`, writes no audit
+  record, because its row in `platform.tenant_operator_terms_acceptances` is itself the append-only record. See
+  [a new version](sign-up.md#terms-acceptance).
 - **Export downloads.** The exports route, `GET /api/cell/tenants/{id}/exports/{exportId}`, and the
   tenant administrator's route, `GET /api/tenant/exports/{exportId}`, write `tenant export download`
   for each download of the ZIP, with the operator or the administrator as actor and `export:<id>` in

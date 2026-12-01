@@ -320,6 +320,7 @@ platform tools they may open.
 | Route         | What it does                                                                                  |
 | ------------- | --------------------------------------------------------------------------------------------- |
 | `GET /api/me` | Tells the SPA who is signed in, see [roles and the current user](#roles-and-the-current-user) |
+| `POST /api/me/operator-terms` | Records a tenant administrator's acceptance of the operator's new terms, see [roles and the current user](#roles-and-the-current-user) |
 
 - **Roles.** The roles come from the roles claim at sign-in and are kept in the session row, so a role
   change at the identity provider applies at the next sign-in. Each application's roles also come from
@@ -327,6 +328,7 @@ platform tools they may open.
   roles that the users page gives join them, and a change on the users page applies at the person's
   next request, see [roles](user-administration.md#roles).
 - **`GET /api/me`** reads the session and answers the fields below. Without a session it is a `401`.
+- **`POST /api/me/operator-terms`** takes `termsVersion`, `dpaVersion` and `privacyVersion`, and each must equal the current version of its document exactly, as [sign-up](sign-up.md#terms-acceptance) checks them, or the answer is a `400` keyed `/termsVersion`, `/dpaVersion` or `/privacyVersion` and nothing is recorded. It checks a session (`401`), the administrator role (`403`) and a cell tenant that is not a preview tenant (`404`) first, and the session must be a person's, never a bearer token's. It records one acceptance for each waiting document, with the user id, the time, the client address and the user agent cut to 512 characters, and answers `204`. A second acceptance of the same version records nothing and also answers `204`. It works in a [read-only tenant](subscriptions.md#the-read-only-tenant).
 
 | Field               | Value                                                                                                                                                       |
 | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -344,6 +346,7 @@ platform tools they may open.
 | `tenantStatus`      | `readOnly` while the tenant is [read-only](subscriptions.md#the-read-only-tenant), otherwise `active`. A suspended tenant is never served                   |
 | `billingUrl`        | The operator's billing page from [`Cell:BillingPageUrl`](host-settings.md#cell-settings), with `{tenantId}` replaced by the tenant's id, for a user who holds the administrator role in a tenant of a cell. Otherwise null, also in a preview tenant and without the setting |
 | `tenantExports`     | True for a user who holds the administrator role in a tenant of a cell that is not a preview tenant, the tenants whose [export routes](tenant-lifecycle.md#exports-by-a-tenant-administrator) answer. Otherwise false |
+| `operatorTerms`     | For a user who holds the administrator role in a tenant of a cell that is not a preview tenant, the documents of the operator that wait for acceptance, or `null` when the control plane has set no terms for the tenant or nothing waits. Otherwise `null`. It is `{ "terms", "dpa", "privacy" }`: `terms` and `dpa` are each `{ "version", "url" }`, or `null` when that document does not wait, and `privacy` is the Privacy policy's `{ "version", "url" }`, which is told and never accepted. A document waits when its current version, set through [the provisioning API](tenant-lifecycle.md#routes), differs from the version the tenant last accepted and from every acceptance the cell has recorded. The `url` is the document's address in the language of the request's `Accept-Language`, picked as the platform texts are, with English as the fallback, or `null` while the document has no address |
 
 - **The tenant's setting** _(planned for M35)_. `studioAi` is also false while the tenant's [AI authoring](user-administration.md#ai-authoring) setting is off.
 
@@ -362,7 +365,7 @@ details response with the title "Sign in to read or write this data.":
   `GET /api/sites/{path}/pages/{page}`. Site texts belong to an application, so they count as
   application content. The session is checked before any `404`, so a caller without a session cannot
   learn which sites or pages exist;
-- `GET /api/me`, `GET /api/about` and `GET /api/licences`;
+- `GET /api/me`, `POST /api/me/operator-terms`, `GET /api/about` and `GET /api/licences`;
 - `GET /api/agent-host/key`, which answers the public key of the agent host, or a `404` when none is published;
 - `GET /api/me/authenticators`;
 - `GET /api/me/sessions`, `DELETE /api/me/sessions/{id}` and `DELETE /api/me/sessions`;

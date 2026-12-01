@@ -140,8 +140,9 @@ and `POST /api/cell/tenants/{id}/read-only` set and `resume` clears.
   completions, process starts, inbound endpoint calls, Studio saves and publish requests, and the
   users page's changes. The refusal comes before the route runs, so it reads no body. The SPA shows that title
   wherever it shows a quota refusal's title, such as a form's save.
-- **What stays open.** Signing out, ending a session and starting a tenant administrator's
-  [export](tenant-lifecycle.md#exports-by-a-tenant-administrator) still work.
+- **What stays open.** Signing out, ending a session, starting a tenant administrator's
+  [export](tenant-lifecycle.md#exports-by-a-tenant-administrator) and a tenant administrator's
+  [acceptance of the operator's new terms](sign-up.md#terms-acceptance) still work.
 - **No work**. The worker claims none of the tenant's new work, as for a suspended
   tenant. Work already claimed finishes. Schedules do not fire, and a missed occurrence is not caught
   up after a resume: the worker skips them when it first sees the tenant active again. No email is sent for the tenant.

@@ -103,6 +103,13 @@ namespace Axis.Server.CellApi;
 /// subject of the bearer token or of the console session.
 /// </para>
 /// <para>
+/// <c>PUT /api/cell/tenants/{id}/operator-terms</c> sets the current terms, data processing agreement and Privacy policy of a tenant, and
+/// <c>GET /api/cell/tenants/{id}/operator-terms/acceptances</c> lists the acceptances of a tenant administrator, see <see cref="CellOperatorTerms"/>.
+/// The set route applies at once with no job, as the quotas route does, and writes one platform audit record, command
+/// <c>tenant operator-terms set</c>. An unknown tenant or a preview tenant answers <c>404</c>, and the set route answers <c>400</c> for a bad body
+/// and writes nothing.
+/// </para>
+/// <para>
 /// <c>POST /api/cell/tenants/{id}/suspend</c>, <c>/resume</c> and <c>/read-only</c>, <c>DELETE /api/cell/tenants/{id}</c> and
 /// <c>POST /api/cell/tenants/{id}/deletion/cancel</c> queue a job in <c>platform.jobs</c> and answer <c>202</c> with
 /// <c>{ id, kind, tenantId, state, createdAt }</c> and a <c>Location</c> header of the job. The publisher's job runner changes the
@@ -210,6 +217,9 @@ internal static partial class CellEndpoints
         cell.MapGet("/tenants/{id}/administrators", ListAdministratorsAsync);
         cell.MapGet("/deleted-tenants/{id}", GetDeletedTenantAsync);
         cell.MapPut("/tenants/{id}/quotas", SetQuotasAsync);
+        cell.MapPut("/tenants/{id}/operator-terms", (string id, CellOperatorTermsRequest? request, HttpContext http, CellPlatformWriter writer, TimeProvider time, CancellationToken cancellationToken) =>
+            CellOperatorTerms.SetAsync(id, request, http.User.FindFirst(CellOperator.IdClaim)!.Value, http, writer, time, cancellationToken));
+        cell.MapGet("/tenants/{id}/operator-terms/acceptances", CellOperatorTerms.ListAcceptancesAsync);
         cell.MapPost("/tenants", CreateTenantAsync);
         cell.MapPost("/tenants/{id}/suspend", (string id, HttpContext http, NpgsqlDataSource dataSource, CancellationToken cancellationToken) =>
             QueueJobAsync("suspend", id, http, dataSource, cancellationToken));
