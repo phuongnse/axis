@@ -351,6 +351,11 @@ export function SignUpPage({
       titleRef={titleRef}
       documents={documents}
     >
+      {formErrors.length > 0 && (
+        <div ref={formErrorRef} tabIndex={-1}>
+          <AxisAlert kind="error" message={formErrors.join(' ')} />
+        </div>
+      )}
       {/* Proposed: the Privacy policy is told in the text under the title, never in a line of its own under the box. */}
       {!sent && (
         <Typography.Paragraph style={{ margin: 0, color: colour.textMuted }}>
@@ -363,11 +368,6 @@ export function SignUpPage({
             }}
           />
         </Typography.Paragraph>
-      )}
-      {formErrors.length > 0 && (
-        <div ref={formErrorRef} tabIndex={-1}>
-          <AxisAlert kind="error" message={formErrors.join(' ')} />
-        </div>
       )}
       {sent && (
         <Flex vertical gap={spacing.md} align="flex-start">

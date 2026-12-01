@@ -18,9 +18,9 @@ export function ResetPasswordPage({ context }: { context: ResetPasswordContext }
   const submitRef = useRef<HTMLInputElement>(null)
   return (
     <IdentityFrame title={texts.title} frame={context}>
-      <Typography.Paragraph style={{ margin: 0 }}>{texts.message}</Typography.Paragraph>
-      {error && <AxisAlert kind="error" message={error} />}
       <AxisForm
+        // The error comes first, under the title, see docs/reference/actions-and-controls.md#messages.
+        message={error && <AxisAlert kind="error" message={error} />}
         name={formId}
         method="post"
         action={loginAction}
@@ -29,6 +29,7 @@ export function ResetPasswordPage({ context }: { context: ResetPasswordContext }
         // Ant Design validates and stops the submit event, so the native post happens here.
         onFinish={() => submitRef.current?.form?.submit()}
       >
+        <Typography.Paragraph style={{ margin: 0 }}>{texts.message}</Typography.Paragraph>
         <Form.Item
           name="username"
           label={<span style={{ fontWeight: 500, color: colour.textMuted }}>{texts.username}</span>}

@@ -1,5 +1,5 @@
 import { Typography } from 'antd'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import { AcceptTermsField, DocumentLink } from './AcceptTermsField'
 import { AxisAlert } from './AxisAlert'
 import { AxisButton } from './AxisButton'
@@ -42,9 +42,6 @@ export function OperatorTermsPage({
   const { colour } = useDesignTokens()
   const [sending, setSending] = useState(false)
   const [failed, setFailed] = useState(false)
-  // The page replaces the one the person was on, so the focus moves to its title, as a page does when its next step opens.
-  const titleRef = useRef<HTMLElement>(null)
-  useEffect(() => titleRef.current?.focus(), [])
   const documents = {
     ...(terms.terms && { terms: { label: t('shell.operatorTerms.termsOfService'), href: terms.terms.url } }),
     ...(terms.dpa && { dpa: { label: t('shell.operatorTerms.dpa'), href: terms.dpa.url } }),
@@ -68,26 +65,25 @@ export function OperatorTermsPage({
   return (
     <CardPage
       title={t('shell.operatorTerms.title')}
-      titleRef={titleRef}
       preferences={{ locales, locale, onLocaleChange }}
       legal={legalLinks}
     >
-      <Typography.Paragraph style={{ margin: 0, color: colour.textMuted }}>
-        <FilledText
-          text={t('shell.operatorTerms.message')}
-          parts={{
-            privacy: <DocumentLink label={t('shell.operatorTerms.privacyPolicy')} href={terms.privacyUrl} />,
-          }}
-        />
-      </Typography.Paragraph>
       <AxisForm
         name="operator-terms"
         unmarked
         onFinish={accept}
-        // Proposed: a failed acceptance is the form's message, drawn first, see
+        // Proposed: a failed acceptance is the form's message, drawn first under the title, see
         // docs/reference/actions-and-controls.md#messages.
         message={failed && <AxisAlert kind="error" message={t('shell.operatorTerms.failed')} />}
       >
+        <Typography.Paragraph style={{ margin: 0, color: colour.textMuted }}>
+          <FilledText
+            text={t('shell.operatorTerms.message')}
+            parts={{
+              privacy: <DocumentLink label={t('shell.operatorTerms.privacyPolicy')} href={terms.privacyUrl} />,
+            }}
+          />
+        </Typography.Paragraph>
         <AcceptTermsField
           name="accept"
           text={t(sentence)}

@@ -105,7 +105,6 @@ export function ReasonDialog({
       destroyOnHidden
     >
       <Flex vertical gap="middle">
-        {children}
         <AxisForm
           form={form}
           initialValues={{ reason: initialValue }}
@@ -114,6 +113,8 @@ export function ReasonDialog({
             error !== undefined && <AxisAlert data-testid="inspector-command-error" kind="error" message={error} />
           }
         >
+          {/* The form's message comes first, above the dialog's text, see docs/reference/actions-and-controls.md#messages. */}
+          {children}
           <AxisField
             name="reason"
             label={label ?? t('shell.inspector.commands.reason')}

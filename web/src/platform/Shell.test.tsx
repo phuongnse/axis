@@ -1139,12 +1139,11 @@ describe("Shell with the operator's new terms waiting", () => {
     )
   }
 
-  it('shows the acceptance page in place of the page, with the focus on its title', async () => {
+  it('shows the acceptance page in place of the page', async () => {
     stubWaitingTerms()
     renderShell('en', ['/'], [], <p>The page</p>)
 
-    const title = await screen.findByRole('heading', { name: 'shell.operatorTerms.title' })
-    await waitFor(() => expect(title).toHaveFocus())
+    expect(await screen.findByRole('heading', { name: 'shell.operatorTerms.title' })).toBeInTheDocument()
     expect(screen.queryByText('The page')).not.toBeInTheDocument()
   })
 
