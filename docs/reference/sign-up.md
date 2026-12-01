@@ -460,7 +460,9 @@ changed.
 
 - **What is recorded.** For each acceptance, an append-only row of `control_plane.terms_acceptances`:
   the `account`, the `tenant_id`, the `document` (`terms` or `dpa`), its `version`, the
-  `privacy_version`, the `accepted_at` time, the `client_address` and the browser's `user_agent`. The
+  `privacy_version`, the `accepted_at` time, the `client_address` and the browser's `user_agent`, and the
+  `cell_acceptance_id`, which is the cell's own id of an acceptance that the control plane
+  [read back from a cell](#terms-acceptance), unique, and empty at sign-up. The
   address and the user agent are empty when the request had none, and a user agent is cut to 512
   characters. [The confirm](#the-verify-page) writes the two rows in its transaction, with the
   versions that the pending sign-up stored. Triggers reject every update, delete and truncate of the
@@ -476,6 +478,24 @@ changed.
   [provisioning API](tenant-lifecycle.md#provisioning-api). It reads back each acceptance that the cell keeps,
   and appends it to `control_plane.terms_acceptances` with the same columns as at sign-up. The `account` is
   the administrator's user id. One acceptance by any administrator covers the tenant for that document version.
+  The control plane's side is built, and the cell's page and gate are not:
+  - **The job.** The recurring job `syncOperatorTerms` runs every 24 hours when the directory and a cell are set,
+    and queues one `syncTenantOperatorTerms` job for each tenant that is not `deleting` or `deleted`, so a tenant
+    that fails never stops the others. It queues nothing while the sign-up document settings are not set.
+  - **The send.** Each job sends the tenant's cell `PUT /api/cell/tenants/{id}/operator-terms` with the current
+    versions and addresses of the terms, the data processing agreement and the Privacy policy, and, for the first
+    two, the version that the tenant accepted most recently: its row with the latest `accepted_at`, then the highest
+    id, or none. The call sets every document, so sending it each day is safe.
+  - **The read-back.** The job then reads `GET /api/cell/tenants/{id}/operator-terms/acceptances` and appends each
+    acceptance in one transaction, with the cell's time, address, user agent and acceptance id. An acceptance whose
+    id is already in the table is not appended again, so a retry or a second run adds nothing.
+  - **What is skipped.** A tenant with no row in the region directory, and a cell that answers `404` to either
+    call, end the job as succeeded with no row, and the next run asks again. Any other failure retries the job,
+    including an acceptance that the control plane cannot store, which is never dropped quietly. The job writes no
+    control plane audit record, and its logs name the subscription and the cell, never the tenant.
+  - **The delay.** A new version reaches a cell up to a day after it is published, and an acceptance reaches
+    `terms_acceptances` up to a day after it is made. An acceptance made just before the tenant moves to
+    `deleting` is not read back.
 - **Versions.** Each document's version and its address in each language are settings of the control
   plane, and [the documents' route](#the-documents) serves them. A sign-up that sends a version that is no longer
   current is refused. The operator has a lawyer confirm the texts before sign-up opens.

@@ -363,6 +363,75 @@ public sealed class CellClientTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task An_operator_terms_call_sends_the_documented_body_with_no_key_and_returns_false_for_a_404()
+    {
+        var cell = Build().Get("vn-1");
+        var token = TestContext.Current.CancellationToken;
+        var body = new CellOperatorTermsBody(
+            new CellOperatorTermsDocument("2026-02", "https://legal.example/en/terms", "https://legal.example/vi/terms", "2026-01"),
+            new CellOperatorTermsDocument("2026-01", "https://legal.example/en/dpa", null, null),
+            new CellOperatorTermsPrivacy("2026-01", "https://legal.example/en/privacy", "https://legal.example/vi/privacy"));
+
+        Assert.True(await cell.PutOperatorTermsAsync("acme", body, token));
+
+        var sent = System.Text.Json.Nodes.JsonNode.Parse(_server.OperatorTermsBody!)!.AsObject();
+        Assert.Equal(
+            """{"terms":{"version":"2026-02","urls":{"en":"https://legal.example/en/terms","vi":"https://legal.example/vi/terms"},"accepted":"2026-01"},"dpa":{"version":"2026-01","urls":{"en":"https://legal.example/en/dpa","vi":null},"accepted":null},"privacy":{"version":"2026-01","urls":{"en":"https://legal.example/en/privacy","vi":"https://legal.example/vi/privacy"}}}""",
+            sent.ToJsonString());
+        Assert.False(sent["privacy"]!.AsObject().ContainsKey("accepted"));
+
+        _server.OperatorTermsStatus = 404;
+        Assert.False(await cell.PutOperatorTermsAsync("acme", body, token));
+
+        _server.OperatorTermsStatus = 500;
+        var exception = await Assert.ThrowsAsync<CellCallException>(() => cell.PutOperatorTermsAsync("acme", body, token));
+        Assert.Equal(500, exception.Status);
+    }
+
+    [Fact]
+    public async Task An_acceptances_read_parses_every_field_and_returns_null_for_a_404_and_throws_for_a_bad_body_without_quoting_it()
+    {
+        var cell = Build().Get("vn-1");
+        var token = TestContext.Current.CancellationToken;
+        var id = Guid.Parse("5c1f0a52-3a4e-4a35-9f58-0d3c7c1a9b11");
+        var second = Guid.Parse("6d2f1b63-4b5f-4b46-8a69-1e4d8d2b0c22");
+        _server.AcceptanceItems =
+        [
+            new { id, document = "terms", version = "2026-02", privacyVersion = "2026-01", userId = "user-1", acceptedAt = "2026-12-01T10:15:30+00:00", clientAddress = "203.0.113.7", userAgent = "Agent/1.0" },
+            new { id = second, document = "dpa", version = "2026-01", privacyVersion = "2026-01", userId = "user-2", acceptedAt = "2026-12-01T11:00:00+00:00", clientAddress = (string?)null, userAgent = (string?)null },
+        ];
+
+        var acceptances = await cell.ListOperatorTermsAcceptancesAsync("acme", token);
+
+        Assert.NotNull(acceptances);
+        Assert.Equal(
+            new CellOperatorTermsAcceptance(id, "terms", "2026-02", "2026-01", "user-1", new DateTimeOffset(2026, 12, 1, 10, 15, 30, TimeSpan.Zero), System.Net.IPAddress.Parse("203.0.113.7"), "Agent/1.0"),
+            acceptances[0]);
+        Assert.Equal(new CellOperatorTermsAcceptance(second, "dpa", "2026-01", "2026-01", "user-2", new DateTimeOffset(2026, 12, 1, 11, 0, 0, TimeSpan.Zero), null, null), acceptances[1]);
+
+        _server.AcceptanceItems = [];
+        Assert.Empty((await cell.ListOperatorTermsAcceptancesAsync("acme", token))!);
+
+        _server.AcceptanceItems = null;
+        Assert.Null(await cell.ListOperatorTermsAcceptancesAsync("acme", token));
+
+        object[] bad =
+        [
+            new { id = Guid.Empty, document = "terms", version = "v", privacyVersion = "p", userId = "u", acceptedAt = "2026-12-01T10:15:30+00:00" },
+            new { id, document = "privacy", version = "v", privacyVersion = "p", userId = "u", acceptedAt = "2026-12-01T10:15:30+00:00" },
+            new { id, document = "terms", version = " ", privacyVersion = "p", userId = "u", acceptedAt = "2026-12-01T10:15:30+00:00" },
+            new { id, document = "terms", version = "v", privacyVersion = "p", userId = "u", acceptedAt = "2026-12-01T10:15:30+00:00", clientAddress = "secret-not-an-address" },
+        ];
+        foreach (var item in bad)
+        {
+            _server.AcceptanceItems = [item];
+            var exception = await Assert.ThrowsAsync<CellCallException>(() => cell.ListOperatorTermsAcceptancesAsync("acme", token));
+            Assert.Contains("vn-1", exception.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("secret-not-an-address", exception.Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public async Task An_administrators_read_answered_with_an_error_throws_with_the_status_and_no_body()
     {
         _server.AdministratorsStatus = 500;

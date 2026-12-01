@@ -27,4 +27,10 @@ public sealed class TermsAcceptanceRow
     public IPAddress? ClientAddress { get; set; }
 
     public string? UserAgent { get; set; }
+
+    /// <summary>
+    /// The id of the cell's own record of the acceptance, for a row that the control plane read back from a cell. It is null for a row written at
+    /// sign-up, and unique, so the same acceptance is never appended twice, see <c>docs/reference/sign-up.md#terms-acceptance</c>.
+    /// </summary>
+    public Guid? CellAcceptanceId { get; set; }
 }

@@ -239,7 +239,9 @@ public sealed class ControlPlaneDbContext(DbContextOptions<ControlPlaneDbContext
             acceptance.Property(a => a.AcceptedAt).HasColumnName("accepted_at").HasDefaultValueSql("now()");
             acceptance.Property(a => a.ClientAddress).HasColumnName("client_address").HasColumnType("inet");
             acceptance.Property(a => a.UserAgent).HasColumnName("user_agent");
+            acceptance.Property(a => a.CellAcceptanceId).HasColumnName("cell_acceptance_id");
             acceptance.HasIndex(a => a.Account, "ix_terms_acceptances_account");
+            acceptance.HasIndex(a => a.CellAcceptanceId, "ux_terms_acceptances_cell_acceptance_id").IsUnique();
         });
     }
 }
