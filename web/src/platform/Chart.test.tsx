@@ -16,7 +16,8 @@ async function drawn(kind: ChartKind) {
       <Chart title="Requests by category" kind={kind} categories={categories} series={series} />
     </ThemeModeProvider>,
   )
-  const chart = await screen.findByLabelText('Requests by category')
+  // The chart library loads lazily, which can take longer than the default second under a full test run.
+  const chart = await screen.findByLabelText('Requests by category', undefined, { timeout: 5000 })
   const svg = await waitFor(() => {
     const found = chart.querySelector('svg')
     expect(found).not.toBeNull()
