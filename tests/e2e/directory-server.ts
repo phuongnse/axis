@@ -7,6 +7,11 @@ import {
   templatesPath,
 } from './server-settings'
 
+/** The https port of the server that `startDirectoryServer` starts on `portOffset`. */
+export function tenantHttpsPort(portOffset: number): number {
+  return Number(required('AXIS_E2E_TENANT_HTTPS_PORT', 'the https port of the server of a created tenant')) + portOffset
+}
+
 /**
  * Starts a server that reads its tenants from the tenant directory, not from configuration, and serves them over
  * https on `AXIS_E2E_TENANT_HTTPS_PORT` with the certificate that scripts/e2e.sh makes for the run. It also listens
@@ -28,8 +33,7 @@ export async function startDirectoryServer(
   portOffset = 0,
   env: Record<string, string> = {},
 ): Promise<{ httpsPort: number; stop(): Promise<void> }> {
-  const httpsPort =
-    Number(required('AXIS_E2E_TENANT_HTTPS_PORT', 'the https port of the server of a created tenant')) + portOffset
+  const httpsPort = tenantHttpsPort(portOffset)
   const httpUrl = `http://127.0.0.1:${await sparePort()}`
   const { stop } = await runServer(httpUrl, {
     ASPNETCORE_URLS: `${httpUrl};https://127.0.0.1:${httpsPort}`,

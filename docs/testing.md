@@ -319,6 +319,16 @@ save goes through. The operator then exports the first tenant, downloads the ZIP
 tenant. The grace period is 7 days, so the spec moves the tenant's `delete_after` back and waits for the publisher's
 purge job, after which the tenant's host answers `404`.
 
+**The sign-up journey** serves a cell on the port offset 13, whose `Cell:InternalUrl` is `https://localhost:<its https
+port>` and which asks for no client certificate. It starts a control plane of its own, with the databases
+`axis_cp_journey` and `axis_dir_journey`, the tenant domain `localhost` and the Approvals application on offer. It does
+not use the shared control plane, which `sign-up.spec.ts` needs with no cell. The control plane gets its operator client
+from `cell operator client add`, and its token URL is a small https proxy to Keycloak that keeps Keycloak's host, so the
+token's issuer matches the cell's. The control plane trusts and presents the run's certificate. A person signs up with
+Approvals chosen, confirms from Mailpit and the progress page reaches ready with no SQL, because the cell creates the
+tenant through the provisioning API. The spec then opens the tenant host's sign-in route in the cell's browser and
+expects an answer other than `404`.
+
 **The purchasing system.** The E2E run starts the [purchasing system stub](#purchasing-system-stub)
 from the build output, and fails if it does not answer. Specs find it at `AXIS_E2E_PURCHASING_URL`.
 The E2E server and worker run in the `Development` environment, because only Development lets a
@@ -332,7 +342,7 @@ webhook delivers.
 **The control plane.** The E2E run starts the [control plane](reference/control-plane.md) from the build
 output on `AXIS_E2E_CONTROL_PLANE_PORT` (default 5290), and fails if it does not answer. Specs find it at
 `AXIS_E2E_CONTROL_PLANE_URL`. It runs in `Testing`, with its own database `axis_controlplane` and the region
-directory's database `axis_directory`, both created through `psql`. It uses the `InMemory` DNS provider and sends
+directory's database `axis_directory`, both created through `psql`. The sign-up journey runs a second one of its own. It uses the `InMemory` DNS provider and sends
 its emails to the run's Mailpit, and the links in them start with `AXIS_E2E_CONTROL_PLANE_URL`. It has a test challenge
 key and the document settings, so the sign-up page solves a real challenge and sends the document versions. Specs read Mailpit
 at `AXIS_E2E_MAILPIT_URL`, through `tests/e2e/mailpit.ts`. It serves the
@@ -341,7 +351,8 @@ subdomain check finds a taken name.
 
 **Logs.** The worker output goes to `artifacts/logs/e2e-worker.log`, the journey server output to
 `artifacts/logs/e2e-journey-server.log`, the stub output to `artifacts/logs/e2e-purchasing.log` and the control
-plane output to `artifacts/logs/e2e-controlplane.log`.
+plane output to `artifacts/logs/e2e-controlplane.log`. The sign-up journey's control plane writes to
+`artifacts/logs/e2e-controlplane-journey.log`.
 
 ## Journeys on the journey tenant
 

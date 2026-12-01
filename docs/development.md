@@ -204,7 +204,7 @@ runs Playwright in Chromium. It:
   `axis_journey_schema` and `axis_journey_runtime`, and its server on `127.0.0.2`, which the worker
   and the publisher serve too;
 - starts Mailpit with its SMTP and API ports published on 127.0.0.1, and gives Playwright its API address
-  as `AXIS_E2E_MAILPIT_URL`;
+  as `AXIS_E2E_MAILPIT_URL` and its SMTP port as `AXIS_E2E_MAILPIT_SMTP_PORT`;
 - starts the control plane with its databases `axis_controlplane` and `axis_directory`, which sends its emails
   to that Mailpit, see [the E2E stack](testing.md#the-e2e-stack);
 - makes a throwaway TLS certificate for the run, which the https server of each spec that runs `tenant create`
