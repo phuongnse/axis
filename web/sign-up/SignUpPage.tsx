@@ -1,7 +1,7 @@
 import { Flex, Form, Input, Select, Typography } from 'antd'
 import { useEffect, useRef, useState } from 'react'
 import { apiFetch } from '../src/platform/api'
-import { AcceptTermsField } from '../src/platform/AcceptTermsField'
+import { AcceptTermsField, DocumentLink } from '../src/platform/AcceptTermsField'
 import { AxisAlert } from '../src/platform/AxisAlert'
 import { AxisButton } from '../src/platform/AxisButton'
 import { AxisField, type AxisFieldStatus } from '../src/platform/AxisField'
@@ -351,6 +351,19 @@ export function SignUpPage({
       titleRef={titleRef}
       documents={documents}
     >
+      {/* Proposed: the Privacy policy is told in the text under the title, never in a line of its own under the box. */}
+      {!sent && (
+        <Typography.Paragraph style={{ margin: 0, color: colour.textMuted }}>
+          <FilledText
+            text={t('signUp.privacyNotice')}
+            parts={{
+              privacy: (
+                <DocumentLink label={t('signUp.privacyNotice.privacyPolicy')} href={documents?.privacy.urls[locale]} />
+              ),
+            }}
+          />
+        </Typography.Paragraph>
+      )}
       {formErrors.length > 0 && (
         <div ref={formErrorRef} tabIndex={-1}>
           <AxisAlert kind="error" message={formErrors.join(' ')} />
@@ -471,25 +484,6 @@ export function SignUpPage({
             }}
             requiredMessage={t('signUp.terms.required')}
           />
-          <Typography.Paragraph style={{ margin: 0, color: colour.textMuted }}>
-            <FilledText
-              text={t('signUp.privacyNotice')}
-              parts={{
-                privacy: documents ? (
-                  <Typography.Link
-                    href={documents.privacy.urls[locale]}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    style={{ color: colour.primaryText }}
-                  >
-                    {t('signUp.privacyNotice.privacyPolicy')}
-                  </Typography.Link>
-                ) : (
-                  t('signUp.privacyNotice.privacyPolicy')
-                ),
-              }}
-            />
-          </Typography.Paragraph>
           <AxisButton role="finish" htmlType="submit" block loading={sending} style={{ marginTop: spacing.lg }}>
             {t('signUp.submit')}
           </AxisButton>

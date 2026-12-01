@@ -182,13 +182,14 @@ describe('SignUpEntry', () => {
     expect(screen.getByRole('button', { name: 'Sign up' })).toBeInTheDocument()
   })
 
-  it('shows the fields in the documented order, then the terms box, the privacy notice and the button', async () => {
+  it('shows the privacy notice, the fields in the documented order, then the terms box and the button', async () => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US')
     stubServer()
     render(<SignUpEntry />)
     await screen.findByRole('radio', { name: /Approvals/ })
 
     const inOrder = [
+      screen.getByText(/Your name and email are used/),
       screen.getByRole('textbox', { name: 'Full name' }),
       screen.getByRole('textbox', { name: 'Work email' }),
       screen.getByRole('textbox', { name: 'Business name' }),
@@ -196,7 +197,6 @@ describe('SignUpEntry', () => {
       screen.getByRole('combobox', { name: 'Language' }),
       screen.getByRole('radiogroup', { name: 'Start from' }),
       screen.getByRole('checkbox'),
-      screen.getByText(/Your name and email are used/),
       screen.getByRole('button', { name: 'Sign up' }),
     ]
     for (let index = 1; index < inOrder.length; index++) {
@@ -320,14 +320,14 @@ describe('SignUpEntry', () => {
     expect(dpa).toHaveAttribute('target', '_blank')
   })
 
-  it('puts the privacy notice under the terms box, with the privacy policy as a link', async () => {
+  it('tells the privacy policy above the fields, as a link', async () => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US')
     stubServer()
     render(<SignUpEntry />)
 
-    const box = screen.getByRole('checkbox')
+    const firstField = screen.getByRole('textbox', { name: 'Full name' })
     const privacy = await screen.findByRole('link', { name: 'Privacy policy' })
-    expect(box.compareDocumentPosition(privacy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(privacy.compareDocumentPosition(firstField) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(privacy).toHaveAttribute('href', 'https://axis.example.com/privacy')
     expect(privacy).toHaveAttribute('target', '_blank')
     expect(screen.getByText(/Your name and email are used/)).toHaveTextContent(

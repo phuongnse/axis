@@ -1,6 +1,6 @@
 import { Typography } from 'antd'
 import { useState } from 'react'
-import { AcceptTermsField } from './AcceptTermsField'
+import { AcceptTermsField, DocumentLink } from './AcceptTermsField'
 import { AxisButton } from './AxisButton'
 import { AxisForm } from './AxisForm'
 import { CardPage } from './CardPage'
@@ -16,7 +16,7 @@ import { useDesignTokens } from './themeMode'
  * Proposed: the page a tenant administrator in a cell sees in place of every other page while a new version of the
  * operator's terms of service or data processing agreement waits for acceptance, see docs/reference/shell.md#layout.
  * It is the centred card of the sign-in Terms step, with no header and no navigation, as no other page opens until
- * someone accepts. The shared terms box names only the documents that wait, the Privacy policy is told under it, as at
+ * someone accepts. The shared terms box names only the documents that wait, the Privacy policy is told in the text above it, as at
  * sign-up, and the gear and the legal line stay. Continue records the acceptance and opens the page the person asked
  * for. Sign out ends the session.
  */
@@ -79,7 +79,12 @@ export function OperatorTermsPage({
       }}
     >
       <Typography.Paragraph style={{ margin: 0, color: colour.textMuted }}>
-        {t('shell.operatorTerms.message')}
+        <FilledText
+          text={t('shell.operatorTerms.message')}
+          parts={{
+            privacy: <DocumentLink label={t('shell.operatorTerms.privacyPolicy')} href={terms.privacyUrl} />,
+          }}
+        />
       </Typography.Paragraph>
       <AxisForm name="operator-terms" unmarked onFinish={accept}>
         <AcceptTermsField
@@ -88,23 +93,6 @@ export function OperatorTermsPage({
           documents={documents}
           requiredMessage={t('shell.operatorTerms.required')}
         />
-        <Typography.Paragraph style={{ margin: 0, color: colour.textMuted }}>
-          <FilledText
-            text={t('shell.operatorTerms.privacyNotice')}
-            parts={{
-              privacy: (
-                <Typography.Link
-                  href={terms.privacyUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{ color: colour.primaryText }}
-                >
-                  {t('shell.operatorTerms.privacyPolicy')}
-                </Typography.Link>
-              ),
-            }}
-          />
-        </Typography.Paragraph>
         <AxisButton role="finish" htmlType="submit" block loading={sending}>
           {t('shell.operatorTerms.continue')}
         </AxisButton>
