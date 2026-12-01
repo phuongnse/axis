@@ -820,6 +820,30 @@ internal sealed class TenantRealm(HttpClient http, IdentityProviderAdmin admin)
     }
 
     /// <summary>
+    /// Brings the clients <c>axis-activation</c> and <c>axis-users</c> of an existing realm in step with <see cref="AdminApiScope"/>, which
+    /// <c>migrate</c> calls for each tenant realm (<c>docs/reference/administration.md#migrate</c>). A realm without one of the two clients leaves that client alone.
+    /// A client that holds the scope stays as it is. An error names the step and the status code.
+    /// </summary>
+    public async Task EnsureAdminApiScopeAsync(string realm, CancellationToken cancellationToken)
+    {
+        var token = await AdminTokenAsync(cancellationToken);
+        var realmPath = $"admin/realms/{Uri.EscapeDataString(realm)}";
+        var clients = new List<string>();
+        foreach (var clientId in new[] { ActivationClientId, UsersClientId })
+        {
+            if (await ClientUuidAsync(token, realmPath, clientId, cancellationToken) is { } uuid)
+            {
+                clients.Add(uuid);
+            }
+        }
+
+        if (clients.Count > 0)
+        {
+            await EnsureAdminApiScopeAsync(token, realmPath, clients, cancellationToken);
+        }
+    }
+
+    /// <summary>
     /// Makes the built-in client scope <see cref="AdminApiScope"/> a default scope of each client, so its access token names the realm's admin API in its audience.
     /// Keycloak 26.8.2 and later refuse a token without it on the admin API with 401, and an older one has no such scope, so this step fails there.
     /// A client update does not touch scopes, so a rerun needs this step

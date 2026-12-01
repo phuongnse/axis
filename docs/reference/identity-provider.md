@@ -338,8 +338,8 @@ provider's admin rights over every realm, from the `IdentityProvider` settings o
   - makes the built-in client scope `kc-admin-api` a default scope of `axis-activation` and
     `axis-users`. Keycloak 26.8.2 and later refuse a token on its admin API unless the token names
     the realm's admin API in its audience, and this scope adds it. A realm made before the upgrade to
-    26.8.2 gets the scope at the next `tenant create` for it, because its clients cannot reach the
-    admin API until then.
+    26.8.2 gets the scope from [`migrate`](administration.md#migrate), because its clients cannot reach the
+    admin API until then. `tenant create` cannot run again for an active tenant.
   - makes `axis-agent` a confidential client that can do one thing, standard token exchange
     ([RFC 8693](https://www.rfc-editor.org/rfc/rfc8693)), where it trades a person's token for a new
     token for that person. It cannot sign people in, use the password flow or act as a service account,
@@ -413,7 +413,7 @@ provider's admin rights over every realm, from the `IdentityProvider` settings o
   when the realm holds it, the sync puts back token exchange, the refresh token tied to the session,
   its flags and `axis:authoring` as its only optional scope, and keeps every other attribute. It never
   creates `axis-agent`, because it does not hold the client's secret, so `tenant create` creates it,
-  also in a realm made before the client existed. Every provider it writes names the realm's first-login flow, and it
+  and only in a realm that `tenant create` makes. Every provider it writes names the realm's first-login flow, and it
   refuses an alias that is empty or contains a space.
   - **Site clients.** A site client that the sync creates or updates copies the client authentication
     and the PAR, PKCE, DPoP and key settings of `axis`, so activation never undoes what
@@ -469,8 +469,8 @@ provider's admin rights over every realm, from the `IdentityProvider` settings o
   provider's name. An application has no fallback locale of its own, so it takes the one of its first
   site in path order, or `en` when it has no site. When several applications share a provider, the
   label comes from the application with the lowest application id. A realm whose `axis-activation`
-  client lacks `manage-realm` fails activation at the label step with a `403`, and running
-  `tenant create` again grants it.
+  client lacks `manage-realm` fails activation at the label step with a `403`. `migrate` does not grant the role,
+  so the operator grants it to the client's service account in the identity provider.
 - **Legal links and terms:** after every full sync, and after `tenant legal set` and `clear`, the sync
   writes the tenant's [legal settings](legal.md#legal-settings) to the realm.
   - It lists every client and sets `axis.privacyUrl`, `axis.termsUrl`, `axis.licencesUrl`,
@@ -528,6 +528,11 @@ provider's admin rights over every realm, from the `IdentityProvider` settings o
   - The development realm `axis` has a mail server in `samples/keycloak/axis-realm.json` that points at
     Mailpit as `mailpit:1025`, see
     [development realm and users](../development.md#development-realm-and-users).
+- **Brought in step by migrate:** the `realm` step of [`migrate`](administration.md#migrate) makes
+  `kc-admin-api` a default client scope of `axis-activation` and `axis-users` in the realm of each tenant
+  that has its own, where either lacks it. It changes nothing else in the realm, creates no scope and
+  grants no role. The identity provider has to run the new release's image first, because only that
+  Keycloak has the scope, see [upgrade](upgrade.md#upgrade).
 - **Brought in step by restore:** `tenant restore` of a tenant that gets a new realm creates the realm
   as `tenant create` does and brings it in step with the active releases of the restored database. The
   archive holds no secret value, so a provider whose bindings have no value yet is left out with a

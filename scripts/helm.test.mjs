@@ -132,6 +132,9 @@ describe('the Axis Helm chart', () => {
     assert.match(job, /image: "axis-admin:[^"]+"/)
     assert.match(job, /args:\n\s+- migrate\n/)
     assert.match(job, /backoffLimit: 0\n/)
+    // The realm step reaches the identity provider at its public address.
+    assert.match(job, /- name: IdentityProvider__Url\n\s+value: "https:\/\/[^"/]+\/"\n/)
+    assert.match(job, /- name: IdentityProvider__AdminClientId\n\s+value: axis-admin\n/)
   })
 
   test('outside a cell the publisher is one Recreate pod with no port, probe or Service and only its two secrets', () => {
@@ -646,7 +649,7 @@ describe('the Axis Helm chart', () => {
     assert.doesNotMatch(service, /port: 9000|targetPort: management/)
   })
 
-  test('the identity secret files and certificate are mounted in the identity pod, and the publisher and the restore-check CronJob get the client secret as a file', () => {
+  test('the identity secret files and certificate are mounted in the identity pod, and the migrate Job, the publisher and the restore-check CronJob get the client secret as a file', () => {
     const output = renderOk()
     const identity = find(output, 'Deployment', 'axis-identity')
     for (const file of ['KC_DB_URL', 'KC_DB_USERNAME', 'KC_DB_PASSWORD', 'IdentityProvider__AdminClientSecret']) {
@@ -660,10 +663,14 @@ describe('the Axis Helm chart', () => {
     for (const [kind, name] of [
       ['Deployment', 'axis-server'],
       ['Deployment', 'axis-worker'],
-      ['Job', 'axis-migrate'],
     ]) {
       assert.doesNotMatch(find(output, kind, name), /identity-tls|axis-identity|KC_DB_|IdentityProvider__AdminClientSecret/)
     }
+    // The migrate Job gets the client secret as a file, for its realm step, and nothing else of the identity provider's.
+    const migrate = find(output, 'Job', 'axis-migrate')
+    assert.match(migrate, /- key: "IdentityProvider__AdminClientSecret"\n\s+path: IdentityProvider__AdminClientSecret\n/)
+    assert.match(migrate, /name: "axis-identity"\n/)
+    assert.doesNotMatch(migrate, /identity-tls|KC_DB_/)
     // In a cell the publisher gets the client secret as a file, and nothing else of the identity provider's.
     assert.doesNotMatch(find(output, 'Deployment', 'axis-publisher'), /identity-tls|KC_DB_/)
     assert.doesNotMatch(find(output, 'CronJob', 'axis-cell-backup'), /identity-tls|name: "axis-identity"\n|KC_DB_|IdentityProvider__AdminClientSecret/)
@@ -973,10 +980,11 @@ describe('the Axis Helm chart', () => {
     ]) {
       assert.doesNotMatch(
         find(output, kind, name),
-        /IdentityProvider__|Templates__Path|mountPath: \/templates|mountPath: \/cell-backup-key|axis-cell-backup-key|Admin__ConnectionString/,
+        /Templates__Path|mountPath: \/templates|mountPath: \/cell-backup-key|axis-cell-backup-key|Admin__ConnectionString/,
         name,
       )
     }
+    assert.doesNotMatch(find(output, 'Deployment', 'axis-worker'), /IdentityProvider__/)
     assert.doesNotMatch(find(output, 'Job', 'axis-migrate'), /Studio__ApplicationsPath|mountPath: \/studio/)
   })
 

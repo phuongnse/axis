@@ -465,7 +465,7 @@ never read. They are listed with the commands that read them in
   because only `Axis.Admin` creates databases and roles.
 - **The identity provider's admin client.** `IdentityProvider:Url`,
   `IdentityProvider:AdminClientId` and `IdentityProvider:AdminClientSecret` are read by
-  `tenant create` of a main tenant and by the publisher in a cell, and never by a preview tenant's
+  `tenant create` of a main tenant, by `migrate` and by the publisher in a cell, and never by a preview tenant's
   create. The server reads only `IdentityProvider:Url`, in a cell, see [cell settings](#cell-settings).
 
 ## Rate limit settings

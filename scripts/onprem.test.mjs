@@ -374,6 +374,7 @@ describe('the identity provider', () => {
     const { admin, proxy } = render().services
     assert.equal(admin.environment.IdentityProvider__Url, `https://${identityHost}/`)
     assert.equal(admin.environment.IdentityProvider__AdminClientId, 'axis-admin')
+    assert.ok(admin.secrets.some((secret) => secret.source === 'IdentityProvider__AdminClientSecret'), 'the admin service has no admin client secret')
     assert.ok(proxy.networks.default.aliases.includes(identityHost), 'the proxy has no alias for the identity host')
     assert.equal(proxy.environment.AXIS_IDENTITY_HOST, identityHost)
   })
