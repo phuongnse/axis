@@ -49,16 +49,16 @@ describe('AxisForm', () => {
     expect(first.closest('form')).toHaveClass('ant-form-vertical')
   })
 
-  it('draws its message first, spacing-lg above its first field', () => {
+  it('draws its message first, spacing-md above its parts, which stay spacing-lg apart', () => {
     renderForm({ message: <AxisAlert data-testid="form-message" kind="error" message="Not saved" /> })
     const message = screen.getByTestId('form-message')
     const first = screen.getByRole('textbox', { name: 'First' }).closest('.ant-form-item') as HTMLElement
     const { spacing } = designTokensFor('light')
 
-    expect(message.parentElement).toBe(first.parentElement)
-    expect(message.parentElement).toHaveStyle({ gap: `${spacing.lg}px` })
+    expect(message.parentElement).toHaveStyle({ gap: `${spacing.md}px` })
     expect(message.parentElement?.firstElementChild).toBe(message)
-    expect(message.compareDocumentPosition(first) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(message.nextElementSibling).toBe(first.parentElement)
+    expect(first.parentElement).toHaveStyle({ gap: `${spacing.lg}px` })
   })
 
   it('draws no message before its first field when it has none', () => {
