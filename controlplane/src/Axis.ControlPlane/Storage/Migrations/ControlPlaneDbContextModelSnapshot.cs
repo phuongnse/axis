@@ -257,6 +257,10 @@ namespace Axis.ControlPlane.Storage.Migrations
                         .HasColumnType("text")
                         .HasColumnName("account");
 
+                    b.Property<Guid?>("CellAcceptanceId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("cell_acceptance_id");
+
                     b.Property<IPAddress>("ClientAddress")
                         .HasColumnType("inet")
                         .HasColumnName("client_address");
@@ -289,6 +293,9 @@ namespace Axis.ControlPlane.Storage.Migrations
                         .HasName("pk_terms_acceptances");
 
                     b.HasIndex(new[] { "Account" }, "ix_terms_acceptances_account");
+
+                    b.HasIndex(new[] { "CellAcceptanceId" }, "ux_terms_acceptances_cell_acceptance_id")
+                        .IsUnique();
 
                     b.ToTable("terms_acceptances", "control_plane", t =>
                         {

@@ -100,6 +100,15 @@ internal sealed class CellTestServer : IAsyncDisposable
     /// <summary>The query string of the last usage days read.</summary>
     public string? UsageDayQuery { get; private set; }
 
+    /// <summary>The body of the last operator terms call. The route answers <c>200</c>, or <see cref="OperatorTermsStatus"/> when it is set.</summary>
+    public string? OperatorTermsBody { get; private set; }
+
+    /// <summary>When set, the operator terms route answers this status.</summary>
+    public int? OperatorTermsStatus { get; set; }
+
+    /// <summary>The items that the acceptances route answers, as the cell's JSON objects. Null answers <c>404</c>.</summary>
+    public IReadOnlyList<object>? AcceptanceItems { get; set; }
+
     /// <summary>Makes the next <paramref name="count"/> calls to the cell, the token requests excepted, answer <c>401</c>.</summary>
     public void RefuseNext(int count) => Volatile.Write(ref _refusals, count);
 
@@ -232,6 +241,30 @@ internal sealed class CellTestServer : IAsyncDisposable
 
             return Administrators is { } administrators
                 ? Results.Json(new { items = administrators.Select(administrator => new { email = administrator.Email, displayName = administrator.DisplayName, language = administrator.Language }) })
+                : Results.StatusCode(StatusCodes.Status404NotFound);
+        });
+
+        app.MapPut("/api/cell/tenants/{id}/operator-terms", async (HttpContext context) =>
+        {
+            if (Refuse())
+            {
+                return Results.StatusCode(StatusCodes.Status401Unauthorized);
+            }
+
+            using var reader = new StreamReader(context.Request.Body);
+            OperatorTermsBody = await reader.ReadToEndAsync();
+            return Results.StatusCode(OperatorTermsStatus ?? StatusCodes.Status200OK);
+        });
+
+        app.MapGet("/api/cell/tenants/{id}/operator-terms/acceptances", () =>
+        {
+            if (Refuse())
+            {
+                return Results.StatusCode(StatusCodes.Status401Unauthorized);
+            }
+
+            return AcceptanceItems is { } items
+                ? Results.Json(new { items })
                 : Results.StatusCode(StatusCodes.Status404NotFound);
         });
 
