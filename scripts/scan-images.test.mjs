@@ -187,6 +187,52 @@ describe('scripts/scan-images.sh', () => {
     assert.match(past.stdout, /CVE-2023-45853.*past its time frame since 2026-10-27/)
   })
 
+  test('passes a high finding past its time frame on an acceptance until today or 30 days ahead', () => {
+    const today = scan({ trivy: 'trivy-high.json', accepted: 'accepted-high-until-today.json' })
+    assert.equal(today.status, 0, today.stdout + today.stderr)
+    assert.match(today.stdout, /CVE-2023-4911.*accepted past its time frame until 2026-10-28/)
+    assert.match(today.stdout, /(\d+) high or critical, 0 accepted within their time frame, \1 accepted past their time frame/)
+    const ahead = scan({ trivy: 'trivy-high.json', accepted: 'accepted-high-until-30-days.json' })
+    assert.equal(ahead.status, 0, ahead.stdout + ahead.stderr)
+    assert.match(ahead.stdout, /CVE-2023-4911.*accepted past its time frame until 2026-11-27/)
+  })
+
+  test('fails once the acceptance has ended and prints its date', () => {
+    const result = scan({ trivy: 'trivy-high.json', accepted: 'accepted-high-until-ended.json' })
+    assert.equal(result.status, 1)
+    assert.match(result.stdout, /CVE-2023-4911.*acceptance ended 2026-10-27/)
+  })
+
+  test('fails when an accepted finding past its time frame has a fixed version', () => {
+    const result = scan({ trivy: 'trivy-high-fixed.json', accepted: 'accepted-high-until-today.json' })
+    assert.equal(result.status, 1)
+    assert.match(result.stdout, /CVE-2023-4911.*a fix exists: 2\.36-9\+deb12u3/)
+  })
+
+  test('passes a finding within its time frame even when a fixed version exists', () => {
+    const result = scan({ trivy: 'trivy-high-fixed.json', accepted: 'accepted-high-20-days.json' })
+    assert.equal(result.status, 0, result.stdout + result.stderr)
+    assert.match(result.stdout, /CVE-2023-4911.*accepted until 2026-11-07/)
+  })
+
+  for (const [trivy, file, days] of [
+    ['trivy-high.json', 'accepted-high-until-31-days.json', 30],
+    ['trivy-critical.json', 'accepted-critical-until-8-days.json', 7],
+  ]) {
+    test(`fails when until is more than ${days} days ahead and names the entry`, () => {
+      const result = scan({ trivy, accepted: file })
+      assert.equal(result.status, 1)
+      assert.match(result.stderr, new RegExp(`accepted list: CVE-2023-\\d+ \\S+: until is more than ${days} days after today`))
+      assert.doesNotMatch(result.stdout, /accepted past its time frame/)
+    })
+  }
+
+  test('fails when an acceptance has no assessment and names the entry', () => {
+    const result = scan({ trivy: 'trivy-high.json', accepted: 'accepted-high-no-assessment.json' })
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /accepted list: CVE-2023-4911 libc6: an acceptance needs an assessment/)
+  })
+
   test('does not let an accepted entry cover another package', () => {
     const result = scan({ trivy: 'trivy-high.json', accepted: 'accepted-other-package.json' })
     assert.equal(result.status, 1)
@@ -198,6 +244,8 @@ describe('scripts/scan-images.sh', () => {
     ['accepted-missing-date.json', /accepted list: CVE-2023-4911 libc6: found must be a date/],
     ['accepted-invalid-date.json', /accepted list: CVE-2023-4911 libc6: found must be a date/],
     ['accepted-future-date.json', /accepted list: CVE-2023-4911 libc6: found is after today/],
+    ['accepted-high-assessment-no-until.json', /accepted list: CVE-2023-4911 libc6: until must be a date as YYYY-MM-DD/],
+    ['accepted-high-until-invalid.json', /accepted list: CVE-2023-4911 libc6: until must be a date as YYYY-MM-DD/],
   ]) {
     test(`fails on the bad entry of ${file} and names it`, () => {
       const result = scan({ trivy: 'trivy-high.json', accepted: file })

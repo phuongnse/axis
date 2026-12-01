@@ -10,7 +10,8 @@ import { findImages } from './lib/images.mjs'
 // that KeycloakFixture.Image pins, and scans each one with Trivy. It prints every finding and fails on
 // a high or critical one, and on any build, pull or scan that cannot complete. A high or critical
 // finding that scripts/scan-images-accepted.json records with the date it was found passes until its
-// time frame ends, with the same rules as the dependency scan. TRIVY names the scanner,
+// time frame ends, with the same rules as the dependency scan, including the owner's acceptance past
+// the time frame, which ends when Trivy names a fixed version (D172). TRIVY names the scanner,
 // SCAN_IMAGES_ACCEPTED the accepted list and SCAN_TODAY (YYYY-MM-DD) the date, so the tests can
 // replace them. AXIS_RETRY_DELAY_SECONDS sets the wait between retries.
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -65,6 +66,7 @@ function collect(reference, report) {
         advisory: vulnerability.VulnerabilityID,
         url: vulnerability.PrimaryURL,
         title: vulnerability.Title,
+        fixedVersion: vulnerability.FixedVersion || undefined,
       })
     }
   }
@@ -97,6 +99,6 @@ for (const { reference, get } of images) {
 const today = todayFromEnv()
 const { entries, failures: listFailures } = readAccepted(acceptedPath, today)
 failures.push(...listFailures)
-applyAccepted(findings, entries, today)
+failures.push(...applyAccepted(findings, entries, today))
 const sourceWidth = Math.max(12, ...images.map((image) => image.reference.length))
 process.exit(printReport(findings, failures, { sourceWidth }))

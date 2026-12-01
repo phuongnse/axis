@@ -170,6 +170,80 @@ describe('scripts/scan.sh', () => {
     assert.match(result.stdout, /GHSA-xvch-5gv4-984h.*accepted until 2026-11-01/)
   })
 
+  test('passes a high NuGet finding past its time frame on an acceptance until today or 30 days ahead', () => {
+    for (const [file, until] of [
+      ['accepted-high-until-today.json', '2026-10-28'],
+      ['accepted-high-until-30-days.json', '2026-11-27'],
+    ]) {
+      const result = scan({ dotnet: 'dotnet-high.json', accepted: file })
+      assert.equal(result.status, 0, result.stdout + result.stderr)
+      assert.match(result.stdout, new RegExp(`GHSA-5crp-9r3c-p9vr.*accepted past its time frame until ${until}`))
+      assert.match(result.stdout, /1 high or critical, 0 accepted within their time frame, 1 accepted past their time frame/)
+    }
+  })
+
+  test('fails a NuGet finding once its acceptance has ended and prints the date', () => {
+    const result = scan({ dotnet: 'dotnet-high.json', accepted: 'accepted-high-until-ended.json' })
+    assert.equal(result.status, 1)
+    assert.match(result.stdout, /GHSA-5crp-9r3c-p9vr.*acceptance ended 2026-10-27/)
+  })
+
+  test('fails when until is more than 30 days ahead and names the entry', () => {
+    const result = scan({ dotnet: 'dotnet-high.json', accepted: 'accepted-high-until-31-days.json' })
+    assert.equal(result.status, 1)
+    assert.match(
+      result.stderr,
+      /accepted list: GHSA-5crp-9r3c-p9vr Newtonsoft\.Json: until is more than 30 days after today/,
+    )
+  })
+
+  test('fails when until is more than 7 days ahead for a critical finding', () => {
+    const result = scan({
+      npm: 'npm-clean.json',
+      NPM_FIXTURE_e2e: `${fixtures}npm-critical-no-fix.json`,
+      accepted: 'accepted-critical-until-8-days.json',
+    })
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /accepted list: GHSA-xvch-5gv4-984h minimist: until is more than 7 days after today/)
+  })
+
+  test('fails when an acceptance has no assessment and names the entry', () => {
+    const result = scan({ dotnet: 'dotnet-high.json', accepted: 'accepted-high-no-assessment.json' })
+    assert.equal(result.status, 1)
+    assert.match(result.stderr, /accepted list: GHSA-5crp-9r3c-p9vr Newtonsoft\.Json: an acceptance needs an assessment/)
+  })
+
+  test('passes an accepted npm finding when npm audit names no fix and fails once its acceptance ended', () => {
+    const run = (accepted) =>
+      scan({ npm: 'npm-clean.json', NPM_FIXTURE_e2e: `${fixtures}npm-critical-no-fix.json`, accepted })
+    const within = run('accepted-critical-until-today.json')
+    assert.equal(within.status, 0, within.stdout + within.stderr)
+    assert.match(within.stdout, /GHSA-xvch-5gv4-984h.*accepted past its time frame until 2026-10-28/)
+    const ended = run('accepted-critical-until-ended.json')
+    assert.equal(ended.status, 1)
+    assert.match(ended.stdout, /GHSA-xvch-5gv4-984h.*acceptance ended 2026-10-27/)
+  })
+
+  test('fails an accepted npm finding when npm audit names a fixed version', () => {
+    const result = scan({
+      npm: 'npm-clean.json',
+      NPM_FIXTURE_e2e: `${fixtures}npm-critical-fixed.json`,
+      accepted: 'accepted-critical-until-today.json',
+    })
+    assert.equal(result.status, 1)
+    assert.match(result.stdout, /GHSA-xvch-5gv4-984h.*a fix exists: 0\.2\.4/)
+  })
+
+  test('fails an accepted npm finding when npm can fix it with npm audit fix', () => {
+    const result = scan({
+      npm: 'npm-clean.json',
+      NPM_FIXTURE_e2e: `${fixtures}npm-critical.json`,
+      accepted: 'accepted-critical-until-today.json',
+    })
+    assert.equal(result.status, 1)
+    assert.match(result.stdout, /GHSA-xvch-5gv4-984h.*a fix exists: npm audit fix/)
+  })
+
   test('does not let an accepted entry cover another package or advisory', () => {
     const result = scan({ dotnet: 'dotnet-high.json', accepted: 'accepted-critical-3-days.json' })
     assert.equal(result.status, 1)
@@ -187,6 +261,17 @@ describe('scripts/scan.sh', () => {
     assert.equal(result.status, 1)
     assert.match(result.stderr, /accepted list: GHSA-5crp-9r3c-p9vr Newtonsoft\.Json: found must be a date/)
   })
+
+  for (const file of ['accepted-high-assessment-no-until.json', 'accepted-high-until-invalid.json']) {
+    test(`fails on the bad acceptance of ${file} and names the entry`, () => {
+      const result = scan({ dotnet: 'dotnet-high.json', accepted: file })
+      assert.equal(result.status, 1)
+      assert.match(
+        result.stderr,
+        /accepted list: GHSA-5crp-9r3c-p9vr Newtonsoft\.Json: until must be a date as YYYY-MM-DD/,
+      )
+    })
+  }
 
   test('fails when the accepted list cannot be read', () => {
     const result = scan({ accepted: 'missing.json' })
