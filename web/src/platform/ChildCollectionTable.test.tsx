@@ -201,6 +201,19 @@ describe('the cells of a child collection', () => {
     })
   })
 
+  it('puts a number column on the right in tabular figures, in its header and its cells, and leaves text alone', () => {
+    renderIn('light', <Harness initial={oneRow} />)
+
+    expect(screen.getByRole('textbox', { name: 'Quantity 1' }).closest('td')).toHaveStyle({
+      textAlign: 'right',
+      fontVariantNumeric: 'tabular-nums',
+    })
+    expect(screen.getByRole('columnheader', { name: 'Quantity' })).toHaveStyle({ textAlign: 'right' })
+    const description = screen.getByRole('textbox', { name: 'Description 1' }).closest('td')
+    expect(description).not.toHaveStyle({ fontVariantNumeric: 'tabular-nums' })
+    expect(screen.getByRole('columnheader', { name: 'Description' })).not.toHaveStyle({ textAlign: 'right' })
+  })
+
   it('shows the em dash in an empty cell of a read-only collection', () => {
     renderIn('light', <Harness readOnly initial={[{ description: null, quantity: '1' }]} />)
 

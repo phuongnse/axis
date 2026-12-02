@@ -19,7 +19,7 @@ import { PageLayout } from '../platform/PageLayout'
 import { StatusTag } from '../platform/StatusTag'
 import { useText } from '../platform/texts'
 import { recordPageSize, recordQuery, tablePageSizes } from '../platform/tableQuery'
-import { formatBytes } from '../platform/tenantUsage'
+import { formatQuotaAmount } from '../platform/tenantUsage'
 import { useTableView } from '../platform/useTableView'
 import { usePlatform } from './context'
 import { useCellConsole } from './cellConsoleContext'
@@ -98,7 +98,7 @@ export function CellTenantsPage() {
       if (used === null) {
         return <EmptyDash />
       }
-      const amount = (value: number) => (key === 'storage' ? formatBytes(value, locale) : value.toLocaleString(locale))
+      const amount = (value: number) => formatQuotaAmount(key, value, locale)
       return limit === null
         ? t('shell.cell.tenants.usedNoLimit').replace('{used}', amount(used))
         : t('shell.cell.tenants.usedOfLimit').replace('{used}', amount(used)).replace('{limit}', amount(limit))

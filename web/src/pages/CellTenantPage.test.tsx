@@ -446,6 +446,10 @@ describe('CellTenantPage', () => {
 
     const table = await screen.findByTestId('cell-tenant-usage')
     expect(await within(table).findByText('4,321')).toBeVisible()
+    expect(within(table).getByRole('cell', { name: '4,321' })).toHaveStyle({
+      textAlign: 'right',
+      fontVariantNumeric: 'tabular-nums',
+    })
     const rows = within(table).getAllByRole('row')
     expect(rows).toHaveLength(2)
     expect(rows[1]).toHaveTextContent('4,321')

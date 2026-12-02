@@ -63,6 +63,32 @@ describe('the chart options for the data', () => {
     ])
   })
 
+  describe('with a format', () => {
+    const format = (value: number) => `${value} MB`
+
+    it.each(['bar', 'line'] as const)('writes the %s value axis and the tooltip values through it', (kind) => {
+      const option = chartOptionFor({ kind, categories, series }, tokens, format)
+      const axisFormatter = at(option, 'yAxis', 'axisLabel', 'formatter') as (value: number) => string
+      const valueFormatter = at(option, 'tooltip', 'valueFormatter') as (value: unknown) => string
+      expect(axisFormatter(288)).toBe('288 MB')
+      expect(valueFormatter(7)).toBe('7 MB')
+      expect(valueFormatter(null)).toBe('')
+    })
+
+    it('writes the pie tooltip values through it', () => {
+      const option = chartOptionFor({ kind: 'pie', categories, series }, tokens, format)
+      expect((at(option, 'tooltip', 'valueFormatter') as (value: unknown) => string)(4)).toBe('4 MB')
+    })
+  })
+
+  it.each(['bar', 'line', 'pie'] as const)('leaves the %s axis and tooltip formatters out without a format', (kind) => {
+    const option = chartOptionFor({ kind, categories, series }, tokens)
+    expect(at(option, 'tooltip')).not.toHaveProperty('valueFormatter')
+    if (kind !== 'pie') {
+      expect(at(option, 'yAxis', 'axisLabel')).not.toHaveProperty('formatter')
+    }
+  })
+
   it('makes an empty pie when there is no series', () => {
     const option = chartOptionFor({ kind: 'pie', categories, series: [] }, tokens)
     expect((at(option, 'series') as Record<string, unknown>[])[0].data).toEqual(

@@ -41,6 +41,11 @@ export function formatBytes(bytes: number, locale: string): string {
   }).format(value)
 }
 
+/** A quota's amount: `storage` is a size through {@link formatBytes}, and any other quota is a count, in the locale's number format. */
+export function formatQuotaAmount(key: string, value: number, locale: string): string {
+  return key === 'storage' ? formatBytes(value, locale) : value.toLocaleString(locale)
+}
+
 /** Reads the usage. Any status but `200` gives `null`, and a status other than `404` or `403` is logged. */
 export async function fetchTenantUsage(signal?: AbortSignal): Promise<TenantUsage | null> {
   const response = await apiFetch('/api/tenant/usage', { signal }, { promptSignInOnUnauthorized: false })

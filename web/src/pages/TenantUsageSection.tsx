@@ -4,7 +4,7 @@ import { TenantUsageDayTable } from '../platform/TenantUsageDayTable'
 import { SectionPart } from '../platform/SectionParts'
 import { useText } from '../platform/texts'
 import { StatusTag } from '../platform/StatusTag'
-import { fetchTenantUsage, formatBytes, type TenantQuotaUse, type TenantUsage } from '../platform/tenantUsage'
+import { fetchTenantUsage, formatQuotaAmount, type TenantQuotaUse, type TenantUsage } from '../platform/tenantUsage'
 import { usePlatform } from './context'
 
 /**
@@ -37,8 +37,7 @@ export function TenantUsageSection() {
     return null
   }
 
-  const amount = (key: string, value: number) =>
-    key === 'storage' ? formatBytes(value, locale) : value.toLocaleString(locale)
+  const amount = (key: string, value: number) => formatQuotaAmount(key, value, locale)
 
   function quotaRow(key: string, { limit, used }: TenantQuotaUse) {
     const name = t(`shell.users.usage.quota.${key}`)

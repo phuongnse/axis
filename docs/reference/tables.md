@@ -63,9 +63,11 @@ be kept right.
     [users page](platform-pages.md#export-data-and-usage). The DNS records of a host request dialog have none too.
     A [reference lookup](form-widget.md#lookup) on a target with no display field has none. The cell console's job
     table, on a tenant's view and in Create a tenant, has none, see [the cell console](cell-console.md).
-- **A column of numbers** _(planned for M34, #4978)_. `numberColumn` in `web/src/platform/numberColumn.ts` puts a column of numbers on the
-  right in digits of equal width. The `table` widget, a child collection's table, the users page's quota table and the
-  cell console's usage days spread it.
+- **A column of numbers.** `numberColumn` in `web/src/platform/numberColumn.ts` puts a column of numbers on the
+  right in digits of equal width. The `table` widget, a child collection's table and the cell console's usage days
+  spread it.
+- **The quota table's numbers** _(planned for M34, #4978)_. The users page's quota table spreads `numberColumn` for its
+  Used and Limit columns.
 - **Columns control.** A table whose view turns it on has Columns, an icon button after Search and Filter. It
   opens a dialog that shows, hides and orders the columns, with Reset, Cancel and Apply. Reset sets the dialog
   back to every column in its first order, and nothing takes effect until Apply. The identifying column, the
