@@ -209,6 +209,25 @@ describe('scripts/scan-images.sh', () => {
     assert.match(result.stdout, /CVE-2023-4911.*a fix exists: 2\.36-9\+deb12u3/)
   })
 
+  test('passes an accepted finding past its time frame in the identity provider image even when Trivy names a fix', () => {
+    const result = scan({ TRIVY_FIXTURE_keycloak: `${fixtures}trivy-high-fixed.json`, accepted: 'accepted-high-until-today.json' })
+    assert.equal(result.status, 0, result.stdout + result.stderr)
+    assert.match(result.stdout, /CVE-2023-4911.*accepted past its time frame until 2026-10-28/)
+    assert.doesNotMatch(result.stdout, /a fix exists/)
+  })
+
+  test('fails the same acceptance in an Axis image when Trivy names a fix', () => {
+    const result = scan({ TRIVY_FIXTURE_axis_server: `${fixtures}trivy-high-fixed.json`, accepted: 'accepted-high-until-today.json' })
+    assert.equal(result.status, 1)
+    assert.match(result.stdout, /axis-server:scan.*CVE-2023-4911.*a fix exists: 2\.36-9\+deb12u3/)
+  })
+
+  test('fails an acceptance in the identity provider image after its until date', () => {
+    const result = scan({ TRIVY_FIXTURE_keycloak: `${fixtures}trivy-high-fixed.json`, accepted: 'accepted-high-until-ended.json' })
+    assert.equal(result.status, 1)
+    assert.match(result.stdout, /CVE-2023-4911.*acceptance ended 2026-10-27/)
+  })
+
   test('passes a finding within its time frame even when a fixed version exists', () => {
     const result = scan({ trivy: 'trivy-high-fixed.json', accepted: 'accepted-high-20-days.json' })
     assert.equal(result.status, 0, result.stdout + result.stderr)
