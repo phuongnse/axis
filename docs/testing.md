@@ -254,7 +254,8 @@ its browser and its server when the test ends. Its sign-in, Ask AI and publisher
 `tests/e2e/ai-authoring.ts`, and it holds the AI authoring lock for its whole run, see the AI authoring journey spec.
 
 **The AI authoring journey spec** runs on the tenant `ai-journey`, on the host `ai-journey.eval.localhost`, with its
-server on the port offset 10. It has the same agent host, certificate and proxy as the Ask AI agent spec. Its author has
+server on the port offset 10. It proves the director flow, from the request to the publish. It has the same agent host,
+certificate and proxy as the Ask AI agent spec. Its author has
 the author role and the publisher role, which `Studio:PublisherRole` reads, so the author may publish. The spec makes an
 application from the built-in `approvals` template and gives the first test's scripted answers, in order: a plan, a read of the
 employee role, a `write_layer` that adds the approver kind `director` to the module's `ApprovalStep` with its label, two
@@ -265,16 +266,24 @@ and the review `PASSED`. The label's text key is `approvalStep.approver.director
 request of 500 needs the line manager alone. The diff marks whole fields of a keyed list, not the values of an enum, so
 the layer marks `approver` Changed and not `director`. The spec checks that mark, that `director` is in the opened diff
 of that field, and that the scenario has its own block. It checks these in light mode and, after a reload, in dark mode,
-on the same request, so the request runs once. The first three tests are: the author asks for the plan, approves it, and
+on the same request, so the request runs once. The three tests are: the author asks for the plan, approves it, and
 the request reaches Ready with Checks Passed; a colleague changes the employee role, and the author's Accept shows the
 conflict and the colleague's revision stays the newest; the colleague undoes the change, and the author accepts and
-publishes one active release. The fourth test lets a requester decide their own request. A second agent host, with
-`Ai:FixRounds` 1, answers a plan, a `write_layer` that sets the `route` step's `toAdmin` branch of the module's
+publishes one active release. The refused request and the outside MCP client are in the AI authoring refusals spec, below.
+
+**The AI authoring refusals spec** runs on the tenant `ai-refusals`, on the host `ai-refusals.eval.localhost`, with its
+server on the port offset 16. It proves that the approvals contract refuses a request, and that an outside client's draft
+cannot be accepted. It has the same setup as the journey spec, from `startAuthoringTenant`, and shares no state with it. Its `beforeAll` makes an application of its own, `AiRefusals`, from the built-in `approvals` template. Its author
+has the author role alone, so the author asks for requests and approves their plans. A `developer@` account has the author
+role. A new application has no revision until its first write, and the tests compare the newest revision, so the
+`beforeAll` first writes the employee role's label with the value it already has. That write changes nothing, but it
+records the template as the start of history. The first test lets a requester decide their own request. A second agent
+host, with `Ai:FixRounds` 1, answers a plan, a `write_layer` that sets the `route` step's `toAdmin` branch of the module's
 `RequestApproval` to `approverUser == null`, the end of the work and a fix round that changes nothing. The contract
 scenario `RequesterCannotDecideOwnRequest` fails in the checks, so the request reads Failed, with its failure and its
 checks, in light and dark mode, and it offers no Accept. The newest revision stays the same, and `RequestApproval` has no
-customization layer in the application. The fifth test is an outside MCP client. `tenant create` makes the first
-administrator, `first-admin@ai-journey.test`, and a `developer@` account has the author role, so no other account's code
+customization layer in the application. The second test is an outside MCP client. `tenant create` makes the first
+administrator, `first-admin@ai-refusals.test`, and the `developer@` account has the author role, so no other account's code
 is reused. A registration at the realm's `clients-registrations/openid-connect`, as a public client for the code flow and
 the scope `axis:authoring`, answers 403 under the default `Ai:OutsideClients` value `none`. The administrator signs in,
 chooses All in Connected apps and saves, and a reload in dark mode still shows All. The same registration then answers
@@ -286,8 +295,9 @@ the MCP tools: `create_draft`, a `write_layer` of `ApprovalStep` that adds the a
 and `run_scenarios`. `validate_draft` reports no error. The scenario run goes through the spec's publisher and ends
 `succeeded`, with every scenario `passed`, the module's contract scenarios included. Its `accept_draft` is refused,
 because no ready authoring request owns an outside client's draft, and the newest revision stays the same. The spec stops
-each agent host once its request reads Ready or Failed, because the scripted answers are used up by then. Both AI authoring specs hold one exclusive lock, `holdAiSpecLock`, for their
-whole run, because an agent host serves every directory tenant, so the two specs run one after the other in a shard.
+each agent host once its request reads Ready or Failed, because the scripted answers are used up by then. All three AI
+authoring specs hold one exclusive lock, `holdAiSpecLock`, for their whole run, because an agent host serves every
+directory tenant, so these specs run one after the other.
 
 **The package run spec** runs on the tenant `packages-run`, on the host `packages-run.localhost`, with its server on the
 port offset 12. The shared publisher of the E2E stack has application packages off and reads no directory tenant, so the

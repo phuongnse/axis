@@ -71,7 +71,7 @@ let colleagueContext: BrowserContext
 let employeeRole: string
 
 test.beforeAll(async () => {
-  // The other AI authoring spec may hold the lock for its whole run, see holdAiSpecLock. Waiting for it takes this long.
+  // Another AI authoring spec may hold the lock for its whole run, see holdAiSpecLock. Waiting for it takes this long.
   test.setTimeout(1_800_000)
   aiLock = await holdAiSpecLock()
   const created = await runAdmin(['tenant', 'create', tenant, '--host', host])

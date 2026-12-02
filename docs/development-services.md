@@ -264,11 +264,11 @@ The run's shared publisher reads the `Tenants` section, so it runs no provisioni
 jobs, such as the cell console spec and the cell quota journey, starts its own publisher with `startPublisher` of the
 same file, which reads the tenant directory with a cell's settings and runs the jobs. Both start it, with their server
 and browser, through `startCell` of `tests/e2e/cell.ts`, see [the E2E stack](testing.md#the-e2e-stack).
-The two AI authoring specs, the Ask AI agent spec and the AI authoring journey spec, each start a publisher too, with the
-server's Studio settings, for the scenarios of their requests' checks and of their accepts. A publisher claims the work of
-every directory tenant, so `startPublisher` holds a PostgreSQL advisory lock for the publisher's whole life. The AI
-authoring specs' publishers take it alone, and the cell specs' publishers share it. Both AI authoring specs also hold the
-AI authoring lock for their whole run, see [testing](testing.md#the-e2e-stack).
+The three AI authoring specs, the Ask AI agent spec, the AI authoring journey spec and the AI authoring refusals spec, each
+start a publisher too, with the server's Studio settings, for the scenarios of their requests' checks and of their accepts. A
+publisher claims the work of every directory tenant, so `startPublisher` holds a PostgreSQL advisory lock for the publisher's
+whole life. The AI authoring specs' publishers take it alone, and the cell specs' publishers share it. All three AI authoring
+specs also hold the AI authoring lock for their whole run, see [testing](testing.md#the-e2e-stack).
 
 The package run spec starts its own publisher too, with `Extensions:ApplicationPackages` on and its own Node.js package
 host with a stub Trivy. That publisher takes the publishers' lock alone, see [the package run spec](testing.md#the-e2e-stack).
