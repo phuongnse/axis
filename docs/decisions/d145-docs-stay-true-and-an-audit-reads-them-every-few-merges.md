@@ -40,11 +40,14 @@ Three layers, each closing one kind of drift, and one rule for NexKit's settings
   the owner tunes it there with no change to the docs or the decisions.
 - **An audit reads the docs against the code every few merges.** A workflow, which NexKit starts on
   `main` with its `merge.after_workflows` setting as it starts CodeQL and the performance tests, reads
-  a quarter of the pages in turn, so every page is read once in four runs. Its first job runs
-  Claude Code with read-only tools and no GitHub token and prints the findings. Its second job runs no
-  model and opens a NexKit issue for each group of findings that no open issue covers: a docs fix for
-  a statement the code contradicts, and a code fix for an agreed rule the code does not follow. NexKit
-  takes those issues because it trusts the issues that this workflow of the default branch opens.
+  a quarter of the pages in turn, so every page is read once in four runs. Its jobs divide
+  by role. Claude Code runs only in a job with read-only tools and no GitHub token, and that job hands
+  its findings on as an artifact. Only jobs that run no model open issues or edit them. They open a
+  NexKit issue for each group of findings that no open issue covers: a docs fix for a statement the code
+  contradicts, and a code fix for an agreed rule the code does not follow. They also point each broken
+  link of an open issue at its new home, once a job with no model has checked that home on `main`, as
+  [who does what](../delivery.md#who-does-what) says. NexKit takes those issues because it trusts the
+  issues that this workflow of the default branch opens.
 
 ## Consequences
 
