@@ -63,13 +63,14 @@ export const meaningLooks: Record<ActionMeaning, { icon: ReactNode; destructive?
 
 /**
  * The name of an action. One the platform knows, such as Remove, has a `labelKey` and may have a `meaning`, which gives
- * its icon, and a `nameSuffix`. For now it may also have an `icon` of its own, which a later change removes. An icon
- * shows only where a row draws an icon button, named by its text as a tooltip. One whose name an author wrote, such as
- * an application's title, has a `label` and nothing else.
+ * its icon through `meaningLooks`, the only source of an icon, so a page never passes one, see
+ * docs/reference/tables.md#tables. An icon shows only where a row draws an icon button, named by its text as a tooltip.
+ * It may also have a `nameSuffix`. One whose name an author wrote, such as an application's title, has a `label` and
+ * nothing else.
  */
 type Named =
-  | { labelKey: string; label?: never; icon?: ReactNode; meaning?: ActionMeaning; nameSuffix?: string }
-  | { label: string; labelKey?: never; icon?: never; meaning?: never; nameSuffix?: never }
+  | { labelKey: string; label?: never; meaning?: ActionMeaning; nameSuffix?: string }
+  | { label: string; labelKey?: never; meaning?: never; nameSuffix?: never }
 
 /**
  * An action of a row, an action row, a split button or a menu, see docs/reference/actions-and-controls.md#menus. A

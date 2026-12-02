@@ -121,7 +121,7 @@ be kept right.
 - **A table with no header row**. A table of names and values is `headless`, with no header row, see
   [text](actions-and-controls.md#text).
 - **Row actions.** An action on one row sits on the row. See [menus](actions-and-controls.md#menus).
-- **The platform picks a row action's icon** _(planned, #5426)_. Every row action the platform defines has an icon,
+- **The platform picks a row action's icon**. Every row action the platform defines has an icon,
   named by its tooltip, from `@ant-design/icons`' outlined set. The platform picks each icon from one closed list,
   `meaningLooks` in `web/src/platform/menuActions.tsx`, keyed by the action's `meaning`. The Columns dialog's arrows
   come from that list too. Configuration names no icon, so an action an author configures, such as a table widget's

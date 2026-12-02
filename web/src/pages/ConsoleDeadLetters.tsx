@@ -1,8 +1,6 @@
-import { SendOutlined } from '@ant-design/icons'
 import { AxisAlert } from '../platform/AxisAlert'
 import { useEffect, useMemo, useState } from 'react'
 import { AxisTable, type AxisColumn } from '../platform/AxisTable'
-import type { AxisAction } from '../platform/menuActions'
 import {
   consoleDeadLettersPath,
   fetchConsoleDeadLetters,
@@ -11,7 +9,13 @@ import {
   type ConsoleDeadLetterPage,
 } from '../platform/console'
 import { formatValue } from '../platform/formatValue'
-import { deadLetterCommands, forbidden, sendDeadLetterCommand, type DeadLetterCommand } from '../platform/inspection'
+import {
+  deadLetterActions,
+  deadLetterCommands,
+  forbidden,
+  sendDeadLetterCommand,
+  type DeadLetterCommand,
+} from '../platform/inspection'
 import { ReasonDialog } from '../platform/ReasonDialog'
 import { SectionPart } from '../platform/SectionParts'
 import { StatusTag, type StatusTone } from '../platform/StatusTag'
@@ -195,16 +199,7 @@ export function ConsoleDeadLetters({ applications, locale }: ConsoleDeadLettersP
         }
         rowActions={{
           configured: deadLetterCommands.length,
-          actions: (item) =>
-            deadLetterCommands
-              .filter((command) => item.commands.includes(command))
-              .map((command): AxisAction => ({
-                key: command,
-                labelKey: `shell.inspector.commands.${command}`,
-                ...(command === 'redeliver' ? { icon: <SendOutlined /> } : { meaning: 'remove' as const }),
-                onClick: () => setOpen({ command, item }),
-                attributes: { 'data-testid': `console-dead-letter-${command}-${item.id}` },
-              })),
+          actions: (item) => deadLetterActions(item, (command) => setOpen({ command, item }), 'console'),
         }}
       />
       {open && (
