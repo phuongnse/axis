@@ -2343,7 +2343,7 @@ describe('StudioEditor for an entity', () => {
     const { fetchMock } = stubResource(designedItem, designed)
     renderResource(designedItem)
 
-    await entityFieldAction(1, 'Remove')
+    await entityFieldAction(1, 'Delete')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     expect(screen.getByTestId('studio-migration-field')).toHaveTextContent('code')
     await userEvent.click(screen.getByRole('button', { name: 'Drop data' }))
@@ -2372,7 +2372,7 @@ describe('StudioEditor for an entity', () => {
     const { fetchMock } = stubResource(designedItem, designed)
     renderResource(designedItem)
 
-    await entityFieldAction(2, 'Remove')
+    await entityFieldAction(2, 'Delete')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
     await userEvent.click(screen.getByRole('button', { name: 'Keep field' }))
 
@@ -2528,7 +2528,7 @@ describe('StudioEditor for an entity', () => {
     const { fetchMock } = stubResource(designedItem, withCollection)
     renderResource(designedItem)
 
-    await entityFieldAction(3, 'Remove')
+    await entityFieldAction(3, 'Delete')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
     await screen.findByTestId('studio-saved')

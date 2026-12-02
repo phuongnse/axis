@@ -1771,7 +1771,7 @@ describe('EntityDesigner', () => {
 
     expect(await entityFieldButton(0, 'Move up')).toBeDisabled()
     expect(await entityFieldButton(2, 'Move down')).toBeDisabled()
-    expect(await entityFieldButton(1, 'Remove')).toHaveStyle({ color: designTokensFor('light').colour.dangerText })
+    expect(await entityFieldButton(1, 'Delete')).toHaveStyle({ color: designTokensFor('light').colour.dangerText })
 
     await entityFieldAction(1, 'Move up')
     expect(onChange).toHaveBeenLastCalledWith('/fields', [fields[1], fields[0], fields[2]])
@@ -1779,7 +1779,7 @@ describe('EntityDesigner', () => {
     await entityFieldAction(1, 'Move down')
     expect(onChange).toHaveBeenLastCalledWith('/fields', [fields[0], fields[2], fields[1]])
     expect(onOriginsChange).toHaveBeenLastCalledWith(['total', 'note', 'code'])
-    await entityFieldAction(0, 'Remove')
+    await entityFieldAction(0, 'Delete')
     expect(onChange).toHaveBeenLastCalledWith('/fields', [fields[1], fields[2]])
     expect(onOriginsChange).toHaveBeenLastCalledWith(['code', 'note'], 'total')
     await addEntityField()
@@ -1804,13 +1804,13 @@ describe('EntityDesigner', () => {
     expect(entityFieldNames()).toEqual(['total', 'code', 'note', 'Unnamed field'])
 
     // Removing another field before the drawer's field moves the drawer up an index.
-    await entityFieldAction(0, 'Remove')
+    await entityFieldAction(0, 'Delete')
     drawer = screen.getByRole('dialog', { name: 'code' })
     expect(within(within(drawer).getByTestId('studio-field-/fields/0/name')).getByRole('textbox')).toHaveValue('code')
     expect(entityFieldNames()).toEqual(['code', 'note', 'Unnamed field'])
 
     // Removing the drawer's own field closes the drawer.
-    await entityFieldAction(0, 'Remove')
+    await entityFieldAction(0, 'Delete')
     await waitFor(() => expect(screen.queryByTestId('studio-field-drawer')).toBeNull())
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(entityFieldNames()).toEqual(['note', 'Unnamed field'])
@@ -1926,6 +1926,8 @@ describe('EntityDesigner', () => {
     for (const fieldRow of fieldRows) {
       expect(within(fieldRow).queryByRole('button', { name: 'Actions' })).toBeNull()
       expect(within(fieldRow).queryByRole('button', { name: 'Move up' })).toBeNull()
+      expect(within(fieldRow).queryByRole('button', { name: 'Move down' })).toBeNull()
+      expect(within(fieldRow).queryByRole('button', { name: 'Delete' })).toBeNull()
     }
     for (const section of ['indexes', 'validations']) {
       expect(
