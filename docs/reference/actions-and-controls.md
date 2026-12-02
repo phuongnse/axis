@@ -371,14 +371,14 @@ These rules hold for every word the SPA shows. How a text is worded is in [UI wr
 
 _(planned for M35)_
 
-Every screen says where things stand in a few plain words, and has at most one main action.
+Every screen says where things stand in a few plain words, and has at most one finish action.
 
 - **Where things stand.** A screen names its state in a short sentence, such as "Release 7 is live.", so a
   person reads it before any control.
 - **One main action.** A screen has at most one solid Finish action, as [buttons](#buttons) says. Every
   other action beside it is a subtle button, except a region's main action, which keeps its border.
 
-The reasons are in [D152](../decisions/d152-every-screen-says-where-things-stand-with-at-most-one-main-action.md).
+The reasons are in [D175](../decisions/d175-every-screen-says-where-things-stand-with-one-solid-finish-action-and-a-regions-main-action-keeps-its-border.md).
 
 ## Layout shows structure
 
