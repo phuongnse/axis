@@ -116,9 +116,10 @@ export interface AxisBulkAction<T> {
 }
 
 /**
- * The toolbar of every table, see docs/reference/tables.md#tables. AxisTable draws the view's Search, Filter
- * Columns and Views on the left. The toolbar gives the right side: Refresh, the secondary actions such as Import and Export, and
- * the main action last. Each is there only when the table has it.
+ * The toolbar of every table, see docs/reference/tables.md#tables. AxisTable draws the view's Search, Filter,
+ * Columns and Views on the left, and Proposed (#5413) Refresh after them, since it only reads. The toolbar gives the
+ * right side, which holds only actions: the secondary ones such as Import and Export, and the main action last. Each is
+ * there only when the table has it.
  */
 export interface AxisTableToolbar {
   onRefresh?: () => void
@@ -635,7 +636,14 @@ export function AxisTable<T extends object>({
         <Flex justify="space-between" align="center" gap="small" wrap>
           {/* The search box keeps its own width, so Filter, Columns and Views follow it on one line, see
               docs/reference/tables.md#tables. */}
-          {(title !== undefined || searchable || filterable || arrangeable || view?.saved !== undefined) && (
+          {/* Proposed (#5413): Refresh only reads, so it ends the view controls on the left, and the right holds only
+              actions. */}
+          {(title !== undefined ||
+            searchable ||
+            filterable ||
+            arrangeable ||
+            view?.saved !== undefined ||
+            toolbar.onRefresh !== undefined) && (
             <Flex gap="small" align="center" wrap style={{ minWidth: 0 }}>
               {title !== undefined && <div data-testid="axis-table-title">{title}</div>}
               {searchable && (
@@ -664,20 +672,22 @@ export function AxisTable<T extends object>({
                 />
               )}
               {view?.saved && <TableViewsButton saved={view.saved} />}
+              {toolbar.onRefresh && (
+                <AxisButton
+                  role="subtle"
+                  nameKey="shell.table.refresh"
+                  icon={<ReloadOutlined />}
+                  onClick={toolbar.onRefresh}
+                />
+              )}
             </Flex>
           )}
-          <Flex gap="small" style={{ marginInlineStart: 'auto' }}>
-            {toolbar.onRefresh && (
-              <AxisButton
-                role="subtle"
-                nameKey="shell.table.refresh"
-                icon={<ReloadOutlined />}
-                onClick={toolbar.onRefresh}
-              />
-            )}
-            {toolbar.secondary}
-            {toolbar.main}
-          </Flex>
+          {(toolbar.secondary !== undefined || toolbar.main !== undefined) && (
+            <Flex gap="small" style={{ marginInlineStart: 'auto' }}>
+              {toolbar.secondary}
+              {toolbar.main}
+            </Flex>
+          )}
         </Flex>
       )}
       {filterable && query?.filter && (
