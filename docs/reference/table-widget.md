@@ -237,13 +237,13 @@ read, each with its `parameters`, `record`, `opensForm` and `paths`. It lists a 
 with a `start` grant on its process. A `navigate` action may sit in either list, and `startProcess` and `delete` are
 row actions only. A row of a data source acts on its root record, and a group row has no actions.
 
-- **In the row.** Row actions are buttons in the row, unless the row folds, see below. A `delete` is a trash icon in
-  `dangerText`, named by its label, and any other action a small text button.
-- **Folded.** With three or more configured actions, a row with two or more of them folds at any width. At narrow
-  width a row with two or more folds too. They fold into one "…" icon button named by the platform text
-  `shell.table.rowActions`, which opens a menu of text entries, a delete entry in `dangerText`. The count is of the
-  actions the widget configures besides the open link. A row that `visibleWhen` leaves with one action shows it as a
-  button, so the rows of one table can differ.
+- **In the row** _(planned, #5426)_. A row's actions show as [row actions](tables.md#tables) say. A `delete` is Delete,
+  named by its label. A `navigate` or `startProcess` has no icon, so a row with one of them shows one
+  "…" menu, with Delete last, and no icon buttons.
+- **Folded.** A row's actions fold into one "…" icon button named by the platform text `shell.table.rowActions`, which
+  opens a menu of text entries, a delete entry in `dangerText`. The count is of the actions the widget configures
+  besides the open link. A row that `visibleWhen` leaves with fewer actions can show a different look, so the rows of
+  one table can differ.
 
 ### Navigate
 

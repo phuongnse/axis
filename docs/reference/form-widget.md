@@ -260,13 +260,12 @@ A child collection field shows its rows as a table, named by the field's label.
   reference cell is a link to its record page.
 - **Table.** The table is the shared table, see [tables](tables.md#tables). A reference
   cell's input keeps at least 240px and the other inputs at least 160px.
-- **Rows.** Delete row is the row's icon action: a trash icon button in `dangerText`, with its name as
-  a tooltip on hover and on keyboard focus. Below 992px it stays a trash icon, as the row's one action, and does not fold. Add row is the table
+- **Rows.** Delete row is the row's one action, an icon button, see [row actions](tables.md#tables). Add row is the table
   toolbar's main action, above the table on the right, outlined at the main level of
   [buttons](actions-and-controls.md#buttons). It appends a row with every child field `null`, and
   focus moves to the row's first input.
 - **Order** _(planned for M42)_. Each editable row has a drag handle, and the keyboard moves a row with Move up and
-  Move down in the row's menu. The rows reorder through the table's `reorder`, see [tables](tables.md#tables).
+  Move down among the row's actions. The rows reorder through the table's `reorder`, see [tables](tables.md#tables).
   The form sends the rows in the shown order, because a new order counts as a change.
   The server keeps the order it is sent, see [child rows](record-child-rows-and-validations.md#child-rows-computed-fields-and-validations).
   A read-only collection has no handle. As [D159](../decisions/d159-pages-show-related-lists-boards-and-calendars-forms-take-context-and-drafts-and-each-site-has-its-brand.md) agrees.

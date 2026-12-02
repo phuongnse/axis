@@ -148,8 +148,8 @@ operator's session. Suspend, Resume, Export, Delete, Cancel deletion, Create a t
 Set quotas and Add a host apply at once.
 
 - **The heading.** The Tenant view's first shown action that is not destructive is a button on the heading. From
-  three actions on, the others fold into the More actions menu in their order, with Suspend and Delete last, behind a
-  divider. A `provisioning` tenant shows only Set quotas and Add a host, so both stay buttons and there is no menu.
+  three actions on, the others fold into the More actions menu in their order, with Suspend and Delete last, see
+  [a destructive entry comes last](actions-and-controls.md#menus). A `provisioning` tenant shows only Set quotas and Add a host, so both stay buttons and there is no menu.
   See [one threshold on a heading](actions-and-controls.md#menus).
 - **Suspend and Resume.** The Tenant view shows Suspend for an `active` or a `readOnly` tenant and Resume for
   a `suspended` or a `readOnly` one, the statuses that [`tenant suspend`](tenant-status-commands.md#tenant-suspend)
