@@ -87,6 +87,8 @@ describe.each([
     await userEvent.click(screen.getByRole('button', { name: 'Pick Word' }))
     expect(screen.getByTestId('references-software-announcement')).toHaveTextContent(added)
 
+    // Remove is the trash icon of a row action, named by its record's label.
+    expect(screen.getByRole('button', { name: remove }).querySelector('.anticon-delete')).not.toBeNull()
     await userEvent.click(screen.getByRole('button', { name: remove }))
     expect(screen.getByTestId('references-software-announcement')).toHaveTextContent(removed)
   })

@@ -269,8 +269,13 @@ describe('StudioModuleContract', () => {
 
       expect(await screen.findByRole('note', { name: 'onHold, added by this application' })).toBeInTheDocument()
       expect(screen.getByRole('note', { name: 'hold, added by this application' })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Delete onHold' })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Delete hold' })).toBeInTheDocument()
+      // Delete is the trash icon of a row action, and the name cell holds no button.
+      expect(screen.getByRole('button', { name: 'Delete onHold' }).querySelector('.anticon-delete')).not.toBeNull()
+      expect(screen.getByRole('button', { name: 'Delete hold' }).querySelector('.anticon-delete')).not.toBeNull()
+      for (const name of ['onHold', 'hold']) {
+        const cell = screen.getByRole('note', { name: `${name}, added by this application` }).closest('td')
+        expect(cell?.querySelector('button')).toBeNull()
+      }
       expect(screen.queryByRole('button', { name: 'Delete open' })).toBeNull()
       expect(screen.queryByRole('button', { name: 'Delete check' })).toBeNull()
       expect(screen.queryByRole('note', { name: 'open, added by this application' })).toBeNull()

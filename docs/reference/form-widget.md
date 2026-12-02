@@ -221,7 +221,7 @@ A `references` field shows the labels of its chosen records in their order, as a
 field's label. A label that is missing or null shows the record id instead, because the record API
 returns no label when the user may not read the target's display field.
 
-- **Adding and removing.** Each item has a remove button, named `Remove` and the item's label. The add
+- **Adding and removing.** Each item has a Remove [row action](tables.md#tables), named `Remove` and the item's label. The add
   button, named `Add` and the field's label, opens the [lookup](#lookup), with its paging, search and filter.
   Picking a row appends that record and closes the dialog, and picking a record that is in the set
   already leaves the set unchanged. A set is reordered by removing records and adding them again.
