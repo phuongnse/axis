@@ -1,31 +1,35 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import os from 'node:os'
+import { createHash, randomBytes } from 'node:crypto'
+import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import { chromium, type Browser, type BrowserContext, type Locator, type Page } from '@playwright/test'
+import type { Browser, BrowserContext, Locator, Page } from '@playwright/test'
 import { expect, test } from '../test'
 import { sparePort } from '../activate'
-import { runAdmin } from '../admin-tool'
 import { startAgentHost } from '../agent-host'
-import { askAi, holdAiSpecLock, planAnswer, signIn, startSpecPublisher, type AuthoringAccount } from '../ai-authoring'
+import {
+  askAi,
+  createApplication,
+  holdAiSpecLock,
+  largeRequestScenario,
+  planAnswer,
+  readJson,
+  readText,
+  signIn,
+  startAuthoringTenant,
+  startSpecPublisher,
+  withText,
+  type ApprovalStep,
+  type AuthoringAccount,
+  type AuthoringTenant,
+  type Resource,
+} from '../ai-authoring'
 import { csrfHeaders } from '../csrf'
-import { startDirectoryServer } from '../directory-server'
 import { addAuthenticator, submitCode, submitPassword } from '../keycloak'
 import { platformSecretKey, required } from '../server-settings'
 import { chooseTheme } from '../shell'
 import { confirmPublish } from '../studio-resources'
 import { setRealmPassword } from '../tenant-realm'
 import { liveTotp } from '../totp'
-import {
-  addAuthoringAccount,
-  agentHostSettings,
-  issueTenantCertificate,
-  keycloakAdmin,
-  mapPlatformRoles,
-  prepareAuthoringRealm,
-  startTunnelProxy,
-  tenantHost,
-} from '../../../scripts/lib/ai-eval-stack.mjs'
+import { agentHostSettings, keycloakAdmin, mapPlatformRoles, tenantHost } from '../../../scripts/lib/ai-eval-stack.mjs'
 
 // The AI authoring journey: an author asks AI for a director's approval above a threshold, a colleague's change meets the
 // author's accept, and the author accepts and publishes. A next request lets a requester decide their own request, and
@@ -62,30 +66,20 @@ const generalDirectorKey = 'approvalStep.approver.generalDirector'
 const clientScenarioName = 'GeneralDirectorApprovesLargeRequests'
 const usage = { input_tokens: 1, output_tokens: 1 }
 
-interface Resource {
-  id: string
-  kind: string
-  name: string | null
-}
-
-interface ApprovalStep {
-  id: string
-  fields: { name: string; values?: string[]; valueLabels?: Record<string, unknown> }[]
-}
-
 interface Process {
   id: string
   steps: ({ name: string; branches?: { name: string; when: string }[] } & Record<string, unknown>)[]
 }
 
+// The tenant of the spec, made in beforeAll and stopped in afterAll.
+let authoring: AuthoringTenant | undefined
 let folder: string
 let trustDir: string
 let author: AuthoringAccount
 let colleague: AuthoringAccount
 // The developer who signs in through the outside client, an account of its own so that no other account's TOTP code is reused.
 let developer: AuthoringAccount
-let server: Awaited<ReturnType<typeof startDirectoryServer>>
-let proxy: Awaited<ReturnType<typeof startTunnelProxy>>
+let proxy: AuthoringTenant['proxy']
 let browser: Browser
 let agent: Awaited<ReturnType<typeof startAgentHost>> | undefined
 // The folder of the server's applications, which the spec's own publisher serves too.
@@ -105,159 +99,29 @@ test.beforeAll(async () => {
   // The other AI authoring spec may hold the lock for its whole run, see holdAiSpecLock. Waiting for it takes this long.
   test.setTimeout(1_800_000)
   aiLock = await holdAiSpecLock()
-  // The first administrator changes the tenant's Connected apps in the last test.
-  const created = await runAdmin(['tenant', 'create', tenant, '--host', host, '--administrator', `first-admin@${tenant}.test`])
-  expect(created.status, `${created.stdout}\n${created.stderr}`).toBe(0)
-  const admin = await keycloakAdmin({
-    keycloakUrl: required('AXIS_E2E_KEYCLOAK_URL', 'the address of Keycloak'),
-    adminSecret: required('AXIS_E2E_IDENTITY_ADMIN_SECRET', 'the secret of the axis-admin client'),
+  // The first administrator changes the tenant's Connected apps in the last test. The author publishes, so the author has
+  // the publisher role too, see the Studio__PublisherRole setting of startAuthoringTenant.
+  authoring = await startAuthoringTenant(tenant, 10, ['author', 'publisher'], {
+    colleague: ['author'],
+    developer: ['author'],
   })
-  // The author publishes, so the author has the publisher role too, see Studio__PublisherRole below.
-  author = await prepareAuthoringRealm({
-    admin,
-    realm: tenant,
-    redirectUris: [`https://${host}/*`],
-    roles: ['author', 'publisher'],
-    username: `author@${tenant}.test`,
-  })
-  colleague = await addAuthoringAccount({ admin, realm: tenant, roles: ['author'], username: `colleague@${tenant}.test` })
-  developer = await addAuthoringAccount({ admin, realm: tenant, roles: ['author'], username: `developer@${tenant}.test` })
-
-  // The spec's own certificate for `*.eval.localhost`: OpenSSL in the agent host refuses the run's `*.localhost` wildcard, see tenantDomain.
-  folder = await mkdtemp(path.join(os.tmpdir(), 'axis-ai-journey-'))
-  const tls = issueTenantCertificate(folder)
-  trustDir = tls.trustDir
-
-  applications = path.join(folder, 'applications')
-  await mkdir(applications)
-  server = await startDirectoryServer(10, {
-    Studio__AuthorRole: 'author',
-    Studio__PublisherRole: 'publisher',
-    Studio__ApplicationsPath: applications,
-    Ai__DefaultBinding: 'scripted',
-    Kestrel__Certificates__Default__Path: path.join(tls.serverDir, 'server.crt'),
-    Kestrel__Certificates__Default__KeyPath: path.join(tls.serverDir, 'server.key'),
-  })
-  proxy = await startTunnelProxy(server.httpsPort)
-  browser = await chromium.launch({
-    args: [`--host-resolver-rules=MAP ${host}:443 127.0.0.1:${server.httpsPort}`],
-  })
+  folder = authoring.folder
+  trustDir = authoring.trustDir
+  applications = authoring.applications
+  proxy = authoring.proxy
+  browser = authoring.browser
+  author = authoring.author
+  colleague = authoring.accounts.colleague
+  developer = authoring.accounts.developer
 })
 
 test.afterAll(async () => {
   await publisher?.stop()
   await agent?.stop()
   await authorContext?.close()
-  proxy?.close()
-  await browser?.close()
-  await server?.stop()
-  if (folder) {
-    await rm(folder, { recursive: true, force: true })
-  }
+  await authoring?.stop()
   await aiLock?.release()
 })
-
-/** Reads `url` in `page`, with the page's session, and answers its JSON. */
-async function readJson<T>(page: Page, url: string): Promise<T> {
-  return (await page.evaluate(async (target) => (await fetch(target)).json(), url)) as T
-}
-
-/** Reads `url` in `page`, with the page's session, and answers its text. */
-function readText(page: Page, url: string): Promise<string> {
-  return page.evaluate(async (target) => (await fetch(target)).text(), url)
-}
-
-/** The content of a texts resource with the text `key` set to `label`. */
-function withText(content: Record<string, unknown>, key: string, label: string) {
-  return { ...content, texts: { ...(content.texts as Record<string, string>), [key]: label } }
-}
-
-/**
- * A scenario for the approvals application: a request type with the line manager as its first step and the approver kind
- * `approver` as its second step, which a request from `minAmount` on needs, and which `dan` decides. The request of the
- * amount `amounts.large` goes to the line manager and then to that step, and the one of `amounts.small` to the manager alone.
- */
-function largeRequestScenario(name: string, approver: string, minAmount: number, amounts: { large: number; small: number }) {
-  return {
-    id: randomUUID(),
-    kind: 'scenario',
-    name,
-    formatVersion: 1,
-    now: '2026-11-02T09:00:00Z',
-    users: { admin: ['admin'], ann: ['employee'], mia: ['employee'], dan: ['employee'] },
-    steps: [
-      {
-        type: 'createRecord',
-        entity: 'organization/Employee',
-        as: 'admin',
-        save: 'mia',
-        values: { fullName: 'Mia Tran', workEmail: 'mia@example.com', user: 'mia' },
-      },
-      {
-        type: 'createRecord',
-        entity: 'organization/Employee',
-        as: 'admin',
-        save: 'dan',
-        values: { fullName: 'Dan Pham', workEmail: 'dan@example.com', user: 'dan' },
-      },
-      {
-        type: 'createRecord',
-        entity: 'organization/Employee',
-        as: 'admin',
-        save: 'annEmployee',
-        values: { fullName: 'Ann Nguyen', workEmail: 'ann@example.com', user: 'ann', manager: 'mia' },
-      },
-      {
-        type: 'createRecord',
-        entity: 'approvals/RequestType',
-        as: 'admin',
-        save: 'purchase',
-        values: {
-          name: 'Purchase',
-          code: 'PURCHASE',
-          steps: [
-            { sequence: 1, approver: 'lineManager' },
-            { sequence: 2, approver, employee: 'dan', minAmount },
-          ],
-        },
-      },
-      {
-        type: 'createRecord',
-        entity: 'approvals/Request',
-        as: 'ann',
-        save: 'large',
-        values: { type: 'purchase', title: 'Monitor', amount: amounts.large },
-      },
-      { type: 'startProcess', process: 'approvals/RequestApproval', record: 'large', as: 'ann' },
-      { type: 'expectTask', record: 'large', step: 'decide', assignee: { user: 'mia' } },
-      { type: 'completeTask', record: 'large', step: 'decide', outcome: 'approve', as: 'mia' },
-      { type: 'expectTask', record: 'large', step: 'decide', assignee: { user: 'dan' } },
-      { type: 'completeTask', record: 'large', step: 'decide', outcome: 'approve', as: 'dan' },
-      { type: 'expectInstance', process: 'approvals/RequestApproval', record: 'large', state: 'completed' },
-      {
-        type: 'expectRecord',
-        record: 'large',
-        values: { status: 'approved', stepsRequired: 2, step: 2 },
-      },
-      {
-        type: 'createRecord',
-        entity: 'approvals/Request',
-        as: 'ann',
-        save: 'small',
-        values: { type: 'purchase', title: 'Keyboard', amount: amounts.small },
-      },
-      { type: 'startProcess', process: 'approvals/RequestApproval', record: 'small', as: 'ann' },
-      { type: 'expectTask', record: 'small', step: 'decide', assignee: { user: 'mia' } },
-      { type: 'completeTask', record: 'small', step: 'decide', outcome: 'approve', as: 'mia' },
-      { type: 'expectInstance', process: 'approvals/RequestApproval', record: 'small', state: 'completed' },
-      {
-        type: 'expectRecord',
-        record: 'small',
-        values: { status: 'approved', stepsRequired: 1, step: 1 },
-      },
-    ],
-  }
-}
 
 /**
  * Expects the ready request's checks to pass, and its diff to hold the layer on ApprovalStep and the scenario. The diff
@@ -312,19 +176,7 @@ test("an author asks AI for a director's approval above a threshold, and the req
   const page = await signIn(authorContext, host, author)
   let requestId: string | null = null
   try {
-    // The call runs in the page, because the browser maps the tenant host to the server and the request context does not.
-    const made = await page.evaluate(
-      async ({ headers, name, template }) => {
-        const response = await fetch('/api/studio/apps', {
-          method: 'POST',
-          headers: { ...headers, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, template }),
-        })
-        return response.status
-      },
-      { headers: csrfHeaders, name: application, template: 'approvals' },
-    )
-    expect(made).toBe(201)
+    await createApplication(page, application, 'approvals')
 
     // The scripted answers name the ids of the application's resources, so they are read here. A template copy may get new ids.
     const api = `/api/studio/apps/${application}`
