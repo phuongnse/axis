@@ -12,7 +12,9 @@ using Microsoft.EntityFrameworkCore;
 namespace Axis.Admin;
 
 /// <summary>The identity provider's admin address and the client that <see cref="TenantRealm"/> signs in as, in the master realm.</summary>
-internal sealed record IdentityProviderAdmin(Uri BaseAddress, string ClientId, string ClientSecret);
+/// <param name="Development">Whether the realm is set up in Development, which lets it fetch a metadata document over <c>http</c> from loopback
+/// (<c>docs/reference/mcp-server.md#client-registration</c>). <c>AdminCommands.ReadIdentityProvider</c> sets it from the host environment.</param>
+internal sealed record IdentityProviderAdmin(Uri BaseAddress, string ClientId, string ClientSecret, bool Development = false);
 
 /// <summary>The secrets of the four clients of a tenant's realm.</summary>
 internal sealed record TenantRealmSecrets(string Platform, string Activation, string Users, string Agent);
@@ -38,7 +40,9 @@ internal sealed record TenantRealmSecrets(string Platform, string Activation, st
 /// The client scope <see cref="RealmSync.AuthoringScope"/> comes from <see cref="RealmSync.SyncPlatformAddressesAsync"/>, which <see cref="EnsureForTenantAsync"/> calls.
 /// It gives the rules of an outside MCP client's registration without a token (<c>docs/reference/mcp-server.md#client-registration</c>): the client policy
 /// <see cref="RegistrationPolicy"/> and the realm's anonymous registration policies. Registration opens only through <see cref="RealmSync.SyncOutsideClientsAsync"/>,
-/// which <see cref="EnsureForTenantAsync"/> calls with the tenant's <c>Ai:OutsideClients</c> setting.
+/// which <see cref="EnsureForTenantAsync"/> calls with the tenant's <c>Ai:OutsideClients</c> setting. The same sync fills the client policy <see cref="RealmSync.MetadataDocumentsPolicy"/>, which lets an outside client sign in by its
+/// Client ID Metadata Document, with the tenant's <c>Ai:ClientDocumentDomains</c>. The run writes the policy turned off, with the loopback entries and the <c>http</c> switch only in a realm set up in Development
+/// (<see cref="IdentityProviderAdmin.Development"/>, <c>docs/reference/mcp-server.md#client-registration</c>).
 /// <see cref="DeleteAsync"/> deletes a realm, and a realm that is already gone counts as deleted.
 /// </summary>
 internal sealed class TenantRealm(HttpClient http, IdentityProviderAdmin admin)
@@ -133,7 +137,7 @@ internal sealed class TenantRealm(HttpClient http, IdentityProviderAdmin admin)
         await sync.SyncPlatformAddressesAsync(id, secrets.Activation, hosts, cancellationToken);
 
         // The tenant's switch decides whether an outside MCP client can register and sign in (docs/reference/mcp-server.md#client-registration).
-        await sync.SyncOutsideClientsAsync(id, secrets.Activation, row.AiOutsideClients, row.AiAllowedClients, cancellationToken);
+        await sync.SyncOutsideClientsAsync(id, secrets.Activation, row.AiOutsideClients, row.AiAllowedClients, row.AiClientDocumentDomains, cancellationToken);
 
         // A secret that is stored is kept, so a rerun never changes it.
         bool Ensure(byte[]? stored, string field, Action<byte[]> write)
@@ -203,6 +207,7 @@ internal sealed class TenantRealm(HttpClient http, IdentityProviderAdmin admin)
         await EnsureRealmAsync(token, realm, realmPath, displayName, smtpServer, cancellationToken);
         await EnsureAuthoringAsync(token, realmPath, cancellationToken);
         await EnsureRegistrationAsync(token, realmPath, cancellationToken);
+        await EnsureMetadataDocumentsAsync(token, realmPath, cancellationToken);
         await EnsureSecondStepAsync(token, realmPath, cancellationToken);
         await EnsureFirstLoginFlowAsync(token, realmPath, cancellationToken);
         await EnsureNoProfileReviewAsync(token, realmPath, cancellationToken);
@@ -419,6 +424,20 @@ internal sealed class TenantRealm(HttpClient http, IdentityProviderAdmin admin)
 
         static Dictionary<string, object?> Executor(string name, Dictionary<string, object?> configuration) =>
             new() { ["executor"] = name, ["configuration"] = configuration };
+    }
+
+    /// <summary>
+    /// Writes the client policy <see cref="RealmSync.MetadataDocumentsPolicy"/> turned off (<c>docs/reference/mcp-server.md#client-registration</c>). Its profile trusts no domain, and in a realm set up in Development
+    /// it trusts the loopback addresses over <c>http</c>. Only <see cref="RealmSync.SyncOutsideClientsAsync"/> turns the policy on and writes the tenant's domains, and it keeps the loopback entries. The registration rules
+    /// of <see cref="EnsureRegistrationAsync"/> reach a client made from a document, so the profile holds none of them.
+    /// </summary>
+    private async Task EnsureMetadataDocumentsAsync(string token, string realmPath, CancellationToken cancellationToken)
+    {
+        await ReplaceClientPolicyEntryAsync(
+            token, $"{realmPath}/client-policies/profiles", "profiles", "profile",
+            RealmSync.MetadataDocumentsProfile(admin.Development ? RealmSync.LoopbackDocumentDomains : [], admin.Development), cancellationToken);
+        await ReplaceClientPolicyEntryAsync(
+            token, $"{realmPath}/client-policies/policies", "policies", "policy", RealmSync.MetadataDocumentsPolicyEntry(false), cancellationToken);
     }
 
     private async Task EnsureAnonymousRegistrationPoliciesAsync(string token, string realmPath, CancellationToken cancellationToken)

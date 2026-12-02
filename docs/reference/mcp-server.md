@@ -84,11 +84,26 @@ A client signs in as a person, through OAuth as the MCP specification asks. The 
 A client registers as the pinned specification prefers, and a tenant administrator decides which
 clients may connect at all.
 
-- **Client ID Metadata Documents** _(planned for M35)_. A client may use the URL of its metadata
+- **Client ID Metadata Documents.** A client may use the URL of its metadata
   document as its client id. The realm fetches the document only when its URL is `https` on a
-  domain in the tenant setting `Ai:ClientDocumentDomains`, or loopback in Development. It checks
-  that the redirect URIs of the document are `https` or a loopback address, and shows its name on
-  the consent screen.
+  domain in the tenant setting `Ai:ClientDocumentDomains`, or loopback over `http` in a realm that
+  `tenant create` or `tenant restore` set up in Development. It shows the document's `client_name` on
+  the consent screen. The client that Keycloak makes from a document gets the rules of dynamic
+  registration below: public, consent required, the full scope off, no implicit or password flow,
+  and redirect addresses that are `https` or loopback. A client id that is an `http` URL on any
+  host but `127.0.0.1` and `[::1]` is refused even when its domain is listed, because
+  Keycloak's switch for `http` documents cannot tell the two apart. Documents work only under `all`: the realm turns the
+  client policy `axis-mcp-metadata-documents` on under `all` and off under `allowList` and `none`, so no
+  document lets a client in under them. A client that Keycloak stored from a document stays in the realm, and under
+  `allowList` it is turned on when an administrator lists its URL, as with any outside client.
+
+  The policy and its profile hold Keycloak's metadata document executor `client-id-metadata-document` alone, because
+  the registration rules reach a client made from a document. `tenant create` and `tenant restore` write them turned off, with no trusted domain.
+  In a realm set up in Development the profile also trusts `127.0.0.1` and `[::1]` and fetches over `http`, and every other
+  realm fetches over `https` only. The sync, which runs on every `PUT /api/tenant/outside-clients`, `tenant create` and `tenant restore`, writes
+  the tenant's `Ai:ClientDocumentDomains` into the executor after the loopback entries it holds, and leaves the policy off while
+  the executor trusts no domain, so it never opens every host. A realm without the policy, such as one made before it existed or the development
+  realm `axis`, is skipped without an error and gets the policy from the next `tenant create` or `tenant restore`.
 - **Dynamic client registration.** A client registers without a token at the registration endpoint
   that the realm's metadata names as `registration_endpoint`. The realm makes it a public client
   that requires consent, and its token's scope is limited to what the client asked for, because the
@@ -123,7 +138,8 @@ clients may connect at all.
   Under `allowList`, `Ai:AllowedClients` lists the client ids that may connect. Both are stored with
   the tenant, and `tenant create` and `tenant restore` apply them to the realm. `Ai:ClientDocumentDomains` lists the
   exact DNS names from which the realm may fetch a client's metadata document, is empty for a new tenant, is stored
-  with the tenant and is changed through the same routes. The realm does not read it yet. An outside client is a
+  with the tenant and is changed through the same routes. Each change writes the list into the realm's client policy
+  `axis-mcp-metadata-documents`, see [keeping the realm in step](identity-provider.md#keeping-the-realm-in-step). An outside client is a
   public client that is not one of Keycloak's own. One that the switch does not allow is turned off,
   so it gets no code and no token: every outside client is off under `none`, only the listed ones are
   on under `allowList`, and every one is on under `all`. A token issued before a client is turned off

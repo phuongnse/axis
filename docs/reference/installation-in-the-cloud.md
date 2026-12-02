@@ -73,7 +73,7 @@ as `docker compose up` always starts the identity provider too.
   `_FILE` variables. The Axis theme, Axis's Keycloak provider and the breached-password list come from volumes that you name,
   see the values table.
 - **The metadata document feature.** The pod sets `KC_FEATURES` to turn on Keycloak's Client ID Metadata
-  Document feature, which no realm uses yet, see [Installation](identity-provider.md#installation). A Keycloak
+  Document feature, which a tenant's realm uses under `all`, see [Installation](identity-provider.md#installation). A Keycloak
   that you run yourself must turn it on too.
 - **Probes and Service.** The pod has a startup, liveness and readiness probe over HTTPS on Keycloak's
   management port, 9000. The Service has port 443, named `https`, which forwards to port 8443, and it

@@ -148,7 +148,7 @@ internal static partial class TenantOutsideClientsEndpoints
         {
             using var client = services.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(TenantOutsideClientsEndpoints));
             await new RealmSync(client, open.Realm.BaseAddress)
-                .SyncOutsideClientsAsync(open.Realm.Name, open.Realm.ActivationClientSecret.Reveal(), mode, allowed, cancellationToken);
+                .SyncOutsideClientsAsync(open.Realm.Name, open.Realm.ActivationClientSecret.Reveal(), mode, allowed, documentDomains, cancellationToken);
         }
         catch (Exception exception) when (exception is InvalidOperationException or HttpRequestException)
         {

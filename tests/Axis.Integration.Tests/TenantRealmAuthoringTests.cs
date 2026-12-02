@@ -23,7 +23,9 @@ namespace Axis.Integration.Tests;
 /// and the realm refuses a registration of a confidential client, of the implicit or password flow, of an <c>http</c> redirect address that is not a loopback address
 /// and of a scope other than <c>axis:authoring</c> and the realm's default scopes. The tenant's <c>Ai:OutsideClients</c> switch decides who may register and who gets a token:
 /// under <c>none</c> registration answers <c>403</c> and every outside client is off, under <c>allowList</c> only the listed clients are on, under <c>all</c> registration is open,
-/// and the clients of Axis stay on under every value. The registration rules check redirect addresses with Axis's executor <c>axis-redirect-addresses</c>, and a rerun of <c>tenant create</c> switches an older realm to it. The same rules reach a client that Keycloak makes from a Client ID Metadata Document, which Keycloak's feature allows in every Keycloak that Axis starts. A client's first <c>/mcp</c> call for a person after the consent writes one platform audit record
+/// and the clients of Axis stay on under every value. The registration rules check redirect addresses with Axis's executor <c>axis-redirect-addresses</c>, and a rerun of <c>tenant create</c> switches an older realm to it. The same rules reach a client that Keycloak makes from a Client ID Metadata Document, which Keycloak's feature allows in every Keycloak that Axis starts.
+/// The realm's client policy <c>axis-mcp-metadata-documents</c> lets a client sign in by its document under <c>all</c>: a Development realm fetches over <c>http</c> from loopback, a document on an unlisted <c>https</c> host
+/// or over <c>http</c> from a listed host gets no code, and so does any document under <c>none</c> and in a realm not set up in Development. A realm without the policy is skipped by the sync. A client's first <c>/mcp</c> call for a person after the consent writes one platform audit record
 /// and a call with a token of <c>axis-agent</c> writes none (<c>docs/reference/mcp-server.md#audit</c>).
 /// </summary>
 public sealed class TenantRealmAuthoringTests(KeycloakFixture keycloak, PostgreSqlFixture database) : IClassFixture<PostgreSqlFixture>, IAsyncLifetime
@@ -281,7 +283,7 @@ public sealed class TenantRealmAuthoringTests(KeycloakFixture keycloak, PostgreS
         var listedId = first.GetProperty("client_id").GetString()!;
         var otherId = second.GetProperty("client_id").GetString()!;
 
-        await SwitchAsync(realm, TenantOutsideClients.AllowList, listedId);
+        await SwitchAsync(realm, TenantOutsideClients.AllowList, null, listedId);
 
         var tokens = await SignInAsync(realm, secret, listedId, LoopbackRedirectUri);
         Assert.False(string.IsNullOrEmpty(tokens.Tokens.GetProperty("access_token").GetString()));
@@ -316,7 +318,7 @@ public sealed class TenantRealmAuthoringTests(KeycloakFixture keycloak, PostgreS
     {
         var (realm, _) = await NewRealmAsync();
 
-        await SwitchAsync(realm, mode, "client-that-is-not-axis");
+        await SwitchAsync(realm, mode, null, "client-that-is-not-axis");
 
         foreach (var clientId in new[] { TenantRealm.PlatformClientId, "axis-activation", "axis-users" })
         {
@@ -413,8 +415,7 @@ public sealed class TenantRealmAuthoringTests(KeycloakFixture keycloak, PostgreS
         const string badRedirect = "http://client.example/callback";
         var goodUrl = $"http://127.0.0.1:{port}/good.json";
         var badUrl = $"http://127.0.0.1:{port}/bad.json";
-        var (realm, secret) = await NewRealmAsync();
-        await AddMetadataDocumentPolicyAsync(realm);
+        var (realm, secret) = await NewRealmAsync(development: true);
         await using var server = await keycloak.ServeOnKeycloakLoopbackAsync(port, new Dictionary<string, string>
         {
             ["good.json"] = MetadataDocument(goodUrl, goodRedirect),
@@ -446,44 +447,76 @@ public sealed class TenantRealmAuthoringTests(KeycloakFixture keycloak, PostgreS
 
     private static readonly string[] _documentGrants = ["authorization_code", "refresh_token"];
     private static readonly string[] _documentResponses = ["code"];
-    private static readonly string[] _documentTrustedDomains = ["127.0.0.1", "client.example"];
-
-    // A bare policy: Keycloak's document executor alone, trusting 127.0.0.1 and client.example over http, for every client. Keycloak's own domain check then lets a redirect address on client.example through, so only the realm's rules can refuse it. It adds none of the registration rules, so the test shows that the realm's own policy reaches the client.
-    private async Task AddMetadataDocumentPolicyAsync(string realm)
+    // The realm's own policy serves the test, see docs/reference/mcp-server.md#client-registration. A Development realm fetches over http from loopback.
+    private async Task<(string Realm, string Secret)> NewDocumentRealmAsync(string mode = TenantOutsideClients.All, string[]? domains = null)
     {
-        const string name = "test-metadata-documents";
+        var (realm, secret) = await NewRealmAsync(development: true);
+        await SwitchAsync(realm, mode, domains);
+        return (realm, secret);
+    }
+
+    [Fact]
+    public async Task A_development_realm_under_all_signs_a_person_in_by_a_loopback_document_and_refuses_an_unlisted_https_host_and_http_on_a_listed_domain()
+    {
+        const int port = 8092;
+        const string redirect = "http://127.0.0.1:8123/callback";
+        var goodUrl = $"http://127.0.0.1:{port}/good.json";
+        var listedUrl = $"http://localhost:{port}/listed.json";
+        const string unlistedUrl = "https://unlisted.example/doc.json";
+        var (realm, secret) = await NewDocumentRealmAsync(domains: ["localhost"]);
+        await using var server = await keycloak.ServeOnKeycloakLoopbackAsync(port, new Dictionary<string, string>
+        {
+            ["good.json"] = MetadataDocument(goodUrl, redirect),
+            ["listed.json"] = MetadataDocument(listedUrl, redirect),
+        });
+
+        string? consentFor = null;
+        await SignInAsync(realm, secret, goodUrl, redirect, onConsent: name => consentFor = name, scope: "openid");
+        Assert.Equal(DraftHelper, consentFor);
+
+        await AssertNoCodeAsync(realm, unlistedUrl, redirect, "openid");
+        await AssertNoCodeAsync(realm, listedUrl, redirect, "openid");
+        Assert.Equal(0, (await GetJsonAsync($"admin/realms/{realm}/clients?clientId={Uri.EscapeDataString(listedUrl)}")).GetArrayLength());
+    }
+
+    [Fact]
+    public async Task Under_none_and_in_a_realm_not_set_up_in_development_a_valid_loopback_document_gets_no_code()
+    {
+        const int port = 8093;
+        const string redirect = "http://127.0.0.1:8123/callback";
+        var url = $"http://127.0.0.1:{port}/good.json";
+        var (none, _) = await NewDocumentRealmAsync(TenantOutsideClients.None);
+        var (production, _) = await NewRealmAsync();
+        await SwitchAsync(production, TenantOutsideClients.All, ["localhost"]);
+        await using var server = await keycloak.ServeOnKeycloakLoopbackAsync(port, new Dictionary<string, string> { ["good.json"] = MetadataDocument(url, redirect) });
+
+        await AssertNoCodeAsync(none, url, redirect, "openid");
+        await AssertNoCodeAsync(production, url, redirect, "openid");
+    }
+
+    [Fact]
+    public async Task A_realm_without_the_metadata_documents_policy_is_skipped_by_the_sync_and_gets_none()
+    {
+        var (realm, _) = await NewRealmAsync(development: true);
         var profilesPath = $"admin/realms/{realm}/client-policies/profiles";
         var policiesPath = $"admin/realms/{realm}/client-policies/policies";
-        var profiles = (await GetJsonAsync(profilesPath)).GetProperty("profiles").EnumerateArray().Select(profile => (object)profile).ToList();
-        profiles.Add(new
-        {
-            name,
-            executors = new[]
-            {
-                new
-                {
-                    executor = "client-id-metadata-document",
-                    configuration = new Dictionary<string, object> { ["cimd-allow-http-scheme"] = true, ["cimd-allow-permitted-domains"] = _documentTrustedDomains },
-                },
-            },
-        });
-        using (var put = await SendAsync(HttpMethod.Put, profilesPath, new { profiles }))
-        {
-            Assert.Equal(HttpStatusCode.NoContent, put.StatusCode);
-        }
+        await RemoveClientPolicyEntryAsync(profilesPath, "profiles", RealmSync.MetadataDocumentsPolicy);
+        await RemoveClientPolicyEntryAsync(policiesPath, "policies", RealmSync.MetadataDocumentsPolicy);
 
-        var policies = (await GetJsonAsync(policiesPath)).GetProperty("policies").EnumerateArray().Select(policy => (object)policy).ToList();
-        policies.Add(new
-        {
-            name,
-            enabled = true,
-            conditions = new[] { new { condition = "any-client", configuration = new Dictionary<string, object>() } },
-            profiles = new[] { name },
-        });
-        using (var put = await SendAsync(HttpMethod.Put, policiesPath, new { policies }))
-        {
-            Assert.Equal(HttpStatusCode.NoContent, put.StatusCode);
-        }
+        await SwitchAsync(realm, TenantOutsideClients.All, ["apps.example.com"]);
+
+        Assert.DoesNotContain(RealmSync.MetadataDocumentsPolicy, await ClientPolicyNamesAsync(profilesPath, "profiles"));
+        Assert.DoesNotContain(RealmSync.MetadataDocumentsPolicy, await ClientPolicyNamesAsync(policiesPath, "policies"));
+    }
+
+    private async Task<string[]> ClientPolicyNamesAsync(string path, string property) =>
+        (await GetJsonAsync(path)).GetProperty(property).EnumerateArray().Select(entry => entry.GetProperty("name").GetString()!).ToArray();
+
+    private async Task RemoveClientPolicyEntryAsync(string path, string property, string name)
+    {
+        var kept = (await GetJsonAsync(path)).GetProperty(property).EnumerateArray().Where(entry => entry.GetProperty("name").GetString() != name).Select(entry => (object)entry).ToList();
+        using var put = await SendAsync(HttpMethod.Put, path, new Dictionary<string, object> { [property] = kept });
+        Assert.Equal(HttpStatusCode.NoContent, put.StatusCode);
     }
 
     [Fact]
@@ -748,11 +781,12 @@ public sealed class TenantRealmAuthoringTests(KeycloakFixture keycloak, PostgreS
         scope.TryGetProperty("attributes", out var attributes) && attributes.TryGetProperty(name, out var value) ? value.GetString() : null;
 
     // One realm for each test, because Keycloak refuses an authenticator code that was already used in its period.
-    private async Task<(string Realm, string Secret)> NewRealmAsync()
+    // A realm set up in Development also fetches a metadata document over http from loopback.
+    private async Task<(string Realm, string Secret)> NewRealmAsync(bool development = false)
     {
         var realm = $"t{Guid.NewGuid():N}"[..16];
         _realms.Add(realm);
-        var admin = new IdentityProviderAdmin(_baseAddress, KeycloakFixture.AdminClientId, KeycloakFixture.AdminClientSecret);
+        var admin = new IdentityProviderAdmin(_baseAddress, KeycloakFixture.AdminClientId, KeycloakFixture.AdminClientSecret, development);
         await new TenantRealm(_http, admin).EnsureAsync(realm, "Acme Corporation", _secrets, new Dictionary<string, string>(), CancellationToken);
         await new RealmSync(_http, _baseAddress).SyncPlatformAddressesAsync(realm, _secrets.Activation, [Host], CancellationToken);
 
@@ -799,8 +833,8 @@ public sealed class TenantRealmAuthoringTests(KeycloakFixture keycloak, PostgreS
         return (realm, secret);
     }
 
-    private Task SwitchAsync(string realm, string mode, params string[] allowed) =>
-        new RealmSync(_http, _baseAddress).SyncOutsideClientsAsync(realm, _secrets.Activation, mode, allowed, CancellationToken);
+    private Task SwitchAsync(string realm, string mode, string[]? domains = null, params string[] allowed) =>
+        new RealmSync(_http, _baseAddress).SyncOutsideClientsAsync(realm, _secrets.Activation, mode, allowed, domains ?? [], CancellationToken);
 
     private async Task<JsonElement> OutsideClientAsync(string realm, string clientId) =>
         (await GetJsonAsync($"admin/realms/{realm}/clients?clientId={Uri.EscapeDataString(clientId)}")).EnumerateArray().Single();
