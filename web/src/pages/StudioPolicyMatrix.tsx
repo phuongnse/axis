@@ -604,7 +604,7 @@ function OwnGrants({
       {/* Add grant is a secondary button on the grants panel's title row, see docs/reference/shell.md#layout. */}
       {actionSlot &&
         createPortal(
-          // The row wraps the button where the portal is made, as context follows the React tree (see ObjectListTable).
+          // The row wraps the button where the portal is made, as context follows the React tree, not the slot's DOM.
           <TitleRowActions>
             <AxisButton role="secondary" onClick={() => edit('/grants', [...grants, newGrant(target, grants)])}>
               {t('shell.studio.matrix.addGrant')}
