@@ -42,7 +42,7 @@ description are an `AxisFieldGroup` of [label texts](studio.md#label-texts). The
   draft's texts, so a label put in by Done shows before Save writes it. The dash shows where the field has no
   label. The table has no input.
 - **Columns** _(planned, #5049)_. Its columns are Name, Label, Type, Required, Unique and Source. It has a search, and
-  Add field sits in the section's heading. Add field opens a new field in the side panel, as
+  Add field sits on the table's toolbar, see [tables](tables.md#tables). Add field opens a new field in the side panel, as
   [the field panel](#field-drawer) says.
 - **Source** _(planned, #5049)_. The Source column shows where a field's value comes from, in the panel's words: Input,
   Computed, Sequence, Creator or Matched. Every field shows one, so a value people enter reads Input and not

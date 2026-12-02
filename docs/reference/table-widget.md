@@ -24,12 +24,13 @@ label. A child collection and a `references` field have no column.
 
 ### Toolbar
 
-The toolbar always shows, also when the table has no search and no toolbar action. What changes the view sits on the
-left: the search box, the Filter button and, on a data source table, its filter inputs. On the right
-is a Refresh icon button, named by the platform text `shell.table.refresh` ("Refresh", in `vi` "Làm mới"), which loads
-the current page of rows again. Then come the secondary actions, Import, Export and the toolbar actions after the first,
-and last the first shown toolbar action, as the table's main action, see [buttons](actions-and-controls.md#buttons).
-Toolbar actions sit above the table.
+The toolbar always shows, also when the table has no search and no toolbar action. Its own controls are the search box,
+the Filter button and, on a data source table, its filter inputs, with the view controls. Refresh is named by the
+platform text `shell.table.refresh` ("Refresh", in `vi` "Làm mới"), and it loads the current page of rows again.
+Import, Export and the toolbar actions after the first are secondary actions. The first shown toolbar action is the
+table's main action, see [buttons](actions-and-controls.md#buttons). Toolbar actions sit above the table.
+
+**The order** _(planned, #5425)_. The controls of the toolbar follow the order of [tables](tables.md#tables).
 
 ### Search
 
