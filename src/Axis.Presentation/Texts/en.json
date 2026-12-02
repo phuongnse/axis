@@ -166,7 +166,6 @@
   "shell.users.export.downloadFailed": "The file could not be downloaded.",
   "shell.users.usage.title": "Usage",
   "shell.users.usage.usedOfLimit": "{used} of {limit}",
-  "shell.users.usage.atLimit": "At limit",
   "shell.users.usage.titleWithPlan": "Plan and usage",
   "shell.users.usage.plan": "Plan",
   "shell.users.usage.nextTerm.trialing": "Trial ends",

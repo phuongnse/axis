@@ -166,7 +166,6 @@
   "shell.users.export.downloadFailed": "Không tải xuống được tệp.",
   "shell.users.usage.title": "Mức sử dụng",
   "shell.users.usage.usedOfLimit": "{used} / {limit}",
-  "shell.users.usage.atLimit": "Đã đạt hạn mức",
   "shell.users.usage.titleWithPlan": "Gói dịch vụ và mức sử dụng",
   "shell.users.usage.plan": "Gói dịch vụ",
   "shell.users.usage.nextTerm.trialing": "Hết dùng thử",

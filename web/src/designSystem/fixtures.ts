@@ -925,15 +925,15 @@ export function waitingUser(waiting: { terms?: OperatorTermsDocument; dpa?: Oper
 export const usageUser: CurrentUser = { ...currentUser, billingUrl: 'https://billing.example.com/axis' }
 
 /**
- * The usage of a tenant on its trial, as `GET /api/tenant/usage` answers it: every quota key, with no use for the
- * concurrency quotas, `workerWeight` and `authoringRequests`, and its days, newest first. The `subscription` is Proposed.
+ * The usage of a tenant on its trial, as `GET /api/tenant/usage` answers it: every quota key, two near their limit and
+ * one at it, with no use for the concurrency quotas, `workerWeight` and `authoringRequests`, and its days, newest first. The `subscription` is Proposed.
  */
 export const tenantUsage: TenantUsage = {
   quotas: {
     storage: { limit: 2147483648, used: 412090368 },
-    users: { limit: 10, used: 4 },
+    users: { limit: 10, used: 9 },
     applications: { limit: 3, used: 3 },
-    emailsPerDay: { limit: 200, used: 37 },
+    emailsPerDay: { limit: 200, used: 172 },
     packageCpuSecondsPerDay: { limit: 600, used: 48 },
     concurrentImports: { limit: 1, used: null },
     concurrentConnectorCalls: { limit: 5, used: null },
@@ -946,9 +946,9 @@ export const tenantUsage: TenantUsage = {
       day: '2026-12-01',
       databaseBytes: 301989888,
       fileBytes: 110100480,
-      users: 4,
+      users: 9,
       applications: 3,
-      emailsSent: 37,
+      emailsSent: 172,
       connectorCalls: 212,
       workItemsRun: 96,
     },

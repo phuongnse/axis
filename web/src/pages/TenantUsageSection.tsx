@@ -129,9 +129,9 @@ export function TenantUsageSection() {
   )
 
   // Proposed: every quota is one row of one table with no free text, so the width left goes to its last column, the
-  // share of the limit, see docs/reference/tables.md#tables. The share is a thin bar across that column, `warning` from
-  // 80%, and "At limit" is a tag beside the name, so the bar never reads as done. A quota with no counted use, such as one
-  // of things at once, shows its limit alone.
+  // share of the limit, see docs/reference/tables.md#tables. The share is a thin bar across that column with three
+  // levels: `primary` under 80%, `warning` from 80% and `danger` at the limit. Used and Limit say the same in figures, so
+  // no tag repeats it. A quota with no counted use, such as one of things at once, shows its limit alone.
   const quotas = (
     <AxisTable<QuotaRow>
       testId="tenant-usage-quotas"
@@ -142,14 +142,7 @@ export function TenantUsageSection() {
           key: 'quota',
           kind: 'fixed',
           title: t('shell.users.usage.column.quota'),
-          render: (_value, { key, limit, used }) => (
-            <Flex gap="small" align="center">
-              {t(`shell.users.usage.quota.${key}`)}
-              {limit !== null && used !== null && used >= limit && (
-                <StatusTag tone="attention">{t('shell.users.usage.atLimit')}</StatusTag>
-              )}
-            </Flex>
-          ),
+          render: (_value, row) => t(`shell.users.usage.quota.${row.key}`),
         },
         {
           key: 'used',
@@ -181,7 +174,7 @@ export function TenantUsageSection() {
                 status="normal"
                 showInfo={false}
                 size={{ height: 6 }}
-                strokeColor={share >= 0.8 ? colour.warning : undefined}
+                strokeColor={share >= 1 ? colour.danger : share >= 0.8 ? colour.warning : undefined}
                 aria-label={t(`shell.users.usage.quota.${key}`)}
                 style={{ margin: 0, minWidth: 120 }}
               />
