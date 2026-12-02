@@ -1007,6 +1007,44 @@ namespace Axis.Tenancy.Platform.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Axis.Tenancy.Platform.TenantSubscriptionRow", b =>
+                {
+                    b.Property<string>("TenantId")
+                        .HasColumnType("text")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("NextAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("next_at");
+
+                    b.Property<string>("PlanNameEn")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("plan_name_en");
+
+                    b.Property<string>("PlanNameVi")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("plan_name_vi");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("state");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("TenantId")
+                        .HasName("pk_tenant_subscriptions");
+
+                    b.ToTable("tenant_subscriptions", "platform", t =>
+                        {
+                            t.HasCheckConstraint("ck_tenant_subscriptions_state", "state IN ('trialing', 'active', 'pastDue', 'readOnly', 'cancelled')");
+                        });
+                });
+
             modelBuilder.Entity("Axis.Tenancy.Platform.TenantTokenUsageRow", b =>
                 {
                     b.Property<string>("TenantId")
@@ -1305,6 +1343,16 @@ namespace Axis.Tenancy.Platform.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_tenant_site_legal_links_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("Axis.Tenancy.Platform.TenantSubscriptionRow", b =>
+                {
+                    b.HasOne("Axis.Tenancy.Platform.TenantRow", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_tenant_subscriptions_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("Axis.Tenancy.Platform.TenantTokenUsageRow", b =>

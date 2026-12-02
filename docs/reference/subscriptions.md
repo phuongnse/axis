@@ -16,7 +16,7 @@ commerce.
 - **The cell knows no commerce.** The control plane changes a tenant through the
   [provisioning API](tenant-lifecycle.md#provisioning-api): its quotas, its read-only state, a resume
   and a deletion. A cell never counts days for billing.
-- **The cell's copy of the subscription** _(planned for M34)_. The cell keeps the plan, the state and the next
+- **The cell's copy of the subscription.** The cell keeps the plan, the state and the next
   date that the control plane sends it, only to show them. It counts no day with them, see
   [what a tenant administrator sees](#what-a-tenant-administrator-sees).
 - **Runs as jobs.** A job checks each subscription's next date every hour, so a restart or an outage
@@ -156,19 +156,18 @@ and `POST /api/cell/tenants/{id}/read-only` set and `resume` clears.
 
 ## What a tenant administrator sees
 
-_(planned for M34, #4978)_
+A tenant administrator can read the tenant's plan and subscription from the tenant's own host, so they see what
+the tenant has and when its next step comes, without asking the operator. The route is built, and the screen that
+shows it is planned.
 
-A tenant administrator sees the tenant's plan and subscription in the tenant's administration. They see what
-the tenant has and when its next step comes, without asking the operator.
-
-- **Where.** The Usage section of the users page, see
+- **Where** _(planned for M34, #4978)_. The Usage section of the users page, see
   [export data and usage](platform-pages.md#export-data-and-usage).
-- **The plan.** A strip of two facts, a `TermList` with `row`. **Plan** / **Gói dịch vụ** shows the plan's name
+- **The plan** _(planned for M34, #4978)_. A strip of two facts, a `TermList` with `row`. **Plan** / **Gói dịch vụ** shows the plan's name
   in the person's language, through `localized`, with the state's `StatusTag` beside it. The next date follows,
   under the term that the state names. It reads as a date that is data, through `formatValue` with
   `type: 'date'` and no relative words, see [shown values](frontend.md#shown-values). Each quota with its use
   comes below the strip, as [the usage route](tenant-quotas.md#usage) answers.
-- **Each state.** The tag and the next date's term depend on the state:
+- **Each state** _(planned for M34, #4978)_. The tag and the next date's term depend on the state:
 
   | State | Tag | Tone | Next date's term | The date |
   | --- | --- | --- | --- | --- |
@@ -182,16 +181,18 @@ the tenant has and when its next step comes, without asking the operator.
   section adds nothing to it.
 - **The route.** `GET /api/tenant/usage` also answers `subscription`:
   `{ planName: { <locale>: <name> }, state: 'trialing' | 'active' | 'pastDue' | 'readOnly' | 'cancelled', nextAt }`,
-  or `null` for a tenant with no subscription. `nextAt` is the date that the state's term names: the paid-through
-  date for `active`, and the next date of the clock for the others. The SPA counts no day.
-- **From the control plane.** A cell never calls the control plane. The control plane sends the plan, the
+  or `null` for a tenant with no copy, see [the route that stores it](tenant-lifecycle.md#routes). `nextAt` is the date
+  that the state's term names: the paid-through date for `active`, and the next date of the clock for the others. The
+  route passes it on as sent, and the SPA counts no day. The copy keeps no read-only flag of its own: while the tenant's
+  status is `readOnly`, the route answers the state `readOnly`, so it never disagrees with `tenantStatus` of `GET /api/me`.
+- **From the control plane** _(planned for M34, #4978)_. A cell never calls the control plane. The control plane sends the plan, the
   state and the next date through the [provisioning API](tenant-lifecycle.md#provisioning-api). It sends them
   with each move of the clock, each [plan call](billing-api.md#setting-the-plan-and-add-ons) and the nightly
   [quota sync](plans.md#from-a-plan-to-the-quotas).
-- **The billing page.** A link to the operator's billing page, the `billingUrl` of `GET /api/me`. The link
+- **The billing page** _(planned for M34, #4978)_. A link to the operator's billing page, the `billingUrl` of `GET /api/me`. The link
   comes from the cell setting `Cell:BillingPageUrl`, see [cell settings](host-settings.md#cell-settings).
   Without that setting, no billing link shows.
-- **No subscription.** A tenant with no subscription in the control plane, such as one that an operator creates
+- **No subscription** _(planned for M34, #4978)_. A tenant with no subscription in the control plane, such as one that an operator creates
   in the cell console, has `subscription: null`. Its section is headed Usage and shows the quotas and the charts
   only, with no plan, next date or billing link.
 
