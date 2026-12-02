@@ -187,6 +187,8 @@ describe('enum labels in widgets', () => {
         }
       }
       if (type === 'chart') {
+        // The data table shows at once, and the lazily loaded drawing arrives after it.
+        await waitFor(() => expect(drawn.props.length).toBeGreaterThan(0))
         const props = drawn.props[drawn.props.length - 1] as ChartDrawingProps
         expect(props.categories).toEqual(labels)
       }
