@@ -19,7 +19,7 @@ test('an administrator of a cell tenant sees the storage quota and its use in th
   const created = await runAdmin(['tenant', 'create', tenant, '--host', host, '--administrator', `first-admin@${tenant}.test`])
   expect(created.status, `${created.stdout}\n${created.stderr}`).toBe(0)
   const member = await addRealmAccount(tenant, { email: `member@${tenant}.test` })
-  // 1 GiB of database and 0.5 GiB of files, which the Usage section shows as 1.5 GB of the 2 GB limit set on the server.
+  // 1 GiB of database and 0.5 GiB of files, which the quota table shows as 1.5 GB used against the 2 GB limit set on the server.
   psql(
     'axis',
     `INSERT INTO platform.tenant_usage_latest (tenant_id, database_bytes, file_bytes, sampled_at)
@@ -62,9 +62,10 @@ test('an administrator of a cell tenant sees the storage quota and its use in th
 
     const usage = adminPage.getByRole('region', { name: 'Usage', exact: true })
     await expect(usage.getByRole('heading', { name: 'Usage', exact: true })).toBeVisible()
-    const storage = usage.getByTestId('tenant-usage-quota-storage')
+    const storage = usage.getByTestId('tenant-usage-quotas').locator('tr[data-row-key="storage"]')
     await expect(storage).toContainText('Storage')
-    await expect(storage).toContainText('1.5 GB of 2 GB')
+    await expect(storage).toContainText('1.5 GB')
+    await expect(storage).toContainText('2 GB')
     await expect(storage.getByRole('progressbar', { name: 'Storage', exact: true })).toBeVisible()
   } finally {
     await browser.close()

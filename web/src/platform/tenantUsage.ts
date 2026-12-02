@@ -24,6 +24,24 @@ export interface TenantUsage {
   days: TenantUsageDay[]
 }
 
+/**
+ * How near a quota is to its limit: `primary` below 80%, `warning` from 80%, and `danger` at the limit. The level is the
+ * design token whose colour the bar takes, and `null` when the quota has no limit or no counted use, see
+ * docs/reference/platform-pages.md#export-data-and-usage.
+ */
+export type QuotaLevel = 'primary' | 'warning' | 'danger'
+
+/** The level of a quota's bar. A limit of 0 is at its limit, so it is `danger`, and it never divides by zero. */
+export function quotaLevel({ limit, used }: TenantQuotaUse): QuotaLevel | null {
+  if (limit === null || used === null) {
+    return null
+  }
+  if (used >= limit) {
+    return 'danger'
+  }
+  return used / limit >= 0.8 ? 'warning' : 'primary'
+}
+
 const units = ['byte', 'kilobyte', 'megabyte', 'gigabyte'] as const
 
 /** A size in the largest unit it fills, such as "1.5 MB", with the locale's number format. */
