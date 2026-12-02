@@ -2,9 +2,9 @@ import type { ChartKind } from '../platform/chartOption'
 import type { CurrentUser, OperatorTermsDocument } from '../platform/currentUser'
 import type { LegalLinks } from '../platform/LegalLine'
 import type { NotificationPage } from '../platform/notifications'
-import type { OwnAi, OwnAiState } from '../platform/ownAi'
 import type { OwnAuthenticators } from '../platform/ownAuthenticators'
 import type { OwnNotificationPreferences } from '../platform/ownNotificationPreferences'
+import type { OwnSecrets } from '../platform/ownSecrets'
 import type { OwnSessions } from '../platform/ownSessions'
 import type { HistoryPage, RecordItem, RecordPage } from '../platform/records'
 import type { DeadLetterPage, InstanceDetail, InstancePage } from '../platform/inspection'
@@ -1234,39 +1234,40 @@ const ownAuthenticators: OwnAuthenticators = {
 }
 
 /**
- * Proposed (#3926): the account page's AI, as `GET /api/me/ai` would answer it, with no AI connected. No API gives it yet.
- * The provider is the installation's `anthropic` binding.
+ * Proposed (#3926): the person's secrets, as `GET /api/me/secrets` would answer them. No API gives them yet. The names
+ * are the ones the installation's `anthropic` and `openai-compatible` bindings would read.
  */
-const ownAi: OwnAi = {
-  providers: [{ id: 'anthropic', name: 'Anthropic' }],
-  connection: null,
-}
-
-/** Proposed (#3926): a change, a connect or a remove of the person's AI answers with its status alone, so 204 is enough. */
-const ownAiChanged = (init?: RequestInit) => init?.method === 'PUT' || init?.method === 'DELETE'
-
-/**
- * Proposed (#3926): the person's AI, with no AI connected, or with an Anthropic key connected in the key's `state`, for
- * the AI tab's states. Each state gives its own, so the path is in no shared route.
- */
-export function ownAiRoute(state?: OwnAiState): FixtureRoute {
-  return (init) =>
-    ownAiChanged(init)
-      ? new Response(null, { status: 204 })
-      : { ...ownAi, connection: state ? { provider: 'anthropic', ending: 'x7Qa', state } : null }
+const ownSecrets: OwnSecrets = {
+  secrets: [
+    { name: 'ANTHROPIC_API_KEY', ending: 'x7Qa', updatedAt: '2026-11-28T09:14:00Z' },
+    { name: 'OPENAI_API_KEY', ending: 'pL2m', updatedAt: '2026-10-03T16:40:00Z' },
+  ],
 }
 
 /**
- * Proposed (#3926): a connect whose key the provider refuses at the agent host's test, answered as `422` problem details
- * with the `reason` `key-refused`, as a quota refusal names its reason.
+ * Proposed (#3926): the person's secrets, or none with `empty`. An add answers `201`, and a change or a remove `204`,
+ * with their status alone.
  */
-export const ownAiConnectRefused: FixtureRoute = (init) =>
-  init?.method === 'PUT'
-    ? new Response(JSON.stringify({ title: 'The provider refused the key.', status: 422, reason: 'key-refused' }), {
-        status: 422,
+export function ownSecretsRoute(empty = false): FixtureRoute {
+  return (init) => {
+    if (init?.method === 'POST') {
+      return new Response(null, { status: 201 })
+    }
+    if (init?.method === 'PUT' || init?.method === 'DELETE') {
+      return new Response(null, { status: 204 })
+    }
+    return empty ? { secrets: [] } : ownSecrets
+  }
+}
+
+/** Proposed (#3926): an add whose name the person already uses, answered `409` as problem details. */
+export const ownSecretNameTaken: FixtureRoute = (init) =>
+  init?.method === 'POST'
+    ? new Response(JSON.stringify({ title: 'You already have a secret with this name.', status: 409 }), {
+        status: 409,
         headers: { 'Content-Type': 'application/problem+json' },
       })
-    : ownAi
+    : ownSecrets
 
 const ownSessions: OwnSessions = {
   endAllowed: true,

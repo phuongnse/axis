@@ -171,53 +171,60 @@ describe('the design-system shell states', () => {
     expect(screen.getByText('Started Delivery.')).toBeVisible()
   }, 30000)
 
-  // Proposed (#3926): the account page's AI tab.
-  it('shows why a connect failed when the provider refuses the key at its test', async () => {
-    window.history.replaceState({}, '', '/?state=account-ai-connect-refused')
+  // Proposed (#3926): the account page's Secrets tab.
+  it("lists the person's secrets by name with each value's last four characters only", async () => {
+    window.history.replaceState({}, '', '/?state=account-secrets')
 
     render(<Preview states={previews.shell} />)
 
-    const failed = await screen.findByTestId('account-ai-connect-failed', {}, { timeout: 15000 })
-    expect(failed).toHaveTextContent('Your provider refused this key.')
-    // A message about the whole dialog comes before its fields.
-    const provider = screen.getByRole('combobox', { name: 'Provider' })
-    expect(failed.compareDocumentPosition(provider) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(screen.getByRole('dialog', { name: 'Connect your AI' })).toBeVisible()
+    const row = (await screen.findByText('ANTHROPIC_API_KEY', {}, { timeout: 15000 })).closest('tr')!
+    expect(within(row).getByText('••••x7Qa')).toBeVisible()
+    expect(within(row).getByRole('button', { name: 'Change value…' })).toBeVisible()
+    expect(within(row).getByRole('button', { name: 'Remove' })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Add secret…' })).toBeVisible()
   }, 30000)
 
-  it("shows a refused key's state and what to do, with Change and Remove", async () => {
-    window.history.replaceState({}, '', '/?state=account-ai-key-refused')
+  it('says there are no secrets yet and still offers Add secret', async () => {
+    window.history.replaceState({}, '', '/?state=account-secrets-none')
 
     render(<Preview states={previews.shell} />)
 
-    const state = await screen.findByTestId('account-ai-state', {}, { timeout: 15000 })
-    expect(state).toHaveTextContent('Refused')
-    // The key's state is a tag beside the key, not a fact of its own.
-    expect(state.parentElement).toHaveTextContent('••••x7Qa')
-    expect(within(state.closest('dl')!).queryByText('State')).toBeNull()
-    const notice = screen.getByTestId('account-ai-state-notice')
-    expect(notice).toHaveTextContent('Change your AI to go on.')
-    // What to do comes before the facts.
-    expect(notice.compareDocumentPosition(state) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Change your AI…' })).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Remove your AI…' })).toBeVisible()
+    expect(await screen.findByText('No secrets yet.', {}, { timeout: 15000 })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Add secret…' })).toBeVisible()
   }, 30000)
 
-  it('shows a working key with no notice', async () => {
-    window.history.replaceState({}, '', '/?state=account-ai-connected')
+  it('refuses a name the person already uses under the name and keeps the dialog open', async () => {
+    window.history.replaceState({}, '', '/?state=account-secrets-name-taken')
 
     render(<Preview states={previews.shell} />)
 
-    expect(await screen.findByTestId('account-ai-state', {}, { timeout: 15000 })).toHaveTextContent('Working')
-    expect(screen.queryByTestId('account-ai-state-notice')).toBeNull()
+    const refusal = await screen.findByText(
+      'You already have a secret with this name. Change its value instead.',
+      {},
+      { timeout: 15000 },
+    )
+    const dialog = screen.getByRole('dialog', { name: 'Add secret' })
+    // The refusal is the Name field's own error, under its input.
+    const name = within(dialog).getByRole('textbox', { name: 'Name' })
+    expect(refusal.closest('.ant-form-item')).toContainElement(name)
   }, 30000)
 
-  it('asks before it removes the AI', async () => {
-    window.history.replaceState({}, '', '/?state=account-ai-remove')
+  it('changes only the value of a secret, whose name stays', async () => {
+    window.history.replaceState({}, '', '/?state=account-secrets-change')
 
     render(<Preview states={previews.shell} />)
 
-    const dialog = await screen.findByRole('dialog', { name: 'Remove your AI?' }, { timeout: 15000 })
+    const dialog = await screen.findByRole('dialog', { name: 'Change ANTHROPIC_API_KEY' }, { timeout: 15000 })
+    expect(dialog.querySelector('input[type="password"]')).not.toBeNull()
+    expect(within(dialog).queryByRole('textbox', { name: 'Name' })).toBeNull()
+  }, 30000)
+
+  it('asks before it removes a secret', async () => {
+    window.history.replaceState({}, '', '/?state=account-secrets-remove')
+
+    render(<Preview states={previews.shell} />)
+
+    const dialog = await screen.findByRole('dialog', { name: 'Remove ANTHROPIC_API_KEY?' }, { timeout: 15000 })
     expect(within(dialog).getByRole('button', { name: 'Remove' })).toBeVisible()
   }, 30000)
 })

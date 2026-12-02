@@ -21,8 +21,8 @@ import { recordPageSize } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { useAddressTab } from '../platform/useAddressTab'
 import { useTableView } from '../platform/useTableView'
-import { AccountAi } from './AccountAi'
 import { AccountNotifications } from './AccountNotifications'
+import { AccountSecrets } from './AccountSecrets'
 import { usePlatform } from './context'
 
 const noParameters: string[] = []
@@ -38,11 +38,11 @@ const sessionFields = [
 ] as const
 
 /** The account page's tabs, in order. Security, the first, is left out of the address. */
-const accountTabs = ['security', 'notifications', 'ai'] as const
+const accountTabs = ['security', 'notifications', 'secrets'] as const
 
 /**
  * The person's account page, titled Your account, with a Security tab, which opens first, a Notifications tab, see
- * {@link AccountNotifications}, and an AI tab, see {@link AccountAi}. On Security, for an account of the tenant's realm, Change password and the
+ * {@link AccountNotifications}, and a Secrets tab, see {@link AccountSecrets}. On Security, for an account of the tenant's realm, Change password and the
  * authenticators come first: each button sends the browser to the identity provider's own step
  * through the sign-in route, which returns here. Remove is disabled on the only authenticator. A
  * brokered user sees neither. Below come the person's live sessions, with an End button on every
@@ -71,7 +71,7 @@ export function AccountPage() {
     'authenticators.',
   )
   const sessionsView = useTableView(sessionFields, recordPageSize, noParameters, false, true, false, 'sessions.')
-  // Proposed (#3926): the open tab is in the address as `tab`, so Studio's Connect your AI opens `/account?tab=ai`.
+  // Proposed (#3926): the open tab is in the address as `tab`, so Studio opens `/account?tab=secrets` for a missing key.
   const [tab, selectTab] = useAddressTab('tab', accountTabs)
 
   useEffect(() => {
@@ -314,7 +314,7 @@ export function AccountPage() {
             ),
           },
           { key: 'notifications', label: t('shell.account.tabs.notifications'), children: <AccountNotifications /> },
-          { key: 'ai', label: t('shell.account.tabs.ai'), children: <AccountAi /> },
+          { key: 'secrets', label: t('shell.account.tabs.secrets'), children: <AccountSecrets /> },
         ]}
       />
     </PageLayout>

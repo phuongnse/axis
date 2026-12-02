@@ -63,8 +63,8 @@ import {
   newTermsDocument,
   instanceId,
   noRowsPath,
-  ownAiRoute,
-  ownAiConnectRefused,
+  ownSecretsRoute,
+  ownSecretNameTaken,
   type PreviewFieldType,
   waitingUser,
   locale,
@@ -377,83 +377,71 @@ export const previews: Record<string, readonly PreviewState[]> = {
       entry: '/account',
       frameHeight: shellFrameHeight,
     },
-    // Proposed (#3926): the account page's AI tab, with no AI connected, its Connect your AI dialog, a connect the
-    // provider refuses, the connected AI in each state of its key, and the Change and Remove dialogs.
+    // Proposed (#3926): the account page's Secrets tab, with no secret, with two, the Add secret dialog, an add whose
+    // name is taken, and the Change value and Remove dialogs.
     {
-      caption: 'Account AI',
+      caption: 'Account secrets none',
       draw: () => <ShellPreview />,
-      entry: '/account?tab=ai',
+      entry: '/account?tab=secrets',
       frameHeight: shellFrameHeight,
-      fixtures: { '/api/me/ai': ownAiRoute() },
+      fixtures: { '/api/me/secrets': ownSecretsRoute(true) },
     },
     {
-      caption: 'Account AI connect',
+      caption: 'Account secrets',
+      draw: () => <ShellPreview />,
+      entry: '/account?tab=secrets',
+      frameHeight: shellFrameHeight,
+      fixtures: { '/api/me/secrets': ownSecretsRoute() },
+    },
+    {
+      caption: 'Account secrets add',
       draw: () => (
-        <ClickOnMount selector='[data-testid="account-ai-connect"]'>
+        <ClickOnMount selector='[data-testid="account-secrets-add"]'>
           <ShellPreview />
         </ClickOnMount>
       ),
-      entry: '/account?tab=ai',
+      entry: '/account?tab=secrets',
       frameHeight: shellFrameHeight,
-      fixtures: { '/api/me/ai': ownAiRoute() },
+      fixtures: { '/api/me/secrets': ownSecretsRoute() },
     },
     {
-      caption: 'Account AI connect refused',
+      caption: 'Account secrets name taken',
       draw: () => (
-        <ClickOnMount selector='[data-testid="account-ai-connect"]'>
-          <ClickOnMount selector='[data-testid="account-ai-connect-ok"]'>
-            <TypedOnMount selector='input[type="password"]' text="sk-ant-api03-revoked">
-              <ShellPreview />
+        <ClickOnMount selector='[data-testid="account-secrets-add"]'>
+          <ClickOnMount selector='[data-testid="account-secrets-save"]'>
+            <TypedOnMount selector='[role="dialog"] input:not([type="password"])' text="ANTHROPIC_API_KEY">
+              <TypedOnMount selector='[role="dialog"] input[type="password"]' text="sk-ant-api03-new">
+                <ShellPreview />
+              </TypedOnMount>
             </TypedOnMount>
           </ClickOnMount>
         </ClickOnMount>
       ),
-      entry: '/account?tab=ai',
+      entry: '/account?tab=secrets',
       frameHeight: shellFrameHeight,
-      fixtures: { '/api/me/ai': ownAiConnectRefused },
+      fixtures: { '/api/me/secrets': ownSecretNameTaken },
     },
     {
-      caption: 'Account AI connected',
-      draw: () => <ShellPreview />,
-      entry: '/account?tab=ai',
-      frameHeight: shellFrameHeight,
-      fixtures: { '/api/me/ai': ownAiRoute('working') },
-    },
-    {
-      caption: 'Account AI key refused',
-      draw: () => <ShellPreview />,
-      entry: '/account?tab=ai',
-      frameHeight: shellFrameHeight,
-      fixtures: { '/api/me/ai': ownAiRoute('refused') },
-    },
-    {
-      caption: 'Account AI billing problem',
-      draw: () => <ShellPreview />,
-      entry: '/account?tab=ai',
-      frameHeight: shellFrameHeight,
-      fixtures: { '/api/me/ai': ownAiRoute('billing') },
-    },
-    {
-      caption: 'Account AI change',
+      caption: 'Account secrets change',
       draw: () => (
-        <ClickOnMount selector='[data-testid="account-ai-change"]'>
+        <ClickOnMount selector='[data-testid="account-secrets-change-ANTHROPIC_API_KEY"]'>
           <ShellPreview />
         </ClickOnMount>
       ),
-      entry: '/account?tab=ai',
+      entry: '/account?tab=secrets',
       frameHeight: shellFrameHeight,
-      fixtures: { '/api/me/ai': ownAiRoute('working') },
+      fixtures: { '/api/me/secrets': ownSecretsRoute() },
     },
     {
-      caption: 'Account AI remove',
+      caption: 'Account secrets remove',
       draw: () => (
-        <ClickOnMount selector='[data-testid="account-ai-remove"]'>
+        <ClickOnMount selector='[data-testid="account-secrets-remove-ANTHROPIC_API_KEY"]'>
           <ShellPreview />
         </ClickOnMount>
       ),
-      entry: '/account?tab=ai',
+      entry: '/account?tab=secrets',
       frameHeight: shellFrameHeight,
-      fixtures: { '/api/me/ai': ownAiRoute('working') },
+      fixtures: { '/api/me/secrets': ownSecretsRoute() },
     },
     { caption: 'Users page', draw: () => <ShellPreview />, entry: '/users', frameHeight: shellFrameHeight },
     {
