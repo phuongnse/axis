@@ -183,7 +183,7 @@
   "shell.users.usage.state.trialing": "Dùng thử",
   "shell.users.usage.state.active": "Đang hoạt động",
   "shell.users.usage.state.pastDue": "Quá hạn thanh toán",
-  "shell.users.usage.state.readOnly": "Chỉ xem",
+  "shell.users.usage.state.readOnly": "Hết hạn",
   "shell.users.usage.state.cancelled": "Đã hủy",
   "shell.users.usage.noLimit": "Không giới hạn",
   "shell.users.usage.noDays": "Chưa ghi nhận mức sử dụng nào.",

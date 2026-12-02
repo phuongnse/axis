@@ -24,7 +24,10 @@ import {
 } from '../platform/tenantUsage'
 import { usePlatform } from './context'
 
-/** Proposed: the tone of each state's tag, by what the state asks of the administrator. */
+/**
+ * Proposed: the tone of each state's tag, by what the state asks of the administrator. The tag names the subscription,
+ * so `readOnly` reads Expired: its term ended, and the tenant's own read-only status is the shell's banner.
+ */
 const stateTones: Record<TenantSubscriptionState, StatusTone> = {
   trialing: 'neutral',
   active: 'success',

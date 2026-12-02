@@ -183,7 +183,7 @@
   "shell.users.usage.state.trialing": "Trial",
   "shell.users.usage.state.active": "Active",
   "shell.users.usage.state.pastDue": "Payment overdue",
-  "shell.users.usage.state.readOnly": "Read-only",
+  "shell.users.usage.state.readOnly": "Expired",
   "shell.users.usage.state.cancelled": "Cancelled",
   "shell.users.usage.noLimit": "No limit",
   "shell.users.usage.noDays": "No usage recorded yet.",
