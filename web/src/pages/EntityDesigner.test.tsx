@@ -22,23 +22,14 @@ import { TextProvider } from '../platform/TextProvider'
 import type { StudioNames } from '../platform/studio'
 import { StudioNamesContext } from '../platform/studioNames'
 import { ThemeModeProvider } from '../platform/theme'
+import { designTokensFor } from '../platform/designTokens'
 import { useThemeMode } from '../platform/themeMode'
 import { PlatformContext, type Platform } from './context'
-import {
-  chooseOption,
-  chooseRowAction,
-  clearPicker,
-  clearSelect,
-  openDropdown,
-  optionTexts,
-  removeTag,
-  shownMenu,
-  tabTo,
-} from '../test/antd'
+import { chooseOption, clearPicker, clearSelect, openDropdown, optionTexts, removeTag, tabTo } from '../test/antd'
 import {
   addEntityField,
   entityFieldAction,
-  entityFieldMenuItem,
+  entityFieldButton,
   entityFieldNames,
   openEntityField,
 } from '../test/entityFields'
@@ -494,20 +485,14 @@ describe.each(['light', 'dark'])('EntityDesigner in %s mode', (mode) => {
 const follows = (first: HTMLElement, second: HTMLElement) =>
   (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
 
-/** The entry `action` of the "…" menu of the index or validation at `pointer` in `scope`, opened and unclicked. */
-async function itemMenuItem(pointer: string, action: string, scope: HTMLElement = document.body): Promise<HTMLElement> {
-  await userEvent.click(
-    within(within(scope).getByTestId(`studio-field-${pointer}`)).getByRole('button', { name: 'Actions' }),
-  )
-  return within(await shownMenu('Actions')).getByRole('menuitem', { name: action })
+/** The icon button `action` of the index or validation at `pointer` in `scope`, named by its tooltip. */
+function itemButton(pointer: string, action: string, scope: HTMLElement = document.body): HTMLElement {
+  return within(within(scope).getByTestId(`studio-field-${pointer}`)).getByRole('button', { name: action })
 }
 
-/**
- * Chooses `action` on the index or validation at `pointer` in `scope`: from its "…" menu when it has one, or its own
- * button when it has a single action.
- */
+/** Clicks `action`, an icon button of the index or validation at `pointer` in `scope`. */
 async function itemAction(pointer: string, action: string, scope: HTMLElement = document.body): Promise<void> {
-  await chooseRowAction(within(scope).getByTestId(`studio-field-${pointer}`), action)
+  await userEvent.click(itemButton(pointer, action, scope))
 }
 
 describe('EntityDesigner', () => {
@@ -1126,10 +1111,11 @@ describe('EntityDesigner', () => {
       'studio-field-/validations/0/message/textKey',
       'studio-field-/validations/0/field',
     ])
-    // Each item's "…" menu sits on its name line, above its fields.
+    // Each item's icon buttons sit on its name line, above its fields.
     for (const pointer of ['/indexes/0', '/validations/0']) {
       const nameLine = screen.getByTestId(`studio-field-${pointer}/name`).parentElement!.parentElement!
-      expect(within(nameLine).getByRole('button', { name: 'Actions' })).toBeInTheDocument()
+      expect(within(nameLine).getByRole('button', { name: 'Move up' })).toBeInTheDocument()
+      expect(within(nameLine).queryByRole('button', { name: 'Actions' })).toBeNull()
     }
   })
 
@@ -1155,7 +1141,7 @@ describe('EntityDesigner', () => {
     }
   })
 
-  it('gives each index and each section validation a "…" menu with Move up, Move down and a destructive Remove', async () => {
+  it('gives each index and each section validation Move up, Move down and a trash Remove as icon buttons, with no Actions menu', () => {
     const validation = (name: string, field: string) => ({
       name,
       expression: 'total > 0',
@@ -1179,22 +1165,20 @@ describe('EntityDesigner', () => {
       ['/validations/1', 'Remove validation'],
     ]) {
       const item = within(screen.getByTestId(`studio-field-${pointer}`))
-      expect(item.queryByRole('button', { name: 'Move up' })).toBeNull()
-      expect(item.queryByRole('button', { name: remove })).toBeNull()
-
-      await userEvent.click(item.getByRole('button', { name: 'Actions' }))
-      const menu = await shownMenu('Actions')
-      // A separator sits between the moves and the destructive Remove, which comes last.
-      const entries = menu.querySelectorAll('[role="menuitem"], [role="separator"]')
       expect(
-        Array.from(entries, (entry) => (entry.getAttribute('role') === 'separator' ? '---' : entry.textContent)),
-      ).toEqual(['Move up', 'Move down', '---', remove])
-      expect(within(menu).getByRole('menuitem', { name: remove })).toHaveClass('ant-dropdown-menu-item-danger')
-      await userEvent.click(document.body)
+        item
+          .getAllByRole('button', { name: /^(Move up|Move down|Remove index|Remove validation)$/ })
+          .map((button) => button.getAttribute('aria-label')),
+      ).toEqual(['Move up', 'Move down', remove])
+      expect(item.getByRole('button', { name: remove }).querySelector('.anticon-delete')).not.toBeNull()
+      expect(item.getByRole('button', { name: remove })).toHaveStyle({
+        color: designTokensFor('light').colour.dangerText,
+      })
+      expect(item.queryByRole('button', { name: 'Actions' })).toBeNull()
     }
   })
 
-  it('moves a validation and removes an index from their menus, and Move down is off on the last index', async () => {
+  it('moves a validation and removes an index from their buttons, and Move down is off on the last index', async () => {
     const first = { name: 'first', expression: 'total > 0', message: { textKey: 'validation.total' }, field: 'total' }
     const second = { name: 'second', expression: 'code <> ""', message: { textKey: 'validation.code' }, field: 'code' }
     const onChange = renderDesigner(
@@ -1207,13 +1191,11 @@ describe('EntityDesigner', () => {
       }),
     )
 
-    expect(await itemMenuItem('/indexes/1', 'Move down')).toHaveAttribute('aria-disabled', 'true')
-    await userEvent.click(document.body)
+    expect(itemButton('/indexes/1', 'Move down')).toBeDisabled()
     await itemAction('/indexes/0', 'Remove index')
     expect(onChange).toHaveBeenLastCalledWith('/indexes', [{ name: 'index2', fields: ['total'] }])
 
-    expect(await itemMenuItem('/validations/0', 'Move up')).toHaveAttribute('aria-disabled', 'true')
-    await userEvent.click(document.body)
+    expect(itemButton('/validations/0', 'Move up')).toBeDisabled()
     await itemAction('/validations/0', 'Move down')
     expect(onChange).toHaveBeenLastCalledWith('/validations', [second, first])
   })
@@ -1664,10 +1646,8 @@ describe('EntityDesigner', () => {
       { name: 'index1', fields: ['count', 'stage'], unique: true },
       { name: 'index2', fields: [] },
     ])
-    expect(await itemMenuItem('/indexes/0', 'Move up')).toHaveAttribute('aria-disabled', 'true')
-    await userEvent.click(document.body)
-    expect(await itemMenuItem('/indexes/1', 'Move down')).toHaveAttribute('aria-disabled', 'true')
-    await userEvent.click(document.body)
+    expect(itemButton('/indexes/0', 'Move up')).toBeDisabled()
+    expect(itemButton('/indexes/1', 'Move down')).toBeDisabled()
     await itemAction('/indexes/1', 'Move up')
     expect(indexes()).toEqual([
       { name: 'index2', fields: [] },
@@ -1789,13 +1769,9 @@ describe('EntityDesigner', () => {
     )
     const fields = value.fields
 
-    // Escape does not close a row's menu here, as focus stays on the row's button, so a click outside closes it.
-    expect(await entityFieldMenuItem(0, 'Move up')).toHaveAttribute('aria-disabled', 'true')
-    await userEvent.click(document.body)
-    expect(await entityFieldMenuItem(2, 'Move down')).toHaveAttribute('aria-disabled', 'true')
-    await userEvent.click(document.body)
-    expect(await entityFieldMenuItem(1, 'Remove')).toHaveClass('ant-dropdown-menu-item-danger')
-    await userEvent.click(document.body)
+    expect(await entityFieldButton(0, 'Move up')).toBeDisabled()
+    expect(await entityFieldButton(2, 'Move down')).toBeDisabled()
+    expect(await entityFieldButton(1, 'Remove')).toHaveStyle({ color: designTokensFor('light').colour.dangerText })
 
     await entityFieldAction(1, 'Move up')
     expect(onChange).toHaveBeenLastCalledWith('/fields', [fields[1], fields[0], fields[2]])
@@ -1949,10 +1925,14 @@ describe('EntityDesigner', () => {
     expect(fieldRows.length).toBeGreaterThan(0)
     for (const fieldRow of fieldRows) {
       expect(within(fieldRow).queryByRole('button', { name: 'Actions' })).toBeNull()
+      expect(within(fieldRow).queryByRole('button', { name: 'Move up' })).toBeNull()
     }
     for (const section of ['indexes', 'validations']) {
       expect(
         within(screen.getByTestId(`studio-section-${section}`)).queryByRole('button', { name: 'Actions' }),
+      ).toBeNull()
+      expect(
+        within(screen.getByTestId(`studio-section-${section}`)).queryByRole('button', { name: 'Move up' }),
       ).toBeNull()
     }
 
@@ -2148,11 +2128,12 @@ describe('the groups of the field drawer', () => {
       expect(add).toHaveClass('ant-btn-variant-outlined')
       expect(add).not.toHaveClass('ant-btn-variant-text')
 
-      // The row has one action, so it has no "…" menu and Remove validation is a button with the trash icon.
+      // The row has one action, so Remove validation is an icon button with the trash icon, and no Move up.
       const row = within(within(drawer).getByTestId('studio-field-/validations/0'))
       const remove = row.getByRole('button', { name: 'Remove validation' })
       expect(remove.querySelector('.anticon-delete')).not.toBeNull()
       expect(row.queryByRole('button', { name: 'Actions' })).toBeNull()
+      expect(row.queryByRole('button', { name: 'Move up' })).toBeNull()
 
       await tabTo(remove)
       // Other tooltips the tab passed may stay open, so the one of Remove validation is found among them.
@@ -2205,6 +2186,7 @@ describe('the groups of the field drawer', () => {
       expect(within(drawer).queryByRole('button', { name: 'Add validation' })).toBeNull()
       expect(within(drawer).queryByRole('button', { name: 'Remove validation' })).toBeNull()
       expect(within(drawer).queryByRole('button', { name: 'Actions' })).toBeNull()
+      expect(within(drawer).queryByRole('button', { name: 'Move up' })).toBeNull()
     })
 
     it('has no Add validation where the validations are not a list', async () => {

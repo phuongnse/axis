@@ -16,11 +16,11 @@ import { StudioNamesContext } from '../platform/studioNames'
 import { ThemeModeProvider } from '../platform/theme'
 import { ShellAsideHost } from '../test/shellAsideHost'
 import { loadKindSchema } from '../platform/studioSchemas'
-import { chooseOption, chooseRowAction, openRowMenu, selectRoot, shownMenu } from '../test/antd'
+import { chooseOption, chooseRowAction, selectRoot } from '../test/antd'
 import {
   addEntityField,
   entityFieldAction,
-  entityFieldMenuItem,
+  entityFieldButton,
   entityFieldNames,
   openEntityField,
 } from '../test/entityFields'
@@ -1018,12 +1018,12 @@ describe('StudioEditor for a process', () => {
     await openFormTab()
 
     await screen.findByTestId('studio-step-0', {}, slow)
-    const firstMenu = await openRowMenu(screen.getByTestId('studio-step-actions-0'))
-    expect(within(firstMenu).getByRole('menuitem', { name: 'Move up' })).toHaveAttribute('aria-disabled', 'true')
-    await userEvent.click(within(firstMenu).getByRole('menuitem', { name: 'Move down' }))
-    const lastMenu = await openRowMenu(screen.getByTestId('studio-step-actions-11'))
-    expect(within(lastMenu).getByRole('menuitem', { name: 'Move down' })).toHaveAttribute('aria-disabled', 'true')
-    await userEvent.click(within(lastMenu).getByRole('menuitem', { name: 'Move up' }))
+    const first = screen.getByTestId('studio-step-actions-0')
+    expect(within(first).getByRole('button', { name: 'Move up' })).toBeDisabled()
+    await userEvent.click(within(first).getByRole('button', { name: 'Move down' }))
+    const last = screen.getByTestId('studio-step-actions-11')
+    expect(within(last).getByRole('button', { name: 'Move down' })).toBeDisabled()
+    await userEvent.click(within(last).getByRole('button', { name: 'Move up' }))
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
     await screen.findByTestId('studio-saved')
@@ -1842,9 +1842,8 @@ describe('StudioEditor for a page', () => {
 
       await screen.findByTestId('studio-widget-/widgets/1', {}, slow)
       await userEvent.click(
-        within(screen.getByTestId('studio-widget-row-/widgets/1')).getByRole('button', { name: 'Actions' }),
+        within(screen.getByTestId('studio-widget-row-/widgets/1')).getByRole('button', { name: 'Delete' }),
       )
-      await userEvent.click(within(await shownMenu('Actions')).getByRole('menuitem', { name: 'Delete' }))
 
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
       expect(screen.queryByTestId('studio-widget-/widgets/1')).not.toBeInTheDocument()
@@ -1892,9 +1891,8 @@ describe('StudioEditor for a page', () => {
 
       await screen.findByTestId('studio-widget-/widgets/1', {}, slow)
       await userEvent.click(
-        within(screen.getByTestId('studio-widget-row-/widgets/1')).getByRole('button', { name: 'Actions' }),
+        within(screen.getByTestId('studio-widget-row-/widgets/1')).getByRole('button', { name: 'Move up' }),
       )
-      await userEvent.click(within(await shownMenu('Actions')).getByRole('menuitem', { name: 'Move up' }))
       expect(screen.getByTestId('studio-widget-/widgets/0')).toHaveTextContent('table')
 
       await userEvent.click(undoButton())
@@ -2558,8 +2556,7 @@ describe('StudioEditor for an entity', () => {
     const { fetchMock } = stubResource(designedItem, designed)
     renderResource(designedItem)
 
-    expect(await entityFieldMenuItem(0, 'Move up')).toHaveAttribute('aria-disabled', 'true')
-    await userEvent.click(document.body)
+    expect(await entityFieldButton(0, 'Move up')).toBeDisabled()
     await entityFieldAction(1, 'Move up')
     await entityFieldAction(1, 'Move down')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))

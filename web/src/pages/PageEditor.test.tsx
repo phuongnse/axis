@@ -21,7 +21,6 @@ import {
   optionTexts,
   selectRoot,
   shownDropdown,
-  shownMenu,
   tabTo,
 } from '../test/antd'
 import { withAntdStyles } from '../test/antdStyles'
@@ -1341,37 +1340,41 @@ describe('PageEditor widget tree', () => {
     expect(within(screen.getByTestId('studio-widget-list-/widgets')).getAllByTestId('studio-json-only')).toHaveLength(2)
   })
 
-  /** Opens the "…" menu of a widget row and returns its entry named `name`. */
-  async function rowAction(pointer: string, name: string) {
-    await userEvent.click(row(pointer).getByRole('button', { name: 'Actions' }))
-    return within(await shownMenu('Actions')).getByRole('menuitem', { name })
+  /** The icon button `name` of a widget row, named by its tooltip, see docs/reference/tables.md#tables. */
+  function rowButton(pointer: string, name: string) {
+    return row(pointer).getByRole('button', { name })
   }
 
-  it('draws Delete as a danger entry of the row menu in dark mode, so it passes contrast on a dark surface', async () => {
-    localStorage.setItem('axis.themeMode', 'dark')
+  it('draws Delete in dangerText with the trash icon, and the row shows no Actions menu', () => {
     renderEditor(tree())
 
-    expect(await rowAction('/widgets/1', 'Delete')).toHaveClass('ant-dropdown-menu-item-danger')
+    const remove = rowButton('/widgets/1', 'Delete')
+    expect(remove.querySelector('.anticon-delete')).not.toBeNull()
+    expect(remove).toHaveStyle({ color: designTokensFor('light').colour.dangerText })
+    expect(row('/widgets/1').queryByRole('button', { name: 'Actions' })).toBeNull()
   })
 
-  it('lists Move up, Move down and Delete in the "…" menu of a row, in that order', async () => {
+  it('shows Move up, Move down and Delete as three icon buttons in that order, with no Actions menu', () => {
     renderEditor(tree())
 
-    await userEvent.click(row('/widgets/0').getByRole('button', { name: 'Actions' }))
     expect(
-      within(await shownMenu('Actions'))
-        .getAllByRole('menuitem')
-        .map((entry) => entry.textContent),
+      row('/widgets/0')
+        .getAllByRole('button', { name: /^(Move up|Move down|Delete)$/ })
+        .map((button) => button.getAttribute('aria-label')),
     ).toEqual(['Move up', 'Move down', 'Delete'])
+    expect(rowButton('/widgets/0', 'Move up').querySelector('.anticon-arrow-up')).not.toBeNull()
+    expect(rowButton('/widgets/0', 'Move down').querySelector('.anticon-arrow-down')).not.toBeNull()
+    expect(row('/widgets/0').queryByRole('button', { name: 'Actions' })).toBeNull()
   })
 
-  it('keeps no button of its own for Move up, Move down or Delete in any row', () => {
+  it('shows the three icon buttons on every row, and no Actions menu', () => {
     renderEditor(tree())
 
     for (const pointer of ['/widgets/0', '/widgets/1', '/widgets/0/columns/0/widgets/0']) {
-      expect(row(pointer).queryByRole('button', { name: 'Move up' })).toBeNull()
-      expect(row(pointer).queryByRole('button', { name: 'Move down' })).toBeNull()
-      expect(row(pointer).queryByRole('button', { name: 'Delete' })).toBeNull()
+      for (const name of ['Move up', 'Move down', 'Delete']) {
+        expect(rowButton(pointer, name)).toBeInTheDocument()
+      }
+      expect(row(pointer).queryByRole('button', { name: 'Actions' })).toBeNull()
     }
   })
 
@@ -1391,34 +1394,30 @@ describe('PageEditor widget tree', () => {
     expect(screen.getByTestId('studio-widget-/widgets/0')).not.toHaveStyle({ background: tint })
   })
 
-  it('moves up, moves down and deletes in the list that holds the widget, from the row menu', async () => {
+  it('moves up, moves down and deletes in the list that holds the widget, from its own buttons', async () => {
     const onChange = renderEditor(tree())
 
-    expect(await rowAction('/widgets/0', 'Move up')).toHaveAttribute('aria-disabled', 'true')
-    await userEvent.click(document.body)
-    expect(await rowAction('/widgets/1', 'Move down')).toHaveAttribute('aria-disabled', 'true')
-    await userEvent.click(document.body)
-    expect(await rowAction('/widgets/0/columns/0/widgets/0', 'Move up')).toHaveAttribute('aria-disabled', 'true')
-    await userEvent.click(document.body)
-    expect(await rowAction('/widgets/0/columns/0/widgets/0', 'Move down')).toHaveAttribute('aria-disabled', 'true')
-    await userEvent.click(document.body)
+    expect(rowButton('/widgets/0', 'Move up')).toBeDisabled()
+    expect(rowButton('/widgets/1', 'Move down')).toBeDisabled()
+    expect(rowButton('/widgets/0/columns/0/widgets/0', 'Move up')).toBeDisabled()
+    expect(rowButton('/widgets/0/columns/0/widgets/0', 'Move down')).toBeDisabled()
 
-    await userEvent.click(await rowAction('/widgets/0', 'Move down'))
+    await userEvent.click(rowButton('/widgets/0', 'Move down'))
     expect(onChange).toHaveBeenLastCalledWith('/widgets', [inbox, columns])
-    await userEvent.click(await rowAction('/widgets/1', 'Move up'))
+    await userEvent.click(rowButton('/widgets/1', 'Move up'))
     expect(onChange).toHaveBeenLastCalledWith('/widgets', [inbox, columns])
-    await userEvent.click(await rowAction('/widgets/1', 'Delete'))
+    await userEvent.click(rowButton('/widgets/1', 'Delete'))
     expect(onChange).toHaveBeenLastCalledWith('/widgets', [columns])
-    await userEvent.click(await rowAction('/widgets/0/columns/1/widgets/0', 'Delete'))
+    await userEvent.click(rowButton('/widgets/0/columns/1/widgets/0', 'Delete'))
     expect(onChange).toHaveBeenLastCalledWith('/widgets/0/columns/1/widgets', [])
   })
 
-  it('reorders the widgets of a list inside a container from the row menu', async () => {
+  it('reorders the widgets of a list inside a container from its own buttons', async () => {
     const onChange = renderEditor(
       page(columns, { widgets: [{ type: 'section', title: { textKey: '' }, widgets: [table, noted] }] }),
     )
 
-    await userEvent.click(await rowAction('/widgets/0/widgets/0', 'Move down'))
+    await userEvent.click(rowButton('/widgets/0/widgets/0', 'Move down'))
     expect(onChange).toHaveBeenLastCalledWith('/widgets/0/widgets', [noted, table])
   })
 

@@ -41,11 +41,11 @@ function sectionNames(sections: unknown): string[] {
 
 /**
  * The `steps` of a form as rows, see docs/reference/studio-form-editors.md#form-steps: a title and the sections the step
- * shows, with a "…" menu of Move up, Move down and Delete step, which comes last after a divider. The section picker
- * lists the named sections of the form, so the author picks names and does not type them. Removing the last step removes `steps`, which turns the form back into one
- * page. The rows sit in a part headed with the steps' title and help, and edit the draft through `onChange`. A read-only
- * tab, as while the JSON has an error, shows neither Add step nor a step's menu. A `steps` that is not a list is left to
- * the JSON view.
+ * shows, with three icon buttons, Move up, Move down and Delete step, see docs/reference/tables.md#tables. The section
+ * picker lists the named sections of the form, so the author picks names and does not type them. Removing the last step
+ * removes `steps`, which turns the form back into one page. The rows sit in a part headed with the steps' title and
+ * help, and edit the draft through `onChange`. A read-only tab, as while the JSON has an error, shows neither Add step
+ * nor a step's buttons. A `steps` that is not a list is left to the JSON view.
  */
 export function FormSteps({
   steps,
@@ -99,12 +99,14 @@ export function FormSteps({
       {
         key: 'moveUp',
         labelKey: 'shell.studio.formSteps.moveUp',
+        meaning: 'moveUp',
         disabled: index === 0,
         onClick: () => move(index, index - 1),
       },
       {
         key: 'moveDown',
         labelKey: 'shell.studio.formSteps.moveDown',
+        meaning: 'moveDown',
         disabled: index === list.length - 1,
         onClick: () => move(index, index + 1),
       },
