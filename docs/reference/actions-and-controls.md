@@ -15,7 +15,7 @@ widget names a role, never an Ant Design button type.
 | Role      | Look                                                                            | Used for                                                                                                                                                                         |
 | --------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Finish    | Solid primary, or in the destructive tone a solid `danger` fill with white text | The one action that finishes a task, such as Save or Next, one per screen                                                                                                        |
-| Main      | Outlined in `primaryText`                                                       | The main action of a region: a table's first toolbar action that is shown, such as New request, Add row of a child collection, and a `startProcess` action on a form or a detail |
+| Main      | Outlined in `primaryText`                                                       | The main action of a region: a table's main toolbar action, drawn last, such as New request, Add row of a child collection, and a `startProcess` action on a form or a detail |
 | Secondary | The default grey outline                                                        | Other actions, such as Cancel and Import                                                                                                                                         |
 | Subtle    | Borderless in the text colour, with a light fill on hover and focus             | Tools such as Refresh, Format and Undo, header controls such as the account button, and icon-only buttons. Choose and Clear of a `reference` field are bordered and joined       |
 
@@ -39,8 +39,10 @@ widget names a role, never an Ant Design button type.
 - **No button looks like a link**. A borderless button is in the text colour, or in `dangerText` in the
   tone, even beside a finish button. Borderless text in `primaryText` is a link's look alone.
 - **A region's main action keeps its border.** It keeps its border wherever it sits, a title row included.
-  A section's Add, such as Add field, Add validation or Add index, is a secondary button in the title row, and a
-  title row's tools stay subtle. `TitleRowActions` draws a title row's actions in their own roles.
+  A title row's tools stay subtle. `TitleRowActions` draws a title row's actions in their own roles.
+- **A section's Add is for a list that is not a table** _(planned, #5425)_. A section's title row holds the Add of a
+  list that is not a table, such as rows of inputs or a list of grants, as a secondary button. A table's Add sits on
+  the table's toolbar, see [tables](tables.md#tables).
 - **One size to a group** _(planned, #5062)_. The usual size is the default, and the small size is for tables and dense rows.
   A group has one size.
 - **An inline link**. A link inside a value, such as a reference in a table cell, takes the height of a

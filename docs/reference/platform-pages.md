@@ -52,6 +52,9 @@ sign-in first. A signed-out visit shows the sign-in prompt, because the list cal
 - **Ending sessions.** Every other row has End as a row action in the destructive tone (`DELETE /api/me/sessions/{id}`). End all
   other sessions (`DELETE /api/me/sessions`) is disabled when no other session exists. After a `204` or
   a `403`, the page loads the list again, and any other answer shows an error message.
+- **The tables' actions** _(planned, #5425)_. Authenticators' Add is the main action on the Authenticators table's
+  toolbar. End all other sessions is a secondary action in the destructive tone on the sessions table's toolbar, see
+  [tables](tables.md#tables). Both tables fill the width of the tab.
 - **Sign in again.** When `endAllowed` is `false`, both kinds of button are disabled, and a message
   with a Sign in again button shows. The button goes to
   `/api/auth/sign-in?returnUrl=%2Faccount&reauthenticate=true`, so the person signs in again and

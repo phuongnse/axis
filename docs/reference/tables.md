@@ -13,10 +13,16 @@ be kept right.
   users page are all drawn by one shared table, `AxisTable` in `web/src/platform/`, on Ant Design's
   table, and the shared-widgets check refuses an import of `Table` from `antd` anywhere but
   `AxisTable.tsx`, see [what the build checks](shared-widgets.md#what-the-build-checks).
-- **Toolbar.** One toolbar holds for every table: the view controls, search and filters on the left,
-  and Refresh, the secondary actions such as Import and Export, and the main action last on the right.
-  Their places and looks are fixed, and whether a table has each depends on what it needs, so a short
-  list has no search. An action on the page as a whole, such as New entity… on a kind's list, sits on the
+- **Toolbar** _(planned, #5425)_. One toolbar holds for every table. Its left holds what reads the table, in
+  this order: its title, Search, Filter, Columns and Views, and Refresh last, each when the table has it. Refresh
+  only reads the rows again, so it ends the view controls. Its right holds only actions on the whole table: the
+  secondary ones, such as Import, Export or End all other sessions, in the destructive tone where one removes,
+  then the main one last, such as Add, Create or Invite, in the main role. A toolbar with no action draws nothing
+  on its right. Each table's actions sit on its toolbar, wherever the table sits, a section with a title row
+  included. No table action sits in a section's title row, above the table outside its toolbar, or under it.
+  `AxisTable` draws Refresh through `toolbar.onRefresh` and the actions through `toolbar.secondary` and
+  `toolbar.main`. Whether a table has each control depends on what it needs, so a short list has no search. An
+  action on the page as a whole, such as New entity… on a kind's list, sits on the
   [page heading](studio-workspace.md#page-heading), not the toolbar. A `table` widget keeps the toolbar
   actions its author configures.
 - **A title on the toolbar**. A table may have a `title` at the left end of its toolbar, before the view
@@ -108,6 +114,8 @@ be kept right.
   text share the width left in equal parts, and their text wraps. A table with no free text gives the
   width left to its last column. Every cell keeps `spacing-lg` on each side. Numbers sit on the right
   in tabular figures.
+- **A table fills its part** _(planned, #5425)_. A table fills the width of the part that holds it. Nothing around
+  it shrinks it to its content.
 - **Rows.** Every row and the header are of the `tableRow` height, whatever they hold, icon buttons
   included: `spacing-xs` above and below a `smallControl` line. A row of more lines grows and reads
   from the same first line.
