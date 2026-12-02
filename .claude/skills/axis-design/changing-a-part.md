@@ -37,3 +37,14 @@ in [Design changes](../../../docs/delivery.md#design-changes) and
    step's rule comment, or in a requested change's NexKit issue. Ask the owner only about the design choice
    itself, never whether the other screens follow. A change that is itself outside the subject went to the
    owner already, as [the subject of a change](#the-subject-of-a-change) says.
+
+## A review's scope
+
+2. Check the issue's scope against the one-subject rule in
+   [Design changes](../../../docs/delivery.md#design-changes). If it holds more than one subject,
+   propose the split to the owner. When the owner agrees, open each other subject with
+   `gh issue create ... --label design,on-hold` and no milestone, and mark it *blocked by* this issue
+   only when it builds on what this one agrees, as
+   [Writing an issue](../axis-nexkit/SKILL.md#writing-an-issue) step 4 says. Then edit this issue's
+   title and body to its own subject with `gh issue edit`, and comment it if it has a plan, as
+   [Start](SKILL.md#start) step 1 says.

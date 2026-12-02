@@ -435,7 +435,7 @@ change, a design review and a sync are in the
   tag. Before the branch is made, the session lists each `_(planned…)_` marker in the docs of the subject's
   pages and widgets, and each earlier `design-review/*` tag of the same widgets. A review waits for the build
   of an earlier agreed design of what it touches, not only for a screen that an earlier review's issues have
-  not built. It changes no server code. What a screen needs from an API is a fixture in the prototype and a contract in the
+  not built. It changes no server code. It also writes, changes and runs no tests, so a test the prototype breaks stays as it is. The build issue brings the tests, for the behaviour the review's rule comments state. What a screen needs from an API is a fixture in the prototype and a contract in the
   review's rule comments on the design issue, and NexKit builds it. At the start of every session and
   before each step, the session merges `origin/main` into the branch and never rebases it. So the
   previews differ from `main` only by what the review changes. `main` stays the standard for behaviour

@@ -43,7 +43,7 @@ the frontend React, TypeScript and Ant Design, and the storage PostgreSQL.
 ### Tests
 
 - Build in vertical slices. Every behaviour change needs a test, and a removal needs none, see
-  [testing](docs/testing.md#rules-for-tests). Test denied access as well as allowed access.
+  [testing](docs/testing.md#rules-for-tests). Test denied access as well as allowed access. On a `design/` prototype branch, no test is written or run, see [design changes](docs/delivery.md#design-changes).
 
 ### GitHub and NexKit
 
@@ -83,6 +83,6 @@ While you work, run only the tests that cover your change:
 Run `scripts/build.sh` and `scripts/lint.sh` before you finish. Run `scripts/test.sh`,
 `scripts/integration.sh` or `scripts/e2e.sh` without arguments at most once, at the end, and only
 when the change can reach tests you did not run. NexKit's checks run every suite in full after the
-session, in parallel jobs.
+session, in parallel jobs. None of this holds on a `design/` prototype branch, whose rules [design changes](docs/delivery.md#design-changes) gives.
 
 Formatting fixes: `dotnet format Axis.slnx` and `npm run format --prefix web`.
