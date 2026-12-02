@@ -1,12 +1,18 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { ChartDrawingProps } from '../platform/ChartDrawing'
 import { expectTitleAloneInBand } from '../test/pageBand'
 import { installFixtureFetch } from './fixtureFetch'
 import { categoryId, fixtureScopes, requestId, routes } from './fixtures'
 import { Preview } from './Preview'
 import { ShellPreview } from './ShellPreview'
 import { chosenRoutes, previews, stateRoutes } from './previews'
+
+// The chart library cannot draw in jsdom. The mock stands in for the drawing, and the real `Chart` and its data table render.
+vi.mock('../platform/ChartDrawing', () => ({
+  default: (props: ChartDrawingProps) => <div role="img" aria-label={props.title} />,
+}))
 
 describe('the design-system shell states', () => {
   const originalFetch = window.fetch
@@ -101,6 +107,21 @@ describe('the design-system shell states', () => {
     },
     30000,
   )
+
+  it('shows the users page with the quota table at every level and 30 days in each chart', async () => {
+    const error = vi.spyOn(console, 'error')
+
+    render(<Preview states={[state('Usage')]} />)
+
+    const quotas = await screen.findByTestId('tenant-usage-quotas', {}, { timeout: 15000 })
+    const tones = within(quotas)
+      .getAllByRole('progressbar')
+      .map((bar) => bar.getAttribute('data-tone'))
+    expect(tones).toEqual(expect.arrayContaining(['primary', 'warning', 'danger']))
+    const storage = await screen.findByRole('table', { name: 'Storage' }, { timeout: 15000 })
+    expect(storage.querySelectorAll('tbody tr')).toHaveLength(30)
+    expect(error.mock.calls.filter(([message]) => String(message).startsWith('No design-system fixture'))).toEqual([])
+  }, 30000)
 
   it('shows a saved record with Submit for approval on the page heading and its history', async () => {
     render(<Preview states={[state('Saved record')]} />)
