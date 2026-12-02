@@ -189,7 +189,7 @@ export function TenantUsageSection() {
   const chart = (titleKey: string, testId: string, content: Omit<Parameters<typeof Chart>[0], 'title'>) => (
     <Flex vertical gap={spacing.xs / 2} data-testid={testId}>
       <Typography.Text type="secondary">{t(titleKey)}</Typography.Text>
-      <Chart title={t(titleKey)} height={200} {...content} />
+      <Chart title={t(titleKey)} {...content} />
     </Flex>
   )
   const days = (
