@@ -3,7 +3,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import type { ChartDrawingProps } from '../platform/ChartDrawing'
 import { TextProvider } from '../platform/TextProvider'
-import type { TenantUsage } from '../platform/tenantUsage'
+import type { CurrentUser } from '../platform/currentUser'
+import {
+  subscriptionStateTones,
+  type SubscriptionState,
+  type TenantSubscription,
+  type TenantUsage,
+} from '../platform/tenantUsage'
 import { PlatformContext, type Platform } from './context'
 import { TenantUsageSection } from './TenantUsageSection'
 
@@ -45,6 +51,7 @@ const usage: TenantUsage = {
     workerWeight: { limit: null, used: null },
     authoringRequests: { limit: null, used: 12 },
   },
+  subscription: null,
   days: [
     {
       day: '2026-11-06',
@@ -99,10 +106,24 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
 
-function stubServer(answer: Response) {
-  const fetchMock = vi.fn(async () => answer)
+/** The `GET /api/me` answer of an administrator: only `billingUrl` matters here. */
+function administrator(billingUrl: string | null): CurrentUser {
+  return { id: 'u1', displayName: 'Alex', roles: [], billingUrl } as unknown as CurrentUser
+}
+
+/** Answers each request by its address, with a fresh `Response` each time, since a body is read once. */
+function stubServer(usageAnswer: () => Response, billingUrl: string | null = null) {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) =>
+    String(input) === '/api/me' ? json(administrator(billingUrl)) : usageAnswer(),
+  )
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
+}
+
+const trial: TenantSubscription = {
+  planName: { en: 'Trial', vi: 'Dùng thử' },
+  state: 'trialing',
+  nextAt: '2026-12-16T00:00:00+00:00',
 }
 
 function renderSection() {
@@ -126,7 +147,7 @@ afterEach(() => {
 
 describe('TenantUsageSection', () => {
   it('lists every quota in one table, in the order of the answer', async () => {
-    stubServer(json(usage))
+    stubServer(() => json(usage))
     renderSection()
 
     const table = await screen.findByTestId('tenant-usage-quotas')
@@ -141,7 +162,7 @@ describe('TenantUsageSection', () => {
   })
 
   it('shows the use and the limit of each quota, with a bar at its level', async () => {
-    stubServer(json(usage))
+    stubServer(() => json(usage))
     renderSection()
 
     const storage = await quotaRow('storage')
@@ -161,7 +182,7 @@ describe('TenantUsageSection', () => {
   })
 
   it('shows the bars at all three levels and no tag for a quota at its limit', async () => {
-    stubServer(json(usage))
+    stubServer(() => json(usage))
     renderSection()
 
     await screen.findByTestId('tenant-usage-quotas')
@@ -174,7 +195,7 @@ describe('TenantUsageSection', () => {
   })
 
   it('shows "No limit" under Limit and an em dash for a quota with no limit or no use', async () => {
-    stubServer(json(usage))
+    stubServer(() => json(usage))
     renderSection()
 
     const workerWeight = await quotaRow('workerWeight')
@@ -187,7 +208,7 @@ describe('TenantUsageSection', () => {
   })
 
   it('shows an em dash under Used for a use the server does not count', async () => {
-    stubServer(json(usage))
+    stubServer(() => json(usage))
     renderSection()
 
     const queries = await quotaRow('concurrentQueries')
@@ -196,7 +217,7 @@ describe('TenantUsageSection', () => {
   })
 
   it('draws the days as Storage and Activity charts, oldest first', async () => {
-    stubServer(json(usage))
+    stubServer(() => json(usage))
     renderSection()
 
     const days = await screen.findByTestId('tenant-usage-days')
@@ -226,7 +247,7 @@ describe('TenantUsageSection', () => {
   })
 
   it('shows the empty state and no chart when there are no days', async () => {
-    stubServer(json({ ...usage, days: [] }))
+    stubServer(() => json({ ...usage, days: [] }))
     renderSection()
 
     await quotaRow('storage')
@@ -238,7 +259,7 @@ describe('TenantUsageSection', () => {
   })
 
   it('renders nothing when the route answers 404', async () => {
-    const fetchMock = stubServer(new Response(null, { status: 404 }))
+    const fetchMock = stubServer(() => new Response(null, { status: 404 }))
     renderSection()
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/tenant/usage', expect.anything()))
@@ -249,11 +270,71 @@ describe('TenantUsageSection', () => {
 
   it('renders nothing and logs a warning when the route answers 503', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const fetchMock = stubServer(new Response(null, { status: 503 }))
+    const fetchMock = stubServer(() => new Response(null, { status: 503 }))
     renderSection()
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/tenant/usage', expect.anything()))
     await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('Reading the usage failed with status 503.'))
     expect(screen.queryByRole('region', { name: 'Usage' })).toBeNull()
+  })
+
+  it.each([
+    ['trialing', 'Trial', 'Trial ends', '12/16/2026'],
+    ['active', 'Active', 'Paid through', '12/31/2026'],
+    ['pastDue', 'Payment overdue', 'Read-only from', '12/14/2026'],
+    ['readOnly', 'Expired', 'Deleted unless paid by', '02/28/2027'],
+    ['cancelled', 'Cancelled', 'Read-only from', '01/01/2027'],
+  ] as const)('shows a %s subscription as the tag %s with %s over its date', async (state, tag, term, date) => {
+    const nextAt = `${date.slice(6)}-${date.slice(0, 2)}-${date.slice(3, 5)}T00:00:00+00:00`
+    stubServer(() => json({ ...usage, subscription: { ...trial, planName: { en: 'Business' }, state, nextAt } }))
+    renderSection()
+
+    expect(await screen.findByRole('heading', { name: 'Plan and usage' })).toBeVisible()
+    const plan = await screen.findByTestId('tenant-usage-plan')
+    expect(within(plan).getByText('Plan')).toBeVisible()
+    expect(within(plan).getByText('Business')).toBeVisible()
+    const tagged = within(plan).getByText(tag)
+    expect(tagged).toHaveAttribute('data-tone', subscriptionStateTones[state satisfies SubscriptionState])
+    expect(within(plan).getByText(term)).toBeVisible()
+    expect(within(plan).getByText(date)).toBeVisible()
+  })
+
+  it('tones the Expired tag danger, not the attention of a tenant that is read-only', async () => {
+    stubServer(() => json({ ...usage, subscription: { ...trial, state: 'readOnly' } }))
+    renderSection()
+
+    const plan = await screen.findByTestId('tenant-usage-plan')
+    expect(within(plan).getByText('Expired')).toHaveAttribute('data-tone', 'danger')
+  })
+
+  it('heads the section Usage with no plan and no billing link for a tenant with no subscription', async () => {
+    stubServer(() => json(usage), 'https://billing.example.com/tenants/t1')
+    renderSection()
+
+    expect(await screen.findByRole('heading', { name: 'Usage' })).toBeVisible()
+    await quotaRow('storage')
+    expect(screen.queryByTestId('tenant-usage-plan')).toBeNull()
+    expect(screen.queryByText('Plan')).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Open billing page' })).toBeNull()
+  })
+
+  it('shows Open billing page with the billing address when there is a subscription and a billing address', async () => {
+    stubServer(() => json({ ...usage, subscription: trial }), 'https://billing.example.com/tenants/t1')
+    renderSection()
+
+    expect(await screen.findByRole('link', { name: 'Open billing page' })).toHaveAttribute(
+      'href',
+      'https://billing.example.com/tenants/t1',
+    )
+  })
+
+  it('shows no billing link for a subscription when the user has no billing address', async () => {
+    stubServer(() => json({ ...usage, subscription: trial }), null)
+    renderSection()
+
+    await screen.findByTestId('tenant-usage-plan')
+    // The current user has loaded, because the page's own request for it has been answered.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
+    expect(screen.queryByRole('link', { name: 'Open billing page' })).toBeNull()
   })
 })

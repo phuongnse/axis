@@ -123,6 +123,48 @@ describe('the design-system shell states', () => {
     expect(error.mock.calls.filter(([message]) => String(message).startsWith('No design-system fixture'))).toEqual([])
   }, 30000)
 
+  it.each([
+    ['Usage', 'Trial', 'Trial', 'Trial ends', 'neutral'],
+    ['Usage active', 'Business', 'Active', 'Paid through', 'success'],
+    ['Usage payment overdue', 'Business', 'Payment overdue', 'Read-only from', 'attention'],
+    ['Usage read-only', 'Business', 'Expired', 'Deleted unless paid by', 'danger'],
+    ['Usage cancelled', 'Business', 'Cancelled', 'Read-only from', 'muted'],
+  ] as const)(
+    'shows the %s state with its plan, tag and next date, and the billing link',
+    async (caption, plan, tag, term, tone) => {
+      const error = vi.spyOn(console, 'error')
+
+      render(<Preview states={[state(caption)]} />)
+
+      const strip = await screen.findByTestId('tenant-usage-plan', {}, { timeout: 15000 })
+      // The trial's plan is named Trial too, so the tag is the last of the texts that match.
+      expect(within(strip).getAllByText(plan)[0]).toBeVisible()
+      expect(within(strip).getAllByText(tag).at(-1)).toHaveAttribute('data-tone', tone)
+      expect(within(strip).getByText(term)).toBeVisible()
+      // A read-only tenant's banner links the billing page too, so the link is the section's own.
+      expect(
+        within(screen.getByTestId('studio-section-tenant-usage')).getByRole('link', { name: 'Open billing page' }),
+      ).toHaveAttribute('href', 'https://billing.example.com/tenants/acme')
+      expect(screen.getByRole('heading', { name: 'Plan and usage' })).toBeVisible()
+      // Only a read-only tenant's shell shows the banner.
+      expect(screen.queryByTestId('read-only-banner') !== null).toBe(caption === 'Usage read-only')
+      expect(error.mock.calls.filter(([message]) => String(message).startsWith('No design-system fixture'))).toEqual([])
+    },
+    30000,
+  )
+
+  it('shows the Usage without a plan state headed Usage, with no plan and no billing link', async () => {
+    const error = vi.spyOn(console, 'error')
+
+    render(<Preview states={[state('Usage without a plan')]} />)
+
+    await screen.findByTestId('tenant-usage-quotas', {}, { timeout: 15000 })
+    expect(screen.getByRole('heading', { name: 'Usage' })).toBeVisible()
+    expect(screen.queryByTestId('tenant-usage-plan')).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Open billing page' })).toBeNull()
+    expect(error.mock.calls.filter(([message]) => String(message).startsWith('No design-system fixture'))).toEqual([])
+  }, 30000)
+
   it('shows a saved record with Submit for approval on the page heading and its history', async () => {
     render(<Preview states={[state('Saved record')]} />)
 

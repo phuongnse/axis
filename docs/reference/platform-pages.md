@@ -236,11 +236,11 @@ The "Usage" section is a component of its own, below "Export data". It loads `GE
 unless the route answers `200`. That keeps it hidden outside a cell and from a user who is not an administrator. Its texts
 are `shell.users.usage.*`.
 
-- **Heading** _(planned for M34, #4978)_. With a subscription, `SectionPart` heads the section "Plan and usage" / "Gói dịch vụ và mức sử dụng".
+- **Heading**. With a subscription, `SectionPart` heads the section "Plan and usage" / "Gói dịch vụ và mức sử dụng".
   When `GET /api/me` also gives a `billingUrl`, read through `useCurrentUser`, the heading's action is **Open billing
   page** / **Mở trang thanh toán**, a secondary `AxisButton` with `href`. Without a subscription the heading reads
   "Usage" / "Mức sử dụng".
-- **The plan** _(planned for M34, #4978)_. With a subscription, the plan strip comes first, see
+- **The plan**. With a subscription, the plan strip comes first, see
   [what a tenant administrator sees](subscriptions.md#what-a-tenant-administrator-sees).
 - **Quotas.** One `AxisTable` with no view lists every quota, in the order the API gives. **Quota** / **Hạn mức**
   is `fixed`. **Used** / **Đã dùng** and **Limit** / **Giới hạn** go through `numberColumn` and `formatQuotaAmount`,

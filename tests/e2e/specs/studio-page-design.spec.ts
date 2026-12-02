@@ -776,13 +776,15 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     // The Form tab may be mounted while it is hidden, so the panel is the Design tab's own.
     const panel = page.getByTestId("studio-design-panel");
     const rows = panel.getByTestId("studio-field-/widgets/0/rowActions");
-    await canvas.locator('[data-action="rowActions/1"]').first().click();
-    await expect(rows.getByTestId("studio-action-1")).toHaveAttribute(
+    // The first navigate action draws as the link of the identifying column. The second one, View, is alone
+    // and folds into the row's menu, which the canvas cannot open, see studio-editors-by-kind.md#navigate-actions.
+    await canvas.locator('[data-action="rowActions/0"]').first().click();
+    await expect(rows.getByTestId("studio-action-0")).toHaveAttribute(
       "aria-current",
       "true",
     );
     await expect(
-      canvas.locator('[data-action="rowActions/1"]').first(),
+      canvas.locator('[data-action="rowActions/0"]').first(),
     ).toHaveAttribute("aria-current", "true");
 
     await rows

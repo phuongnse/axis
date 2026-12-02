@@ -510,7 +510,7 @@ to the frame shows in every state. How previews work is in
 
   | Preview          | States                                                                                                                                                                                                                                                                                                                                                                                        |
   | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `shell`          | Application site, Navigation collapsed, Form page, Default record page, Saved record, Saved record with a change, Record not found, Task, Task not found, Dashboard, Process instance, Platform site, App switcher, Language and theme, Account page, Account notifications, Users page, User page, Usage, New terms, New data processing agreement, and Accepting the new terms failed                                                               |
+  | `shell`          | Application site, Navigation collapsed, Form page, Default record page, Saved record, Saved record with a change, Record not found, Task, Task not found, Dashboard, Process instance, Platform site, App switcher, Language and theme, Account page, Account notifications, Users page, User page, Usage, Usage active, Usage payment overdue, Usage read-only, Usage cancelled, Usage without a plan, New terms, New data processing agreement, and Accepting the new terms failed                                                               |
   | `signIn`         | Sign-in refused, Signed out and Session ended, with the organization's heading over the cards                                                                                                                                                                                                                                                                                                 |
   | `identitySignIn` | The sign-in page of [Axis's identity provider](identity-provider.md#theme) in Sign in, Wrong password, Fields left empty, Organization sign-in only, Two-step verification, Wrong code, Forgot password, Set password, Add an authenticator, Choose how to sign in, Update your profile, Terms and privacy, Terms not accepted, Sign out, Notice, Error, and Language and theme with the gear's menu open |
 
@@ -530,11 +530,20 @@ to the frame shows in every state. How previews work is in
   first person listed. Both use fixtures of `GET /api/users`, `GET /api/users/{id}/roles` and
   `GET /api/me/tables/users`. The five tenant sections of the users page, `GET /api/tenant/outside-clients`, `usage`,
   `hosts`, `model-key` and `application-packages`, answer `404`, so the page shows only its people.
-- **Usage state.** The `shell` preview gains Usage, the platform's `/users` with its Usage section. Only that state's
-  `GET /api/tenant/usage` answers a fixture: every quota, and 30 days from 2026-11-01 to 2026-11-30, newest first. One
-  quota is under 80%, one is from 80% and one is at its limit. One has no limit and some have a use the server does not
-  count, so the bars show their levels and the Storage and Activity charts have a shape. The other tenant sections still
-  answer `404`.
+- **Usage states.** The `shell` preview gains Usage, the platform's `/users` with its Usage section, and five more
+  states of it: Usage active, Usage payment overdue, Usage read-only, Usage cancelled and Usage without a plan. Each
+  state's `GET /api/tenant/usage` answers a fixture of `usageState`: every quota, and 30 days from 2026-11-01 to
+  2026-11-30, newest first. One quota is under 80%, one is from 80% and one is at its limit. One has no limit and some
+  have a use the server does not count, so the bars show their levels and the Storage and Activity charts have a shape.
+  The other tenant sections still answer `404`.
+  - **The plan.** Usage shows a trial, and the next four show `active`, `pastDue`, `readOnly` and `cancelled`, from
+    `tenantUsageByState`. Each shows the heading "Plan and usage", the plan strip with its state's tag and next date,
+    and Open billing page, because the state's `GET /api/me` is `usageUser`, whose `billingUrl` is set. See
+    [what a tenant administrator sees](subscriptions.md#what-a-tenant-administrator-sees).
+  - **Usage read-only** answers `GET /api/me` with `readOnlyUsageUser`, so its shell also shows the read-only banner,
+    as a read-only tenant's does. The Usage section adds nothing to the banner.
+  - **Usage without a plan** answers `tenantUsageWithoutPlan`, whose `subscription` is `null`: the heading reads
+    "Usage", with no plan strip and no billing link.
 - **New terms states.** The `shell` preview gains New terms, New data processing agreement and Accepting the new
   terms failed, each at `/` for a tenant administrator whose `GET /api/me` fixture has `operatorTerms` waiting: only
   `terms`, only `dpa`, and both. The State control forgets the loaded user when it changes state, so the shell reads
