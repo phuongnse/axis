@@ -188,6 +188,8 @@ public sealed class ControlPlaneAdminTests(MailpitFixture mailpit) : IAsyncLifet
         Assert.Equal(stepId, await ScalarAsync<Guid>($"SELECT step_id FROM control_plane.subscriptions WHERE id = '{_vnTrialing}'", token));
         var record = Assert.Single(await AuditAsync(_vnTrialing.ToString(), token));
         Assert.Equal(("operator", Operator, "subscription.trialExtended"), (record.ActorKind, record.Actor, record.Action));
+        Assert.Equal(1, await ScalarAsync<long>($"SELECT count(*) FROM control_plane.jobs WHERE kind = 'writeSubscription' AND payload->>'subscriptionId' = '{_vnTrialing}'", token));
+        Assert.Equal(1, await ScalarAsync<long>("SELECT count(*) FROM control_plane.jobs", token));
     }
 
     [Theory]
@@ -207,6 +209,7 @@ public sealed class ControlPlaneAdminTests(MailpitFixture mailpit) : IAsyncLifet
         Assert.Equal(_created.AddDays(13), await NextAtAsync(_vnTrialing, token));
         Assert.Equal(_created.AddDays(14), await TrialEndsAtAsync(_vnDeleted, token));
         Assert.Equal(0, await ScalarAsync<long>("SELECT count(*) FROM control_plane.audit_records", token));
+        Assert.Equal(0, await ScalarAsync<long>("SELECT count(*) FROM control_plane.jobs", token));
     }
 
     [Fact]

@@ -212,7 +212,8 @@ The platform operator, who runs the cells, runs the control plane too, from the 
   next date of the tenant's `trialing` subscription, and prints the subscription's id and its new
   dates. `n` is a whole number from 1 to 365. A tenant whose subscription is not `trialing`, or that
   has none, is refused and nothing changes. The audit record has the action
-  `subscription.trialExtended` and the subscription as its subject. See
+  `subscription.trialExtended` and the subscription as its subject. The command also queues
+  `writeSubscription`, so the trial's end that the tenant sees moves with it. See
   [one clock](subscriptions.md#one-clock) for what the extension does to the emails.
 - **`email resend <job id> --operator <name>`.** Queues the email of a `sendEmail` job again as a
   new job, through the same helper as any email, so the payload is checked again against today's

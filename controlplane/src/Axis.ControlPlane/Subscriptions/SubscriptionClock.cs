@@ -233,6 +233,12 @@ internal sealed partial class SubscriptionClock(
 
         await AuditRecords.AppendAsync(transaction, AuditActorKind.Job, job.Id.ToString(), $"subscription.{to}", id.ToString(), cancellationToken);
         await BillingEventQueue.EnqueueStateChangedAsync(transaction, options, id, from, clock.GetUtcNow(), cancellationToken);
+        if (to is not (Deleting or "deleted"))
+        {
+            // The cell's copy follows each move, except into deleting and deleted, which get no copy, see docs/reference/subscriptions.md#what-a-tenant-administrator-sees.
+            await SubscriptionCopy.EnqueueAsync(connection, transaction, id, cancellationToken);
+        }
+
         await transaction.CommitAsync(cancellationToken);
     }
 

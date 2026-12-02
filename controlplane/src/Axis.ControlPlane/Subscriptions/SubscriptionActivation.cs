@@ -12,7 +12,7 @@ internal static class SubscriptionActivation
 {
     /// <summary>
     /// Appends the audit record <c>subscription.active</c>, queues the <c>subscription.stateChanged</c> event at <paramref name="timestamp"/>, queues
-    /// <c>writeQuotas</c> and, when the subscription was <c>pastDue</c> or <c>readOnly</c>, queues <c>resumeTenant</c> with <paramref name="newStep"/>, the step
+    /// <c>writeQuotas</c> and <c>writeSubscription</c> and, when the subscription was <c>pastDue</c> or <c>readOnly</c>, queues <c>resumeTenant</c> with <paramref name="newStep"/>, the step
     /// id that the move gave the subscription.
     /// </summary>
     public static async Task QueueAsync(
@@ -31,6 +31,7 @@ internal static class SubscriptionActivation
         await AuditRecords.AppendAsync(transaction, actorKind, actor, "subscription.active", subscriptionId.ToString(), cancellationToken);
         await BillingEventQueue.EnqueueStateChangedAsync(transaction, options, subscriptionId, fromState, timestamp, cancellationToken);
         await SubscriptionQuotas.EnqueueAsync(connection, transaction, subscriptionId, cancellationToken);
+        await SubscriptionCopy.EnqueueAsync(connection, transaction, subscriptionId, cancellationToken);
         if (fromState is "pastDue" or "readOnly")
         {
             await SubscriptionResume.EnqueueAsync(connection, transaction, subscriptionId, newStep, cancellationToken);

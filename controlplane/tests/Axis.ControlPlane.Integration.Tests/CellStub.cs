@@ -14,20 +14,25 @@ internal sealed record ChangeCall(string Path, string? Key);
 
 internal sealed record PutCall(string Path, IReadOnlyDictionary<string, long> Set);
 
+/// <summary>One <c>PUT /api/cell/tenants/{id}/subscription</c> call: the tenant, the plan's name in each locale, the state and the date, as sent.</summary>
+internal sealed record SubscriptionPut(string TenantId, string PlanNameEn, string PlanNameVi, string State, DateTimeOffset NextAt);
+
 /// <summary>
 /// Stands in for the cell <c>vn-1</c>: a token endpoint, the job route, <c>POST /api/cell/tenants/{id}/resume</c>, <c>POST /api/cell/tenants/{id}/read-only</c>,
-/// <c>PUT /api/cell/tenants/{id}/quotas</c>, <c>GET /api/cell/tenants/{id}</c> and <c>GET /api/cell/tenants/{id}/usage-days</c>. It records each call that changes a tenant with its <c>Idempotency-Key</c>, and a read
+/// <c>PUT /api/cell/tenants/{id}/quotas</c>, <c>PUT /api/cell/tenants/{id}/subscription</c>, <c>GET /api/cell/tenants/{id}</c> and <c>GET /api/cell/tenants/{id}/usage-days</c>. It records each call that changes a tenant with its <c>Idempotency-Key</c>, and a read
 /// in <see cref="Reads"/> only. While <see cref="FailResumes"/> is set a resume answers <c>500</c> and is still recorded. A tenant read answers <see cref="Usage"/>, or
 /// <c>500</c> while <see cref="FailReads"/> is set. A usage days read records its path and query in <see cref="UsageDayReads"/> and answers one page that holds
 /// <see cref="UsageDay"/>, or no item while it is null, or <c>500</c> while <see cref="FailReads"/> is set. <c>PUT /api/cell/tenants/{id}/operator-terms</c> records
 /// its body in <see cref="OperatorTermsPuts"/> and answers <c>200</c>, and <c>GET /api/cell/tenants/{id}/operator-terms/acceptances</c> answers the items of
-/// <see cref="Acceptances"/> for the tenant. Both answer <c>404</c> for a tenant in <see cref="UnknownTenants"/>.
+/// <see cref="Acceptances"/> for the tenant. Both answer <c>404</c> for a tenant in <see cref="UnknownTenants"/>. A subscription call is recorded in
+/// <see cref="SubscriptionPuts"/> only, so it is not in <see cref="Calls"/>, and answers <c>200</c>, or <c>500</c> while <see cref="FailSubscriptionPuts"/> is set and is still recorded.
 /// </summary>
 internal sealed class CellStub : HttpMessageHandler
 {
     private readonly ConcurrentQueue<ChangeCall> _resumes = new();
     private readonly ConcurrentQueue<ChangeCall> _readOnlys = new();
     private readonly ConcurrentQueue<PutCall> _puts = new();
+    private readonly ConcurrentQueue<SubscriptionPut> _subscriptionPuts = new();
     private readonly ConcurrentQueue<string> _reads = new();
     private readonly ConcurrentQueue<string> _usageDayReads = new();
     private readonly ConcurrentQueue<string> _calls = new();
@@ -36,6 +41,9 @@ internal sealed class CellStub : HttpMessageHandler
     public bool FailResumes { get; set; }
 
     public bool FailReads { get; set; }
+
+    /// <summary>While set, a subscription call answers <c>500</c> and is still recorded.</summary>
+    public bool FailSubscriptionPuts { get; set; }
 
     /// <summary>The <c>usage</c> that a tenant read answers with.</summary>
     public object Usage { get; set; } = new
@@ -69,6 +77,9 @@ internal sealed class CellStub : HttpMessageHandler
     public IReadOnlyList<string> UsageDayReads => [.. _usageDayReads];
 
     public IReadOnlyList<PutCall> Puts => [.. _puts];
+
+    /// <summary>Each subscription call, in the order it came. It is not in <see cref="Calls"/>.</summary>
+    public IReadOnlyList<SubscriptionPut> SubscriptionPuts => [.. _subscriptionPuts];
 
     /// <summary>Every call that changes a tenant, as the method and the path, in the order it came.</summary>
     public IReadOnlyList<string> Calls => [.. _calls];
@@ -108,6 +119,21 @@ internal sealed class CellStub : HttpMessageHandler
             var tenant = path[TenantsPrefix.Length..^"/operator-terms".Length];
             _operatorTermsPuts.Enqueue((tenant, await request.Content!.ReadAsStringAsync(cancellationToken)));
             return UnknownTenants.ContainsKey(tenant) ? new HttpResponseMessage(HttpStatusCode.NotFound) : Json(new { });
+        }
+
+        if (request.Method == HttpMethod.Put && path.StartsWith(TenantsPrefix, StringComparison.Ordinal) && path.EndsWith("/subscription", StringComparison.Ordinal))
+        {
+            var tenant = Uri.UnescapeDataString(path[TenantsPrefix.Length..^"/subscription".Length]);
+            using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(cancellationToken));
+            var root = body.RootElement;
+            var planName = root.GetProperty("planName");
+            _subscriptionPuts.Enqueue(new SubscriptionPut(
+                tenant,
+                planName.GetProperty("en").GetString()!,
+                planName.GetProperty("vi").GetString()!,
+                root.GetProperty("state").GetString()!,
+                root.GetProperty("nextAt").GetDateTimeOffset()));
+            return FailSubscriptionPuts ? new HttpResponseMessage(HttpStatusCode.InternalServerError) : Json(new { });
         }
 
         if (request.Method == HttpMethod.Get && path.StartsWith(TenantsPrefix, StringComparison.Ordinal) && path.EndsWith("/operator-terms/acceptances", StringComparison.Ordinal))

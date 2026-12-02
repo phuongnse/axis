@@ -92,9 +92,10 @@ public sealed class BillingApiTests : IAsyncLifetime
         _clients = new CellClients(_controlPlane, new StubHttpClientFactory(_cell), new CellClientOptions(), TimeProvider.System);
         _loggers = LoggerFactory.Create(_ => { });
         var quotas = new SubscriptionQuotas(_dataSource, _dataSource, _clients, _catalogue, TimeProvider.System, _loggers.CreateLogger<SubscriptionQuotas>());
+        var copy = new SubscriptionCopy(_dataSource, _dataSource, _clients, _catalogue, _loggers.CreateLogger<SubscriptionCopy>());
         var resume = new SubscriptionResume(_dataSource, _dataSource, _clients, _loggers.CreateLogger<SubscriptionResume>());
         _clock = new SubscriptionClock(_dataSource, _dataSource, _clients, EmailTemplates.LoadEmbedded(), _controlPlane, TimeProvider.System, _loggers.CreateLogger<SubscriptionClock>());
-        _runner = new JobRunner(_dataSource, [quotas, resume], new JobRunnerOptions { BaseDelay = TimeSpan.Zero }, _loggers.CreateLogger<JobRunner>());
+        _runner = new JobRunner(_dataSource, [quotas, copy, resume], new JobRunnerOptions { BaseDelay = TimeSpan.Zero }, _loggers.CreateLogger<JobRunner>());
 
         // No cell is configured for the host, so only the test's runner claims the jobs.
         _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
@@ -207,6 +208,30 @@ public sealed class BillingApiTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_cell_copy_follows_the_clock_to_past_due_with_the_end_of_the_grace_and_a_paid_through_call_to_active_with_the_paid_through_day()
+    {
+        var id = await SeedAsync(Tenant, "active", paidThrough: DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1));
+
+        await _clock.RunAsync(new ClaimedJob(Guid.NewGuid(), SubscriptionClock.JobKind, [], 1), TestContext.Current.CancellationToken);
+        await DrainAsync();
+
+        Assert.Equal("pastDue", await StateAsync(id));
+        var past = Assert.Single(_cell.SubscriptionPuts);
+        Assert.Equal((Tenant, "Team", "Nhóm", "pastDue"), (past.TenantId, past.PlanNameEn, past.PlanNameVi, past.State));
+        var graceEnd = await ScalarAsync<DateTime>($"SELECT next_at FROM control_plane.subscriptions WHERE id = '{id}'");
+        Assert.Equal(new DateTimeOffset(DateTime.SpecifyKind(graceEnd, DateTimeKind.Utc)), past.NextAt);
+
+        var response = await PutAsync(Tenant, "paid-through:copy", $$"""{"paidThrough":"{{_paidThrough:yyyy-MM-dd}}"}""", Token());
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await DrainAsync();
+
+        var active = _cell.SubscriptionPuts[^1];
+        Assert.Equal(2, _cell.SubscriptionPuts.Count);
+        Assert.Equal((Tenant, "Team", "Nhóm", "active"), (active.TenantId, active.PlanNameEn, active.PlanNameVi, active.State));
+        Assert.Equal(DateTimeOffset.Parse($"{_paidThrough:yyyy-MM-dd}T00:00:00Z", System.Globalization.CultureInfo.InvariantCulture), active.NextAt);
+    }
+
+    [Fact]
     public async Task A_past_due_subscription_that_the_clock_moved_returns_to_active_on_a_new_paid_through_date_and_the_cell_resumes_the_tenant()
     {
         var id = await SeedAsync(Tenant, "active", paidThrough: DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1));
@@ -249,7 +274,7 @@ public sealed class BillingApiTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task An_active_subscription_keeps_its_state_and_step_takes_the_new_date_and_queues_nothing()
+    public async Task An_active_subscription_keeps_its_state_and_step_takes_the_new_date_and_queues_only_the_cells_copy()
     {
         var id = await SeedAsync(Tenant, "active");
         var before = await StepAsync(id);
@@ -261,7 +286,8 @@ public sealed class BillingApiTests : IAsyncLifetime
         Assert.Equal(before, await StepAsync(id));
         Assert.Equal($"{_paidThrough:yyyy-MM-dd}", await TextAsync($"SELECT to_char(paid_through, 'YYYY-MM-DD') FROM control_plane.subscriptions WHERE id = '{id}'"));
         Assert.Equal("subscription.paidThroughSet", Assert.Single(await AuditAsync(id.ToString())).Action);
-        Assert.Equal(0L, await ScalarAsync<long>("SELECT count(*) FROM control_plane.jobs"));
+        Assert.Equal(1L, await ScalarAsync<long>($"SELECT count(*) FROM control_plane.jobs WHERE kind = '{SubscriptionCopy.JobKind}'"));
+        Assert.Equal(1L, await ScalarAsync<long>("SELECT count(*) FROM control_plane.jobs"));
     }
 
     [Fact]

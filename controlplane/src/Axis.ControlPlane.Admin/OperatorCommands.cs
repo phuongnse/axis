@@ -66,6 +66,9 @@ internal static class OperatorCommands
             }
 
             await AuditRecords.AppendAsync(transaction, AuditActorKind.Operator, operatorName, TrialExtendedAction, id.ToString(), cancellationToken);
+
+            // The cell's copy shows the trial's end, so it moves with it.
+            await SubscriptionCopy.EnqueueAsync(connection, transaction, id, cancellationToken);
             await transaction.CommitAsync(cancellationToken);
             output.WriteLine($"{id}  trial ends {RegionLists.Time(trialEndsAt)}  next {RegionLists.Time(nextAt)}");
             return 0;
