@@ -25,6 +25,10 @@ identity:
     volume:
       persistentVolumeClaim:
         claimName: axis-keycloak-theme
+  providers:
+    volume:
+      persistentVolumeClaim:
+        claimName: axis-keycloak-providers
   passwordBlacklists:
     volume:
       configMap:

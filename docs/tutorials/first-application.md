@@ -16,7 +16,7 @@ Sign in as a user who holds the **author** role, which builds the application. P
 **publisher** role, which is set by `Studio:PublisherRole` and is not a role of the application. A
 development user with both roles can build and publish. To sign in as a person with another role, use a
 development user that holds that role. The [development users](../reference/security.md#development-users)
-table lists them, and [the axis realm](../development.md#the-axis-realm) gives the password and the
+table lists them, and [the axis realm](../development-services.md#the-axis-realm) gives the password and the
 sign-in code.
 
 The application has two roles, and each one does a different job:

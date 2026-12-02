@@ -13,8 +13,9 @@ the frontend React, TypeScript and Ant Design, and the storage PostgreSQL.
 - [Concepts](docs/domain/concepts.md) is the vocabulary. Use its terms in code, APIs and UI.
 - [Knowledge](docs/domain/knowledge.md) says why the design rules exist. Check it before you change
   configuration, execution, storage or security behaviour.
-- [Development](docs/development.md) covers running Axis locally, the ports, the samples and their
-  development users, and the test data.
+- [Development](docs/development.md) covers running Axis locally, the ports and the scripts.
+  [Development services](docs/development-services.md) covers the samples and their development
+  users, and the test data.
 
 ## Working rules
 
