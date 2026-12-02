@@ -94,6 +94,17 @@ migrate:
   parallel: 1
   resources: {}
 
+# The key service that unwraps the installation key and the agent host's private key at start. Production
+# requires it, because a host outside Development and Testing stops at start without one, and the chart
+# still renders when it is empty. Set kind to "aws-kms" and keyId to the AWS KMS key, a key id, an alias or
+# an ARN, to send KeyService__Kind and KeyService__KeyId to every host that reads the installation key. The
+# secrets.platformSecretKey Secret and the agent host's key file then hold the wrapped values that
+# `platform key wrap` prints. The chart gives each pod no service account of its own yet, so grant
+# KMS to the identity the pods run under.
+keyService:
+  kind: ""
+  keyId: ""
+
 tenancy:
   # How often the hosts reload the tenant directory, as a time span such as
   # "00:00:30". A value like "30s" stops the hosts at start.
@@ -260,7 +271,7 @@ ai:
 identity:
   # The whole image reference of Keycloak. It is not the image.registry and image.tag of Axis's images.
   # Use the version that development, the tests and the Compose example pin.
-  image: quay.io/keycloak/keycloak:26.8.1
+  image: quay.io/keycloak/keycloak:26.8.2
   # Required. The one public host name of the identity provider, without a scheme, such as "id.example.com".
   hostname: ""
   resources: {}
@@ -344,8 +355,8 @@ secrets:
     name: ""
     key: KC_DB_PASSWORD
   # IdentityProvider:AdminClientSecret, the secret of the axis-admin client, the bootstrap client of the
-  # master realm. Used by the identity provider, which reads it as KC_BOOTSTRAP_ADMIN_CLIENT_SECRET, and
-  # in a cell by the publisher and the cell restore-check CronJob.
+  # master realm. Used by the identity provider, which reads it as KC_BOOTSTRAP_ADMIN_CLIENT_SECRET, by the
+  # migrate Job, and in a cell by the publisher and the cell restore-check CronJob.
   identityAdminClientSecret:
     name: ""
     key: IdentityProvider__AdminClientSecret

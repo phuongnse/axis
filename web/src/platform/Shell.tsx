@@ -6,10 +6,13 @@ import { Link, useLocation } from 'react-router'
 import { AppSwitcher } from './AppSwitcher'
 import { AxisButton } from './AxisButton'
 import { antLocaleFor, dayjsLocaleFor } from './antLocale'
+import { useCurrentUserLoad } from './currentUser'
 import { NotificationBell } from './NotificationBell'
+import { OperatorTermsPage } from './OperatorTermsPage'
 import { ReadOnlyBanner } from './ReadOnlyBanner'
 import { PreferencesMenu } from './PreferencesMenu'
 import { sizeTokens } from './designTokens'
+import { licencesPath } from './shellLegalLinks'
 import { ShellFooter } from './ShellFooter'
 import { ShellNavigation } from './ShellNavigation'
 import { ContentInsetContext } from './contentInsetContext'
@@ -93,7 +96,7 @@ function activeNavigationKey(navigation: readonly NavigationItem[], pathname: st
  * and the sidebar's navigation stays under it with a scroll of its own. A site with two or more navigation entries
  * has a sidebar of labels that collapses to a strip of icons. A page can claim the sidebar with `ShellSidebar` and
  * draw its own navigation there, even on a one-page site, and then the page gets the tighter workspace padding.
- * A page can claim a column on the right with `ShellAside`, as wide as the panel it holds, beside the content column, from under the header to the footer.
+ * A page can claim a column on the right with `ShellAside`, as wide as the panel it holds, beside the content column, from under the header to the footer. At narrow width the column is the window's width and stacks under the content column.
  * A page draws a bar at the foot of the content column with `ShellBarSlot`, which sticks to the window's foot and rests above the footer.
  * A footer runs under the page, with the copyright at the start and the legal links at the end. Without a sidebar it
  * runs across the bottom. Beside one it runs under the content column only, so the sidebar reaches the bottom of the window.
@@ -104,6 +107,10 @@ function activeNavigationKey(navigation: readonly NavigationItem[], pathname: st
  * there is no sidebar. The app switcher stays in the header. A shell given `account` shows it in place of the app switcher
  * and the account button. While the tenant is read-only, a banner tops the content
  * column on every page, see `ReadOnlyBanner`. A shell given `account` has no tenant and shows no banner.
+ * A tenant's shell, one given no `account`, draws nothing until `GET /api/me` answers. While the operator's new terms wait for
+ * the user, it draws `OperatorTermsPage` in place of the frame and every page, except the Licences page, see
+ * docs/reference/shell.md#the-operators-new-terms. When loading the user fails, it draws the frame. A shell given `account`
+ * never asks for the user and never draws the page.
  */
 export function Shell({
   titleKey,
@@ -117,6 +124,8 @@ export function Shell({
   children,
 }: ShellProps) {
   const t = useText()
+  const tenant = account === undefined
+  const { user, failed } = useCurrentUserLoad(tenant)
   const { mode } = useThemeMode()
   const { pathname, state } = useLocation()
   const { colour, spacing } = useDesignTokens()
@@ -170,9 +179,7 @@ export function Shell({
   const hasAccount = account !== undefined
   const preferences = <PreferencesMenu locales={locales} locale={locale} onLocaleChange={onLocaleChange} />
 
-  const bell = notifications && (
-    <NotificationBell path={notifications.path} sitePath={notifications.sitePath} locale={locale} />
-  )
+  const bell = notifications && <NotificationBell path={notifications.path} sitePath={notifications.sitePath} />
 
   const setOpen = (next: boolean) => setOpenOn(next ? { pathname, narrow } : null)
 
@@ -187,148 +194,182 @@ export function Shell({
     dayjs.locale(dayjsLocaleFor(locale))
   }, [locale])
 
+  const waiting = tenant && user === undefined && !failed
+  const termsPage =
+    tenant && user?.operatorTerms && pathname.toLowerCase().replace(/\/+$/, '') !== licencesPath
+      ? user.operatorTerms
+      : null
+  // A design-system frame sets --shell-min-height to its own height, so its states fit their card.
+  const frame = (
+    <Layout style={{ minHeight: 'var(--shell-min-height, 100vh)' }}>
+      <Layout.Header
+        style={{
+          position: 'sticky',
+          top: 0,
+          zIndex: 10,
+          display: 'flex',
+          alignItems: 'center',
+          gap: spacing.sm,
+          height: headerHeight,
+          lineHeight: 'normal',
+          paddingInline: spacing.md,
+          background: colour.surface,
+          borderBottom: `1px solid ${colour.borderSubtle}`,
+        }}
+      >
+        {sidebar && (
+          <AxisButton
+            role="subtle"
+            nameKey={collapsed ? 'shell.navigation.expand' : 'shell.navigation.collapse'}
+            icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
+            aria-expanded={!collapsed}
+            aria-controls="shell-sidebar"
+            onClick={() => setCollapsed(!collapsed)}
+          />
+        )}
+        <Link
+          to={home}
+          style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, minWidth: 0, textDecoration: 'none' }}
+        >
+          <SiteMark title={t(titleKey)} />
+          <Typography.Text strong ellipsis>
+            {t(titleKey)}
+          </Typography.Text>
+        </Link>
+        <div style={{ flex: 1 }} />
+        {narrow ? (
+          <>
+            {bell}
+            {hasAccount ? account : <AppSwitcher locale={locale} />}
+            {!hasAccount && <UserMenu />}
+            <AxisButton
+              ref={toggle}
+              role="subtle"
+              aria-expanded={open}
+              aria-controls="shell-menu"
+              onClick={() => setOpen(!open)}
+              onKeyDown={closeOnEscape}
+            >
+              {t('shell.navigation.menu')}
+            </AxisButton>
+          </>
+        ) : (
+          <Flex align="center" gap={spacing.sm}>
+            {bell}
+            {!hasAccount && <AppSwitcher locale={locale} />}
+            {preferences}
+            {hasAccount ? account : <UserMenu />}
+          </Flex>
+        )}
+      </Layout.Header>
+      {narrow && (
+        <nav
+          id="shell-menu"
+          aria-label={t('shell.navigation.menu')}
+          hidden={!open}
+          onKeyDown={closeOnEscape}
+          style={{
+            padding: spacing.lg,
+            background: colour.surface,
+            borderBottom: `1px solid ${colour.borderSubtle}`,
+          }}
+        >
+          {navigationContent(false)}
+          {preferences}
+        </nav>
+      )}
+      <Layout hasSider={sidebar}>
+        {sidebar && (
+          <Layout.Sider
+            id="shell-sidebar"
+            width={224}
+            collapsedWidth={64}
+            collapsible
+            collapsed={collapsed}
+            trigger={null}
+            style={{ background: colour.surface, borderInlineEnd: `1px solid ${colour.borderSubtle}` }}
+          >
+            <nav
+              aria-label={t('shell.navigation.menu')}
+              style={{
+                position: 'sticky',
+                top: headerHeight,
+                maxHeight: `calc(var(--shell-min-height, 100vh) - ${headerHeight}px)`,
+                overflowY: 'auto',
+                // A scroll area stops at its end, so the page does not scroll,
+                // see docs/reference/actions-and-controls.md#scroll-areas.
+                overscrollBehavior: 'contain',
+              }}
+            >
+              {navigationContent(collapsed)}
+            </nav>
+          </Layout.Sider>
+        )}
+        <Layout>
+          {/* The row always wraps the content and the column, so claiming the column never remounts the page. */}
+          {/* At narrow width the row is no sider layout: antd gives a sider layout's content `width: 0`, which would
+                  collapse the page in a column, see docs/reference/shell.md#layout. */}
+          <Layout hasSider={!narrow} style={{ minWidth: 0, flexDirection: narrow ? 'column' : undefined }}>
+            <Layout style={{ minWidth: 0 }}>
+              {!hasAccount && <ReadOnlyBanner />}
+              <Layout.Content style={{ background: colour.surface, padding: inset }}>
+                <ContentInsetContext.Provider value={inset}>
+                  <ShellSidebarContext.Provider value={sidebarContext}>
+                    <ShellAsideContext.Provider value={asideContext}>
+                      <ShellBarSlotContext.Provider value={barContext}>{children}</ShellBarSlotContext.Provider>
+                    </ShellAsideContext.Provider>
+                  </ShellSidebarContext.Provider>
+                </ContentInsetContext.Provider>
+              </Layout.Content>
+              <div ref={setBarTarget} data-shell-bar-slot style={{ position: 'sticky', bottom: 0, zIndex: 10 }} />
+            </Layout>
+            {asideClaimed && (
+              <div
+                id="shell-aside"
+                style={
+                  narrow
+                    ? {
+                        flex: 'none',
+                        width: '100%',
+                        background: colour.surface,
+                        borderBlockStart: `1px solid ${colour.borderSubtle}`,
+                      }
+                    : {
+                        flex: 'none',
+                        background: colour.surface,
+                        borderInlineStart: `1px solid ${colour.borderSubtle}`,
+                      }
+                }
+              >
+                <div ref={setAsideTarget} style={{ position: 'sticky', top: headerHeight }} />
+              </div>
+            )}
+          </Layout>
+          {sidebar && <ShellFooter legal={legal} />}
+        </Layout>
+      </Layout>
+      {!sidebar && <ShellFooter legal={legal} />}
+    </Layout>
+  )
+  const content = waiting ? null : termsPage ? (
+    <OperatorTermsPage
+      operatorTerms={termsPage}
+      legal={legal}
+      locales={locales}
+      locale={locale}
+      onLocaleChange={onLocaleChange}
+    />
+  ) : (
+    frame
+  )
+
   // This provider sets the locale, and the tighter menu items while a page claims the sidebar, as the page draws its
   // own navigation there. It inherits the rest of the theme from the provider in theme.tsx.
   // The text colour is set here, once, so text with no colour of its own in any page follows the mode.
   return (
     <div data-theme-mode={mode} style={{ colorScheme: mode, color: colour.text }}>
       <ConfigProvider locale={antLocaleFor(locale)} theme={claimed ? claimedTheme : siteTheme}>
-        {/* A design-system frame sets --shell-min-height to its own height, so its states fit their card. */}
-        <Layout style={{ minHeight: 'var(--shell-min-height, 100vh)' }}>
-          <Layout.Header
-            style={{
-              position: 'sticky',
-              top: 0,
-              zIndex: 10,
-              display: 'flex',
-              alignItems: 'center',
-              gap: spacing.sm,
-              height: headerHeight,
-              lineHeight: 'normal',
-              paddingInline: spacing.md,
-              background: colour.surface,
-              borderBottom: `1px solid ${colour.borderSubtle}`,
-            }}
-          >
-            {sidebar && (
-              <AxisButton
-                role="subtle"
-                nameKey={collapsed ? 'shell.navigation.expand' : 'shell.navigation.collapse'}
-                icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
-                aria-expanded={!collapsed}
-                aria-controls="shell-sidebar"
-                onClick={() => setCollapsed(!collapsed)}
-              />
-            )}
-            <Link to={home} style={{ display: 'flex', alignItems: 'center', gap: spacing.sm, minWidth: 0 }}>
-              <SiteMark title={t(titleKey)} />
-              <Typography.Text strong ellipsis>
-                {t(titleKey)}
-              </Typography.Text>
-            </Link>
-            <div style={{ flex: 1 }} />
-            {narrow ? (
-              <>
-                {bell}
-                {hasAccount ? account : <AppSwitcher locale={locale} />}
-                {!hasAccount && <UserMenu />}
-                <AxisButton
-                  ref={toggle}
-                  role="subtle"
-                  aria-expanded={open}
-                  aria-controls="shell-menu"
-                  onClick={() => setOpen(!open)}
-                  onKeyDown={closeOnEscape}
-                >
-                  {t('shell.navigation.menu')}
-                </AxisButton>
-              </>
-            ) : (
-              <Flex align="center" gap={spacing.sm}>
-                {bell}
-                {!hasAccount && <AppSwitcher locale={locale} />}
-                {preferences}
-                {hasAccount ? account : <UserMenu />}
-              </Flex>
-            )}
-          </Layout.Header>
-          {narrow && (
-            <nav
-              id="shell-menu"
-              aria-label={t('shell.navigation.menu')}
-              hidden={!open}
-              onKeyDown={closeOnEscape}
-              style={{
-                padding: spacing.lg,
-                background: colour.surface,
-                borderBottom: `1px solid ${colour.borderSubtle}`,
-              }}
-            >
-              {navigationContent(false)}
-              {preferences}
-            </nav>
-          )}
-          <Layout hasSider={sidebar}>
-            {sidebar && (
-              <Layout.Sider
-                id="shell-sidebar"
-                width={224}
-                collapsedWidth={64}
-                collapsible
-                collapsed={collapsed}
-                trigger={null}
-                style={{ background: colour.surface, borderInlineEnd: `1px solid ${colour.borderSubtle}` }}
-              >
-                <nav
-                  aria-label={t('shell.navigation.menu')}
-                  style={{
-                    position: 'sticky',
-                    top: headerHeight,
-                    maxHeight: `calc(var(--shell-min-height, 100vh) - ${headerHeight}px)`,
-                    overflowY: 'auto',
-                    // A scroll area stops at its end, so the page does not scroll,
-                    // see docs/reference/actions-and-controls.md#scroll-areas.
-                    overscrollBehavior: 'contain',
-                  }}
-                >
-                  {navigationContent(collapsed)}
-                </nav>
-              </Layout.Sider>
-            )}
-            <Layout>
-              {/* The row always wraps the content and the column, so claiming the column never remounts the page. */}
-              <Layout hasSider style={{ minWidth: 0 }}>
-                <Layout style={{ minWidth: 0 }}>
-                  {!hasAccount && <ReadOnlyBanner />}
-                  <Layout.Content style={{ background: colour.surface, padding: inset }}>
-                    <ContentInsetContext.Provider value={inset}>
-                      <ShellSidebarContext.Provider value={sidebarContext}>
-                        <ShellAsideContext.Provider value={asideContext}>
-                          <ShellBarSlotContext.Provider value={barContext}>{children}</ShellBarSlotContext.Provider>
-                        </ShellAsideContext.Provider>
-                      </ShellSidebarContext.Provider>
-                    </ContentInsetContext.Provider>
-                  </Layout.Content>
-                  <div ref={setBarTarget} data-shell-bar-slot style={{ position: 'sticky', bottom: 0, zIndex: 10 }} />
-                </Layout>
-                {asideClaimed && (
-                  <div
-                    id="shell-aside"
-                    style={{
-                      flex: 'none',
-                      background: colour.surface,
-                      borderInlineStart: `1px solid ${colour.borderSubtle}`,
-                    }}
-                  >
-                    <div ref={setAsideTarget} style={{ position: 'sticky', top: headerHeight }} />
-                  </div>
-                )}
-              </Layout>
-              {sidebar && <ShellFooter legal={legal} />}
-            </Layout>
-          </Layout>
-          {!sidebar && <ShellFooter legal={legal} />}
-        </Layout>
+        {content}
       </ConfigProvider>
     </div>
   )

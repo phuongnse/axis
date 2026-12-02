@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { ConfigProvider } from 'antd'
+import { ConfigProvider, Form } from 'antd'
 import { useState } from 'react'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it } from 'vitest'
@@ -12,6 +12,7 @@ import type { FieldMetadata, FieldType } from './site'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
 import type { ThemeMode } from './themeMode'
+import { formMessages } from '../test/antd'
 import { withAntdStyles } from '../test/antdStyles'
 
 const texts = {
@@ -68,12 +69,14 @@ function Harness({
   errors = {},
   readOnly = false,
   collection = lines,
+  title,
 }: {
   initial?: RecordRow[]
   initialLabels?: RowLabels[]
   errors?: Record<string, string[]>
   readOnly?: boolean
   collection?: FieldMetadata
+  title?: React.ReactNode
 }) {
   const [rows, setRows] = useState<RecordRow[]>(initial)
   const [labels, setLabels] = useState<RowLabels[]>(initialLabels)
@@ -85,6 +88,7 @@ function Harness({
       errors={errors}
       locale="en"
       readOnly={readOnly}
+      title={title}
       onChange={(nextRows, nextLabels) => {
         setRows(nextRows)
         setLabels(nextLabels)
@@ -139,16 +143,39 @@ describe('the add and remove buttons of a child collection', () => {
   })
 })
 
+describe('the toolbar title of a child collection', () => {
+  it('shows the title on the left of the toolbar, before Add row', () => {
+    renderIn('light', <Harness title={<span>Lines title</span>} />)
+
+    const title = screen.getByTestId('axis-table-title')
+    expect(title).toHaveTextContent('Lines title')
+    const addRow = screen.getByRole('button', { name: 'Add row' })
+    expect(title.compareDocumentPosition(addRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('drops the title of a read-only collection, which has no toolbar', () => {
+    renderIn('light', <Harness readOnly title={<span>Lines title</span>} />)
+
+    expect(screen.queryByTestId('axis-table-title')).toBeNull()
+  })
+})
+
 describe('the cells of a child collection', () => {
   describe('with antd styles', () => {
     withAntdStyles()
 
     it('shows a cell message as a left-aligned block 4px under its input, with no gap below', () => {
-      renderIn('light', <Harness initial={oneRow} errors={{ '0/quantity': ['Bad'] }} />)
+      // The cells sit in the record's form, whose messages the shared ConfigProvider styles.
+      renderIn(
+        'light',
+        <Form>
+          <Harness initial={oneRow} errors={{ '0/quantity': ['Bad'] }} />
+        </Form>,
+      )
 
       const message = screen.getByTestId('field-error-lines-0-quantity')
       expect(message).toHaveStyle({ display: 'block', textAlign: 'left' })
-      expect(message.closest('.ant-form-item-explain')).toHaveStyle({ marginTop: '4px' })
+      expect(formMessages(message)).toHaveStyle({ marginTop: '4px', fontSize: '14px', lineHeight: '20px' })
       const item = message.closest('.ant-form-item')
       expect(item && getComputedStyle(item).getPropertyValue('--ant-form-item-margin-bottom')).toBe('0px')
     })

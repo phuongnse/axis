@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { moduleKinds } from './moduleKinds'
+import { packageFileOf } from './studioAddress'
 import { assignLocation } from './navigation'
 import { QuotaRefusedError } from './quota'
 import {
@@ -18,6 +19,7 @@ import {
   fetchStudioRelease,
   fetchStudioResource,
   filterResources,
+  findPreviewLinks,
   folderDiffers,
   nextReleaseNumber,
   groupByKind,
@@ -36,6 +38,7 @@ import {
   type StudioReleaseChange,
   type StudioRevision,
   type StudioReleases,
+  type StudioRequest,
   type StudioNames,
   type StudioResourceItem,
   waitForServer,
@@ -601,7 +604,14 @@ describe('changeRows', () => {
     )
 
     expect(rows).toEqual([
-      { key: 'changed:entities/zeta.json', name: 'Zeta', kind: 'entity', change: 'changed', resourceId: 'z' },
+      {
+        key: 'changed:entities/zeta.json',
+        name: 'Zeta',
+        kind: 'entity',
+        packageFile: false,
+        change: 'changed',
+        resourceId: 'z',
+      },
     ])
   })
 
@@ -614,7 +624,14 @@ describe('changeRows', () => {
     )
 
     expect(rows).toEqual([
-      { key: 'removed:entities/gone.json', name: 'Gone', kind: 'entity', change: 'removed', resourceId: null },
+      {
+        key: 'removed:entities/gone.json',
+        name: 'Gone',
+        kind: 'entity',
+        packageFile: false,
+        change: 'removed',
+        resourceId: null,
+      },
     ])
   })
 
@@ -628,6 +645,56 @@ describe('changeRows', () => {
 
     expect(rows.map((row) => row.name)).toEqual(['Zeta', 'notes/readme.md'])
     expect(rows[1]).toMatchObject({ kind: null, resourceId: null })
+  })
+
+  it('puts a package file last, named by its path and sorted by path, even when its text gives a kind', () => {
+    const rows = changeRows(
+      [
+        change({ path: 'packages/approval-rules/old.py', change: 'removed' }),
+        change({ path: 'packages/approval-rules/adapter.py', change: 'changed', kind: 'entity', name: 'Adapter' }),
+        change({ path: 'entities/zeta.json', change: 'added' }),
+        change({ path: 'packages/approval-rules/package.json', change: 'added' }),
+      ],
+      [resource('z', 'entity', 'Zeta', 'entities/zeta.json')],
+      'en',
+      t,
+    )
+
+    expect(rows.map((row) => row.name)).toEqual([
+      'Zeta',
+      'packages/approval-rules/adapter.py',
+      'packages/approval-rules/old.py',
+      'packages/approval-rules/package.json',
+    ])
+    expect(rows.map((row) => row.packageFile)).toEqual([false, true, true, true])
+    expect(rows[1]).toEqual({
+      key: 'changed:packages/approval-rules/adapter.py',
+      name: 'packages/approval-rules/adapter.py',
+      kind: null,
+      packageFile: true,
+      change: 'changed',
+      resourceId: null,
+    })
+  })
+})
+
+describe('packageFileOf', () => {
+  it('tells a package file by its packages/<id>/<path> path', () => {
+    expect(packageFileOf('packages/approval-rules/adapter.py')).toEqual({
+      packageId: 'approval-rules',
+      path: 'adapter.py',
+    })
+    expect(packageFileOf('packages/approval-rules/src/limits.ts')).toEqual({
+      packageId: 'approval-rules',
+      path: 'src/limits.ts',
+    })
+  })
+
+  it('returns null for any other path', () => {
+    expect(packageFileOf('entities/zeta.json')).toBeNull()
+    expect(packageFileOf('packages/approval-rules')).toBeNull()
+    expect(packageFileOf('packages/approval-rules/')).toBeNull()
+    expect(packageFileOf('notes/packages/a.py')).toBeNull()
   })
 })
 
@@ -687,6 +754,64 @@ describe('previewSiteUrl', () => {
     expect(previewSiteUrl('preview.example.test', 'leave', { protocol: 'https:', port: '' })).toBe(
       'https://preview.example.test/leave',
     )
+  })
+})
+
+describe('findPreviewLinks', () => {
+  const site: StudioResourceItem = {
+    id: 'site-1',
+    kind: 'site',
+    name: 'Purchasing',
+    file: 'sites/purchasing.json',
+    version: 'a',
+    usedBy: 0,
+  }
+  const ended = (overrides: Partial<StudioRequest> = {}): StudioRequest => ({
+    id: 'p2',
+    application: 'PurchaseRequests',
+    kind: 'publish',
+    target: 'preview',
+    status: 'succeeded',
+    label: null,
+    note: null,
+    releaseId: null,
+    diagnostics: [],
+    scenarios: null,
+    ...overrides,
+  })
+  const stubSite = () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ ...site, content: { path: 'purchasing' } })))
+    vi.stubGlobal('fetch', fetchMock)
+    return fetchMock
+  }
+
+  it('gives each site with its address on the preview host for a succeeded preview', async () => {
+    const fetchMock = stubSite()
+
+    const links = await findPreviewLinks(
+      'PurchaseRequests',
+      'preview.example.test',
+      [site],
+      ended(),
+      new AbortController().signal,
+    )
+
+    expect(links).toEqual([{ site, url: previewSiteUrl('preview.example.test', 'purchasing') }])
+    expect(fetchMock).toHaveBeenCalledOnce()
+  })
+
+  it('gives none for a request that is not a succeeded preview or when the deployment has no preview host', async () => {
+    const fetchMock = stubSite()
+    const signal = new AbortController().signal
+
+    expect(
+      await findPreviewLinks('PurchaseRequests', 'preview.example.test', [site], ended({ target: 'tenant' }), signal),
+    ).toEqual([])
+    expect(
+      await findPreviewLinks('PurchaseRequests', 'preview.example.test', [site], ended({ status: 'failed' }), signal),
+    ).toEqual([])
+    expect(await findPreviewLinks('PurchaseRequests', null, [site], ended(), signal)).toEqual([])
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 })
 

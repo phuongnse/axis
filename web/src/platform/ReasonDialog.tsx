@@ -1,4 +1,4 @@
-import { Flex, Form, Input, Modal } from 'antd'
+import { Form, Input, Modal } from 'antd'
 import { AxisForm } from './AxisForm'
 import { AxisAlert } from './AxisAlert'
 import { AxisField } from './AxisField'
@@ -15,7 +15,7 @@ interface ReasonDialogProps {
   onClose: () => void
   /** Called after the command was accepted, so the caller reads its data again. */
   onChanged: () => void
-  /** What the dialog shows above the reason, such as a warning. */
+  /** What the dialog shows inside its form, after its error and above the field, such as a warning. */
   children?: ReactNode
   /** The field's label. Defaults to the operator's "Reason". */
   label?: string
@@ -104,21 +104,25 @@ export function ReasonDialog({
       onCancel={onClose}
       destroyOnHidden
     >
-      <Flex vertical gap="middle">
+      <AxisForm
+        form={form}
+        initialValues={{ reason: initialValue }}
+        onFinish={({ reason }) => void send(reason)}
+        message={
+          error !== undefined && <AxisAlert data-testid="inspector-command-error" kind="error" message={error} />
+        }
+      >
         {children}
-        <AxisForm form={form} initialValues={{ reason: initialValue }} onFinish={({ reason }) => void send(reason)}>
-          <AxisField
-            name="reason"
-            label={label ?? t('shell.inspector.commands.reason')}
-            help={help ?? t('shell.inspector.commands.reason.help')}
-            requiredMessage={requiredMessage ?? t('shell.inspector.commands.reasonRequired')}
-            rules={[{ max: maxLength, message: tooLongMessage ?? t('shell.inspector.commands.reasonTooLong') }]}
-          >
-            <Input.TextArea rows={3} showCount maxLength={maxLength} />
-          </AxisField>
-        </AxisForm>
-        {error !== undefined && <AxisAlert data-testid="inspector-command-error" kind="error" message={error} />}
-      </Flex>
+        <AxisField
+          name="reason"
+          label={label ?? t('shell.inspector.commands.reason')}
+          help={help ?? t('shell.inspector.commands.reason.help')}
+          requiredMessage={requiredMessage ?? t('shell.inspector.commands.reasonRequired')}
+          rules={[{ max: maxLength, message: tooLongMessage ?? t('shell.inspector.commands.reasonTooLong') }]}
+        >
+          <Input.TextArea rows={3} showCount maxLength={maxLength} />
+        </AxisField>
+      </AxisForm>
     </Modal>
   )
 }

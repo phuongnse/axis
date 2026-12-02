@@ -1,8 +1,10 @@
 using System.Net;
+using System.Security.Cryptography;
 using System.Text.Json;
 using Axis.Agent;
 using Axis.Hosting;
 using Axis.Tenancy;
+using Axis.Tenancy.Keys;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,6 +29,9 @@ public sealed class AiSettingsTests : IDisposable
         { "missing-kind", "Ai:Bindings:main:Kind" },
         { "missing-model", "Ai:Bindings:main:Model" },
         { "unreadable-key-file", "Ai:Bindings:main:KeyFile" },
+        { "unreadable-host-key-file", "Ai:HostKeyFile" },
+        { "p384-host-key-file", "Ai:HostKeyFile" },
+        { "public-host-key-file", "Ai:HostKeyFile" },
         { "default-names-no-binding", "Ai:DefaultBinding" },
         { "review-names-no-binding", "Ai:ReviewBinding" },
         { "max-output-tokens-zero", "Ai:Bindings:main:MaxOutputTokens" },
@@ -66,6 +71,15 @@ public sealed class AiSettingsTests : IDisposable
                 break;
             case "unreadable-key-file":
                 values["Ai:Bindings:main:KeyFile"] = missingFile;
+                break;
+            case "unreadable-host-key-file":
+                values["Ai:HostKeyFile"] = missingFile;
+                break;
+            case "p384-host-key-file":
+                values["Ai:HostKeyFile"] = HostKeyFile(ECCurve.NamedCurves.nistP384);
+                break;
+            case "public-host-key-file":
+                values["Ai:HostKeyFile"] = HostKeyFile(ECCurve.NamedCurves.nistP256, publicOnly: true);
                 break;
             case "default-names-no-binding":
                 values["Ai:DefaultBinding"] = "other-binding-name";
@@ -108,10 +122,148 @@ public sealed class AiSettingsTests : IDisposable
 
         var text = exception.ToString();
         Assert.Contains($"'{setting}'", text, StringComparison.Ordinal);
-        foreach (var secret in new[] { BadKind, ModelId, keyFile, missingFile, _folder, Key, "other-binding-name", "lots-of-tokens", "70707.5", "half-an-hour-value", "-4242", "three-rounds" })
+        foreach (var secret in new[] { BadKind, ModelId, keyFile, missingFile, _folder, "host-key.pem", Key, "other-binding-name", "lots-of-tokens", "70707.5", "half-an-hour-value", "-4242", "three-rounds" })
         {
             Assert.DoesNotContain(secret, text, StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public void A_p_256_host_key_file_is_loaded_with_its_key_id_and_public_key_and_only_with_ai_authoring_on()
+    {
+        var file = HostKeyFile(ECCurve.NamedCurves.nistP256);
+        using var expected = ECDiffieHellman.Create();
+        expected.ImportFromPem(File.ReadAllText(file));
+        var parameters = expected.ExportParameters(false);
+
+        var settings = AiSettings.Load(Configure(new Dictionary<string, string?>
+        {
+            ["Ai:Bindings:main:Kind"] = "anthropic",
+            ["Ai:Bindings:main:Model"] = ModelId,
+            ["Ai:DefaultBinding"] = "main",
+            ["Ai:HostKeyFile"] = file,
+        }));
+        using var key = AgentHostKey.Load(settings.HostKeyFile!, null);
+
+        Assert.Equal(JwkThumbprint.Of(parameters).KeyId, key.KeyId);
+        Assert.Equal([0x04, .. parameters.Q.X!, .. parameters.Q.Y!], key.PublicKey);
+    }
+
+    [Fact]
+    public void With_a_key_service_the_host_key_file_holds_the_wrapped_key_and_a_value_sealed_to_the_public_key_opens()
+    {
+        var keyFileBase64 = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        var keyService = KeyServiceOf(keyFileBase64);
+        using var pair = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        var file = Path.Combine(_folder, "host-key.pem");
+        File.WriteAllText(file, keyService.Wrap(KeyService.AgentHostKey, pair.ExportPkcs8PrivateKeyPem()) + "\n");
+
+        using var key = AgentHostKey.Load(file, keyService);
+
+        Assert.DoesNotContain("-----BEGIN", File.ReadAllText(file), StringComparison.Ordinal);
+        byte[] info = "axis test info"u8.ToArray();
+        byte[] aad = "axis test aad"u8.ToArray();
+        var sealedValue = Hpke.Seal(pair.ExportParameters(false), info, aad, "sk-person-1234"u8);
+        Assert.Equal("sk-person-1234"u8.ToArray(), key.Open(info, aad, sealedValue));
+        Assert.Equal(JwkThumbprint.Of(pair.ExportParameters(false)).KeyId, key.KeyId);
+    }
+
+    [Theory]
+    [InlineData("installation-key")]
+    [InlineData("another-key-file")]
+    [InlineData("plain-pem")]
+    public void With_a_key_service_a_host_key_that_does_not_unwrap_is_refused_with_the_setting_and_no_path_or_pem(string case_)
+    {
+        var keyFileBase64 = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        var keyService = KeyServiceOf(keyFileBase64);
+        using var pair = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        var pem = pair.ExportPkcs8PrivateKeyPem();
+        var value = case_ switch
+        {
+            "installation-key" => keyService.Wrap(KeyService.InstallationKey, pem),
+            "another-key-file" => KeyServiceOf(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)), "other-key-file").Wrap(KeyService.AgentHostKey, pem),
+            _ => pem,
+        };
+        var file = Path.Combine(_folder, "host-key.pem");
+        File.WriteAllText(file, value);
+
+        var exception = Assert.Throws<InvalidOperationException>(() => AgentHostKey.Load(file, keyService));
+
+        Assert.Equal("The setting Ai:HostKeyFile does not unwrap with the key of KeyService:KeyFile.", exception.Message);
+        var text = exception.ToString();
+        foreach (var hidden in new[] { "-----BEGIN", file, _folder, "host-key.pem", keyFileBase64, value })
+        {
+            Assert.DoesNotContain(hidden, text, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void With_a_key_service_set_in_the_settings_AddAxisAgent_unwraps_the_host_key_file()
+    {
+        var keyFileBase64 = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+        var keyService = KeyServiceOf(keyFileBase64);
+        using var pair = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        var file = Path.Combine(_folder, "host-key.pem");
+        File.WriteAllText(file, keyService.Wrap(KeyService.AgentHostKey, pair.ExportPkcs8PrivateKeyPem()));
+        var values = new Dictionary<string, string?>
+        {
+            ["Ai:Bindings:main:Kind"] = "anthropic",
+            ["Ai:Bindings:main:Model"] = ModelId,
+            ["Ai:DefaultBinding"] = "main",
+            ["Ai:HostKeyFile"] = file,
+            ["KeyService:Kind"] = "file",
+            ["KeyService:KeyFile"] = Path.Combine(_folder, "key-service-key"),
+        };
+
+        // The host key loads before the tenants, so a wrapped key that unwraps gets as far as the missing tenants.
+        var unwrapped = Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddAxisAgent(Configure(values), new TestEnvironment()));
+        Assert.Contains("No tenants are configured", unwrapped.Message, StringComparison.Ordinal);
+        values["Ai:HostKeyFile"] = Path.Combine(_folder, "plain-host-key.pem");
+        File.WriteAllText(values["Ai:HostKeyFile"]!, pair.ExportPkcs8PrivateKeyPem());
+        var plain = Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddAxisAgent(Configure(values), new TestEnvironment()));
+        Assert.Equal("The setting Ai:HostKeyFile does not unwrap with the key of KeyService:KeyFile.", plain.Message);
+    }
+
+    [Fact]
+    public void Outside_development_and_testing_a_host_key_file_without_a_key_service_stops_the_start_and_development_accepts_it()
+    {
+        using var pair = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        var file = Path.Combine(_folder, "plain-host-key.pem");
+        File.WriteAllText(file, pair.ExportPkcs8PrivateKeyPem());
+        var values = new Dictionary<string, string?>
+        {
+            ["Ai:Bindings:main:Kind"] = "anthropic",
+            ["Ai:Bindings:main:Model"] = ModelId,
+            ["Ai:DefaultBinding"] = "main",
+            ["Ai:HostKeyFile"] = file,
+            ["Tenants:a:Hosts:0"] = "a.example.test",
+            ["Tenants:a:ConnectionString"] = "Host=127.0.0.1;Port=1;Database=axis;Username=axis;Password=unused",
+        };
+
+        var refused = Assert.Throws<InvalidOperationException>(() => new ServiceCollection().AddAxisAgent(Configure(values), new TestEnvironment("Production")));
+        var services = new ServiceCollection().AddAxisAgent(Configure(values), new TestEnvironment("Development"));
+
+        Assert.Equal("The setting KeyService:Kind is required outside Development and Testing.", refused.Message);
+        Assert.DoesNotContain(file, refused.ToString(), StringComparison.Ordinal);
+        Assert.Contains(services, service => service.ServiceType == typeof(AgentHostKey));
+    }
+
+    private IKeyService KeyServiceOf(string keyFileBase64, string name = "key-service-key")
+    {
+        var path = Path.Combine(_folder, name);
+        File.WriteAllText(path, keyFileBase64 + "\n");
+        return KeyService.Load(Configure(new Dictionary<string, string?> { ["KeyService:Kind"] = "file", ["KeyService:KeyFile"] = path }))!;
+    }
+
+    [Fact]
+    public void With_ai_authoring_off_a_bad_host_key_file_is_ignored()
+    {
+        var services = new ServiceCollection();
+
+        services.AddAxisAgent(Configure(new Dictionary<string, string?> { ["Ai:HostKeyFile"] = Path.Combine(_folder, "missing-key-file") }), new TestEnvironment());
+
+        Assert.Null(AiSettings.Load(Configure(new Dictionary<string, string?> { ["Ai:HostKeyFile"] = "anything" })).HostKeyFile);
+        Assert.DoesNotContain(services, service => service.ServiceType == typeof(AgentHostKey));
     }
 
     [Fact]
@@ -201,6 +353,14 @@ public sealed class AiSettingsTests : IDisposable
     {
         var path = Path.Combine(_folder, "key");
         File.WriteAllText(path, Key + "\n");
+        return path;
+    }
+
+    private string HostKeyFile(ECCurve curve, bool publicOnly = false)
+    {
+        var path = Path.Combine(_folder, "host-key.pem");
+        using var key = ECDiffieHellman.Create(curve);
+        File.WriteAllText(path, publicOnly ? key.ExportSubjectPublicKeyInfoPem() : key.ExportPkcs8PrivateKeyPem());
         return path;
     }
 

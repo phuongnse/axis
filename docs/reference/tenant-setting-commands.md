@@ -458,6 +458,34 @@ keys. It can be rotated without signing anyone out.
   `data protection keys: <m>`, never a value. It is written after every value has decrypted and
   before the first update.
 
+### Wrapped keys
+
+Outside Development and Testing every host that reads the installation key needs a key service, and holds the key as a wrapped value. The key service is a key file of 32 random
+bytes in base64, `KeyService:KeyFile`, with `KeyService:Kind` set to `file`, or an AWS KMS key, `KeyService:KeyId`, with
+`KeyService:Kind` set to `aws-kms`, see [host settings](host-settings.md#tenancy-settings). `platform key wrap` makes the wrapped
+value from the plain key.
+
+```text
+platform key wrap --purpose installation-key|agent-host-key
+```
+
+- **Input and output.** It reads the plain key from standard input and drops one trailing line break. It writes the wrapped
+  value in base64, and one line break, to standard output. The key never goes on the command line. For the installation key,
+  the input is its base64 and the output is the value of `Platform:SecretKey` or `Platform:PreviousSecretKey`. For the agent
+  host's key, the input is the PEM of its private key and the output is the content of the file that `Ai:HostKeyFile` names.
+- **Purpose.** A wrapped value is bound to its purpose, `installation-key` or `agent-host-key`, and to the key file or the KMS
+  key. A host that reads it for the other purpose or with another key file or KMS key stops at start. With `aws-kms` the command
+  calls KMS Encrypt with the encryption context `axis:purpose`, under the AWS identity of the person who runs it, and the
+  output is the base64 of the ciphertext.
+- **No check of the key.** The command does not check that the input is a valid key. The host checks the unwrapped key at
+  start, as it checks a plain key.
+- **Settings.** `KeyService:Kind` with `KeyService:KeyFile` or `KeyService:KeyId`. The command needs no database, no admin role
+  and no `Tenancy:Source`.
+- **Exit codes.** `0` when the value is written. `2` when the usage is wrong, the purpose is not one of the two, the key service
+  settings are missing or wrong, or standard input holds no key. `1` when KMS refuses or fails the call, with a message that names
+  `KeyService:KeyId` and the KMS error code. A message names the setting and never a value, a path or the key id.
+- **Audit record.** None. The command touches no tenant and no database.
+
 ## Platform audit records
 
 A platform audit record says which command changed the tenant directory, a tenant's keys, passwords
@@ -473,7 +501,7 @@ apart from every tenant, and nothing can change them.
   provisioning job or a request, and is empty for a command run from the command line.
 - **Who writes.** `Axis.Admin` writes records over `ConnectionStrings:PlatformSchema`. The server writes
   the records of the provisioning API's routes over a connection of the schema role that it opens for
-  that write alone. The read-only role of the server and the worker gets no `SELECT` on the table, so
+  that write alone, and the MCP server's token check writes the consent record the same way. The read-only role of the server and the worker gets no `SELECT` on the table, so
   neither host reads it.
 - **Every command is marked.** The dispatcher of `Axis.Admin` reads a table of commands, and each is
   marked as writing one record per tenant, one per run or none. A command without a mark fails a test.
@@ -511,7 +539,7 @@ A command writes its record either when its work for a tenant starts or together
 | `platform rekey`                                                                                                                 | One per run    | With no tenant, after every value has decrypted and before the first update                                                                                   | `tenant secrets: <n>` and `data protection keys: <m>`                                              |
 | `cell backup`, `cell restore-check`                                                                                              | One per tenant | See [cell backup](administration.md#cell-backup) and [cell restore check](administration.md#cell-restore-check)                                               | As those sections say                                                                              |
 | `cell operator invite`, `cell operator client add`                                                                               | One per run    | See [cell operator invite](cell-operator-commands.md#cell-operator-invite) and [cell operator client add](cell-operator-commands.md#cell-operator-client-add) | As those sections say                                                                              |
-| `tenant list`, `tenant binding list`, `version`, `publisher`                                                                     | None           | None of their own                                                                                                                                             |                                                                                                    |
+| `tenant list`, `tenant binding list`, `platform key wrap`, `version`, `publisher`                                                | None           | None of their own                                                                                                                                             |                                                                                                    |
 
 The publisher and the server also write records for the operator's work in a cell:
 
@@ -525,6 +553,12 @@ The publisher and the server also write records for the operator's work in a cel
 - **Quotas.** The quotas route of the provisioning API, `PUT /api/cell/tenants/{id}/quotas`, writes
   `tenant quotas set` in one transaction with the quota rows, with the quota keys it was given in
   `changed` and the operator or the machine caller as actor.
+- **Operator terms.** The operator terms route of the provisioning API,
+  `PUT /api/cell/tenants/{id}/operator-terms`, writes `tenant operator-terms set` in one transaction with the
+  rows, with `terms`, `dpa` and `privacy` in `changed`, never a version or an address, and the operator or the
+  machine caller as actor. A tenant administrator's acceptance, `POST /api/me/operator-terms`, writes no audit
+  record, because its row in `platform.tenant_operator_terms_acceptances` is itself the append-only record. See
+  [a new version](sign-up.md#terms-acceptance).
 - **Export downloads.** The exports route, `GET /api/cell/tenants/{id}/exports/{exportId}`, and the
   tenant administrator's route, `GET /api/tenant/exports/{exportId}`, write `tenant export download`
   for each download of the ZIP, with the operator or the administrator as actor and `export:<id>` in
@@ -537,7 +571,7 @@ The publisher and the server also write records for the operator's work in a cel
   `modelKey` in `changed`, never the key. A remove with no key writes none. See
   [the tenant's model key](user-administration.md#the-tenants-model-key).
 - **Outside clients.** `PUT /api/tenant/outside-clients` writes `tenant outside-clients set` in one transaction with the
-  change, with the administrator as actor and `outsideClients` and `allowedClients` in `changed`, never a client id. Each
+  change, with the administrator as actor and `outsideClients`, `allowedClients` and `clientDocumentDomains` in `changed`, never a client id or a domain. Each
   accepted `PUT` writes one, also when the values are unchanged. See
   [outside MCP clients](user-administration.md#outside-mcp-clients).
 - **Application packages.** `PUT /api/tenant/application-packages` writes `tenant application-packages set` in one
@@ -552,3 +586,7 @@ The publisher and the server also write records for the operator's work in a cel
   the consents are deleted, with the administrator as actor and `consent` in `changed`, never a client id. A revoke that
   fails at the identity provider writes none, and the repeat that finishes it writes one. See
   [outside MCP clients](user-administration.md#outside-mcp-clients).
+- **Connected app consents.** The first `/mcp` call of a client for a person after the person consents writes
+  `tenant connected-app consent`, with the person as actor and `client:<clientId>` in `changed`, which the revoke record
+  does not hold. A later call writes none until a revoke. A write that fails fails the call, and the next call writes the
+  record. See [audit](mcp-server.md#audit).

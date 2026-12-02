@@ -3,6 +3,7 @@ import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import { csrfHeaders } from '../csrf'
 import { waitForDialog } from '../dialogs'
 import { expectShown, fieldLabel, fieldValue } from '../fields'
+import { tabTo } from '../keyboard'
 import { pickOption } from '../select'
 import { sessionFile, useSession } from '../sessions'
 import { chooseTheme } from '../shell'
@@ -21,17 +22,6 @@ async function createRecord(request: APIRequestContext, entity: string, values: 
   })
   expect(response.status()).toBe(201)
   return (await response.json()) as { id: string }
-}
-
-/** Presses Tab, or Shift+Tab with `back`, until the control has focus, as a keyboard user reaches it. */
-async function tabTo(page: Page, control: Locator, back = false) {
-  for (let presses = 0; presses < 40; presses++) {
-    if (await control.evaluate((element) => element === document.activeElement)) {
-      return
-    }
-    await page.keyboard.press(back ? 'Shift+Tab' : 'Tab')
-  }
-  await expect(control).toBeFocused()
 }
 
 const formPage = /\/api\/sites\/e2e\/pages\/noteform$/i

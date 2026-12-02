@@ -1,4 +1,5 @@
 using Axis.Configuration.Model;
+using Axis.Tenancy.Platform;
 
 namespace Axis.Tenancy;
 
@@ -47,6 +48,7 @@ public interface ITenantCatalog
 /// <param name="ReadOnly">Whether the tenant is read-only: its hosts are served, and each request learns it. Only the <c>directory</c> source has read-only tenants.</param>
 /// <param name="RealmAgent">What the server needs to exchange an author's token for the agent host, or <c>null</c> when the source holds none for this tenant. Both sources have it, and a preview tenant has none.</param>
 /// <param name="ApplicationPackages">Whether the tenant's application packages are on (<c>docs/reference/user-administration.md#application-packages</c>). Only the <c>directory</c> source has it, and a preview tenant has its main tenant's.</param>
+/// <param name="OperatorTerms">The operator's documents that wait for a tenant administrator to accept (<c>docs/reference/security.md#the-operators-new-terms</c>), or <c>null</c> when nothing waits. Only the <c>directory</c> source has it, and a preview tenant never has it.</param>
 public sealed record TenantEntry(
     string Id,
     IReadOnlyList<string> Hosts,
@@ -65,7 +67,68 @@ public sealed record TenantEntry(
     TenantLegal? Legal = null,
     bool ReadOnly = false,
     TenantRealmAgent? RealmAgent = null,
-    bool ApplicationPackages = false);
+    bool ApplicationPackages = false,
+    TenantOperatorTerms? OperatorTerms = null);
+
+/// <summary>One of the operator's documents: its current version and its English and Vietnamese addresses, each <c>null</c> for none.</summary>
+public sealed record TenantOperatorTermsDocument(string Version, string? UrlEn, string? UrlVi);
+
+/// <summary>
+/// The operator's documents that wait for a tenant administrator, see <c>docs/reference/security.md#the-operators-new-terms</c>.
+/// <c>Terms</c> and <c>Dpa</c> are <c>null</c> when they do not wait, and at least one of them is not. <c>Privacy</c> is the Privacy
+/// policy that the acceptance tells.
+/// </summary>
+public sealed record TenantOperatorTerms(
+    TenantOperatorTermsDocument? Terms,
+    TenantOperatorTermsDocument? Dpa,
+    TenantOperatorTermsDocument Privacy)
+{
+    /// <summary>The <c>terms</c> document.</summary>
+    public const string TermsDocument = "terms";
+
+    /// <summary>The <c>dpa</c> document.</summary>
+    public const string DpaDocument = "dpa";
+
+    /// <summary>The <c>privacy</c> document.</summary>
+    public const string PrivacyDocument = "privacy";
+
+    /// <summary>
+    /// What waits for a tenant, from its <paramref name="rows"/> of <c>platform.tenant_operator_terms</c> and the
+    /// <paramref name="recorded"/> acceptances, or <c>null</c> when the tenant has no Privacy policy row or nothing waits. A
+    /// document waits when its current version differs from the version the tenant last accepted and no acceptance of that version
+    /// is recorded.
+    /// </summary>
+    public static TenantOperatorTerms? Waiting(IEnumerable<TenantOperatorTermsRow> rows, ISet<(string Document, string Version)> recorded)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        ArgumentNullException.ThrowIfNull(recorded);
+
+        var list = rows.ToList();
+        var privacy = list.Find(row => row.Document == PrivacyDocument);
+        if (privacy is null)
+        {
+            return null;
+        }
+
+        var terms = WaitingDocument(list.Find(row => row.Document == TermsDocument), recorded);
+        var dpa = WaitingDocument(list.Find(row => row.Document == DpaDocument), recorded);
+        return terms is null && dpa is null ? null : new TenantOperatorTerms(terms, dpa, Of(privacy));
+    }
+
+    /// <summary>Whether the document of <paramref name="row"/> waits, see <see cref="Waiting"/>.</summary>
+    public static bool IsWaiting(TenantOperatorTermsRow row, ISet<(string Document, string Version)> recorded)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ArgumentNullException.ThrowIfNull(recorded);
+
+        return !string.Equals(row.Version, row.Accepted, StringComparison.Ordinal) && !recorded.Contains((row.Document, row.Version));
+    }
+
+    private static TenantOperatorTermsDocument? WaitingDocument(TenantOperatorTermsRow? row, ISet<(string Document, string Version)> recorded) =>
+        row is not null && IsWaiting(row, recorded) ? Of(row) : null;
+
+    private static TenantOperatorTermsDocument Of(TenantOperatorTermsRow row) => new(row.Version, row.UrlEn, row.UrlVi);
+}
 
 /// <summary>A tenant's privacy and terms links, and the links its sites set for themselves.</summary>
 /// <param name="PrivacyUrl">The tenant's privacy address, or <c>null</c> for none.</param>

@@ -34,6 +34,7 @@ public sealed class McpPackageFileToolTests(KeycloakFixture keycloak, PostgreSql
     private const string NoPackageFile = "The application has no package file at this path.";
     private const string NoDeveloper = "You do not hold the developer role.";
     private const string SwitchOff = "Application packages are off in this tenant.";
+    private const string ForeignCursor = "The cursor is not one this output gave.";
     private const string Adapter = "packages/x/adapter.py";
 
     private readonly string _applications = Directory.CreateTempSubdirectory("axis-mcp-package-files-").FullName;
@@ -185,6 +186,64 @@ public sealed class McpPackageFileToolTests(KeycloakFixture keycloak, PostgreSql
     }
 
     [Fact]
+    public async Task A_package_file_over_one_mebibyte_is_read_page_by_page_and_a_changed_file_refuses_the_cursor()
+    {
+        await StartAsync(developerRole: "publisher", switchOn: true);
+        var text = string.Concat(Enumerable.Repeat("print(\"big\") # <file> Tiếng Việt, é and 😀\n", 30_000));
+        var path = Path.Combine(Folder, "packages", "x", "big.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllTextAsync(path, text, CancellationToken);
+        var arguments = Arguments(null, "x", "big.txt");
+        var first = await CallAsync("read_package_file", arguments);
+        Assert.False(first.IsError, first.Error);
+        var firstCursor = first.Output!["cursor"]!.GetValue<string>();
+
+        var whole = await ReadPagesAsync("read_package_file", arguments);
+        Assert.Equal(text, whole["content"]!.GetValue<string>());
+        Assert.Equal(Hash(text), whole["version"]!.GetValue<string>());
+
+        // A cursor of the file as it was is refused once the file has changed, and so is one that no page gave.
+        await File.WriteAllTextAsync(path, text + "print('changed')\n", CancellationToken);
+        Assert.Equal(ForeignCursor, (await CallAsync("read_package_file", McpTestCalls.WithCursor(arguments, firstCursor))).Error);
+        Assert.Equal(ForeignCursor, (await CallAsync("read_package_file", McpTestCalls.WithCursor(arguments, "garbage"))).Error);
+    }
+
+    [Fact]
+    public async Task A_package_file_list_over_one_mebibyte_is_read_page_by_page()
+    {
+        await StartAsync(developerRole: "publisher", switchOn: true);
+        var folder = Path.Combine(Folder, "packages", "x");
+        Directory.CreateDirectory(folder);
+        var contents = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (var number = 1; number <= 6_000; number++)
+        {
+            var name = $"f-{number:D5}-{new string('p', 120)}.txt";
+            contents[name] = $"print({number})\n";
+            await File.WriteAllTextAsync(Path.Combine(folder, name), contents[name], CancellationToken);
+        }
+
+        var listed = await ReadPagesAsync("list_package_files", Arguments(null));
+
+        var items = listed["items"]!.AsArray();
+        Assert.Equal(contents.Keys.Order(StringComparer.Ordinal), items.Select(item => item!["path"]!.GetValue<string>()));
+        Assert.All(items, item => Assert.Equal("x", item!["package"]!.GetValue<string>()));
+        Assert.All(items, item => Assert.Equal(Hash(contents[item!["path"]!.GetValue<string>()]), item!["version"]!.GetValue<string>()));
+        await AssertForeignCursorAsync("list_package_files", Arguments(null));
+    }
+
+    [Fact]
+    public async Task A_cursor_on_a_package_file_that_gave_none_is_refused()
+    {
+        await StartAsync(developerRole: "publisher", switchOn: true);
+        var path = Path.Combine(Folder, "packages", "x", "small.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllTextAsync(path, "small\n", CancellationToken);
+
+        Assert.Equal(ForeignCursor, (await CallAsync("read_package_file", McpTestCalls.WithCursor(Arguments(null, "x", "small.txt"), "garbage"))).Error);
+        Assert.Equal("small\n", (await CallAsync("read_package_file", Arguments(null, "x", "small.txt"))).Output!["content"]!.GetValue<string>());
+    }
+
+    [Fact]
     public async Task Another_persons_draft_or_an_unknown_draft_answers_no_draft_and_nothing_changes()
     {
         await StartAsync(developerRole: "publisher", switchOn: true);
@@ -294,6 +353,20 @@ public sealed class McpPackageFileToolTests(KeycloakFixture keycloak, PostgreSql
             ["path"] = path,
             ["content"] = content,
         }.Where(pair => pair.Value is not null).Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, pair.Value))).ToJsonString();
+
+    // The pages of a tool call joined, see McpTestCalls.ReadPagesAsync.
+    private Task<JsonNode> ReadPagesAsync(string tool, string arguments) =>
+        McpTestCalls.ReadPagesAsync(async cursor =>
+        {
+            var page = await CallAsync(tool, cursor is null ? arguments : McpTestCalls.WithCursor(arguments, cursor));
+            Assert.False(page.IsError, page.Error);
+            return page.Output!;
+        });
+
+    private async Task AssertForeignCursorAsync(string tool, string arguments)
+    {
+        Assert.Equal(ForeignCursor, (await CallAsync(tool, McpTestCalls.WithCursor(arguments, "garbage"))).Error);
+    }
 
     private static string Hash(string text) => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text)));
 

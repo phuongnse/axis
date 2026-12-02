@@ -1,8 +1,10 @@
 import { Flex, Modal, Spin, Typography } from 'antd'
 import { type ReactNode, useContext, useState } from 'react'
+import { useNavigate } from 'react-router'
 import { ActionBar } from '../platform/ActionBar'
 import { AxisAlert } from '../platform/AxisAlert'
-import { AxisButton, type AxisFoldAction } from '../platform/AxisButton'
+import { AxisButton } from '../platform/AxisButton'
+import type { AxisAction } from '../platform/menuActions'
 import { AxisTable, type AxisColumn } from '../platform/AxisTable'
 import { DialogFooter } from '../platform/DialogFooter'
 import { FilledText } from '../platform/FilledText'
@@ -14,7 +16,7 @@ import { ReasonDialog } from '../platform/ReasonDialog'
 import { ShellBarSlot } from '../platform/shellBarSlot'
 import { StatusTag } from '../platform/StatusTag'
 import { StepsBar, type StepsBarItem } from '../platform/StepsBar'
-import { studioResourceAddress } from '../platform/studioAddress'
+import { studioRequestAddress, studioResourceAddress } from '../platform/studioAddress'
 import { useStudioConnection } from '../platform/studioConnection'
 import {
   acceptAuthoringRequest,
@@ -27,6 +29,7 @@ import {
   fetchStudioRequest,
   requestAuthoringRequestChanges,
   retryAuthoringRequest,
+  sendAuthoringRequest,
   ServerUnreachableError,
   type StudioDiagnostic,
   type StudioRequest,
@@ -34,6 +37,7 @@ import {
 } from '../platform/studio'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
+import { useBulletList } from '../platform/useBulletList'
 import { useFollowJob } from '../platform/useFollowJob'
 import { PlatformContext } from './context'
 import { ResourceReference } from './ResourceReference'
@@ -74,10 +78,10 @@ const feedTitles: Record<FeedEntry['key'], string> = {
 }
 
 /**
- * The words of the guide bar for a state, or `null` while the bar is not built for it yet, see
- * docs/reference/ai-authoring-in-studio.md#the-guide. `accepting` is true while the author's accept is queued or running,
- * or has succeeded and the request still reads ready. `conflicted` is true when the accept the page follows met a conflict.
- * `questions` is how many questions the plan has, which the author's words count while the plan waits.
+ * The words of the guide bar for a state, see docs/reference/ai-authoring-in-studio.md#the-guide. `accepting` is true while
+ * the author's accept is queued or running, or has succeeded and the request still reads ready. `conflicted` is true when
+ * the accept the page follows met a conflict. `questions` is how many questions the plan has, which the author's words
+ * count while the plan waits.
  */
 function guideWords(
   state: AuthoringRequestState,
@@ -85,7 +89,7 @@ function guideWords(
   accepting: boolean,
   conflicted: boolean,
   questions: number,
-): string | null {
+): string {
   if (state === 'planning') return 'shell.studio.aiRequest.guide.planning'
   if (state === 'awaitingApproval') {
     if (!isAuthor) return 'shell.studio.aiRequest.guide.awaitingApprovalOther'
@@ -100,7 +104,7 @@ function guideWords(
   }
   if (state === 'accepted') return 'shell.studio.aiRequest.guide.accepted'
   if (state === 'dropped') return 'shell.studio.aiRequest.guide.dropped'
-  return null
+  return 'shell.studio.aiRequest.guide.failed'
 }
 
 /**
@@ -117,10 +121,13 @@ function guideWords(
  * `fetchStudioRequest`, kept in memory for this visit, and reads the request again when the accept ends. An accept that
  * met conflicts shows a warning in place of its status, which names each changed resource with who changed it and when,
  * and the bar offers Make the change again and Drop…. Make the change again sends the retry route, which clears the
- * draft and sends the request back to work, and the page forgets that accept.
+ * draft and sends the request back to work, and the page forgets that accept. A failed request's bar gives its author Send
+ * again and Drop…, and gives every other reader the words "AI could not finish" with no actions. Send again posts the
+ * request's words and its auto-accept choice as a new request, and opens that request's address.
  * Until the request waits for its author or ends, the page asks for it every second and keeps the last answer when a read
  * fails. A request that does not exist shows its line and, when `onAskAi` is given, an Ask AI link that opens the request
- * panel. `resources` is the application's resource list, which names the resources of a conflict. See
+ * panel. `resources` is the application's resource list, which names the resources of a conflict and holds the sites that Preview the
+ * draft links to on `previewHost`, see `StudioAuthoringRequestResult`. See
  * docs/reference/ai-authoring-in-studio.md#the-heading, #the-feed, #the-work-item, #the-plan, #the-plans-groups, #the-diff, #accepting and
  * #the-guide, #replies and #the-history.
  */
@@ -130,17 +137,20 @@ export function StudioAuthoringRequestPage({
   userId,
   onAskAi,
   resources = [],
+  previewHost,
 }: {
   application: string
   requestId: string
   userId: string | null
   onAskAi?: () => void
   resources?: StudioResourceItem[]
+  previewHost: string | null
 }) {
   const t = useText()
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const { colour, size, spacing } = useDesignTokens()
   const { generation, lost } = useStudioConnection()
+  const navigate = useNavigate()
   const [loaded, setLoaded] = useState<{ requestId: string; value: AuthoringRequest | null }>()
   // Counts the actions that changed the request, so the page follows the request again after each one.
   const [round, setRound] = useState(0)
@@ -265,7 +275,15 @@ export function StudioAuthoringRequestPage({
           request.state === 'fixing'
             ? fillText(t('shell.studio.aiRequest.work.fixRound'), { round: request.round })
             : undefined,
-        body: <WorkBody key={request.id} request={request} failure={mark === 'stopped' ? failure : null} />,
+        body: (
+          <WorkBody
+            key={request.id}
+            application={application}
+            request={request}
+            resources={resources}
+            failure={mark === 'stopped' ? failure : null}
+          />
+        ),
       }
     }
     if (key === 'result') {
@@ -273,13 +291,20 @@ export function StudioAuthoringRequestPage({
         mark,
         body: (
           <Flex vertical gap={spacing.sm}>
-            <StudioAuthoringRequestResult application={application} request={request} isAuthor={isAuthor} />
+            {/* The accept's status or its conflict comes first, above the checks, the review and the changes. */}
             {followed !== null &&
               (conflicted ? (
                 <AcceptConflict application={application} conflicts={conflicts} resources={resources} />
               ) : (
                 <StudioRequestStatus request={followed} releaseNumber={null} />
               ))}
+            <StudioAuthoringRequestResult
+              application={application}
+              request={request}
+              isAuthor={isAuthor}
+              previewHost={previewHost}
+              sites={resources.filter((item) => item.kind === 'site')}
+            />
           </Flex>
         ),
       }
@@ -308,7 +333,7 @@ export function StudioAuthoringRequestPage({
       setActing(false)
     }
   }
-  const fold: AxisFoldAction[] = []
+  const fold: AxisAction[] = []
   if (isAuthor && request.state === 'awaitingApproval' && !asking) {
     fold.push({
       key: 'changePlan',
@@ -330,6 +355,7 @@ export function StudioAuthoringRequestPage({
     (request.state === 'planning' ||
       request.state === 'awaitingApproval' ||
       workingStates.has(request.state) ||
+      request.state === 'failed' ||
       (request.state === 'ready' && !accepting))
   ) {
     fold.push({
@@ -358,67 +384,79 @@ export function StudioAuthoringRequestPage({
         <div data-testid="studio-ai-request-feed">
           <StepsBar vertical titles={feed.map((entry) => t(feedTitles[entry.key]))} items={feed.map(feedItem)} />
         </div>
-        {words !== null && (
-          <ShellBarSlot>
-            <ActionBar
-              data-testid="studio-ai-request-guide"
-              start={<span>{fillText(t(words), { count: questions })}</span>}
-              fold={fold}
-              end={
-                asking ? (
-                  <AxisButton
-                    role="finish"
-                    data-testid="studio-ai-request-answer"
-                    disabled={acting}
-                    onClick={() => setAnswerOpen(true)}
-                  >
-                    {t('shell.studio.aiRequest.answer')}
-                  </AxisButton>
-                ) : isAuthor && request.state === 'awaitingApproval' ? (
-                  <AxisButton
-                    role="finish"
-                    data-testid="studio-ai-request-approve"
-                    disabled={acting}
-                    onClick={() => void act(() => approveAuthoringRequest(application, requestId), adopt)}
-                  >
-                    {t('shell.studio.aiRequest.approve')}
-                  </AxisButton>
-                ) : isAuthor && request.state === 'ready' && !accepting && !conflicted ? (
-                  <AxisButton
-                    role="finish"
-                    data-testid="studio-ai-request-accept"
-                    disabled={acting}
-                    onClick={() =>
-                      void act(
-                        () => acceptAuthoringRequest(application, requestId),
-                        (sent) => setAccept({ requestId, value: sent }),
-                      )
-                    }
-                  >
-                    {t('shell.studio.aiRequest.accept')}
-                  </AxisButton>
-                ) : isAuthor && request.state === 'ready' && conflicted ? (
-                  <AxisButton
-                    role="finish"
-                    data-testid="studio-ai-request-retry"
-                    disabled={acting}
-                    onClick={() =>
-                      void act(
-                        () => retryAuthoringRequest(application, requestId),
-                        (answered) => {
-                          setAccept(undefined)
-                          adopt(answered)
-                        },
-                      )
-                    }
-                  >
-                    {t('shell.studio.aiRequest.retry')}
-                  </AxisButton>
-                ) : undefined
-              }
-            />
-          </ShellBarSlot>
-        )}
+        <ShellBarSlot>
+          <ActionBar
+            data-testid="studio-ai-request-guide"
+            start={<span>{fillText(t(words), { count: questions })}</span>}
+            fold={fold}
+            end={
+              asking ? (
+                <AxisButton
+                  role="finish"
+                  data-testid="studio-ai-request-answer"
+                  disabled={acting}
+                  onClick={() => setAnswerOpen(true)}
+                >
+                  {t('shell.studio.aiRequest.answer')}
+                </AxisButton>
+              ) : isAuthor && request.state === 'awaitingApproval' ? (
+                <AxisButton
+                  role="finish"
+                  data-testid="studio-ai-request-approve"
+                  disabled={acting}
+                  onClick={() => void act(() => approveAuthoringRequest(application, requestId), adopt)}
+                >
+                  {t('shell.studio.aiRequest.approve')}
+                </AxisButton>
+              ) : isAuthor && request.state === 'ready' && !accepting && !conflicted ? (
+                <AxisButton
+                  role="finish"
+                  data-testid="studio-ai-request-accept"
+                  disabled={acting}
+                  onClick={() =>
+                    void act(
+                      () => acceptAuthoringRequest(application, requestId),
+                      (sent) => setAccept({ requestId, value: sent }),
+                    )
+                  }
+                >
+                  {t('shell.studio.aiRequest.accept')}
+                </AxisButton>
+              ) : isAuthor && request.state === 'ready' && conflicted ? (
+                <AxisButton
+                  role="finish"
+                  data-testid="studio-ai-request-retry"
+                  disabled={acting}
+                  onClick={() =>
+                    void act(
+                      () => retryAuthoringRequest(application, requestId),
+                      (answered) => {
+                        setAccept(undefined)
+                        adopt(answered)
+                      },
+                    )
+                  }
+                >
+                  {t('shell.studio.aiRequest.retry')}
+                </AxisButton>
+              ) : isAuthor && request.state === 'failed' ? (
+                <AxisButton
+                  role="finish"
+                  data-testid="studio-ai-request-send-again"
+                  disabled={acting}
+                  onClick={() =>
+                    void act(
+                      () => sendAuthoringRequest(application, { text: request.text, autoAccept: request.autoAccept }),
+                      (sent) => navigate(studioRequestAddress(application, sent.id)),
+                    )
+                  }
+                >
+                  {t('shell.studio.aiRequest.sendAgain')}
+                </AxisButton>
+              ) : undefined
+            }
+          />
+        </ShellBarSlot>
         {changePlanOpen && (
           <ReasonDialog
             size="medium"
@@ -507,9 +545,21 @@ export function StudioAuthoringRequestPage({
 /**
  * The body of the Work item, see docs/reference/ai-authoring-in-studio.md#the-work-item: the failure of a request that stopped
  * here, its line, then Show the steps or Hide the steps once it has steps. That button folds in the History, closed at
- * first, a table of every step with no paging, newest first, see docs/reference/ai-authoring-in-studio.md#the-history.
+ * first, a table of every step with no paging, newest first, see docs/reference/ai-authoring-in-studio.md#the-history. A
+ * run of writes is one row that opens to each write, and a write names its resource, a link when `resources`, the
+ * application's resource list, holds it.
  */
-function WorkBody({ request, failure }: { request: AuthoringRequest; failure: ReactNode }) {
+function WorkBody({
+  application,
+  request,
+  resources,
+  failure,
+}: {
+  application: string
+  request: AuthoringRequest
+  resources: StudioResourceItem[]
+  failure: ReactNode
+}) {
   const t = useText()
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const { spacing } = useDesignTokens()
@@ -521,7 +571,27 @@ function WorkBody({ request, failure }: { request: AuthoringRequest; failure: Re
       key: 'step',
       title: t('shell.studio.aiRequest.history.step'),
       kind: 'freeText',
-      render: (_, row) => (row.step === null ? null : fillText(t(row.step.key), row.step.values)),
+      render: (_, row) => {
+        if (row.step === null) {
+          return null
+        }
+        const words = fillText(t(row.step.key), row.step.values)
+        if (row.resource === null) {
+          return words
+        }
+        const { kind, id, name } = row.resource
+        const found = resources.find((item) => item.id === id)
+        return (
+          <>
+            {words}{' '}
+            <ResourceReference
+              file={found?.file ?? id ?? ''}
+              resource={found ?? (kind && name ? { kind, name } : undefined)}
+              href={found ? studioResourceAddress(application, found.id) : undefined}
+            />
+          </>
+        )
+      },
     },
     {
       key: 'result',
@@ -576,6 +646,7 @@ function WorkBody({ request, failure }: { request: AuthoringRequest; failure: Re
           pagination={false}
           rowKey={(row) => row.key}
           dataSource={requestHistory(request)}
+          rowsIn={(row) => row.rows}
           columns={columns}
         />
       )}
@@ -597,6 +668,7 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
   const { spacing } = useDesignTokens()
   const [toggled, setToggled] = useState<boolean>()
   const open = toggled ?? request.state === 'awaitingApproval'
+  const bullets = useBulletList()
   const summary = request.plan?.summary ?? ''
   const [notesOpen, setNotesOpen] = useState(false)
   const plan = request.plan
@@ -608,9 +680,11 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
     </Flex>
   )
   const list = (items: ReactNode[]) => (
-    <ul style={{ margin: 0 }}>
+    <ul style={bullets.list}>
       {items.map((item, index) => (
-        <li key={index}>{item}</li>
+        <li key={index} style={bullets.item}>
+          {item}
+        </li>
       ))}
     </ul>
   )
@@ -652,13 +726,13 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
                   group(
                     'questions',
                     'shell.studio.aiRequest.plan.questions',
-                    <ul style={{ margin: 0 }}>
+                    <ul style={bullets.list}>
                       {plan.questions.map((question, index) => (
-                        <li key={index}>
+                        <li key={index} style={bullets.item}>
                           {question.question}
-                          <ul>
+                          <ul style={bullets.list}>
                             {question.options.map((option, position) => (
-                              <li key={position}>
+                              <li key={position} style={bullets.item}>
                                 {question.recommended === position + 1
                                   ? fillText(t('shell.studio.aiRequest.plan.recommended'), { option })
                                   : option}
@@ -726,6 +800,7 @@ function AcceptConflict({
   resources: StudioResourceItem[]
 }) {
   const t = useText()
+  const bullets = useBulletList()
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   return (
     <AxisAlert
@@ -733,7 +808,7 @@ function AcceptConflict({
       data-testid="studio-ai-request-conflict"
       message={t('shell.studio.aiRequest.conflict')}
       description={
-        <ul style={{ margin: 0 }}>
+        <ul style={bullets.list}>
           {conflicts.map((conflict) => {
             const resource = resources.find((item) => item.id === conflict.resourceId)
             const name = (
@@ -754,7 +829,11 @@ function AcceptConflict({
               { locale, text: t },
             )
             return (
-              <li key={`${conflict.resourceId ?? ''}|${conflict.file}`} data-testid="studio-ai-request-conflict-item">
+              <li
+                key={`${conflict.resourceId ?? ''}|${conflict.file}`}
+                data-testid="studio-ai-request-conflict-item"
+                style={bullets.item}
+              >
                 {conflict.changedBy ? (
                   <FilledText
                     text={t('shell.studio.aiRequest.conflict.item')}

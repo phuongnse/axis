@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import { AxisButton } from './AxisButton'
 import { AxisField } from './AxisField'
 import { DialogFooter } from './DialogFooter'
+import { fillText } from './fillText'
 import {
   commitImport,
   fetchImport,
@@ -17,6 +18,7 @@ import {
 import type { FieldMetadata } from './site'
 import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
+import { useBulletList } from './useBulletList'
 import { useFollowJob } from './useFollowJob'
 
 type Phase = 'idle' | 'uploading' | 'checking' | 'checked' | 'committing' | 'failed'
@@ -46,6 +48,7 @@ interface ImportDialogProps {
 export function ImportDialog({ importsPath, fields, onClose, onCommitted }: ImportDialogProps) {
   const t = useText()
   const { size } = useDesignTokens()
+  const bullets = useBulletList()
   const [form] = Form.useForm<{ file: UploadFile[] }>()
   const file = Form.useWatch('file', form)?.[0]?.originFileObj ?? null
   const chooseRef = useRef<HTMLButtonElement>(null)
@@ -174,13 +177,17 @@ export function ImportDialog({ importsPath, fields, onClose, onCommitted }: Impo
   const describe = (error: ImportError): string => {
     switch (error.kind) {
       case 'field':
-        return `${t('shell.table.importRow')} ${error.row}, ${label(error.field)}: ${error.message}`
+        return fillText(t('shell.table.importFieldError'), {
+          row: error.row,
+          field: label(error.field),
+          message: error.message,
+        })
       case 'row':
-        return `${t('shell.table.importRow')} ${error.row}: ${error.message}`
+        return fillText(t('shell.table.importRowError'), { row: error.row, message: error.message })
       case 'column':
-        return `${t('shell.table.importColumn')} ${error.column}: ${error.message}`
+        return fillText(t('shell.table.importColumnError'), { column: error.column, message: error.message })
       default:
-        return `${t('shell.table.importFile')}: ${error.message}`
+        return fillText(t('shell.table.importFileError'), { message: error.message })
     }
   }
 
@@ -226,7 +233,12 @@ export function ImportDialog({ importsPath, fields, onClose, onCommitted }: Impo
       }
     >
       <Flex vertical gap="middle">
-        <AxisForm form={form} onFinish={() => void upload()} onFinishFailed={() => chooseRef.current?.focus()}>
+        <AxisForm
+          form={form}
+          onFinish={() => void upload()}
+          onFinishFailed={() => chooseRef.current?.focus()}
+          message={problem !== null && <AxisAlert data-testid="import-problem" kind="error" message={problem} />}
+        >
           <AxisField
             name="file"
             label={t('shell.table.importFileField')}
@@ -259,13 +271,14 @@ export function ImportDialog({ importsPath, fields, onClose, onCommitted }: Impo
         <div aria-live="polite" data-testid="import-status">
           {status !== null && <Typography.Text>{status}</Typography.Text>}
           {errors.length > 0 && (
-            <ul>
+            <ul style={bullets.list}>
               {errors.map((error, index) => (
-                <li key={index}>{describe(error)}</li>
+                <li key={index} style={bullets.item}>
+                  {describe(error)}
+                </li>
               ))}
             </ul>
           )}
-          {problem !== null && <AxisAlert data-testid="import-problem" kind="error" message={problem} />}
         </div>
       </Flex>
     </Modal>

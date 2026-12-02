@@ -21,11 +21,14 @@ The chart has these objects:
 - **The agent host.** A Deployment with a startup, liveness and readiness probe over plain HTTP on port
   5209, and the chart sets `Health__Urls` to `http://0.0.0.0:5209` so that the kubelet can reach it. It
   has no Service. It mounts only `platformConnection` and `platformSecretKey`, which it reads with AI authoring on.
+  - **The engine** _(planned for M35)_. A second container in the agent host's pod runs NexKit's image `ghcr.io/phuongnse/nexkit-engine`,
+    at the version Axis pins, as `nexkit-engine serve`, see [the images](installation.md#images). It listens only on the pod's loopback,
+    so only the agent host reaches it, and it mounts no secret.
 - **The publisher.** A Deployment with one replica that runs the `axis-admin` image with the command
   `publisher`. It uses the `Recreate` strategy, so a rollout never runs two publishers. It has no
   Service, no container port, no probe and no Ingress, because the publisher has no HTTP endpoint. Its
   termination grace period is 360 seconds, longer than the five-minute lease. Outside a cell it mounts
-  the same secrets as the migrate Job. When `studio.folders` is set, it also mounts the Studio volume
+  `platformSchemaConnection` and `platformSecretKey`, and `scenarioServerConnection` when it is set, but not the identity provider client secret that the migrate Job has. When `studio.folders` is set, it also mounts the Studio volume
   and gets the folders and `platformConnection`, as the server does.
 - **The package hosts.** For each of the C#, the Node.js and the Python hosts, a Deployment, a Service on port 5310 and a NetworkPolicy, all named `<release>-package-host-dotnet`, `<release>-package-host-node` or `<release>-package-host-python`, see [package runners](package-runners.md#package-runners). The worker gets `Extensions__Runners__Dotnet`, `Extensions__Runners__Node` and `Extensions__Runners__Python`, one for each Service. **The application package host** is the exception: only with `applicationPackageHost.enabled`, which is off by default, so a cluster without a gVisor RuntimeClass still installs. A Deployment, a Service on port 5310 and a NetworkPolicy, all named `<release>-application-package-host`, rendered by the templates of the package hosts from the `axis-package-host-node` image. Its pod sets `runtimeClassName` from `applicationPackageHost.runtimeClassName`, `gvisor` by default, and the pods of the other package hosts set none, see [an application's packages](package-runners.md#an-applications-packages). The worker and the publisher get `Extensions__Runners__Application` for its Service, and its NetworkPolicy admits publisher pods on port 5310 as well as worker pods. The chart does not set `Extensions__ApplicationPackages`.
 - **The identity provider**, see [below](#the-identity-provider-in-the-chart).
@@ -220,7 +223,7 @@ values schema rejects any field in a reference other than `name` and `key`.
 | Worker | `platformConnection` and `platformSecretKey` |
 | Agent host | `platformConnection` and `platformSecretKey`, and no other secret |
 | C#, Node.js, Python and application package hosts | None, and no env entry |
-| Migrate Job | `platformSchemaConnection` and `platformSecretKey` |
+| Migrate Job | `platformSchemaConnection`, `platformSecretKey` and `identityAdminClientSecret` |
 | Publisher | `platformSchemaConnection` and `platformSecretKey`, and `scenarioServerConnection` when it is set, and `platformConnection` when `studio.folders` is set. In a cell also `platformConnection`, `adminConnection`, `identityAdminClientSecret` and `cellBackupKey`, see [the publisher in a cell](#the-publisher-in-a-cell) |
 | Identity provider | The four `axis-identity` files, and `identityCertificate` read-only at `/identity-tls`, and no other secret |
 | PgBouncer | `pgbouncerAuth` and `pgbouncerCertificate`, which no other pod mounts |
@@ -228,9 +231,24 @@ values schema rejects any field in a reference other than `name` and `key`.
 | Cell restore-check CronJob | The backup CronJob's secrets except `identityCredentialsConnection`, `adminConnection`, `identityAdminClientSecret`, and `scenarioServerConnection` when it is set |
 
 So outside a cell no pod has an `Admin:ConnectionString`, and in a cell only the publisher and the
-restore-check CronJob have the admin role. Only those two, besides the identity provider, get
+restore-check CronJob have the admin role. Only those two and the migrate Job, besides the identity provider, get
 `IdentityProvider__AdminClientSecret`, and only the two CronJobs get the storage credentials. The cell backup CronJob alone gets
 `identityCredentialsConnection`.
+
+### The key service
+
+Set `keyService.kind` to `aws-kms` in production. The hosts then unwrap the installation key and the agent host's private key at AWS KMS, see
+[key policy](keys-and-data-protection.md#key-policy). With it empty the chart still renders, but a host outside Development and Testing
+stops at start, naming `KeyService:Kind`, so a production install always sets it. Make the wrapped values with `platform key wrap`, run with
+`KeyService__Kind=aws-kms` and `KeyService__KeyId` under an AWS identity that may call KMS Encrypt. Store the installation key's
+output in the `platformSecretKey` Secret, and the agent host key's output in the file that the agent host reads as `Ai:HostKeyFile`.
+The chart sets no `Ai:HostKeyFile`, so you mount that file and set the setting yourself.
+
+Each host calls KMS Decrypt under its own AWS identity, which the AWS SDK finds through its default credential chain, such as an
+IAM role for a service account. Write the KMS key policy so that only each host's identity may decrypt, with the encryption
+context `axis:purpose` set to the key's purpose. CloudTrail then logs every unwrap. The chart gives no pod a service account of its
+own except the publisher in a cell, so all other pods run under the default service account of the namespace and share one AWS
+identity.
 
 ### Values
 
@@ -264,7 +282,7 @@ The values of the chart, with their defaults:
 | `identity.passwordBlacklists.volume` | none, required | A Kubernetes volume source with the breached-password list of `deploy/keycloak/password-blacklists`, mounted read-only at `/opt/keycloak/data/password-blacklists`. Without it `tenant create` fails at its realm step. Rendering fails with a message that names the value when it is missing. |
 | `identity.databaseAuthority.volume` | empty | Optional. A volume source with `root.crt`, the authority certificate of the PostgreSQL server, mounted read-only at `/db-ca`. A database with a public certificate can use `sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory` in the JDBC URL instead. |
 | `secrets.identityDatabaseUrl`, `secrets.identityDatabaseUsername`, `secrets.identityDatabasePassword` | keys `KC_DB_URL`, `KC_DB_USERNAME`, `KC_DB_PASSWORD` | Identity provider only. Secret `name` and `key` of Keycloak's database settings. All three names are required. |
-| `secrets.identityAdminClientSecret` | key `IdentityProvider__AdminClientSecret` | Identity provider, the cell restore-check CronJob and, in a cell, the publisher. Secret `name` and `key` of the `axis-admin` client secret. Required. |
+| `secrets.identityAdminClientSecret` | key `IdentityProvider__AdminClientSecret` | Identity provider, the migrate Job, the cell restore-check CronJob and, in a cell, the publisher. Secret `name` and `key` of the `axis-admin` client secret. Required. |
 | `secrets.identityCertificate` | none, required | Secret `name` of a Kubernetes TLS Secret with `tls.crt` and `tls.key`, for the DNS name of the identity Service. It has no `key`. Rendering fails with a message that names `secrets.identityCertificate.name` when it is missing. |
 | `publisher.resources` | none | Kubernetes resource requests and limits of the publisher. |
 | `secrets.scenarioServerConnection` | empty | Publisher and the cell restore-check CronJob. Secret `name` and `key` of `Scenarios:ServerConnectionString`. The chart mounts it only when it is set. A cell whose tenants have Studio applications needs it set for the weekly restore check to pass. Create the role as in [the scenario role](installation-on-premises.md#the-scenario-role). |
@@ -273,6 +291,7 @@ The values of the chart, with their defaults:
 | `ai.defaultBinding` | `""` | Server only. A value renders `Ai__DefaultBinding`, which turns on `studioAi`. The chart sets no `Ai:Bindings` on the agent host, so configure them yourself. |
 | `publisher.terminationGracePeriodSeconds` | 360 | Seconds the publisher gets to finish its running request on `SIGTERM`. Keep it longer than the five-minute lease. |
 | `migrate.parallel` | 1 | Tenant databases the Job migrates at once. |
+| `keyService.kind`, `keyService.keyId` | empty | The key service of the hosts, see [the key service](#the-key-service). `kind` is `aws-kms`, and production requires it. With a kind, `KeyService__Kind` and `KeyService__KeyId` render on the server, the worker, the agent host, the publisher, the migrate Job and both cell CronJobs, which are the pods that mount `platformSecretKey`. Rendering fails with a message that names `keyService.keyId` when `kind` is set and `keyId` is empty. Empty renders neither, and the hosts then stop at start. |
 | `tenancy.refreshInterval` | empty | `Tenancy__RefreshInterval`. Empty keeps the host default. Use the time span format `hh:mm:ss`, such as `00:00:30`. "30s" stops the hosts at start. |
 | `cell.*` | empty | `Cell__*` on the server, the worker and the publisher, one variable for each value that is set: `id`, `region`, `tenantDomain`, `internalDomain` (required with `backup.bucket`, because the scratch tenant of the restore check lives under it), `tenantCap`, `consoleHost`, `consoleAllowedNetworks` (a list), `internalUrl`, `operatorRealm`, `operatorRole` and `backupKeyFile`. Empty is a self-hosted installation. With `cell.id` set the hosts need `cell.region` and `cell.tenantDomain`, see [cell settings](host-settings.md#cell-settings). The migrate Job gets none. The `Cell__RuntimeDatabaseHost` and `Cell__RuntimeDatabasePort` pair comes from `cell.pgbouncer` and goes to the server and the worker only. |
 | `backup.bucket` | empty | In a cell, setting it renders the cell backup CronJob and the cell restore-check CronJob, see [jobs](#jobs). It is `Cell__BackupStorage__Bucket`. Empty, or outside a cell, renders neither. |
@@ -312,6 +331,11 @@ restore check. It has no Job for tenants and releases.
 - **The migrate Job.** A `pre-upgrade` hook Job runs `axis-admin migrate` with the new admin image
   before the Deployments roll out. A failed migration fails the upgrade, and the Deployments stay as
   they are. The Job never retries. Helm keeps a failed Job for its logs and deletes a successful one.
+  It gets the `IdentityProvider` settings for the [`realm` step](administration.md#migrate): `IdentityProvider:Url` as
+  `https://<identity.hostname>/`, `IdentityProvider:AdminClientId` as `axis-admin`, and `secrets.identityAdminClientSecret`
+  as a file. The step needs the identity provider of the new release, so an upgrade takes two runs, see
+  [upgrade](upgrade.md#upgrade). The Job's pod reaches the identity provider at its public host name, so a cluster
+  whose pods cannot reach that host fails the upgrade at the Job.
   The Job does not run on the first install, because a first install has no tenants, see
   [the first install](installation-open-points.md#open-points). Helm waits 5 minutes for a hook, so an installation with many
   tenants needs a longer wait, such as `helm upgrade --install --timeout 30m`.
@@ -348,7 +372,7 @@ restore check. It has no Job for tenants and releases.
 `scripts/lint.sh` runs `helm lint --strict` and validates the rendered manifests against the Kubernetes schemas and the pinned cert-manager
 and PrometheusRule schemas with kubeconform. It renders the Axis chart with the application package host and the alerts off and on. `scripts/helm.test.mjs` renders the chart
 and checks the rules of this section: the probes and HTTPS endpoints, the objects that render and that do not render inside and outside a
-cell, that the PrometheusRule renders only with `alerts.enabled` and holds the rule file, which pod gets which secret and setting, that secrets are files and never env entries, that a secret value in a reference is rejected,
+cell, that the PrometheusRule renders only with `alerts.enabled` and holds the rule file, which pod gets which secret and setting, that the key service settings render on every pod that mounts the installation key and nowhere else, that secrets are files and never env entries, that a secret value in a reference is rejected,
 and that rendering fails, naming the value, without each required value. `scripts/test.sh` runs the alert rules through `promtool test rules`. `scripts/setup.sh` installs the pinned Helm, kubeconform, promtool,
 Kubernetes schemas and cert-manager and PrometheusRule schemas into `~/.cache/axis-tools`, and downloads any schema file that a cached folder lacks. Axis has
 no test against a live cluster, so no test runs PgBouncer, the identity provider or a package host, or checks that a cluster enforces its

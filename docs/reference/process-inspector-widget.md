@@ -38,7 +38,7 @@ The page lists the process's instances, newest first in the API's order, with th
 step, release and times.
 
 - **Toolbar.** The table has Search, Filter, Columns, a sort on every column and Refresh, see
-  [tables](actions-and-controls.md#tables). Search looks in the record label and the step. Filter has every
+  [tables](tables.md#tables). Search looks in the record label and the step. Filter has every
   column: Record and Step as text, State as its five states, Release as a number, and Started and Ended as
   dates. Columns shows, hides and orders the columns, with Record always first. Refresh loads the list again.
 - **Server.** The widget sends `search`, `filter`, `sort`, `page` and `pageSize` to the instances path as they
@@ -66,8 +66,8 @@ wrong form show the not-found page, and the instance is not requested.
 - **Heading**. The heading is the process's title, through `processTitle`, which gives the process's name
   where its release gives no title. Its state is a `StatusTag` beside the title, and Process ("Quy trình") is the
   line under it, see [page header](shell.md#page-header). The commands sit on the heading's right, through
-  `PageActions`: Open in Studio ("Mở trong Studio"), a secondary button, then Cancel instance and Retry, see
-  [commands](#commands). Studio is another site, so Open in Studio is a named button, never a link in the data,
+  `PageActions`: Open in Studio ("Mở trong Studio"), a secondary button, then Cancel instance and Retry, which fold
+  into the More actions menu when all three show, see [commands](#commands). Studio is another site, so Open in Studio is a named button, never a link in the data,
   see [opening things](actions-and-controls.md#opening-things). It shows only when the detail's `studio` is not
   `null`, which is for a person who may author the application.
 
@@ -155,8 +155,11 @@ wrong form show the not-found page, and the instance is not requested.
   - Output: a connector call's answer from the attempt that settled it, with Status as plain text, then Headers and
     Body. A package call's returned values. The record's changed fields as a diff: the value before on a "−" line on
     the `danger` tint, and the value after on a "+" line on the `success` tint, read as "Changed from X to Y". An
-    event it raised, as Event raised and Event fields, which only a `raiseEvent` step raises. The people it
+    event it raised, as Event raised and Event fields, which only a `raiseEvent` step raises. Event raised shows the
+    event's label, or its name where it has none. The people it
     notified, as Notified, Channels and Subject. A record it created.
+    - **Coloured marks**. The "−" is in `dangerText` and the "+" in `successText`, as a
+      file's line diff marks them, see [revisions](ai-authoring-in-studio.md#revisions).
 
   A step that makes nothing has no Output tab.
 
@@ -186,7 +189,7 @@ wrong form show the not-found page, and the instance is not requested.
   as a step's does.
 - **Labels.** Step labels come from the texts of the instance's `releaseId`, loaded with
   `GET /api/sites/{path}/texts/{locale}?release={releaseId}`, as the inbox does. A step without a label
-  shows its name.
+  shows its name. Event labels come from the same texts, and an event without a label shows its name.
 
 ## Process graph
 
@@ -251,8 +254,9 @@ The instance page runs the operator's commands on the instance and its calls, ea
 - **Buttons.** The page has a Cancel instance and a Retry button for each of those commands that the
   instance detail's `commands` lists. With none listed, it has no button, and a command name the SPA
   does not know is left out.
-- **On the heading**. Cancel instance and Retry are secondary `AxisButton`s on the heading's right, after
-  Open in Studio, through `PageActions`.
+- **On the heading**. Cancel instance and Retry are `PageActions`' `fold` on the heading's right, after
+  Open in Studio. Each is a secondary button, until Open in Studio and both commands all show: then they are
+  entries of the More actions menu, see [menus](actions-and-controls.md#menus).
 - **Reason.** A button opens a dialog that asks for a reason. The reason is required, must not be
   blank and has at most 500 characters, and Send is blocked until it is valid.
 - **Answer.** On success, the dialog closes and the page reads the instance detail again, so it shows
@@ -284,7 +288,7 @@ call that is not resolvable has none, because the server decides what may be res
   `true` or `false`, and an empty optional output is left out. A `failed` outcome sends no output.
 - **Answer.** On success, the dialog closes and the page reads the instance again. On a `400`, the
   message of each `/reason`, `/outcome` and declared `/output/{name}` error shows under its field. The
-  problem's title shows in the dialog, and the message of any other key follows it there. Any other
+  problem's title shows above the fields in the dialog, and the message of any other key follows it there. Any other
   refusal shows its title, and any other failure shows a generic text.
 
 ## Dead letters
@@ -293,7 +297,7 @@ Under the instance list, a Dead letters part lists the process's open dead lette
 `{deadLettersPath}?state=open`, newest first, with the kind, the attempts, the last error and the time
 it was dead-lettered.
 
-- **Toolbar.** The table has Filter, see [tables](actions-and-controls.md#tables). Filter has every
+- **Toolbar.** The table has Filter, see [tables](tables.md#tables). Filter has every
   column: Kind and Last error as text, Attempts as a number, and Created as a date. It has no search
   box, no sort, no Columns and no saved views.
 - **Server.** The widget sends `filter` with `state=open` to the dead letters path, and the server

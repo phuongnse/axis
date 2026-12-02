@@ -85,8 +85,10 @@ A client registers as the pinned specification prefers, and a tenant administrat
 clients may connect at all.
 
 - **Client ID Metadata Documents** _(planned for M35)_. A client may use the URL of its metadata
-  document as its client id. The realm fetches the document, checks that its redirect URIs are
-  `https` or a loopback address, and shows its name on the consent screen.
+  document as its client id. The realm fetches the document only when its URL is `https` on a
+  domain in the tenant setting `Ai:ClientDocumentDomains`, or loopback in Development. It checks
+  that the redirect URIs of the document are `https` or a loopback address, and shows its name on
+  the consent screen.
 - **Dynamic client registration.** A client registers without a token at the registration endpoint
   that the realm's metadata names as `registration_endpoint`. The realm makes it a public client
   that requires consent, and its token's scope is limited to what the client asked for, because the
@@ -119,7 +121,9 @@ clients may connect at all.
 - **The administrator's switch.** The tenant setting `Ai:OutsideClients`, one of `all`, `allowList`
   and `none`, decides which outside clients may connect, and `none` is the default of a new tenant.
   Under `allowList`, `Ai:AllowedClients` lists the client ids that may connect. Both are stored with
-  the tenant, and `tenant create` and `tenant restore` apply them to the realm. An outside client is a
+  the tenant, and `tenant create` and `tenant restore` apply them to the realm. `Ai:ClientDocumentDomains` lists the
+  exact DNS names from which the realm may fetch a client's metadata document, is empty for a new tenant, is stored
+  with the tenant and is changed through the same routes. The realm does not read it yet. An outside client is a
   public client that is not one of Keycloak's own. One that the switch does not allow is turned off,
   so it gets no code and no token: every outside client is off under `none`, only the listed ones are
   on under `allowList`, and every one is on under `all`. A token issued before a client is turned off
@@ -127,7 +131,7 @@ clients may connect at all.
   already be registered. The confidential clients of Axis, the agent host's included, and Keycloak's
   own clients are never turned off. A tenant administrator reads and changes both settings through the routes in
   [outside MCP clients](user-administration.md#outside-mcp-clients), and each change writes a platform audit record.
-- **Connected apps.** A tenant administrator changes both settings in the Connected apps tab of the
+- **Connected apps.** A tenant administrator changes these settings in the Connected apps tab of the
   [users page](platform-pages.md#connected-apps).
 - **Consents.** The Connected apps tab also lists each client with consent, the people who consented and the last
   use, and revokes a client's consent there, see [connected apps](platform-pages.md#connected-apps).
@@ -141,23 +145,23 @@ A tool with an optional draft reads the working folder without it and the person
 
 | Tool                   | Input                                                    | Output                                                                                                                                                                                                                                                                                                |
 | ---------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `list_applications`    | none                                                     | The applications the person may author, each with its name and `id`                                                                                                                                                                                                                                   |
-| `read_reference`       | a topic, such as a resource kind                         | The schema and reference text of that kind, from the installed version of Axis                                                                                                                                                                                                                        |
-| `list_resources`       | application, optional draft                              | Each resource's `id`, `kind`, `name`, `file` and `version`                                                                                                                                                                                                                                            |
-| `read_resource`        | application, `id`, optional draft                        | The resource's content and version                                                                                                                                                                                                                                                                    |
-| `read_module_resource` | application, module, `id`                                | A resource of the pinned module version, with the application's layer applied                                                                                                                                                                                                                         |
-| `read_names`           | application, optional draft                              | The names the application defines, as the [names route](authoring.md#names) gives them                                                                                                                                                                                                                |
-| `check_expression`     | application, draft, `id`, path, expression               | The expression's type, diagnostics and reading, as [the expression check](authoring.md#expression-check) answers them, in the draft                                                                                                                                                                            |
+| `list_applications`    | optional `cursor`                                        | The applications the person may author, each with its name and `id`                                                                                                                                                                                                                                   |
+| `read_reference`       | a topic, such as a resource kind, optional `cursor`      | The schema and reference text of that kind, from the installed version of Axis                                                                                                                                                                                                                        |
+| `list_resources`       | application, optional draft, optional `cursor`           | Each resource's `id`, `kind`, `name`, `file` and `version`                                                                                                                                                                                                                                            |
+| `read_resource`        | application, `id`, optional draft, optional `cursor`     | The resource's content and version                                                                                                                                                                                                                                                                    |
+| `read_module_resource` | application, module, `id`, optional `cursor`             | A resource of the pinned module version, with the application's layer applied                                                                                                                                                                                                                         |
+| `read_names`           | application, optional draft, optional `cursor`          | The names the application defines, as the [names route](authoring.md#names) gives them                                                                                                                                                                                                                |
+| `check_expression`     | application, draft, `id`, path, expression, optional `cursor` | The expression's type, diagnostics and reading, as [the expression check](authoring.md#expression-check) answers them, in the draft                                                                                                                                                                            |
 | `create_draft`         | application                                              | A new [draft](revisions-and-drafts.md#drafts): its id and the commit of the working folder's history it starts from                                                                                                                                                                                   |
 | `write_resource`       | application, draft, `content`                            | Creates or replaces a resource in the draft, with its diagnostics                                                                                                                                                                                                                                     |
 | `write_layer`          | application, draft, `module`, `id`, `content`            | Writes the layer that holds the difference in the draft, as Studio saves do, see [customization layers](customization-layers.md#in-studio), with the draft's diagnostics                                                                                                                              |
 | `delete_resource`      | application, draft, `id`                                 | Removes a resource from the draft, with the draft's diagnostics                                                                                                                                                                                                                                       |
-| `validate_draft`       | application, draft                                       | The draft's diagnostics, contract checks included, as the [diagnostics](authoring.md#diagnostics) route gives them. With the tenant's application packages switch on, the draft's own packages compile and `AXC0148` is not reported |
+| `validate_draft`       | application, draft, optional `cursor`                    | The draft's diagnostics, contract checks included, as the [diagnostics](authoring.md#diagnostics) route gives them. With the tenant's application packages switch on, the draft's own packages compile and `AXC0148` is not reported |
 | `run_scenarios`        | application, draft, optional `names`, optional `request` | Without `request`, a `test` request of the draft stored for the publisher, as `{ request, status, diagnostics, scenarios }`. With `request`, the same for that request of this draft and person, see [test](authoring-publishing.md#test)                                                                        |
 | `diff_draft`           | application, draft, optional `cursor`                    | One page of the draft's changes from the working folder, resource by resource, as the [draft diff](authoring-revisions.md#draft-diff) route gives them                                                                                                                                                |
 | `accept_draft`         | application, draft, optional `request`                   | Without `request`, an `accept` publish request of the draft stored for the publisher, or the one already queued or running, as `{ request, status, diagnostics }`, under the rules of [accepting](authoring-requests.md#accepting). With `request`, the same for that accept of this draft and person, also after the accept has removed the draft |
-| `list_package_files` | application, optional draft | Each file of the application's packages, with its package id, `path` and `version` |
-| `read_package_file` | application, package, `path`, optional draft | The file's content and version |
+| `list_package_files` | application, optional draft, optional `cursor` | Each file of the application's packages, with its package id, `path` and `version` |
+| `read_package_file` | application, package, `path`, optional draft, optional `cursor` | The file's content and version |
 | `write_package_file` | application, draft, package, `path`, `content` | Creates or replaces a package file in the draft, as a Studio save does, with the draft's diagnostics. It needs the developer role and the tenant's application packages switch on |
 | `delete_package_file` | application, draft, package, `path` | Removes a package file from the draft, with the draft's diagnostics. It needs the developer role and the tenant's application packages switch on |
 | `test_package` | application, draft, package, optional `request` | Without `request`, a `test` request of the package in the draft stored for the publisher, as `{ request, status, diagnostics, tests }`, where each of `tests` has `name`, `outcome`, `message` and `durationMs`, and a failed test with a place has `file`, `line` and `column`. With `request`, the same for that request of this draft, package and person, see [a package's tests](authoring-publishing.md#test). It needs the developer role and the tenant's application packages switch on |
@@ -179,6 +183,8 @@ A tool with an optional draft reads the working folder without it and the person
   and nothing an outside client read elsewhere, gives an agent more than its tools allow.
 - **Errors.** A refused call answers a tool error with the authoring API's problem title and
   diagnostics, never a stack trace or a path on disk.
+- **Steps of writes.** A call of `write_resource`, `delete_resource` or `write_layer` stores a `write` step on the
+  authoring request that holds the draft, under the rules of [writes](authoring-requests.md#states).
 - **Plans first** _(planned for M35)_. `propose_plan` replaces `create_draft`, which goes. The first write on an
   approved request makes its draft.
 - **Write tools take the request** _(planned for M35)_. `write_resource`, `write_layer`, `delete_resource`,
@@ -247,8 +253,15 @@ A call to the server is limited in rate and size, and the agent host's requests 
 - **Size.** `POST /mcp` refuses a request body over 1 MiB with `413`, so a tool input is at most 1 MiB.
 - **Output pages.** `diff_draft` answers the diff of a draft in pages of whole entries of at most 1 MiB, as
   the [draft diff](authoring-revisions.md#draft-diff) route does, and a page's `cursor` reads the next one.
-- **Output size** _(planned for M35)_. Every tool output is at most 1 MiB, and a larger output of another tool
-  is cut into pages that its `cursor` reads.
+- **Output size.** An output of `read_reference`, `read_resource`, `read_module_resource`, `read_package_file`,
+  `list_applications`, `list_resources`, `read_names`, `check_expression`, `validate_draft` or
+  `list_package_files` that is over 1 MiB comes in pages of `{ part, cursor }`. `part` is the next piece of the output's JSON text, and
+  a page is at most 1 MiB. The same input with the page's `cursor` reads the next page, and the last page's
+  `cursor` is null. A cursor that the current output did not give, because it is made up or the output changed
+  since, answers the tool error "The cursor is not one this output gave."
+- **Output size of the write and run tools** _(planned for M35)_. `create_draft`, `write_resource`, `delete_resource`,
+  `write_layer`, `write_package_file`, `delete_package_file`, `run_scenarios`, `test_package` and `accept_draft`
+  answer at most 1 MiB, and a larger output is cut into pages that its `cursor` reads.
 
 ## Audit
 
@@ -261,7 +274,14 @@ What an agent did is recorded, but never the content it read or wrote.
   and none when it answers an accept that is already queued or running or reads one.
 - **Consent revocation.** A [revoke](user-administration.md#outside-mcp-clients) writes an audit record in the tenant
   database and one in the platform database, see [audit actions](audit-records-and-sequence-counters.md#audit-actions).
-- **Consent** _(planned for M35)_. A consent that a person gives writes an audit record in the realm and a platform audit
-  record in Axis.
+- **Consent.** A client's first `/mcp` call for a person after the person consents writes the platform audit record
+  `tenant connected-app consent`, with the person as actor and `client:<clientId>` in `changed`, see
+  [platform audit records](tenant-setting-commands.md#platform-audit-records). `axis.mcp_consents` remembers the
+  record, so later calls write none. A revoke resets it, so the next consent is recorded on its first call. A call with a
+  token of the agent host's own client, `axis-agent`, writes none. The record's time is the call, not the consent, and a
+  client that never calls `/mcp` leaves none.
+- **Consent in the realm.** The realm stores no consent event, because Axis does not turn on the realm's stored
+  events. Keycloak records a consent given on its consent page only as a detail of its sign-in event, not as an
+  event of its own.
 - **Logs.** The server logs each call's tool, client id and outcome, and the
   [log inventory](log-inventory.md#security-events) lists the event.

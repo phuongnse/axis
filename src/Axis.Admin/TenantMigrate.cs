@@ -5,7 +5,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Axis.Admin;
 
 /// <summary>
-/// <c>migrate</c>: brings each tenant database to the schema of this build, on its own. For each tenant it grants, migrates,
+/// <c>migrate</c>: brings each tenant to this build, on its own. For a tenant with its own realm in Axis's identity provider it first brings
+/// the realm's clients in step (<c>docs/reference/administration.md#migrate</c>). Then it grants, migrates,
 /// grants again, checks the runtime role and records the schema version in the directory, in the same save that makes the tenant's
 /// data key 1 or lookup key 1 when it has none. A tenant stops at its first failed
 /// step and keeps its old schema version, and the other tenants go on. Each step writes one line that names the tenant and
@@ -17,6 +18,7 @@ internal sealed class TenantMigrate(
     IReadOnlyList<TenantRow> tenants,
     int parallel,
     TenantAudit audit,
+    TenantRealm? realm,
     TextWriter output,
     CancellationToken cancellationToken)
 {
@@ -49,6 +51,17 @@ internal sealed class TenantMigrate(
     private async Task<bool> MigrateTenantAsync(TenantRow row)
     {
         if (!await audit.WriteAsync(row.Id, _output, cancellationToken))
+        {
+            return false;
+        }
+
+        // A tenant has a realm to change when its authority is the realm of this installation's identity provider.
+        var own = row.PreviewOf is null ? TenantRealmAddress.BaseOf(row.OidcAuthority, row.Id) : null;
+        if (own is not null && realm is null)
+        {
+            _output.WriteLine($"{row.Id} realm skipped: the setting {AdminCommands.IdentityProviderUrlSetting} is not set");
+        }
+        else if (own is not null && own == realm!.BaseAddress && !await Step(row.Id, "realm", () => realm.EnsureAdminApiScopeAsync(row.Id, cancellationToken)))
         {
             return false;
         }

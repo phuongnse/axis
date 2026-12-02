@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { identityFrameTexts, identityLegal } from '../designSystem/fixtures'
 import { designTokensFor } from '../platform/designTokens'
 import { ThemeModeProvider } from '../platform/theme'
+import { formMessages } from '../test/antd'
+import { withAntdStyles } from '../test/antdStyles'
 import { SignInPage } from './SignInPage'
 import type { SignInContext } from './signInContext'
 
@@ -146,13 +148,19 @@ describe('SignInPage', () => {
     expect(element.querySelector('input[name=credentialId][type=hidden]')).toHaveValue('')
   })
 
-  it('shows the error above the form and keeps the username', () => {
+  it("shows the error as the account form's message, before its fields, and keeps the username", () => {
     const { container } = render(
       <SignInPage context={{ ...context, error: 'Invalid email, username or password.' }} />,
       { wrapper: ThemeModeProvider },
     )
 
-    expect(screen.getByText('Invalid email, username or password.')).toBeInTheDocument()
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('Invalid email, username or password.')
+    expect(alert.closest('form')).toBe(form(container))
+    expect(
+      alert.compareDocumentPosition(form(container).querySelector('input[name=username]') as Element) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     expect(form(container).querySelector('input[name=username]')).toHaveValue('alex.morgan@contoso.example')
   })
 
@@ -240,5 +248,22 @@ describe('SignInPage', () => {
 
     expect(await screen.findByText('Enter your password.')).toBeInTheDocument()
     expect(submit).not.toHaveBeenCalled()
+  })
+})
+
+describe('SignInPage message look', () => {
+  withAntdStyles()
+
+  it('draws a required message 4px under its input, in a 14px font on a 20px line', async () => {
+    render(<SignInPage context={context} />, { wrapper: ThemeModeProvider })
+
+    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    await screen.findByText('Enter your password.')
+    expect(formMessages(screen.getByLabelText('Password'))).toHaveStyle({
+      marginTop: '4px',
+      fontSize: '14px',
+      lineHeight: '20px',
+    })
   })
 })

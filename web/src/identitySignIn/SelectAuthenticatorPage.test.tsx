@@ -66,12 +66,16 @@ describe('SelectAuthenticatorPage', () => {
     expect(screen.getByRole('button', { name: 'Security key' })).toHaveAttribute('value', 'x')
   })
 
-  it('shows an error above the methods', () => {
+  it('shows an error before the intro text and the methods', () => {
     render(<SelectAuthenticatorPage context={{ ...context, error: 'Something went wrong.' }} />, {
       wrapper: ThemeModeProvider,
     })
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Something went wrong.')
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('Something went wrong.')
+    expect(
+      alert.compareDocumentPosition(screen.getByText(context.texts.message)) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
   })
 
   it('shows no alert without an error', () => {

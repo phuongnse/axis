@@ -1,4 +1,5 @@
 import { theme, type ConfigProviderProps, type ThemeConfig } from 'antd'
+import type { CSSProperties } from 'react'
 import { colourTokens, designTokensFor, type ColourName, type DesignTokens, type PageTokenValues } from './designTokens'
 import type { StatusTone } from './statusTones'
 import type { ThemeMode } from './themeMode'
@@ -57,6 +58,10 @@ export function antThemeFor(mode: ThemeMode, page?: PageTokenValues, reducedMoti
       colorLink: colour.primaryText,
       colorLinkHover: colour.primaryText,
       colorLinkActive: colour.primaryText,
+      // A link is underlined on hover, and running text underlines it always,
+      // see docs/reference/actions-and-controls.md#opening-things.
+      linkDecoration: 'none',
+      linkHoverDecoration: 'underline',
       // Keyboard focus: a solid 2px ring. Ant Design draws input focus as a control outline and other focus as an outline.
       colorPrimaryBorder: colour.focusRing,
       lineWidthFocus: 2,
@@ -93,7 +98,12 @@ export function antThemeFor(mode: ThemeMode, page?: PageTokenValues, reducedMoti
       InputNumber: fieldBorder,
       // The arrow takes the muted text colour: Ant Design's quaternary text misses 3:1 on a field.
       Select: { ...fieldBorder, colorTextQuaternary: colour.textMuted },
-      // A checked radio takes primaryText: primary misses 3:1 on surface in dark mode.
+      // A checked checkbox or radio takes primaryText: primary misses 3:1 on surface in dark mode.
+      Checkbox: {
+        colorPrimary: colour.primaryText,
+        colorPrimaryHover: colour.primaryText,
+        colorPrimaryActive: colour.primaryText,
+      },
       Radio: {
         colorPrimary: colour.primaryText,
         colorPrimaryHover: colour.primaryText,
@@ -104,8 +114,8 @@ export function antThemeFor(mode: ThemeMode, page?: PageTokenValues, reducedMoti
       Cascader: fieldBorder,
       TreeSelect: fieldBorder,
       // A selected item draws in primaryText on the selected tint, see docs/reference/actions-and-controls.md#menus.
-      // Every dropdown menu keeps spacing-xs round its items, see docs/reference/shell.md#app-switcher-and-preferences.
-      Dropdown: { colorError: colour.dangerText, colorPrimary: colour.primaryText, paddingXXS: spacing.xs },
+      // A dropdown menu keeps Ant Design's own inset round its items, see docs/reference/shell.md#app-switcher-and-preferences.
+      Dropdown: { colorError: colour.dangerText, colorPrimary: colour.primaryText },
       Modal: { contentBg: colour.surface, headerBg: colour.surface, footerBg: colour.surface },
       // A tab's label starts at the top of its bar, so the padding above it is removed and the one below is kept.
       Tabs: {
@@ -125,6 +135,8 @@ export function antThemeFor(mode: ThemeMode, page?: PageTokenValues, reducedMoti
       },
       Menu: {
         itemSelectedColor: colour.primaryText,
+        // The title of a submenu that holds the selected entry, see docs/reference/actions-and-controls.md#menus.
+        subMenuItemSelectedColor: colour.primaryText,
         horizontalItemSelectedColor: colour.primaryText,
         collapsedWidth: 64,
         dangerItemColor: colour.dangerText,
@@ -161,19 +173,23 @@ export function antThemeFor(mode: ThemeMode, page?: PageTokenValues, reducedMoti
 /**
  * The props every Axis `ConfigProvider` gets, see docs/reference/actions-and-controls.md#dialogs: the theme; every
  * dialog centred, no taller or wider than the window less its `spacing-xl` margins, with a scrolling body and its
- * buttons `spacing-lg` below the body; and checkboxes and radios that sit at the top of their box, level with the first
- * line of a label that wraps.
+ * buttons `spacing-lg` below the body; every form's messages 4px under their control, see
+ * docs/reference/actions-and-controls.md#fields; checkboxes and radios that sit at the top of their box, level with
+ * the first line of a label that wraps; and every dropdown menu at least `menu` wide, see
+ * docs/reference/actions-and-controls.md#menus.
  * See docs/reference/actions-and-controls.md#dialogs.
  */
 export function antConfigFor(mode: ThemeMode, page?: PageTokenValues, reducedMotion = false): ConfigProviderProps {
   const config = antThemeFor(mode, page, reducedMotion)
   const token = theme.getDesignToken(config)
-  const { spacing } = designTokensFor(mode, page)
+  const { spacing, size } = designTokensFor(mode, page)
   // Ant Design centres a box on the label's line. Half the gap between the line and the box puts its top on that line.
   const firstLineOffset = (boxSize: number) => (token.fontSize * token.lineHeight - boxSize) / 2
   const margins = 2 * spacing.xl
   return {
     theme: config,
+    // The one place a menu's width is set, so no menu sets its own, see docs/reference/actions-and-controls.md#menus.
+    dropdown: { styles: { root: { minWidth: size.menu } } },
     modal: {
       centered: true,
       style: { maxWidth: `calc(100vw - ${margins}px)` },
@@ -198,54 +214,52 @@ export function antConfigFor(mode: ThemeMode, page?: PageTokenValues, reducedMot
       styles: { icon: { alignSelf: 'flex-start', marginTop: firstLineOffset(token.controlInteractiveSize) } },
     },
     radio: { styles: { icon: { alignSelf: 'flex-start', marginTop: firstLineOffset(token.fontSizeLG) } } },
+    // A field's message sits 4px under its control in a 14px font on a 20px line, see
+    // docs/reference/actions-and-controls.md#fields. The form's `help` part is the box that holds every message.
+    form: { styles: { help: { marginTop: 4, fontSize: token.fontSize, lineHeight: '20px' } } },
   }
 }
 
-/** The class `AxisField` puts on its wrapper, which `fieldRules` sizes the input the field holds by. */
+/** The class `AxisField` puts on each field. `fieldRules` sizes the input in its `fieldInputClass` wrapper by it. */
 export const fieldClass = 'axis-field'
 
-/** The inputs that fill their field. A checkbox, a switch and an upload keep their own width. */
-const fieldInputs = [
-  '.ant-select',
-  '.ant-input-number',
-  '.ant-input-number-affix-wrapper',
-  '.ant-picker',
-  '.ant-input',
-  '.ant-input-affix-wrapper',
-  '.ant-input-group-wrapper',
-  '.ant-space-compact',
-]
+/**
+ * The class `AxisField` puts on the wrapper it draws round an input that fills the field. A checkbox, a switch, an upload
+ * and a radio group get no wrapper and keep their own width.
+ */
+export const fieldInputClass = 'axis-field-input'
 
-/** Where such an input sits: directly in the field a screen holds, or in the content of a form item. */
-const fieldParents = [`.${fieldClass}`, `.${fieldClass} .ant-form-item-control-input-content`]
+/** The class `AxisButton` puts on every text button it draws, which `fieldRules` gives its light fill on keyboard focus. */
+export const textButtonClass = 'axis-text-button'
 
 /**
- * The CSS every Axis form and message shares, rendered once beside each provider's ConfigProvider. Ant Design has no
- * token for the gap under a message, for an unticked box's error border or for a message's icon, which it draws in the
- * seed colour, so these rules carry them. The border and the icon take the mode's text colour: a page with two modes
- * would give them one colour. An input of an `AxisField` fills the field's width, and a select joined with its action
- * fills it together with the action, see docs/reference/shell.md#layout. A subtle button, which Ant Design draws as a
- * text button, takes the light fill on keyboard focus that it takes on hover, see
- * docs/reference/actions-and-controls.md#buttons.
+ * The class `FilledText` puts on a sentence with parts in it. Its links are underlined, see
+ * docs/reference/actions-and-controls.md#opening-things.
+ */
+export const runningTextClass = 'axis-running-text'
+
+/**
+ * The CSS every Axis form and message shares, rendered once beside each provider's ConfigProvider. The input inside an
+ * `AxisField`'s `fieldInputClass` wrapper fills the field's width, and a select joined with its action fills it together
+ * with the action, see docs/reference/shell.md#layout. A text button that `AxisButton` draws, such as a subtle button,
+ * takes the light fill on keyboard focus that it takes on hover, see docs/reference/actions-and-controls.md#buttons.
+ * A link is underlined on hover, underlined always in running text, and never in a menu, see
+ * docs/reference/actions-and-controls.md#opening-things. Each later rule has the same or higher specificity than the
+ * ones before it, so a browser and the test that reads the rules agree.
  */
 export function fieldRules(mode: ThemeMode, page?: PageTokenValues): string {
-  const { colour, type } = designTokensFor(mode, page)
   const hoverFill = theme.getDesignToken(antThemeFor(mode, page)).colorBgTextHover
-  const fieldWidth = fieldParents.flatMap((parent) => fieldInputs.map((input) => `${parent} > ${input}`)).join(', ')
   return [
-    // An input fills its field, and a select joined with its action fills it too, see docs/reference/shell.md#layout.
-    `${fieldWidth} { width: 100%; }`,
-    // A message sits 4px under its control. The gap under the message is the form's.
-    `.ant-form-item .ant-form-item-explain { margin-top: 4px; font-size: ${type.fontSize}px; line-height: 20px; }`,
-    '.ant-form-item-margin-offset { display: none; }',
-    `.ant-btn-variant-text:not(:disabled):focus-visible { background: ${hoverFill}; }`,
-    `.ant-form-item-has-error .ant-checkbox:not(.ant-checkbox-checked), .ant-form-item-has-error .ant-radio:not(.ant-radio-checked) { border-color: ${colour.dangerText}; }`,
-    // The icon of a message takes its kind's text colour, which passes contrast. Naming the alert twice outranks the
-    // seed colour that Ant Design draws the icon in.
-    `.ant-alert.ant-alert-info .ant-alert-icon { color: ${colour.infoText}; }`,
-    `.ant-alert.ant-alert-success .ant-alert-icon { color: ${colour.successText}; }`,
-    `.ant-alert.ant-alert-warning .ant-alert-icon { color: ${colour.warningText}; }`,
-    `.ant-alert.ant-alert-error .ant-alert-icon { color: ${colour.dangerText}; }`,
+    // The input in a field's wrapper fills the field, and a select joined with its action fills it too,
+    // see docs/reference/shell.md#layout.
+    `.${fieldClass} .${fieldInputClass} > * { width: 100%; }`,
+    `.${textButtonClass}:not(:disabled):focus-visible { background: ${hoverFill}; }`,
+    // A link stands alone without an underline, until the pointer is over it. A menu's entries and a button with an
+    // address are never underlined, see docs/reference/actions-and-controls.md#opening-things.
+    `a[href] { text-decoration: none; }`,
+    `a[href]:hover { text-decoration: underline; }`,
+    `.${runningTextClass} a[href], .${runningTextClass} a[href]:hover { text-decoration: underline; }`,
+    `[role="menu"] a[href]:hover { text-decoration: none; }`,
   ].join('\n')
 }
 
@@ -281,6 +295,31 @@ export function useStatusTints(): Record<StatusTone, StatusTint> {
 }
 
 /**
+ * The icon of each kind of message in the theme in use, see docs/reference/shared-widgets.md#which-widget: a box one line
+ * high, centred on that line, in the kind's text colour. The first line of a message that wraps holds it.
+ */
+export function useAlertIconStyles(): Record<'info' | 'success' | 'warning' | 'error', CSSProperties> {
+  const { token } = theme.useToken()
+  const box = { height: token.fontSize * token.lineHeight, display: 'flex', alignItems: 'center' } as const
+  return {
+    info: { ...box, color: token.colorInfoText },
+    success: { ...box, color: token.colorSuccessText },
+    warning: { ...box, color: token.colorWarningText },
+    error: { ...box, color: token.colorErrorText },
+  }
+}
+
+/**
+ * The border of an unticked checkbox or radio in a field with an error, see docs/reference/actions-and-controls.md#fields:
+ * the `styles` of a box, which take `dangerText` from the theme in use. A ticked box, or one in a field without an error,
+ * keeps its own look.
+ */
+export function useErrorBoxStyles(): (error: boolean, ticked: boolean) => { icon: CSSProperties } | undefined {
+  const { token } = theme.useToken()
+  return (error, ticked) => (error && !ticked ? { icon: { borderColor: token.colorErrorText } } : undefined)
+}
+
+/**
  * The look of a select's own actions, see docs/reference/actions-and-controls.md#menus: a menu whose items are as tall
  * and as inset as the select's own options, set apart from the choices by a divider with a small margin.
  * `ChoiceActions` applies it through a nested ConfigProvider.
@@ -303,7 +342,7 @@ export function useChoiceActionsTheme(): ThemeConfig {
 }
 
 /**
- * The cell padding of a table, see docs/reference/actions-and-controls.md#tables. A row is `spacing-xs` above and below
+ * The cell padding of a table, see docs/reference/tables.md#tables. A row is `spacing-xs` above and below
  * a line of the `smallControl` size, which a line of text and a small icon button both fill, and `spacing-lg` on each
  * side keeps columns apart. A compact table has `spacing-sm` on each side. `AxisTable` applies it through a nested
  * ConfigProvider.

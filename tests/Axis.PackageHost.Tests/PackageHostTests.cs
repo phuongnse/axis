@@ -62,11 +62,7 @@ public sealed class PackageHostTests : IAsyncLifetime
             BuildTest.CopyFolder(Path.Combine(AppContext.BaseDirectory, "NodeProbePackage"), Path.Combine(_extensions.Path, NodeProbe, "1.0.0"));
         }
 
-        var port = FreePort();
-        _stubAddress = new Uri($"http://127.0.0.1:{port}/");
-        _stub = new HttpListener();
-        _stub.Prefixes.Add(_stubAddress.AbsoluteUri);
-        _stub.Start();
+        StartStub();
         _stubLoop = AnswerStubAsync();
         _tunnels = new TcpListener(IPAddress.Loopback, 0);
         _tunnels.Start();
@@ -1126,6 +1122,29 @@ public sealed class PackageHostTests : IAsyncLifetime
     }
 
     private static void SkipOnWindows() => Assert.SkipWhen(OperatingSystem.IsWindows(), "The Node.js tests need a Unix shell and the Node.js runtime.");
+
+    /// <summary>
+    /// Starts the stub on a free port. Another process may take the port between the lookup and the
+    /// start, so a refused start tries again with a new port.
+    /// </summary>
+    private void StartStub()
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            _stubAddress = new Uri($"http://127.0.0.1:{FreePort()}/");
+            _stub = new HttpListener();
+            _stub.Prefixes.Add(_stubAddress.AbsoluteUri);
+            try
+            {
+                _stub.Start();
+                return;
+            }
+            catch (HttpListenerException) when (attempt < 5)
+            {
+                _stub.Close();
+            }
+        }
+    }
 
     private static int FreePort()
     {

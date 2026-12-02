@@ -48,6 +48,7 @@ import { useDesignTokens } from '../platform/themeMode'
 import { PlatformContext } from './context'
 import { useHomeGrid } from './homeGrid'
 import { StudioAuthoringRequestPage } from './StudioAuthoringRequestPage'
+import { StudioAuthoringRequests } from './StudioAuthoringRequests'
 import { StudioEditor, type StudioEditorHandle } from './StudioEditor'
 import { StudioHistory, StudioRevisionPage } from './StudioHistory'
 import { StudioKindList } from './StudioKindList'
@@ -175,7 +176,10 @@ type ManifestState = { application: string; resource: StudioResource | null }
  * panel links a package file's place to that file at its line, `&file=<path>&line=<n>`, and any other file's place is plain text.
  * `&view=releases` shows only the Releases heading and the release list. `&view=release&release=<number>` shows that
  * release's `StudioReleasePage` in place of the list, under the Releases entry, and its Activate… sends the same request as the list's.
- * `&view=requests&request=<id>` shows that authoring request's page in place of the content, and no sidebar entry is marked for it.
+ * `&view=requests` shows the AI requests table under a heading, and `&view=requests&request=<id>` shows that authoring request's page
+ * in place of the content. Both sit under the sidebar's AI requests entry, which shows only with `studioAi`: All requests is marked for
+ * them, and Needs action only while the table shows exactly its filter, see docs/reference/ai-authoring-in-studio.md#the-request-panel.
+ * An unknown request's Ask AI opens the request panel when `studioAi` is true.
  * Run tests sits beside Validate and shows only when `GET /api/me` answers `studioTest: true`. A selected scenario
  * has a Run button in its details, which runs only that scenario. Both are off while a request runs and while the
  * reconnect message shows. A failed scenario in the test results opens at its failing step, as a diagnostic does.
@@ -257,6 +261,7 @@ function StudioWorkspace() {
   const [canDevelop, setCanDevelop] = useState(false)
   const [previewHost, setPreviewHost] = useState<string | null>(null)
   const [userId, setUserId] = useState<string | null>(null)
+  const [userName, setUserName] = useState<string | null>(null)
   const [folderRevision, setFolderRevision] = useState(0)
   const [namesState, setNamesState] = useState<NamesState>()
   const [activityState, setActivityState] = useState<ActivityState>()
@@ -279,6 +284,7 @@ function StudioWorkspace() {
         setCanDevelop(user?.studioDeveloper === true)
         setPreviewHost(user?.studioPreviewHost ?? null)
         setUserId(user?.id ?? null)
+        setUserName(user?.displayName ?? null)
       },
       () => {
         if (!controller.signal.aborted) {
@@ -289,6 +295,7 @@ function StudioWorkspace() {
           setCanDevelop(false)
           setPreviewHost(null)
           setUserId(null)
+          setUserName(null)
         }
       },
     )
@@ -563,11 +570,14 @@ function StudioWorkspace() {
 
   const publishView = requestedPublish && canPublish
   const overviewApp = apps.find((item) => item.name === application)
-  const entries = studioNavigation(application, resources, allModuleGroups, t)
+  // The AI requests entry and its marked view show only for a person who may ask AI, see docs/reference/ai-authoring-in-studio.md#the-request-panel.
+  const reader = canAskAi ? userName : null
+  const entries = studioNavigation(application, resources, allModuleGroups, t, reader)
   const activeKey = studioActiveEntry(
     params,
     resources,
     allModuleGroups.flatMap((group) => group.items),
+    reader,
   )
 
   return (
@@ -621,7 +631,6 @@ function StudioWorkspace() {
                     history={history}
                     busy={requestBusy || reconnecting}
                     application={application!}
-                    userId={userId}
                     resources={resources}
                     onPublish={(details) => publishing.current?.publish(details)}
                     onLeave={leavePublish}
@@ -644,7 +653,13 @@ function StudioWorkspace() {
                     requestId={requestId}
                     userId={userId}
                     resources={resources}
+                    previewHost={previewHost}
+                    onAskAi={canAskAi ? () => setOpenPanel('askAi') : undefined}
                   />
+                ) : requestsView ? (
+                  <PageLayout title={t('shell.studio.aiRequests.title')}>
+                    <StudioAuthoringRequests application={application!} />
+                  </PageLayout>
                 ) : historyView ? (
                   revisionId !== null ? (
                     <StudioRevisionPage application={application!} revisionId={revisionId} resources={resources} />
@@ -684,7 +699,7 @@ function StudioWorkspace() {
                     />
                   </PageLayout>
                 ) : selected ? (
-                  <div data-testid="studio-resource-details" style={{ minWidth: 0 }}>
+                  <div data-testid="studio-resource-details" data-file={selected.file} style={{ minWidth: 0 }}>
                     <PageLayout title={resourceTitle(selected, locale, t)} line={kindSingular(selected.kind, t)}>
                       {((canTest && selected.kind === 'scenario' && selected.name) ||
                         selected.kind !== 'application') && (
@@ -715,14 +730,6 @@ function StudioWorkspace() {
                         </PageActions>
                       )}
                       <SectionParts>
-                        <SectionPart testName="facts">
-                          <TermList
-                            terms={[
-                              { key: 'id', term: t('shell.studio.id'), value: selected.id },
-                              { key: 'file', term: t('shell.studio.file'), value: selected.file },
-                            ]}
-                          />
-                        </SectionPart>
                         <SectionPart testName="editor">
                           <StudioApplicationContext.Provider value={application!}>
                             <StudioNamesContext.Provider value={names ?? undefined}>
@@ -780,7 +787,6 @@ function StudioWorkspace() {
                         <SectionPart testName="facts">
                           <TermList
                             terms={[
-                              { key: 'id', term: t('shell.studio.id'), value: selectedModuleItem.id },
                               { key: 'module', term: t('shell.studio.module'), value: selectedModuleItem.module },
                             ]}
                           />

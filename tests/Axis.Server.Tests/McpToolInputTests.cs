@@ -41,4 +41,54 @@ public sealed class McpToolInputTests
         Assert.Equal("string", properties["names"]!["items"]!["type"]!.GetValue<string>());
         Assert.Null(properties["application"]!["items"]);
     }
+
+    [Theory]
+    [InlineData("read_reference")]
+    [InlineData("read_resource")]
+    [InlineData("read_module_resource")]
+    [InlineData("read_package_file")]
+    [InlineData("list_applications")]
+    [InlineData("list_resources")]
+    [InlineData("read_names")]
+    [InlineData("check_expression")]
+    [InlineData("validate_draft")]
+    [InlineData("list_package_files")]
+    public void A_paged_tool_lists_an_optional_cursor_and_says_how_to_read_the_pages(string name)
+    {
+        var tool = Assert.Single(ListedTools(), entry => entry["name"]!.GetValue<string>() == name);
+
+        var schema = tool["inputSchema"]!;
+        Assert.Equal("string", schema["properties"]!["cursor"]!["type"]!.GetValue<string>());
+        Assert.DoesNotContain(schema["required"]!.AsArray(), required => required!.GetValue<string>() == "cursor");
+        Assert.Contains("cursor", tool["description"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("create_draft")]
+    [InlineData("write_resource")]
+    [InlineData("delete_resource")]
+    [InlineData("write_layer")]
+    [InlineData("write_package_file")]
+    [InlineData("delete_package_file")]
+    [InlineData("run_scenarios")]
+    [InlineData("test_package")]
+    [InlineData("accept_draft")]
+    public void A_write_or_run_tool_lists_no_cursor(string name)
+    {
+        var tool = Assert.Single(ListedTools(), entry => entry["name"]!.GetValue<string>() == name);
+
+        Assert.Null(tool["inputSchema"]!["properties"]!["cursor"]);
+    }
+
+    [Fact]
+    public void A_paged_tool_accepts_a_cursor_and_a_tool_that_is_not_paged_does_not()
+    {
+        var paged = _tool with { Paged = true };
+
+        Assert.Equal("c", paged.Read(JsonNode.Parse("""{"application":"A","cursor":"c"}"""))!["cursor"]);
+        Assert.Null(_tool.Read(JsonNode.Parse("""{"application":"A","cursor":"c"}""")));
+        Assert.Null(paged.Read(JsonNode.Parse("""{"application":"A","cursor":1}""")));
+    }
+
+    private static IEnumerable<JsonNode> ListedTools() => McpServer.ListTools()["tools"]!.AsArray().Select(tool => tool!);
 }

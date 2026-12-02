@@ -205,6 +205,30 @@ describe('TextTable', () => {
     expect(onAdd).not.toHaveBeenCalled()
   })
 
+  it('marks New key in error on a refused Add key and clears the mark once the key is right', async () => {
+    const { onAdd } = renderTable()
+    const add = screen.getByTestId('studio-text-add')
+    const key = within(add).getByRole('textbox', { name: 'New key' })
+
+    await userEvent.type(key, 'greeting')
+    await userEvent.click(within(add).getByRole('button', { name: 'Add key' }))
+
+    expect(key).toHaveAttribute('aria-invalid', 'true')
+    expect(key).toHaveClass('ant-input-status-error')
+    expect(key).toHaveFocus()
+    expect(key).toHaveAccessibleDescription('This key exists.')
+    expect(within(add).getByRole('textbox', { name: 'en' })).not.toHaveAttribute('aria-invalid')
+    expect(within(add).getByRole('textbox', { name: 'vi' })).not.toHaveAttribute('aria-invalid')
+
+    await userEvent.type(key, 's')
+
+    expect(key).not.toHaveAttribute('aria-invalid')
+    expect(key).not.toHaveClass('ant-input-status-error')
+    expect(key).not.toHaveAccessibleDescription('This key exists.')
+    expect(within(add).queryByTestId('studio-text-add-problem')).toBeNull()
+    expect(onAdd).not.toHaveBeenCalled()
+  })
+
   it('keeps the inputs and shows a failure when the key could not be added', async () => {
     const { onAdd } = renderTable(
       columns,
@@ -219,5 +243,24 @@ describe('TextTable', () => {
     expect(onAdd).toHaveBeenCalledTimes(1)
     expect(await within(add).findByText('The key could not be added.')).toBeVisible()
     expect(within(add).getByRole('textbox', { name: 'New key' })).toHaveValue('hi')
+  })
+
+  it('shares the add row width equally between the key and each locale, with Add key under them', () => {
+    renderTable()
+    const add = screen.getByTestId('studio-text-add')
+    const boxes = within(add).getAllByRole('textbox')
+    const wrappers = boxes.map((box) => box.parentElement as HTMLElement)
+
+    // Each box fills its wrapper, and none keeps a fixed width of its own.
+    for (const box of boxes) {
+      expect(box).toHaveStyle({ width: '100%' })
+      expect(box.style.width).toBe('100%')
+    }
+    expect(wrappers[0].style.flex).not.toBe('')
+    for (const wrapper of wrappers) {
+      expect(wrapper.style.flex).toBe(wrappers[0].style.flex)
+    }
+    const button = within(add).getByRole('button', { name: 'Add key' })
+    expect(wrappers.some((wrapper) => wrapper.parentElement?.contains(button))).toBe(false)
   })
 })

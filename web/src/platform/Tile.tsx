@@ -1,15 +1,15 @@
 import type { CSSProperties, ReactNode } from 'react'
 import { Link } from 'react-router'
+import { FocusRingStyle } from './FocusRingStyle'
 import { PartBoundary } from './SectionParts'
 import { useDesignTokens } from './themeMode'
 
 /**
- * The keyboard focus ring of a link tile, drawn once by the page that shows tiles. Inline styles cannot target focus.
- * See docs/reference/shell.md#signed-in.
+ * The keyboard focus ring of a link tile, drawn once by the page that shows tiles through `FocusRingStyle`. Inline styles
+ * cannot target focus. See docs/reference/shell.md#signed-in.
  */
 export function TileFocusStyle() {
-  const { colour } = useDesignTokens()
-  return <style>{`[data-tile]:focus-visible { outline: 2px solid ${colour.focusRing}; outline-offset: 2px; }`}</style>
+  return <FocusRingStyle selector="[data-tile]:focus-visible" />
 }
 
 /**
@@ -55,6 +55,9 @@ export function Tile({
     gap: spacing.sm,
     minWidth: 0,
     color: colour.text,
+    // A tile that is a link stands for a thing, not a sentence, so it is never underlined,
+    // see docs/reference/actions-and-controls.md#opening-things.
+    textDecoration: 'none',
     ...(bordered && {
       padding: spacing.md,
       background: colour.surface,

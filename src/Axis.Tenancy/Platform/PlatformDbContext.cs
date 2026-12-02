@@ -4,7 +4,7 @@ namespace Axis.Tenancy.Platform;
 
 /// <summary>
 /// The <c>platform</c> schema of the platform database: the tenant directory, which holds the tenants, their hosts, the requests for hosts of their own,
-/// their deployment bindings, their platform sign-in providers, their data keys and lookup keys, the backup keys and last successful backup times of a cell's tenants and their quota overrides, their legal links and those of their sites, their usage and daily counts, the sessions of the cell console's operators, the provisioning jobs, the tombstones of purged tenants, the results of the weekly restore check, the data protection keys
+/// their deployment bindings, their platform sign-in providers, their data keys and lookup keys, the backup keys and last successful backup times of a cell's tenants and their quota overrides, the operator's current terms and the acceptances of them, their legal links and those of their sites, their usage and daily counts, the sessions of the cell console's operators, the public keys of the hosts, the provisioning jobs, the tombstones of purged tenants, the results of the weekly restore check, the data protection keys
 /// of the server and the append-only platform audit records.
 /// The caller supplies the connection to the platform database.
 /// </summary>
@@ -32,6 +32,10 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
 
     public DbSet<TenantQuotaRow> TenantQuotas => Set<TenantQuotaRow>();
 
+    public DbSet<TenantOperatorTermsRow> TenantOperatorTerms => Set<TenantOperatorTermsRow>();
+
+    public DbSet<TenantOperatorTermsAcceptanceRow> TenantOperatorTermsAcceptances => Set<TenantOperatorTermsAcceptanceRow>();
+
     public DbSet<TenantSiteLegalRow> TenantSiteLegalLinks => Set<TenantSiteLegalRow>();
 
     public DbSet<OperatorSessionRow> OperatorSessions => Set<OperatorSessionRow>();
@@ -47,6 +51,8 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<TenantDailyCounterRow> TenantDailyCounters => Set<TenantDailyCounterRow>();
 
     public DbSet<DataProtectionKeyRow> DataProtectionKeys => Set<DataProtectionKeyRow>();
+
+    public DbSet<HostKeyRow> HostKeys => Set<HostKeyRow>();
 
     public DbSet<JobRow> Jobs => Set<JobRow>();
 
@@ -123,6 +129,7 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             tenant.Property(t => t.PlatformAccounts).HasColumnName("platform_accounts");
             tenant.Property(t => t.AiOutsideClients).HasColumnName("ai_outside_clients").HasDefaultValue(TenantOutsideClients.None);
             tenant.Property(t => t.AiAllowedClients).HasColumnName("ai_allowed_clients").HasColumnType("text[]").HasDefaultValueSql("'{}'::text[]");
+            tenant.Property(t => t.AiClientDocumentDomains).HasColumnName("ai_client_document_domains").HasColumnType("text[]").HasDefaultValueSql("'{}'::text[]");
             tenant.Property(t => t.ApplicationPackages).HasColumnName("application_packages").HasDefaultValue(false);
             tenant.Property(t => t.Application).HasColumnName("application");
             tenant.Property(t => t.PreviewOf).HasColumnName("preview_of");
@@ -171,6 +178,16 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
                 .WithOne()
                 .HasForeignKey(quota => quota.TenantId)
                 .HasConstraintName("fk_tenant_quotas_tenants_tenant_id")
+                .OnDelete(DeleteBehavior.Cascade);
+            tenant.HasMany<TenantOperatorTermsRow>()
+                .WithOne()
+                .HasForeignKey(terms => terms.TenantId)
+                .HasConstraintName("fk_tenant_operator_terms_tenants_tenant_id")
+                .OnDelete(DeleteBehavior.Cascade);
+            tenant.HasMany<TenantOperatorTermsAcceptanceRow>()
+                .WithOne()
+                .HasForeignKey(acceptance => acceptance.TenantId)
+                .HasConstraintName("fk_tenant_operator_terms_acceptances_tenants_tenant_id")
                 .OnDelete(DeleteBehavior.Cascade);
             tenant.HasMany<TenantSiteLegalRow>()
                 .WithOne()
@@ -305,6 +322,42 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             quota.Property(q => q.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamp with time zone").HasDefaultValueSql("now()");
         });
 
+        modelBuilder.Entity<TenantOperatorTermsRow>(terms =>
+        {
+            terms.ToTable("tenant_operator_terms", table =>
+            {
+                table.HasCheckConstraint("ck_tenant_operator_terms_document", "document IN ('terms', 'dpa', 'privacy')");
+                table.HasCheckConstraint("ck_tenant_operator_terms_accepted", "document <> 'privacy' OR accepted IS NULL");
+            });
+            terms.HasKey(t => new { t.TenantId, t.Document }).HasName("pk_tenant_operator_terms");
+            terms.Property(t => t.TenantId).HasColumnName("tenant_id");
+            terms.Property(t => t.Document).HasColumnName("document");
+            terms.Property(t => t.Version).HasColumnName("version");
+            terms.Property(t => t.UrlEn).HasColumnName("url_en");
+            terms.Property(t => t.UrlVi).HasColumnName("url_vi");
+            terms.Property(t => t.Accepted).HasColumnName("accepted");
+            terms.Property(t => t.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamp with time zone");
+        });
+
+        modelBuilder.Entity<TenantOperatorTermsAcceptanceRow>(acceptance =>
+        {
+            acceptance.ToTable("tenant_operator_terms_acceptances", table => table.HasCheckConstraint(
+                "ck_tenant_operator_terms_acceptances_document",
+                "document IN ('terms', 'dpa')"));
+            acceptance.HasKey(a => a.Id).HasName("pk_tenant_operator_terms_acceptances");
+            acceptance.Property(a => a.Id).HasColumnName("id").ValueGeneratedNever();
+            acceptance.Property(a => a.TenantId).HasColumnName("tenant_id");
+            acceptance.Property(a => a.Document).HasColumnName("document");
+            acceptance.Property(a => a.Version).HasColumnName("version");
+            acceptance.Property(a => a.PrivacyVersion).HasColumnName("privacy_version");
+            acceptance.Property(a => a.UserId).HasColumnName("user_id");
+            acceptance.Property(a => a.AcceptedAt).HasColumnName("accepted_at").HasColumnType("timestamp with time zone");
+            acceptance.Property(a => a.ClientAddress).HasColumnName("client_address").HasColumnType("inet");
+            acceptance.Property(a => a.UserAgent).HasColumnName("user_agent");
+            acceptance.HasIndex(a => new { a.TenantId, a.Document, a.Version }).IsUnique()
+                .HasDatabaseName("ix_tenant_operator_terms_acceptances_tenant_id_document_version");
+        });
+
         modelBuilder.Entity<TenantSiteLegalRow>(legal =>
         {
             legal.ToTable("tenant_site_legal_links", table => table.HasCheckConstraint("ck_tenant_site_legal_links_url", "privacy_url IS NOT NULL OR terms_url IS NOT NULL"));
@@ -418,6 +471,16 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             key.Property(k => k.FriendlyName).HasColumnName("friendly_name");
             key.HasIndex(k => k.FriendlyName).IsUnique().HasDatabaseName("ix_data_protection_keys_friendly_name");
             key.Property(k => k.Xml).HasColumnName("xml").HasColumnType("bytea");
+        });
+
+        modelBuilder.Entity<HostKeyRow>(hostKey =>
+        {
+            hostKey.ToTable("host_keys", table => table.HasCheckConstraint("ck_host_keys_public_key", "octet_length(public_key) = 65"));
+            hostKey.HasKey(k => k.Host).HasName("pk_host_keys");
+            hostKey.Property(k => k.Host).HasColumnName("host").ValueGeneratedNever();
+            hostKey.Property(k => k.KeyId).HasColumnName("key_id");
+            hostKey.Property(k => k.PublicKey).HasColumnName("public_key").HasColumnType("bytea");
+            hostKey.Property(k => k.PublishedAt).HasColumnName("published_at").HasColumnType("timestamp with time zone");
         });
 
         modelBuilder.Entity<DeletedTenantRow>(deleted =>

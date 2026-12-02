@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import type { StudioDiagnostic, StudioRunInput } from '../platform/studio'
 import { TextProvider } from '../platform/TextProvider'
+import { designTokensFor } from '../platform/designTokens'
 import { ThemeModeProvider } from '../platform/theme'
 import { StudioPackageWorkspace } from './StudioPackageWorkspace'
 
@@ -104,7 +105,7 @@ const failedTest = {
  * `readTest` answers otherwise. A move answers `moveStatus` with a problem when it is not 200, and moves nothing. The
  * package's run inputs start as `saved` at version `v0`, or have no version before the first save, and a write with a wrong version
  * answers `409`. A run answers `202`, and its request has ended with the run `greet`. Every request is recorded in
- * `requests`, and `writesSent` has those that are not reads.
+ * `requests`, and `writesSent` has those that are not reads. A run answers `writes[runRoute]` when it has one. `manifest` replaces the package's `axis-package.json`.
  */
 function stubPackage(
   writes: Record<string, () => Response> = {},
@@ -113,9 +114,10 @@ function stubPackage(
   saved: StudioRunInput[] | null = null,
   readTest: () => Response = () => json(failedTest),
   moveStatus = 200,
+  manifest = contents['axis-package.json'],
 ) {
   const puts: { path: string; ifMatch: string | null; body: { content: string } }[] = []
-  const store = { ...contents }
+  const store: Record<string, string> = { ...contents, 'axis-package.json': manifest }
   let stored = { items: saved ?? [], version: saved === null ? null : 0 }
   requests = []
   vi.stubGlobal(
@@ -147,7 +149,7 @@ function stubPackage(
         })
       }
       if (input === runRoute) {
-        return json({ id: 'r1', status: 'queued', kind: 'run' }, 202)
+        return writes[runRoute]?.() ?? json({ id: 'r1', status: 'queued', kind: 'run' }, 202)
       }
       if (input === requestRoute) {
         return json({
@@ -944,7 +946,7 @@ describe('StudioPackageWorkspace', () => {
 
       const panel = within(output()).getByRole('tabpanel')
       expect(within(output()).getByRole('tab', { name: 'Problems' })).toBeInTheDocument()
-      expect(within(panel).getAllByRole('listitem')).toHaveLength(1)
+      expect(within(panel).getAllByTestId('studio-problem')).toHaveLength(1)
       expect(within(panel).queryByText('Problem in packages/other/axis-package.json')).not.toBeInTheDocument()
       expect(within(panel).queryByText('Problem in entities/a.json')).not.toBeInTheDocument()
 
@@ -962,7 +964,7 @@ describe('StudioPackageWorkspace', () => {
       ])
       await screen.findByTestId('studio-package-tree')
 
-      await userEvent.click(screen.getByRole('link', { name: 'packages/tools/lib/x.py, line 3' }))
+      await userEvent.click(screen.getByRole('link', { name: 'packages/tools/lib/x.py' }))
 
       const view = EditorView.findFromDOM(await screen.findByRole('textbox', { name: 'lib/x.py' }))!
       await waitFor(() =>
@@ -973,7 +975,7 @@ describe('StudioPackageWorkspace', () => {
       // A file that is already open jumps again.
       await userEvent.click(screen.getByRole('link', { name: 'packages/tools/adapter.py' }))
       await screen.findByRole('textbox', { name: 'adapter.py' })
-      await userEvent.click(screen.getByRole('link', { name: 'packages/tools/lib/x.py, line 3' }))
+      await userEvent.click(screen.getByRole('link', { name: 'packages/tools/lib/x.py' }))
       await waitFor(() =>
         expect(within(screen.getByTestId('studio-package-status')).getByText('Line 3, column 1')).toBeInTheDocument(),
       )
@@ -984,7 +986,7 @@ describe('StudioPackageWorkspace', () => {
       renderWorkspace(true, 'tools', [problem('packages/tools/lib/x.py', { line: 3 })])
       await screen.findByTestId('studio-package-tree')
 
-      expect(within(output()).getByRole('link', { name: 'packages/tools/lib/x.py, line 3' })).toHaveAttribute(
+      expect(within(output()).getByRole('link', { name: 'packages/tools/lib/x.py' })).toHaveAttribute(
         'href',
         '/studio?app=Shop&view=packages&package=tools&file=lib%2Fx.py&line=3',
       )
@@ -1019,6 +1021,23 @@ describe('StudioPackageWorkspace', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Run…' }))
       return runPanel()
     }
+
+    it('gives the Input pane one inset for its title row, its content and its action bar', async () => {
+      stubPackage()
+      renderWorkspace(true)
+      const panel = await openRun()
+      const pane = within(panel).getByRole('region', { name: 'Input' })
+      const row = within(pane).getByRole('heading', { level: 2, name: 'Input' }).parentElement!.parentElement!
+      const content = row.nextElementSibling as HTMLElement
+      const bar = pane.querySelector<HTMLElement>('[data-action-bar]')!
+      const inset = `${designTokensFor('light').spacing.md}px`
+
+      // jsdom keeps the logical `padding-inline` only in the style attribute, as ActionBar.test reads it.
+      for (const element of [row, bar]) {
+        expect(element.getAttribute('style')).toContain(`padding-inline: ${inset}`)
+      }
+      expect(content).toHaveStyle({ paddingLeft: inset, paddingRight: inset })
+    })
 
     it('opens from Run… with the input pane, and after a run shows the outcome, duration, output and log', async () => {
       stubPackage()
@@ -1055,6 +1074,39 @@ describe('StudioPackageWorkspace', () => {
       })
     })
 
+    it('keeps a boolean input its own width, as a checkbox does in a form', async () => {
+      stubPackage(
+        {},
+        [],
+        () => json(failedBuild),
+        null,
+        () => json(failedTest),
+        200,
+        JSON.stringify({
+          id: 'tools',
+          label: 'Purchasing tools',
+          version: '1.2.0',
+          operations: [
+            {
+              name: 'greet',
+              type: 'greet',
+              idempotent: true,
+              input: [
+                { name: 'name', type: 'text', required: true },
+                { name: 'enabled', type: 'boolean' },
+              ],
+            },
+          ],
+        }),
+      )
+      renderWorkspace(true)
+      const panel = await openRun()
+
+      const checkbox = within(panel).getByRole('checkbox', { name: /^enabled/ })
+      expect(checkbox.closest('.ant-checkbox-wrapper')).not.toHaveStyle({ width: '100%' })
+      expect(within(panel).getByRole('textbox', { name: /^name/ })).toHaveStyle({ width: '100%' })
+    })
+
     it('shows each input field that has no value as null in the JSON, and follows the form', async () => {
       stubPackage()
       renderWorkspace(true)
@@ -1083,6 +1135,23 @@ describe('StudioPackageWorkspace', () => {
       await within(runPanel()).findByTestId('studio-run-outcome', {}, { timeout: 3000 })
       const sent = requests.filter((call) => call.method !== 'GET').map((call) => `${call.method} ${call.url}`)
       expect(sent).toEqual([`PUT ${fileRoute('src/b.ts')}`, `POST ${runRoute}`])
+    })
+
+    it('shows a run that could not start above the Operation field', async () => {
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+      stubPackage({ [runRoute]: () => json({ title: 'The run was refused.' }, 500) })
+      renderWorkspace(true)
+      const panel = await openRun()
+
+      await userEvent.type(within(panel).getByRole('textbox', { name: /^name/ }), 'Ada')
+      await userEvent.click(within(panel).getByRole('button', { name: 'Run' }))
+
+      const alert = await within(panel).findByTestId('studio-run-error')
+      expect(alert).toHaveTextContent('The run could not be started or checked.')
+      expect(
+        alert.compareDocumentPosition(within(panel).getByRole('combobox', { name: 'Operation' })) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy()
     })
 
     it('posts no run and shows the file’s conflict notice when its save answers 409', async () => {
@@ -1241,7 +1310,7 @@ describe('StudioPackageWorkspace', () => {
       )
 
       await userEvent.click(panel.getByRole('tab', { name: 'Problems' }))
-      await userEvent.click(await screen.findByRole('link', { name: 'packages/tools/lib/x.py, line 2' }))
+      await userEvent.click(await screen.findByRole('link', { name: 'packages/tools/lib/x.py' }))
 
       const view = EditorView.findFromDOM(await screen.findByRole('textbox', { name: 'lib/x.py' }))!
       await waitFor(() =>
@@ -1361,9 +1430,9 @@ describe('StudioPackageWorkspace', () => {
       await waitFor(() => expect(panel.getAllByTestId('studio-test-result')).toHaveLength(2), { timeout: 3000 })
       const [passed, failed] = panel.getAllByTestId('studio-test-result')
       expect(passed).toHaveAttribute('data-outcome', 'passed')
-      expect(passed).toHaveTextContent('passedtest_adds< 1 sec')
+      expect(passed).toHaveTextContent('Passedtest_adds< 1 sec')
       expect(failed).toHaveAttribute('data-outcome', 'failed')
-      expect(failed).toHaveTextContent('failedtest_greets< 1 sec')
+      expect(failed).toHaveTextContent('Failedtest_greets< 1 sec')
       expect(failed).toHaveTextContent('AssertionError: Hello Ada != Hi Ada')
       expect(panel.queryByRole('heading', { name: 'Test results' })).not.toBeInTheDocument()
 
@@ -1423,7 +1492,7 @@ describe('StudioPackageWorkspace', () => {
       expect(await panel.findByText('No test ran. See the problems.', {}, { timeout: 3000 })).toBeInTheDocument()
       await userEvent.click(panel.getByRole('tab', { name: 'Problems' }))
 
-      expect(await screen.findByRole('link', { name: 'packages/tools/lib/x.py, line 2' })).toBeInTheDocument()
+      expect(await screen.findByRole('link', { name: 'packages/tools/lib/x.py' })).toBeInTheDocument()
     })
   })
 })

@@ -35,8 +35,8 @@ request opens its own page.
   - **With an AI app you already pay for.** The second way follows under a rule. "An AI app that supports
     MCP works on your applications with its own subscription, once your administrator allows it. Give it
     this address:" The [address](#connected-apps) follows, with its copy button.
-- **The AI requests page** _(planned for M35)_. The page lists every request of the application, newest
-  first, in one [table](actions-and-controls.md#tables) with four columns:
+- **The AI requests page**. The page lists every request of the application, newest
+  first, in one [table](tables.md#tables) with four columns:
   - **Request** is the request's name, as the link to its page. Until AI names it, the name is the first
     sentence of its words, cut at 80 characters with an ellipsis. It has no sort.
   - **State** is a [status tag](shared-widgets.md#which-widget) with the state's one word, as the
@@ -45,11 +45,11 @@ request opens its own page.
   - **Sent** is the time the request was sent.
 
   The table has the full toolbar of a table whose rows grow: Search, which matches a request's name and
-  words; Filter on State, Sent by and Sent; Columns; a sort on State, Sent by and Sent, where State sorts in
+  words; Filter on State, Sent by and Sent; Columns and Views; a sort on State, Sent by and Sent, where State sorts in
   the order a request goes through its states; paging such as "1–7 of 7", with a page size; and Refresh.
   Search, filters, sort and paging all live in the address. The page has no control of its own, so Ask AI
   stays on the band.
-- **The sidebar's AI requests entry** _(planned for M35)_. AI requests is a parent entry in the sidebar,
+- **The sidebar's AI requests entry**. AI requests is a parent entry in the sidebar,
   right after History, which opens and folds. Under it are two views of the same table, each a filter kept
   in the address:
   - **All requests** shows every request.
@@ -58,7 +58,7 @@ request opens its own page.
 
   The sidebar marks Needs action only while the table shows exactly that filter, and All requests otherwise,
   a request's page included. The entry opens by itself while one of its views is open, and a person's choice
-  to open or fold it holds until the page changes.
+  to open or fold it holds until another sidebar entry is marked.
 
 ## A request's page
 
@@ -81,8 +81,8 @@ A request's page shows one request: its heading, [the feed](#the-feed) and [the 
   Nothing else on the page names an AI.
 - The page checks the request every second until it waits for its author or ends.
 - An unknown request shows "This request does not exist."
-- **The button to the request panel** _(planned for M35)_. The unknown request's line also has an Ask AI button,
-  which opens [the request panel](#the-request-panel).
+- **The button to the request panel**. The unknown request's line also has an Ask AI button, for a reader who may
+  use AI, which opens [the request panel](#the-request-panel).
 - A failed action shows "That did not work. Try again." in an
   [alert](shared-widgets.md#which-widget) above the plan. A failed reply shows it inside its dialog instead, see
   [replies](#replies).
@@ -104,6 +104,8 @@ The page shows one word for the state of a request, the same for every reader. T
 | `accepted`         | Accepted          | `success`   |
 | `dropped`          | Dropped           | `muted`     |
 | `failed`           | Failed            | `danger`    |
+| `split` _(planned for M35)_ | Split    | `neutral`   |
+| `noChange` _(planned for M35)_ | No change needed | `muted` |
 
 A fix round reads as Working too.
 
@@ -130,6 +132,9 @@ to show. The page has no tabs and no stages bar.
   while the request is ready, done once it is accepted and idle when it failed. It is described in
   [the diff](#the-diff).
 - **Dropped** is an idle item with the word Dropped and the time the request was dropped.
+- **For what the engine adds** _(planned for M35)_. A plan that finds no change shows its reason in the Plan item,
+  and no Work item follows it. A request that is split shows an item, Parts, which is waiting while a part runs and
+  done once the parts have ended. The Parts item is [a split request's](#a-split-request).
 
 ### The Work item
 
@@ -143,6 +148,10 @@ else. Its line says what the work is doing or did.
 - When the work stopped, an alert above the line says "AI could not finish this request.", with the
   failure as its message.
 - **For an outside app's request** _(planned for M35)_. The line is the [app's line](#an-outside-apps-request).
+- **Questions, diagnosis and findings** _(planned for M35)_. While AI waits for an answer, the line reads "AI has a
+  question for you", with the question under it. While a fix round diagnoses the checks, the line reads "Finding out
+  what failed". Findings that the review followed from the round before show with the round's findings, see
+  [what the review found](#what-the-review-found).
 - **Show the steps**. The line ends with **Show the steps** or **Hide the steps**, which folds
   the History in and out.
 
@@ -151,7 +160,7 @@ else. Its line says what the work is doing or did.
 Under Show the steps comes the request's History, a table of its steps, newest first. Its columns are Step,
 Result, Started and Duration.
 
-- The table has no paging, search or filter. It is part of one request, which [tables](actions-and-controls.md#tables)
+- The table has no paging, search or filter. It is part of one request, which [tables](tables.md#tables)
   allows for a table that is part of one thing.
 - Duration reads "40 s", "3 min" or "1 h 5 min" in the reader's language. A step that is still running
   shows an em dash.
@@ -160,12 +169,12 @@ Result, Started and Duration.
   “<comment>”", "Asked for changes: “<comment>”" and "Asked AI to make the change again".
 - The results read "Plan written", "Saved", "All scenarios pass", "No changes requested", "Refused" or
   "Ran out of time". The only free text is the author's own comment in a step.
-- **Writes that follow each other** _(planned for M35)_. Writes that follow each other fold into one group row, as
-  [folding group rows](actions-and-controls.md#tables) says. The row reads "Wrote 3 resources", or "Changed 3
+- **Writes that follow each other.** Writes that follow each other fold into one group row, as
+  [folding group rows](tables.md#tables) says. The row reads "Wrote 3 resources", or "Changed 3
   resources" when one of them is a delete. Its Result is the outcome the writes share, or "Results differ". Its
   Duration runs from the first write's start to the last write's end.
-- **Each write** _(planned for M35)_. Each write is a row under its group, with its own Result, Started and Duration.
-  It reads "Wrote <resource>" and names its resource with [`ResourceReference`](shared-widgets.md#which-widget), so the
+- **Each write.** Each write is a row under its group, with its own Result, Started and Duration.
+  It reads "Wrote <resource>", or "Deleted <resource>" for a delete, and names its resource with [`ResourceReference`](shared-widgets.md#which-widget), so the
   name is the only link and the kind is muted.
 - **An outside app's steps** _(planned for M35)_. For an outside app, the plan step reads "Proposed a plan".
 
@@ -190,9 +199,13 @@ bar, never in the heading. Only the request's author sees its actions.
 | Ready, an accept met a conflict               | Resources changed since AI read them                     | Make the change again                                                                                             | Drop…                                                               |
 | Ready, for anyone else | Waiting for its author to accept                         | none                                                                                                              | none                                                                |
 | Accepting | Accepting the draft                                      | none                                                                                                              | none                                                                |
-| Failed, for its author _(planned for M35)_ | AI could not finish                                      | Send again, which sends its words as a new request and opens it                                                   | Drop…                                                               |
+| Failed                                        | AI could not finish                                      | Send again, which sends its words and its auto-accept choice as a new request, and opens it                       | Drop…                                                               |
 | Accepted                                      | Accepted. Live once published                            | none                                                                                                              | none                                                                |
 | Dropped                                       | Dropped. Nothing changed                                 | none                                                                                                              | none                                                                |
+| AI asks a question _(planned for M35)_        | "AI has a question for you"                              | Answer…, which opens the reply as "Your answer"                                                                   | Drop…                                                               |
+| AI waits for the usage limit _(planned for M35)_ | "Paused until <time>. AI carries on then"             | none                                                                                                              | Drop…                                                               |
+| The parts run _(planned for M35)_             | "<n> of <m> parts are done"                              | none                                                                                                              | Drop…                                                               |
+| The plan found no change _(planned for M35)_  | "No change needed"                                       | none                                                                                                              | none                                                                |
 
 ### Replies
 
@@ -201,6 +214,9 @@ to 2,000 characters, and its dialog has Cancel. A failure shows inside the dialo
 
 - **Change the plan…** is a secondary action for a plan that waits with no questions. Its `medium` dialog,
   "Change the plan", asks "What should the plan do differently?", and its button is **Ask for a new plan**.
+- **Answering a question** _(planned for M35)_. **Answer…** is the main action while AI waits for an answer. Its `medium` dialog, "Answer AI's question",
+  asks for "Your answer", and its button is **Send the answer**. It sends the answer route, see
+  [authoring requests on NexKit's engine](authoring-request-engine.md#what-the-engine-adds).
 - **Answer…** is the main action while the plan has questions. Its `medium` dialog, "Answer the plan's
   questions", asks for "Your answers". Its help says "AI writes the plan again with your answers, and you
   approve it." Its button is **Ask for a new plan**, and it sends the answers as a change of plan.
@@ -210,8 +226,20 @@ to 2,000 characters, and its dialog has Cancel. A failure shows inside the dialo
 - **Drop…** is a secondary action that opens a `small` dialog, "Drop this request?". It says that AI stops
   working on the request and that its draft is deleted. It has Cancel and no field, and its button is **Drop**, in the
   destructive tone. A failed drop shows in [the page's alert](#the-heading).
-- **Send again** _(planned for M35)_ is the main action of a failed request. It sends the request's words as a new request and
-  opens that request's page.
+- **Send again** is the main action of a failed request. It sends the request's words and its auto-accept choice as a new
+  request, and opens that request's page.
+
+### A split request
+
+_(planned for M35)_
+
+A request whose approved plan is split into parts is a request of its own that waits for its parts, see
+[splits](authoring-requests.md#states). The page shows the parts, and the author opens each as any request.
+
+- **The parts.** The Parts item lists each part as a link to its request, with its state word from [the states](#the-states)
+  and, for a part that waits, the parts before it that it needs.
+- **The bar.** While a part runs, the bar reads "<n> of <m> parts are done" and offers Drop…. It has no main action. Once the parts have ended, the request ends with them.
+- **A part is one request.** Each part has its own plan, draft, checks and review, and the author approves it as any plan.
 
 ### An outside app's request
 
@@ -278,12 +306,13 @@ A question is one that AI leaves to its author. A decision is a choice that AI m
 
 The Result item shows after the Work item, on a ready, failed or accepted request that has checks, so its author can
 decide. It shows what the request changes and how its checks and review went. Its parts come in this order: the
-checks and the review, then what changes. [Preview the draft](#preview-the-draft) and the accept's status, with
-[a conflict](#accepting), come after them, and the accept's status or conflict closes the item.
+accept's status, or its [conflict](#accepting), when the request has one, then the checks and the review, then what
+changes. [Preview the draft](#preview-the-draft) comes last.
 
 ### Checks and review
 
-Two lines open the Result item, Checks and Review. Each has its name in bold and its verdict as a
+Two lines come first in the Result item, after an accept's status or conflict when there is one: Checks and Review.
+Each has its name in bold and its verdict as a
 [status tag](shared-widgets.md#which-widget). The verdicts start in one column, so the tags line up. Each
 line's summary sits under it, across the columns and flush with the name.
 
@@ -300,7 +329,7 @@ line's summary sits under it, across the columns and flush with the name.
 
 The checks' detail folds in under its line, inside it and indented `spacing-md`. It shows the compile's
 problems through [`StudioProblemList`](shared-widgets.md#which-widget), then the results of the scenarios,
-see [scenario results](#scenario-results). The problems and the scenarios are plain rows for now.
+see [scenario results](#scenario-results). Each scenario's name links to it. The problems are grouped by file, each file a heading with its problems as bullets under it, and each problem has its severity tag after the bullet.
 `spacing-xs` parts the lines of one group, and `spacing-sm` parts the review from the checks.
 
 ### What the review found
@@ -337,12 +366,10 @@ icon is hidden from assistive technology, which reads the word. Each item keeps 
 
 ### What changes
 
-[`StudioChanges`](shared-widgets.md#which-widget) draws the request's diff folded. Each resource is a block under its
-name, its kind and its change. The block starts closed behind **Show the diff** and opens to its JSON diff, see
-[revisions](#revisions).
+[`StudioChanges`](shared-widgets.md#which-widget) draws the request's diff, as [revisions](#revisions) describes its files.
 
-- **Line counts and summary** _(planned for M35)_. Each block shows its line counts, such as "+8 −3", and the summary its
-  request wrote under it.
+- **Open at first**. A request's files open at first, since its author decides on them. The
+  Accept bar stays at the foot of the window.
 - The name is no link, because the resource in the application is the version before the draft.
 - A layer file is named by the module resource it changes, with the layer applied. The elements the layer added,
   changed or removed are listed under the name, each with its mark. A mark has the accessible name that the
@@ -356,8 +383,6 @@ name, its kind and its change. The block starts closed behind **Show the diff** 
 
 ### Scenario results
 
-_(planned for M35)_
-
 Each scenario result has its outcome as a status tag in a column of its own: Passed (`success`), Failed (`danger`)
 or Skipped (`muted`). Then come its name, its kind and its time. The name is a link, and the kind and the time are
 muted, each `spacing-xs` from the last.
@@ -369,8 +394,6 @@ muted, each `spacing-xs` from the last.
 - The band's Run tests draws its results the same way, see [running tests](studio-running-tests.md#running-tests).
 
 ### Preview the draft
-
-_(planned for M35)_
 
 **Preview the draft** is a `secondary` button after the diff. It shows while the request is ready, to its author,
 and only when the deployment has a preview host, `studioPreviewHost` in [`GET /api/me`](security.md#roles-and-the-current-user).
@@ -443,38 +466,58 @@ changed what and can undo it.
 
 - **History.** The History entry of the sidebar lists the application's revisions, newest first: the
   summary, who, when, and through which client. A revision the server made, such as the start of
-  history, shows System as its author and no client. The list is a [table](actions-and-controls.md#tables)
+  history, shows System as its author and no client. The list is a [table](tables.md#tables)
   paged on the server, [20 revisions at a time](authoring-revisions.md#list), with Search, Filter, Columns,
   Refresh, a sort on Who, When and Through and a pager with a page size. All of them live in the address. A revision's summary opens its diff as a page of
   its own, at `&view=history&revision=<id>`, with History still marked in the sidebar. The page shows
-  each resource the revision changed with **Added**, **Changed** or **Removed**, and its JSON before
-  and after side by side. A loaded revision has no link back, because the sidebar's marked History
+  each resource the revision changed with **Added**, **Changed** or **Removed**. A loaded revision has no link back, because the sidebar's marked History
   entry and the browser's Back lead back. A revision that does not exist shows one line with a link to History.
-- **One diff** _(planned for M35)_. Every diff in Studio is one changes view, whether it is a revision's,
-  a request's draft or the publish page's. Each file is a block with its own border. Its header holds a fold
-  button, named "Hide changes" or "Show changes" with the file's name, then the resource's name in bold, its
-  kind, whether it was Added, Changed or Removed, and its line counts, such as "+8 −3", which assistive
-  technology reads in full. A resource that only a draft adds takes the name its change carries. The file's
-  summary in words comes under the header, then its diff. A file is open at first, unless its page folds it.
-  The publish page folds its files at first.
-- **A file's diff** _(planned for M35)_. The JSON is shown as one column of lines with line numbers. An added
-  line is on an added tint with a mark in the gutter, a removed line on a removed tint with its own mark, and
-  the changed words of a line on a deeper tint. The JSON is coloured as the code editor colours it. A run of
-  unchanged lines beyond three lines of context folds to "Show `<n>` unchanged lines". An added file is all
-  added, and a removed file is all removed. The view is read-only.
+- **One diff**. Every Studio diff, a revision's, a request's draft and the publish
+  page's, shows each changed file as a block with a `borderSubtle` border and the base radius. The block's
+  header holds the fold, a `Chevron` icon button that points right when the file is folded and down when it is
+  open. The button is named "Show changes to <name>" or "Hide changes to <name>". Then come the file's name in
+  bold, its kind in `textMuted`, and its change. A package's file reads "Package file", or "Tệp của gói mở rộng" in
+  Vietnamese. A resource that only a draft adds takes the name its change carries. The header ends with the
+  file's line counts: "+7" in `successText` and "−2" in `dangerText`, which assistive technology reads in full as
+  "7 lines added, 2 lines removed". Under the header come who changed the file, then the file's summary in words,
+  then its diff. The diff fills the block, with no frame of its own, and is drawn while the file is folded, so the
+  header keeps its counts. A count of zero is left out, so a file added whole shows only its added lines. A revision's
+  and a request's files open at first. The publish page folds its files at first, as it lists many.
+- **Focus**. The diff draws no focus ring of its own. Its block draws one `focusRing`
+  ring round the whole file while the diff has focus, from a click or the keyboard alike, as an editable region's
+  focus shows.
+- **A file's diff**. A package file shows as one column in Studio's one code editor,
+  `CodeEditor`, read-only and coloured by the file's language. It is as tall as its text and scrolls only
+  sideways, so a wheel over it scrolls the page, as [scroll areas](actions-and-controls.md#scroll-areas) says. It
+  marks no current line.
+- **Removed and added lines**. A removed line sits on the `danger` tint, after a "−" in
+  `dangerText`, with its code in the text colour, because a language's colours fall below 4.5:1 on that tint in
+  light mode. An added line sits on the `success` tint, after a "+" in `successText`, with its code in its
+  language's colours. A run's changed field uses the same tints and marks.
+- **Changed words**. In a line whose words changed in part, the changed words are
+  underlined with a thin line in `successText` or `dangerText`. A line added or removed whole has no underline, and
+  nor does a line whose only change is its spaces, such as the indent of a bracket that the diff kept.
+- **Line numbers**. A changed file numbers its lines in two columns, one for the text
+  before and one for the text after. An unchanged line has both numbers, a removed line the first and an added
+  line the second. A file added or removed whole has one column of numbers. The last line break of a file makes no row.
+- **Unchanged lines fold**. A run of 4 or more unchanged lines folds to one row, "Show
+  `<n>` unchanged lines", or "Xem `<n>` dòng không đổi" in Vietnamese. The row is in `primaryText` on `canvas` and
+  underlines on hover. The fold keeps 3 lines on each side of a change, and a click or the keyboard opens it.
+- **A resource's JSON**. A resource's JSON, indented, shows in the same line diff as a
+  package file.
 - **Undo.** Each revision but the start of history, which the server names on every page and under any
   filter, has **Undo**, under the rules of
   [undo](revisions-and-drafts.md#undo). It runs at once, and the undo is itself a revision that can
   be undone. A revision that cannot be undone alone names the later revisions that block it, each with
   its summary, author and time, and nothing is undone.
-- **Publishing.** The publish page lists every file that differs from the live release, under "`<n>` files
-  changed since the live release". Each file shows "Changed by" and each person who changed it since the release,
+- **Publishing.** The publish page lists every file that differs from the live release, as the blocks of
+  [One diff](#revisions). Each file shows "Changed by" and each person who changed it since the release,
   in the order of their first change. An AI request is "the AI request “`<name>`”", a
   link to its page, with the request's name as [the heading](#the-heading) gives it. A change the server recorded reads System, as it does in History. An AI request that cannot
   be read names the person who accepted it instead. A file that no revision changed since the release has no
   Changed by line. The list comes from the [live diff](authoring-revisions.md#live-diff). The page is described
   in [publishing](studio.md#publishing).
-- **The reader in Changed by** _(planned, #5132)_. Changed by names the reader as [a person's name](actions-and-controls.md#text)
+- **The reader in Changed by**. Changed by names the reader as [a person's name](actions-and-controls.md#text)
   is, followed by "(you)".
 
 ## Connected apps

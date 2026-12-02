@@ -18,6 +18,7 @@ commands that look after a cell. On this page, "database role" always means the 
 | `tenant rotate-passwords`                                                                                                              | [Database passwords](tenant-setting-commands.md#database-passwords)   |
 | `tenant data-key rotate` and `tenant data-key retire`                                                                                  | [Rotating the keys](data-encryption.md#rotating-the-keys)             |
 | `platform rekey`                                                                                                                       | [Installation key](tenant-setting-commands.md#installation-key)       |
+| `platform key wrap`                                                                                                                    | [Wrapped keys](tenant-setting-commands.md#wrapped-keys)               |
 | `migrate`, `activate`, `cell backup`, `cell restore-check`, `version`                                                                  | The sections of this page                                             |
 | `publisher`                                                                                                                            | [Publisher](publisher.md#publisher)                                   |
 | `cell operator invite`, `cell operator client add`                                                                                     | [Cell operator commands](cell-operator-commands.md)                   |
@@ -42,9 +43,9 @@ the settings it needs, so a routine command needs no admin role and no secret it
 | `ConnectionStrings:PlatformSchema`          | `ConnectionStrings__PlatformSchema`          | The role that owns the `platform` schema. The tool writes the tenant directory over it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `Platform:SecretKey`                        | `Platform__SecretKey`                        | The installation key that encrypts the generated passwords and the OIDC client secret, see [platform database](storage.md#platform-database).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `Platform:PreviousSecretKey`                | `Platform__PreviousSecretKey`                | Optional. The old installation key during a rotation. Every command decrypts with it when `Platform:SecretKey` does not match. `platform rekey` needs it. A malformed value exits with code 2, naming the setting. See [installation key](tenant-setting-commands.md#installation-key).                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
-| `IdentityProvider:Url`                      | `IdentityProvider__Url`                      | The base address of [Axis's identity provider](identity-provider.md), such as `https://idp.example.com/`. `tenant create` of a main tenant, `cell operator invite` and `cell operator client add` read it, and `tenant restore` reads it when it is set. In a cell, `publisher` reads it for the [create](publisher.md#create-job) and [purge](publisher.md#purge-job) jobs. `tenant restore` needs it when the archive's tenant signed in through its own realm, see [tenant restore](tenant-backup-and-restore.md#tenant-restore). It must be an absolute URL, and `https` outside `Development` and `Testing`. A path in it is kept. `cell restore-check` reads and requires it, because its scratch tenant always gets a new realm. |
-| `IdentityProvider:AdminClientId`            | `IdentityProvider__AdminClientId`            | The client of the identity provider's `master` realm that `tenant create` signs in as, with the client credentials grant, to create a tenant's realm. `tenant create` of a main tenant, `cell operator invite` and `cell operator client add` read it, and so do `tenant restore` when it is set and `cell restore-check`. In a cell, `publisher` reads it for the [create](publisher.md#create-job) and [purge](publisher.md#purge-job) jobs.                                                                                                                                                                                                                                                                                          |
-| `IdentityProvider:AdminClientSecret`        | `IdentityProvider__AdminClientSecret`        | The secret of that client. `tenant create` of a main tenant, `cell operator invite` and `cell operator client add` read it, and so do `tenant restore` when `IdentityProvider:Url` is set and `cell restore-check`. In a cell, `publisher` reads it for the [create](publisher.md#create-job) and [purge](publisher.md#purge-job) jobs. It is never stored and never printed.                                                                                                                                                                                                                                                                                                                                                           |
+| `IdentityProvider:Url`                      | `IdentityProvider__Url`                      | The base address of [Axis's identity provider](identity-provider.md), such as `https://idp.example.com/`. `tenant create` of a main tenant, `cell operator invite` and `cell operator client add` read it, and `tenant restore` and `migrate` read it when it is set. In a cell, `publisher` reads it for the [create](publisher.md#create-job) and [purge](publisher.md#purge-job) jobs. `tenant restore` needs it when the archive's tenant signed in through its own realm, see [tenant restore](tenant-backup-and-restore.md#tenant-restore). It must be an absolute URL, and `https` outside `Development` and `Testing`. A path in it is kept. `cell restore-check` reads and requires it, because its scratch tenant always gets a new realm. `migrate` needs it for the [`realm` step](#migrate), and skips that step without it. |
+| `IdentityProvider:AdminClientId`            | `IdentityProvider__AdminClientId`            | The client of the identity provider's `master` realm that `tenant create` signs in as, with the client credentials grant, to create a tenant's realm. `tenant create` of a main tenant, `cell operator invite` and `cell operator client add` read it, and so do `tenant restore` and `migrate` when `IdentityProvider:Url` is set, and `cell restore-check`. In a cell, `publisher` reads it for the [create](publisher.md#create-job) and [purge](publisher.md#purge-job) jobs.                                                                                                                                                                                                                                                                                          |
+| `IdentityProvider:AdminClientSecret`        | `IdentityProvider__AdminClientSecret`        | The secret of that client. `tenant create` of a main tenant, `cell operator invite` and `cell operator client add` read it, and so do `tenant restore` and `migrate` when `IdentityProvider:Url` is set, and `cell restore-check`. In a cell, `publisher` reads it for the [create](publisher.md#create-job) and [purge](publisher.md#purge-job) jobs. It is never stored and never printed.                                                                                                                                                                                                                                                                                                                                                           |
 | `IdentityProvider:DatabaseConnectionString` | `IdentityProvider__DatabaseConnectionString` | Optional. A connection string to the identity provider's database, for a role that is read-only and has `SELECT` on Keycloak's `credential` table and no other right. Only `tenant backup` and `cell backup` read it, to put the password hashes and authenticator secrets of a realm's users into `realm.json`, see [tenant backup](tenant-backup-and-restore.md#tenant-backup). A `tenant restore` into a new realm imports that file and needs no such setting. It is never printed. Without it, no archive holds a `realm.json`. A value that is not a connection string exits with code 2, naming the setting.                                                                                                                     |
 | `Email:*`                                   | `Email__...`                                 | The host's mail settings, with the same keys as the worker's, see [mail settings](notifications.md#mail-settings). A tenant without mail settings of its own gets them in its realm's mail server, see [keeping the realm in step](identity-provider.md#keeping-the-realm-in-step). `tenant create`, `tenant restore`, `activate`, `publisher`, `cell operator invite`, `cell restore-check` and `tenant email set` and `clear` read them. A value that is not valid exits with code 2, naming the setting. Without them, a tenant that has no mail settings of its own gets no mail server in its realm.                                                                                                                               |
 | `Tenants`                                   | `Tenants__<id>__...`                         | The tenants of `Tenancy:Source=configuration`, with each `SchemaConnectionString` and `ConnectionString` and its bindings. Only `publisher` reads them, and only under that source, see [publisher](publisher.md#publisher).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -99,7 +100,10 @@ failed" from "nothing ran". Each command writes one line per tenant and step to 
 ```text
 <tenant> <step> ok
 <tenant> <step> failed: <message>
+<tenant> <step> skipped: <reason>
 ```
+
+A `skipped` line says that a step did not run because its setting is not given. It counts as success.
 
 Each command's section on this page, or the page that it links to, names that command's steps. An
 `audit` step prints only when it fails, see [platform audit records](tenant-setting-commands.md#platform-audit-records).
@@ -293,19 +297,35 @@ migration exits `2`, with the message of the setting that could not be used.
 
 0. `audit`: write the [platform audit record](tenant-setting-commands.md#platform-audit-records) of
    the tenant. It prints a line only when it fails, and that tenant then stops.
-1. `grants`: run the grant step.
-2. `migrations`: run the configuration, data and processes EF Core migrations.
-3. `grants`: run the grant step again.
-4. `role-check`: run the runtime role check, see [database roles](storage.md#database-roles).
-5. `version`: record the schema version in the directory, and make any missing data key 1 or lookup
+1. `realm`: make `kc-admin-api` a default client scope of the clients `axis-activation` and
+   `axis-users` in the tenant's realm, where either lacks it. Keycloak's admin API refuses a token
+   without that scope with `401`, so a realm made before the scope existed needs this step, see
+   [keeping the realm in step](identity-provider.md#keeping-the-realm-in-step). A realm that has the
+   scope is not changed, so a second run changes nothing. A realm without one of the two clients leaves that
+   client alone. The step never creates the scope, which belongs to Keycloak: when the realm has none, the
+   step fails. It does not grant any role. The step runs only for a tenant that has its own realm in
+   Axis's identity provider, which is a tenant whose `Oidc` authority is
+   `<IdentityProvider:Url>/realms/<id>`. A preview tenant and a tenant that signs in through another identity
+   provider get no `realm` line.
+2. `grants`: run the grant step.
+3. `migrations`: run the configuration, data and processes EF Core migrations.
+4. `grants`: run the grant step again.
+5. `role-check`: run the runtime role check, see [database roles](storage.md#database-roles).
+6. `version`: record the schema version in the directory, and make any missing data key 1 or lookup
    key 1.
 
-Steps 1 to 3 run as the tenant's schema role and step 4 as its runtime role. Step 5 writes over
+Steps 2 to 4 run as the tenant's schema role and step 5 as its runtime role. Step 6 writes over
 `ConnectionStrings:PlatformSchema`. `migrate` reaches each tenant database on the host and port that
-the directory records for it. It reads only `ConnectionStrings:PlatformSchema` and
-`Platform:SecretKey`, and not `Admin:ConnectionString` or `AXIS_OIDC_CLIENT_SECRET`, so a routine
-upgrade needs no admin role. A tenant stops at its first failed step. Each step writes one line, and
-with `--parallel` the lines of different tenants can interleave.
+the directory records for it. It reads `ConnectionStrings:PlatformSchema` and `Platform:SecretKey`,
+and not `Admin:ConnectionString` or `AXIS_OIDC_CLIENT_SECRET`, so a routine upgrade needs no admin
+role. Step 1 also reads the `IdentityProvider` settings. A tenant stops at its first failed step. Each
+step writes one line, and with `--parallel` the lines of different tenants can interleave.
+
+**Without the identity provider settings.** `IdentityProvider:Url`, `IdentityProvider:AdminClientId`
+and `IdentityProvider:AdminClientSecret` are optional for `migrate`. Without `IdentityProvider:Url`, it
+migrates the schemas as before and writes `<tenant> realm skipped: the setting IdentityProvider:Url is
+not set` for each tenant that has a realm to change. When `IdentityProvider:Url` is set and another of
+the three is missing or invalid, `migrate` exits `2` before any tenant work.
 
 **No platform tables.** When the `platform` tables do not exist, there is no tenant to migrate.
 `migrate` writes a note to standard error and exits `0`, so the install can run it before the first
@@ -316,24 +336,27 @@ configuration, data and processes contexts. It is stored as text in the `schema_
 `platform.tenants`, and is empty until the first migration. Migration ids sort by time, so the newest
 one names the schema. It comes from the code, so no one raises a number by hand.
 
-**Failures.** Each tenant migrates on its own. A failed tenant keeps its old schema version, writes a
-`failed` line and does not stop the others, and the command exits `1` at the end. Running it again
-retries the failed tenants, and the migrations that already ran do nothing.
+**Failures.** Each tenant migrates on its own. A failed tenant, also one whose `realm` step failed,
+keeps its old schema version, writes a `failed` line and does not stop the others, and the command
+exits `1` at the end. Running it again retries the failed tenants, and the steps that already ran do
+nothing.
 
 **Upgrade order.** A host serves a tenant only when the tenant's schema version is the host's own,
-see [tenant directory](../architecture.md#tenant-directory). So an upgrade is:
+see [tenant directory](../architecture.md#tenant-directory). The `realm` step needs the identity
+provider of the new release, because only that release has the scope `kc-admin-api`. So an upgrade is:
 
-1. Run `migrate`.
-2. Deploy the new server and worker.
+1. Move the identity provider to the image that the new release pins.
+2. Run `migrate`.
+3. Deploy the new server and worker.
 
-Between the two, every migrated tenant answers `503`, because its schema version is not that of the
+[Upgrade](upgrade.md#upgrade) gives the commands. Between steps 2 and 3, every migrated tenant answers `503`, because its schema version is not that of the
 old hosts, and the worker claims none of its work. The window ends when the new hosts run. A tenant
 whose migration failed stays at its old version, so the old hosts keep serving it, and the new hosts
 answer `503` for it until `migrate` works for it.
 
 **Exit codes.** `0` when every tenant succeeded, also when there is none or when the `platform`
 tables do not exist. `1` when at least one tenant failed. `2` for an unknown `--tenant`, a `--tenant`
-that is `provisioning`, a `--parallel` below 1 or a missing setting.
+that is `provisioning`, a `--parallel` below 1, a missing setting or an invalid `IdentityProvider` setting.
 
 ## Activate
 
@@ -412,7 +435,8 @@ A tenant archive is not a backup of the installation. The operator also keeps th
 - **The installation key.** `Platform:SecretKey` decrypts every stored secret. Without it, no
   database password, OIDC client secret or `secret` binding value can be read, and every one must be
   set again by hand. Keep it apart from the backups, so a stolen backup does not hold its own key.
-  See [platform database](storage.md#platform-database).
+  The hosts hold it wrapped, so also keep a copy of the key file of the key service, or keep the AWS KMS key, outside the installation:
+  without them the wrapped key cannot be read. See [platform database](storage.md#platform-database).
 - **The backup key.** The file that `--backup-key-file` names decrypts every archive made with it.
   Keep it outside the installation and apart from the archives, so a stolen archive is useless. Keep
   it apart from the installation key too, because the tool cannot tell whether the two are the same.

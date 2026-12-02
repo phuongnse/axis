@@ -319,6 +319,32 @@ save goes through. The operator then exports the first tenant, downloads the ZIP
 tenant. The grace period is 7 days, so the spec moves the tenant's `delete_after` back and waits for the publisher's
 purge job, after which the tenant's host answers `404`.
 
+**The sign-up journey** serves a cell on the port offset 13, whose `Cell:InternalUrl` is `https://localhost:<its https
+port>` and which asks for no client certificate. It starts a control plane of its own, with the databases
+`axis_cp_journey` and `axis_dir_journey`, the tenant domain `localhost` and the Approvals application on offer. It does
+not use the shared control plane, which `sign-up.spec.ts` needs with no cell. The control plane gets its operator client
+from `cell operator client add`, and its token URL is a small https proxy to Keycloak that keeps Keycloak's host, so the
+token's issuer matches the cell's. The control plane trusts and presents the run's certificate. A person signs up with
+Approvals chosen, confirms from Mailpit and the progress page reaches ready with no SQL, because the cell creates the
+tenant through the provisioning API. The spec then opens the tenant host's sign-in route in the cell's browser and
+expects an answer other than `404`. The journey goes on with the person's invitation: the spec takes the identity
+provider's action link from the newest Mailpit email to the person that has one, sets a password and an authenticator
+there, and signs in on the tenant's host. As the first administrator, the person gives themselves the Approvals roles
+`admin` and `employee` on the users page, creates a request type and submits a request, which shows that the process
+has started. The trial then ends by SQL: the spec moves the subscription's `next_at` and `trial_ends_at` into the past
+and backdates the last `advanceSubscriptions` job, so the control plane's clock makes the tenant read-only. The tenant
+shows the read-only banner, a save of a new request is refused with the banner's title in the form's error area, and
+the administrator starts an export on the users page and downloads its ZIP.
+
+**The operator's new terms journey** serves its tenant `new-terms-made` from a directory server on the port offset 14, with
+the cell settings, `Cell:InternalUrl` set to `https://localhost:<its https port>` and a 2-second refresh of the tenant
+directory. The spec creates the tenant with `tenant create` and a member who is not an administrator. It sets a newer terms
+version through the cell's provisioning route, `PUT /api/cell/tenants/{id}/operator-terms`, with a bearer token of an
+operator client from `cell operator client add`, and waits for the gate's `403` with the reason `operator-terms-pending`.
+The administrator then sees only the acceptance page and accepts it with the keyboard alone. A reload and a new sign-in in
+a fresh browser show the shell, the member sees the shell throughout, and the provisioning read of acceptances lists one
+acceptance of the terms, with the privacy version that was sent.
+
 **The purchasing system.** The E2E run starts the [purchasing system stub](#purchasing-system-stub)
 from the build output, and fails if it does not answer. Specs find it at `AXIS_E2E_PURCHASING_URL`.
 The E2E server and worker run in the `Development` environment, because only Development lets a
@@ -332,7 +358,7 @@ webhook delivers.
 **The control plane.** The E2E run starts the [control plane](reference/control-plane.md) from the build
 output on `AXIS_E2E_CONTROL_PLANE_PORT` (default 5290), and fails if it does not answer. Specs find it at
 `AXIS_E2E_CONTROL_PLANE_URL`. It runs in `Testing`, with its own database `axis_controlplane` and the region
-directory's database `axis_directory`, both created through `psql`. It uses the `InMemory` DNS provider and sends
+directory's database `axis_directory`, both created through `psql`. The sign-up journey runs a second one of its own. It uses the `InMemory` DNS provider and sends
 its emails to the run's Mailpit, and the links in them start with `AXIS_E2E_CONTROL_PLANE_URL`. It has a test challenge
 key and the document settings, so the sign-up page solves a real challenge and sends the document versions. Specs read Mailpit
 at `AXIS_E2E_MAILPIT_URL`, through `tests/e2e/mailpit.ts`. It serves the
@@ -341,7 +367,8 @@ subdomain check finds a taken name.
 
 **Logs.** The worker output goes to `artifacts/logs/e2e-worker.log`, the journey server output to
 `artifacts/logs/e2e-journey-server.log`, the stub output to `artifacts/logs/e2e-purchasing.log` and the control
-plane output to `artifacts/logs/e2e-controlplane.log`.
+plane output to `artifacts/logs/e2e-controlplane.log`. The sign-up journey's control plane writes to
+`artifacts/logs/e2e-controlplane-journey.log`.
 
 ## Journeys on the journey tenant
 

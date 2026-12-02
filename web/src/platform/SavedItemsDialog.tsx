@@ -124,17 +124,17 @@ function ItemLine<T>({
           </AxisButton>
           <AxisSplitButton
             nameSuffix={itemName}
-            action={{ key: 'overwrite', label: t(texts.overwrite), onClick: () => setMode('overwrite') }}
+            action={{ key: 'overwrite', labelKey: texts.overwrite, onClick: () => setMode('overwrite') }}
             menu={[
               {
                 key: 'rename',
-                label: t(texts.rename),
+                labelKey: texts.rename,
                 onClick: () => {
                   setName(itemName)
                   setMode('rename')
                 },
               },
-              { key: 'delete', label: t(texts.delete), destructive: true, onClick: () => setMode('delete') },
+              { key: 'delete', labelKey: texts.delete, destructive: true, onClick: () => setMode('delete') },
             ]}
           />
         </Flex>
@@ -279,8 +279,12 @@ export function SavedItemsDialog<T>({
             ))}
           </Flex>
         )}
-        {failed && <AxisAlert kind="error" message={t(texts.saveFailed)} />}
-        <AxisForm form={form} initialValues={{ name: '' }} onFinish={({ name }) => void save(name)}>
+        <AxisForm
+          form={form}
+          initialValues={{ name: '' }}
+          onFinish={({ name }) => void save(name)}
+          message={failed && <AxisAlert kind="error" message={t(texts.saveFailed)} />}
+        >
           <AxisField
             name="name"
             label={t(texts.name)}

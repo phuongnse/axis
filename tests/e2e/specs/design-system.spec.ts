@@ -134,7 +134,11 @@ const stateKeys: Record<string, Record<string, (state: Locator) => Locator>> = {
         'button[aria-controls="shell-sidebar"][aria-expanded="false"]',
       ),
     "Form page": (state) =>
-      state.getByRole("heading", { name: "Request", exact: true, level: 1 }),
+      state.getByRole("heading", {
+        name: "New Request",
+        exact: true,
+        level: 1,
+      }),
     "Saved record": (state) =>
       state.getByRole("button", { name: "Submit for approval", exact: true }),
     "Saved record with a change": (state) => state.getByTestId("form-save-bar"),
@@ -199,6 +203,8 @@ const stateKeys: Record<string, Record<string, (state: Locator) => Locator>> = {
       }),
     "Two-step verification": (state) =>
       state.getByText("Verification code", { exact: true }),
+    "Wrong code": (state) =>
+      state.getByText("Invalid authenticator code.", { exact: true }),
     "Forgot password": (state) =>
       state.getByRole("button", { name: "Send link", exact: true }),
     "Set password": (state) =>
@@ -307,7 +313,7 @@ for (const [name, widget] of Object.entries(previews)) {
           withData.getByText("Overdue", { exact: true }),
         ).toBeVisible();
         await expect(
-          withData.getByText("Claimed by you", { exact: true }),
+          withData.getByText("Claimed by Alex Morgan (you)", { exact: true }),
         ).toBeVisible();
       }
       if (name === "processInspector") {
@@ -860,6 +866,9 @@ const framedPreviews: Record<
       "History",
       "Revision",
       "Release page",
+      "Package file revision",
+      "Authoring request",
+      "Publish page",
     ],
     pickedInState: true,
   },
@@ -1253,7 +1262,7 @@ for (const [slug, expectKeyElement] of [
     "history",
     async (state: FrameLocator) => {
       await expect(state.getByTestId("studio-history")).toBeVisible();
-      await expect(state.getByTestId("studio-revision-row")).toHaveCount(3);
+      await expect(state.getByTestId("studio-revision-row")).toHaveCount(4);
     },
   ],
   [
@@ -1267,6 +1276,27 @@ for (const [slug, expectKeyElement] of [
     "release-page",
     async (state: FrameLocator) => {
       await expect(state.getByTestId("studio-release")).toBeVisible();
+    },
+  ],
+  [
+    "package-file-revision",
+    async (state: FrameLocator) => {
+      await expect(state.getByTestId("studio-revision")).toBeVisible();
+      await expect(state.getByTestId("studio-changes-file")).toHaveCount(3);
+    },
+  ],
+  [
+    "authoring-request",
+    async (state: FrameLocator) => {
+      await expect(state.getByTestId("studio-ai-request")).toBeVisible();
+      await expect(state.getByTestId("studio-changes-file")).toHaveCount(3);
+    },
+  ],
+  [
+    "publish-page",
+    async (state: FrameLocator) => {
+      await expect(state.getByTestId("studio-publish-confirm")).toBeVisible();
+      await expect(state.getByTestId("studio-changes-file")).toHaveCount(4);
     },
   ],
 ] as const) {

@@ -196,15 +196,16 @@ through them. Each view is a part of the page, see [layout](shell.md#layout).
 - **Failed work.** Process instances that are `failed`, and connector and package calls whose
   outcome is `unknown`, across every process of every application. An entry opens the
   [instance detail](process-inspection.md#instance-detail) at `/console/instances/{id}`. The page is outside
-  every site, so it has no release texts and shows step names, not their labels. It is headed by its process's name,
+  every site, so it has no release texts and shows step and event names, not their labels. It is headed by its process's name,
   with its state as a tag and Process as its line, as a site's instance page is, see [page header](shell.md#page-header).
   It offers the commands that the
   detail lists. The view is paged on the server. Its table has the toolbar of
-  [tables](actions-and-controls.md#tables) with Filter, and a pager. Each column filters, and the
-  Application and Process columns filter by name, so the view has no Application picker. The
-  Process filter offers the processes of the active releases. The address keeps the view as
-  `failedWork.filter`, `failedWork.page` and `failedWork.pageSize`, because the page has other
-  tables.
+  [tables](tables.md#tables), with Search, Filter, Columns and Refresh, a sort on
+  Failed, and a pager with a page size. Search looks in the step or call and the error. Each column
+  filters, and the Application and Process columns filter by name, so the view has no Application
+  picker. The Process filter offers the processes of the active releases. The address keeps the view
+  as `failedWork.search`, `failedWork.filter`, `failedWork.sort`, `failedWork.page`,
+  `failedWork.pageSize` and `failedWork.columns`, because the page has other tables.
 - **Instance view**. The console shows the instance as the [instance page](process-inspector-widget.md#instance-page)
   does, with the process's name in place of its title.
 - **Paths, variables and cancels.** _(planned for M38)_ The instance detail that a failed-work entry opens
@@ -215,7 +216,7 @@ through them. Each view is a part of the page, see [layout](shell.md#layout).
   no process. The view lists them in every state, newest first until it is sorted, and is paged on
   the server. Each shows the application, the kind, the event, the trigger or webhook, the
   attempts, the last error, the state and the time it was created. Its table has the toolbar of
-  [tables](actions-and-controls.md#tables), with Search, Filter, Columns and Refresh, a sort on
+  [tables](tables.md#tables), with Search, Filter, Columns and Refresh, a sort on
   Kind, Attempts, State and Created, and a pager with a page size. The Application column filters
   on the applications of the tenant by name, and the view has no Application picker. Search looks
   in the kind and the last error. The address keeps the view as `deadLetters.search`,
@@ -229,7 +230,7 @@ through them. Each view is a part of the page, see [layout](shell.md#layout).
   application, the webhook, the event, the state, the attempts, the last status code and the
   delivery time. The State column is a `StatusTag`: `delivered` is `success`, `pending` is
   `neutral`, `deadLettered` is `danger` and `discarded` is `muted`. Its table has the toolbar of
-  [tables](actions-and-controls.md#tables), with Search, Filter, Columns and Refresh, a sort on State, Attempts, Status code and Delivered, and a
+  [tables](tables.md#tables), with Search, Filter, Columns and Refresh, a sort on State, Attempts, Status code and Delivered, and a
   pager with a page size. The Application and Webhook columns filter by name, and the view has no
   pickers above the table. The Webhook filter offers the webhooks of the active releases, so a
   delivery whose webhook an older release held cannot be picked by name. The Event column has no
@@ -240,7 +241,7 @@ through them. Each view is a part of the page, see [layout](shell.md#layout).
 - **Schedules.** Each schedule trigger of each active release, with its process, its schedule and
   time zone, and its last and next occurrence, see [schedules](process-events.md#schedules). The
   view is ordered by application and trigger name until it is sorted and is paged on the server.
-  Its table has the toolbar of [tables](actions-and-controls.md#tables), with Search, Filter,
+  Its table has the toolbar of [tables](tables.md#tables), with Search, Filter,
   Columns and Refresh, a sort on every column but Schedule, and a pager with a page size. The
   address keeps the view as `search`, `filter`, `sort`, `page`, `pageSize` and `columns`.
 - **Publishing.** Publish requests and the [release history](studio.md) of each application,
@@ -248,14 +249,14 @@ through them. Each view is a part of the page, see [layout](shell.md#layout).
   the tenant sits above both tables and starts on the first one. The picker is not kept in the
   address, so a link with a `publishRequests.` view opens the first application. A releases table
   shows the number, label, note, who activated it and when, and marks the active release. Who
-  activated it is named as [names](studio-workspace.md#names) says for Studio. A reader who may use Studio
-  opens the release's page in Studio from its number. It marks
+  activated it is named as [names](studio-workspace.md#names) says for Studio. The number is plain text. A reader
+  who may use Studio opens the release's page in Studio from the row's Open in Studio button. It marks
   an [off-standard release](module-contracts.md#off-standard-releases) with the Off-standard tag and
   the module, point and reason of each relaxed entry, as Studio does. The active release shows a
   Live `StatusTag` in `neutral`. The releases are never paged.
   The publish requests table is paged on the server and shows each request with its kind, target,
   status, label, who asked, when it was asked and when it finished. Its table has the toolbar of
-  [tables](actions-and-controls.md#tables), with Search, Filter, Columns and Refresh, a sort on
+  [tables](tables.md#tables), with Search, Filter, Columns and Refresh, a sort on
   Status, Label, Requested by, Requested and Finished, and a pager with a page size. Kind and Target
   filter by their values and do not sort. Requested by filters, searches and sorts on the name
   stored with the request, so it can differ from the name the cell shows after a person is renamed. Who asked is
@@ -269,9 +270,9 @@ through them. Each view is a part of the page, see [layout](shell.md#layout).
   table keeps its toolbar. It offers no publish or activate button.
 - **Tenant.** The tenant's status, a `StatusTag` in `neutral` when `active` and in `attention` when
   `readOnly`, and each application's active release, as a table with the
-  application, the release number and label, and the activation time. A reader who may use Studio opens the
-  application in Studio from its name, and its release page from the release. The table has Filter on
-  Application, Release and Activated (the day), kept in the address as `applications.filter`. It
+  application, the release number and label, and the activation time. The application and the release are plain
+  text. A reader who may use Studio opens the application in Studio from the row's Open in Studio button. The table
+  has Filter on Application, Release and Activated (the day), kept in the address as `applications.filter`. It
   shows every row with no pager.
 
 ## Commands

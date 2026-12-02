@@ -44,7 +44,7 @@ is set, and the backup CronJob only when `backup.bucket` is set, see
 ```mermaid
 flowchart LR
     browsers["Browsers"]
-    dns["DNS zone of the region, wildcard record"]
+    dns["DNS zone of the region, a CNAME record for each tenant"]
     subgraph cell ["Cell vn-1"]
         ingress["Ingress with the wildcard certificate"]
         server["axis-server replicas"]
@@ -58,7 +58,7 @@ flowchart LR
         storage[("Object storage")]
     end
     browsers -->|"tenant host"| dns
-    dns -->|"wildcard record"| ingress
+    dns -->|"CNAME record"| ingress
     ingress -->|"HTTPS"| server
     server -->|"sign-in"| identity
     publisher -->|"admin client"| identity
@@ -79,11 +79,8 @@ Each tenant gets a subdomain of its region's domain, and may add a host of its o
 that it controls the host.
 
 - **Tenant subdomain.** Each region has a domain for its tenants, `Cell:TenantDomain`, such as
-  `vn.example.com`, and a new tenant gets the host `<tenant id>.<tenant domain>`. The DNS zone has a
-  wildcard record `*.<tenant domain>` that points at the cell's ingress. A second cell in the region
-  gets its tenants' records one by one instead of the wildcard.
-- **A record for each tenant** _(planned for M33)_. Each tenant's subdomain has a `CNAME` record of
-  its own, which the control plane writes, and the zone has no wildcard record, see
+  `vn.example.com`, and a new tenant gets the host `<tenant id>.<tenant domain>`. The control plane
+  writes a `CNAME` record of its own for that host, pointing at the cell's ingress, see
   [routing a host](region-directory.md#routing-a-host).
 - **Wildcard certificate.** The cell's ingress serves one certificate for `*.<tenant domain>`.
   cert-manager gets and renews it over ACME with the DNS-01 challenge, because a wildcard needs DNS

@@ -16,7 +16,7 @@ import { chooseRowAction } from '../test/antd'
 import { stubResizeObserver } from '../test/resizeObserver'
 import { ShellAsideHost } from '../test/shellAsideHost'
 import type { DesignerLayer } from './LayerMarkViews'
-import { paletteEntries } from './processPalette'
+import { paletteEntries } from './processPaletteModel'
 import StudioProcessDesign from './StudioProcessDesign'
 
 // A download is saved through `saveFile`, which the test reads instead of clicking a link jsdom cannot follow.
@@ -293,7 +293,7 @@ describe('a module process with a customization layer', () => {
     return onReset
   }
 
-  it('marks a changed step on its graph node and on its card, with Reset to module', async () => {
+  it('marks a changed step on its graph node and on its block, with Reset to module', async () => {
     const onReset = renderLayered()
 
     expect(await screen.findByRole('button', { name: 'check, decision, Changed' }, slow)).toBe(

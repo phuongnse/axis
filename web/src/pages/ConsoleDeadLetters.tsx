@@ -1,7 +1,8 @@
 import { SendOutlined } from '@ant-design/icons'
 import { AxisAlert } from '../platform/AxisAlert'
 import { useEffect, useMemo, useState } from 'react'
-import { AxisTable, type AxisColumn, type AxisRowAction } from '../platform/AxisTable'
+import { AxisTable, type AxisColumn } from '../platform/AxisTable'
+import type { AxisAction } from '../platform/menuActions'
 import {
   consoleDeadLettersPath,
   fetchConsoleDeadLetters,
@@ -55,7 +56,7 @@ const deadLetterTones: Record<string, StatusTone> = { open: 'attention', redeliv
  * newest first until the view sorts them, including those that belong to no process, paged on the server. The table has
  * Search, Filter, Columns, Refresh, a sort on Kind, Attempts, State and Created, and a pager with a page size, all kept in
  * the address under the `deadLetters.` prefix, because Schedules on the same page keeps the plain names, see
- * docs/reference/operator-console.md#views and docs/reference/actions-and-controls.md#tables.
+ * docs/reference/operator-console.md#views and docs/reference/tables.md#tables.
  * A row has a button for each command the server lists in the item's `commands`, and the view never decides which
  * letter may take one. A button opens the reason dialog, and a success reads the list again. A failure, a 403
  * included, shows an error in this part only.
@@ -197,7 +198,7 @@ export function ConsoleDeadLetters({ applications, locale }: ConsoleDeadLettersP
           actions: (item) =>
             deadLetterCommands
               .filter((command) => item.commands.includes(command))
-              .map((command): AxisRowAction => ({
+              .map((command): AxisAction => ({
                 key: command,
                 labelKey: `shell.inspector.commands.${command}`,
                 ...(command === 'redeliver' ? { icon: <SendOutlined /> } : { meaning: 'remove' as const }),

@@ -1,6 +1,7 @@
 import { EllipsisOutlined } from '@ant-design/icons'
 import { Button, Dropdown, Flex, Space, Tooltip, type ButtonProps, type FlexProps } from 'antd'
 import {
+  Children,
   createContext,
   useContext,
   useLayoutEffect,
@@ -11,13 +12,13 @@ import {
   type ReactNode,
   type Ref,
 } from 'react'
-import { useSelectedItemTint } from './antTheme'
+import { textButtonClass, useSelectedItemTint } from './antTheme'
 import { Chevron } from './Chevron'
 import type { ButtonRole } from './buttonRoles'
 import { fillText } from './fillText'
 import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
-import { menuOf, type MenuAction } from './menuActions'
+import { actionText, menuOf, type AxisAction } from './menuActions'
 import { focusFollowsTab } from './tabFocus'
 
 type Base = Omit<ButtonProps, 'type' | 'color' | 'variant' | 'danger' | 'role' | 'icon'> & {
@@ -82,6 +83,11 @@ function isIconButton(props: AxisButtonProps): props is IconButtonProps {
   return props.nameKey !== undefined
 }
 
+/** The class of a text button, kept beside any class the caller passes. */
+function textClass(className: string | undefined): string {
+  return className ? `${textButtonClass} ${className}` : textButtonClass
+}
+
 type Marks = { 'aria-pressed'?: boolean | 'true' | 'false' | 'mixed'; 'aria-current'?: unknown }
 
 /**
@@ -124,6 +130,7 @@ function IconButton(props: IconButtonProps) {
     doneKey,
     icon,
     style,
+    className,
     disabled,
     onClick,
     onMouseEnter,
@@ -145,6 +152,9 @@ function IconButton(props: IconButtonProps) {
   const hushed = useRef(false)
   const name = nameValues ? fillText(t(nameKey), nameValues) : t(nameKey)
   const tone: CSSProperties = destructive && !disabled ? { color: colour.dangerText } : {}
+  // A button with an address is a link, and a link never takes an underline,
+  // see docs/reference/actions-and-controls.md#buttons.
+  const linkStyle: CSSProperties = attributes.href ? { textDecoration: 'none' } : {}
   return (
     <Tooltip
       title={doneKey === undefined ? name : t(doneKey)}
@@ -157,10 +167,11 @@ function IconButton(props: IconButtonProps) {
       <Button
         {...chosen.rest}
         type={joined ? 'default' : 'text'}
+        className={joined ? className : textClass(className)}
         disabled={disabled}
         aria-label={nameSuffix ? `${name} ${nameSuffix}` : name}
         icon={<span aria-hidden>{icon}</span>}
-        style={{ ...tone, ...chosen.style, ...style }}
+        style={{ ...tone, ...chosen.style, ...linkStyle, ...style }}
         onMouseEnter={(event) => {
           pointerOver.current = true
           onMouseEnter?.(event)
@@ -181,18 +192,6 @@ function IconButton(props: IconButtonProps) {
       />
     </Tooltip>
   )
-}
-
-/**
- * An action of an `AxisActionRow` that folds, see docs/reference/actions-and-controls.md#buttons. It is a secondary
- * button, or a menu entry once the row folds. `labelKey` is the text key of its text, `attributes` go to its button.
- */
-export interface AxisFoldAction {
-  key: string
-  labelKey: string
-  disabled?: boolean
-  onClick: () => void
-  attributes?: object
 }
 
 /** Justifies the row like `justify`, but starts the row at its start edge when the content is wider, so it can be measured. */
@@ -219,13 +218,12 @@ export function AxisActionRow({
   outlined,
 }: {
   children?: ReactNode
-  fold?: AxisFoldAction[]
+  fold?: AxisAction[]
   end?: ReactNode
   justify?: FlexProps['justify']
   align?: FlexProps['align']
   outlined?: boolean
 }) {
-  const t = useText()
   const rowRef = useRef<HTMLDivElement>(null)
   const measureRef = useRef<() => void>(() => {})
   const needed = useRef(0)
@@ -279,47 +277,67 @@ export function AxisActionRow({
     <ActionRowContext.Provider value={!outlined}>
       <Flex gap="small" justify={justify} align={align} {...rowProps}>
         {children}
-        {fold &&
-          (folding && folded ? (
-            <Dropdown
-              trigger={['click']}
-              autoFocus
-              menu={{
-                items: menuOf(fold.map((action) => ({ ...action, label: t(action.labelKey) }))),
-                'aria-label': t('shell.actionRow.more'),
-              }}
-            >
-              <AxisButton role="subtle" nameKey="shell.actionRow.more" icon={<EllipsisOutlined />} />
-            </Dropdown>
-          ) : (
-            fold.map((action) => (
-              <AxisButton
-                key={action.key}
-                role="secondary"
-                disabled={action.disabled}
-                onClick={action.onClick}
-                {...action.attributes}
-              >
-                {t(action.labelKey)}
-              </AxisButton>
-            ))
-          ))}
+        {fold && (folding && folded ? <FoldMenu actions={fold} /> : <FoldButtons actions={fold} />)}
         {end}
       </Flex>
     </ActionRowContext.Provider>
   )
 }
 
+/** The "…" menu of `actions`, named More actions, see docs/reference/actions-and-controls.md#menus. */
+function FoldMenu({ actions }: { actions: readonly AxisAction[] }) {
+  const t = useText()
+  return (
+    <Dropdown
+      trigger={['click']}
+      autoFocus
+      menu={{
+        ...menuOf(actions, t),
+        'aria-label': t('shell.actionRow.more'),
+      }}
+    >
+      <AxisButton role="subtle" nameKey="shell.actionRow.more" icon={<EllipsisOutlined />} />
+    </Dropdown>
+  )
+}
+
+/** The `actions` as secondary buttons, in their order, each with its spinner while it waits. */
+function FoldButtons({ actions }: { actions: readonly AxisAction[] }) {
+  const t = useText()
+  return (
+    <>
+      {actions.map((action) => (
+        <AxisButton
+          key={action.key}
+          role="secondary"
+          loading={action.loading}
+          destructive={action.destructive}
+          disabled={action.disabled}
+          onClick={action.onClick}
+          {...action.attributes}
+        >
+          {actionText(action, t)}
+        </AxisButton>
+      ))}
+    </>
+  )
+}
+
 /**
  * The actions of a title row, such as a section's or a field group's, each drawn in its own role, see
  * docs/reference/shell.md#layout. Unlike an `AxisActionRow`, it draws no action as a text button, so a section's Add
- * keeps its border and a tool stays subtle.
+ * keeps its border and a tool stays subtle. With `fold` of two or more actions, and three actions in all counting the
+ * children, the `fold` actions become one "…" More actions menu beside the children. A joined group among the children
+ * counts as one action. Otherwise they are secondary buttons, see docs/reference/actions-and-controls.md#menus.
  */
-export function TitleRowActions({ children }: { children: ReactNode }) {
+export function TitleRowActions({ children, fold = [] }: { children?: ReactNode; fold?: AxisAction[] }) {
+  const count = Children.toArray(children).length + fold.length
+  const folded = count >= 3 && fold.length >= 2
   return (
     <ActionRowContext.Provider value={false}>
       <Flex gap="small" align="center" wrap>
         {children}
+        {folded ? <FoldMenu actions={fold} /> : fold.length > 0 && <FoldButtons actions={fold} />}
       </Flex>
     </ActionRowContext.Provider>
   )
@@ -336,7 +354,9 @@ export function TitleRowActions({ children }: { children: ReactNode }) {
  * `finish` is a solid `danger` fill with white text. `selected` draws a subtle button on the selected tint in
  * `primaryText`, and sets the one `aria-pressed`, or `aria-current` for `"page"` and `"step"`, in place of any the caller
  * passes. Inside an `AxisActionRow`, `secondary` and `subtle` are text buttons, and a destructive `secondary` is in
- * `dangerText`. `caret` adds a down caret after the text of any text role. The role is not passed on to the DOM.
+ * `dangerText`. Every text button carries `textButtonClass`. `caret` adds a down caret after the text of any text role.
+ * The role is not passed on to the DOM. A button with an `href` is a link that draws no underline, see
+ * docs/reference/actions-and-controls.md#buttons.
  */
 export function AxisButton(props: AxisButtonProps) {
   const { colour } = useDesignTokens()
@@ -345,7 +365,10 @@ export function AxisButton(props: AxisButtonProps) {
 
   if (isIconButton(props)) return <IconButton {...props} />
 
-  const { role, style, disabled, caret, children, destructive, selected, ...attributes } = props
+  const { role, style: callerStyle, className, disabled, caret, children, destructive, selected, ...attributes } = props
+  // A button with an address is a link, and a link never takes an underline,
+  // see docs/reference/actions-and-controls.md#buttons.
+  const style: CSSProperties | undefined = attributes.href ? { textDecoration: 'none', ...callerStyle } : callerStyle
   const chosen = withSelected(selected, attributes, tint, colour.primaryText, disabled)
   const body = {
     ...chosen.rest,
@@ -360,6 +383,7 @@ export function AxisButton(props: AxisButtonProps) {
           {...body}
           type="primary"
           danger
+          className={className}
           disabled={disabled}
           style={
             disabled
@@ -368,7 +392,7 @@ export function AxisButton(props: AxisButtonProps) {
           }
         />
       ) : (
-        <Button {...body} type="primary" disabled={disabled} style={style} />
+        <Button {...body} type="primary" className={className} disabled={disabled} style={style} />
       )
     case 'main':
       // A region's main action keeps its border wherever it sits, even beside a finish button.
@@ -377,19 +401,29 @@ export function AxisButton(props: AxisButtonProps) {
           {...body}
           color={destructive ? 'danger' : 'primary'}
           variant="outlined"
+          className={className}
           disabled={disabled}
           style={{ ...outline(destructive ? colour.dangerText : colour.primaryText), ...style }}
         />
       )
     case 'secondary':
       if (!destructive) {
-        return <Button {...body} type={inRow ? 'text' : 'default'} disabled={disabled} style={style} />
+        return (
+          <Button
+            {...body}
+            type={inRow ? 'text' : 'default'}
+            className={inRow ? textClass(className) : className}
+            disabled={disabled}
+            style={style}
+          />
+        )
       }
       return (
         <Button
           {...body}
           color="danger"
           variant={inRow ? 'text' : 'outlined'}
+          className={inRow ? textClass(className) : className}
           disabled={disabled}
           style={{ ...(inRow ? tinted(colour.dangerText) : outline(colour.dangerText)), ...style }}
         />
@@ -400,11 +434,18 @@ export function AxisButton(props: AxisButtonProps) {
           {...body}
           color="danger"
           variant="text"
+          className={textClass(className)}
           disabled={disabled}
           style={{ ...tinted(colour.dangerText), ...chosen.style, ...style }}
         />
       ) : (
-        <Button {...body} type="text" disabled={disabled} style={{ ...chosen.style, ...style }} />
+        <Button
+          {...body}
+          type="text"
+          className={textClass(className)}
+          disabled={disabled}
+          style={{ ...chosen.style, ...style }}
+        />
       )
   }
 }
@@ -466,8 +507,8 @@ export function AxisSplitButton({
   menu,
   nameSuffix,
 }: {
-  action: MenuAction
-  menu: readonly MenuAction[]
+  action: AxisAction
+  menu: readonly AxisAction[]
   nameSuffix?: string
 }) {
   const t = useText()
@@ -475,14 +516,15 @@ export function AxisSplitButton({
     <Space.Compact>
       <AxisButton
         role="secondary"
-        aria-label={nameSuffix ? `${action.label} ${nameSuffix}` : undefined}
+        aria-label={nameSuffix ? `${actionText(action, t)} ${nameSuffix}` : undefined}
+        destructive={action.destructive}
         disabled={action.disabled}
         onClick={action.onClick}
         {...action.attributes}
       >
-        {action.label}
+        {actionText(action, t)}
       </AxisButton>
-      <Dropdown trigger={['click']} autoFocus menu={{ items: menuOf(menu), 'aria-label': t('shell.actionRow.more') }}>
+      <Dropdown trigger={['click']} autoFocus menu={{ ...menuOf(menu, t), 'aria-label': t('shell.actionRow.more') }}>
         <AxisButton role="subtle" joined nameKey="shell.actionRow.more" nameSuffix={nameSuffix} icon={<Chevron />} />
       </Dropdown>
     </Space.Compact>

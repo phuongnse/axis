@@ -76,7 +76,7 @@ away instead.
 A list of objects is a table with one column per property, named by its field text. A list of plain
 values and a map with marked keys are rows of inputs, with no box round a row, and spacing sets the
 rows apart. Add, or Add row in a dialog, sits on the list's title row. Each row's Remove is its row action, see
-[tables](actions-and-controls.md#tables). A field in `readOnlyNames` shows none of them.
+[tables](tables.md#tables). A field in `readOnlyNames` shows none of them.
 
 - **A cell shows content, never a bare count.** A cell shows the value, Yes or No, a label's text, a
   nested list's items one to a line, or a map's entries as `key: value`. A label shows its text in the
@@ -142,7 +142,7 @@ is shown by its own editor, and deleting it breaks nothing it uses, so it has no
 [D141](../decisions/d141-the-reference-index-and-what-uses-a-resource.md). Changing the editor's tab clears every
 table's search, filter, sort, page and page size from the address, so one tab's view never filters another's table.
 
-The tab is the [standard table](actions-and-controls.md#tables), flat, with search and Filter on each column: Name as
+The tab is the [standard table](tables.md#tables), flat, with search and Filter on each column: Name as
 text, and Kind and How it is used as choices of those in the rows:
 
 1. Name: the other resource by its label, as the link that opens it at the path of the reference.
@@ -172,7 +172,7 @@ With nothing to save it is not drawn. At narrow width the bar's actions wrap, as
   on a site's form, see [layout](shell.md#layout) and [saving](form-widget.md#saving).
 - **Undo and Redo**. They show, as icons after the line, only where the editor gives them, so a site's
   form has none.
-- **Discard** _(planned, #5133)_. Discard is in the destructive tone, drawn in `dangerText`, wherever the bar shows.
+- **Discard**. Discard is in the destructive tone, drawn in `dangerText`, wherever the bar shows.
 
 ## Form and JSON
 
@@ -208,9 +208,9 @@ The JSON view is a CodeMirror editor with JSON highlighting and line numbers.
 | Action   | What it does                                                                                                                                                                                                                                                                                                                                                                  |
 | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Problems | "2 problems", a text button in `dangerText`, shows only while there are any, and moves to the next one.                                                                                                                                                                                                                                                                       |
-| Find     | An icon, also Ctrl+F or Cmd+F, opens a bar at the top of the view, because the browser's own find cannot see the lines a code editor has not drawn. It counts the matches, as "1 of 22", from where it opened. Enter and Shift+Enter move between them, and Escape closes it and goes back to the text. Each match has a thin outline and the one in focus the selected tint. |
-| Format   | An icon that lays the JSON out again. It is off while the text is not JSON.                                                                                                                                                                                                                                                                                                   |
-| Copy     | An icon that copies the whole text and says so.                                                                                                                                                                                                                                                                                                                               |
+| Find     | A text button, also Ctrl+F or Cmd+F, opens a bar at the top of the view, because the browser's own find cannot see the lines a code editor has not drawn. It counts the matches, as "1 of 22", from where it opened. Enter and Shift+Enter move between them, and Escape closes it and goes back to the text. Each match has a thin outline and the one in focus the selected tint. |
+| Format   | A text button that lays the JSON out again. It is off while the text is not JSON.                                                                                                                                                                                                                                                                                                   |
+| Copy     | A text button that copies the whole text and says so.                                                                                                                                                                                                                                                                                                                               |
 
 ## Studio API
 

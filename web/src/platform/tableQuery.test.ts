@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FieldMetadata } from './site'
-import type { FilterGroup } from './tableFilter'
+import type { FilterGroup } from './tableFilterModel'
 import {
   columnsChoice,
   ownEntries,

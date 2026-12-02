@@ -1,6 +1,6 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { DatePicker, Drawer, Table, theme } from 'antd'
+import { ConfigProvider, DatePicker, Drawer, Table, theme } from 'antd'
 import viVN from 'antd/locale/vi_VN'
 import dayjs from 'dayjs'
 import { useContext, useEffect, type ReactNode } from 'react'
@@ -8,6 +8,7 @@ import { MemoryRouter, type InitialEntry } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyDescription } from '../test/antd'
 import { antLocaleFor, dayjsLocaleFor } from './antLocale'
+import { resetCurrentUser, sharedCurrentUser } from './currentUserCache'
 import { ContentInsetContext } from './contentInsetContext'
 import { designTokensFor, sizeTokens, spacingTokens } from './designTokens'
 import { PreferencesMenu } from './PreferencesMenu'
@@ -125,9 +126,12 @@ function stubAbout(version: string | null) {
   )
 }
 
-// The 401 answers the footer's GET /api/about, so the footer shows no version. The 404 answers the account
-// button's GET /api/me, so the button shows nothing.
-beforeEach(() => stubAbout(null))
+// The 401 answers the footer's GET /api/about, so the footer shows no version. Nobody is signed in, so the shell
+// draws its frame at once, as it waits for GET /api/me before it draws anything.
+beforeEach(async () => {
+  stubAbout(null)
+  await sharedCurrentUser(async () => null)
+})
 
 afterEach(() => {
   dayjs.locale('en')
@@ -248,6 +252,36 @@ describe('Shell at narrow width', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it('stacks the right column under the content at the width of the window', async () => {
+    renderShell(
+      'en',
+      ['/'],
+      notesNavigation.slice(0, 1),
+      <ShellAside>
+        <p>Side</p>
+      </ShellAside>,
+    )
+
+    const column = (await screen.findByText('Side')).closest('#shell-aside')!
+    expect(column).toHaveStyle({ width: '100%' })
+    expect(column.parentElement).toHaveStyle({ flexDirection: 'column' })
+  })
+
+  it('does not give the page zero width, as a sider layout would', async () => {
+    renderShell(
+      'en',
+      ['/'],
+      notesNavigation.slice(0, 1),
+      <ShellAside>
+        <p>Side</p>
+      </ShellAside>,
+    )
+
+    const row = (await screen.findByText('Side')).closest('#shell-aside')!.parentElement!
+    expect(row).not.toHaveClass('ant-layout-has-sider')
+    expect(row.querySelector('main')).not.toHaveStyle({ width: '0px' })
   })
 
   it('hides the navigation behind a closed Menu button', () => {
@@ -387,7 +421,7 @@ describe('PreferencesMenu', () => {
     expect(onLocaleChange).toHaveBeenCalledExactlyOnceWith('vi')
   })
 
-  it('marks the current language and theme as selected, with a divider between the groups', async () => {
+  it('marks the current language and theme as selected, with no divider between the groups', async () => {
     localStorage.setItem('axis.themeMode', 'light')
     renderPreferences()
 
@@ -398,7 +432,7 @@ describe('PreferencesMenu', () => {
     expect(menu.getByRole('menuitemradio', { name: 'Light' })).toHaveClass(selected)
     expect(menu.getByRole('menuitemradio', { name: 'Tiếng Việt' })).not.toHaveClass(selected)
     expect(menu.getByRole('menuitemradio', { name: 'Dark' })).not.toHaveClass(selected)
-    expect(menu.getAllByRole('separator')).toHaveLength(1)
+    expect(menu.queryAllByRole('separator')).toHaveLength(0)
   })
 
   it('switches to the dark theme, stores it and marks it as current', async () => {
@@ -793,6 +827,132 @@ describe('ShellNavigation groups', () => {
   })
 })
 
+describe('ShellNavigation parent entries', () => {
+  // rc-menu reads the legacy `which` of a key event, which userEvent leaves at 0, so the keys go in with it.
+  const press = (key: string, which: number) =>
+    fireEvent.keyDown(document.activeElement!, { key, keyCode: which, which })
+  const focus = (element: HTMLElement) => act(() => element.focus())
+
+  const requests = {
+    key: 'requests',
+    label: 'Requests',
+    icon: 'inbox',
+    children: [
+      { key: 'all', path: '/r/all', label: 'All' },
+      { key: 'mine', path: '/r/mine', label: 'Mine' },
+    ],
+  }
+
+  it('opens and folds in place with the keyboard', async () => {
+    render(
+      <MemoryRouter>
+        <ShellNavigation entries={[requests]} />
+      </MemoryRouter>,
+    )
+    const parent = screen.getByRole('menuitem', { name: 'Requests' })
+    expect(parent).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.queryByRole('link', { name: 'All' })).toBeNull()
+
+    focus(parent)
+    press('Enter', 13)
+    expect(parent).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('link', { name: 'All' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Mine' })).toBeInTheDocument()
+
+    press('Enter', 13)
+    expect(parent).toHaveAttribute('aria-expanded', 'false')
+    await waitFor(() => expect(screen.getByRole('link', { name: 'All', hidden: true })).not.toBeVisible())
+  })
+
+  const parents = [
+    { key: 'history', path: '/studio?view=history', label: 'History' },
+    {
+      key: 'requests',
+      label: 'AI requests',
+      icon: 'inbox',
+      children: [
+        { key: 'requests:all', path: '/studio?view=requests', label: 'All requests' },
+        { key: 'requests:needsAction', path: '/studio?view=requests&filter=x', label: 'Needs action' },
+      ],
+    },
+  ]
+  // Without motion a folded submenu leaves the document at once, as jsdom runs no animations.
+  const navigation = (activeKey: string, collapsed = false, entries: typeof parents = parents) => (
+    <ConfigProvider theme={{ token: { motion: false } }}>
+      <MemoryRouter>
+        <ShellNavigation entries={entries} activeKey={activeKey} collapsed={collapsed} />
+      </MemoryRouter>
+    </ConfigProvider>
+  )
+
+  it('opens by itself while one of its entries is marked', () => {
+    render(navigation('requests:needsAction'))
+
+    expect(screen.getByRole('link', { name: 'Needs action' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'All requests' })).toBeVisible()
+  })
+
+  it('stays folded after a click on its title, until another entry is marked', async () => {
+    const { rerender } = render(navigation('requests:all'))
+
+    const title = screen.getByRole('menuitem', { name: 'AI requests' })
+    await userEvent.click(title)
+    expect(title).toHaveAttribute('aria-expanded', 'false')
+
+    rerender(navigation('requests:all'))
+    expect(title).toHaveAttribute('aria-expanded', 'false')
+
+    rerender(navigation('requests:needsAction'))
+    expect(title).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('link', { name: 'Needs action' })).toBeVisible()
+  })
+
+  it('opens again after another entry is marked and the parent is marked back', async () => {
+    const { rerender } = render(navigation('requests:all'))
+
+    const title = screen.getByRole('menuitem', { name: 'AI requests' })
+    await userEvent.click(title)
+    expect(title).toHaveAttribute('aria-expanded', 'false')
+
+    rerender(navigation('history'))
+    rerender(navigation('requests:all'))
+
+    expect(title).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('link', { name: 'All requests' })).toBeVisible()
+  })
+
+  it('opens when it is drawn after its marked entry, as the reader arrives after the sidebar', () => {
+    const { rerender } = render(navigation('requests:all', false, [parents[0]]))
+    expect(screen.queryByRole('menuitem', { name: 'AI requests' })).toBeNull()
+
+    rerender(navigation('requests:all'))
+
+    expect(screen.getByRole('menuitem', { name: 'AI requests' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('link', { name: 'All requests' })).toBeVisible()
+  })
+
+  it('keeps the parent icon when collapsed, and its entries as icons', () => {
+    render(navigation('requests:all', true))
+
+    expect(
+      screen.getByRole('menuitem', { name: 'AI requests' }).querySelector('.anticon[aria-hidden="true"]'),
+    ).not.toBeNull()
+  })
+
+  it('shows a collapsed parent as its icon, with none of its entries in place', () => {
+    render(
+      <MemoryRouter>
+        <ShellNavigation entries={[requests]} activeKey="mine" collapsed />
+      </MemoryRouter>,
+    )
+
+    expect(screen.getByRole('menuitem', { name: 'Requests' })).toBeInTheDocument()
+    expect(screen.getByRole('img', { hidden: true })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'All' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Mine' })).toBeNull()
+  })
+})
+
 describe('Shell scrolling', () => {
   it('keeps the header at the top while the page scrolls', () => {
     renderShell('en', ['/'], notesNavigation)
@@ -884,6 +1044,8 @@ describe('Shell account slot', () => {
   ]
 
   function renderWith(account?: ReactNode) {
+    // This user is the one that GET /api/me answers, not the signed-out one that the file's setup settled.
+    resetCurrentUser()
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string) =>

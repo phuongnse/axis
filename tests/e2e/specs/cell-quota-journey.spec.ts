@@ -1,10 +1,12 @@
 import type { Browser, Page } from '@playwright/test'
 import { expect, test } from '../test'
+import { giveApplicationRole } from '../application-roles'
 import { startCell } from '../cell'
 import { confirmDialog, waitForDialog } from '../dialogs'
 import { fieldLabel } from '../fields'
 import { addAuthenticator, submitCode, submitPassword } from '../keycloak'
 import { psql } from '../postgres'
+import { chooseMoreAction } from '../shell'
 import { addRealmAccount, clearRequiredActions, giveRealmRole, setRealmPassword } from '../tenant-realm'
 import { liveTotp } from '../totp'
 
@@ -75,24 +77,6 @@ async function signInFirstAdministrator(tenant: string): Promise<Page> {
   return page
 }
 
-/** Gives the administrator the `admin` role of the Approvals application, on the users page. */
-async function giveApplicationAdmin(page: Page, tenant: string) {
-  const email = `first-admin@${tenant}.test`
-  await page.goto(`https://${host(tenant)}/users`)
-  const main = page.getByRole('main')
-  await main.getByRole('searchbox', { name: 'Search', exact: true }).fill(email)
-  await page.keyboard.press('Enter')
-  await main.getByRole('row').filter({ hasText: email }).getByRole('link').click()
-
-  const section = page.getByTestId('user-roles').getByRole('region', { name: 'Approvals', exact: true })
-  const role = section.getByTestId('user-role').filter({ hasText: 'admin' })
-  await role.getByRole('button', { name: 'Give', exact: true }).click()
-  const dialog = await waitForDialog(page, 'Give this role?')
-  await expect(dialog).toContainText('Role: admin')
-  await dialog.getByRole('button', { name: 'Give', exact: true }).click()
-  await expect(role.getByText('Given', { exact: true })).toBeVisible()
-}
-
 /** Opens the form of a new department on `tenant`'s Departments page, fills it and saves. */
 async function openNewDepartment(page: Page, tenant: string, code: string, name: string) {
   await page.goto(`https://${host(tenant)}${departments}`)
@@ -131,7 +115,7 @@ test('the operator creates two tenants from the approvals application and their 
 
   for (const tenant of [full, room]) {
     administrators[tenant] = await signInFirstAdministrator(tenant)
-    await giveApplicationAdmin(administrators[tenant], tenant)
+    await giveApplicationRole(administrators[tenant], `https://${host(tenant)}`, `first-admin@${tenant}.test`, 'Approvals', 'admin')
     // Both tenants save a department while neither is over its quota.
     await saveDepartment(administrators[tenant], tenant, 'FIRST', `First department of ${tenant}`)
   }
@@ -149,7 +133,7 @@ test('the operator lowers a quota under the use of a tenant, its save is refused
   }
 
   await operator.goto(`${consoleUrl}tenants/${full}`)
-  await operator.getByTestId('cell-tenant-set-quotas').click()
+  await chooseMoreAction(operator, 'cell-tenant-set-quotas')
   const dialog = await waitForDialog(operator)
   await expect(dialog).toContainText(full)
   await dialog.getByRole('radiogroup', { name: 'Storage (bytes)', exact: true }).getByRole('radio', { name: /^A value/ }).check()
@@ -188,14 +172,14 @@ test('the operator exports the tenant over its quota, downloads the ZIP after th
   await expect(jobs.getByRole('row').nth(1)).toContainText('export', { timeout: 60_000 })
   await expect(jobs.getByRole('row').nth(1)).toContainText('Succeeded', { timeout: 120_000 })
 
-  await page.getByTestId('cell-tenant-download').click()
+  await chooseMoreAction(page, 'cell-tenant-download')
   const warning = await waitForDialog(page)
   await expect(warning).toContainText('restricted data')
   const download = page.waitForEvent('download')
   await confirmDialog(page, 'Download')
   expect((await download).suggestedFilename()).toMatch(new RegExp(`^${full}-[0-9a-f-]{36}\\.zip$`))
 
-  await page.getByTestId('cell-tenant-delete').click()
+  await chooseMoreAction(page, 'cell-tenant-delete')
   const dialog = await waitForDialog(page)
   await dialog.getByTestId('cell-tenant-delete-id').fill(full)
   await confirmDialog(page, 'Delete')

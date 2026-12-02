@@ -11,7 +11,7 @@ import { siteAddress } from '../platform/siteLinks'
 import { TaskPage } from '../platform/TaskPage'
 import { useText } from '../platform/texts'
 import { WidgetTree } from '../platform/WidgetTree'
-import { leafWidgets } from '../platform/widgetTree'
+import { leafWidgets } from '../platform/widgetTreeModel'
 import { useApplicationSite, useSiteLocale } from './context'
 import { ShellError } from './LocaleLoadFailed'
 import { NotFoundPage } from './NotFoundPage'
@@ -281,7 +281,10 @@ function SitePage({
   return (
     <PageLayout title={t(page.titleKey)}>
       <RecordList value={recordListFor(trail, page.name)}>
-        <WidgetTree widgets={page.widgets} renderLeaf={(widget) => <PageLeaf widget={widget} {...leafProps} />} />
+        <WidgetTree
+          widgets={page.widgets}
+          renderLeaf={(widget) => <PageLeaf widget={widget} {...leafProps} namesPage={widget === recordPageDetail} />}
+        />
       </RecordList>
     </PageLayout>
   )

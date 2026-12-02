@@ -7,6 +7,8 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { chooseOption, emptyDescription, formItem, optionTexts } from '../test/antd'
 import { ShellAsideHost } from '../test/shellAsideHost'
 import { dialog } from '../test/tableFilter'
+import { changeTint } from './changeTint'
+import { designTokensFor } from './designTokens'
 import { isSignInNeeded } from './signInNeeded'
 import { assignLocation } from './navigation'
 import { ProcessInstancePage } from './ProcessInstancePage'
@@ -218,9 +220,13 @@ function detailFailedAt(problem: { code: string; values: Record<string, number> 
 const studioResourceId = '0192f6d1-7b2e-7c40-8a9f-6e7d8c9b0a1f'
 
 /** The detail text with the application and the resource that open the process in Studio. */
-function detailWithStudio() {
+function detailWithStudio(commands?: string[]) {
   const detail = JSON.parse(detailText) as Record<string, unknown>
-  return JSON.stringify({ ...detail, studio: { app: 'PurchasingApp', resource: studioResourceId } })
+  return JSON.stringify({
+    ...detail,
+    ...(commands && { commands }),
+    studio: { app: 'PurchasingApp', resource: studioResourceId },
+  })
 }
 
 const parentId = '0192f4c0-1a2b-7c3d-8e4f-5a6b7c8d9e01'
@@ -338,6 +344,44 @@ function detailLooping() {
       run('again', null, 4),
       run('check', 'otherwise', 6),
       { ...run('done', null, 8), finishedAt: '2026-10-10T02:05:08.100Z' },
+    ],
+  })
+}
+
+/** The instance waiting for the event `OrderShipped` at its only wait, whose event has the label key `eventLabelKey`, or none. */
+function detailWaitingForEvent(eventLabelKey: string | null) {
+  const detail = JSON.parse(detailText) as Record<string, unknown>
+  return JSON.stringify({
+    ...detail,
+    state: 'waiting',
+    step: 'waitShipped',
+    tasks: [],
+    calls: [],
+    graph: {
+      start: 'waitShipped',
+      steps: [
+        {
+          name: 'waitShipped',
+          type: 'waitEvent',
+          labelKey: null,
+          event: 'OrderShipped',
+          eventLabelKey,
+          transitions: [{ next: 'done', on: null, branch: null, labelKey: null, after: null }],
+        },
+        { name: 'done', type: 'end', labelKey: null, event: null, eventLabelKey: null, transitions: [] },
+      ],
+    },
+    path: [
+      {
+        step: 'waitShipped',
+        startedAt: '2026-10-10T02:05:00.123456Z',
+        finishedAt: null,
+        decision: null,
+        output: null,
+        error: null,
+        problem: null,
+        traceId: null,
+      },
     ],
   })
 }
@@ -800,6 +844,44 @@ describe('ProcessInstancePage', () => {
     expect(within(screen.getByTestId('rf__node-done')).getByText('done')).toBeInTheDocument()
   })
 
+  it('names a waited event on the diagram by its label from the release texts', async () => {
+    stubApi({
+      detail: { status: 200, body: detailWaitingForEvent('events.orderShipped') },
+      releaseTexts: {
+        status: 200,
+        body: JSON.stringify({ locale: 'en', texts: { 'events.orderShipped': 'Order shipped' } }),
+      },
+    })
+
+    renderPage()
+
+    expect(await screen.findByText('Order shipped')).toBeInTheDocument()
+    expect(screen.queryByText('OrderShipped')).not.toBeInTheDocument()
+  })
+
+  it('names a waited event by its label in History and in Waits for', async () => {
+    stubApi({
+      detail: { status: 200, body: detailWaitingForEvent('events.orderShipped') },
+      releaseTexts: {
+        status: 200,
+        body: JSON.stringify({ locale: 'en', texts: { 'events.orderShipped': 'Order shipped' } }),
+      },
+    })
+
+    renderPage('?tab=history&step=waitShipped')
+
+    expect(await screen.findByRole('row', { name: /Waits for Order shipped\./ })).toBeInTheDocument()
+    expect((await stepPanel()).getByText('Order shipped')).toBeVisible()
+  })
+
+  it('names a waited event by its name in Waits for when its event has no label', async () => {
+    stubApi({ detail: { status: 200, body: detailWaitingForEvent(null) } })
+
+    renderPage('?step=waitShipped')
+
+    expect((await stepPanel()).getByText('OrderShipped')).toBeVisible()
+  })
+
   it('keeps the heading and shows the not-found line with no command on a 404', async () => {
     stubApi({ detail: { status: 404 } })
 
@@ -996,6 +1078,35 @@ describe('ProcessInstancePage', () => {
     await screen.findByTestId('inspector-instance')
     expect(screen.queryByTestId('inspector-command-cancel')).not.toBeInTheDocument()
     expect(screen.queryByTestId('inspector-command-retry')).not.toBeInTheDocument()
+  })
+
+  it('folds Cancel and Retry into the More actions menu beside Open in Studio', async () => {
+    stubApi({ detail: { status: 200, body: detailWithStudio(['cancel', 'retry']) } })
+
+    renderPage()
+
+    const heading = within(await screen.findByTestId('page-actions'))
+    expect(await heading.findByTestId('inspector-open-studio')).toHaveTextContent('Open in Studio')
+    expect(heading.getByRole('button', { name: 'More actions' })).toBeInTheDocument()
+    expect(heading.queryByTestId('inspector-command-cancel')).not.toBeInTheDocument()
+    expect(heading.queryByTestId('inspector-command-retry')).not.toBeInTheDocument()
+
+    await userEvent.click(heading.getByRole('button', { name: 'More actions' }))
+
+    expect(await screen.findByTestId('inspector-command-cancel')).toHaveTextContent('Cancel instance')
+    await userEvent.click(screen.getByTestId('inspector-command-retry'))
+    expect(await screen.findByRole('dialog')).toBeInTheDocument()
+  })
+
+  it('keeps a single command as a button beside Open in Studio', async () => {
+    stubApi({ detail: { status: 200, body: detailWithStudio(['cancel']) } })
+
+    renderPage()
+
+    const heading = within(await screen.findByTestId('page-actions'))
+    expect(await heading.findByTestId('inspector-open-studio')).toBeInTheDocument()
+    expect(heading.getByTestId('inspector-command-cancel')).toHaveTextContent('Cancel instance')
+    expect(heading.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
   })
 
   it('leaves out a command this build does not know', async () => {
@@ -1283,9 +1394,12 @@ describe('ProcessInstancePage', () => {
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'orderNumber (text)' }), { target: { value: '12' } })
     await userEvent.click(within(dialog).getByRole('button', { name: 'Send' }))
 
-    expect(await within(dialog).findByTestId('inspector-command-error')).toHaveTextContent(
-      'The request has errors. Not declared.',
-    )
+    const alert = await within(dialog).findByTestId('inspector-command-error')
+    expect(alert).toHaveTextContent('The request has errors. Not declared.')
+    expect(
+      alert.compareDocumentPosition(within(dialog).getByRole('textbox', { name: 'Reason' })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
@@ -1588,6 +1702,16 @@ function detailForRun({ calls, made }: { calls?: unknown[]; made?: Record<string
   return JSON.stringify(detail)
 }
 
+/** The run of `detailForRun` at `registerPurchase`, which raised the event `OrderPlaced` with the label key `eventLabelKey`, or none. */
+function detailRaisingEvent(eventLabelKey: string | null) {
+  const detail = JSON.parse(detailForRun({ calls: [], made: { event: { name: 'OrderPlaced', fields: [] } } })) as {
+    graph: { steps: Record<string, unknown>[] }
+  }
+  const step = detail.graph.steps.find((candidate) => candidate.name === 'registerPurchase')!
+  Object.assign(step, { event: 'OrderPlaced', eventLabelKey })
+  return JSON.stringify(detail)
+}
+
 async function stepPanel() {
   return within(await screen.findByTestId('inspector-step-run'))
 }
@@ -1846,7 +1970,7 @@ describe('ProcessInstancePage step run panel', () => {
     expect(panel.queryByText('503')).not.toBeInTheDocument()
   })
 
-  it('shows a changed field as a "−" line and a "+" line read as "Changed from X to Y", and a hidden change as Hidden', async () => {
+  it('shows a changed field as a "−" line and a "+" line on their tints with coloured marks, read as "Changed from X to Y", and a hidden change as Hidden', async () => {
     stubApi({
       detail: {
         status: 200,
@@ -1865,13 +1989,37 @@ describe('ProcessInstancePage step run panel', () => {
     renderPage('?step=registerPurchase&stepTab=output')
 
     const panel = await stepPanel()
+    const { colour } = designTokensFor('light')
     expect(panel.getByText('amount')).toBeVisible()
-    expect(panel.getByText('− 100')).toHaveAttribute('aria-hidden', 'true')
-    expect(panel.getByText('+ 120')).toHaveAttribute('aria-hidden', 'true')
+    const removed = panel.getByText('100')
+    expect(removed).toHaveAttribute('aria-hidden', 'true')
+    expect(removed).toHaveStyle({ background: changeTint(colour.danger) })
+    expect(within(removed).getByText('−')).toHaveStyle({ color: colour.dangerText })
+    const added = panel.getByText('120')
+    expect(added).toHaveAttribute('aria-hidden', 'true')
+    expect(added).toHaveStyle({ background: changeTint(colour.success) })
+    expect(within(added).getByText('+')).toHaveStyle({ color: colour.successText })
     expect(panel.getByText('Changed from 100 to 120')).toBeInTheDocument()
     const note = panel.getByText('note').closest('div')!
     expect(within(note).getByText('Hidden')).toBeVisible()
     expect(within(note).queryByText(/Changed from/)).not.toBeInTheDocument()
+  })
+
+  it('names a raised event by its label from the release texts', async () => {
+    stubApi({
+      detail: { status: 200, body: detailRaisingEvent('events.orderPlaced') },
+      releaseTexts: {
+        status: 200,
+        body: JSON.stringify({ locale: 'en', texts: { 'events.orderPlaced': 'Order placed' } }),
+      },
+    })
+
+    renderPage('?step=registerPurchase&stepTab=output')
+
+    const panel = await stepPanel()
+    expect(panel.getByText('Event raised')).toBeVisible()
+    expect(panel.getByText('Order placed')).toBeVisible()
+    expect(panel.queryByText('OrderPlaced')).not.toBeInTheDocument()
   })
 
   it('shows the event a run raised, the people it notified and the record it created', async () => {

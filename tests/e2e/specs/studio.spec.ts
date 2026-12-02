@@ -90,7 +90,7 @@ test.describe('Studio on a copy of its own', () => {
     await page.reload()
     await expect(page).toHaveURL(new RegExp(`/studio\\?app=PurchaseRequests&resource=${entity.id}$`))
     await expect(entitiesLink).toHaveAttribute('aria-current', 'page')
-    await expect(page.getByTestId('studio-resource-details')).toContainText('entities/purchase-request.json')
+    await expect(page.getByTestId('studio-resource-details')).toHaveAttribute('data-file', 'entities/purchase-request.json')
     await expect(page.getByTestId('studio-band')).toBeVisible()
   })
 
@@ -211,7 +211,7 @@ test.describe('Studio on a copy of its own', () => {
       .click()
 
     await expect(page).toHaveURL(new RegExp(`resource=${entity.id}&path=`))
-    await expect(page.getByTestId('studio-resource-details')).toContainText('entities/purchase-request.json')
+    await expect(page.getByTestId('studio-resource-details')).toHaveAttribute('data-file', 'entities/purchase-request.json')
   })
 
   test('an author picks a data source of a page from the names and the data source lists the page as used by', async ({
@@ -449,21 +449,30 @@ test.describe('Studio on a copy of its own', () => {
       ).toBeVisible()
 
       await page.goto(`${server.url}/studio?app=PurchaseRequests`)
-      const diagnostic = (await openProblems(page))
-        .getByRole('listitem')
-        .filter({ hasText: 'AXC0012' })
-      await expect(diagnostic).toContainText('AXC0012')
-      const link = diagnostic.getByRole('link', { name: 'SubmitPurchaseRequest', exact: true })
-      await expect(link).toHaveAttribute('href', /path=%2Finput%2F2%2Ftarget/)
+      const panel = await openProblems(page)
+      await expect(panel).toContainText('AXC0012')
+      // The link's address ends in the problem's path, so it finds the link however the panel groups its problems.
+      const link = panel.locator('a[href$="path=%2Finput%2F2%2Ftarget"]')
+      await expect(link).toBeVisible()
 
-      // Ctrl+click opens the same address in a new tab, and the panel stays open here.
-      const [tab] = await Promise.all([
-        page.context().waitForEvent('page'),
-        link.click({ modifiers: ['ControlOrMeta'] }),
-      ])
-      await tab.waitForLoadState()
-      await expect(tab).toHaveURL(/path=%2Finput%2F2%2Ftarget/)
-      await tab.close()
+      // Ctrl+click opens the link's address in a new tab, and the panel stays open here. Opening the tab is the
+      // browser's job, and Playwright reports a background tab only about nine times in ten, so the spec checks
+      // what the page owns: the link's address names the resource and the path, and the page leaves a modified
+      // click to the browser. The listener runs after the router's, then stops the click, so no tab is left open.
+      await expect(link).toHaveAttribute('href', new RegExp(`resource=${endpoint.id}&path=%2Finput%2F2%2Ftarget$`))
+      await page.evaluate(() => {
+        window.addEventListener(
+          'click',
+          (event) => {
+            ;(window as unknown as { leftToBrowser: boolean }).leftToBrowser = !event.defaultPrevented
+            event.preventDefault()
+          },
+          { once: true },
+        )
+      })
+      await link.click({ modifiers: ['ControlOrMeta'] })
+      expect(await page.evaluate(() => (window as unknown as { leftToBrowser: boolean }).leftToBrowser)).toBe(true)
+      await expect(page).not.toHaveURL(/path=/)
 
       await link.click()
       await expect(page).toHaveURL(/path=%2Finput%2F2%2Ftarget/)

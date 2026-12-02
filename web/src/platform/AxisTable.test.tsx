@@ -1,5 +1,5 @@
 import { DeleteOutlined } from '@ant-design/icons'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Button } from 'antd'
 import { useState, type HTMLAttributes } from 'react'
@@ -8,15 +8,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { chooseOption, optionTexts, tabTo } from '../test/antd'
 import { withAntdStyles } from '../test/antdStyles'
 import { dialog, filterTexts } from '../test/tableFilter'
-import {
-  AxisTable,
-  RowActions,
-  type AxisColumn,
-  type AxisRowAction,
-  type AxisTableProps,
-  type AxisTableToolbar,
-} from './AxisTable'
+import { AxisTable, RowActions, type AxisColumn, type AxisTableProps, type AxisTableToolbar } from './AxisTable'
 import { designTokensFor } from './designTokens'
+import type { AxisAction } from './menuActions'
 import { TextProvider } from './TextProvider'
 import type { TableQuery } from './tableQuery'
 import { narrowWidthQuery } from './useNarrowWidth'
@@ -70,6 +64,7 @@ const texts = {
   'row.open': 'Open',
   'row.close': 'Close',
   'row.revoke': 'Revoke',
+  'shell.studio.openInStudio': 'Open in Studio',
   'shell.empty.noData': 'No data yet.',
   ...filterTexts,
 }
@@ -84,36 +79,45 @@ const nameColumn: AxisColumn<Row> = { key: 'name', title: 'Name', dataIndex: 'na
 const noteColumn: AxisColumn<Row> = { key: 'note', title: 'Note', dataIndex: 'name', kind: 'freeText' }
 const amountColumn: AxisColumn<Row> = { key: 'amount', title: 'Amount', dataIndex: 'amount', kind: 'fixed' }
 
-function renderTable(props: Partial<AxisTableProps<Row>> = {}) {
+function renderTable(props: Partial<AxisTableProps<Row>> = {}, address = '/') {
   return render(
-    <TextProvider catalogs={catalogs} development={false}>
-      <AxisTable<Row>
-        columns={[nameColumn, amountColumn]}
-        rowKey={(row) => row.id}
-        dataSource={rows}
-        loading={false}
-        emptyText="Nothing here"
-        pagination={{ current: 1, pageSize: 20, total: rows.length, pageSizeOptions: [10, 20] }}
-        toolbar={{}}
-        {...props}
-      />
-    </TextProvider>,
+    <MemoryRouter initialEntries={[address]}>
+      <TextProvider catalogs={catalogs} development={false}>
+        <AxisTable<Row>
+          columns={[nameColumn, amountColumn]}
+          rowKey={(row) => row.id}
+          dataSource={rows}
+          loading={false}
+          emptyText="Nothing here"
+          pagination={{ current: 1, pageSize: 20, total: rows.length, pageSizeOptions: [10, 20] }}
+          toolbar={{}}
+          {...props}
+        />
+      </TextProvider>
+      <AddressProbe />
+    </MemoryRouter>,
   )
 }
 
-const deleteAction: AxisRowAction = {
+/** Shows the address the router is at, for the tests of a link that the router opens. */
+function AddressProbe() {
+  const { pathname, search } = useLocation()
+  return <output data-testid="address">{`${pathname}${search}`}</output>
+}
+
+const deleteAction: AxisAction = {
   key: 'delete',
   labelKey: 'row.delete',
   icon: <DeleteOutlined />,
   destructive: true,
   onClick: vi.fn(),
 }
-const openAction: AxisRowAction = { key: 'open', labelKey: 'row.open', onClick: vi.fn() }
-const closeAction: AxisRowAction = { key: 'close', labelKey: 'row.close', onClick: vi.fn() }
-const removeAction: AxisRowAction = { key: 'remove', labelKey: 'row.delete', meaning: 'remove', onClick: vi.fn() }
+const openAction: AxisAction = { key: 'open', labelKey: 'row.open', onClick: vi.fn() }
+const closeAction: AxisAction = { key: 'close', labelKey: 'row.close', onClick: vi.fn() }
+const removeAction: AxisAction = { key: 'remove', labelKey: 'row.delete', meaning: 'remove', onClick: vi.fn() }
 
 /** Draws one list row's actions outside a table, as a list that is not a table does. */
-function renderRowActions(actions: AxisRowAction[], fold?: boolean) {
+function renderRowActions(actions: AxisAction[], fold?: boolean) {
   return render(
     <TextProvider catalogs={catalogs} development={false}>
       <RowActions actions={actions} fold={fold} />
@@ -457,7 +461,7 @@ describe('AxisTable', () => {
   })
 
   describe('row actions', () => {
-    const actionsFor = (...actions: AxisRowAction[]) => ({
+    const actionsFor = (...actions: AxisAction[]) => ({
       configured: actions.length,
       actions: (row: Row) => (row.id === '2' ? null : actions),
     })
@@ -472,7 +476,7 @@ describe('AxisTable', () => {
     })
 
     it('draws a text action as a subtle button, and a destructive one in dangerText with no border', () => {
-      const revokeAction: AxisRowAction = { key: 'revoke', labelKey: 'row.revoke', destructive: true, onClick: vi.fn() }
+      const revokeAction: AxisAction = { key: 'revoke', labelKey: 'row.revoke', destructive: true, onClick: vi.fn() }
       renderTable({ rowActions: actionsFor(openAction, revokeAction) })
 
       const row = screen.getByRole('row', { name: /Buy paper/ })
@@ -483,6 +487,25 @@ describe('AxisTable', () => {
       expect(revoke).toHaveClass('ant-btn-variant-text')
       expect(revoke).toHaveStyle({ color: designTokensFor('light').colour.dangerText })
       expect(revoke.style.borderColor).toBe('')
+    })
+
+    it('draws an action with a path as a link button, which a plain click opens in the router', () => {
+      const studio: AxisAction = { key: 'studio', labelKey: 'shell.studio.openInStudio', href: '/studio?app=Leave' }
+      renderTable({ rowActions: actionsFor(studio) }, '/leave')
+
+      const row = screen.getByRole('row', { name: /Buy paper/ })
+      expect(within(row).getByRole('link', { name: 'Open in Studio' })).toHaveAttribute('href', '/studio?app=Leave')
+      expect(fireEvent.click(within(row).getByRole('link', { name: 'Open in Studio' }))).toBe(false)
+      expect(screen.getByTestId('address')).toHaveTextContent('/studio?app=Leave')
+    })
+
+    it('leaves a Ctrl+click on an action with a path to the browser, which opens a new tab', () => {
+      const studio: AxisAction = { key: 'studio', labelKey: 'shell.studio.openInStudio', href: '/studio?app=Leave' }
+      renderTable({ rowActions: actionsFor(studio) }, '/leave')
+
+      const row = screen.getByRole('row', { name: /Buy paper/ })
+      expect(fireEvent.click(within(row).getByRole('link', { name: 'Open in Studio' }), { ctrlKey: true })).toBe(true)
+      expect(screen.getByTestId('address')).toHaveTextContent('/leave')
     })
 
     it('appends the name suffix of an icon action to its accessible name only', async () => {
@@ -746,7 +769,7 @@ describe('AxisTable', () => {
     })
 
     it('has no slot for a control of its own', () => {
-      // @ts-expect-error A table has no control of its own for a view, see docs/reference/actions-and-controls.md#tables.
+      // @ts-expect-error A table has no control of its own for a view, see docs/reference/tables.md#tables.
       const toolbar: AxisTableToolbar = { view: <input aria-label="Search" /> }
       expect(toolbar).toBeDefined()
     })
@@ -1286,6 +1309,9 @@ describe('AxisTable', () => {
         expect(entries.map((entry) => entry.textContent)).toEqual(['Rename', 'Delete'])
         expect(entries[0]).not.toHaveClass('ant-dropdown-menu-item-danger')
         expect(entries[1]).toHaveClass('ant-dropdown-menu-item-danger')
+        const divider = within(menu).getByRole('separator')
+        expect(divider.compareDocumentPosition(entries[0]) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
+        expect(divider.compareDocumentPosition(entries[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       })
 
       it('saves the address as a view, and opens it again at page 1 with a history entry', async () => {
@@ -1589,6 +1615,27 @@ describe('AxisTable', () => {
 
     it('shows every column and no moved lines when the columns fit', () => {
       fakeWidth(1000)
+      const { container } = renderTable({ columns })
+
+      expect(headerNames()).toEqual(['Name', 'Amount', 'Note'])
+      expect(movedLines(container)).toEqual([])
+    })
+
+    // The name and note need 416 px and the amount 100 px, so 516 px fits in 530 px. The checkbox column's 32 px
+    // from the theme does not, so the amount moves.
+    it('moves the amount under its row when a bulk action takes the checkbox column', () => {
+      fakeWidth(530)
+      const { container } = renderTable({
+        columns,
+        bulkActions: [{ key: 'archive', labelKey: 'row.archive', onClick: vi.fn() }],
+      })
+
+      expect(headerNames()).not.toContain('Amount')
+      expect(movedLines(container).map((line) => line.textContent)).toEqual(['Amount: 12'])
+    })
+
+    it('keeps every column at 530 px when there is no bulk action', () => {
+      fakeWidth(530)
       const { container } = renderTable({ columns })
 
       expect(headerNames()).toEqual(['Name', 'Amount', 'Note'])

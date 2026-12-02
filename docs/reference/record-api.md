@@ -474,7 +474,9 @@ A request is checked in this order, and the first failure is the response:
 
 1. The [CSRF header](#create-update-and-delete) of a write, `403`. A service account request has no
    such check. A write in a [read-only tenant](subscriptions.md#the-read-only-tenant) is refused
-   right after it, `403` with `reason: tenant-read-only`, before the session check.
+   right after it, `403` with `reason: tenant-read-only`, before the session check. While the operator's new terms
+   wait, a tenant administrator's call is refused right after that, `403` with `reason: operator-terms-pending`, see
+   [the operator's new terms](security.md#the-operators-new-terms).
 2. The session or the bearer token, `401`, before the path, so a caller without a session cannot
    find out which applications or records exist. See
    [Sign-in and the session](security.md#sign-in-and-the-session). On create and update in a cell,

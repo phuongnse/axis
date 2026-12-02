@@ -4,7 +4,7 @@ import type { DeadLetterPage, InstancePage } from './inspection'
 import type { FieldValue, RecordItem, RecordRow } from './records'
 import type { DataSourceMetadata, FieldMetadata, PageMetadata, PageParameter, ReferenceTarget } from './site'
 import type { TaskPage } from './tasks'
-import { leafWidgets } from './widgetTree'
+import { leafWidgets } from './widgetTreeModel'
 
 /** What the placeholder value of a field or data source column is made from. */
 type Typed = Pick<FieldMetadata, 'name' | 'type' | 'values'> &

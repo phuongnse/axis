@@ -49,7 +49,7 @@ const accountTabs = ['security', 'notifications', 'ai'] as const
  * session but the current one and a button to end all the others. When the last login is too old to
  * end sessions, the buttons are disabled and Sign in again starts a fresh login that returns here.
  * Both tables have a Filter that narrows their own rows, kept in the address under `authenticators.`
- * and `sessions.`, see docs/reference/actions-and-controls.md#tables.
+ * and `sessions.`, see docs/reference/tables.md#tables.
  */
 export function AccountPage() {
   const t = useText()
@@ -206,38 +206,45 @@ export function AccountPage() {
                       </Flex>
                     </SectionPart>
                   )}
-                  <SectionPart testName="sessions" heading={{ title: t('shell.account.sessions.heading') }}>
+                  <SectionPart
+                    testName="sessions"
+                    heading={{ title: t('shell.account.sessions.heading') }}
+                    message={
+                      <>
+                        {loadFailed && (
+                          <AxisAlert
+                            data-testid="sessions-error"
+                            kind="error"
+                            message={t('shell.account.sessions.loadFailed')}
+                          />
+                        )}
+                        {endFailed && (
+                          <AxisAlert
+                            data-testid="sessions-end-error"
+                            kind="error"
+                            message={t('shell.account.sessions.endFailed')}
+                          />
+                        )}
+                        {sessions && !sessions.endAllowed && (
+                          <AxisAlert
+                            data-testid="sessions-reauthenticate"
+                            kind="info"
+                            message={t('shell.account.sessions.reauthenticate')}
+                            action={
+                              <AxisButton
+                                role="secondary"
+                                size="small"
+                                onClick={() => assignLocation(reauthenticateUrl('/account'))}
+                              >
+                                {t('shell.account.sessions.signInAgain')}
+                              </AxisButton>
+                            }
+                          />
+                        )}
+                      </>
+                    }
+                  >
                     <Flex vertical gap="small">
-                      {loadFailed && (
-                        <AxisAlert
-                          data-testid="sessions-error"
-                          kind="error"
-                          message={t('shell.account.sessions.loadFailed')}
-                        />
-                      )}
-                      {endFailed && (
-                        <AxisAlert
-                          data-testid="sessions-end-error"
-                          kind="error"
-                          message={t('shell.account.sessions.endFailed')}
-                        />
-                      )}
-                      {sessions && !sessions.endAllowed && (
-                        <AxisAlert
-                          data-testid="sessions-reauthenticate"
-                          kind="info"
-                          message={t('shell.account.sessions.reauthenticate')}
-                          action={
-                            <AxisButton
-                              role="secondary"
-                              size="small"
-                              onClick={() => assignLocation(reauthenticateUrl('/account'))}
-                            >
-                              {t('shell.account.sessions.signInAgain')}
-                            </AxisButton>
-                          }
-                        />
-                      )}
                       {sessions && (
                         <Flex vertical gap="small" align="flex-start">
                           <AxisButton

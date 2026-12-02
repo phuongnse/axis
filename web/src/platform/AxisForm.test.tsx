@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { withAntdStyles } from '../test/antdStyles'
+import { AxisAlert } from './AxisAlert'
 import { AxisButton } from './AxisButton'
 import { AxisField } from './AxisField'
 import { AxisForm, type AxisFormProps } from './AxisForm'
@@ -12,7 +13,7 @@ import { ThemeModeProvider } from './theme'
 
 const catalogs = [{ texts: {}, fallbackTexts: {} }]
 
-function renderForm(props: Pick<AxisFormProps<unknown>, 'unmarked'> = {}) {
+function renderForm(props: Pick<AxisFormProps<unknown>, 'unmarked' | 'message'> = {}) {
   render(
     <ThemeModeProvider initialMode="light">
       <ConfigProvider theme={{ token: { motion: false } }}>
@@ -46,6 +47,47 @@ describe('AxisForm', () => {
     expect(first.parentElement).toBe(second.parentElement)
     expect(first.parentElement).toHaveStyle({ gap: `${spacing.lg}px` })
     expect(first.closest('form')).toHaveClass('ant-form-vertical')
+  })
+
+  it('draws its message first, spacing-md above its parts, which stay spacing-lg apart', () => {
+    renderForm({ message: <AxisAlert data-testid="form-message" kind="error" message="Not saved" /> })
+    const message = screen.getByTestId('form-message')
+    const first = screen.getByRole('textbox', { name: 'First' }).closest('.ant-form-item') as HTMLElement
+    const { spacing } = designTokensFor('light')
+    const block = message.parentElement as HTMLElement
+
+    expect(block.parentElement).toBe(first.closest('form'))
+    expect(block.parentElement?.firstElementChild).toBe(block)
+    expect(block).toHaveStyle({ marginBottom: `${spacing.md}px` })
+    expect(first.parentElement).toHaveStyle({ gap: `${spacing.lg}px` })
+    expect(
+      block.compareDocumentPosition(first.parentElement as HTMLElement) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(first.parentElement?.contains(message)).toBe(false)
+  })
+
+  it('draws two messages spacing-sm apart', () => {
+    renderForm({
+      message: (
+        <>
+          <AxisAlert data-testid="first-message" kind="info" message="Reminder" />
+          <AxisAlert data-testid="second-message" kind="error" message="Not saved" />
+        </>
+      ),
+    })
+    const first = screen.getByTestId('first-message')
+    const { spacing } = designTokensFor('light')
+
+    expect(first.parentElement).toBe(screen.getByTestId('second-message').parentElement)
+    expect(first.parentElement).toHaveStyle({ gap: `${spacing.sm}px` })
+  })
+
+  it('draws no message before its first field when it has none', () => {
+    renderForm()
+    const first = screen.getByRole('textbox', { name: 'First' }).closest('.ant-form-item') as HTMLElement
+
+    expect(first.parentElement?.firstElementChild).toBe(first)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('marks a required field with the shared required mark', () => {

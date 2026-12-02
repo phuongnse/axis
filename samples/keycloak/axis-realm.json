@@ -234,7 +234,8 @@
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "implicitFlowEnabled": false,
-      "serviceAccountsEnabled": true
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": ["kc-admin-api", "profile", "email", "roles", "web-origins", "acr", "basic"]
     },
     {
       "clientId": "axis-users",
@@ -247,7 +248,8 @@
       "standardFlowEnabled": false,
       "directAccessGrantsEnabled": false,
       "implicitFlowEnabled": false,
-      "serviceAccountsEnabled": true
+      "serviceAccountsEnabled": true,
+      "defaultClientScopes": ["kc-admin-api", "profile", "email", "roles", "web-origins", "acr", "basic"]
     },
     {
       "clientId": "axis-mcp-test",

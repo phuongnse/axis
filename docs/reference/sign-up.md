@@ -34,16 +34,17 @@ sends nothing outside the region.
      and follows it until the person chooses one.
   6. Start from, see [start from](#start-from).
   7. The box that accepts the terms, see [the terms box](#the-terms-box).
-  8. The privacy notice under the box.
+- **The privacy notice first**. The privacy notice sits under the title "Sign up", before the first field, and the
+  form's errors stay above it.
 - **Required fields**. Full name, work email, business name, subdomain and language
   carry the shared required mark and show a message when empty. Start from and the terms box are not
   marked, because each always has a value or a check of its own. The sign-up pages mark their required
   fields, as every platform form does.
 - **Languages.** The page is in `en` and `vi`. It starts in `vi` for a Vietnamese browser and in `en`
   otherwise, and the shared "Language and theme" menu switches between them.
-- **No trial told on the page** _(planned for M33)_. No text of the page says whether an email already
+- **No trial told on the page**. No text of the page says whether an email already
   had a trial, see [one trial for each email](#bots-and-abuse).
-- **Sign up** _(planned for M33)_. The finish button Sign up, as wide as the card, ends the form. A click
+- **Sign up**. The finish button Sign up, as wide as the card, ends the form. A click
   checks every field, an email's format included, focuses the first that is wrong and sends nothing,
   and sends nothing while the subdomain is refused or still being checked. The button is busy while the
   sign-up is sent and is never off because the form is wrong. A success goes on to
@@ -80,10 +81,11 @@ The box accepts the business's agreements.
   khoản dịch vụ và Thỏa thuận xử lý dữ liệu.". It names each document as a link, in the page's language,
   opening in a new tab, and it is never ticked at first. See
   [accepting the terms](legal.md#accepting-the-terms).
-- **The privacy notice**. A line under the box, before sending, names the Privacy
-  policy as a link and has no box: the person's name and email are used to run the contract, which needs
-  no separate consent. The operator has a lawyer confirm this before sign-up opens. If Vietnamese law needs an explicit
-  consent, it is a box of its own, never joined to the terms.
+- **The privacy notice**. A notice in the text under the title, before the first field, names the Privacy
+  policy as a link through [`PrivacyNotice`](shared-widgets.md#which-widget) and
+  [`DocumentLink`](shared-widgets.md#which-widget), and has no box: the person's name and email are used to run the
+  contract, which needs no separate consent. The operator has a lawyer confirm this before sign-up opens. If
+  Vietnamese law needs an explicit consent, it is a box of its own, never joined to the terms.
 
 ### The documents
 
@@ -458,7 +460,9 @@ changed.
 
 - **What is recorded.** For each acceptance, an append-only row of `control_plane.terms_acceptances`:
   the `account`, the `tenant_id`, the `document` (`terms` or `dpa`), its `version`, the
-  `privacy_version`, the `accepted_at` time, the `client_address` and the browser's `user_agent`. The
+  `privacy_version`, the `accepted_at` time, the `client_address` and the browser's `user_agent`, and the
+  `cell_acceptance_id`, which is the cell's own id of an acceptance that the control plane
+  [read back from a cell](#terms-acceptance), unique, and empty at sign-up. The
   address and the user agent are empty when the request had none, and a user agent is cut to 512
   characters. [The confirm](#the-verify-page) writes the two rows in its transaction, with the
   versions that the pending sign-up stored. Triggers reject every update, delete and truncate of the
@@ -468,12 +472,30 @@ changed.
   the version of the Privacy policy that [the terms box](#the-terms-box) showed.
 - **At sign-up.** A confirm that succeeds records one acceptance of each document. A confirm that is
   refused records none.
-- **A new version** _(planned for M34)_. When a new version of either document is published, a tenant
-  administrator accepts it in the shell before any other page, see [the shell](shell.md#layout). The control
+- **A new version**. When a new version of either document is published, a tenant
+  administrator accepts it in the shell before any other page, see [the shell](shell.md#the-operators-new-terms). The control
   plane sends each tenant's cell the current versions and their addresses through the
   [provisioning API](tenant-lifecycle.md#provisioning-api). It reads back each acceptance that the cell keeps,
   and appends it to `control_plane.terms_acceptances` with the same columns as at sign-up. The `account` is
   the administrator's user id. One acceptance by any administrator covers the tenant for that document version.
+  The control plane's side works as follows:
+  - **The job.** The recurring job `syncOperatorTerms` runs every 24 hours when the directory and a cell are set,
+    and queues one `syncTenantOperatorTerms` job for each tenant that is not `deleting` or `deleted`, so a tenant
+    that fails never stops the others. It queues nothing while the sign-up document settings are not set.
+  - **The send.** Each job sends the tenant's cell `PUT /api/cell/tenants/{id}/operator-terms` with the current
+    versions and addresses of the terms, the data processing agreement and the Privacy policy, and, for the first
+    two, the version that the tenant accepted most recently: its row with the latest `accepted_at`, then the highest
+    id, or none. The call sets every document, so sending it each day is safe.
+  - **The read-back.** The job then reads `GET /api/cell/tenants/{id}/operator-terms/acceptances` and appends each
+    acceptance in one transaction, with the cell's time, address, user agent and acceptance id. An acceptance whose
+    id is already in the table is not appended again, so a retry or a second run adds nothing.
+  - **What is skipped.** A tenant with no row in the region directory, and a cell that answers `404` to either
+    call, end the job as succeeded with no row, and the next run asks again. Any other failure retries the job,
+    including an acceptance that the control plane cannot store, which is never dropped quietly. The job writes no
+    control plane audit record, and its logs name the subscription and the cell, never the tenant.
+  - **The delay.** A new version reaches a cell up to a day after it is published, and an acceptance reaches
+    `terms_acceptances` up to a day after it is made. An acceptance made just before the tenant moves to
+    `deleting` is not read back.
 - **Versions.** Each document's version and its address in each language are settings of the control
   plane, and [the documents' route](#the-documents) serves them. A sign-up that sends a version that is no longer
   current is refused. The operator has a lawyer confirm the texts before sign-up opens.

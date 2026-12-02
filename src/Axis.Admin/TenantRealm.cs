@@ -28,7 +28,7 @@ internal sealed record TenantRealmSecrets(string Platform, string Activation, st
 /// realm's default roles, as Axis's account page replaces Keycloak's. It also gets four clients: the platform client
 /// <c>axis</c>, which <see cref="EnsureForTenantAsync"/> gives the redirect addresses of the tenant's hosts and whose access token names <c>axis-agent</c> in its audience (<see cref="RealmAgentClient.AudienceMapperName"/>), <c>axis-activation</c> with rights over the realm's providers and clients and over the realm's texts (<c>manage-realm</c>, which
 /// Keycloak requires for them and which also covers every realm setting), and <c>axis-users</c> with
-/// rights over its users only, and the agent host's client <see cref="RealmAgentClient.ClientId"/>, which can only exchange a token and has no roles
+/// rights over its users only. Both get the default client scope <see cref="AdminApiScope"/>, which Keycloak's admin API asks of their tokens. The fourth client is the agent host's client <see cref="RealmAgentClient.ClientId"/>, which can only exchange a token and has no roles
 /// (<c>docs/reference/identity-provider.md#keeping-the-realm-in-step</c>). The realm uses the Axis theme <see cref="LoginTheme"/> as its login theme and <see cref="EmailTheme"/> as its email theme. The identity provider
 /// must hold the themes and the breached-password list file. The realm's mail server (<c>smtpServer</c>) is the one that
 /// <see cref="RealmMailServer"/> maps from the tenant's mail settings or the host's, so a password reset link is sent. A second run updates what the first made, and sets the themes, the client and the roles again. An error names the step and the status code,
@@ -47,6 +47,9 @@ internal sealed class TenantRealm(HttpClient http, IdentityProviderAdmin admin)
     public const string PlatformClientId = "axis";
     public const string ActivationClientId = "axis-activation";
     public const string UsersClientId = "axis-users";
+
+    /// <summary>The built-in client scope whose audience the identity provider's admin API demands of a token.</summary>
+    public const string AdminApiScope = "kc-admin-api";
 
     /// <summary>The Axis sign-in theme that the realm uses as its login theme. The identity provider holds it in its <c>themes</c> folder.</summary>
     public const string LoginTheme = "axis";
@@ -216,6 +219,7 @@ internal sealed class TenantRealm(HttpClient http, IdentityProviderAdmin admin)
         await EnsureClientAsync(token, realmPath, RealmAgentClient.Representation(secrets.Agent), cancellationToken);
         var activation = await EnsureClientAsync(token, realmPath, ServiceClient(ActivationClientId, secrets.Activation), cancellationToken);
         var users = await EnsureClientAsync(token, realmPath, ServiceClient(UsersClientId, secrets.Users), cancellationToken);
+        await EnsureAdminApiScopeAsync(token, realmPath, [activation, users], cancellationToken);
 
         var management = await ClientUuidAsync(token, realmPath, ManagementClientId, cancellationToken)
             ?? throw new InvalidOperationException($"The identity provider step 'find the {ManagementClientId} client' found no client.");
@@ -813,6 +817,56 @@ internal sealed class TenantRealm(HttpClient http, IdentityProviderAdmin admin)
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// Brings the clients <c>axis-activation</c> and <c>axis-users</c> of an existing realm in step with <see cref="AdminApiScope"/>, which
+    /// <c>migrate</c> calls for each tenant realm (<c>docs/reference/administration.md#migrate</c>). A realm without one of the two clients leaves that client alone.
+    /// A client that holds the scope stays as it is. An error names the step and the status code.
+    /// </summary>
+    public async Task EnsureAdminApiScopeAsync(string realm, CancellationToken cancellationToken)
+    {
+        var token = await AdminTokenAsync(cancellationToken);
+        var realmPath = $"admin/realms/{Uri.EscapeDataString(realm)}";
+        var clients = new List<string>();
+        foreach (var clientId in new[] { ActivationClientId, UsersClientId })
+        {
+            if (await ClientUuidAsync(token, realmPath, clientId, cancellationToken) is { } uuid)
+            {
+                clients.Add(uuid);
+            }
+        }
+
+        if (clients.Count > 0)
+        {
+            await EnsureAdminApiScopeAsync(token, realmPath, clients, cancellationToken);
+        }
+    }
+
+    /// <summary>
+    /// Makes the built-in client scope <see cref="AdminApiScope"/> a default scope of each client, so its access token names the realm's admin API in its audience.
+    /// Keycloak 26.8.2 and later refuse a token without it on the admin API with 401, and an older one has no such scope, so this step fails there.
+    /// A client update does not touch scopes, so a rerun needs this step
+    /// (<c>docs/reference/identity-provider.md#keeping-the-realm-in-step</c>).
+    /// </summary>
+    internal async Task EnsureAdminApiScopeAsync(string token, string realmPath, IReadOnlyList<string> clientUuids, CancellationToken cancellationToken)
+    {
+        using var scopes = await SendAsync(token, HttpMethod.Get, $"{realmPath}/client-scopes", null, cancellationToken);
+        EnsureSuccess(scopes, "list the client scopes");
+        var scopeId = (await scopes.Content.ReadFromJsonAsync<JsonElement>(cancellationToken)).EnumerateArray()
+            .Where(scope => scope.GetProperty("name").GetString() == AdminApiScope)
+            .Select(scope => scope.GetProperty("id").GetString())
+            .FirstOrDefault();
+        if (scopeId is null)
+        {
+            throw new InvalidOperationException($"Could not add '{AdminApiScope}' to the default client scopes of a client: the identity provider has no such client scope.");
+        }
+
+        foreach (var clientUuid in clientUuids)
+        {
+            using var added = await SendAsync(token, HttpMethod.Put, $"{realmPath}/clients/{clientUuid}/default-client-scopes/{scopeId}", null, cancellationToken);
+            EnsureSuccess(added, $"add '{AdminApiScope}' to the default client scopes of a client");
+        }
     }
 
     /// <summary>Gives the client's service account the built-in admin roles. A role it already has stays as it is.</summary>

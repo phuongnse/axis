@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import platformVietnamese from '../../../src/Axis.Presentation/Texts/vi.json'
 import { followLink, renderGuarded } from '../test/leaveGuard'
-import { chooseOption, formItem, hasFieldError, isRequiredLabel, tabTo } from '../test/antd'
+import { chooseOption, formItem, formMessages, hasFieldError, isRequiredLabel, tabTo } from '../test/antd'
 import { filterTexts } from '../test/tableFilter'
 import { CanvasActionsContext } from './canvasActions'
 import { designTokensFor } from './designTokens'
@@ -104,6 +104,17 @@ const linesWidget: EntityWidgetMetadata = {
         ],
       },
     ],
+  },
+}
+
+// The lines of a note, required and with help, so the toolbar shows the label, the required mark and the help.
+const helpedLinesWidget: EntityWidgetMetadata = {
+  ...linesWidget,
+  entity: {
+    ...linesWidget.entity,
+    fields: linesWidget.entity.fields.map((entry) =>
+      entry.name === 'lines' ? { ...entry, required: true, helpKey: 'note.linesHelp' } : entry,
+    ),
   },
 }
 
@@ -350,6 +361,7 @@ const texts = {
   'shell.studio.cancel': 'Cancel',
   'shell.studio.saveBar.unsaved': 'Unsaved changes',
   'shell.studio.saveBar.noUnsaved': 'No unsaved changes',
+  'shell.actionRow.more': 'More actions',
   'shell.form.next': 'Next',
   'shell.form.back': 'Back',
   'shell.form.reload': 'Reload',
@@ -362,9 +374,11 @@ const texts = {
   'shell.form.addRow': 'Add row',
   'shell.form.removeRow': 'Delete row',
   'shell.form.removeReference': 'Remove',
+  'shell.form.removeReferenceNamed': 'Remove {name}',
   'shell.form.add': 'Add',
-  'shell.form.added': 'Added',
-  'shell.form.removed': 'Removed',
+  'shell.form.addNamed': 'Add {field}',
+  'shell.form.added': 'Added {name}',
+  'shell.form.removed': 'Removed {name}',
   'shell.table.search': 'Search',
   ...filterTexts,
   'shell.table.empty': 'No records yet.',
@@ -378,8 +392,9 @@ const texts = {
   'notes.nav': 'Notes',
   'shell.history.title': 'History',
   'shell.history.empty': 'No history yet.',
-  'shell.history.fields': 'Changed',
+  'shell.history.fields': 'Changed: {fields}',
   'shell.history.action.record.updated': 'Updated',
+  'note.label': 'Note',
   'note.number': 'Number',
   'note.createdBy': 'Created by',
   'note.title': 'Title',
@@ -394,6 +409,7 @@ const texts = {
   'note.category': 'Category',
   'note.software': 'Software',
   'note.lines': 'Lines',
+  'note.linesHelp': 'One line per item.',
   'noteLine.description': 'Description',
   'noteLine.quantity': 'Quantity',
   'noteLine.code': 'Line code',
@@ -411,11 +427,15 @@ const texts = {
   'shell.form.processStarted': 'The process has started.',
   'shell.form.processRunning': 'This record is already in a running process.',
   'shell.form.startFailed': 'The process could not be started.',
+  'shell.form.newRecord': platformEnglish['shell.form.newRecord'],
   'shell.navigate.failed': 'The page could not be opened.',
   'noteClose.action': 'Close note',
   'noteClose.cannotClose': 'Only an open note can be closed.',
 }
 const catalogs = [{ texts, fallbackTexts: texts }]
+const vietnameseCatalogs = [
+  { texts: { ...texts, 'shell.form.newRecord': platformVietnamese['shell.form.newRecord'] }, fallbackTexts: texts },
+]
 
 /** An answer that never arrives: `fetch` rejects as on a lost connection. */
 const networkError = 'networkError'
@@ -441,6 +461,10 @@ let stateAnswers: (string | Promise<string>)[] = []
  */
 function stubFetch(...answers: Answer[]) {
   const fetchMock = vi.fn(async (input: string, _init?: RequestInit) => {
+    // The history names its entries' people through `GET /api/me`, which is not one of the answers, with nobody signed in.
+    if (input === '/api/me') {
+      return new Response('{}', { status: 401 })
+    }
     if (input.includes('/history?')) {
       return new Response(historyJson, { status: 200 })
     }
@@ -456,7 +480,7 @@ function stubFetch(...answers: Answer[]) {
   vi.stubGlobal('fetch', fetchMock)
   return () =>
     fetchMock.mock.calls
-      .filter(([url]) => !url.includes('/history?') && !url.endsWith('/state'))
+      .filter(([url]) => !url.includes('/history?') && !url.endsWith('/state') && url !== '/api/me')
       .map(([url, init]) => ({ url, method: init?.method ?? 'GET', body: init?.body }))
 }
 
@@ -509,6 +533,7 @@ function renderForm(
   recordPages?: Record<string, string>,
   onCanvas?: boolean,
   titled?: boolean,
+  textCatalogs: typeof catalogs = catalogs,
 ) {
   const path = `/e2e/noteform/${recordId ?? 'new'}`
   const formWidget = (
@@ -526,7 +551,7 @@ function renderForm(
       <MemoryRouter initialEntries={[{ pathname: path, state: { from: '/e2e/notes?pageSize=10' } }]}>
         {/* Without motion the lookup dialog leaves the document at once, as jsdom runs no animations. */}
         <ConfigProvider theme={{ token: { motion: false } }}>
-          <TextProvider catalogs={catalogs} development={false}>
+          <TextProvider catalogs={textCatalogs} development={false}>
             <RecordPagesContext value={recordPages ? { sitePath: 'e2e', recordPages } : null}>
               <RecordList value={list}>
                 <CanvasActionsContext.Provider value={onCanvas ? { selected: undefined } : null}>
@@ -777,7 +802,7 @@ describe('FormWidget', () => {
       submitForm()
 
       const message = await screen.findByTestId('field-error-title')
-      expect(message.closest('.ant-form-item-explain')).toHaveStyle({
+      expect(formMessages(message)).toHaveStyle({
         marginTop: '4px',
         fontSize: '14px',
         lineHeight: '20px',
@@ -1486,6 +1511,78 @@ describe('FormWidget', () => {
     })
   })
 
+  describe('page heading', () => {
+    // A note named by its title, so a saved record's page is headed by it.
+    const namedWidget: EntityWidgetMetadata = {
+      ...noteWidget,
+      entity: { ...noteWidget.entity, displayField: 'title' },
+    }
+
+    it('heads a new record with New and its entity, and no line under it', () => {
+      renderForm(null, noteWidget, undefined, undefined, null, undefined, false, true)
+
+      const heading = screen.getByTestId('page-heading')
+      expect(within(heading).getByRole('heading', { level: 1, name: 'New Note' })).toBeInTheDocument()
+      expect(heading).toHaveTextContent(/^New Note$/)
+    })
+
+    it('heads a new record in Vietnamese with the Vietnamese New text', () => {
+      renderForm(null, noteWidget, undefined, undefined, null, undefined, false, true, vietnameseCatalogs)
+
+      const heading = screen.getByTestId('page-heading')
+      expect(within(heading).getByRole('heading', { level: 1, name: 'Note mới' })).toBeInTheDocument()
+      expect(heading).toHaveTextContent(/^Note mới$/)
+    })
+
+    it("heads a saved record with its name, and its entity's label under it in textMuted", async () => {
+      stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
+      renderForm(noteId, namedWidget, 'light', undefined, null, undefined, false, true)
+
+      const heading = screen.getByTestId('page-heading')
+      expect(await within(heading).findByRole('heading', { level: 1, name: 'Buy paper' })).toBeInTheDocument()
+      expect(within(heading).getByText('Note')).toHaveStyle({ color: designTokensFor('light').colour.textMuted })
+    })
+
+    it("keeps the page's title while the saved record loads", () => {
+      stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
+      renderForm(noteId, namedWidget, undefined, undefined, null, undefined, false, true)
+
+      expect(
+        within(screen.getByTestId('page-heading')).getByRole('heading', { level: 1, name: 'Note' }),
+      ).toBeInTheDocument()
+    })
+
+    it("keeps the page's title for a record that is missing", async () => {
+      stubFetch({ status: 404, body: '{}' })
+      renderForm(noteId, namedWidget, undefined, undefined, null, undefined, false, true)
+
+      expect(await screen.findByTestId('record-not-found')).toBeInTheDocument()
+      expect(screen.getByTestId('page-heading')).toHaveTextContent(/^Note$/)
+    })
+
+    it.each([
+      ['an empty', '""'],
+      ['a null', 'null'],
+    ])("keeps the page's title for a record with %s display value", async (_, title) => {
+      stubFetch({ status: 200, body: `{"id":"${noteId}","version":1,"values":{"title":${title}},"labels":{}}` })
+      renderForm(noteId, namedWidget, undefined, undefined, null, undefined, false, true)
+
+      await screen.findByRole('textbox', { name: 'Title' })
+      expect(screen.getByTestId('page-heading')).toHaveTextContent(/^Note$/)
+    })
+
+    it("keeps the page's title on a designer's canvas, for a new record and a saved one", async () => {
+      stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
+      renderForm(null, noteWidget, undefined, undefined, null, undefined, true, true)
+      expect(screen.getByTestId('page-heading')).toHaveTextContent(/^Note$/)
+
+      cleanup()
+      renderForm(noteId, namedWidget, undefined, undefined, null, undefined, true, true)
+      await screen.findByRole('textbox', { name: 'Title' })
+      expect(screen.getByTestId('page-heading')).toHaveTextContent(/^Note$/)
+    })
+  })
+
   it('has the choose, clear, add, added and removed texts in every platform locale', () => {
     for (const catalog of [platformEnglish, platformVietnamese]) {
       expect(catalog).toHaveProperty(['shell.form.choose'])
@@ -1548,6 +1645,31 @@ describe('FormWidget', () => {
 
     await waitFor(() => expect(requests()).toHaveLength(2))
     expect(requests()[1].body).toBe('{"version":1,"values":{"title":"Buy paper!"}}')
+  })
+
+  it('shows an editable child collection label, required mark and help on its toolbar, not above its table', () => {
+    stubFetch()
+    renderForm(null, helpedLinesWidget)
+
+    const title = within(screen.getByTestId('axis-table-title'))
+    expect(title.getByText('Lines')).toBeInTheDocument()
+    expect(title.getByText('*')).toHaveAttribute('aria-hidden', 'true')
+    expect(title.getByText('One line per item.')).toHaveAttribute('id', 'lines-help')
+    expect(screen.getAllByText('Lines')).toHaveLength(1)
+    expect(screen.getByTestId('field-column-lines').querySelector('.ant-form-item-label')).toBeNull()
+    // The title and Add row sit in the same toolbar, so they share one row.
+    const toolbar = screen.getByTestId('axis-table-title').closest('.ant-flex')?.parentElement
+    expect(toolbar).toContainElement(screen.getByRole('button', { name: 'Add row' }))
+  })
+
+  it('shows a read-only child collection label above its table, with no toolbar', async () => {
+    stubFetch({ status: 200, body: sectionsJson(1) })
+    renderForm(noteId, sectionsWidget)
+
+    await screen.findByTestId('cell-lines-0-description')
+    expect(screen.getByTestId('field-column-lines').querySelector('.ant-form-item-label')).toHaveTextContent('Lines')
+    expect(screen.queryByTestId('axis-table-title')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Add row' })).not.toBeInTheDocument()
   })
 
   it('shows a child collection reference cell as a search icon button with no visible text', async () => {
@@ -2378,6 +2500,21 @@ describe('FormWidget', () => {
     expect(await screen.findByTestId('form-error')).toHaveTextContent('This tenant has reached its storage quota.')
   })
 
+  it('shows the read-only title when a save is refused in a read-only tenant', async () => {
+    stubFetch({
+      status: 403,
+      body: JSON.stringify({
+        title: 'This workspace is read-only.',
+        status: 403,
+        reason: 'tenant-read-only',
+      }),
+    })
+    renderForm()
+    submitForm()
+
+    expect(await screen.findByTestId('form-error')).toHaveTextContent('This workspace is read-only.')
+  })
+
   it('keeps the generic message for a 403 without a reason', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     stubFetch({ status: 403, body: '{"title":"You may not save this record.","status":403}' })
@@ -2616,7 +2753,7 @@ describe('FormWidget', () => {
       visibleWhen: null,
     }
 
-    it('draws the start and navigate actions as outlined buttons on the page heading', async () => {
+    it('draws the first action as the main button and a second as a secondary button on the page heading', async () => {
       stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
       renderForm(
         noteId,
@@ -2633,9 +2770,72 @@ describe('FormWidget', () => {
       const action = await within(heading).findByRole('button', { name: 'Close note' })
       const open = within(heading).getByRole('button', { name: 'note.open' })
       expect(action).toHaveClass('ant-btn-variant-outlined')
+      expect(action).toHaveStyle({ borderColor: designTokensFor('light').colour.primaryText })
       expect(open).toHaveClass('ant-btn-variant-outlined')
+      expect(open).not.toHaveStyle({ borderColor: designTokensFor('light').colour.primaryText })
+      expect(within(heading).queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
+    })
+
+    const secondStart = {
+      type: 'startProcess' as const,
+      process: 'NoteArchive',
+      labelKey: 'noteArchive.action',
+      instancesPath: '/api/apps/E2eApp/processes/NoteArchive/instances',
+      visibleWhen: null,
+    }
+    const threeActions = { ...actionWidget, actions: [...actionWidget.actions, secondStart, openAction] }
+
+    it('keeps the first action as a button and folds the others into the More actions menu from three on', async () => {
+      const requests = stubFetch(
+        { status: 200, body: noteJson('Buy paper', 1) },
+        { status: 201, body: instanceJson },
+        { status: 200, body: noteJson('Buy paper', 2) },
+      )
+      renderForm(noteId, threeActions, undefined, undefined, null, undefined, false, true)
+
+      const heading = await screen.findByTestId('page-actions')
+      expect(await within(heading).findByRole('button', { name: 'Close note' })).toBeInTheDocument()
+      expect(within(heading).queryByRole('button', { name: 'noteArchive.action' })).not.toBeInTheDocument()
+      expect(within(heading).queryByRole('button', { name: 'note.open' })).not.toBeInTheDocument()
+
+      await userEvent.click(within(heading).getByRole('button', { name: 'More actions' }))
+      const entries = await screen.findAllByRole('menuitem')
+      expect(entries.map((entry) => entry.textContent)).toEqual(['noteArchive.action', 'note.open'])
+
+      await userEvent.click(entries[0])
+
+      expect(await screen.findByTestId('form-started')).toBeInTheDocument()
+      expect(requests().map(({ url, method }) => ({ url, method }))).toContainEqual({
+        url: '/api/apps/E2eApp/processes/NoteArchive/instances',
+        method: 'POST',
+      })
+    })
+
+    it('opens the target page from the More actions menu', async () => {
+      stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
+      renderForm(noteId, threeActions, undefined, undefined, null, undefined, false, true)
+
+      await userEvent.click(
+        await within(await screen.findByTestId('page-actions')).findByRole('button', { name: 'More actions' }),
+      )
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'note.open' }))
+
+      await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(`/e2e/notes?note=${noteId}`))
+    })
+
+    it('draws every action as a selectable button on a designer canvas, and never folds them', async () => {
+      stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
+      renderForm(noteId, threeActions, undefined, undefined, null, undefined, true, true)
+
+      const first = await screen.findByRole('button', { name: 'Close note' })
+      const second = screen.getByRole('button', { name: 'noteArchive.action' })
+      const third = screen.getByRole('button', { name: 'note.open' })
+      expect(first).toHaveAttribute('data-action', 'actions/0')
+      expect(second).toHaveAttribute('data-action', 'actions/1')
+      expect(third).toHaveAttribute('data-action', 'actions/2')
+      expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
     })
 
     it('draws the actions at the top of the form on the right when there is no page heading', async () => {
@@ -2645,8 +2845,8 @@ describe('FormWidget', () => {
       const action = await screen.findByRole('button', { name: 'Close note' })
       expect(action).toHaveClass('ant-btn-variant-outlined')
       expect(screen.queryByTestId('page-actions')).not.toBeInTheDocument()
-      const row = action.closest<HTMLElement>('.ant-flex')!.parentElement!
-      expect(row).toHaveClass('ant-flex-justify-end')
+      const row = action.closest<HTMLElement>('.ant-flex-justify-end')!
+      expect(row).toBeInTheDocument()
       expect(
         container.querySelector('form')!.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_PRECEDING,
       ).toBeTruthy()

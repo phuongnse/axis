@@ -1,5 +1,15 @@
 import { DeleteOutlined, EllipsisOutlined, ReloadOutlined } from '@ant-design/icons'
-import { ConfigProvider, Dropdown, Flex, Input, Pagination, Table, type TableColumnType, type TableProps } from 'antd'
+import {
+  ConfigProvider,
+  Dropdown,
+  Flex,
+  Input,
+  Pagination,
+  Table,
+  theme as antTheme,
+  type TableColumnType,
+  type TableProps,
+} from 'antd'
 import {
   useContext,
   useEffect,
@@ -10,19 +20,21 @@ import {
   type CSSProperties,
   type HTMLAttributes,
   type Key,
+  type MouseEvent,
   type ReactNode,
 } from 'react'
+import { useLinkClickHandler } from 'react-router'
 import { tableTheme } from './antTheme'
 import { AxisButton } from './AxisButton'
-import { Chevron } from './Chevron'
 import { EmptyDash } from './EmptyValue'
 import { EmptyState } from './EmptyState'
+import { FoldButton } from './FoldButton'
 import { nameCompare } from './listOrder'
 import { paginationItems } from './pagination'
-import { matchesFilter, type FilterGroup, type FilterKind } from './tableFilter'
+import { matchesFilter, type FilterGroup, type FilterKind } from './tableFilterModel'
 import { TableFilterButton, TableFilterChips, type FilterColumn } from './TableFilter'
 import { TableColumnsButton } from './TableColumns'
-import { menuOf } from './menuActions'
+import { actionText, menuOf, type AxisAction } from './menuActions'
 import { TableViewsButton } from './TableViews'
 import { shownColumns, type TableQuery, type TableSort } from './tableQuery'
 import { makeRoom, type ColumnPriority } from './tableRoom'
@@ -33,7 +45,7 @@ import type { TableSavedViews } from './useTableView'
 import { visuallyHidden } from './visuallyHidden'
 
 /**
- * How wide a column is, see docs/reference/actions-and-controls.md#tables.
+ * How wide a column is, see docs/reference/tables.md#tables.
  * - `fixed`: a value of a fixed form, such as a number, a date, a boolean, an enum or the row's actions, as wide as
  *   its content and never wrapping.
  * - `freeText`: text, a reference or a file. The free-text columns share the width the others leave in equal parts, and
@@ -49,14 +61,14 @@ export type AxisColumn<T> = Omit<TableColumnType<T>, 'width' | 'render'> & {
   key: string
   kind: ColumnKind
   render?: (value: unknown, row: T, index: number) => ReactNode
-  /** Which columns move under their row first when the table is too narrow, see docs/reference/actions-and-controls.md#tables. */
+  /** Which columns move under their row first when the table is too narrow, see docs/reference/tables.md#tables. */
   priority?: ColumnPriority
-  /** The text the search looks in, for a table that holds its rows, see docs/reference/actions-and-controls.md#tables. */
+  /** The text the search looks in, for a table that holds its rows, see docs/reference/tables.md#tables. */
   searchText?: (row: T) => string
-  /** The value the column's header sorts by, for a table that holds its rows, see docs/reference/actions-and-controls.md#tables. */
+  /** The value the column's header sorts by, for a table that holds its rows, see docs/reference/tables.md#tables. */
   sortValue?: (row: T) => string | number | null
   /**
-   * What the column filters on, see docs/reference/actions-and-controls.md#tables: its kind of value and, for an enum,
+   * What the column filters on, see docs/reference/tables.md#tables: its kind of value and, for an enum,
    * its options. A column that gives it has a filter in the builder of any table with a view. Only a table that holds
    * its rows reads `value`, how a row gives the value (null is empty), so a table paged on the server may leave it out.
    * A column without `filter` has no filter. Dates compare as ISO text. A column whose header is not plain text gives a
@@ -71,7 +83,7 @@ export type AxisColumn<T> = Omit<TableColumnType<T>, 'width' | 'render'> & {
 }
 
 /**
- * The view of a table: its search, filter, sort, page and page size, see docs/reference/actions-and-controls.md#tables.
+ * The view of a table: its search, filter, sort, page and page size, see docs/reference/tables.md#tables.
  * Without a `total`, the table holds all its rows, and AxisTable searches, filters, sorts and pages them itself. With a `total`,
  * the server has done that work, and `dataSource` is the page.
  */
@@ -90,35 +102,12 @@ export interface AxisTableView {
   saved?: TableSavedViews
   /**
    * Whether the table pages its rows. With `false`, every row shows and there is no pager. Only a table that holds its
-   * rows reads it, see docs/reference/actions-and-controls.md#tables.
+   * rows reads it, see docs/reference/tables.md#tables.
    */
   paging?: boolean
 }
 
-/**
- * An action on one row. One with an `icon` is an icon button whose name is its tooltip and accessible name, as the
- * platform gives an icon only to an action whose meaning it knows. One an author configured keeps its text.
- */
-export interface AxisRowAction {
-  key: string
-  /** The text key of its name. */
-  labelKey: string
-  icon?: ReactNode
-  destructive?: boolean
-  /**
-   * A known meaning. `remove` is a known Remove or Delete, which `RowActions` draws as the trash icon in `dangerText`,
-   * named by its tooltip, see docs/reference/actions-and-controls.md#tables.
-   */
-  meaning?: 'remove'
-  disabled?: boolean
-  /** Appended to the accessible name of an icon button only, such as a row number. The tooltip stays the name. */
-  nameSuffix?: string
-  onClick: () => void
-  /** Attributes for the button, such as the canvas's selection. */
-  attributes?: object
-}
-
-/** An action on the selected rows, see docs/reference/actions-and-controls.md#tables. It is a text button. */
+/** An action on the selected rows, see docs/reference/tables.md#tables. It is a text button. */
 export interface AxisBulkAction<T> {
   key: string
   /** The text key of its name. */
@@ -128,7 +117,7 @@ export interface AxisBulkAction<T> {
 }
 
 /**
- * The toolbar of every table, see docs/reference/actions-and-controls.md#tables. AxisTable draws the view's Search, Filter
+ * The toolbar of every table, see docs/reference/tables.md#tables. AxisTable draws the view's Search, Filter
  * Columns and Views on the left. The toolbar gives the right side: Refresh, the secondary actions such as Import and Export, and
  * the main action last. Each is there only when the table has it.
  */
@@ -155,15 +144,15 @@ export interface AxisTableProps<T> {
   view?: AxisTableView
   /**
    * Whether a row is one the filter never hides, such as a row added since the last save. Only a table that holds its
-   * rows reads it, and only for the filter, see docs/reference/actions-and-controls.md#tables.
+   * rows reads it, and only for the filter, see docs/reference/tables.md#tables.
    */
   keep?: (row: T) => boolean
   toolbar?: AxisTableToolbar
-  /** A title at the left end of the toolbar, before the search, see docs/reference/actions-and-controls.md#tables. */
+  /** A title at the left end of the toolbar, before the search, see docs/reference/tables.md#tables. */
   title?: ReactNode
-  /** Whether each cell has `spacing-sm` on each side, see docs/reference/actions-and-controls.md#tables. */
+  /** Whether each cell has `spacing-sm` on each side, see docs/reference/tables.md#tables. */
   compact?: boolean
-  /** Whether the table has no header row, see docs/reference/actions-and-controls.md#tables. */
+  /** Whether the table has no header row, see docs/reference/tables.md#tables. */
   headless?: boolean
   /** What sits between the toolbar and the rows, such as a filter bar, messages and dialogs. */
   below?: ReactNode
@@ -173,7 +162,7 @@ export interface AxisTableProps<T> {
    * The actions of a row. `configured` is how many an author configured, the same for every row, so every row has one
    * layout. `actions` gives the ones a row shows, or `null` for none.
    */
-  rowActions?: { configured: number; actions: (row: T) => AxisRowAction[] | null }
+  rowActions?: { configured: number; actions: (row: T) => AxisAction[] | null }
   /**
    * The actions on the selected rows. Rows show checkboxes, and a selection shows the "N selected" bar, only when the
    * table has one.
@@ -183,12 +172,12 @@ export interface AxisTableProps<T> {
   blankRow?: (row: T) => boolean
   /**
    * What a row folds open to when it has more to show than its columns, such as a call's attempt, or `null` for a row
-   * with none. A fold in the row's first cell opens and closes it, see docs/reference/actions-and-controls.md#tables.
+   * with none. A fold in the row's first cell opens and closes it, see docs/reference/tables.md#tables.
    */
   details?: (row: T) => ReactNode | null
   /**
    * The rows a row folds open to, or `null` for a row with none: its group rows, closed at first, which open from the
-   * fold in its first cell and may have rows of their own, see docs/reference/actions-and-controls.md#tables. Paging, search,
+   * fold in its first cell and may have rows of their own, see docs/reference/tables.md#tables. Paging, search,
    * filter and sort work on the rows of `dataSource` alone, and a row's rows follow it. Every row's key must be unique in the
    * table, so a caller prefixes the key of a row inside another with the key of the row that holds it. A row that has rows
    * in it opens those, so `details` is for the rows that have none.
@@ -202,6 +191,9 @@ export interface AxisTableProps<T> {
 
 /** Column key of the row actions. A field name starts with a letter, so no field column has it. */
 const actionsKey = '$actions'
+
+/** The class of the sideways-scrolling region, which Ant Design's `classNames.content` puts on its element. */
+const scrollClass = 'axis-table-scroll'
 
 /** A width of 1 % makes an auto-layout column as narrow as its content, which `nowrap` keeps on one line. */
 const fitContent = '1%'
@@ -219,17 +211,17 @@ function valueCompare(locale: string): (left: string | number, right: string | n
     typeof left === 'number' && typeof right === 'number' ? left - right : compareNames(String(left), String(right))
 }
 
-/** The least a free-text value is wide before a column moves under its row, in px, see docs/reference/actions-and-controls.md#tables. */
+/** The least a free-text value is wide before a column moves under its row, in px, see docs/reference/tables.md#tables. */
 const freeTextMinWidth = 160
 
 /**
  * A row's actions fold into one menu from this many on, and at narrow width from two on, see
- * docs/reference/actions-and-controls.md#tables. A table set up for this many actions folds each row with two or more.
+ * docs/reference/tables.md#tables. A table set up for this many actions folds each row with two or more.
  */
 const foldFrom = 3
 
 /**
- * The one table of the platform, see docs/reference/actions-and-controls.md#tables. It draws the toolbar in its fixed
+ * The one table of the platform, see docs/reference/tables.md#tables. It draws the toolbar in its fixed
  * order, with the Columns button after Search and Filter for a view that turns it on, then the Views button for a view with `saved`, the columns by their kind, rows and a header of the `tableRow` size, the row actions, which a row
  * folds into one "…" menu from three on, or below 992 px from two on, the row checkboxes and the selection bar of the bulk actions, the paging, the columns that move under their row and then the sideways scrolling when the page is narrower than the columns, and the em
  * dash for an empty cell.
@@ -275,9 +267,11 @@ export function AxisTable<T extends object>({
   const tableRef = useRef<HTMLDivElement>(null)
   // Ant Design has no prop for the focus of its scrolling region, so the attribute is set on the element.
   useEffect(() => {
-    tableRef.current?.querySelector('.ant-table-content')?.setAttribute('tabindex', '0')
+    tableRef.current?.querySelector(`.${scrollClass}`)?.setAttribute('tabindex', '0')
   })
   const tokens = useDesignTokens()
+  // Ant Design gives the checkbox column its control height by default, so the room is known before the table draws.
+  const selectionWidth = antTheme.useToken().token.controlHeight
   // The same theme object between draws, so the cells under the table are not drawn again for nothing.
   const theme = useMemo(() => tableTheme(tokens, compact), [tokens, compact])
   const cellPadding = compact ? tokens.spacing.sm : tokens.spacing.lg
@@ -304,6 +298,7 @@ export function AxisTable<T extends object>({
   const share = freeTexts > 0 ? `${100 / freeTexts}%` : undefined
   const lastKey = shown.at(-1)?.key
 
+  const bulk = (bulkActions?.length ?? 0) > 0
   // The table measures its own width after every draw and when it resizes, then moves columns under their row.
   useLayoutEffect(() => {
     const measure = () => {
@@ -316,9 +311,9 @@ export function AxisTable<T extends object>({
         return
       }
       const available = root.clientWidth
-      const others =
-        (root.querySelector<HTMLElement>('th.ant-table-selection-column')?.offsetWidth ?? 0) +
-        (heads.get(actionsKey)?.offsetWidth ?? 0)
+      // The checkbox column is there only with a bulk action, and then it is as wide as the theme gives it.
+      const selection = bulk ? selectionWidth : 0
+      const others = selection + (heads.get(actionsKey)?.offsetWidth ?? 0)
       const drawn = shown.reduce((sum, column) => sum + (heads.get(column.key)?.offsetWidth ?? 0), others)
       const widths = naturalWidths.current
       const sizes = shown.map((column) => {
@@ -335,7 +330,6 @@ export function AxisTable<T extends object>({
       })
       const { moved, scrolls } = makeRoom(available, others, sizes)
       // The moved lines of a row are as wide as the row's content, which starts after the checkbox and its padding.
-      const selection = root.querySelector<HTMLElement>('th.ant-table-selection-column')?.offsetWidth ?? 0
       const next = {
         moved,
         scrolls,
@@ -560,7 +554,6 @@ export function AxisTable<T extends object>({
     })
   }
 
-  const bulk = (bulkActions?.length ?? 0) > 0
   // Only the rows that show count, so the count and the action's rows match what the person sees.
   const selected = bulk ? (pageRows ?? []).filter((item) => selectedKeys.includes(rowKey(item))) : []
   const hasToolbar =
@@ -641,7 +634,7 @@ export function AxisTable<T extends object>({
       {hasToolbar && (
         <Flex justify="space-between" align="center" gap="small" wrap>
           {/* The search box keeps its own width, so Filter, Columns and Views follow it on one line, see
-              docs/reference/actions-and-controls.md#tables. */}
+              docs/reference/tables.md#tables. */}
           {(title !== undefined || searchable || filterable || arrangeable || view?.saved !== undefined) && (
             <Flex gap="small" align="center" wrap style={{ minWidth: 0 }}>
               {title !== undefined && <div data-testid="axis-table-title">{title}</div>}
@@ -721,6 +714,7 @@ export function AxisTable<T extends object>({
                       selectedRowKeys: selected.map(rowKey),
                       onChange: (keys) => setSelectedKeys(keys),
                       getCheckboxProps: () => ({ 'aria-label': t('shell.table.selectRow') }),
+                      columnWidth: selectionWidth,
                       fixed: room.scrolls,
                       onCell: () => ({ style: staysRoom }),
                     }
@@ -742,6 +736,7 @@ export function AxisTable<T extends object>({
               showHeader={!headless}
               // The table moves columns under their row first. Only what stays still and does not fit scrolls sideways.
               scroll={{ x: true }}
+              classNames={{ content: scrollClass }}
               // Ant Design otherwise switches to a fixed layout once a column is fixed.
               tableLayout="auto"
               dataSource={tableRows as T[] | undefined}
@@ -773,24 +768,15 @@ export function AxisTable<T extends object>({
 }
 
 /**
- * The fold of a row, a subtle `AxisButton` with `Chevron`: named "Show the rows in it" or "Hide the rows in it"
+ * The fold of a row, a small `FoldButton`: named "Show the rows in it" or "Hide the rows in it"
  * for a row with group rows, and "Show the details" or "Hide the details" for a row with details, see
- * docs/reference/actions-and-controls.md#tables.
+ * docs/reference/tables.md#tables.
  */
 function RowFold({ group, open, onToggle }: { group: boolean; open: boolean; onToggle: () => void }) {
   const names = group
     ? { show: 'shell.table.showRows', hide: 'shell.table.hideRows' }
     : { show: 'shell.table.showDetails', hide: 'shell.table.hideDetails' }
-  return (
-    <AxisButton
-      role="subtle"
-      size="small"
-      icon={<Chevron point={open ? 'down' : 'right'} />}
-      nameKey={open ? names.hide : names.show}
-      aria-expanded={open}
-      onClick={onToggle}
-    />
-  )
+  return <FoldButton size="small" open={open} onToggle={onToggle} names={names} />
 }
 
 /**
@@ -858,7 +844,7 @@ function titleText<T>(column: AxisColumn<T>): ReactNode {
 }
 
 /**
- * The cells of a row that moved under it, one "Title: value" line each, see docs/reference/actions-and-controls.md#tables.
+ * The cells of a row that moved under it, one "Title: value" line each, see docs/reference/tables.md#tables.
  * They sit in the row's first cell, so the row holds its own values. The zero-width box keeps the lines from widening
  * that column, and the lines are as wide as the row.
  */
@@ -908,10 +894,11 @@ function MovedCells({
  * A row's actions: icon or text buttons, or one "…" menu of text entries when they fold. A row folds from three actions
  * on, and at narrow width from two on, so a menu never holds one entry. `fold` folds a row with two or more actions, as
  * `AxisTable` asks for a table set up for three or more, so a menu never holds one entry either. A known Remove,
- * `meaning: 'remove'`, is the trash icon in `dangerText` and a red entry in a menu. It is exported for a list that is
- * not a table, see docs/reference/actions-and-controls.md#tables.
+ * `meaning: 'remove'`, is the trash icon in `dangerText` and a red entry in a menu. An action with an `href` is drawn
+ * as a link button, which opens a path in the router. It is exported for a list that is not a table, see
+ * docs/reference/tables.md#tables.
  */
-export function RowActions({ actions, fold = false }: { actions: AxisRowAction[] | null; fold?: boolean }) {
+export function RowActions({ actions, fold = false }: { actions: AxisAction[] | null; fold?: boolean }) {
   const t = useText()
   const narrow = useNarrowWidth()
   if (actions === null || actions.length === 0) {
@@ -927,7 +914,7 @@ export function RowActions({ actions, fold = false }: { actions: AxisRowAction[]
         trigger={['click']}
         autoFocus
         menu={{
-          items: menuOf(shown.map((action) => ({ ...action, label: t(action.labelKey) }))),
+          ...menuOf(shown, t),
           'aria-label': t('shell.table.rowActions'),
         }}
       >
@@ -937,34 +924,68 @@ export function RowActions({ actions, fold = false }: { actions: AxisRowAction[]
   }
   return (
     <Flex gap="small">
-      {shown.map((action) =>
-        action.icon ? (
-          <AxisButton
-            key={action.key}
-            role="subtle"
-            size="small"
-            nameKey={action.labelKey}
-            destructive={action.destructive}
-            icon={action.icon}
-            nameSuffix={action.nameSuffix}
-            disabled={action.disabled}
-            onClick={action.onClick}
-            {...action.attributes}
-          />
-        ) : (
-          <AxisButton
-            key={action.key}
-            role="subtle"
-            size="small"
-            destructive={action.destructive}
-            disabled={action.disabled}
-            onClick={action.onClick}
-            {...action.attributes}
-          >
-            {t(action.labelKey)}
-          </AxisButton>
-        ),
-      )}
+      {shown.map((action) => (
+        <RowActionButton key={action.key} action={action} />
+      ))}
     </Flex>
+  )
+}
+
+/**
+ * One row action as a button. An action with a path in `href` is a router link, so a plain click opens it in place and
+ * Ctrl+click opens a new tab, see docs/reference/actions-and-controls.md#opening-things.
+ */
+function RowActionButton({ action }: { action: AxisAction }) {
+  if (action.href?.startsWith('/')) {
+    return <RouterRowAction action={action} />
+  }
+  return <RowButton action={action} href={action.href} onClick={action.onClick} />
+}
+
+/** A row action whose `href` is a path in the site. The router opens it on a plain click, see `RowActionButton`. */
+function RouterRowAction({ action }: { action: AxisAction }) {
+  const go = useLinkClickHandler(action.href!)
+  return <RowButton action={action} href={action.href} onClick={(event) => go(event as never)} />
+}
+
+/** The button of one row action: an icon button named by its text, or a subtle text button. */
+function RowButton({
+  action,
+  href,
+  onClick,
+}: {
+  action: AxisAction
+  href?: string
+  onClick?: (event: MouseEvent<HTMLButtonElement | HTMLAnchorElement>) => void
+}) {
+  const t = useText()
+  if (action.icon) {
+    return (
+      <AxisButton
+        role="subtle"
+        size="small"
+        nameKey={action.labelKey!}
+        destructive={action.destructive}
+        icon={action.icon}
+        nameSuffix={action.nameSuffix}
+        disabled={action.disabled}
+        href={href}
+        onClick={onClick}
+        {...action.attributes}
+      />
+    )
+  }
+  return (
+    <AxisButton
+      role="subtle"
+      size="small"
+      destructive={action.destructive}
+      disabled={action.disabled}
+      href={href}
+      onClick={onClick}
+      {...action.attributes}
+    >
+      {actionText(action, t)}
+    </AxisButton>
   )
 }

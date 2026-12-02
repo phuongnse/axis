@@ -126,8 +126,8 @@ that holds it.
   mark. Autopilot's `max_parallel` setting caps how many issues run at once, so that their agent
   sessions fit in the Claude usage limits and their rounds of checks in the runner jobs. The owner
   tunes it, as [D144](decisions/d144-branches-need-not-be-up-to-date.md) agrees.
-- **A second Claude subscription takes over at the usage limit,** as the fallback agent in
-  `agents`, so NexKit pauses only when both are at their limit.
+- **One Claude subscription runs every agent,** the one agent in `agents`. A run that reaches its
+  usage limit pauses and resumes after the reset, with NexKit's `usage_limit` setting at its default.
 - **A run that stops on a transient error runs again after NexKit's waits,** its
   [`retry`][nexkit-retry] setting, which Axis leaves at NexKit's default, so an outage of an outside
   service delays a round and asks for the owner only when it outlasts the waits, as
@@ -157,7 +157,7 @@ that holds it.
   [D137](decisions/d137-authentication-by-default-and-the-owner-guards-the-security-checks-alone.md)
   agrees. NexKit cannot merge it until the owner approves it, and then NexKit merges it. The owner checks
   one thing: whether the change accepts a risk, adds an exception or loosens a check, and why.
-- **A change adds no exception to a check and loosens none:** no new entry in an accepted list or
+- **A change adds no exception to a check and loosens none:** no new entry or acceptance in an accepted list or
   rise of a baseline count, and no rule removed, narrowed or skipped in a check script under
   `scripts/` or its test. The review checklist refuses such a change, and NexKit then mentions the
   owner, as [D137](decisions/d137-authentication-by-default-and-the-owner-guards-the-security-checks-alone.md)
@@ -561,17 +561,17 @@ issues, pull requests and sub-issues.
 [nexkit-troubleshooting]: https://github.com/phuongnse/nexkit/blob/main/docs/troubleshooting.md
 [nexkit-request]: https://github.com/phuongnse/nexkit/blob/main/skills/request/SKILL.md
 [nexkit-profiles]: https://github.com/phuongnse/nexkit/blob/main/docs/configuration.md#profiles
-[nexkit-auto-merge]: https://github.com/phuongnse/nexkit/blob/main/docs/configuration.md#automatic-merge
+[nexkit-auto-merge]: https://github.com/phuongnse/nexkit/blob/main/docs/merges-and-waits.md#automatic-merge
 [nexkit-caches]: https://github.com/phuongnse/nexkit/blob/main/docs/configuration.md#caches
-[nexkit-unaffected]: https://github.com/phuongnse/nexkit/blob/main/docs/configuration.md#checks-that-a-change-cannot-affect
-[nexkit-autopilot]: https://github.com/phuongnse/nexkit/blob/main/docs/configuration.md#autopilot
-[nexkit-evidence]: https://github.com/phuongnse/nexkit/blob/main/docs/configuration.md#evidence-from-ci-runs
-[nexkit-workflow-issues]: https://github.com/phuongnse/nexkit/blob/main/docs/configuration.md#issues-from-a-workflow
+[nexkit-unaffected]: https://github.com/phuongnse/nexkit/blob/main/docs/checks.md#checks-that-a-change-cannot-affect
+[nexkit-autopilot]: https://github.com/phuongnse/nexkit/blob/main/docs/autopilot.md#autopilot
+[nexkit-evidence]: https://github.com/phuongnse/nexkit/blob/main/docs/checks.md#evidence-from-ci-runs
+[nexkit-workflow-issues]: https://github.com/phuongnse/nexkit/blob/main/docs/autopilot.md#issues-from-a-workflow
 [nexkit-checklist]: https://github.com/phuongnse/nexkit/blob/main/docs/configuration.md#review-checklist
 [nexkit-app]: https://github.com/phuongnse/nexkit/blob/main/docs/configuration.md#the-github-app
-[nexkit-trust]: https://github.com/phuongnse/nexkit/blob/main/docs/configuration.md#vouching-for-an-issue
-[nexkit-dependabot]: https://github.com/phuongnse/nexkit/blob/main/docs/configuration.md#dependabot-advisories
-[nexkit-person-review]: https://github.com/phuongnse/nexkit/blob/main/docs/configuration.md#reviewing-your-own-pull-requests
-[nexkit-branches]: https://github.com/phuongnse/nexkit/blob/main/docs/how-it-works.md#stages
-[nexkit-labels]: https://github.com/phuongnse/nexkit/blob/main/docs/configuration.md#autopilot
-[nexkit-retry]: https://github.com/phuongnse/nexkit/blob/main/docs/configuration.md#transient-errors
+[nexkit-trust]: https://github.com/phuongnse/nexkit/blob/main/docs/autopilot.md#vouching-for-an-issue
+[nexkit-dependabot]: https://github.com/phuongnse/nexkit/blob/main/docs/autopilot.md#dependabot-advisories
+[nexkit-person-review]: https://github.com/phuongnse/nexkit/blob/main/docs/own-pull-requests.md#reviewing-your-own-pull-requests
+[nexkit-branches]: https://github.com/phuongnse/nexkit/blob/main/docs/stages.md#branches-of-closed-work
+[nexkit-labels]: https://github.com/phuongnse/nexkit/blob/main/docs/autopilot.md#order-issues-and-steer-them-with-labels
+[nexkit-retry]: https://github.com/phuongnse/nexkit/blob/main/docs/merges-and-waits.md#transient-errors

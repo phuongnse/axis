@@ -18,7 +18,7 @@ public sealed class AdminMigrateTests(PostgreSqlFixture database) : IClassFixtur
 {
     private const string OldVersion = "20000101000000_Old";
 
-    private static readonly string[] _steps = ["grants", "migrations", "grants", "role-check", "version"];
+    private static readonly string[] _steps = ["realm", "grants", "migrations", "grants", "role-check", "version"];
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
@@ -46,9 +46,83 @@ public sealed class AdminMigrateTests(PostgreSqlFixture database) : IClassFixtur
         }
 
         Assert.Equal(OldVersion, (await scenario.RowAsync(broken)).SchemaVersion);
-        var failed = Assert.Single(result.Output, line => line.StartsWith($"{broken} ", StringComparison.Ordinal));
-        Assert.StartsWith($"{broken} grants failed: ", failed, StringComparison.Ordinal);
+        var lines = result.Output.Where(line => line.StartsWith($"{broken} ", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(2, lines.Length);
+        Assert.Equal($"{broken} realm ok", lines[0]);
+        Assert.StartsWith($"{broken} grants failed: ", lines[1], StringComparison.Ordinal);
 
+        await scenario.AssertNoSecretsAsync();
+    }
+
+    [Fact]
+    public async Task Migrate_without_the_identity_provider_url_migrates_every_schema_and_writes_a_skipped_realm_line()
+    {
+        await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
+        var ids = new[] { scenario.NewTenantId(), scenario.NewTenantId() };
+        foreach (var id in ids)
+        {
+            Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+            await scenario.SetSchemaVersionAsync(id, OldVersion);
+        }
+
+        var requests = scenario.IdentityProvider.Paths.Count;
+
+        var result = await scenario.RunAsync(
+            ["migrate"],
+            extra: new Dictionary<string, string?>
+            {
+                ["IdentityProvider:Url"] = null,
+                ["IdentityProvider:AdminClientId"] = null,
+                ["IdentityProvider:AdminClientSecret"] = null,
+            });
+
+        Assert.Equal(0, result.Exit);
+        foreach (var id in ids)
+        {
+            Assert.Equal(TenantSchemaVersion.Current, (await scenario.RowAsync(id)).SchemaVersion);
+            Assert.Equal(
+                [$"{id} realm skipped: the setting IdentityProvider:Url is not set", .. _steps.Skip(1).Select(step => $"{id} {step} ok")],
+                result.Output.Where(line => line.StartsWith($"{id} ", StringComparison.Ordinal)));
+        }
+
+        Assert.Equal(requests, scenario.IdentityProvider.Paths.Count);
+        await scenario.AssertNoSecretsAsync();
+    }
+
+    [Fact]
+    public async Task Migrate_skips_the_realm_step_of_a_tenant_that_signs_in_elsewhere()
+    {
+        await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
+        var id = scenario.NewTenantId();
+        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        await scenario.PointSignInAsync(id, new Uri("https://login.example.org/realms/other"), "axis");
+        await scenario.SetSchemaVersionAsync(id, OldVersion);
+        var requests = scenario.IdentityProvider.Paths.Count;
+
+        var result = await scenario.RunAsync(["migrate"]);
+
+        Assert.Equal(0, result.Exit);
+        Assert.Equal(TenantSchemaVersion.Current, (await scenario.RowAsync(id)).SchemaVersion);
+        Assert.Equal(_steps.Skip(1).Select(step => $"{id} {step} ok"), result.Output.Where(line => line.StartsWith($"{id} ", StringComparison.Ordinal)));
+        Assert.Equal(requests, scenario.IdentityProvider.Paths.Count);
+        await scenario.AssertNoSecretsAsync();
+    }
+
+    [Fact]
+    public async Task Migrate_with_an_identity_provider_url_and_no_admin_client_secret_exits_2()
+    {
+        await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
+        var id = scenario.NewTenantId();
+        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        await scenario.SetSchemaVersionAsync(id, OldVersion);
+        var before = await scenario.SnapshotAsync();
+
+        var result = await scenario.RunAsync(["migrate"], extra: new Dictionary<string, string?> { ["IdentityProvider:AdminClientSecret"] = null });
+
+        Assert.Equal(2, result.Exit);
+        Assert.Empty(result.Output);
+        Assert.Contains("IdentityProvider:AdminClientSecret", Assert.Single(result.Error), StringComparison.Ordinal);
+        Assert.Equal(before, await scenario.SnapshotAsync());
         await scenario.AssertNoSecretsAsync();
     }
 

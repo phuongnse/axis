@@ -17,6 +17,7 @@ internal static class ReadOnlyTenant
         "DELETE /api/me/sessions",
         "DELETE /api/me/sessions/{id}",
         "POST /api/tenant/exports",
+        "POST /api/me/operator-terms",
     ];
 
     /// <summary>
@@ -46,6 +47,7 @@ internal static class ReadOnlyTenant
             title: "This workspace is read-only.",
             extensions: new Dictionary<string, object?> { ["reason"] = "tenant-read-only" });
 
-    private static string Key(HttpContext context) =>
+    /// <summary>The route of the request as <c>METHOD pattern</c>, the form of <see cref="OpenWrites"/>.</summary>
+    internal static string Key(HttpContext context) =>
         $"{context.Request.Method} {(context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText?.TrimEnd('/')}";
 }

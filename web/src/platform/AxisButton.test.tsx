@@ -6,8 +6,8 @@ import { useState } from 'react'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AxisActionRow, AxisButton, AxisButtonGroup, AxisSplitButton } from './AxisButton'
-import { antThemeFor } from './antTheme'
+import { AxisActionRow, AxisButton, AxisButtonGroup, AxisSplitButton, TitleRowActions } from './AxisButton'
+import { antThemeFor, textButtonClass } from './antTheme'
 import { buttonRoles } from './buttonRoles'
 import { designTokensFor } from './designTokens'
 import { TextProvider } from './TextProvider'
@@ -21,6 +21,7 @@ const texts = {
   'test.validate': 'Validate',
   'test.preview': 'Preview',
   'test.runTests': 'Run tests',
+  'test.discard': 'Discard',
   'shell.actionRow.more': 'More actions',
   'test.decision': 'Decision',
 }
@@ -595,6 +596,24 @@ describe('an action row that folds', () => {
     ])
   })
 
+  it('draws a destructive fold action in dangerText as a button, and as a danger entry of the menu after a divider', async () => {
+    const discard = { key: 'discard', labelKey: 'test.discard', destructive: true, disabled: false, onClick: () => {} }
+    fakeWidths(300, 400)
+    renderFolding([...actions().slice(0, 1), discard])
+
+    await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    const menu = await screen.findByRole('menu', { name: 'More actions' })
+    expect(within(menu).getByRole('menuitem', { name: 'Discard' })).toHaveClass('ant-dropdown-menu-item-danger')
+    expect(within(menu).getByRole('separator')).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+
+    box = 1000
+    resize()
+    expect(screen.getByRole('button', { name: 'Discard' })).toHaveStyle({
+      color: designTokensFor('light').colour.dangerText,
+    })
+  })
+
   it('folds when the row shrinks after it drew', () => {
     fakeWidths(500, 400)
     renderFolding()
@@ -635,6 +654,78 @@ describe('an action row that folds', () => {
     fireEvent.keyDown(document.activeElement!, { key: 'Enter', keyCode: 13 })
 
     expect(onClick).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe("a heading's actions", () => {
+  const beta = (onClick = () => {}) => ({ key: 'b', label: 'Beta', onClick })
+  const gamma = (onClick = () => {}) => ({ key: 'c', label: 'Gamma', onClick })
+
+  it('folds two fold actions beside one child into one More actions menu, in their order', async () => {
+    const onBeta = vi.fn()
+    renderIn(
+      'light',
+      <TitleRowActions fold={[beta(onBeta), gamma()]}>
+        <AxisButton role="main">Alpha</AxisButton>
+      </TitleRowActions>,
+    )
+
+    expect(screen.getByRole('button', { name: 'Alpha' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button')).toHaveLength(2)
+    await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    const menu = await screen.findByRole('menu', { name: 'More actions' })
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Beta', 'Gamma'])
+    expect(screen.queryByRole('button', { name: 'Beta' })).not.toBeInTheDocument()
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Beta' }))
+    expect(onBeta).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps one child and one fold action as two buttons, with no More actions menu', () => {
+    renderIn(
+      'light',
+      <TitleRowActions fold={[beta()]}>
+        <AxisButton role="main">Alpha</AxisButton>
+      </TitleRowActions>,
+    )
+
+    expect(screen.getByRole('button', { name: 'Alpha' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Beta' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
+  })
+
+  it('keeps two fold actions as buttons with no child, and folds three of them into a menu', async () => {
+    const { unmount } = renderIn('light', <TitleRowActions fold={[beta(), gamma()]} />)
+
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Beta', 'Gamma'])
+    expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
+    unmount()
+
+    renderIn('light', <TitleRowActions fold={[beta(), gamma(), { key: 'd', label: 'Delta' }]} />)
+    await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    const menu = await screen.findByRole('menu', { name: 'More actions' })
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((item) => item.textContent),
+    ).toEqual(['Beta', 'Gamma', 'Delta'])
+    expect(screen.queryByRole('button', { name: 'Beta' })).not.toBeInTheDocument()
+  })
+
+  it('keeps a fold of one action as a button at three actions in all, as a menu of one is never drawn', () => {
+    renderIn(
+      'light',
+      <TitleRowActions fold={[beta()]}>
+        <AxisButton role="main">Alpha</AxisButton>
+        <AxisButton role="main">Epsilon</AxisButton>
+      </TitleRowActions>,
+    )
+
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Alpha', 'Epsilon', 'Beta'])
+    expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
   })
 })
 
@@ -725,5 +816,69 @@ describe('the split button', () => {
     const menu = await screen.findByRole('menu', { name: 'More actions' })
     expect(within(menu).getByRole('menuitem', { name: 'Delete' })).toHaveClass('ant-dropdown-menu-item-danger')
     expect(within(menu).getByRole('menuitem', { name: 'Rename' })).not.toHaveClass('ant-dropdown-menu-item-danger')
+  })
+})
+
+describe('the class of a text button', () => {
+  it('is on every text button AxisButton draws, and on no solid, outlined or joined one', () => {
+    const { container } = renderIn(
+      'light',
+      <>
+        <AxisButton role="subtle">Subtle</AxisButton>
+        <AxisButton role="subtle" destructive>
+          Subtle destructive
+        </AxisButton>
+        <AxisButton role="subtle" caret>
+          Subtle caret
+        </AxisButton>
+        <AxisButton role="subtle" selected>
+          Subtle selected
+        </AxisButton>
+        <AxisButton role="subtle" icon={<PlusOutlined />} nameKey="test.add" />
+        <AxisButton role="subtle" icon={<PlusOutlined />} nameKey="test.validate" joined />
+        <AxisButton role="finish">Finish</AxisButton>
+        <AxisButton role="finish" destructive>
+          Finish destructive
+        </AxisButton>
+        <AxisButton role="main">Main</AxisButton>
+        <AxisButton role="secondary">Outlined secondary</AxisButton>
+        <AxisButton role="secondary" destructive>
+          Outlined destructive
+        </AxisButton>
+        <AxisActionRow>
+          <AxisButton role="secondary">Row secondary</AxisButton>
+          <AxisButton role="secondary" destructive>
+            Row destructive
+          </AxisButton>
+        </AxisActionRow>
+      </>,
+    )
+
+    const buttons = [...container.querySelectorAll('button')]
+    expect(buttons).toHaveLength(13)
+    const text = buttons.filter((button) => button.classList.contains('ant-btn-variant-text'))
+    expect(text).toHaveLength(7)
+    for (const button of buttons) {
+      expect(button.classList.contains(textButtonClass)).toBe(text.includes(button))
+    }
+  })
+
+  it('keeps a class the caller passes beside it', () => {
+    renderIn(
+      'light',
+      <>
+        <AxisButton role="subtle" className="mine">
+          Subtle
+        </AxisButton>
+        <AxisButton role="finish" className="finish-mine">
+          Finish
+        </AxisButton>
+        <AxisButton role="subtle" icon={<PlusOutlined />} nameKey="test.add" className="icon-mine" />
+      </>,
+    )
+
+    expect(screen.getByRole('button', { name: 'Subtle' })).toHaveClass('mine', textButtonClass)
+    expect(screen.getByRole('button', { name: 'Finish' })).toHaveClass('finish-mine')
+    expect(screen.getByRole('button', { name: 'Add a row' })).toHaveClass('icon-mine', textButtonClass)
   })
 })

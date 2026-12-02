@@ -103,12 +103,13 @@ them there.
   request until it ends, see [the authoring API](#the-authoring-api). The Output tab opens when it starts. Its title
   row reads Build, with the build's state as a status tag: queued, building, built or failed. Under it are the lines
   the host wrote, with no box of their own. A build that cannot be sent or followed shows the request alert.
-- **Problems.** The Problems tab lists the folder's diagnostics whose file is under `packages/<id>/`, errors then
-  warnings, with the list of the [Problems panel](studio-workspace.md#problems-panel), or says "No problems.". After a
-  save it shows the problems that the save answered. A problem's file is a link to its address,
-  `&file=<path>&line=<n>`, named by the file and, when the diagnostic has a line, by ", line N". It opens the file in the
-  workspace, or switches to its tab, with the cursor at that line, or on line 1 when the diagnostic has none. The band's
-  Problems panel links a package file's problem to the same address.
+- **Problems.** The Problems tab lists the folder's diagnostics whose file is under `packages/<id>/`, with the list of the
+  [Problems panel](studio-workspace.md#problems-panel), or says "No problems.". The problems are grouped by file: the
+  file's heading is named by the file alone, and its problems are bullets under it, errors first. After a save it shows
+  the problems that the save answered. The heading is a link to the address of the first problem's line,
+  `&file=<path>&line=<n>`, and each later problem's Show link is a link to the address of its own line. Opening a link
+  opens the file in the workspace, or switches to its tab, with the cursor at that line, or on line 1 when the
+  diagnostic has none. The band's Problems panel links a package file's problems to the same addresses.
 - **Problems from a build or a test.** The diagnostics of a build, or of a test whose copy of the package the host
   refused, show in Problems like any other diagnostic, each opening its file at its line. They stay until the next
   build or test starts.
@@ -120,8 +121,8 @@ them there.
   Output tab's title row then reads Tests, with the test's state as a status tag: queued, testing, passed or failed.
   Under it are the lines the host wrote. A test that cannot be sent or followed shows the request alert.
 - **Run.** Run… shows two panes parted by a rule that runs the panel's height. The Input pane is
-  one block under its title row, in the order a person works: Operation, then Saved input, then the Form and JSON
-  tabs and the values, with no rule between them. Run sits in the pane's action bar at its foot, outlined as the
+  one block under its title row. A message about the whole pane, such as a run that could not start, sits first, above
+  Operation. Then come Operation, Saved input, the Form and JSON tabs and the values, with no rule between them. Run sits in the pane's action bar at its foot, outlined as the
   pane's main action and lined up with the fields. The JSON shows each field the input lacks as `null`. The Output
   pane has the Output title row, with the outcome as a status tag beside the title and Duration on the row's right,
   then the output as read-only JSON, then a rule and the Log, wrapped. Each pane scrolls once from top to bottom, see
@@ -138,8 +139,6 @@ them there.
 
 ## Diffs
 
-_(planned for M37)_
-
 A change to a package's files shows as text, line by line, because a package file is code and not a
 resource's JSON.
 
@@ -147,8 +146,16 @@ resource's JSON.
   Added, Changed or Removed, with its text before and after, line by line, see
   [revisions](ai-authoring-in-studio.md#revisions), [the diff](ai-authoring-in-studio.md#the-diff) and
   [publishing](studio.md#publishing).
-- **The same rules.** The summary, the markers and the order follow those of a resource's diff. Only a
-  changed file's text is drawn differently.
+- **The same rules.** The markers and the order follow those of a resource's diff, and the file's kind reads
+  Package file.
+- **The block**. The file is a block like a resource's, and its line diff fills it.
+- **The line diff.** A package file's diff is the one line diff that
+  [a file's diff](ai-authoring-in-studio.md#revisions) describes, coloured by the file's language.
+- **The API.** No route is new. The [revision diff](authoring-revisions.md#diff), the
+  [draft diff](authoring-revisions.md#draft-diff) through [the request diff](authoring-requests.md#routes) and the
+  [live diff](authoring-revisions.md#live-diff) give each file's text in `before` and `after`. A package file is
+  told by its path, `packages/<id>/<path>`. Its `id`, `kind` and `name` are read from its text as for any file, so
+  a source file gives null for all three, and a JSON file of the package, such as its manifest, may give them.
 
 ## The authoring API
 

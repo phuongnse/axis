@@ -19,11 +19,21 @@ no shortcut of its own.
   client, and has no other way into a tenant. It never opens a tenant database for an application's
   resources, and never reads a record. It opens its session on the tenant's first host, at
   `https://<host>/mcp`, with the author's access token, and follows no redirect.
+  It reads every page of an output that it parses itself, `list_applications` included, and joins the
+  parts, as [limits](mcp-server.md#limits) describes. It treats an output that does not end within 64
+  pages as a tool error. The model's own tool calls get each page as the server answers it.
 - **Its own state.** It reads its tenants as the worker does, see [AI settings](host-settings.md#ai-settings),
   and reads the request tables below in each tenant database with the tenant's runtime role. It refuses a
   tenant whose role can change the schema. It writes claims, steps and tokens there with the same role.
 - **Models.** It calls a model through an adapter, by the binding the request uses, see
   [model bindings](model-bindings.md). A request that stores no binding uses `Ai:DefaultBinding`.
+- **NexKit's engine** _(planned for M35)_. The loop of each request is NexKit's engine, which runs as a
+  program beside `axis-agent`, at the version Axis pins. The agent host is its host: it keeps the
+  engine's state in the request's row, sends it what happens to the request, carries out what it
+  answers through the MCP server and the publisher, and runs each model session itself, so the engine
+  never sees a key. Axis's policies for the engine, and how its states, events and actions map to this page, are in
+  [authoring requests on NexKit's engine](authoring-request-engine.md). The reason is in
+  [D171](../decisions/d171-axis-owns-the-engines-that-run-an-application-and-runs-authoring-requests-on-nexkits-engine.md).
 
 ## Acting for the author
 
@@ -57,11 +67,13 @@ loses no work.
 - **Tables.** `axis.authoring_requests` holds one row per request: its id, application, author,
   request text, binding, state, draft, plan, round, token use, the auto-accept flag and its times.
   `axis.authoring_request_steps` holds one row per step of the loop, in order: its kind, input
-  summary, outcome, tokens, checks and times. The columns are in [authoring request storage](authoring-request-storage.md#authoring-requests).
+  summary, outcome, tokens, checks, resource and times. The columns are in [authoring request storage](authoring-request-storage.md#authoring-requests).
 - **Model messages.** A step's full model messages, resource contents included, are kept in its row
   in `messages`.
-- **Deleting model messages** _(planned for M35)_. A step's model messages are deleted after 30 days,
-  and are kept until then for the author and the audit.
+- **Deleting model messages.** The worker clears a step's `messages` once the step's `finished_at` is over
+  30 days old, by its own clock, when the tenant becomes ready and then every 24 hours, see
+  [clean-up](process-execution.md#worker-settings). The step stays. Until then the messages are kept for the
+  author and the audit. A step that has not finished keeps its messages.
 - **Claimed with a lease.** The agent host claims a request whose state needs work, as the publisher
   claims [publish requests](authoring-publishing.md#lifecycle): it sets `claimed_by` and `claimed_until`, renews
   the lease while it works, and lets it lapse when it stops. A host that dies leaves the request
@@ -90,7 +102,7 @@ an accept, which [accepting](#accepting) describes.
 | Route                                                                                             | What it does                                                                                               |
 | ------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
 | `POST /api/studio/apps/{application}/authoring-requests`                                          | Stores a request in `planning` and answers `202` with it and a `Location` for the read route               |
-| `GET /api/studio/apps/{application}/authoring-requests`                                           | Lists the newest 100 requests of the application, newest first                                             |
+| `GET /api/studio/apps/{application}/authoring-requests`                                           | Lists one page of the requests of the application, newest first unless `sort` says otherwise               |
 | `GET /api/studio/apps/{application}/authoring-requests/{id}`                                      | Reads one request with its steps in order                                                                  |
 | `POST /api/studio/apps/{application}/authoring-requests/{id}/approve`                             | Moves a request from `awaitingApproval` to `working`                                                       |
 | `POST /api/studio/apps/{application}/authoring-requests/{id}/change-plan`                         | Moves a request from `awaitingApproval` back to `planning` and keeps the comment as a `planChange` step    |
@@ -100,7 +112,8 @@ an accept, which [accepting](#accepting) describes.
 | `POST /api/studio/apps/{application}/authoring-requests/{id}/request-changes`                     | Moves a request from `ready` back to `working` and keeps the comment as a `changeRequest` step             |
 | `GET /api/studio/apps/{application}/authoring-requests/{id}/diff`                                 | Reads the changes of the request, as the [draft diff](authoring-revisions.md#draft-diff) shows them        |
 | `GET /api/studio/ai` _(planned for M35)_                                                          | Tells the session's author whether their AI is connected, and the address of the MCP server                |
-| `POST /api/studio/apps/{application}/drafts/{draft}/preview` _(planned for M35)_                  | Tries the draft on the preview tenant, see [the draft preview](#routes)                                    |
+| `POST /api/studio/apps/{application}/authoring-requests/{id}/answer` _(planned for M35)_          | Keeps the author's answer to a question of the engine as an `answer` step                                  |
+| `POST /api/studio/apps/{application}/drafts/{draft}/preview`                                      | Tries the draft on the preview tenant, see [the draft preview](#routes)                                    |
 
 - **Order of checks.** A send checks the session (`401`), the author role (`403`), in a cell the
   tenant's [`authoringRequests` quota](tenant-quotas.md#refusals) (`403`), the application (`404`),
@@ -132,17 +145,23 @@ an accept, which [accepting](#accepting) describes.
 - **Answer.** Accept answers `202` with the queued publish request, in the shape of
   `GET /api/studio/apps/{application}/requests/{id}`, and a `Location` for that route. The other
   routes answer a request, which has its `id`, `application`, `author`, `authorName`, `text`, `title`, `state`, `plan`,
-  `round`, `tokens`, `autoAccept`, `sentAt`, `approvedAt` and `finishedAt`. `title` is at most 80 characters and from the plan, and `plan` is
+  `round`, `tokens`, `autoAccept`, `sentAt`, `approvedAt`, `finishedAt` and `draft`. `title` is at most 80 characters and from the plan, and `plan` is
   [the plan's shape](#states), an object. Both are null until AI has proposed a plan. The read route adds `steps`,
-  each with its `kind`, `summary`, `outcome`, `tokens`, `startedAt`, `finishedAt` and `checks`, which is
-  the results of a `check` step or the review of a `review` step, and null on any other step.
-- **Paging the list** _(planned for M35)_. The list route takes the record API's `page`, `pageSize`, `sort`, `search`
-  and `filter`, as [paging and sorting](record-api.md#paging-and-sorting) defines them. The columns are `title` and
-  `author` (the author's name), which are text, `sentAt`, which is a date, and `state`, an enum column whose values are the state names. `state` sorts in the order a request goes through its states. The order is newest
-  first unless `sort` says otherwise, and `search` keeps the requests whose `title` or `text` contains the text. It
-  answers `{ items, page, pageSize, totalCount }` through the [shared list query](shared-widgets.md#which-widget),
-  and a parameter that is invalid is `400`, as [the revision list](authoring-revisions.md#list) answers. It replaces
-  the newest 100.
+  each with its `kind`, `summary`, `outcome`, `tokens`, `startedAt`, `finishedAt`, `checks` and `resource`.
+  `checks` is the results of a `check` step or the review of a `review` step, and null on any other step.
+  `resource` is `{ kind, id, name }` on a `write` step and null on any other step, and the `summary` of a `write`
+  step is the name of its tool. `draft` is the id of the request's draft, or null when it has none.
+- **Paging the list**. The list route takes the record API's `page`, `pageSize`, `sort`, `search` and `filter`, as
+  [paging and sorting](record-api.md#paging-and-sorting) defines them. The columns are `title` and `text`, which are text
+  and which `search` looks in, `author`, which is text, and `sentAt`, which is a date. `state` is an enum column whose values
+  are the state names, and it sorts in the order a request goes through its states. A filter on `state` reads `fixing` as
+  `working`, so its values are the other nine states. `author` is the author's display name from their profile, or their
+  user id when the profile has none. The order is newest first unless `sort` says otherwise. `search` keeps the requests
+  whose `title` or `text` contains the text. The route answers `{ items, page, pageSize, totalCount }` through the
+  [shared list query](shared-widgets.md#which-widget), and a parameter that is invalid is `400`, as
+  [the revision list](authoring-revisions.md#list) answers.
+- **Filtering by the engine's states** _(planned for M35)_. The values of a filter on `state` also include `split`
+  and `noChange`, which sort after `accepted`, see [authoring requests on NexKit's engine](authoring-request-engine.md#states).
 - **Requesting changes.** Only the author of the request (`403` to anyone else) takes `{ comment }`
   of 1 to 2,000 characters. The route answers `409` unless the request is `ready`, and while the draft has an
   accept queued or running, so an accept cannot commit a draft that AI is changing. It keeps the draft, sets `round`
@@ -173,14 +192,17 @@ an accept, which [accepting](#accepting) describes.
   `{ aiConnected, mcp }`. `aiConnected` is true when the tenant's AI authoring setting is on and the person has
   stored a key, or when `Ai:DefaultBinding` needs none, see
   [a person's own key](model-bindings.md#a-persons-own-key). `mcp` is `https://<host>/mcp`.
-- **Draft preview** _(planned for M35)_. The route follows the rules of [preview](authoring-publishing.md#preview) and takes its
-  snapshot from the draft's tip. It answers `404` for a draft that is not the person's, and `409` when the tenant
-  has no preview tenant.
+- **Previewing a draft.** The route follows the rules of [preview](authoring-publishing.md#preview) and takes its
+  snapshot from the draft's tip. It needs the author role only. It checks the session (`401`), the author role (`403`),
+  the application (`404`), the caller's own draft (`404` for a draft that is not the person's, and `503` when the write
+  lock cannot be taken), the preview tenant (`409` "This tenant has no preview tenant." when the tenant has none), the
+  manifest `id` (`409`) and, for a draft with a file under `packages/`, the [package quota](tenant-quotas.md#refusals).
+  It needs no `ready` request. It then stores a `publish` request with the target `preview`, the draft's files as its
+  snapshot and the draft in `draft_id`, and answers `202` with it and a `Location`, as `POST .../preview` does. A refused
+  preview stores nothing. It leaves the working folder and the main tenant as they are, and it is not a storage write.
 - **New answer fields** _(planned for M35)_. A request answers `app` as `{ client, name }` (`studio` with a null name
   for a request sent in Studio), `coAuthors` (the apps that wrote to the draft, in the shape of `app`, in order of first
-  write), `aiConnected` (the AI status rule, for the request's author, so the page can say that no review will run) and
-  `draft` (the draft's id, or null). Each step answers `resource`, `{ kind, id, name }` on a `write` step and null on the
-  others.
+  write) and `aiConnected` (the AI status rule, for the request's author, so the page can say that no review will run).
 - **Approving an outside app's request** _(planned for M35)_. The approve route also gets the agent host's
   [token](#acting-for-the-author), as a send does and with the same refusals, so the agent host can run the checks
   and the review for the author. The agent host runs no plan or change step of such a request.
@@ -202,6 +224,8 @@ the checks, an independent review and fix rounds.
 | `accepted`         | The draft is in the working folder as a revision                                                                                                  | none                                                        |
 | `dropped`          | The author dropped the request at any state before `accepted`, and its draft is deleted                                                           | none                                                        |
 | `failed`           | A budget ran out, the token ended, or a step failed in a way a retry does not help. The draft is kept for the author                              | `dropped`                                                   |
+| `split` _(planned for M35)_ | The plan was split into parts, each a request of its own. The request waits for its parts, see [splits](#states)                         | none                                                        |
+| `noChange` _(planned for M35)_ | The plan found that no change is needed, so no draft was made. The commit that ends it erases the refresh token, as an accept does | none                                                        |
 
 - **Built-in modules first.** When a request matches a built-in module, the plan declares the module
   and writes a [customization layer](customization-layers.md) over it instead of new resources, so the
@@ -219,6 +243,13 @@ the checks, an independent review and fix rounds.
   `validate_draft`, `diff_draft`, `write_package_file`, `delete_package_file` and `test_package`, and only for the request's application and its draft. A call without a
   draft gets the request's draft. Any other call gets a tool error from the agent host and never reaches the
   MCP server. When the model ends its turn, the request moves to `checking`.
+- **Writes.** Each call of `write_resource`, `delete_resource` or `write_layer` on the draft of a request in
+  `working` or `fixing` stores a finished `write` step, whoever makes the call: the agent host or an outside app.
+  The MCP server stores it in its own transaction after the call, so a call on any other draft, on a request in
+  another state or on one of another author stores none. Its outcome is `saved` or `refused`, its `input_summary`
+  is the name of the tool, and its `resource` is `{ kind, id, name }`, where a part the call did not name is null.
+  A call that the agent host refuses never reaches the MCP server and stores no step. A package file has no
+  resource, so `write_package_file` and `delete_package_file` store none.
 - **Packages.** Planning is also offered `list_package_files` and `read_package_file`, and any write tool it
   calls, the package ones included, gets a tool error from the agent host and never reaches the MCP server.
   Working and fixing are also offered `write_package_file`, `delete_package_file` and `test_package`, always
@@ -229,8 +260,10 @@ the checks, an independent review and fix rounds.
   check of its own: the MCP server refuses each package write and the model gets the refusal as a tool
   error. A request that writes no package needs no developer role.
 - **Checking runs every scenario.** The step makes no model call. It calls `validate_draft` on the request's
-  draft. When no diagnostic is an `error`, it calls `run_scenarios` with no names, so the run covers the
-  application's scenarios and every module scenario, contract scenarios included, and asks for the run's
+  draft. It reads every page of `validate_draft` and of `list_package_files` and joins them before it reads
+  the diagnostics and the packages. When no diagnostic is an `error`, it calls `run_scenarios` with no
+  names, so the run covers the application's scenarios and every module scenario, contract scenarios
+  included, and asks for the run's
   status until it ends. A warning is kept and does not fail the compile. Before the scenarios, the step
   tests the packages. It reads every page of `diff_draft` for the files under `packages/<id>/`, keeps the
   packages that still have files in the draft, according to `list_package_files`, and calls `test_package`
@@ -277,15 +310,20 @@ the checks, an independent review and fix rounds.
   and every comment of the request, oldest first. Its plan replaces the earlier one.
 - **Plans need approval**. No request leaves `awaitingApproval` without the author, also when the
   application allows auto-accept.
+- **Splits** _(planned for M35)_. A plan may find a request too large for one change and propose its
+  parts, each with the parts before it that it needs. The author approves the split as any plan. Each
+  part is then a request of its own, which waits for the parts it needs, and the request ends when its
+  parts end.
 - **Key failures** _(planned for M35)_. When the provider refuses the author's key with `401` or `403`, the
   request stops as `failed` with the outcome `keyRefused`. When the key is removed, or no longer opens, the
   request stops as `failed` with the outcome `noKey`. The draft is kept in both cases.
 - **Disabled authors** _(planned for M35)_. Disabling a user stops each of their requests that is not `accepted`,
-  `dropped` or `failed` as `failed`, with the outcome `authorDisabled`, and erases its refresh token. A stopped
+  `noChange`, `dropped` or `failed` as `failed`, with the outcome `authorDisabled`, and erases its refresh token. A stopped
   request sends no more model calls with the author's key.
 - **The frame** _(planned for M35)_. Every request, from Studio or from an outside app, follows the same six
   steps: Plan (`planning`), Approval (`awaitingApproval`), Change (`working` and `fixing`), Checks (`checking`),
-  Review (`reviewing`) and Ready (`ready`). `accepted`, `dropped` or `failed` ends it.
+  Review (`reviewing`) and Ready (`ready`). `accepted`, `noChange`, `dropped` or `failed` ends it, and `split` ends
+  when its parts end.
 - **Requesting changes.** A `ready` request goes back to `working` when its author requests
   changes, see [routes](#routes). The next working step works in the same draft and sees every
   `changeRequest` comment, oldest first.
@@ -363,11 +401,12 @@ Each step of a request has a kind that belongs to one step of [the frame](#state
 | `changeRequest` | Ready      | none, the comment is in `input_summary`           | null                               |
 | `retry`         | Ready      | none                                              | null                               |
 | `accept`        | Ready      | `accepted`, `refused`, `conflict`, `notAccepted`  | null                               |
-
-Each write tool call of an outside app stores a `write` step, with its `resource` as `{ kind, id, name }`.
+| `question`      | Change     | none, the question is in `input_summary`          | null                               |
+| `answer`        | Change     | none, the answer is in `input_summary`            | null                               |
 
 Any step may also end `interrupted`, `tokenEnded`, `overBudget`, `timedOut`, `keyRefused`, `noKey` or
-`authorDisabled`.
+`authorDisabled`. A step that the author's usage limit pauses ends `limited`, and the request carries on when the
+limit resets. The `question` and `answer` kinds are those of [the engine](authoring-request-engine.md#what-the-engine-adds).
 
 ## Budgets
 

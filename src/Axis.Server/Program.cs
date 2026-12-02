@@ -114,7 +114,7 @@ builder.Services.AddSingleton(new CellTenantDatabases(TenantDatabaseTls.From(pla
 // A download of a tenant export streams the ZIP from this storage. Without the settings the server starts and only a download answers 503.
 builder.Services.AddSingleton(new CellExportStorage(Axis.Administration.CellBackupStorage.Read(builder.Configuration, Axis.Administration.CellBackupStorage.ExportSection, out _)));
 
-var cipher = TenantSecretCipher.Load(builder.Configuration);
+var cipher = TenantSecretCipher.Load(builder.Configuration, builder.Environment);
 builder.Services.AddSingleton(cipher);
 var platformMigration = new PlatformMigrationOptions(platformSchemaConnectionString, readerRole);
 
@@ -183,8 +183,10 @@ builder.Services.AddHostedService<PlatformKeyRingStart>();
 
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(platformConnectionString));
 builder.Services.AddSingleton<TenantUsageStore>();
+builder.Services.AddSingleton<HostKeyStore>();
 builder.Services.AddSingleton<TenantDailyCounterStore>();
 builder.Services.AddSingleton<IStudioWriteLock, PlatformStudioWriteLock>();
+builder.Services.AddSingleton<OperatorTermsHere>();
 builder.Services.AddSingleton(provider => new TenantLeases(provider.GetRequiredService<NpgsqlDataSource>(), provider.GetRequiredService<ILogger<TenantLeases>>()));
 builder.Services.AddSingleton<QueryLeases>();
 builder.Services.AddSingleton<IStudioFileWriter, StudioFileWriter>();
@@ -339,6 +341,8 @@ app.UseAuthentication();
 // After the session, so a service account or session is known, and before the limiter and every route, so a refused write
 // reads no body and uses no limit.
 app.UseReadOnlyTenant();
+// After the session and the read-only check, before the limiter and the routes.
+app.UseOperatorTermsGate();
 
 // After authentication, so the caller is known and a refused request still gets its 401 or 403 first.
 app.UseWhen(context => !RateLimits.IsCallback(context), branch => branch.UseRateLimiter());
@@ -381,6 +385,7 @@ sessions.MapNotificationEndpoints();
 sessions.MapTenantNoticeEndpoints();
 sessions.MapDataSourceEndpoints();
 sessions.MapUserEndpoints();
+sessions.MapAgentHostKeyEndpoints();
 sessions.MapUserCommandEndpoints();
 sessions.MapConsoleEndpoints();
 sessions.MapAboutEndpoints();
@@ -400,6 +405,7 @@ sessions.MapTenantOutsideClientsEndpoints();
 sessions.MapTenantApplicationPackagesEndpoints();
 sessions.MapTenantPackageRunnersEndpoints();
 sessions.MapTenantHostsEndpoints();
+sessions.MapOperatorTermsEndpoints();
 
 // An /api path that matches no route answers a 404 problem, never the SPA's page. GET and HEAD only, as the SPA fallback,
 // so a wrong method on a real route still answers 405. It is a request delegate, because the Request Delegate Generator

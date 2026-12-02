@@ -21,7 +21,7 @@ it opens issues and edits only the broken links of open issues.
    at most four at a time, with the tools `Read`, `Grep` and `Glob` only and no GitHub token. Each
    answer follows [reading a page](#reading-a-page) for its group and gives the findings in the script's
    JSON schema. When a group's answer fails, the step fails after every group has finished. The calls
-   run on the fallback Claude subscription, so the audit does not use up the one NexKit runs on.
+   run on the Claude subscription NexKit runs on.
 3. `file <findings> <run id>`, in a job that runs no model, groups the findings, leaves out those that an
    open issue or an earlier issue of the run covers, opens at most ten issues, labels each `docs-audit`
    beside its other labels, and marks each with the run that found it. It opens the milestone issues

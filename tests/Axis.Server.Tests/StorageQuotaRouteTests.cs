@@ -92,11 +92,16 @@ public sealed class StorageQuotaRouteTests
         "POST /api/cell/tenants/{id}/read-only",
         "POST /api/cell/tenants/{id}/resume",
         "POST /api/cell/tenants/{id}/suspend",
+        "PUT /api/cell/tenants/{id}/operator-terms",
         "PUT /api/cell/tenants/{id}/quotas",
 
         // A tenant administrator's export writes only platform rows (a job and an audit record), and a tenant over its
         // quota must still be able to take its data.
         "POST /api/tenant/exports",
+
+        // A tenant administrator's acceptance of the operator's new terms writes one platform row and no tenant data, see
+        // docs/reference/tenant-quotas.md#refusals.
+        "POST /api/me/operator-terms",
 
         // A tenant administrator's host request writes one platform row and no tenant data, see
         // docs/reference/tenant-quotas.md#refusals.
@@ -142,6 +147,10 @@ public sealed class StorageQuotaRouteTests
         "POST /api/apps/{app}/notifications/{id}/read",
         "POST /api/notifications/read-all",
         "POST /api/notifications/{id}/read",
+        "POST /api/apps/{app}/notifications/clear-all",
+        "POST /api/apps/{app}/notifications/{id}/clear",
+        "POST /api/notifications/clear-all",
+        "POST /api/notifications/{id}/clear",
 
         // A process start writes its instance, and task and instance work goes on over the quota.
         "POST /api/apps/{app}/processes/{module}/{process}/instances",
@@ -181,6 +190,7 @@ public sealed class StorageQuotaRouteTests
 
         // Validate, preview, test, build, run and activate store a request and go on over the quota.
         "POST /api/studio/apps/{application}/build",
+        "POST /api/studio/apps/{application}/drafts/{draft}/preview",
         "POST /api/studio/apps/{application}/preview",
         "POST /api/studio/apps/{application}/releases/{id}/activate",
         "POST /api/studio/apps/{application}/run",

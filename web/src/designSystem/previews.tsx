@@ -3,12 +3,14 @@ import type { InitialEntry } from 'react-router'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { SignInCard } from '../pages/HomePage'
 import { ChartWidget } from '../platform/ChartWidget'
+import { resetCurrentUser } from '../platform/currentUserCache'
 import { DetailWidget } from '../platform/DetailWidget'
 import { FormWidget } from '../platform/FormWidget'
 import { KpiWidget } from '../platform/KpiWidget'
 import { ProcessInspectorWidget } from '../platform/ProcessInspectorWidget'
 import { SignInPromptDialog } from '../platform/SignInPrompt'
 import type { EntityWidgetMetadata, WidgetMetadata } from '../platform/site'
+import { studioRequestAddress } from '../platform/studioAddress'
 import { TableWidget } from '../platform/TableWidget'
 import { TaskInboxWidget } from '../platform/TaskInboxWidget'
 import { WidgetTree } from '../platform/WidgetTree'
@@ -20,6 +22,8 @@ import { StatusTagPreview } from './StatusTagPreview'
 import { SubmittedOnMount } from './SubmittedOnMount'
 import { ClickOnMount, ShellPreview, TypedOnMount } from './ShellPreview'
 import {
+  authoringRequestId,
+  packageRevisionId,
   studioFixtures,
   typicalEntityId,
   typicalFormId,
@@ -55,11 +59,14 @@ import {
   missingTaskId,
   loadingRoutes,
   loadingTableWidget,
+  newDpaDocument,
+  newTermsDocument,
   instanceId,
   noRowsPath,
   ownAiRoute,
   ownAiConnectRefused,
   type PreviewFieldType,
+  waitingUser,
   locale,
   processInspectorWidget,
   requestId,
@@ -105,7 +112,10 @@ export interface PreviewState {
   caption: string
   draw: () => ReactNode
   routes?: Record<string, FixtureRoute>
-  /** Answers on paths the preview's other states answer too, so the state shows alone. */
+  /**
+   * Answers on paths the preview's other states answer too, so the state shows alone. A path the shared routes answer
+   * too, such as `/api/me`, gets this answer while the state shows, and the other states keep the shared one.
+   */
   fixtures?: Record<string, FixtureRoute>
   /** The address the state starts at. */
   entry?: InitialEntry
@@ -452,6 +462,36 @@ export const previews: Record<string, readonly PreviewState[]> = {
       entry: `/users/${shellUserId}`,
       frameHeight: shellFrameHeight,
     },
+    {
+      caption: 'New terms',
+      draw: () => <ShellPreview />,
+      fixtures: { '/api/me': () => waitingUser({ terms: newTermsDocument }) },
+      entry: '/',
+      frameHeight: shellFrameHeight,
+    },
+    {
+      caption: 'New data processing agreement',
+      draw: () => <ShellPreview />,
+      fixtures: { '/api/me': () => waitingUser({ dpa: newDpaDocument }) },
+      entry: '/',
+      frameHeight: shellFrameHeight,
+    },
+    {
+      caption: 'Accepting the new terms failed',
+      draw: () => (
+        <ClickOnMount selector='button[type="submit"]'>
+          <ClickOnMount selector='input[type="checkbox"]'>
+            <ShellPreview />
+          </ClickOnMount>
+        </ClickOnMount>
+      ),
+      fixtures: {
+        '/api/me': () => waitingUser({ terms: newTermsDocument, dpa: newDpaDocument }),
+        '/api/me/operator-terms': () => new Response(null, { status: 500 }),
+      },
+      entry: '/',
+      frameHeight: shellFrameHeight,
+    },
   ],
   studio: [
     { caption: 'Typical', fixtures: studioFixtures.typical, entry: `/studio?app=${application}` },
@@ -498,6 +538,21 @@ export const previews: Record<string, readonly PreviewState[]> = {
       fixtures: studioFixtures.releasePage,
       entry: `/studio?app=${application}&view=release&release=2`,
     },
+    {
+      caption: 'Package file revision',
+      fixtures: studioFixtures.typical,
+      entry: `/studio?app=${application}&view=history&revision=${packageRevisionId}`,
+    },
+    {
+      caption: 'Authoring request',
+      fixtures: studioFixtures.authoringRequest,
+      entry: studioRequestAddress(application, authoringRequestId),
+    },
+    {
+      caption: 'Publish page',
+      fixtures: studioFixtures.publishPage,
+      entry: `/studio?app=${application}&view=publish`,
+    },
   ].map((state) => ({ ...state, draw: () => <ShellPreview />, frameHeight: 640 })),
   studioPageDesign: studioDesignerStates(typicalPageId),
   studioFormDesign: studioDesignerStates(typicalFormId),
@@ -536,6 +591,7 @@ export const previews: Record<string, readonly PreviewState[]> = {
     },
     { caption: 'Organization sign-in only', draw: () => <IdentitySignIn page="organizationOnly" />, frameHeight: 600 },
     { caption: 'Two-step verification', draw: () => <IdentitySignIn page="twoStep" />, frameHeight: 600 },
+    { caption: 'Wrong code', draw: () => <IdentitySignIn page="wrongCode" />, frameHeight: 600 },
     { caption: 'Forgot password', draw: () => <IdentitySignIn page="resetPassword" />, frameHeight: 600 },
     { caption: 'Set password', draw: () => <IdentitySignIn page="updatePassword" />, frameHeight: 600 },
     { caption: 'Add an authenticator', draw: () => <IdentitySignIn page="addAuthenticator" />, frameHeight: 760 },
@@ -594,22 +650,28 @@ export function stateRoutes(all: Record<string, readonly PreviewState[]>): Recor
 /** The answers of the state that the preview shows. */
 let chosen: Record<string, FixtureRoute> = {}
 
-/** Makes `state` the one whose `fixtures` answer, before it is drawn. */
+/** Makes `state` the one whose `fixtures` answer, before it is drawn, and forgets the loaded user. */
 export function chooseFixtures(state: PreviewState): void {
   chosen = state.fixtures ?? {}
+  // The shell keeps the user it loaded for the page, so a state that answers `/api/me` itself makes it load again.
+  resetCurrentUser()
 }
 
 /**
- * The fixture paths that states answer for themselves, each answered by the chosen state. A path the chosen state lacks
- * is logged as a missing fixture and answered with a 404, as a path with no route is.
+ * The fixture paths that states answer for themselves, each answered by the chosen state, or by the shared `routes` when
+ * the chosen state has no answer on it. A path that neither answers is logged as a missing fixture and answered with a
+ * 404, as a path with no route is.
  */
-export function chosenRoutes(all: Record<string, readonly PreviewState[]>): Record<string, FixtureRoute> {
+export function chosenRoutes(
+  all: Record<string, readonly PreviewState[]>,
+  shared: Record<string, FixtureRoute>,
+): Record<string, FixtureRoute> {
   const paths = Object.values(all).flatMap((states) => states.flatMap((state) => Object.keys(state.fixtures ?? {})))
   return Object.fromEntries(
     paths.map((path) => [
       path,
       (init) => {
-        const answer = chosen[path]
+        const answer = chosen[path] ?? shared[path]
         if (answer) {
           return answer(init)
         }

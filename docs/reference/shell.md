@@ -25,12 +25,9 @@ their own controls where they expect them.
   sidebar, on every page of every site. It says that the workspace is read-only and why. An
   administrator in a cell also gets a link to the billing page, the `billingUrl` of
   `GET /api/me`, see [the current user](security.md#roles-and-the-current-user). The cell console's host has no tenant, so it shows no banner.
-- **The operator's new terms** _(planned for M34)_. While a new version of the operator's terms or data processing
-  agreement waits for acceptance, a tenant administrator in a cell sees an acceptance page in place of every other
-  page, with Continue and sign out. It uses the shared terms box, `AcceptTermsField`, see
-  [the terms box](legal.md#accepting-the-terms). One administrator's acceptance covers the tenant for that version,
-  and no other administrator is asked. Other people work as before. The record is as at sign-up, see
-  [terms acceptance](sign-up.md#terms-acceptance).
+- **The operator's new terms**. While a new version of the operator's terms waits for a
+  tenant administrator's acceptance, the shell shows that administrator the acceptance page in place of every other
+  page, see [the operator's new terms](#the-operators-new-terms).
 - **Mark and title.** The mark is the first letter of the site's title on a `primary` tile with
   `radius-base` corners, and the mark and the title are one link to the site's first navigation page.
   The platform site's title and mark name Axis, because the tenant has no name yet, as the
@@ -53,9 +50,11 @@ their own controls where they expect them.
   matches no entry, such as a form at `/<site>/request/new` opened from a table, marks the entry of the address it was
   opened from, its `from`, which a table or a record link passes in history state. A page opened with no `from`, such as
   in a new tab, marks no entry.
-- **Parent entries** _(planned for M35)_. A `ShellNavigation` entry that holds entries is a parent entry, drawn as Ant
-  Design's inline submenu.
-- **Menu groups** _(planned for M42)_. A site's navigation entry with `entries` is a parent entry, as
+- **Parent entries**. A `ShellNavigation` entry that holds entries is a parent entry, drawn as Ant Design's inline
+  submenu. It opens and folds in place with a caret, and its entries sit one step indented under it. It opens by itself
+  while it holds the marked entry. A person's open or fold of it holds until another entry is marked or the parents
+  that hold the marked entry change. A collapsed sidebar shows it as its icon, with its entries in a menu beside it.
+- **Menu groups** _(planned for M42)_. A site's navigation entry with `entries` is a menu group, as
   [sites and pages](resource-files.md#sites-and-pages) sets out. It stays open while it holds the current page, and it
   shows in the narrow-width menu too. A parent left with no entry by policies is left out, see
   [D159](../decisions/d159-pages-show-related-lists-boards-and-calendars-forms-take-context-and-drafts-and-each-site-has-its-brand.md).
@@ -68,9 +67,9 @@ their own controls where they expect them.
   from under the header to the footer. One shows at a time, so opening one, such as the problems panel or the Ask AI
   request panel, closes the other. It holds details or tools for what is chosen, while the page stays in use. A part of
   what the page edits opens in the panel, and a short task that stands alone is a dialog, as
-  [opening things](actions-and-controls.md#opening-things) says. A handle on its edge, a `separator` that takes the
+  [opening things](actions-and-controls.md#opening-things) says. Its handle is the one [handle on a rule](#layout). It takes the
   arrow keys, Home and End, sets its width from `sidePanel` to half the shell, and the browser keeps that width, so
-  every side panel opens at the width last chosen. Its title can carry a `status`, such as a `StatusTag`, and a line under it. Its head
+  every side panel opens at the width last chosen. The handle is there above narrow width only, see [narrow width](frontend.md#narrow-width). Its title can carry a `status`, such as a `StatusTag`, and a line under it. Its head
   stays in place and its body scrolls on its own, keeping room for its scrollbar, so its content keeps its width when
   a scrollbar comes. A panel with no close button, such as the process designer's step panel, gives way while a panel
   the person opened is open, and comes back when that one closes. The page keeps the browser's scroll.
@@ -100,7 +99,8 @@ their own controls where they expect them.
   keeps the site title, the account button, the app switcher and a Menu button
   (`shell.navigation.menu`) with `aria-expanded`, which opens and closes the panel. The panel holds the
   navigation and the language and theme menu. Escape or following a link closes it, and Escape returns
-  focus to the button. The breakpoint is in [narrow width](frontend.md#narrow-width).
+  focus to the button. The breakpoint is in [narrow width](frontend.md#narrow-width). The right column stacks under the
+  page, and a side panel takes the window's width.
 - **Window.** The shell fills the browser window: the page has no margin round it, and the document
   behind it is `canvas` in both modes, so no white shows at its edges or when the page scrolls past its
   end. Text that draws no colour of its own takes `text` of the mode, as the controls' text does.
@@ -127,10 +127,10 @@ their own controls where they expect them.
   rule reaches past the page's padding to the page area's edges. In a drawer, a dialog, the sidebar, a
   tile or a column of a grid it stays inside. A runtime page's widget list, a record's detail and a record form also
   keep it inside.
-- **Rules, not boxes** _(planned, #5128)_. One `borderSubtle` rule parts a block from the one beside it, and no border, box
+- **Rules, not boxes**. One `borderSubtle` rule parts a block from the one beside it, and no border, box
   or rounded corner goes round a region. It follows dividers over containers, as Material's containment has it, and a
   code editor's split panes, and keeps clear of boxes inside boxes.
-- **Where a rule goes** _(planned, #5128)_. A rule goes under a block's title row, as under Files, Input, Output and Log, and
+- **Where a rule goes**. A rule goes under a block's title row, as under Files, Input, Output and Log, and
   where one block ends and the next begins, such as between a run's Output and its Log. Inside a block's content no
   rule is drawn at will: the parts of one task sit together under one title, set apart by spacing. Where a rule is
   needed is judged on the whole page, not by applying a rule everywhere.
@@ -138,25 +138,28 @@ their own controls where they expect them.
   edge, as the rules under the header and beside the sidebar do.
 - **What fills a region fills it to its rules** _(planned, #5128)_. A log, a code editor or a table reaches the region's
   rules, with no box of its own.
-- **One inset per region** _(planned, #5128)_. A region's title row, its content and its action bar start and end at the same
+- **One inset per region**. A region's title row, its content and its action bar start and end at the same
   inset, `spacing-md` in a pane of a workspace and `spacing-lg` on a page. An action bar at the foot of a pane takes the
   pane's inset and keeps its actions' outlines, as it holds the pane's main action, and its look never depends on
   which buttons a person's rights show.
-- **Fields as wide as each other** _(planned, #5128)_. Every field of a region is as wide as the others, and no button stands
+- **Fields as wide as each other**. Every field of a region is as wide as the others, and no button stands
   loose beside an input. An action of the whole region, such as Reset or Import, sits in its title row, and an action
   of one control goes with the control.
 - **A title row's tools are light**. Tools such as the explorer's New and Refresh are subtle buttons, or
   icon-only ones with their names as tooltips, at the usual button size. A region's main action there keeps its border,
   as [buttons](actions-and-controls.md#buttons) says.
 - **A title row's actions keep their roles.** `TitleRowActions` draws the actions of a part's and a field group's title
-  row, each in its own role: a section's Add is a secondary button with its border, and a tool is subtle.
-- **A view switch sits above what it switches** _(planned, #5130)_. A switch between two views of one content, such as Form
+  row, each in its own role: a section's Add is a secondary button with its border, and a tool is subtle. With three
+  actions in all, and two or more `fold` actions, those fold into one More actions menu, see
+  [menus](actions-and-controls.md#menus).
+- **A view switch sits above what it switches**. A switch between two views of one content, such as Form
   and JSON, is a row of line tabs right above that content, in the one look every tab row of the workspace has, see
-  [tab bars](actions-and-controls.md#tab-bars).
+  [tab bars](actions-and-controls.md#tab-bars). A switch between the widths a page is drawn at, such as Desktop and Phone
+  on the page canvas, stays a [segmented control](actions-and-controls.md#tab-bars), as it changes what shows at once.
 - **The layout follows the work**. A region puts what to act on first, then the input, the action and the
   result. An action sits after what it acts on, at the foot of its region when the input can be long, and the result
   comes after it.
-- **A handle on a rule** _(planned, #5129)_. Every size handle, the side panel's included, is one handle: a grip of two bars
+- **A handle on a rule**. Every size handle, the side panel's included, is one handle: a grip of two bars
   in `border` at the middle of its rule, lying over the rule, and the rule and the grip turn `primary` under the
   pointer or a drag. `ResizeHandle` draws it.
 - **Action bar** _(planned for M35)_. A page's action bar sits at the foot of the page area.
@@ -215,7 +218,8 @@ below it. It says what the page is.
   page have no step back to their list, because the browser leads back to it. `PageLayout` takes no breadcrumb, and no
   text names one.
 - **Site pages**. A page of an application site starts with its title in `heading4` as the page's
-  level-one heading, with no breadcrumb and no band of its own. The sidebar marks where the person is, and the browser
+  level-one heading, with no breadcrumb and no band of its own. A record's page is headed by the record instead, see
+  **A page that shows one thing**. The sidebar marks where the person is, and the browser
   goes back, with a table's search, sort and page kept in the address.
 - **Compact band.** A workspace page, such as every page of Studio, draws its band as one row of the
   `bar` height: the page's state first, then its own actions. It has no breadcrumb, and it stays under
@@ -226,7 +230,7 @@ below it. It says what the page is.
   page's heading, on its row, see [start process actions](form-widget.md#start-process-actions). A task page's
   Release, Claim and Reassign… and its outcomes sit there too, see [task page](task-inbox-widget.md#task-page). Other
   widgets' actions stay with them.
-- **A page that shows one thing** _(planned, #5133)_. The heading is the thing's name. The state the platform keeps of the
+- **A page that shows one thing**. The heading is the thing's name. The state the platform keeps of the
   thing is a tag beside the name, such as a task's Overdue, a process instance's Running or a release's Live. The line
   under the heading, in `textMuted`, is the thing's kind alone, such as Request or Task, and nothing more. A record has
   no tag, as its status is a field the author defines and its form shows. A new record has no name yet, so it is headed
@@ -254,16 +258,13 @@ theme.
   The entry of the current page, a site or a tool, is drawn selected, as the language and theme menu
   draws its current choices, and marked `aria-current="page"`. With nobody signed in the app switcher
   is not shown. On a site's own host it lists only that site and no tools.
-- **Menus.** Every dropdown menu keeps `spacing-xs` round its items, so a selected last item does not
-  sit on the menu's edge.
-- **Inset as Ant Design draws it** _(planned for M35)_. Menu items keep the inset that Ant Design draws, with no spacing
+- **Inset as Ant Design draws it.** Menu items keep the inset that Ant Design draws, with no spacing
   of Axis's own round them.
 - **Language and theme.** An icon button with a settings gear, named "Language and theme", opens one
-  menu with the site's languages and the themes, for signed-in people and for nobody signed in alike. A
-  divider separates the languages from the themes. The current language and theme are drawn selected,
-  [as a marked choice](actions-and-controls.md#menus) is, not only marked for assistive technology. At
-  narrow width the button sits in the Menu panel, see [layout](#layout).
-- **No divider between the groups** _(planned for M35)_. No divider separates the languages from the themes.
+  menu with the site's languages and the themes, for signed-in people and for nobody signed in alike. The current
+  language and theme are drawn selected, [as a marked choice](actions-and-controls.md#menus) is, not only marked for
+  assistive technology. At narrow width the button sits in the Menu panel, see [layout](#layout).
+- **No divider between the groups.** No divider separates the languages from the themes.
 - **Themes.** The themes are System, Light and Dark. System is the default when the browser holds no
   choice, and follows the operating system's light or dark setting, changing at once when it changes.
   Light and Dark keep their mode. The choice is kept in `localStorage` under `axis.themeMode`, as
@@ -301,7 +302,9 @@ Sign-in itself is in [sign-in and the session](security.md#sign-in-and-the-sessi
   the identity provider's session itself and the browser goes to `/?signedOut`. Only when that fails
   does the browser go to the identity provider's sign-out page.
 - **Account menu.** Its menu holds Your account (`shell.account.title`), which opens the
-  [account page](platform-pages.md#tabs), and Sign out, as [signed in](#account-button) says.
+  [account page](platform-pages.md#tabs), and Sign out, as [signed in](#account-button) says. Your account is
+  drawn selected, on the selected tint, and marked `aria-current="page"` while the account page is open. Sign out
+  follows a divider.
 - **The Legal group** _(planned, #5065)_. Between Your account and Sign out, each part set off by a divider, the menu holds a
   group named Legal, `shell.legal.label`. It holds Privacy and Terms when the site or its tenant sets them, then
   Licences, always, as the language and theme menu groups its choices. Its links and labels are the
@@ -461,6 +464,40 @@ re-authentication that Axis asks for every 8 hours.
 - **Texts.** The platform texts are `shell.signInPrompt.title` and `shell.signInPrompt.message`. The
   button reuses `shell.account.signIn`.
 
+## The operator's new terms
+
+While a new version of the operator's terms waits, a tenant administrator sees this acceptance page before any
+other page of the shell.
+
+- **Who is asked.** A tenant administrator in a cell sees the page in place of every page. One acceptance covers
+  the tenant for that version, and no other administrator is asked. Other people work as before. The record is as
+  at sign-up, see [terms acceptance](sign-up.md#terms-acceptance).
+- **The frame.** The page is one centred card, the [card page](shared-widgets.md#which-widget) of the sign-in Terms
+  step, with no shell header and no navigation, since no other page opens until someone accepts. The "Language and
+  theme" gear and the [legal line](legal.md#legal-line) stay. A shell with no tenant, such as the cell console's,
+  never shows the page.
+- **The parts, in order.** The title is "Accept the new terms". A `textMuted` paragraph says that the service's
+  terms have a new version for the business, that accepting is needed to go on, and that one administrator accepts
+  for the whole business, so nobody else is asked. Then comes the shared terms box, `AcceptTermsField`. Then Continue,
+  a `finish` button, and Sign out, a `secondary` button, both full width, as on the sign-in Terms step.
+- **The box names only what waits.** Its sentence names the Terms of service and the Data processing agreement, or
+  only the one whose new version waits. The Privacy policy stays out of it, because it is told and not accepted.
+  See [accepting the terms](legal.md#accepting-the-terms).
+- **The Privacy policy is told above the box.** The paragraph under the title names the Privacy policy as a link. It
+  never sits on a line of its own under the box.
+- **Spacing.** The page's form is an `AxisForm`, so its parts are `spacing-lg` apart, with no margin of its own on
+  the paragraph or the buttons.
+- **A failed acceptance.** When saving the acceptance fails, the page shows an `error` alert as the form's `message`,
+  which reads "Your acceptance could not be saved. Try again.", in `vi` "Chưa lưu được việc đồng ý của bạn. Hãy thử
+  lại.". The box stays ticked, so Continue tries again, and a new try hides the alert.
+- **No focus moves.** The page is the first page the shell draws once `GET /api/me` answers, not a swap after an
+  action. The focus stays where a page load leaves it, and no field takes it, so the person reads the text before the
+  box.
+- **Licences stays open.** While a new version waits, the [Licences page](legal.md#open-source-licences) still opens,
+  so the legal line's Licences link never leads back to this page.
+- **The server refuses other calls.** While a new version waits, the server refuses the administrator's other API
+  calls, so no page's calls run before the acceptance, see [the operator's new terms](security.md#the-operators-new-terms).
+
 ## Design system previews
 
 The design system shows the shell, the sign-in screens and Studio in cards of their own, so a change
@@ -471,9 +508,9 @@ to the frame shows in every state. How previews work is in
 
   | Preview          | States                                                                                                                                                                                                                                                                                                                                                                                        |
   | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `shell`          | Application site, Navigation collapsed, Form page, Default record page, Saved record, Saved record with a change, Record not found, Task, Task not found, Dashboard, Process instance, Platform site, App switcher, Language and theme, Account page, Account notifications, Users page, and User page                                                                                        |
+  | `shell`          | Application site, Navigation collapsed, Form page, Default record page, Saved record, Saved record with a change, Record not found, Task, Task not found, Dashboard, Process instance, Platform site, App switcher, Language and theme, Account page, Account notifications, Users page, User page, New terms, New data processing agreement, and Accepting the new terms failed                                                                      |
   | `signIn`         | Sign-in refused, Signed out and Session ended, with the organization's heading over the cards                                                                                                                                                                                                                                                                                                 |
-  | `identitySignIn` | The sign-in page of [Axis's identity provider](identity-provider.md#theme) in Sign in, Wrong password, Fields left empty, Organization sign-in only, Two-step verification, Forgot password, Set password, Add an authenticator, Choose how to sign in, Update your profile, Terms and privacy, Terms not accepted, Sign out, Notice, Error, and Language and theme with the gear's menu open |
+  | `identitySignIn` | The sign-in page of [Axis's identity provider](identity-provider.md#theme) in Sign in, Wrong password, Fields left empty, Organization sign-in only, Two-step verification, Wrong code, Forgot password, Set password, Add an authenticator, Choose how to sign in, Update your profile, Terms and privacy, Terms not accepted, Sign out, Notice, Error, and Language and theme with the gear's menu open |
 
 - **The identity provider's pages are the theme's own.** `identitySignIn` is built from fixtures
   through the shared sign-in components in `web/src/identitySignIn/`. Its states from Two-step
@@ -491,21 +528,29 @@ to the frame shows in every state. How previews work is in
   first person listed. Both use fixtures of `GET /api/users`, `GET /api/users/{id}/roles` and
   `GET /api/me/tables/users`. The five tenant sections of the users page, `GET /api/tenant/outside-clients`, `usage`,
   `hosts`, `model-key` and `application-packages`, answer `404`, so the page shows only its people.
+- **New terms states.** The `shell` preview gains New terms, New data processing agreement and Accepting the new
+  terms failed, each at `/` for a tenant administrator whose `GET /api/me` fixture has `operatorTerms` waiting: only
+  `terms`, only `dpa`, and both. The State control forgets the loaded user when it changes state, so the shell reads
+  the state's `GET /api/me` again. Accepting the new terms failed also answers `POST /api/me/operator-terms` with
+  `500`, ticks the box and presses Continue, so the error alert shows.
 - **The preview draws the platform's own routes.** `ShellPreview` renders `PlatformRoutes`, the route table that the app
   draws, so the preview's platform pages cannot drift from the real ones.
 - **Process instance.** The `shell` preview gains Process instance, which opens a waiting instance from the fixture
   site's Approvals page, on its Diagram. It uses fixtures of the instance detail and of the instance's release texts.
 - **The Studio group** is the eighth group of cards, after Shell. Its `studio` preview draws Studio
-  through the shell over fixtures of the purchase request sample, in sixteen states: Typical, Empty,
+  through the shell over fixtures of the purchase request sample, in nineteen states: Typical, Empty,
   Loading, Failed, Many rows, Long names, Access denied, Overview with errors and changes not live,
   Overview of a new application, Entity, Entity with expressions, Policy matrix, Releases, History,
-  Revision and Release page. Clicks in the sidebar move between Overview, Settings, the kind lists and
-  Releases, all answered from fixtures. Entity opens an entity in the entity designer and Policy matrix
-  the policy matrix, both over the fixtures of Typical. Entity with expressions opens an entity whose
-  computed field and validation read their expressions back in words, over the fixtures of Typical.
-  Releases opens the release list and History the revision list, over the same fixtures. Revision opens
-  one revision's page, with its three changed files, over the fixtures of Typical. Release page opens
-  release 2 over the fixtures of Typical.
+  Revision, Release page, Package file revision, Authoring request and Publish page. Clicks in the
+  sidebar move between Overview, Settings, the kind lists and Releases, all answered from fixtures.
+  Entity opens an entity in the entity designer and Policy matrix the policy matrix, both over the
+  fixtures of Typical. Entity with expressions opens an entity whose computed field and validation
+  read their expressions back in words, over the fixtures of Typical. Releases opens the release list
+  and History the revision list, over the same fixtures. Revision opens one revision's page, with its
+  three changed files, over the fixtures of Typical. Release page opens release 2 over the fixtures of
+  Typical. Package file revision opens revision r4 of Typical, an outside change to the files of the
+  `approval-rules` package. Authoring request opens a ready AI request of the signed-in author, whose
+  draft changes the same files. Publish page opens the publish page for a person who may publish.
 - **Studio's designers** are three previews that follow `studio`: `studioPageDesign`, `studioFormDesign`
   and `studioProcessDesign`. Each draws Studio through the shell with a page, a form or a process open in
   its designer. Each has one state, Typical, over the fixtures of the `studio` preview's Typical state.

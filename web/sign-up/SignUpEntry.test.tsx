@@ -1,7 +1,9 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { designTokensFor } from '../src/platform/designTokens'
 import { formItem, isRequiredLabel } from '../src/test/antd'
+import { withAntdStyles } from '../src/test/antdStyles'
 import { SignUpEntry } from './SignUpEntry'
 
 // Web Crypto is unreliable under jsdom, so the solver answers at once. The end-to-end sign-up journey runs the real one.
@@ -182,13 +184,14 @@ describe('SignUpEntry', () => {
     expect(screen.getByRole('button', { name: 'Sign up' })).toBeInTheDocument()
   })
 
-  it('shows the fields in the documented order, then the terms box, the privacy notice and the button', async () => {
+  it('shows the privacy notice first, then the fields in the documented order, then the terms box and the button', async () => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US')
     stubServer()
     render(<SignUpEntry />)
     await screen.findByRole('radio', { name: /Approvals/ })
 
     const inOrder = [
+      screen.getByText(/Your name and email are used/),
       screen.getByRole('textbox', { name: 'Full name' }),
       screen.getByRole('textbox', { name: 'Work email' }),
       screen.getByRole('textbox', { name: 'Business name' }),
@@ -196,12 +199,68 @@ describe('SignUpEntry', () => {
       screen.getByRole('combobox', { name: 'Language' }),
       screen.getByRole('radiogroup', { name: 'Start from' }),
       screen.getByRole('checkbox'),
-      screen.getByText(/Your name and email are used/),
       screen.getByRole('button', { name: 'Sign up' }),
     ]
     for (let index = 1; index < inOrder.length; index++) {
       expect(inOrder[index - 1].compareDocumentPosition(inOrder[index]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     }
+  })
+
+  describe('the form layout', () => {
+    withAntdStyles()
+
+    it('stacks the privacy notice, the fields, the terms box and the button spacing-lg apart in one stack', async () => {
+      vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US')
+      stubServer()
+      render(<SignUpEntry />)
+      await screen.findByRole('radio', { name: /Approvals/ })
+
+      const stack = screen.getByRole('button', { name: 'Sign up' }).closest('form')?.firstElementChild as HTMLElement
+      const elements = [
+        screen.getByText(/Your name and email are used/),
+        formItem(screen.getByRole('textbox', { name: 'Full name' })),
+        formItem(screen.getByRole('textbox', { name: 'Work email' })),
+        formItem(screen.getByRole('textbox', { name: 'Business name' })),
+        formItem(screen.getByRole('textbox', { name: 'Subdomain' })),
+        formItem(screen.getByRole('combobox', { name: 'Language' })),
+        formItem(screen.getByRole('radiogroup', { name: 'Start from' })),
+        formItem(screen.getByRole('checkbox')),
+        screen.getByRole('button', { name: 'Sign up' }),
+      ]
+
+      // Each part is one child of the stack, which is what spaces it: the item that holds it, or the part itself.
+      const parts = elements.map((element) => [...stack.children].find((child) => child.contains(element)))
+      expect(parts).not.toContain(undefined)
+      expect(new Set(parts).size).toBe(elements.length)
+      expect(stack).toHaveStyle({ gap: `${designTokensFor('light').spacing.lg}px` })
+    })
+
+    it("draws a failed sign-up alert as the form's message, spacing-md above the stack of the privacy notice and the fields, and takes the focus to it", async () => {
+      vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US')
+      stubServer(undefined, () => new Response(null, { status: 500 }))
+      const user = userEvent.setup()
+      render(<SignUpEntry />)
+      await fillForm(user)
+
+      await user.click(screen.getByRole('button', { name: 'Sign up' }))
+
+      const wrapper = (await screen.findByRole('alert')).parentElement as HTMLElement
+      const form = wrapper.closest('form') as HTMLElement
+      const fullName = formItem(screen.getByRole('textbox', { name: 'Full name' }))
+      const { spacing } = designTokensFor('light')
+      const notice = screen.getByText(/Your name and email are used/)
+      const stack = fullName.parentElement as HTMLElement
+      expect(wrapper).toHaveFocus()
+      // The message block is the form's first child, apart from the stack that holds the notice and the fields.
+      expect(wrapper.parentElement).toBe(form.firstElementChild)
+      expect(wrapper.parentElement).toHaveStyle({ marginBottom: `${spacing.md}px` })
+      expect(wrapper.parentElement).not.toBe(stack)
+      expect(stack).toHaveStyle({ gap: `${spacing.lg}px` })
+      expect(wrapper.parentElement?.nextElementSibling).toBe(stack)
+      expect(wrapper.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(notice.compareDocumentPosition(fullName) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect([...stack.children].some((child) => child.contains(notice))).toBe(true)
+    })
   })
 
   it('marks the required fields and gives each field its help', () => {
@@ -320,19 +379,32 @@ describe('SignUpEntry', () => {
     expect(dpa).toHaveAttribute('target', '_blank')
   })
 
-  it('puts the privacy notice under the terms box, with the privacy policy as a link', async () => {
+  it('tells the privacy notice under the title, before the first field, with the privacy policy as a link', async () => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US')
     stubServer()
     render(<SignUpEntry />)
 
-    const box = screen.getByRole('checkbox')
     const privacy = await screen.findByRole('link', { name: 'Privacy policy' })
-    expect(box.compareDocumentPosition(privacy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const fullName = screen.getByRole('textbox', { name: 'Full name' })
+    expect(privacy.compareDocumentPosition(fullName) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(privacy).toHaveAttribute('href', 'https://axis.example.com/privacy')
     expect(privacy).toHaveAttribute('target', '_blank')
     expect(screen.getByText(/Your name and email are used/)).toHaveTextContent(
       'Your name and email are used to set up and run your account, as the Privacy policy says.',
     )
+    expect(screen.getAllByRole('link', { name: 'Privacy policy' })).toHaveLength(1)
+
+    // Nothing between the terms box and the Sign up button tells the Privacy policy again.
+    const box = screen.getByRole('checkbox')
+    const button = screen.getByRole('button', { name: 'Sign up' })
+    expect(box.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(box.compareDocumentPosition(privacy) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
+    const between = [...document.querySelectorAll('*')].filter(
+      (element) =>
+        box.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING &&
+        button.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_PRECEDING,
+    )
+    expect(between.filter((element) => /Privacy policy/.test(element.textContent ?? ''))).toEqual([])
   })
 
   it('links the legal line to the documents in a navigation named Legal', async () => {

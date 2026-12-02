@@ -193,6 +193,8 @@ public sealed class DirectoryTenantCatalog : ITenantCatalog
         List<TenantPlatformProviderRow> platformProviders;
         List<TenantQuotaRow> quotas;
         List<TenantSiteLegalRow> legalRows;
+        List<TenantOperatorTermsRow> termsRows;
+        List<(string TenantId, string Document, string Version)> acceptedRows;
         try
         {
             var options = new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(platformConnectionString).Options;
@@ -211,6 +213,15 @@ public sealed class DirectoryTenantCatalog : ITenantCatalog
                 .ToListAsync(cancellationToken);
             // Every row, not only those of active tenants, because a preview's main tenant may not be active.
             legalRows = await context.TenantSiteLegalLinks.AsNoTracking().ToListAsync(cancellationToken);
+            termsRows = await context.TenantOperatorTerms.AsNoTracking()
+                .Where(row => ids.Contains(row.TenantId))
+                .ToListAsync(cancellationToken);
+            acceptedRows = (await context.TenantOperatorTermsAcceptances.AsNoTracking()
+                .Where(row => ids.Contains(row.TenantId))
+                .Select(row => new { row.TenantId, row.Document, row.Version })
+                .ToListAsync(cancellationToken))
+                .Select(row => (row.TenantId, row.Document, row.Version))
+                .ToList();
         }
         catch (Exception exception) when (exception is NpgsqlException or InvalidOperationException)
         {
@@ -250,7 +261,12 @@ public sealed class DirectoryTenantCatalog : ITenantCatalog
                 row.PreviewOf is null ? null : byId[row.PreviewOf],
                 row.PreviewOf is null ? PlatformSignInProviders.From(platformProviders.Where(provider => provider.TenantId == row.Id)) : null,
                 quotas.Where(quota => quota.TenantId == row.Id),
-                Legal(row.PreviewOf is null ? row : byId[row.PreviewOf], legalRows.Where(link => link.TenantId == (row.PreviewOf ?? row.Id))))),
+                Legal(row.PreviewOf is null ? row : byId[row.PreviewOf], legalRows.Where(link => link.TenantId == (row.PreviewOf ?? row.Id))),
+                row.PreviewOf is null
+                    ? TenantOperatorTerms.Waiting(
+                        termsRows.Where(terms => terms.TenantId == row.Id),
+                        acceptedRows.Where(accepted => accepted.TenantId == row.Id).Select(accepted => (accepted.Document, accepted.Version)).ToHashSet())
+                    : null)),
             hosts.Where(host => !activeIds.Contains(host.TenantId)).Select(host => host.Host),
             active.ToDictionary(row => row.Id, DatabaseKey, StringComparer.Ordinal),
             active.ToDictionary(row => row.Id, row => row.SchemaVersion, StringComparer.Ordinal),
@@ -355,7 +371,8 @@ public sealed class DirectoryTenantCatalog : ITenantCatalog
         TenantRow? main,
         IReadOnlyList<IdentityProviderModel>? realmProviders,
         IEnumerable<TenantQuotaRow> quotaRows,
-        TenantLegal? legal)
+        TenantLegal? legal,
+        TenantOperatorTerms? operatorTerms)
     {
         var id = row.Id;
         var bindings = Bindings(id, bindingRows, cipher);
@@ -404,9 +421,11 @@ public sealed class DirectoryTenantCatalog : ITenantCatalog
             legal,
             row.Status == "readOnly",
             RealmAgent(row, cipher),
-            signIn.ApplicationPackages);
+            signIn.ApplicationPackages,
+            operatorTerms);
     }
 
+    // What waits of the operator's terms stays out of DatabaseKey and OidcKey for the same reason as the legal links below.
     // The privacy and terms links of a tenant row with the rows of its sites, or null when the tenant sets none. Legal
     // links stay out of DatabaseKey and OidcKey: each refresh swaps in the whole catalog, so a changed link shows at the
     // next refresh and needs no pool or sign-in rebuild.

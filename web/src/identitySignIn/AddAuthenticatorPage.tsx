@@ -22,24 +22,24 @@ export function AddAuthenticatorPage({ context }: { context: AddAuthenticatorCon
   const submitRef = useRef<HTMLInputElement>(null)
   return (
     <IdentityFrame title={texts.title} frame={context}>
-      <Typography.Paragraph style={{ margin: 0 }}>{texts.message}</Typography.Paragraph>
-      {error && <AxisAlert kind="error" message={error} />}
-      <Flex vertical align="center" gap={8}>
-        <img src={`data:image/png;base64,${qrCode}`} alt={texts.qrCode} width={160} height={160} />
-        <Typography.Text type="secondary">{texts.manualKey}</Typography.Text>
-        <Typography.Text code copyable>
-          {manualKey}
-        </Typography.Text>
-      </Flex>
       <AxisForm
         form={form}
         name={formId}
         method="post"
         action={loginAction}
         unmarked
+        message={error && <AxisAlert kind="error" message={error} />}
         // Ant Design validates and stops the submit event, so the native post happens here.
         onFinish={() => submitRef.current?.form?.submit()}
       >
+        <Typography.Paragraph style={{ margin: 0 }}>{texts.message}</Typography.Paragraph>
+        <Flex vertical align="center" gap={8}>
+          <img src={`data:image/png;base64,${qrCode}`} alt={texts.qrCode} width={160} height={160} />
+          <Typography.Text type="secondary">{texts.manualKey}</Typography.Text>
+          <Typography.Text code copyable>
+            {manualKey}
+          </Typography.Text>
+        </Flex>
         <CodeField
           form={form}
           postAs="totp"

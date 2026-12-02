@@ -37,15 +37,15 @@ A page whose widget is a `taskInbox` lists the signed-in user's open tasks in th
   The table stays loading until those texts have arrived, and a failed load shows the inbox's load
   error.
 - **Tags.** An overdue task shows an "Overdue" tag beside its due date. A task with `claimedBy` set
-  shows a "Claimed by you" tag beside its label. Overdue is a `StatusTag` in `attention`, and Claimed
-  by you a `StatusTag` in `neutral`, see [which widget](shared-widgets.md#which-widget). The task list
-  returns a claimed task only to its claimer, so the signed-in user is always the claimer, and the inbox
-  does not fetch the user.
+  shows a "Claimed by" tag beside its label, followed by the signed-in user's name and "(you)", drawn by
+  `PersonName`. Overdue is a `StatusTag` in `attention`, and Claimed by a `StatusTag` in `neutral`, see
+  [which widget](shared-widgets.md#which-widget). The task list returns a claimed task only to its claimer,
+  so the inbox names the claimer from the signed-in user, and shows the tag only when that user is the claimer.
 - **At risk** _(planned for M39)_. A task with `atRisk` that is not overdue shows an "At risk" tag in the
   warning tone beside its due date. It is a `StatusTag`, see [shared widgets](shared-widgets.md). "Overdue"
   stays the tag of a past due time.
 - **View.** The table has Search, Filter on Subject and Due, Columns, a sort on Subject and Due, Refresh
-  and paging, see [tables](actions-and-controls.md#tables). Search, filter, sort, columns, page and page
+  and paging, see [tables](tables.md#tables). Search, filter, sort, columns, page and page
   size live in the URL, and the widget sends `search`, `filter`, `sort`, `page` and `pageSize` to the
   task API, see [list my tasks](task-api.md#list-my-tasks). The Task column stays first, with no sort or
   filter, because its label is resolved in the browser. A new view starts at page 1, and a failed load
@@ -76,7 +76,7 @@ The platform texts `shell.tasks.*` hold the choice and the two column headers.
 _(planned for M43)_
 
 In the Open view, each row has a checkbox. A selection shows an "N selected" bar, as the
-[bulk actions rule](actions-and-controls.md#tables) says. The bar has one button for each outcome that the list
+[bulk actions rule](tables.md#tables) says. The bar has one button for each outcome that the list
 items of every selected task name in `outcomes`. A click calls `complete-many` with that outcome and the selected
 ids, see [deciding several tasks](task-api.md#deciding-several-tasks). The page then shows a result for each task,
 with its subject and its outcome or its reason. It clears the selection and reloads the list. The platform texts
@@ -100,9 +100,10 @@ form of its step over the subject record and a button for each outcome.
 - **Facts.** The first part of the page is two facts, one to a row: Record ("Bản ghi", the inbox's column
   name), which is the subject record as a link, see [opening things](actions-and-controls.md#opening-things), and Due,
   when the step has a `dueIn`. Neither is a read-only field of the form below, because the form belongs to the step.
-- **Actions on the heading.** Release, Claim and Reassign… are secondary buttons on the heading's right.
-  The outcomes follow them as one group named Decision ("Quyết định", `shell.task.outcomes`), see
-  [buttons](actions-and-controls.md#buttons). A group of one is a plain `main` button.
+- **Actions on the heading.** The outcomes come first, as one group named Decision ("Quyết định",
+  `shell.task.outcomes`), see [buttons](actions-and-controls.md#buttons). A group of one is a plain `main` button.
+  Release, Claim and Reassign… follow it as secondary buttons. With three or more actions in all, and two or more of
+  those commands, the commands fold into one More actions menu, see [menus](actions-and-controls.md#menus).
 - **Saving.** A change to the form saves through the [save bar](studio-resource-form.md#save-bar), which
   sends the changed values and the record's `version` to [saving a task](task-api.md#saving-a-task). That leaves the
   task open, and the page shows the saved record as the form's new start, so the bar goes away and a later outcome sends
@@ -129,13 +130,15 @@ form of its step over the subject record and a button for each outcome.
   `version` is sent even when no field changed, and the task API then ignores it. On success the page
   goes to the inbox page's plain address, without the paging the person came from, and without asking
   [Leave without saving?](studio.md#editor).
-- **Claim and Release.** An open task shows a Claim button and a Release button, each only when the
-  task read's `commands` lists it, so none when `commands` is empty. `reassign` is ignored here. A click
+- **Claim and Release.** An open task lists a Claim action and a Release action, each only when the
+  task read's `commands` lists it, so none when `commands` is empty. `reassign` is ignored here. On the
+  heading they are buttons beside the outcomes while the heading has fewer than three actions in all.
+  From three on they fold into the More actions menu, see [menus](actions-and-controls.md#menus). A click
   posts to the claim or release route, see [task deadlines](task-deadlines.md#claim-and-release), and
   the page then shows the task the route returns, with its new `commands`. The page keeps the form it
   already shows, so values the user typed stay. While a click is pending, its button shows as loading
-  and the other is disabled. The page shows no claimed tag, because it does not know the signed-in
-  user's id.
+  and the other is disabled. In the menu, the pending entry shows no spinner, and the other entries are
+  disabled. The page shows no claimed tag, because it does not know the signed-in user's id.
 - **Reassign.** The task page shows Reassign, see
   [inbox and task page](task-deadlines.md#inbox-and-task-page).
 - **Comments.** _(planned for M43)_ An open task has a comments section, for the people who may act on it, see

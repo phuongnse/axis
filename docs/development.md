@@ -5,6 +5,14 @@ scripts set up: the database roles, the Keycloak realms and their users, and the
 Production installs follow [installation](reference/installation.md), the short list of commands is
 in [AGENTS.md](../AGENTS.md#commands), and the test levels and rules are in [testing](testing.md).
 
+## Hosts
+
+This section says which machines run the scripts, so a developer knows before running `scripts/setup.sh`.
+The scripts run on Linux, on macOS and on Windows inside WSL2, the same Linux that Docker Desktop uses there.
+Native Windows, such as Git Bash, is not supported yet. There `scripts/setup.sh` stops with an "Unsupported
+operating system" error, because `install_tools` in `scripts/lib/tools.sh` installs its pinned tools only on
+Linux and macOS.
+
 ## Scripts
 
 The scripts build, check and run Axis, and NexKit and CI run the same ones as their checks. Run them
@@ -80,6 +88,10 @@ file, the `Dockerfile` or a test script names an image that the list lacks.
    memory with the settings of the server unit tests and takes the document from the generator of
    `Microsoft.AspNetCore.OpenApi`. The server registers the generator and serves no document.
 
+**Globalization.** `Directory.Build.props` builds every project with invariant globalization, except on
+native Windows. .NET on native Windows needs ICU to find an IANA time zone such as `Asia/Ho_Chi_Minh`, and
+the samples name one. Builds on Linux, on macOS, inside WSL2, which is Linux, and in the images stay invariant.
+
 #### Bundle budget
 
 The bundle budget keeps the SPA's first load small. The main bundle is the entry script of
@@ -125,6 +137,8 @@ build also fails when the login theme has no `theme.properties`, `login.ftl` or
   Oxlint runs these rules too, and a use that predates them carries a disable comment with its reason, see
   [shared widgets](reference/shared-widgets.md#what-the-build-checks);
 - that no test outside a `*PerformanceTests` class measures elapsed time;
+- that no two files have names that differ only in letter case, ignoring the extension, because such a pair
+  collides on Windows;
 - the Markdown link and anchor check and the docs structure check, see
   [writing the docs](writing-docs.md#how-the-docs-stay-correct);
 - that the authoring eval's cases and its supported models list follow their schemas, see
@@ -198,7 +212,7 @@ runs Playwright in Chromium. It:
   `axis_journey_schema` and `axis_journey_runtime`, and its server on `127.0.0.2`, which the worker
   and the publisher serve too;
 - starts Mailpit with its SMTP and API ports published on 127.0.0.1, and gives Playwright its API address
-  as `AXIS_E2E_MAILPIT_URL`;
+  as `AXIS_E2E_MAILPIT_URL` and its SMTP port as `AXIS_E2E_MAILPIT_SMTP_PORT`;
 - starts the control plane with its databases `axis_controlplane` and `axis_directory`, which sends its emails
   to that Mailpit, see [the E2E stack](testing.md#the-e2e-stack);
 - makes a throwaway TLS certificate for the run, which the https server of each spec that runs `tenant create`
@@ -265,7 +279,7 @@ not a NexKit check: the [performance workflow](#workflows-outside-nexkits-checks
 1. builds the three production images, writes the generated application of typical size with seed 1
    into `artifacts/load/apps/load`, and starts the reference stack of `deploy/compose/compose.yaml`
    with a load override in `artifacts/load`: PostgreSQL over TLS, a certificate authority made for the
-   run, and the secret files. The stack starts PostgreSQL, then the identity provider and the proxy,
+   run, and the secret files, with the installation key wrapped by `platform key wrap` in the admin image. The stack starts PostgreSQL, then the identity provider and the proxy,
    then `server` and the worker, then `server-2` with the `replicas` profile;
 2. after the health checks, runs `admin migrate` and creates the tenant `load`;
 3. sets up the `load` realm through the identity provider's admin API: the redirect addresses and
@@ -375,10 +389,25 @@ that adds a source changes this section too. A package's own dependencies belong
 "reason": "<why it waits>" }`. `found` is the day the scan first found it. The scan then passes
   the finding until `found` plus its time frame, and prints `accepted until <date>`.
 - **Past the deadline.** After that date the scan fails again and prints
-  `past its time frame since <date>` on the finding's line. Update or remove the package, and delete
-  the entry.
+  `past its time frame since <date>` on the finding's line, unless the owner accepts it, see below.
+  Update or remove the package, and delete the entry.
+- **The owner's acceptance.** When no fix exists anywhere, the owner may accept a finding past its
+  time frame for a short time. The entry then also holds `"until": "YYYY-MM-DD"` and
+  `"assessment": "<why the finding cannot be reached or does little harm in Axis, and what limits
+  it>"`. The scan passes the finding up to and including `until`, and prints
+  `accepted past its time frame until <date>`. `until` is at most the severity's time frame after the
+  day of the scan, 7 days for critical and 30 for high, and the check runs on the finding that the entry
+  matches. After `until` the scan fails and prints `acceptance ended <date>`.
+- **A fix ends the acceptance.** While a finding is accepted past its time frame, the scan fails with
+  `a fix exists: <version>` as soon as its source names a fix. Trivy names a fixed version, and npm audit
+  names one in `fixAvailable`, or `npm audit fix` when npm can fix the package in place. NuGet's report
+  names none, so a NuGet acceptance ends on its date alone. A finding within its time frame passes even
+  when a fix exists.
+- **Renewing.** Each renewal or new acceptance is a new change that the owner approves, because it is a
+  new exception to a check, see [delivery](delivery.md#how-pull-requests-merge).
 - **A bad entry.** An entry with no advisory, no package, no date, an invalid date or a date in the
-  future fails the scan and names the entry. An entry that matches no finding does nothing, so
+  future fails the scan and names the entry. So does an `until` that is not a date, an acceptance with
+  no assessment, and an `until` beyond its limit. An entry that matches no finding does nothing, so
   delete it when its package is updated.
 - **Images.** The image scan's accepted list is `scripts/scan-images-accepted.json`, with entries of
   the same shape: `advisory` holds Trivy's vulnerability id, such as a CVE, and `package` its package
@@ -389,6 +418,9 @@ that adds a source changes this section too. A package's own dependencies belong
   a high or critical alert that no open issue covers, because `.nexkit/config.json` sets its
   `autopilot.dependabot` to `high`, see
   [D107](decisions/d107-the-dependency-scan-runs-now-and-images-are-scanned-and-signed.md).
+
+[D172](decisions/d172-a-finding-past-its-time-frame-with-no-fix-may-be-accepted-for-a-short-time-and-the-acceptance-ends-once-a-fix-exists.md)
+adds the owner's acceptance.
 
 ## Test runs and reports
 
@@ -546,7 +578,7 @@ class, through a shared helper, a fixture or a lint rule. The classes seen so fa
 | The real clock                             | A test fixes the time with `axis.now` and runs schedules in UTC                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | State left by another test                 | A test counts from its own baseline                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Planner statistics                         | A seed that a plan depends on runs `ANALYZE` over every row                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| The MinIO test container cuts a connection | `MinioFixture.ReadObjectAsync` reads an object, `MinioFixture.UploadObjectAsync` uploads one and `MinioFixture.CreateBucketAsync` creates a bucket. Each tries again from the start up to five times when the connection drops or MinIO answers that the client disconnected, waiting half a second, then 1, 2 and 4 seconds. A create that finds the bucket already owned counts as created, because the S3 client may have sent it once already                                                                                                                                                                                                                          |
+| The MinIO test container cuts a connection | `MinioFixture.ReadObjectAsync` reads an object, `MinioFixture.UploadObjectAsync` uploads one, `MinioFixture.CreateBucketAsync` creates a bucket and `MinioFixture.ListKeysAsync` lists a bucket's keys. Each tries again from the start up to five times when the connection drops or MinIO answers that the client disconnected, waiting half a second, then 1, 2 and 4 seconds. A create that finds the bucket already owned counts as created, because the S3 client may have sent it once already                                                                                                                                                                                                                          |
 | A read of the page that does not wait      | A step that acts on what a list shows waits for it with a retrying assertion such as `toHaveCount`, not a single `count()` right after a click or a change of address, and a step that needs to know which files the server wrote reads them from the folder                                                                                                                                                                                                                                                                                                                                                                                                               |
 | A canvas drawing older than the last save  | The page and form canvases post the draft again after each save, so a label whose texts Save wrote draws without its error, see [page designer](reference/studio-editors-by-kind.md#page-designer)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
@@ -702,7 +734,7 @@ The realm's clients:
 | --------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `axis`                | `axis-development-secret`                | The server's sign-in of people, as the `default` tenant's OIDC client in the Development and E2E settings. The sample roles are its client roles                                                                                                                                                                                                                                                                                                                                                             |
 | `axis-activation`     | `axis-activation-development-secret`     | The server's startup activation. Its service account holds the `realm-management` roles that a tenant's realm grants the same client. The `default` tenant's realm details under `scripts/dev.sh` and E2E name the realm `axis` and this secret, so activation signs in as the client, adds the `site-` client of each sample site, creates the brokered provider `oidc-companyissuer` from the purchase request sample's `company` provider and lists it in the `site-purchasing` client's `axis.providers` |
-| `axis-users`          | `axis-users-development-secret`          | The users page. Its service account holds `manage-users`, `view-users` and `query-users`, as the client of a realm that `tenant create` makes does. The `default` tenant's `Oidc:UsersClientSecret` in the Development and E2E settings names this secret, so `GET /api/users` lists the realm's users through it, and the commands that invite, disable, enable and reset the authenticator of a user change them                                                                                           |
+| `axis-users`          | `axis-users-development-secret`          | The users page. Its service account holds `manage-users`, `view-users` and `query-users`, as the client of a realm that `tenant create` makes does. Both it and `axis-activation` hold the default client scope `kc-admin-api`, which Keycloak's admin API asks of a token. The `default` tenant's `Oidc:UsersClientSecret` in the Development and E2E settings names this secret, so `GET /api/users` lists the realm's users through it, and the commands that invite, disable, enable and reset the authenticator of a user change them                                                                                           |
 | `axis-mcp-test`       | `axis-mcp-test-development-secret`       | An integration test host only, for the [MCP server](reference/mcp-server.md). Its password grant gives the realm's users tokens with the audience `https://localhost/mcp`, so `McpServerTests` signs in as `author` and `requester` through it                                                                                                                                                                                                                                                               |
 | `axis-mcp-other-test` | `axis-mcp-other-test-development-secret` | An integration test host only, a second client with the same audience as `axis-mcp-test`, so `McpRateLimitTests` signs in as a second client of one tenant                                                                                                                                                                                                                                                                                                                                                   |
 | `axis-fapi`           | Development keys in `samples/keycloak`   | An integration test host only, for the `fapi2` sign-in profile, see [FAPI 2.0 profile](reference/fapi2-profile.md)                                                                                                                                                                                                                                                                                                                                                                                           |

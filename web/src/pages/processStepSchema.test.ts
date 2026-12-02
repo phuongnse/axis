@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import raw from '../../../src/Axis.Configuration/Schemas/process.schema.json'
 import type { JsonSchema } from '../platform/studioSchemas'
-import { requiredStepKeys } from './processPalette'
+import { requiredStepKeys } from './processPaletteModel'
 import { forbiddenStepKeys, requiredByType, stepTypes, withType } from './processStepSchema'
 
 const schema = raw as unknown as JsonSchema

@@ -25,15 +25,17 @@ An open application takes the shell's sidebar for its own navigation, in place o
 sidebar entries.
 
 The sidebar starts with the application's row, at the height of the band beside it, so their lines
-meet. The row is a menu of every application, with the open one marked, and New application… after
-them. It has no entry back to the list, because Studio in the header's app switcher leads there. The
-row and the band stay in place while the page scrolls, and only the sidebar's entries scroll, under
-the row. How the sidebar and the page scroll is in [layout](shell.md#layout).
+meet. The row is a menu of every application, with the open one marked as a checked choice, and
+New application… after them, behind a divider. It has no entry back to the list, because Studio in the
+header's app switcher leads there. The row and the band stay in place while the page scrolls, and only
+the sidebar's entries scroll, under the row. How the sidebar and the page scroll is in
+[layout](shell.md#layout).
 
-Under the row come Overview, Releases, History and Settings, which concern the whole application.
+Under the row come Overview, Releases, History, AI requests and Settings, which concern the whole application.
+AI requests shows only to a person who may ask AI, see its bullet below.
 History lists the application's revisions, see [revisions](ai-authoring-in-studio.md#revisions).
 
-- **AI requests** _(planned for M35)_. A parent entry right after History, shown to a person who may ask AI.
+- **AI requests**. A parent entry right after History, shown to a person who may ask AI.
   Its two views, All requests and Needs action, are filters of the [AI requests](ai-authoring-in-studio.md#the-request-panel)
   table.
 
@@ -101,20 +103,22 @@ comes first, so it is never next to Publish….
 ## Problems panel
 
 The band's errors and warnings open a Problems panel on the right, under the header. It is
-not modal, so the page stays usable while it is open. It lists every error and then every warning, each
-with its severity, code and message, then its resource as a link, with the kind muted after it. A problem
-that names no resource shows its file with its line. A package file's place is a link to that file at its line, and
-another file's place is muted text. Opening the link opens its resource at the place the
-problem names and leaves the panel open, so an author can fix one problem after another. Ctrl+click opens the
-resource in a new tab. The panel scrolls on its own and stops at its
+not modal, so the page stays usable while it is open. It lists each resource once, as a heading, with its problems
+under it: errors first, then warnings, and the groups with an error first. The heading is the resource as a link, with
+the kind muted after it, and it opens the resource at the first problem's place. A problem that names no resource is
+grouped under its file. A package file's heading is a link to that file at its first problem's line, and another file's
+heading is muted text. Each later problem in a group has a Show link to its own place, so an author can fix one problem
+after another. Ctrl+click opens a link in a new tab. The panel scrolls on its own and stops at its
 end, as [scroll areas](actions-and-controls.md#scroll-areas) say. A package's workspace lists its own problems with the
-same list in its output panel, where a package file's problem is a link that opens the file in the workspace, see
+same list in its output panel, where a package file's heading is a link that opens the file in the workspace, see
 [a package's files](studio-packages.md#a-packages-files).
 
-- **A problem's row**. Its severity is a status tag in words, Error in `danger` or Warning in `attention`, from the
-  texts `shell.studio.problems.severity.error` and `shell.studio.problems.severity.warning`. The tag sits `spacing-xs`
-  from a text column of its own, which holds the code and message, so a long message wraps under itself. The
-  resource or file follows the message on its line, and goes to the next line only when the line is full.
+- **A problem's row**. Each problem is a bullet under its group's heading, see
+  [layout shows structure](actions-and-controls.md#layout-shows-structure), and its severity is a status tag in words,
+  Error in `danger` or Warning in `attention`, from the texts `shell.studio.problems.severity.error` and
+  `shell.studio.problems.severity.warning`. The tag sits `spacing-xs` from a text column of its own, which holds the code
+  and message, so a long message wraps under itself. A later problem's Show link, from `shell.studio.problems.show`,
+  follows the message on its line, and goes to the next line only when the line is full.
 - **The shared frame.** The panel is drawn in `SidePanel`, the one side panel frame of every page, at the
   width the person last chose, see [layout](shell.md#layout).
 
@@ -134,7 +138,7 @@ resource's [Delete…](studio.md#delete).
 [a page that shows one thing](shell.md#page-header) says. Their line is the kind alone, such as Release or Revision, and a
 revision's author, time and client are the facts of the page's first part, see [facts as the first part](shell.md#page-header).
 
-**An open resource has no facts part** _(planned, #5137)_. Its line is its kind alone, such as Entity, and its view switch, Form,
+**An open resource has no facts part**. Its line is its kind alone, such as Entity, and its view switch, Form,
 JSON and Used by, comes right under its heading. Its id does not show, as Studio never shows an internal code, see
 [names](#names), and its file and path are none of the page's concern. No file or path shows anywhere on the page, the
 JSON view's title row included. A module's resource keeps one fact, the module it comes from, which is why it cannot be changed.
@@ -220,7 +224,7 @@ The Overview's changes and a release's changes share one list.
 
 The Releases entry lists the application's releases from
 [`GET .../release-list`](authoring-publishing.md#release-list) on the
-[shared table](actions-and-controls.md#tables), one row per release, the highest number first unless the
+[shared table](tables.md#tables), one row per release, the highest number first unless the
 view sorts them: a publish gives a release its label and note, and activating goes to whichever release is
 wanted. The table is paged on the server, [20 releases at a time](authoring-publishing.md#release-list), with Search,
 Filter, Columns, Refresh, a sort on Release, Label, Published and Published by, and a pager with a page size.
@@ -280,7 +284,7 @@ The page shows, in order:
    the row shows, and the live release's Until, which reads "now", is empty.
 
 Each table holds its rows, so it filters them itself and keeps its filter in the address, see
-[tables](actions-and-controls.md#tables). The Modules and packages table uses the plain name `filter`, and
+[tables](tables.md#tables). The Modules and packages table uses the plain name `filter`, and
 Activations the `activations.` prefix, so a link opens the same rows in both.
 
 The parts from Relaxed points to Activations each have a `heading5` heading, and a rule falls between all the parts and

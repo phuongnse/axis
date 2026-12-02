@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Data.Storage;
 using Axis.Server.Tests;
 using Microsoft.AspNetCore.Mvc.Testing;
 using static Axis.Integration.Tests.TaskApiFixture;
@@ -46,6 +47,52 @@ public sealed class NotificationEndpointTests(TaskApiFixture fixture) : IClassFi
         Assert.Empty(none.RootElement.GetProperty("items").EnumerateArray());
         Assert.Equal(0, none.RootElement.GetProperty("totalCount").GetInt32());
         Assert.Equal(0, none.RootElement.GetProperty("unreadCount").GetInt32());
+    }
+
+    [Fact]
+    public async Task An_item_answers_its_source_kind_and_done_and_only_an_action_is_not_done()
+    {
+        await ClearAsync();
+        var action = await InsertAsync(TenantA, DateTimeOffset.UtcNow.AddMinutes(-2), "action", ("user", "maria"));
+        var warning = await InsertAsync(TenantA, DateTimeOffset.UtcNow.AddMinutes(-1), "warning", ("user", "maria"));
+        var info = await InsertAsync(TenantA, DateTimeOffset.UtcNow, ("user", "maria"));
+        using var maria = fixture.CreateClient().SignedInAs("maria");
+
+        using var list = await GetJsonAsync(maria, Notifications);
+
+        Assert.Equal(
+            [(info, "process", "info", true), (warning, "process", "warning", true), (action, "process", "action", false)],
+            list.RootElement.GetProperty("items").EnumerateArray().Select(item => (
+                item.GetProperty("id").GetGuid(),
+                item.GetProperty("source").GetString(),
+                item.GetProperty("kind").GetString(),
+                item.GetProperty("done").GetBoolean())));
+    }
+
+    [Fact]
+    public async Task A_tenant_notice_answers_its_source_kind_and_done()
+    {
+        await ClearAsync();
+        var warning = await InsertTenantNoticeAsync();
+        await using var factory = AdministratorFactory();
+        using var maria = factory.CreateClient().SignedInAs("maria");
+
+        using var list = await GetJsonAsync(maria, TenantNotices);
+
+        var item = Assert.Single(list.RootElement.GetProperty("items").EnumerateArray());
+        Assert.Equal(
+            (warning, "quota", "warning", true),
+            (item.GetProperty("id").GetGuid(), item.GetProperty("source").GetString(), item.GetProperty("kind").GetString(), item.GetProperty("done").GetBoolean()));
+
+        await ClearAsync();
+        var action = await InsertTenantNoticeAsync("action");
+
+        using var actionList = await GetJsonAsync(maria, TenantNotices);
+
+        var actionItem = Assert.Single(actionList.RootElement.GetProperty("items").EnumerateArray());
+        Assert.Equal(
+            (action, "action", false),
+            (actionItem.GetProperty("id").GetGuid(), actionItem.GetProperty("kind").GetString(), actionItem.GetProperty("done").GetBoolean()));
     }
 
     [Fact]
@@ -318,6 +365,204 @@ public sealed class NotificationEndpointTests(TaskApiFixture fixture) : IClassFi
     }
 
     [Fact]
+    public async Task Clearing_answers_204_on_both_sets_of_routes_and_404_for_an_id_the_caller_does_not_see()
+    {
+        await ClearAsync();
+        var id = await InsertAsync(TenantA, ("role", "finance"));
+        var notice = await InsertTenantNoticeAsync();
+        using var maria = fixture.CreateClient().SignedInAs("maria");
+        using var otto = fixture.CreateClient().SignedInAs("otto");
+
+        foreach (var _ in new[] { 1, 2 })
+        {
+            using var cleared = await PostAsync(maria, $"{Notifications}/{id:D}/clear");
+            Assert.Equal(HttpStatusCode.NoContent, cleared.StatusCode);
+            Assert.Equal(0, cleared.Content.Headers.ContentLength ?? 0);
+        }
+
+        using (var all = await PostAsync(maria, $"{Notifications}/clear-all"))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, all.StatusCode);
+        }
+
+        foreach (var unknown in new[] { "not-an-id", Guid.NewGuid().ToString("D"), id.ToString("D") })
+        {
+            using var response = await PostAsync(otto, $"{Notifications}/{unknown}/clear");
+            using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.NotFound);
+            Assert.Equal("No notification exists with this id.", problem.RootElement.GetProperty("title").GetString());
+        }
+
+        using (var otherAll = await PostAsync(otto, $"{Notifications}/clear-all"))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, otherAll.StatusCode);
+        }
+
+        Assert.Equal(0L, await fixture.ScalarAsync(TenantA, "SELECT count(*) FROM axis.notification_reads WHERE user_id = 'otto'"));
+
+        await using var factory = AdministratorFactory();
+        using var admin = factory.CreateClient().SignedInAs("maria");
+        using var nobody = factory.CreateClient().SignedInAs("otto");
+        foreach (var _ in new[] { 1, 2 })
+        {
+            using var cleared = await PostAsync(admin, $"{TenantNotices}/{notice:D}/clear");
+            Assert.Equal(HttpStatusCode.NoContent, cleared.StatusCode);
+            Assert.Equal(0, cleared.Content.Headers.ContentLength ?? 0);
+        }
+
+        using (var all = await PostAsync(admin, $"{TenantNotices}/clear-all"))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, all.StatusCode);
+        }
+
+        foreach (var unknown in new[] { "not-an-id", Guid.NewGuid().ToString("D") })
+        {
+            using var response = await PostAsync(admin, $"{TenantNotices}/{unknown}/clear");
+            using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.NotFound);
+            Assert.Equal("No notification exists with this id.", problem.RootElement.GetProperty("title").GetString());
+        }
+
+        using (var denied = await PostAsync(nobody, $"{TenantNotices}/{notice:D}/clear"))
+        {
+            using var problem = await RecordApiFixture.ReadProblemAsync(denied, HttpStatusCode.NotFound);
+            Assert.Equal("No notification exists with this id.", problem.RootElement.GetProperty("title").GetString());
+        }
+
+        using (var deniedAll = await PostAsync(nobody, $"{TenantNotices}/clear-all"))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, deniedAll.StatusCode);
+        }
+
+        Assert.Equal(0L, await fixture.ScalarAsync(TenantA, "SELECT count(*) FROM axis.notification_reads WHERE user_id = 'otto'"));
+    }
+
+    [Fact]
+    public async Task Clear_all_keeps_the_action_notifications_not_yet_done_and_a_clear_hides_one_only_for_the_clearer()
+    {
+        await ClearAsync();
+        var info = await InsertAsync(TenantA, DateTimeOffset.UtcNow.AddMinutes(-3), "info", ("role", "finance"));
+        var warning = await InsertAsync(TenantA, DateTimeOffset.UtcNow.AddMinutes(-2), "warning", ("role", "finance"));
+        var action = await InsertAsync(TenantA, DateTimeOffset.UtcNow.AddMinutes(-1), "action", ("role", "finance"));
+        using var maria = fixture.CreateClient().SignedInAs("maria");
+        using var fiona = fixture.CreateClient().SignedInAs("fiona");
+
+        using (var all = await PostAsync(maria, $"{Notifications}/clear-all"))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, all.StatusCode);
+        }
+
+        using (var list = await GetJsonAsync(maria, Notifications))
+        {
+            Assert.Equal([action], Ids(list));
+            Assert.Equal(1, list.RootElement.GetProperty("totalCount").GetInt32());
+            Assert.Equal(1, list.RootElement.GetProperty("unreadCount").GetInt32());
+        }
+
+        using (var list = await GetJsonAsync(fiona, Notifications))
+        {
+            Assert.Equal([action, warning, info], Ids(list));
+            Assert.Equal(3, list.RootElement.GetProperty("totalCount").GetInt32());
+            Assert.Equal(3, list.RootElement.GetProperty("unreadCount").GetInt32());
+        }
+
+        using (var cleared = await PostAsync(maria, $"{Notifications}/{action:D}/clear"))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, cleared.StatusCode);
+        }
+
+        using (var list = await GetJsonAsync(maria, Notifications))
+        {
+            Assert.Empty(Ids(list));
+            Assert.Equal(0, list.RootElement.GetProperty("totalCount").GetInt32());
+            Assert.Equal(0, list.RootElement.GetProperty("unreadCount").GetInt32());
+        }
+
+        using (var list = await GetJsonAsync(fiona, Notifications))
+        {
+            Assert.Equal(3, list.RootElement.GetProperty("totalCount").GetInt32());
+            Assert.Equal(3, list.RootElement.GetProperty("unreadCount").GetInt32());
+        }
+
+        Assert.Equal(
+            3L,
+            await fixture.ScalarAsync(
+                TenantA, "SELECT count(*) FROM axis.notification_reads WHERE user_id = 'maria' AND cleared_at IS NOT NULL AND read_at IS NOT NULL"));
+        Assert.Equal(0L, await fixture.ScalarAsync(TenantA, "SELECT count(*) FROM axis.notification_reads WHERE user_id = 'fiona'"));
+
+        // A tenant notice follows the same rule.
+        var noticeAction = await InsertTenantNoticeAsync("action");
+        await InsertTenantNoticeAsync("warning");
+        await using var factory = AdministratorFactory();
+        using var admin = factory.CreateClient().SignedInAs("maria");
+        using (var all = await PostAsync(admin, $"{TenantNotices}/clear-all"))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, all.StatusCode);
+        }
+
+        using (var list = await GetJsonAsync(admin, TenantNotices))
+        {
+            Assert.Equal([noticeAction], Ids(list));
+            Assert.Equal(1, list.RootElement.GetProperty("totalCount").GetInt32());
+        }
+    }
+
+    [Fact]
+    public async Task Needs_action_lists_only_the_action_notifications_not_yet_done_on_both_lists()
+    {
+        await ClearAsync();
+        await InsertAsync(TenantA, DateTimeOffset.UtcNow.AddMinutes(-4), "info", ("user", "maria"));
+        var action = await InsertAsync(TenantA, DateTimeOffset.UtcNow.AddMinutes(-3), "action", ("user", "maria"));
+        var cleared = await InsertAsync(TenantA, DateTimeOffset.UtcNow.AddMinutes(-2), "action", ("user", "maria"));
+        var warning = await InsertAsync(TenantA, DateTimeOffset.UtcNow.AddMinutes(-1), "warning", ("user", "maria"));
+        using var maria = fixture.CreateClient().SignedInAs("maria");
+        using (var response = await PostAsync(maria, $"{Notifications}/{cleared:D}/clear"))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        }
+
+        using (var list = await GetJsonAsync(maria, $"{Notifications}?needsAction=true"))
+        {
+            Assert.Equal([action], Ids(list));
+            Assert.Equal(1, list.RootElement.GetProperty("totalCount").GetInt32());
+            Assert.Equal(3, list.RootElement.GetProperty("unreadCount").GetInt32());
+        }
+
+        using (var list = await GetJsonAsync(maria, $"{Notifications}?needsAction=false"))
+        {
+            Assert.Equal(3, list.RootElement.GetProperty("totalCount").GetInt32());
+            Assert.Contains(warning, Ids(list));
+        }
+
+        using (var bad = await SendAsync(maria, $"{Notifications}?needsAction=maybe"))
+        {
+            using var problem = await RecordApiFixture.ReadProblemAsync(bad, HttpStatusCode.BadRequest);
+            Assert.True(problem.RootElement.GetProperty("errors").TryGetProperty("needsAction", out _));
+        }
+
+        var noticeAction = await InsertTenantNoticeAsync("action");
+        await InsertTenantNoticeAsync("warning");
+        var noticeCleared = await InsertTenantNoticeAsync("action");
+        await using var factory = AdministratorFactory();
+        using var admin = factory.CreateClient().SignedInAs("maria");
+        using (var response = await PostAsync(admin, $"{TenantNotices}/{noticeCleared:D}/clear"))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        }
+
+        using (var list = await GetJsonAsync(admin, $"{TenantNotices}?needsAction=true"))
+        {
+            Assert.Equal([noticeAction], Ids(list));
+            Assert.Equal(1, list.RootElement.GetProperty("totalCount").GetInt32());
+            Assert.Equal(2, list.RootElement.GetProperty("unreadCount").GetInt32());
+        }
+
+        using (var bad = await SendAsync(admin, $"{TenantNotices}?needsAction=maybe"))
+        {
+            using var problem = await RecordApiFixture.ReadProblemAsync(bad, HttpStatusCode.BadRequest);
+            Assert.True(problem.RootElement.GetProperty("errors").TryGetProperty("needsAction", out _));
+        }
+    }
+
+    [Fact]
     public async Task The_list_pages_and_names_every_bad_query_parameter()
     {
         await ClearAsync();
@@ -360,7 +605,7 @@ public sealed class NotificationEndpointTests(TaskApiFixture fixture) : IClassFi
             Assert.Equal("Sign in to read or write this data.", problem.RootElement.GetProperty("title").GetString());
         }
 
-        foreach (var path in new[] { $"{Notifications}/{id:D}/read", $"{Notifications}/read-all" })
+        foreach (var path in new[] { $"{Notifications}/{id:D}/read", $"{Notifications}/read-all", $"{Notifications}/{id:D}/clear", $"{Notifications}/clear-all" })
         {
             using var response = await PostAsync(anonymous, path);
             using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Unauthorized);
@@ -368,7 +613,7 @@ public sealed class NotificationEndpointTests(TaskApiFixture fixture) : IClassFi
         }
 
         using var maria = fixture.CreateClient().SignedInAs("maria");
-        foreach (var path in new[] { $"{Notifications}/{id:D}/read", $"{Notifications}/read-all" })
+        foreach (var path in new[] { $"{Notifications}/{id:D}/read", $"{Notifications}/read-all", $"{Notifications}/{id:D}/clear", $"{Notifications}/clear-all" })
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative));
             request.Headers.Host = Host(TenantA);
@@ -499,7 +744,7 @@ public sealed class NotificationEndpointTests(TaskApiFixture fixture) : IClassFi
             Assert.Equal("Sign in to read or write this data.", problem.RootElement.GetProperty("title").GetString());
         }
 
-        foreach (var path in new[] { $"{TenantNotices}/{id:D}/read", $"{TenantNotices}/read-all" })
+        foreach (var path in new[] { $"{TenantNotices}/{id:D}/read", $"{TenantNotices}/read-all", $"{TenantNotices}/{id:D}/clear", $"{TenantNotices}/clear-all" })
         {
             using var response = await PostAsync(anonymous, path);
             using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Unauthorized);
@@ -507,7 +752,7 @@ public sealed class NotificationEndpointTests(TaskApiFixture fixture) : IClassFi
         }
 
         using var maria = factory.CreateClient().SignedInAs("maria");
-        foreach (var path in new[] { $"{TenantNotices}/{id:D}/read", $"{TenantNotices}/read-all" })
+        foreach (var path in new[] { $"{TenantNotices}/{id:D}/read", $"{TenantNotices}/read-all", $"{TenantNotices}/{id:D}/clear", $"{TenantNotices}/clear-all" })
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative));
             request.Headers.Host = Host(TenantA);
@@ -519,27 +764,236 @@ public sealed class NotificationEndpointTests(TaskApiFixture fixture) : IClassFi
         Assert.Equal(0L, await fixture.ScalarAsync(TenantA, "SELECT count(*) FROM axis.notification_reads"));
     }
 
+    [Fact]
+    public async Task A_notice_for_one_person_is_listed_read_and_cleared_by_that_person_alone()
+    {
+        await ClearAsync();
+        var request = await InsertRequestAsync("awaitingApproval");
+        await InsertAuthoringNoticeAsync(AuthoringRequestNotice.PlanReady, request, "otto");
+        await using var factory = AdministratorFactory();
+        using var otto = factory.CreateClient().SignedInAs("otto");
+        using var maria = factory.CreateClient().SignedInAs("maria");
+        using var rita = factory.CreateClient().SignedInAs("rita");
+
+        // Otto is not an administrator and still lists the notice, once.
+        using var list = await GetJsonAsync(otto, TenantNotices);
+        var id = Assert.Single(Ids(list));
+        Assert.Equal(1, list.RootElement.GetProperty("totalCount").GetInt32());
+        Assert.Equal(1, list.RootElement.GetProperty("unreadCount").GetInt32());
+
+        // An administrator and another user list nothing, and read, clear, read-all and clear-all change nothing for them.
+        foreach (var other in new[] { maria, rita })
+        {
+            using var none = await GetJsonAsync(other, TenantNotices);
+            Assert.Empty(none.RootElement.GetProperty("items").EnumerateArray());
+            Assert.Equal(0, none.RootElement.GetProperty("totalCount").GetInt32());
+            Assert.Equal(0, none.RootElement.GetProperty("unreadCount").GetInt32());
+
+            foreach (var action in new[] { "read", "clear" })
+            {
+                using var denied = await PostAsync(other, $"{TenantNotices}/{id:D}/{action}");
+                using var problem = await RecordApiFixture.ReadProblemAsync(denied, HttpStatusCode.NotFound);
+                Assert.Equal("No notification exists with this id.", problem.RootElement.GetProperty("title").GetString());
+            }
+
+            foreach (var action in new[] { "read-all", "clear-all" })
+            {
+                using var all = await PostAsync(other, $"{TenantNotices}/{action}");
+                Assert.Equal(HttpStatusCode.NoContent, all.StatusCode);
+            }
+        }
+
+        Assert.Equal(0L, await fixture.ScalarAsync(TenantA, "SELECT count(*) FROM axis.notification_reads"));
+
+        using (var read = await PostAsync(otto, $"{TenantNotices}/{id:D}/read"))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, read.StatusCode);
+        }
+
+        using (var cleared = await PostAsync(otto, $"{TenantNotices}/{id:D}/clear"))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, cleared.StatusCode);
+        }
+
+        using var after = await GetJsonAsync(otto, TenantNotices);
+        Assert.Empty(after.RootElement.GetProperty("items").EnumerateArray());
+        Assert.Equal(1L, await fixture.ScalarAsync(TenantA, "SELECT count(*) FROM axis.notification_reads WHERE user_id = 'otto' AND cleared_at IS NOT NULL"));
+    }
+
+    [Fact]
+    public async Task An_administrator_lists_the_notice_sent_to_them_and_another_administrator_does_not()
+    {
+        await ClearAsync();
+        var request = await InsertRequestAsync("awaitingApproval");
+        await InsertAuthoringNoticeAsync(AuthoringRequestNotice.PlanReady, request, "fiona");
+        await using var factory = AdministratorFactory();
+        using var fiona = factory.CreateClient().SignedInAs("fiona");
+        using var maria = factory.CreateClient().SignedInAs("maria");
+
+        using var own = await GetJsonAsync(fiona, TenantNotices);
+        Assert.Single(Ids(own));
+
+        using var other = await GetJsonAsync(maria, TenantNotices);
+        Assert.Empty(other.RootElement.GetProperty("items").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task An_AI_request_notice_opens_its_request_in_Studio_with_its_texts_and_values()
+    {
+        await ClearAsync();
+        var request = await InsertRequestAsync("awaitingApproval");
+        await InsertAuthoringNoticeAsync(AuthoringRequestNotice.PlanReady, request, "otto", "Orders \"North\"");
+        await using var factory = AdministratorFactory();
+        using var otto = factory.CreateClient().SignedInAs("otto");
+
+        using var list = await GetJsonAsync(otto, TenantNotices);
+
+        var item = Assert.Single(list.RootElement.GetProperty("items").EnumerateArray());
+        Assert.Equal("authoringRequest", item.GetProperty("source").GetString());
+        Assert.Equal("action", item.GetProperty("kind").GetString());
+        Assert.Equal(JsonValueKind.Null, item.GetProperty("releaseId").ValueKind);
+        Assert.Equal("Plan ready to approve", item.GetProperty("subject").GetString());
+        Assert.Equal("Read the plan for your request in Orders \"North\" and approve it or ask for another.", item.GetProperty("body").GetString());
+        var open = item.GetProperty("open");
+        Assert.Equal("studio", open.GetProperty("page").GetString());
+        var parameters = open.GetProperty("parameters");
+        Assert.Equal("Orders \"North\"", parameters.GetProperty("app").GetString());
+        Assert.Equal("requests", parameters.GetProperty("view").GetString());
+        Assert.Equal(request.ToString("D"), parameters.GetProperty("request").GetString());
+    }
+
+    [Fact]
+    public async Task A_plan_ready_notice_is_done_once_its_request_leaves_awaiting_approval()
+    {
+        await ClearAsync();
+        var request = await InsertRequestAsync("awaitingApproval");
+        var id = await InsertAuthoringNoticeAsync(AuthoringRequestNotice.PlanReady, request, "otto");
+        await using var factory = AdministratorFactory();
+        using var otto = factory.CreateClient().SignedInAs("otto");
+
+        using (var waiting = await GetJsonAsync(otto, $"{TenantNotices}?needsAction=true"))
+        {
+            Assert.Equal([id], Ids(waiting));
+            Assert.False(waiting.RootElement.GetProperty("items")[0].GetProperty("done").GetBoolean());
+        }
+
+        using (var all = await PostAsync(otto, $"{TenantNotices}/clear-all"))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, all.StatusCode);
+        }
+
+        using (var kept = await GetJsonAsync(otto, TenantNotices))
+        {
+            Assert.Equal([id], Ids(kept));
+        }
+
+        await fixture.ExecuteAsync(TenantA, "UPDATE axis.authoring_requests SET state = 'working'");
+
+        using (var done = await GetJsonAsync(otto, TenantNotices))
+        {
+            Assert.True(done.RootElement.GetProperty("items")[0].GetProperty("done").GetBoolean());
+        }
+
+        using (var needsAction = await GetJsonAsync(otto, $"{TenantNotices}?needsAction=true"))
+        {
+            Assert.Empty(needsAction.RootElement.GetProperty("items").EnumerateArray());
+            Assert.Equal(0, needsAction.RootElement.GetProperty("totalCount").GetInt32());
+        }
+
+        using (var all = await PostAsync(otto, $"{TenantNotices}/clear-all"))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, all.StatusCode);
+        }
+
+        using var cleared = await GetJsonAsync(otto, TenantNotices);
+        Assert.Empty(cleared.RootElement.GetProperty("items").EnumerateArray());
+    }
+
+    [Fact]
+    public async Task A_draft_ready_notice_waits_on_ready_and_a_newer_notice_of_the_request_makes_it_done()
+    {
+        await ClearAsync();
+        var request = await InsertRequestAsync("ready");
+        var older = await InsertAuthoringNoticeAsync(AuthoringRequestNotice.DraftReady, request, "otto");
+        await using var factory = AdministratorFactory();
+        using var otto = factory.CreateClient().SignedInAs("otto");
+
+        using (var waiting = await GetJsonAsync(otto, $"{TenantNotices}?needsAction=true"))
+        {
+            Assert.Equal([older], Ids(waiting));
+        }
+
+        // The request goes back to ready after a change, and a newer draft ready notice is stored. Only the newer one waits.
+        var newer = await InsertAuthoringNoticeAsync(AuthoringRequestNotice.DraftReady, request, "otto");
+        using (var list = await GetJsonAsync(otto, $"{TenantNotices}?needsAction=true"))
+        {
+            Assert.Equal([newer], Ids(list));
+        }
+
+        // A notice of another request or of another person does not make it done.
+        var other = await InsertRequestAsync("ready");
+        await InsertAuthoringNoticeAsync(AuthoringRequestNotice.DraftReady, other, "otto");
+        await InsertAuthoringNoticeAsync(AuthoringRequestNotice.Accepted, request, "fiona");
+        using (var list = await GetJsonAsync(otto, $"{TenantNotices}?needsAction=true"))
+        {
+            Assert.Equal(2, list.RootElement.GetProperty("totalCount").GetInt32());
+            Assert.Contains(newer, Ids(list));
+        }
+
+        await fixture.ExecuteAsync(TenantA, "UPDATE axis.authoring_requests SET state = 'accepted'");
+        using var done = await GetJsonAsync(otto, $"{TenantNotices}?needsAction=true");
+        Assert.Empty(done.RootElement.GetProperty("items").EnumerateArray());
+    }
+
     private WebApplicationFactory<Program> AdministratorFactory() =>
         fixture.Factory.WithWebHostBuilder(builder => builder.UseSetting("Users:AdministratorRole", "finance"));
 
     // The notice the worker stores when the tenant has used its emails of the day, for the administrators.
-    private async Task<Guid> InsertTenantNoticeAsync()
+    private async Task<Guid> InsertTenantNoticeAsync(string notificationKind = "warning")
     {
         var id = Guid.NewGuid();
         await fixture.ExecuteAsync(
             TenantA,
             """
             INSERT INTO axis.notifications
-                (id, application_id, release_id, recipient_kind, recipient, subject_key, body_key, "values", value_types, source, created_at)
+                (id, application_id, release_id, recipient_kind, recipient, subject_key, body_key, "values", value_types, source, kind, created_at)
             VALUES (@id, NULL, NULL, 'platformRole', 'administrator', 'notices.emailsHeld.subject', 'notices.emailsHeld.body',
-                    '{"limit":2}'::jsonb, '{"limit":"integer"}'::jsonb, 'quota', now())
+                    '{"limit":2}'::jsonb, '{"limit":"integer"}'::jsonb, 'quota', @notificationKind, now())
             """,
-            ("id", id));
+            ("id", id),
+            ("notificationKind", notificationKind));
         return id;
     }
 
     private async Task ClearAsync() =>
-        await fixture.ExecuteAsync(TenantA, "DELETE FROM axis.notification_reads; DELETE FROM axis.notifications; DELETE FROM axis.notification_preferences;");
+        await fixture.ExecuteAsync(
+            TenantA,
+            "DELETE FROM axis.notification_reads; DELETE FROM axis.notifications; DELETE FROM axis.notification_preferences; DELETE FROM axis.authoring_request_steps; DELETE FROM axis.authoring_requests;");
+
+    private async Task<Guid> InsertRequestAsync(string state)
+    {
+        var id = Guid.NewGuid();
+        await fixture.ExecuteAsync(
+            TenantA,
+            "INSERT INTO axis.authoring_requests (id, application_id, author, text, state) VALUES (@id, @application, 'otto', 'Add a field.', @state)",
+            ("id", id),
+            ("application", Guid.NewGuid()),
+            ("state", state));
+        return id;
+    }
+
+    // The notice that the shared insert stores, in its own transaction as a move of the request would.
+    private async Task<Guid> InsertAuthoringNoticeAsync(AuthoringRequestNotice notice, Guid request, string author, string application = "Orders")
+    {
+        await using var connection = await fixture.OpenConnectionAsync(TenantA);
+        await using var transaction = await connection.BeginTransactionAsync(CancellationToken);
+        await AuthoringRequestNotices.InsertAsync(transaction, notice, request, author, application, CancellationToken);
+        await transaction.CommitAsync(CancellationToken);
+        return (Guid)(await fixture.ScalarAsync(
+            TenantA,
+            "SELECT id FROM axis.notifications WHERE recipient = @author ORDER BY created_at DESC, id DESC LIMIT 1",
+            ("author", author)))!;
+    }
 
     // The stored preferences of a person, as PUT /api/me/notification-preferences stores them.
     private async Task SavePreferencesAsync(string userId, string sources) =>
@@ -563,10 +1017,13 @@ public sealed class NotificationEndpointTests(TaskApiFixture fixture) : IClassFi
     }
 
     private Task<Guid> InsertAsync(string tenant, params (string Kind, string Recipient)[] recipients) =>
-        InsertAsync(tenant, DateTimeOffset.UtcNow, recipients);
+        InsertAsync(tenant, DateTimeOffset.UtcNow, "info", recipients);
 
-    // One notification of the StepApp texts "request.notice.*", with one row for each recipient.
-    private async Task<Guid> InsertAsync(string tenant, DateTimeOffset createdAt, params (string Kind, string Recipient)[] recipients)
+    private Task<Guid> InsertAsync(string tenant, DateTimeOffset createdAt, params (string Kind, string Recipient)[] recipients) =>
+        InsertAsync(tenant, createdAt, "info", recipients);
+
+    // One notification of the StepApp texts "request.notice.*" and of the given kind, with one row for each recipient.
+    private async Task<Guid> InsertAsync(string tenant, DateTimeOffset createdAt, string notificationKind, params (string Kind, string Recipient)[] recipients)
     {
         var id = Guid.NewGuid();
         foreach (var (kind, recipient) in recipients)
@@ -575,9 +1032,9 @@ public sealed class NotificationEndpointTests(TaskApiFixture fixture) : IClassFi
                 tenant,
                 """
                 INSERT INTO axis.notifications
-                    (id, application_id, release_id, recipient_kind, recipient, subject_key, body_key, "values", created_at)
+                    (id, application_id, release_id, recipient_kind, recipient, subject_key, body_key, "values", kind, created_at)
                 VALUES (@id, @application, @release, @kind, @recipient, 'request.notice.subject', 'request.notice.body',
-                        @values::jsonb, @createdAt)
+                        @values::jsonb, @notificationKind, @createdAt)
                 """,
                 ("id", id),
                 ("application", fixture.Model.Manifest.Id),
@@ -585,6 +1042,7 @@ public sealed class NotificationEndpointTests(TaskApiFixture fixture) : IClassFi
                 ("kind", kind),
                 ("recipient", recipient),
                 ("values", """{"title":"T","amount":500}"""),
+                ("notificationKind", notificationKind),
                 ("createdAt", createdAt));
         }
 

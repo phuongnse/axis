@@ -1,6 +1,6 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { formatDuration, formatValue } from '../platform/formatValue'
@@ -45,6 +45,7 @@ function request(overrides: Partial<AuthoringRequest> = {}): AuthoringRequest {
     sentAt,
     approvedAt: null,
     finishedAt: null,
+    draft: null,
     ...overrides,
   }
 }
@@ -77,6 +78,7 @@ function checkStep(checks: unknown, outcome: 'passed' | 'failed'): AuthoringRequ
     startedAt: sentAt,
     finishedAt: sentAt,
     checks: checks as AuthoringRequestStep['checks'],
+    resource: null,
   }
 }
 
@@ -163,15 +165,36 @@ function acceptRequest(status: StudioRequestStatus, diagnostics: StudioDiagnosti
   }
 }
 
+/** The preview of the draft, as the draft preview route and the request read route answer it. */
+function previewRequest(status: StudioRequestStatus): StudioRequest {
+  return { ...acceptRequest(status), id: 'p2', kind: 'publish', target: 'preview' }
+}
+
+const siteId = 'site-1'
+
+/** The application's site, which the preview links name. */
+const site: StudioResourceItem = {
+  id: siteId,
+  kind: 'site',
+  name: 'Purchasing',
+  file: 'sites/purchasing.json',
+  version: 'a',
+  usedBy: 0,
+  titles: { en: 'Purchasing' },
+}
+
 /**
  * A server that answers by URL and method: a read answers the request as `server.current` holds it, and each action
- * answers with the request in the state it moves to, or with a 500 when `refuse` names it. `calls` lists the actions.
+ * answers with the request in the state it moves to, or with a 500 when `refuse` names it. `calls` lists the actions. The
+ * diff answers `changed`, which is `diff` unless a test gives its own.
  */
-function serverOf(current: AuthoringRequest, refuse: string[] = []) {
+function serverOf(current: AuthoringRequest, refuse: string[] = [], changed: AuthoringRequestDiff = diff) {
   const server = {
     current,
     /** The statuses that reads of the accept's publish request answer in turn, the last one for every read after. */
     accept: ['queued'] as StudioRequestStatus[],
+    /** The statuses that reads of the draft's preview answer in turn, the last one for every read after. */
+    preview: ['succeeded'] as StudioRequestStatus[],
     /** The diagnostics that the accept's publish request answers once it has failed. */
     acceptDiagnostics: [] as StudioDiagnostic[],
     calls: [] as { action: string; body: unknown }[],
@@ -180,7 +203,7 @@ function serverOf(current: AuthoringRequest, refuse: string[] = []) {
       if (init?.method !== 'POST') {
         // The changes of the request answer the diff, in one page.
         if (String(input).endsWith('/diff')) {
-          return new Response(JSON.stringify(diff), { headers: { 'Content-Type': 'application/json' } })
+          return new Response(JSON.stringify(changed), { headers: { 'Content-Type': 'application/json' } })
         }
         // The accept's publish request. Once it reads succeeded, the request reads accepted, as the publisher moves it.
         if (String(input).endsWith('/requests/p1')) {
@@ -190,14 +213,27 @@ function serverOf(current: AuthoringRequest, refuse: string[] = []) {
           }
           return json(acceptRequest(status, status === 'failed' ? server.acceptDiagnostics : []))
         }
+        if (String(input).endsWith('/requests/p2')) {
+          return json(previewRequest(server.preview.length > 1 ? server.preview.shift()! : server.preview[0]))
+        }
+        if (String(input).endsWith(`/resources/${siteId}`)) {
+          return json({ ...site, content: { path: 'purchasing' } })
+        }
         return answer(server.current)
       }
       server.calls.push({ action, body: init.body === undefined ? undefined : JSON.parse(String(init.body)) })
       if (refuse.includes(action)) {
         return new Response(null, { status: 500 })
       }
+      // Send again posts a new request, which the server answers in planning.
+      if (action === 'authoring-requests') {
+        return json({ ...server.current, id: 'r2', state: 'planning' }, 201)
+      }
       if (action === 'accept') {
         return json(acceptRequest('queued'), 202)
+      }
+      if (action === 'preview') {
+        return json(previewRequest('queued'), 202)
       }
       const next = {
         approve: 'working',
@@ -213,18 +249,28 @@ function serverOf(current: AuthoringRequest, refuse: string[] = []) {
   return server
 }
 
-function renderPage(props: { onAskAi?: () => void; userId?: string; resources?: StudioResourceItem[] } = {}) {
+/** Shows the address the router is at, so a test can read where an action opened. */
+function Location() {
+  const location = useLocation()
+  return <output data-testid="location">{location.pathname + location.search}</output>
+}
+
+function renderPage(
+  props: { onAskAi?: () => void; userId?: string; resources?: StudioResourceItem[]; previewHost?: string | null } = {},
+) {
   render(
     <ThemeModeProvider>
       <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-        <MemoryRouter>
+        <MemoryRouter initialEntries={[`/studio?app=${application}&view=requests&request=r1`]}>
           <StudioAuthoringRequestPage
             application={application}
             requestId="r1"
             userId={props.userId ?? 'u1'}
             onAskAi={props.onAskAi}
             resources={props.resources}
+            previewHost={props.previewHost ?? null}
           />
+          <Location />
         </MemoryRouter>
       </TextProvider>
     </ThemeModeProvider>,
@@ -432,12 +478,52 @@ describe('the plan and the guide', () => {
     expect(button('Drop…') !== null).toBe(drop)
   })
 
-  it('draws no guide yet for a failed request', async () => {
+  it('gives the author of a failed request the words "AI could not finish", with Send again and Drop…', async () => {
     vi.stubGlobal('fetch', serverOf(request({ author: 'u1', state: 'failed', plan })).fetch)
     renderPage()
 
-    await screen.findByTestId('studio-ai-request-state')
-    expect(screen.queryByTestId('studio-ai-request-guide')).toBeNull()
+    const guide = await screen.findByTestId('studio-ai-request-guide')
+    expect(within(guide).getByText('AI could not finish')).toBeVisible()
+    expect(within(guide).getByRole('button', { name: 'Send again' })).toBeVisible()
+    expect(within(guide).getByRole('button', { name: 'Drop…' })).toBeVisible()
+  })
+
+  it("sends a failed request's words and auto-accept choice as a new request, and opens its page", async () => {
+    const server = serverOf(request({ author: 'u1', state: 'failed', plan, autoAccept: true }))
+    vi.stubGlobal('fetch', server.fetch)
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Send again' }))
+
+    await waitFor(() =>
+      expect(screen.getByTestId('location').textContent).toBe(`/studio?app=${application}&view=requests&request=r2`),
+    )
+    expect(server.calls).toEqual([
+      { action: 'authoring-requests', body: { text: 'Add a supplier field.', autoAccept: true } },
+    ])
+  })
+
+  it('shows another reader the words of a failed request, with no Send again and no Drop…', async () => {
+    vi.stubGlobal('fetch', serverOf(request({ author: 'u2', state: 'failed', plan })).fetch)
+    renderPage()
+
+    const guide = await screen.findByTestId('studio-ai-request-guide')
+    expect(within(guide).getByText('AI could not finish')).toBeVisible()
+    expect(button('Send again')).toBeNull()
+    expect(button('Drop…')).toBeNull()
+  })
+
+  it('shows "That did not work. Try again." when Send again is refused, and stays on the failed request', async () => {
+    const server = serverOf(request({ author: 'u1', state: 'failed', plan }), ['authoring-requests'])
+    vi.stubGlobal('fetch', server.fetch)
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    renderPage()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Send again' }))
+
+    expect(await screen.findByTestId('studio-ai-request-error')).toHaveTextContent('That did not work. Try again.')
+    expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent('Failed')
+    expect(screen.getByTestId('location').textContent).toBe(`/studio?app=${application}&view=requests&request=r1`)
   })
 
   it('approves the plan and shows the request as Working', async () => {
@@ -799,7 +885,7 @@ describe('the feed', () => {
     )
   })
 
-  it('shows the accept the page follows, and its conflict, at the end of the Result item', async () => {
+  it('shows the accept the page follows, and its conflict, first in the Result item, above its checks', async () => {
     const server = serverOf(request({ ...approved, state: 'ready', steps: [ready] }))
     server.accept = ['failed']
     server.acceptDiagnostics = [{ ...problem('AXC0377'), message: 'Changed.', resourceId: 'e2' }]
@@ -811,6 +897,73 @@ describe('the feed', () => {
     const conflict = await screen.findByTestId('studio-ai-request-conflict', undefined, { timeout: 4000 })
     const items = Array.from(screen.getByTestId('steps-bar').children) as HTMLElement[]
     expect(items[2]).toContainElement(conflict)
+    const checks = screen.getByTestId('studio-ai-request-checks')
+    expect(conflict.compareDocumentPosition(checks) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+})
+
+describe('Preview the draft', () => {
+  const ready = (overrides: Partial<AuthoringRequest> = {}) =>
+    request({
+      state: 'ready',
+      author: 'u1',
+      plan: planOf('Add a field.'),
+      steps: [checkStep(passedChecks, 'passed')],
+      draft: 'd1',
+      ...overrides,
+    })
+  const previewHost = 'preview.example.test'
+
+  it.each([
+    ['another person', ready({ author: 'u2' }), previewHost],
+    ['a deployment without a preview host', ready(), null],
+    ['a request that is not ready', ready({ state: 'working' }), previewHost],
+    ['a request without a draft', ready({ draft: null }), previewHost],
+  ] as const)('is not shown for %s', async (_, shown, host) => {
+    vi.stubGlobal('fetch', serverOf(shown).fetch)
+    renderPage({ previewHost: host, resources: [site] })
+
+    await screen.findByTestId('studio-ai-request-state')
+    await screen.findByTestId('studio-ai-request-guide')
+    expect(screen.queryByTestId('studio-ai-request-preview')).toBeNull()
+  })
+
+  it('sends the draft route, is off while the preview runs and ends the status line with a link named by each site', async () => {
+    const server = serverOf(ready())
+    server.preview = ['running', 'succeeded']
+    vi.stubGlobal('fetch', server.fetch)
+    renderPage({ previewHost, resources: [site] })
+
+    const button = await screen.findByTestId('studio-ai-request-preview')
+    expect(button).toHaveTextContent('Preview the draft')
+    await userEvent.click(button)
+
+    expect(server.calls).toEqual([{ action: 'preview', body: undefined }])
+    expect(server.fetch).toHaveBeenCalledWith(
+      expect.stringContaining('/drafts/d1/preview'),
+      expect.objectContaining({ method: 'POST' }),
+    )
+    expect(await screen.findByTestId('studio-request-status')).toHaveAttribute('data-status', 'queued')
+    expect(screen.getByTestId('studio-ai-request-preview')).toBeDisabled()
+
+    const link = await screen.findByTestId('studio-preview-link', undefined, { timeout: 4000 })
+    expect(link).toHaveTextContent('Open Purchasing')
+    expect(link.getAttribute('href')).toContain('//preview.example.test')
+    expect(link.getAttribute('href')).toMatch(/\/purchasing$/)
+    expect(screen.getByTestId('studio-request-status')).toHaveTextContent('The preview is ready. Open Purchasing')
+    expect(screen.getByTestId('studio-ai-request-preview')).toBeEnabled()
+    expect(screen.getByTestId('studio-ai-request-result')).toContainElement(link)
+  })
+
+  it('shows an error and no status line when the draft route is refused', async () => {
+    vi.stubGlobal('fetch', serverOf(ready(), ['preview']).fetch)
+    renderPage({ previewHost, resources: [site] })
+
+    await userEvent.click(await screen.findByTestId('studio-ai-request-preview'))
+
+    expect(await screen.findByTestId('studio-ai-request-preview-error')).toBeVisible()
+    expect(screen.queryByTestId('studio-request-status')).toBeNull()
+    expect(screen.getByTestId('studio-ai-request-preview')).toBeEnabled()
   })
 })
 
@@ -881,6 +1034,7 @@ describe('the History', () => {
     startedAt: at(minute),
     finishedAt: at(minute + 1),
     checks: null,
+    resource: null,
     ...overrides,
   })
   /** Opens the History from Show the steps and returns its table. */
@@ -958,6 +1112,78 @@ describe('the History', () => {
     expect(within(table).queryByRole('list')).toBeNull()
   })
 
+  /** A saved write at a minute, of the tool given, with its resource. */
+  const write = (
+    minute: number,
+    resource: { kind: string; id: string; name: string },
+    summary = 'write_resource',
+    overrides: Partial<AuthoringRequestStep> = {},
+  ) => step('write', minute, { summary, outcome: 'saved', resource, ...overrides })
+  const form = { kind: 'form', id: 'form-1', name: 'RequestForm' }
+  const entity = { kind: 'entity', id: 'entity-1', name: 'Supplier' }
+  const role = { kind: 'role', id: 'role-1', name: 'approver' }
+
+  it('folds a run of writes into one row, "Wrote 3 resources", that opens to each write', async () => {
+    const steps = [
+      step('work', 2),
+      write(3, form),
+      write(4, entity, 'write_layer'),
+      write(5, role),
+      step('check', 6, { outcome: 'passed', checks: passedChecks as AuthoringRequestStep['checks'] }),
+    ]
+    vi.stubGlobal('fetch', serverOf(request({ ...approved, state: 'ready', steps })).fetch)
+    renderPage({
+      resources: [
+        { id: 'form-1', kind: 'form', name: 'RequestForm', file: 'forms/request.json', version: 'v1', usedBy: 0 },
+      ],
+    })
+
+    const table = await show()
+
+    expect(words(table)).toEqual([
+      ['Checked the draft', 'All scenarios pass'],
+      ['Wrote 3 resources', 'Saved'],
+      ['Changed the draft', 'Saved'],
+    ])
+    await userEvent.click(within(table).getByRole('button', { name: 'Show the rows in it' }))
+    expect(words(table).slice(2, 5)).toEqual([
+      ['Wrote approver Role', 'Saved'],
+      ['Wrote Supplier Entity', 'Saved'],
+      ['Wrote RequestForm Form', 'Saved'],
+    ])
+    // The resource the application holds is a link, and one that only the draft holds is plain text.
+    expect(within(table).getByRole('link', { name: 'RequestForm' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('form-1'),
+    )
+    expect(within(table).getByText('Supplier').closest('a')).toBeNull()
+    expect(within(table).queryByRole('list')).toBeNull()
+  })
+
+  it('reads "Changed 2 resources" when a delete is among the writes, "Results differ" when the results differ, and keeps one write a plain row', async () => {
+    const steps = [
+      write(1, form),
+      write(2, entity, 'delete_resource', { outcome: 'refused' }),
+      step('check', 3),
+      write(4, role),
+    ]
+    vi.stubGlobal('fetch', serverOf(request({ ...approved, state: 'ready', steps })).fetch)
+    renderPage()
+
+    const table = await show()
+
+    expect(words(table)).toEqual([
+      ['Wrote approver Role', 'Saved'],
+      ['Checked the draft', '—'],
+      ['Changed 2 resources', 'Results differ'],
+    ])
+    await userEvent.click(within(table).getByRole('button', { name: 'Show the rows in it' }))
+    expect(words(table).slice(3, 5)).toEqual([
+      ['Deleted Supplier Entity', 'Refused'],
+      ['Wrote RequestForm Form', 'Saved'],
+    ])
+  })
+
   it('shows Show the steps to a reader who is not the author', async () => {
     vi.stubGlobal('fetch', serverOf(request({ ...approved, state: 'ready', steps: [step('work', 6)] })).fetch)
     renderPage({ userId: 'u9' })
@@ -977,6 +1203,7 @@ describe('the Plan item of an approved plan', () => {
     startedAt: sentAt,
     finishedAt: sentAt,
     checks: null,
+    resource: null,
   })
   const planItem = async () => (Array.from((await screen.findByTestId('steps-bar')).children) as HTMLElement[])[0]
 
@@ -1097,14 +1324,13 @@ describe('StudioAuthoringRequestPage Result item', () => {
     expect(screen.queryByRole('button', { name: 'Approve plan' })).not.toBeInTheDocument()
   })
 
-  it('lists each resource of the diff folded, and names a layer by its module resource with its marks', async () => {
+  it('lists each resource of the diff open, and names a layer by its module resource with its marks', async () => {
     const server = serverOf(request({ state: 'ready', author: 'u1', steps: [checkStep(passedChecks, 'passed')] }))
     vi.stubGlobal('fetch', server.fetch)
     renderPage({ userId: 'u1' })
 
     const files = await screen.findAllByTestId('studio-changes-file')
     expect(files).toHaveLength(2)
-    expect(screen.queryByTestId('json-diff-after')).not.toBeInTheDocument()
 
     const layer = files.find((file) => file.dataset.file === 'customizations/purchase-request.json')!
     expect(within(layer).getByText('PurchaseRequest')).toBeVisible()
@@ -1115,8 +1341,65 @@ describe('StudioAuthoringRequestPage Result item', () => {
     expect(within(layer).getByRole('note', { name: 'notes, removed by this application' })).toHaveTextContent('Removed')
     expect(within(layer).queryByRole('button', { name: /Reset/ })).not.toBeInTheDocument()
 
-    await userEvent.click(within(layer).getByRole('button', { name: 'Show the diff of PurchaseRequest' }))
-    expect(within(layer).getByTestId('json-diff-after')).toHaveTextContent('"supplier"')
+    expect(within(layer).getByRole('button', { name: 'Hide changes to PurchaseRequest', expanded: true })).toBeVisible()
+    expect(await within(layer).findByRole('textbox', { name: 'PurchaseRequest' })).toBeVisible()
+    await waitFor(() =>
+      expect(Array.from(layer.querySelectorAll('.cm-changedLine')).map((line) => line.textContent)).toContainEqual(
+        expect.stringContaining('"supplier"'),
+      ),
+    )
+  })
+
+  it('shows a changed package file open, drawing its line diff', async () => {
+    const packageFile = {
+      file: 'packages/approval-rules/adapter.py',
+      change: 'changed' as const,
+      id: null,
+      kind: null,
+      name: null,
+      before: 'def limit():\n    return 1000\n',
+      after: 'def limit():\n    return 5000\n',
+      target: null,
+    }
+    const server = serverOf(request({ state: 'ready', author: 'u1', steps: [checkStep(passedChecks, 'passed')] }), [], {
+      ...diff,
+      resources: [...diff.resources, packageFile],
+    })
+    vi.stubGlobal('fetch', server.fetch)
+    renderPage({ userId: 'u1' })
+
+    const files = await screen.findAllByTestId('studio-changes-file')
+    const section = files.find((file) => file.dataset.file === packageFile.file)!
+    expect(within(section).getByText('Package file')).toBeVisible()
+
+    expect(await within(section).findByRole('textbox', { name: 'packages/approval-rules/adapter.py' })).toBeVisible()
+    await waitFor(() => expect(section.querySelector('.cm-deletedLine')).toHaveTextContent('return 1000'))
+    expect(section.querySelector('.cm-changedLine')).toHaveTextContent('return 5000')
+  })
+
+  it("links each scenario's name to its Studio address in the checks, and leaves a skipped scenario's name as text", async () => {
+    const skipped = {
+      name: 'department-budgets/X',
+      file: 'scenarios/x.json',
+      outcome: 'skipped',
+      point: 'Budget/effects/decisionRecorded',
+    }
+    const checks = { ...passedChecks, scenarios: { ...passedChecks.scenarios, items: [scenario, skipped] } }
+    const server = serverOf(request({ state: 'ready', author: 'u1', steps: [checkStep(checks, 'passed')] }))
+    vi.stubGlobal('fetch', server.fetch)
+    renderPage({ userId: 'u1' })
+
+    const summary = await screen.findByTestId('studio-ai-request-checks')
+    await userEvent.click(within(summary).getByRole('button', { name: 'Show the checks' }))
+    const [passed, muted] = within(screen.getByTestId('studio-ai-request-checks-detail')).getAllByTestId(
+      'studio-test-result',
+    )
+    expect(within(passed).getByRole('link', { name: 'ApprovalBelowThreshold' })).toHaveAttribute(
+      'href',
+      studioResourceAddress(application, 'r1'),
+    )
+    expect(within(muted).getByText('department-budgets/X')).toBeVisible()
+    expect(within(muted).queryByRole('link')).not.toBeInTheDocument()
   })
 
   it('shows a failed request with its reason, its failed checks with both problems, and no review line', async () => {
@@ -1271,6 +1554,10 @@ describe('accepting a ready request', () => {
     expect(
       await screen.findByText('Not accepted. Nothing in the application changed.', undefined, { timeout: 4000 }),
     ).toBeVisible()
+    const status = screen.getByTestId('studio-request-status')
+    expect(status.compareDocumentPosition(screen.getByTestId('studio-ai-request-checks'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
     expect(screen.queryByTestId('studio-ai-request-conflict')).toBeNull()
     expect(await accept()).toBeVisible()
   })
@@ -1288,6 +1575,12 @@ describe('accepting a ready request', () => {
     await userEvent.click(await accept())
 
     const alert = await screen.findByTestId('studio-ai-request-conflict', undefined, { timeout: 4000 })
+    expect(alert.compareDocumentPosition(screen.getByTestId('studio-ai-request-checks'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    expect(alert.compareDocumentPosition(screen.getByTestId('studio-ai-request-review'))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
     expect(
       within(alert).getByText('Someone changed these resources after AI read them, so nothing was accepted:'),
     ).toBeVisible()

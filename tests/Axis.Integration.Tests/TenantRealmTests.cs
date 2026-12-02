@@ -9,7 +9,7 @@ namespace Axis.Integration.Tests;
 /// <summary>
 /// <see cref="TenantRealm"/> creates a tenant's realm in a real Keycloak with its display name, sessions of at most
 /// 8 hours and four clients. The activation client has rights over providers and clients but not users, and the users
-/// client has rights over users only. A second run brings the realm in step and leaves one of each client. A server error from the identity provider
+/// client has rights over users only, and both hold the default client scope <c>kc-admin-api</c>. A second run brings the realm in step and leaves one of each client. A server error from the identity provider
 /// makes it read the realm again and repeat, up to three attempts, and any other failed status fails at once.
 /// </summary>
 public sealed class TenantRealmTests(KeycloakFixture keycloak) : IAsyncLifetime
@@ -94,6 +94,33 @@ public sealed class TenantRealmTests(KeycloakFixture keycloak) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, createProvider.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, createClient.StatusCode);
         Assert.Equal(HttpStatusCode.OK, users.StatusCode);
+    }
+
+    [Fact]
+    public async Task The_activation_and_users_clients_hold_the_admin_api_scope_as_a_default_client_scope()
+    {
+        var realm = NewRealm();
+        await EnsureAsync(realm, "Acme Corporation", _secrets);
+
+        var token = await TokenAsync("master", KeycloakFixture.AdminClientId, KeycloakFixture.AdminClientSecret);
+        foreach (var clientId in new[] { TenantRealm.ActivationClientId, TenantRealm.UsersClientId })
+        {
+            var clients = await GetJsonAsync(token, $"admin/realms/{realm}/clients?clientId={clientId}");
+            var uuid = clients[0].GetProperty("id").GetString();
+            var scopes = await GetJsonAsync(token, $"admin/realms/{realm}/clients/{uuid}/default-client-scopes");
+            Assert.Contains(scopes.EnumerateArray(), scope => scope.GetProperty("name").GetString() == TenantRealm.AdminApiScope);
+        }
+    }
+
+    [Fact]
+    public async Task A_realm_whose_identity_provider_has_no_admin_api_scope_fails_naming_the_step()
+    {
+        var realm = NewRealm();
+        using var handler = new ScopesHidingHandler();
+
+        var error = await Assert.ThrowsAnyAsync<InvalidOperationException>(() => EnsureWithAsync(handler, realm));
+
+        Assert.Contains("add 'kc-admin-api' to the default client scopes", error.Message);
     }
 
     [Fact]
@@ -221,6 +248,24 @@ public sealed class TenantRealmTests(KeycloakFixture keycloak) : IAsyncLifetime
             ["client_secret"] = secret,
         });
         return await _http.PostAsync(new Uri(_baseAddress, $"realms/{realm}/protocol/openid-connect/token"), content, TestContext.Current.CancellationToken);
+    }
+
+    /// <summary>Answers the list of the realm's client scopes with an empty list, as an identity provider without the scope <c>kc-admin-api</c> does.</summary>
+    private sealed class ScopesHidingHandler : DelegatingHandler
+    {
+        public ScopesHidingHandler() : base(new HttpClientHandler())
+        {
+        }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (request.Method == HttpMethod.Get && request.RequestUri!.AbsolutePath.EndsWith("/client-scopes", StringComparison.Ordinal))
+            {
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = JsonContent.Create(Array.Empty<object>()) });
+            }
+
+            return base.SendAsync(request, cancellationToken);
+        }
     }
 
     /// <summary>Answers the first <c>failures</c> role-grant requests with <c>status</c> without sending them on, and sends everything else on.</summary>

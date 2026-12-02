@@ -490,7 +490,7 @@ describe('StudioPage', () => {
     }
   })
 
-  it('shows the details of a resource and keeps it in the address without its kind', async () => {
+  it('shows an open resource with its kind as the line and no facts part', async () => {
     stubServer()
     renderPage('/studio?app=PurchaseRequests&kind=entity')
 
@@ -498,16 +498,15 @@ describe('StudioPage', () => {
 
     const details = screen.getByTestId('studio-resource-details')
     expect(details).toHaveTextContent('PurchaseRequest')
-    expect(details).toHaveTextContent('Entity')
-    expect(details).toHaveTextContent(entityId)
-    expect(details).toHaveTextContent('entities/purchase-request.json')
-    // The kind is the line of the heading, and the id and the file are the page's first part.
+    // The kind is the line of the heading. The id and the file are not shown, and no part lists them.
     expect(within(screen.getByTestId('page-heading')).getByText('Entity')).toBeInTheDocument()
-    const facts = within(screen.getByTestId('studio-section-facts'))
-    expect(facts.getByText('ID', { selector: 'dt' })).toBeInTheDocument()
-    expect(facts.getByText(entityId, { selector: 'dd' })).toBeInTheDocument()
-    expect(facts.getByText('entities/purchase-request.json', { selector: 'dd' })).toBeInTheDocument()
-    expect(facts.queryByText('Kind')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('studio-section-facts')).not.toBeInTheDocument()
+    expect(within(details).queryByText('ID', { selector: 'dt' })).not.toBeInTheDocument()
+    expect(within(details).queryByText('File', { selector: 'dt' })).not.toBeInTheDocument()
+    expect(details).not.toHaveTextContent(entityId)
+    expect(details).not.toHaveTextContent('entities/purchase-request.json')
+    // The file is kept in an attribute that is never shown, so the tests can check which resource opened.
+    expect(details).toHaveAttribute('data-file', 'entities/purchase-request.json')
     expect(screen.getByTestId('location')).toHaveTextContent(`/studio?app=PurchaseRequests&resource=${entityId}`)
     expect(screen.queryByTestId('studio-group-entity')).not.toBeInTheDocument()
   })
@@ -517,7 +516,7 @@ describe('StudioPage', () => {
     renderPage(`/studio?app=PurchaseRequests&resource=${formId}`)
 
     await waitFor(() =>
-      expect(screen.getByTestId('studio-resource-details')).toHaveTextContent('forms/purchase-request.json'),
+      expect(screen.getByTestId('studio-resource-details')).toHaveAttribute('data-file', 'forms/purchase-request.json'),
     )
   })
 
@@ -633,14 +632,14 @@ describe('StudioPage', () => {
     expect(within(panel).queryByText(/Path:/)).not.toBeInTheDocument()
   })
 
-  it('selects the resource of a clicked diagnostic and shows its file', async () => {
+  it('selects the resource of a clicked diagnostic and opens its file', async () => {
     stubServer()
     renderPage()
 
     const panel = await openProblems()
     await userEvent.click(await within(panel).findByRole('link', { name: 'PurchaseRequest' }))
 
-    expect(screen.getByTestId('studio-resource-details')).toHaveTextContent('entities/purchase-request.json')
+    expect(screen.getByTestId('studio-resource-details')).toHaveAttribute('data-file', 'entities/purchase-request.json')
     expect(screen.getByTestId('location')).toHaveTextContent(`resource=${entityId}`)
   })
 
@@ -651,9 +650,9 @@ describe('StudioPage', () => {
     const panel = await openProblems()
     await within(panel).findByText('The application has no description.')
 
-    const item = within(panel).getByText('AXC0001').closest('li')!
-    expect(within(item).queryByRole('button')).not.toBeInTheDocument()
-    expect(within(item).getByText('application.json')).toBeInTheDocument()
+    const group = within(panel).getByText('AXC0001').closest<HTMLElement>('[data-testid="studio-problem-group"]')!
+    expect(within(group).queryByRole('button')).not.toBeInTheDocument()
+    expect(within(group).getByText('application.json')).toBeInTheDocument()
     expect(within(panel).getByRole('link', { name: 'PurchaseRequest' })).toBeInTheDocument()
   })
 
@@ -716,7 +715,8 @@ describe('StudioPage', () => {
     renderPage(`/studio?app=PurchaseRequests&resource=${entityId}&path=%2Ffields%2F0%2Ftype`)
 
     const details = await screen.findByTestId('studio-resource-details')
-    expect(within(details).getByText('entities/purchase-request.json')).toBeInTheDocument()
+    expect(details).toHaveAttribute('data-file', 'entities/purchase-request.json')
+    expect(details).not.toHaveTextContent('entities/purchase-request.json')
     expect(within(details).queryByText('Path')).not.toBeInTheDocument()
     expect(details).not.toHaveTextContent('/fields/0/type')
   })
@@ -779,7 +779,7 @@ describe('StudioPage', () => {
     renderPage(`/studio?app=PurchaseRequests&resource=${entityId}`)
 
     expect(await screen.findByTestId('studio-editor')).toBeInTheDocument()
-    expect(screen.getByTestId('studio-resource-details')).toHaveTextContent('entities/purchase-request.json')
+    expect(screen.getByTestId('studio-resource-details')).toHaveAttribute('data-file', 'entities/purchase-request.json')
     expect(warn).toHaveBeenCalled()
     warn.mockRestore()
   })
@@ -925,10 +925,10 @@ describe('StudioPage', () => {
     await userEvent.click(await screen.findByTestId('studio-application-row'))
 
     for (const title of ['Purchase requests', 'Leave requests', 'Inventory']) {
-      expect(await screen.findByRole('menuitem', { name: title })).toBeInTheDocument()
+      expect(await screen.findByRole('menuitemradio', { name: title })).toBeInTheDocument()
     }
-    expect(screen.getByRole('menuitem', { name: 'Purchase requests' })).toHaveClass('ant-dropdown-menu-item-selected')
-    expect(screen.getByRole('menuitem', { name: 'Leave requests' })).not.toHaveClass('ant-dropdown-menu-item-selected')
+    expect(screen.getByRole('menuitemradio', { name: 'Purchase requests' })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.getByRole('menuitemradio', { name: 'Leave requests' })).toHaveAttribute('aria-checked', 'false')
   })
 
   it('lists only the applications and New application… in the row menu, with no All applications', async () => {
@@ -942,7 +942,7 @@ describe('StudioPage', () => {
     await userEvent.click(await screen.findByTestId('studio-application-row'))
     await screen.findByRole('menuitem', { name: 'New application…' })
 
-    const items = screen.getAllByRole('menuitem').filter((item) => item.classList.contains('ant-dropdown-menu-item'))
+    const items = [...document.querySelectorAll<HTMLElement>('.ant-dropdown-menu-item')]
     expect(items.map((item) => item.textContent)).toEqual([
       'Purchase requests',
       'Leave requests',
@@ -1005,7 +1005,7 @@ describe('StudioPage', () => {
       const panel = await openProblems()
       expect(button).toHaveAttribute('aria-expanded', 'true')
       expect(within(screen.getByTestId('aside')).getByTestId('studio-diagnostics')).toBe(panel)
-      const items = within(panel).getAllByRole('listitem')
+      const items = within(panel).getAllByTestId('studio-problem')
       expect(items[0]).toHaveTextContent('AXC0101')
       expect(items[1]).toHaveTextContent('AXC0001')
 
@@ -1059,7 +1059,7 @@ describe('StudioPage', () => {
     renderPage()
 
     await userEvent.click(await screen.findByTestId('studio-application-row'))
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Leave requests' }))
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Leave requests' }))
 
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/studio\?app=LeaveRequests$/)
     warn.mockRestore()
@@ -1072,6 +1072,60 @@ describe('StudioPage', () => {
     expect(await screen.findByRole('button', { name: 'Validate' })).toBeInTheDocument()
     expect(screen.queryByTestId('studio-group-entity')).not.toBeInTheDocument()
     expect(screen.queryByTestId('studio-diagnostics')).not.toBeInTheDocument()
+  })
+
+  describe('sidebar AI requests entry', () => {
+    const needsAction = JSON.stringify({
+      all: [
+        { field: 'author', op: 'eq', value: 'Linh Nguyen' },
+        {
+          any: [
+            { field: 'state', op: 'eq', value: 'awaitingApproval' },
+            { field: 'state', op: 'eq', value: 'ready' },
+          ],
+        },
+      ],
+    })
+
+    function stubAuthorWhoAsksAi() {
+      const fetchMock = stubServer()
+      const base = fetchMock.getMockImplementation()!
+      fetchMock.mockImplementation(async (input: string, init?: RequestInit) =>
+        input === '/api/me'
+          ? json({ id: 'author', displayName: 'Linh Nguyen', studio: true, studioAi: true })
+          : base(input, init),
+      )
+    }
+
+    it('lists AI requests right after History for a person who may ask AI', async () => {
+      stubAuthorWhoAsksAi()
+      renderPage()
+
+      const menu = within(sidebar!)
+      await menu.findByRole('menuitem', { name: 'AI requests' })
+      const labels = menu.getAllByRole('menuitem').map((item) => item.textContent)
+      const history = labels.indexOf('History')
+      expect(labels.slice(history, history + 3)).toEqual(['History', 'AI requests', 'Settings'])
+    })
+
+    it('shows no AI requests entry to a person without studioAi', async () => {
+      stubServer()
+      renderPage()
+
+      await within(sidebar!).findByRole('menuitem', { name: 'History' })
+      expect(within(sidebar!).queryByRole('menuitem', { name: 'AI requests' })).not.toBeInTheDocument()
+    })
+
+    it('marks Needs action only while the table shows exactly its filter', async () => {
+      stubAuthorWhoAsksAi()
+      renderPage(`/studio?app=PurchaseRequests&view=requests&filter=${encodeURIComponent(needsAction)}`)
+
+      expect(await within(sidebar!).findByRole('link', { name: 'Needs action' })).toHaveAttribute(
+        'aria-current',
+        'page',
+      )
+      expect(within(sidebar!).getByRole('link', { name: 'All requests' })).not.toHaveAttribute('aria-current')
+    })
   })
 
   it('shows an authoring request page in place of the content for &view=requests&request=<id>', async () => {
@@ -1098,6 +1152,7 @@ describe('StudioPage', () => {
           sentAt: '2026-11-18T09:30:00Z',
           approvedAt: null,
           finishedAt: null,
+          draft: null,
         })
       }
       return base(input, init)
@@ -1106,6 +1161,46 @@ describe('StudioPage', () => {
 
     expect(await screen.findByTestId('studio-ai-request-state')).toHaveTextContent('Awaiting approval')
     expect(screen.getByTestId('studio-ai-request')).toHaveTextContent('Add a supplier field.')
+  })
+
+  it('opens the request panel from the Ask AI of an unknown request, when studioAi is on', async () => {
+    const fetchMock = stubServer()
+    const base = fetchMock.getMockImplementation()!
+    const requestPath = '/api/studio/apps/PurchaseRequests/authoring-requests/r9'
+    fetchMock.mockImplementation(async (input: string, init?: RequestInit) => {
+      if (input === '/api/me') {
+        return json({ id: 'author', studio: true, studioAi: true })
+      }
+      if (input === requestPath) {
+        return new Response(null, { status: 404 })
+      }
+      return base(input, init)
+    })
+    renderPage('/studio?app=PurchaseRequests&view=requests&request=r9')
+
+    const notFound = await screen.findByTestId('studio-ai-request-not-found')
+    await userEvent.click(await within(notFound).findByRole('button', { name: 'Ask AI' }))
+
+    expect(within(screen.getByTestId('aside')).getByTestId('studio-ask-ai-panel')).toBeInTheDocument()
+  })
+
+  it('shows no Ask AI on an unknown request when /api/me does not answer studioAi', async () => {
+    const fetchMock = stubServer()
+    const base = fetchMock.getMockImplementation()!
+    const requestPath = '/api/studio/apps/PurchaseRequests/authoring-requests/r9'
+    fetchMock.mockImplementation(async (input: string, init?: RequestInit) => {
+      if (input === '/api/me') {
+        return json({ id: 'author', studio: true })
+      }
+      if (input === requestPath) {
+        return new Response(null, { status: 404 })
+      }
+      return base(input, init)
+    })
+    renderPage('/studio?app=PurchaseRequests&view=requests&request=r9')
+
+    const notFound = await screen.findByTestId('studio-ai-request-not-found')
+    expect(within(notFound).queryByRole('button', { name: 'Ask AI' })).toBeNull()
   })
 
   it('shows only the kind of the address in its list, and drops the kind when a resource is picked', async () => {
@@ -1219,11 +1314,14 @@ describe('StudioPage', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { level: 1, name: 'organization/Employee' })).toBeNull()
-    // The module is a fact of the page's first part, not part of the heading.
+    // The kind is the line of the heading. The module is a fact of the page's first part, not part of the heading.
+    expect(within(screen.getByTestId('page-heading')).getByText('Entity')).toBeInTheDocument()
     expect(screen.getByTestId('page-heading')).not.toHaveTextContent('organization')
-    expect(
-      within(screen.getByTestId('studio-section-facts')).getByText('organization', { selector: 'dd' }),
-    ).toBeVisible()
+    const facts = within(screen.getByTestId('studio-section-facts'))
+    expect(facts.getByText('Module', { selector: 'dt' })).toBeInTheDocument()
+    expect(facts.getByText('organization', { selector: 'dd' })).toBeVisible()
+    expect(facts.queryByText('ID', { selector: 'dt' })).not.toBeInTheDocument()
+    expect(facts.queryByText('File', { selector: 'dt' })).not.toBeInTheDocument()
   })
 
   it('scrolls the form field of the path in the address into view', async () => {
@@ -1742,6 +1840,7 @@ describe('StudioPage publishing', () => {
           file: 'sites/purchasing.json',
           version: 'e',
           usedBy: 0,
+          titles: { en: 'Purchasing' },
         }
         return json({ items: [...resources, site] })
       }
@@ -1863,7 +1962,7 @@ describe('StudioPage publishing', () => {
     const sectionOf = () => screen.getByTestId('studio-section-publish-changes')
     const liveDiff = (resources: unknown[]) => () => json({ release: 3, resources, cursor: null })
 
-    it('lists the files that differ from the live release with who changed each, under a count', async () => {
+    it('lists the files that differ from the live release with who changed each, under one heading', async () => {
       const fetchMock = stubPublishing(
         publisher,
         [],
@@ -1874,18 +1973,21 @@ describe('StudioPage publishing', () => {
             revision('a2', 'author', 'Ana', 'r1'),
             revision('a1', 'u2', 'Sam Lee'),
           ]),
+          liveFile('roles/clerk.json', 'changed', 'Clerk', []),
         ]),
         { r1: () => json({ id: 'r1', text: 'Add a field. Then a test.' }) },
       )
       renderPage('/studio?app=PurchaseRequests&view=publish')
 
-      expect(await screen.findByRole('heading', { name: '2 files changed since the live release' })).toBeVisible()
+      expect(await screen.findByRole('heading', { name: 'Changes since the live release' })).toBeVisible()
       const section = sectionOf()
-      expect(within(section).getAllByTestId('studio-changes-file')).toHaveLength(2)
+      expect(within(section).getAllByTestId('studio-changes-file')).toHaveLength(3)
       const buyer = within(section)
         .getAllByTestId('studio-changes-file')
         .find((file) => file.dataset.file === 'roles/buyer.json')!
-      expect(within(buyer).getByTestId('studio-changes-by')).toHaveTextContent(/^Changed by you$/)
+      await waitFor(() =>
+        expect(within(buyer).getByTestId('studio-changes-by')).toHaveTextContent(/^Changed by Ana \(you\)$/),
+      )
       const approver = within(section)
         .getAllByTestId('studio-changes-file')
         .find((file) => file.dataset.file === 'roles/approver.json')!
@@ -1899,6 +2001,94 @@ describe('StudioPage publishing', () => {
       expect(fetchMock.mock.calls.map(([input]) => input)).toContain(`${folder}/releases/live/diff`)
     })
 
+    it('counts a package file with the resources, lists it after them sorted by path, and draws its line diff', async () => {
+      /** A package file of the live diff, with no kind: added, changed or removed, as the server answers it. */
+      const packageLiveFile = (
+        file: string,
+        change: 'added' | 'changed' | 'removed',
+        before: string | null,
+        after: string | null,
+      ) => ({
+        file,
+        change,
+        id: null,
+        kind: null,
+        name: null,
+        titles: null,
+        before,
+        after,
+        target: null,
+        by: [],
+      })
+      stubPublishing(
+        publisher,
+        [],
+        { folderContentHash: 'hash-4', active: true },
+        liveDiff([
+          packageLiveFile('packages/approval-rules/old.py', 'removed', 'def gone():\n    return 0\n', null),
+          liveFile('roles/buyer.json', 'changed', 'Buyer', [revision('b', 'author', 'Ana')]),
+          packageLiveFile(
+            'packages/approval-rules/adapter.py',
+            'changed',
+            'def limit():\n    return 1000\n',
+            'def limit():\n    return 5000\n',
+          ),
+          liveFile('roles/approver.json', 'added', 'Approver', []),
+          packageLiveFile('packages/approval-rules/new.py', 'added', null, 'def fresh():\n    return 1\n'),
+        ]),
+      )
+      renderPage('/studio?app=PurchaseRequests&view=publish')
+
+      expect(await screen.findByRole('heading', { name: 'Changes since the live release' })).toBeVisible()
+      const section = sectionOf()
+      const files = within(section).getAllByTestId('studio-changes-file')
+      expect(files.map((file) => file.dataset.file)).toEqual([
+        'roles/approver.json',
+        'roles/buyer.json',
+        'packages/approval-rules/adapter.py',
+        'packages/approval-rules/new.py',
+        'packages/approval-rules/old.py',
+      ])
+      expect(within(section).getAllByText('Package file')).toHaveLength(3)
+
+      // The publish page folds each file at first, with its diff in the page but hidden.
+      for (const file of files) {
+        expect(within(file).getByRole('button', { name: /^Show changes to /, expanded: false })).toBeVisible()
+        expect(within(file).queryByRole('textbox')).not.toBeInTheDocument()
+      }
+
+      const adapter = files[2]
+      await userEvent.click(
+        within(adapter).getByRole('button', { name: 'Show changes to packages/approval-rules/adapter.py' }),
+      )
+      expect(await within(adapter).findByRole('textbox', { name: 'packages/approval-rules/adapter.py' })).toBeVisible()
+      await waitFor(() => expect(adapter.querySelector('.cm-deletedLine')).toHaveTextContent('return 1000'))
+      expect(adapter.querySelector('.cm-changedLine')).toHaveTextContent('return 5000')
+
+      const approver = files[0]
+      await userEvent.click(within(approver).getByRole('button', { name: 'Show changes to Approver' }))
+      expect(await within(approver).findByRole('textbox', { name: 'Approver' })).toBeVisible()
+    })
+
+    it('parts the release from the changes with a rule', async () => {
+      stubPublishing(
+        publisher,
+        [],
+        { folderContentHash: 'hash-4', active: true },
+        liveDiff([liveFile('roles/buyer.json', 'changed', 'Buyer', [revision('b', 'author', 'Ana')])]),
+      )
+      renderPage('/studio?app=PurchaseRequests&view=publish')
+
+      expect(await screen.findByRole('heading', { name: 'Changes since the live release' })).toBeVisible()
+      const release = screen.getByTestId('studio-section-publish-release')
+      expect(within(release).getByRole('group', { name: 'The release' })).toBeVisible()
+      // The release is the first part, so it draws no rule. The changes draw one between them.
+      expect(release.previousElementSibling).toBeNull()
+      const rule = sectionOf().previousElementSibling
+      expect(rule).toHaveAttribute('role', 'separator')
+      expect(rule?.previousElementSibling).toBe(release)
+    })
+
     it('names the person who accepted an AI request that cannot be read', async () => {
       stubPublishing(
         publisher,
@@ -1909,7 +2099,7 @@ describe('StudioPage publishing', () => {
       )
       renderPage('/studio?app=PurchaseRequests&view=publish')
 
-      expect(await screen.findByRole('heading', { name: '1 file changed since the live release' })).toBeVisible()
+      expect(await screen.findByRole('heading', { name: 'Changes since the live release' })).toBeVisible()
       const change = within(sectionOf()).getByTestId('studio-changes-by')
       expect(change).toHaveTextContent(/^Changed by Sam Lee$/)
       expect(within(change).queryByRole('link')).toBeNull()
@@ -1923,6 +2113,10 @@ describe('StudioPage publishing', () => {
         await screen.findByText('Nothing is live yet. Everything below goes live as the first release.'),
       ).toBeVisible()
       expect(screen.queryByTestId('studio-section-publish-changes')).toBeNull()
+      // The release part stays on its own, with no rule above it.
+      const release = screen.getByTestId('studio-section-publish-release')
+      expect(within(release).getByRole('group', { name: 'The release' })).toBeVisible()
+      expect(release.previousElementSibling).toBeNull()
       expect(fetchMock.mock.calls.some(([input]) => String(input).includes('/releases/live/diff'))).toBe(false)
     })
 
@@ -1963,7 +2157,7 @@ describe('StudioPage publishing', () => {
         }),
       )
 
-      expect(await screen.findByRole('heading', { name: '1 file changed since the live release' })).toBeVisible()
+      expect(await screen.findByRole('heading', { name: 'Changes since the live release' })).toBeVisible()
       expect(screen.getByTestId('studio-publish-confirm')).toBeEnabled()
     })
   })
@@ -2310,6 +2504,8 @@ describe('StudioPage publishing', () => {
     const link = await screen.findByTestId('studio-preview-link')
     expect(link.getAttribute('href')).toContain('//preview.example.test')
     expect(link.getAttribute('href')).toMatch(/\/purchasing$/)
+    expect(link).toHaveTextContent('Open Purchasing')
+    expect(screen.getByTestId('studio-request-status')).toHaveTextContent('The preview is ready. Open Purchasing')
     expect(screen.queryByTestId('studio-release-number')).not.toBeInTheDocument()
     expect(screen.getByTestId('studio-preview')).toBeEnabled()
     const posts = fetchMock.mock.calls.filter(

@@ -29,7 +29,7 @@ opens the same view.
   `&view=release&release=<number>` a [release page](studio-workspace.md#release-page) under it,
   `&view=policies` the [policy matrix](#policy-matrix), `&view=packages` the [Packages entry](studio-packages.md#the-packages-entry), `&view=packages&package=<id>` one package's files,
   `&view=publish` the [publish page](#publishing) and `&view=requests&request=<id>` one [AI request's page](ai-authoring-in-studio.md#a-requests-page).
-- **The AI requests table** _(planned for M35)_. `&view=requests` shows the [AI requests](ai-authoring-in-studio.md#the-request-panel) table.
+- **The AI requests table**. `&view=requests` shows the [AI requests](ai-authoring-in-studio.md#the-request-panel) table.
 - **A field.** `&field=<name>` opens a field's [side panel](entity-designer.md#field-drawer) on an entity's page. Opening and
   closing add a history entry, a rename replaces the name, and a name no field has opens nothing and is dropped.
 - **A validation** _(planned, #5049)_. `&validation=<name>` opens a validation's side panel on an entity's page, and follows
@@ -102,7 +102,7 @@ A kind's sidebar entry opens its list, see [workspace](studio-workspace.md#works
 resource opens it alone, under its [name](studio-workspace.md#names), with its editor below.
 
 - **One list for every kind**. A kind's list is the
-  [standard table](actions-and-controls.md#tables), with the same columns for every kind: Name,
+  [standard table](tables.md#tables), with the same columns for every kind: Name,
   Description, Status, Last modified by and Last modified at. Every column shows unless Columns hides it, and a
   cell with no value shows the dash. Name is a link. A list does not show the inside of a resource, such as its
   fields or references, a file name, or a count that leads nowhere.
@@ -174,7 +174,7 @@ what changed.
   join it. A reload or closing the tab asks the browser's own question. A link opened in a new tab is not
   asked about, and neither is the move that Studio makes after a delete, because the draft went with the resource.
   A move that only changes the `search`, `filter`, `sort`, `page` or `pageSize` of a
-  [table](actions-and-controls.md#tables), under the table's prefix too, such as `fields.filter`, or the
+  [table](tables.md#tables), under the table's prefix too, such as `fields.filter`, or the
   `field`, `validation` or `index` of an open [side panel](entity-designer.md#field-drawer), is not asked about either, because the editor stays on screen.
 
 ## References
@@ -216,10 +216,11 @@ says where they come from and what opening one does.
 - **Loading.** The panel loads `GET /api/studio/apps/{application}/diagnostics` when an application
   opens. A save, a create, a delete and a text write replace the list with the diagnostics they
   answered, and a request that ends replaces it as [publishing](#publishing) says.
-- **Opening one.** A diagnostic that names a resource is a link to it at the diagnostic's `path`, as a Used by
-  entry is, or at its top when the path is empty. Ctrl+click opens it in a new tab. A package file's diagnostic
-  links to the file at its line, see [a package's files](studio-packages.md#a-packages-files). Any other diagnostic
-  opens nothing.
+- **Opening one.** The heading of a resource's group is a link to it at the `path` of the group's first diagnostic, as a
+  Used by entry is, or at its top when the path is empty. Each later diagnostic in the group has a Show link to its own
+  `path`. Ctrl+click opens a link in a new tab. A package file's group links to the file at the first diagnostic's line,
+  and its Show links open the other lines, see [a package's files](studio-packages.md#a-packages-files). Any other
+  diagnostic opens nothing.
 - **Never blocking.** A diagnostic never blocks a save.
 
 ## Publishing
@@ -237,7 +238,7 @@ its end.
   the first release." or, with nothing to publish, "Everything is live, so there is nothing to publish." Under it,
   "The release" holds Label, up to 100 characters, with the help "A short name for the release, such as Spring
   update.", and Note, up to 2,000, with the help "What changed and why, for whoever reads the release list."
-- **The changed files.** After "The release", the page lists the files that differ from the [live release](authoring-revisions.md#live-diff), or none with no live release or no revision history.
+- **The changes' part**. After "The release", the page lists the files that differ from the [live release](authoring-revisions.md#live-diff), as the blocks of [one diff](ai-authoring-in-studio.md#revisions), folded at first, with Changed by under each block's header. The part has one heading whatever the number of files, "Changes since the live release" or "Thay đổi so với phiên bản đang chạy". The release's fields and the changes are parts of one `SectionParts` column, so a `borderSubtle` rule parts them. With no live release or no revision history, the part lists no file.
 - **The action bar** says "Goes live as release `<n>`" and holds Cancel and Publish. `<n>` is the number of an
   earlier release with the folder's content hash, else the highest number plus one, or 1, see
   [release history](authoring-publishing.md#release-history). Publish sends the request with only the filled
@@ -245,15 +246,16 @@ its end.
   the Overview after a link, and the status line follows the request there. Publish is off while a request runs,
   the reconnect shows, the history or the changed files load or nothing is left to publish. A failed history drops `<n>` and the line, and a folder that is all live drops `<n>`.
 - **Preview** shows only when `GET /api/me` answers a `studioPreviewHost` that is not null, and needs
-  no `studioPublisher`. It sends `POST .../preview` at once, with no dialog. A succeeded preview shows
-  Previewed and a link to each of the application's sites on the preview host, built from the page's
-  protocol and port, the `studioPreviewHost` and the site's `path`, which Studio reads from the folder's
+  no `studioPublisher`. It sends `POST .../preview` at once, with no dialog. A succeeded preview's status
+  line reads "The preview is ready." and ends with a link to each of the application's sites on the preview host,
+  built from the page's protocol and port, the `studioPreviewHost` and the site's `path`, which Studio reads from the folder's
   `site` resources when the preview succeeds. So the preview host must be served on the page's port and
   protocol, and a site renamed after the request was sent can give a wrong link. A failed preview shows
   Preview failed. A preview shows no release number and leaves the Releases list as it is, because its
   release belongs to the preview tenant's own history.
-- **Preview's status line** _(planned for M35)_. Its status line ends with "The preview is ready. Open <site>" and a link
-  for each site, as [Preview the draft](ai-authoring-in-studio.md#preview-the-draft) does.
+- **Preview's status line.** Each link is named by its site, "Open <site>", such as "Open Purchasing", as
+  [Preview the draft](ai-authoring-in-studio.md#preview-the-draft) names them. The links come after the line's text, with
+  no bare addresses under it.
 - **The status line.** Studio checks `GET .../requests/{id}` every second, with no time limit, until
   the status is `succeeded` or `failed`, and shows queued or running meanwhile. It shows the outcome
   only once the publisher has finished the request.
@@ -398,7 +400,8 @@ It is CodeMirror 6, in a chunk that loads only when Studio first shows an expres
   it has no label, and a path as the labels of its fields, such as "Name of Supplier". An enum value reads as
   its value label, `true` and `false` as yes and no, and `null` as no value. Numbers and dates read in the
   author's language. A text value reads between single quotes, such as 'PR-'. A comparison reads in words: "is
-  at least", "has no value", and "is one of" with the list joined by "or". A comparison of dates reads as before
+  at least", "has no value", and "is one of" with the values joined by the locale's "or", such as "Draft, Sent,
+  or Done". A comparison of dates reads as before
   or after. A yes-or-no field on its own reads as being yes, and after `not` as being no. Arithmetic keeps ×,
   ÷ and −, so `amount * 1.1` reads "Amount × 1.1". With an error the line is hidden, and the error shows. The
   reading comes from the [expression check](authoring.md#expression-check), and its words are texts in every
@@ -464,7 +467,7 @@ the sidebar's Access group, and is kept in the address as `&view=policies`.
   sources, the processes and the endpoints. A cell shows the OR of the role's actions from all its
   policies, as in [combining grants](security.md#combining-grants). A data source cell that lacks the
   `read` of its root entity warns and names that entity.
-- **Filter.** The table has a [Filter](actions-and-controls.md#tables) on the Role and on every target. A target filters
+- **Filter.** The table has a [Filter](tables.md#tables) on the Role and on every target. A target filters
   as text over the cell's actions, so "contains update" finds the roles that may update there. The filter is kept in
   the address as `matrix.filter`, and every role shows on one page with no pager.
 - **A cell's grants.** Selecting a cell opens its grants under the table, each with its actions, its filter in the

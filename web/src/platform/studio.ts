@@ -2,6 +2,7 @@ import { apiFetch } from './api'
 import { forbidden } from './inspection'
 import type { JsonPatchOperation } from './jsonPatch'
 import { type ModuleKind, moduleKinds } from './moduleKinds'
+import { packageFileOf } from './studioAddress'
 import { QuotaRefusedError, quotaRefusalTitle } from './quota'
 import { sortByName } from './listOrder'
 import type { StatusTone } from './statusTones'
@@ -1726,6 +1727,19 @@ export async function previewStudioApp(application: string): Promise<StudioReque
 }
 
 /**
+ * Sends a preview request of the author's draft, which publishes the folder with the draft's changes to the preview tenant. It
+ * answers at once with the queued request. A 401 shows the sign-in prompt and throws, as any other failure does.
+ */
+export async function previewStudioDraft(application: string, draft: string): Promise<StudioRequest> {
+  const path = `/api/studio/apps/${encodeURIComponent(application)}/drafts/${encodeURIComponent(draft)}/preview`
+  const response = await studioFetch(path, { method: 'POST' })
+  if (!response.ok) {
+    throw new Error(`Posting '${path}' failed with status ${response.status}.`)
+  }
+  return (await response.json()) as StudioRequest
+}
+
+/**
  * The address of a site on the preview host. It takes the protocol and the port of the page, because the preview host
  * is served on the same ones as the main host.
  */
@@ -1735,6 +1749,44 @@ export function previewSiteUrl(
   location: Pick<Location, 'protocol' | 'port'> = window.location,
 ): string {
   return `${location.protocol}//${host}${location.port ? `:${location.port}` : ''}/${sitePath}`
+}
+
+/** A site of the application with its address on the preview host. */
+export interface PreviewLink {
+  site: StudioResourceItem
+  url: string
+}
+
+/**
+ * The link to each of `sites` on the preview host, once the preview `ended` has succeeded, else none. A site's path is read from
+ * the working folder, so a site that only a draft adds gets no link and a path renamed since the request was sent gives a
+ * wrong one. A site that fails to load gets no link, and an aborted or unreachable read throws.
+ */
+export async function findPreviewLinks(
+  application: string,
+  previewHost: string | null,
+  sites: StudioResourceItem[],
+  ended: StudioRequest,
+  signal: AbortSignal,
+): Promise<PreviewLink[]> {
+  if (ended.target !== 'preview' || ended.status !== 'succeeded' || previewHost === null) {
+    return []
+  }
+  const links: PreviewLink[] = []
+  for (const site of sites) {
+    try {
+      const { content } = await fetchStudioResource(application, site.id, signal)
+      if (typeof content.path === 'string') {
+        links.push({ site, url: previewSiteUrl(previewHost, content.path) })
+      }
+    } catch (error) {
+      if (signal.aborted || error instanceof ServerUnreachableError) {
+        throw error
+      }
+      console.warn(`Loading the site '${site.id}' for the preview links failed`, error)
+    }
+  }
+  return links
 }
 
 /** Sends an activate request for a release of the history. It answers at once with the queued request. A 401 shows the sign-in prompt and throws, as any other failure does. */
@@ -2046,9 +2098,17 @@ export interface AuthoringRequestReviewChecks {
   review: { outcome: 'passed' | 'findings'; findings: string | null }
 }
 
+/** The resource a `write` step wrote or deleted. A part the call did not name is null. */
+export interface AuthoringRequestStepResource {
+  kind: string | null
+  id: string | null
+  name: string | null
+}
+
 /**
- * One step of an authoring request, in order. `outcome` says how the step ended, and `checks` holds the checks of a `check`
- * or `review` step, null on any other. See docs/reference/authoring-requests.md#states.
+ * One step of an authoring request, in order. `outcome` says how the step ended, `checks` holds the checks of a `check`
+ * or `review` step, and `resource` the resource of a `write` step, each null on any other. A `write` step's `summary` is the
+ * name of the tool that made it. See docs/reference/authoring-requests.md#states.
  */
 export interface AuthoringRequestStep {
   kind: string
@@ -2058,6 +2118,7 @@ export interface AuthoringRequestStep {
   startedAt: string
   finishedAt: string | null
   checks: AuthoringRequestChecks | AuthoringRequestReviewChecks | null
+  resource: AuthoringRequestStepResource | null
 }
 
 /**
@@ -2094,6 +2155,8 @@ export interface AuthoringRequest {
   sentAt: string
   approvedAt: string | null
   finishedAt: string | null
+  /** The id of the request's draft, or `null` when it has none. */
+  draft: string | null
   steps?: AuthoringRequestStep[]
 }
 
@@ -2115,6 +2178,25 @@ export async function fetchAuthoringRequest(
     throw new Error(`Loading '${path}' failed with status ${response.status}.`)
   }
   return (await response.json()) as AuthoringRequest
+}
+
+/**
+ * Loads one page of the authoring requests of an application, newest first unless `query` sorts them. `query` is the record
+ * API's `page`, `pageSize`, `sort`, `search` and `filter` as a query string, see docs/reference/authoring-requests.md#routes.
+ * A 401 shows the sign-in prompt and throws, as any other failure does.
+ */
+export async function fetchAuthoringRequests(
+  application: string,
+  query: string,
+  signal?: AbortSignal,
+): Promise<{ items: AuthoringRequest[]; totalCount: number }> {
+  const path = `/api/studio/apps/${encodeURIComponent(application)}/authoring-requests${query ? `?${query}` : ''}`
+  const response = await studioFetch(path, { signal })
+  if (!response.ok) {
+    throw new Error(`Loading '${path}' failed with status ${response.status}.`)
+  }
+  const { items, totalCount } = (await response.json()) as { items: AuthoringRequest[]; totalCount: number }
+  return { items, totalCount }
 }
 
 /**
@@ -2292,22 +2374,18 @@ export function revisionAuthor(revision: StudioRevision, t: (key: string) => str
   return revision.userId === null ? t('shell.studio.releases.system') : revision.author
 }
 
-/** Who changed a file since the live release: the reader, a person by name, the server, or an AI request, see changeAuthors. */
+/** Who changed a file since the live release: a person by name, the server, or an AI request, see changeAuthors. */
 export type StudioChangeAuthor =
-  | { type: 'you' }
-  | { type: 'person'; name: string }
-  | { type: 'system' }
-  | { type: 'request'; id: string; name: string }
+  { type: 'person'; id: string; name: string } | { type: 'system' } | { type: 'request'; id: string; name: string }
 
 /**
  * Who changed a file, in the order of their first change, each named once. `by` is newest first, so the walk starts at its
  * end. A revision with an AI request whose name is in `requestNames` names that request, and any other names the person
- * who made it: "System" for a revision the server made, "you" for the reader, else the person's name.
- * See docs/reference/ai-authoring-in-studio.md#revisions.
+ * who made it: "System" for a revision the server made, else the person by name, who may be the reader, see
+ * docs/reference/ai-authoring-in-studio.md#revisions.
  */
 export function changeAuthors(
   by: StudioLiveRevision[],
-  userId: string | null,
   requestNames: ReadonlyMap<string, string>,
 ): StudioChangeAuthor[] {
   const seen = new Set<string>()
@@ -2322,12 +2400,9 @@ export function changeAuthors(
     } else if (revision.userId === null) {
       key = 'system'
       author = { type: 'system' }
-    } else if (revision.userId === userId) {
-      key = 'you'
-      author = { type: 'you' }
     } else {
       key = `user:${revision.userId}`
-      author = { type: 'person', name: revision.author }
+      author = { type: 'person', id: revision.userId, name: revision.author }
     }
     if (!seen.has(key)) {
       seen.add(key)
@@ -2364,18 +2439,23 @@ export function nextReleaseNumber(history: StudioReleases): number {
   return same?.number ?? Math.max(0, ...history.items.map((item) => item.number)) + 1
 }
 
-/** A row of the change list: its name, its kind when it has one, and the resource it opens, which a removed file lacks. */
+/**
+ * A row of the change list: its name, its kind when it has one, and the resource it opens, which a removed file lacks. A
+ * package file has no kind of its own, so `packageFile` tells it apart, see docs/reference/studio-packages.md#diffs.
+ */
 export interface StudioChangeRow {
   key: string
   name: string
   kind: string | null
+  packageFile: boolean
   change: StudioReleaseChange['change']
   resourceId: string | null
 }
 
 /**
  * The rows of the change list, in the sidebar's kind order and then by name. The manifest is named Settings and comes
- * first. A file the folder list lacks, or a removed file of a kind Studio does not name, is named by its path.
+ * first. A file the folder list lacks, or a removed file of a kind Studio does not name, is named by its path. A package
+ * file comes last, sorted by its path, and is named by its path too, see docs/reference/studio-packages.md#diffs.
  */
 export function changeRows(
   changes: readonly StudioReleaseChange[],
@@ -2399,18 +2479,34 @@ function changeRow(
   t: (key: string) => string,
 ): { order: number; row: StudioChangeRow } {
   const key = `${change.change}:${change.path}`
+  if (packageFileOf(change.path) !== null) {
+    return {
+      order: sidebarRank(null),
+      row: { key, name: change.path, kind: null, packageFile: true, change: change.change, resourceId: null },
+    }
+  }
   const item = change.change === 'removed' ? undefined : items.find((candidate) => candidate.file === change.path)
   const kind = item?.kind ?? change.kind
   const resourceId = item?.id ?? null
   if (kind === 'application') {
     return {
       order: -1,
-      row: { key, name: t('shell.studio.nav.settings'), kind: null, change: change.change, resourceId },
+      row: {
+        key,
+        name: t('shell.studio.nav.settings'),
+        kind: null,
+        packageFile: false,
+        change: change.change,
+        resourceId,
+      },
     }
   }
   const order = sidebarRank(kind)
   if (kind === null) {
-    return { order, row: { key, name: change.path, kind: null, change: change.change, resourceId: null } }
+    return {
+      order,
+      row: { key, name: change.path, kind: null, packageFile: false, change: change.change, resourceId: null },
+    }
   }
   const titled: StudioResourceItem = item ?? {
     id: '',
@@ -2422,7 +2518,10 @@ function changeRow(
     titles: change.titles ?? {},
     locale: change.locale,
   }
-  return { order, row: { key, name: resourceTitle(titled, locale, t), kind, change: change.change, resourceId } }
+  return {
+    order,
+    row: { key, name: resourceTitle(titled, locale, t), kind, packageFile: false, change: change.change, resourceId },
+  }
 }
 
 /** The resources whose name or id contains `search`, ignoring letter case and surrounding spaces. An empty search keeps all. */

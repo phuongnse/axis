@@ -3,7 +3,8 @@ import { AxisAlert } from './AxisAlert'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { AxisButton } from './AxisButton'
-import { AxisTable, type AxisColumn, type AxisRowAction } from './AxisTable'
+import { AxisTable, type AxisColumn } from './AxisTable'
+import { menuOf, type AxisAction } from './menuActions'
 import { DialogFooter } from './DialogFooter'
 import { useCanvasActions } from './canvasActions'
 import { EmptyDash } from './EmptyValue'
@@ -36,6 +37,7 @@ import type {
 } from './site'
 import { useSiteTableKey } from './tableChoices'
 import { siteAddress } from './siteLinks'
+import { RecordLink } from './RecordLink'
 import { recordPageSize, recordQuery, tablePageSizes } from './tableQuery'
 import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
@@ -191,13 +193,14 @@ function ResolvedOpenLink({
  * other failure a generic one. The canvas draws the button and exports nothing. A toolbar action to a form page
  * without `record` needs the user's `create` grant on the entity, as the widget's access says, and
  * a button whose expressions the SPA cannot work out is hidden. The identifying column, which is the entity's
- * display field when the table shows it and otherwise the first column, comes first. The first `navigate` row
- * action is the link of its cell, with a real address, so Ctrl+click opens a new tab. An address that needs a
- * reference path is read when the row draws, so the link has its `href` before any click. The cell is plain text
- * when `visibleWhen` hides the action, and shows the action's label when the cell is empty. A file
- * column keeps its download link, so then no action is the link. The other row actions show in the row, a delete
- * as a trash icon. Three or more configured ones fold a row into one "Actions" menu, and below 992 px a row with two or
- * more does, so a row with one action shows it as a button. The toolbar always shows. Its right side has a Refresh
+ * display field when the table shows it and otherwise the first column, comes first. The first `navigate` row action is
+ * the link of its cell, with a real address, so Ctrl+click opens a new tab. An address that needs a reference path is
+ * read when the row draws, so the link has its `href` before any click. The cell is plain text when `visibleWhen` hides
+ * the action, and shows the action's label when the cell is empty. A file column keeps its download link, so then no
+ * action is the link. A `reference` cell is a link to its record's page, in every column where the row's link does not
+ * hold it, and plain text where the entity has no record page. The other row actions show in the row, a delete as a
+ * trash icon. Three or more configured ones fold a row into one "Actions" menu, and below 992 px a row with two or more
+ * does, so a row with one action shows it as a button. The toolbar always shows. Its right side has a Refresh
  * button that loads the current page of rows again, then Import, Export and the toolbar actions, with the first toolbar
  * action last. The table is drawn on `AxisTable`, which owns the
  * toolbar order, the column widths, the 40 px rows, the folding of row actions, the paging and the em dash of an empty
@@ -552,6 +555,17 @@ export function TableWidget({ sitePath, pageName, widget, locale, pageValues }: 
           return <FileLink field={field} value={value as FileValue} />
         }
         const text = formatValue(field, value as RecordValue, record.labels, { locale, text: t }, record.values)
+        // A reference links to its record's page, unless the identifying cell's link opens the row.
+        if (field.type === 'reference' && typeof value === 'string' && (column !== 0 || openIndex < 0)) {
+          const label = record.labels[field.name]
+          return (
+            <RecordLink
+              entity={field.target?.entity ?? ''}
+              id={value}
+              label={typeof label === 'string' ? label : null}
+            />
+          )
+        }
         return column === 0 ? openLink(text, text, record) : text
       },
     }))
@@ -560,12 +574,12 @@ export function TableWidget({ sitePath, pageName, widget, locale, pageValues }: 
   // The row's actions other than the one its identifying cell opens. A start action runs for the row, a delete asks
   // first, a navigate action opens its page or is dropped when its path is unknown, and an action whose visibleWhen
   // is not plainly true is dropped. A group row has no id and no actions.
-  const actionsOf = (record: TableRow): AxisRowAction[] | null => {
+  const actionsOf = (record: TableRow): AxisAction[] | null => {
     if (record.id === null) {
       return null
     }
     const scope = { id: record.id, values: record.values }
-    return otherIndexes.flatMap((index): AxisRowAction[] => {
+    return otherIndexes.flatMap((index): AxisAction[] => {
       const action = rowActions[index]
       const base = {
         key: String(index),
@@ -672,11 +686,21 @@ export function TableWidget({ sitePath, pageName, widget, locale, pageValues }: 
               <Dropdown
                 trigger={['click']}
                 menu={{
-                  items: [
-                    { key: 'csv', label: t('shell.table.exportCsv') },
-                    { key: 'xlsx', label: t('shell.table.exportXlsx') },
-                  ],
-                  onClick: ({ key }) => !canvas.active && void runExport(key as ExportFormat),
+                  ...menuOf(
+                    [
+                      {
+                        key: 'csv',
+                        labelKey: 'shell.table.exportCsv',
+                        onClick: () => !canvas.active && void runExport('csv'),
+                      },
+                      {
+                        key: 'xlsx',
+                        labelKey: 'shell.table.exportXlsx',
+                        onClick: () => !canvas.active && void runExport('xlsx'),
+                      },
+                    ],
+                    t,
+                  ),
                 }}
               >
                 <AxisButton role="secondary" loading={exporting}>

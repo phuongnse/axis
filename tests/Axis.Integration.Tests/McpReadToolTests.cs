@@ -27,6 +27,7 @@ public sealed class McpReadToolTests(KeycloakFixture keycloak, PostgreSqlFixture
     private const string NoApplication = "No Studio folder holds an application with this name.";
     private const string NoDraft = "The application has no draft with this id.";
     private const string NoResource = "The application has no resource with this id.";
+    private const string McpForeignCursor = "The cursor is not one this output gave.";
     private const string InputMismatch = "The input does not match the tool's input schema.";
 
     private readonly List<string> _bodies = [];
@@ -111,6 +112,108 @@ public sealed class McpReadToolTests(KeycloakFixture keycloak, PostgreSqlFixture
             call.Output["layer"]!["version"]!.GetValue<string>());
         Assert.NotEmpty(call.Output["marks"]!.AsArray());
         Assert.Single(call.Output["removed"]!.AsArray());
+    }
+
+    [Fact]
+    public async Task A_resource_over_one_mebibyte_is_read_page_by_page()
+    {
+        var draft = (await Drafts(_user!).CreateAsync(Revisions(_user!), CancellationToken)).Value!;
+        var policy = new JsonObject
+        {
+            ["id"] = Guid.NewGuid().ToString("D"),
+            ["kind"] = "policy",
+            ["name"] = "BigPolicy",
+            ["description"] = string.Concat(Enumerable.Repeat("A \"big\" <policy> with Tiếng Việt, é and 😀. ", 30_000)),
+        };
+        Assert.Null((await Drafts(_user!).WriteAsync(draft.Id, policy, CancellationToken)).Refusal);
+        var arguments = Arguments(("id", policy["id"]!.GetValue<string>()), ("draft", draft.Id));
+
+        var whole = await ReadPagesAsync("read_resource", arguments);
+
+        Assert.Equal("BigPolicy", whole["name"]!.GetValue<string>());
+        Assert.True(JsonNode.DeepEquals(policy, whole["content"]));
+        await AssertForeignCursorAsync("read_resource", arguments);
+    }
+
+    [Fact]
+    public async Task A_module_resource_over_one_mebibyte_is_read_page_by_page()
+    {
+        var steps = new JsonArray(Enumerable.Range(1, 8).Select(number => (JsonNode)new JsonObject
+        {
+            ["name"] = "extra" + number,
+            ["after"] = "markRejected",
+            ["type"] = "operation",
+            ["operation"] = "updateRecord",
+            ["set"] = new JsonObject { ["status"] = "'" + new string((char)('a' + number), 150_000) + "'" },
+            ["next"] = "done",
+        }).ToArray());
+        var layer = new JsonObject
+        {
+            ["id"] = "6f1d9c2a-3b4e-4d58-9a7c-1e2f3a4b5c6d",
+            ["kind"] = "layer",
+            ["formatVersion"] = 1,
+            ["target"] = "department-budgets/BudgetApproval",
+            ["changes"] = new JsonObject { ["steps"] = steps },
+        };
+        var path = Path.Combine(Folder, BudgetLayerFile);
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        await File.WriteAllTextAsync(path, layer.ToJsonString(), CancellationToken);
+        var arguments = Arguments(("module", "department-budgets"), ("id", BudgetApprovalId));
+
+        var whole = await ReadPagesAsync("read_module_resource", arguments);
+
+        Assert.Equal(BudgetLayerFile, whole["layer"]!["file"]!.GetValue<string>());
+        Assert.Equal(
+            ["review", "markApproved", "markRejected", "extra8", "extra7", "extra6", "extra5", "extra4", "extra3", "extra2", "extra1", "done"],
+            whole["content"]!["steps"]!.AsArray().Select(step => step!["name"]!.GetValue<string>()));
+        await AssertForeignCursorAsync("read_module_resource", arguments);
+    }
+
+    [Fact]
+    public async Task Lists_over_one_mebibyte_are_read_page_by_page()
+    {
+        // The application's title and description are two texts of 1.2 MB, which the application list and the resource list both answer.
+        var big = string.Concat(Enumerable.Repeat("A \"big\" <text> with Tiếng Việt, é and 😀. ", 30_000));
+        var textsPath = Path.Combine(Folder, "texts", "en.json");
+        var texts = JsonNode.Parse(await File.ReadAllTextAsync(textsPath, CancellationToken))!;
+        var entries = texts["texts"]!.AsObject();
+        entries["application.title"] = big;
+        entries["application.description"] = big;
+        for (var number = 1; number <= 30_000; number++)
+        {
+            entries[$"bulk.key{number:D5}"] = "v";
+        }
+
+        await File.WriteAllTextAsync(textsPath, texts.ToJsonString(), CancellationToken);
+
+        var applications = await ReadPagesAsync("list_applications", "{}");
+        Assert.Equal(big, applications["items"]![0]!["descriptions"]!["en"]!.GetValue<string>());
+
+        var resources = await ReadPagesAsync("list_resources", Arguments());
+        Assert.Equal(
+            StudioFolder.List(Folder).Select(file => file.Id.ToString("D")),
+            resources["items"]!.AsArray().Select(item => item!["id"]!.GetValue<string>()));
+        Assert.Equal(big, resources["items"]!.AsArray().Single(item => item!["kind"]!.GetValue<string>() == "application")!["titles"]!["en"]!.GetValue<string>());
+        await AssertForeignCursorAsync("list_resources", Arguments());
+
+        var names = await ReadPagesAsync("read_names", Arguments());
+        var keys = names["texts"]!.AsArray().Select(text => text!["key"]!.GetValue<string>()).ToHashSet(StringComparer.Ordinal);
+        Assert.All(Enumerable.Range(1, 30_000), number => Assert.Contains($"bulk.key{number:D5}", keys));
+        await AssertForeignCursorAsync("read_names", Arguments());
+    }
+
+    [Fact]
+    public async Task A_cursor_on_an_output_that_gave_none_is_refused()
+    {
+        var process = StudioFolder.List(Folder).Single(file => file.Kind == "process" && file.Name == "PurchaseRequestApproval");
+
+        Assert.Equal(
+            McpForeignCursor,
+            (await CallAsync("read_resource", Arguments(("id", process.Id.ToString("D")), ("cursor", "garbage")))).Error);
+        Assert.Equal(McpForeignCursor, (await CallAsync("read_reference", """{"topic":"policy","cursor":"garbage"}""")).Error);
+        Assert.Equal(McpForeignCursor, (await CallAsync("list_resources", Arguments(("cursor", "garbage")))).Error);
+        Assert.Equal(InputMismatch, (await CallAsync("create_draft", Arguments(("cursor", "garbage")))).Error);
+        Assert.Equal(InputMismatch, (await CallAsync("list_applications", """{"application":"PurchaseRequests"}""")).Error);
     }
 
     [Fact]
@@ -247,6 +350,20 @@ public sealed class McpReadToolTests(KeycloakFixture keycloak, PostgreSqlFixture
         return result["isError"]!.GetValue<bool>()
             ? new ToolAnswer(true, null, result["content"]![0]!["text"]!.GetValue<string>())
             : new ToolAnswer(false, result["structuredContent"], null);
+    }
+
+    // The pages of a tool call joined, see McpTestCalls.ReadPagesAsync.
+    private Task<JsonNode> ReadPagesAsync(string tool, string arguments) =>
+        McpTestCalls.ReadPagesAsync(async cursor =>
+        {
+            var call = await CallAsync(tool, cursor is null ? arguments : McpTestCalls.WithCursor(arguments, cursor));
+            Assert.False(call.IsError, call.Error);
+            return call.Output!;
+        });
+
+    private async Task AssertForeignCursorAsync(string tool, string arguments)
+    {
+        Assert.Equal(McpForeignCursor, (await CallAsync(tool, McpTestCalls.WithCursor(arguments, "garbage"))).Error);
     }
 
     private sealed record ToolAnswer(bool IsError, JsonNode? Output, string? Error);

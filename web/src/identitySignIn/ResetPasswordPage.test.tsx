@@ -46,10 +46,16 @@ describe('ResetPasswordPage', () => {
     await waitFor(() => expect(screen.getByText(context.texts.usernameRequired)).toBeInTheDocument())
   })
 
-  it('shows an error above the form', () => {
+  it('shows an error first in the form, before the intro text', () => {
     render(<ResetPasswordPage context={{ ...context, error: 'Invalid username.' }} />, { wrapper: ThemeModeProvider })
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Invalid username.')
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('Invalid username.')
+    expect(alert.closest('form')).not.toBeNull()
+    expect(
+      alert.compareDocumentPosition(screen.getByText(context.texts.message)) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(alert.closest('form')).toBe(screen.getByText(context.texts.message).closest('form'))
   })
 
   it('shows no alert without an error', () => {

@@ -10,7 +10,8 @@
 # The axis realm sends its emails, such as a password reset link, to Mailpit. This script starts Mailpit on a Docker
 # network of its own with the alias mailpit, joins Keycloak to that network, and removes both at the end. Mailpit also
 # publishes its SMTP and API ports on 127.0.0.1: the control plane sends its emails to the SMTP port, and Playwright
-# reads them through the API at AXIS_E2E_MAILPIT_URL.
+# reads them through the API at AXIS_E2E_MAILPIT_URL. Playwright also gets the SMTP port as AXIS_E2E_MAILPIT_SMTP_PORT, for
+# the control plane that the sign-up journey starts.
 # This script also starts MinIO, an S3-compatible store, with the bucket axis-exports and a KMS key, because the export
 # job stores its ZIP encrypted in a bucket that exists. It gives Playwright the five settings of Cell:ExportStorage as
 # AXIS_E2E_EXPORT_STORAGE_URL, _BUCKET, _REGION, _ACCESS_KEY and _SECRET_KEY, and removes the container at the end. Only
@@ -85,7 +86,9 @@
 # Keycloak imports the operator realm axis-operators too. The cell console spec serves a cell on the offset 3 of that port,
 # with the console host console.localhost, and signs the development operator in to the cell console through that realm.
 # The cell quota journey serves a cell on the offset 4 and signs in an operator account of its own. Both start their cell
-# through tests/e2e/cell.ts.
+# through tests/e2e/cell.ts. The sign-up journey serves a cell on the offset 13 and starts a control plane of its own, which
+# provisions its tenant in that cell, see docs/testing.md.
+# The operator's new terms journey serves its tenant on the offset 14, from a directory server with the cell settings.
 # The Ask AI agent spec serves its directory tenant on the offset 9, and the AI authoring journey spec on the offset 10. Each
 # makes its own certificate for `*.eval.localhost` and starts its own agent host and tunnel proxy, and stops them when it
 # ends, see docs/testing.md.
@@ -148,7 +151,7 @@ image="postgres:18-alpine"
 container="axis-e2e-postgres-$$"
 password="e2e-$RANDOM$RANDOM"
 identity_admin_secret="e2e-$RANDOM$RANDOM"
-keycloak_image="quay.io/keycloak/keycloak:26.8.1"
+keycloak_image="quay.io/keycloak/keycloak:26.8.2"
 keycloak_container="axis-e2e-keycloak-$$"
 mailpit_image="axllent/mailpit:v1.32.0"
 mailpit_container="axis-e2e-mailpit-$$"
@@ -232,7 +235,7 @@ if affected playwright; then
     -p 127.0.0.1::1025 -p 127.0.0.1::8025 "$mailpit_image" >/dev/null
   mailpit_smtp_port="$(docker port "$mailpit_container" 1025/tcp | head -n1 | sed 's/.*://')"
   mailpit_api_port="$(docker port "$mailpit_container" 8025/tcp | head -n1 | sed 's/.*://')"
-  export AXIS_E2E_MAILPIT_URL="http://127.0.0.1:$mailpit_api_port"
+  export AXIS_E2E_MAILPIT_URL="http://127.0.0.1:$mailpit_api_port" AXIS_E2E_MAILPIT_SMTP_PORT="$mailpit_smtp_port"
   # MinIO accepts the server-side encryption of the export upload only when it has a KMS key.
   minio_kms_key="$(openssl rand -base64 32)"
   docker run -d --name "$minio_container" -e MINIO_ROOT_USER="$minio_user" -e MINIO_ROOT_PASSWORD="$minio_password" \

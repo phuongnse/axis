@@ -7,7 +7,7 @@ import type { FieldMetadata } from '../platform/site'
 import type { ExpressionReading as Reading, StudioNames } from '../platform/studio'
 import { labelText } from '../platform/studioNames'
 import { useText } from '../platform/texts'
-import { useDesignTokens } from '../platform/themeMode'
+import { useBulletList } from '../platform/useBulletList'
 
 /** What a reading needs to name its fields and format its values: the application's names and the author's language. */
 interface Labels {
@@ -29,14 +29,16 @@ export function ExpressionReading({ reading, names, locale }: ExpressionReadingP
 
 function ReadingNode({ node, ...labels }: Labels & { node: Reading }) {
   const t = useText()
-  const tokens = useDesignTokens()
+  const bullets = useBulletList()
 
   switch (node.kind) {
     case 'phrase': {
-      // The `in` phrase lists its values with `or`, and every other slot with a comma.
-      const separator = node.words === 'in' ? ` ${t('shell.studio.expression.reads.join.or')} ` : ', '
+      // The `in` phrase lists its values in the locale's words for "or", and every other slot with a comma.
       const parts = Object.fromEntries(
-        node.slots.map((slot, index) => [String(index), joined(slot, separator, labels)]),
+        node.slots.map((slot, index) => [
+          String(index),
+          node.words === 'in' ? anyOf(slot, labels) : joined(slot, ', ', labels),
+        ]),
       )
       return <FilledText text={t(`shell.studio.expression.reads.${node.words}`)} parts={parts} />
     }
@@ -53,9 +55,9 @@ function ReadingNode({ node, ...labels }: Labels & { node: Reading }) {
       return (
         <div>
           <Typography.Text>{t(`shell.studio.expression.reads.group.${node.kind}`)}</Typography.Text>
-          <ul style={{ margin: 0, paddingInlineStart: tokens.spacing.lg }}>
+          <ul style={bullets.list}>
             {node.items.map((item, index) => (
-              <li key={index}>
+              <li key={index} style={bullets.item}>
                 <ReadingNode node={item} {...labels} />
               </li>
             ))}
@@ -74,6 +76,15 @@ function joined(nodes: Reading[], separator: string, labels: Labels) {
       <ReadingNode node={node} {...labels} />
     </Fragment>
   ))
+}
+
+/** The nodes as one list in the locale's words for "or", each node in place of its index. */
+function anyOf(nodes: Reading[], labels: Labels) {
+  return new Intl.ListFormat(labels.locale, { type: 'disjunction' })
+    .formatToParts(nodes.map((_, index) => `${index}`))
+    .map((part, index) =>
+      part.type === 'element' ? <ReadingNode key={index} node={nodes[Number(part.value)]} {...labels} /> : part.value,
+    )
 }
 
 function isGroup(node: Reading): boolean {

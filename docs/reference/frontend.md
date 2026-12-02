@@ -52,8 +52,9 @@ component holds a number of its own.
   held to the 3:1 of a control's edge. Each tone's words reach 4.5:1 on its fill, on `surface` and on `canvas` in both
   modes. The tints come from the Ant Design theme in use, through `useStatusTints()` in `antTheme.ts`, see
   [which widget](shared-widgets.md#which-widget).
-- **Rules on a flush page** _(planned, #5134)_. `borderSubtle` stands apart from `surface` about as much in light mode as in
-  dark, because on a flush page a rule is all that parts two areas. `border` stays for controls.
+- **Rules on a flush page**. `borderSubtle` stands apart from `surface` about as much in light mode as in dark. Its
+  contrast on `surface` in light mode is within 0.1 of its contrast in dark mode, about 1.4:1 in both, because on a flush
+  page a rule is all that parts two areas. `border` stays for controls.
 - **One meaning, one sign**. A sign means one thing and looks one way. The same icon for the same meaning
   has one shape, size and colour on every screen, whichever widget draws it.
 - **One chevron** _(planned, #5122)_. Every chevron is Ant Design's `DownOutlined` at 12 px in `textMuted`, turned to point
@@ -75,7 +76,8 @@ component holds a number of its own.
 - **Sizes.** The size group holds `bar`, the height of the shell's header, a page's band and Studio's application row,
   `smallControl`, a small icon button and the line of text beside it, `tableRow`, a table's row and header, and
   `sidePanel`, the width a side panel opens at until a person sets one and its least width, see [layout](shell.md#layout).
-  It also holds `chevron`, the 12 px icon size that every chevron draws at.
+  It also holds `chevron`, the 12 px icon size that every chevron draws at, and `menu`, the least width of a dropdown
+  menu, see [menus](actions-and-controls.md#menus).
 - **Dialog sizes.** The size group also holds `dialog`, the dialog widths `small` (400 px), `medium` (560 px) and
   `large` (880 px), see [dialogs](actions-and-controls.md#dialogs).
 - **No value of its own.** No size, space, type, radius or colour is a number of its own in a component, and a layout
@@ -151,7 +153,7 @@ A value reads the same in every widget: in an input, a read-only field, a table 
   KPI's dash carries a visually hidden `shell.kpi.empty` ("No value") for assistive technology. Words go where fields
   are read one by one, and a dash where values are read at a glance or compared. What tells an empty value from a
   typed one is the styling, in which no value is ever drawn, never the words.
-- **When something happened** _(planned, #5132)_. A record in time, such as a timeline's run, a history's entry or a
+- **When something happened**. A record in time, such as a timeline's run, a history's entry or a
   notification, reads within a week as how long ago, in the locale's words, such as "5 minutes ago". Its exact date and
   time is its tooltip, read after the words, and the words move on once a minute. After a week it reads its date and
   time, as above. A date or a time that is data, such as a field, a due date or an instance's Started, keeps its format.
@@ -619,7 +621,7 @@ below answers `200`.
 
 A person's columns and saved views of a table are kept on the server for that person, so they come back on any
 browser. The address still wins, and [D153](../decisions/d153-a-persons-table-views-and-columns-are-kept-on-the-server-and-the-address-still-wins.md)
-gives the reasons. The rules that a table follows are in [actions and controls](actions-and-controls.md#tables).
+gives the reasons. The rules that a table follows are in [actions and controls](tables.md#tables).
 
 | Route                                                        | What it does                                                                                                                              |
 | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
@@ -634,7 +636,7 @@ gives the reasons. The rules that a table follows are in [actions and controls](
   and it is compared exactly. A `table` widget's key is `site.{site path}.{page name}` in lower case, with the `/` of
   a module page written as `.`. The `taskInbox` and `processInspector` lists of a page use the page's key too. A
   platform table's key is a fixed name for its screen, such as `console.deadLetters`,
-  `studio.{application}.history` or `studio.{application}.{kind}`. A platform page with a second table gives that
+  `studio.{application}.history`, `studio.{application}.requests` or `studio.{application}.{kind}`. A platform page with a second table gives that
   table a key of its own. A key in any other form answers `400`.
 - **A prefixed table's key** _(planned for M42)_. A table with a `prefix` has the key `site.{site path}.{page name}.{prefix}`,
   in lower case.
@@ -750,7 +752,8 @@ narrow one.
   widget, so the page never does.
 - **The shell header** folds the navigation and the language and theme menu into a Menu panel, see
   [layout](shell.md#layout).
-- **Side panels** _(planned for M35)_. At narrow width a side panel takes the window's width, see [layout](shell.md#layout).
+- **Side panels.** At narrow width the right column stacks under the page, and a side panel takes the window's
+  width with no resize handle, see [layout](shell.md#layout).
 
 ## Platform field help
 

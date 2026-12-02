@@ -1,4 +1,4 @@
-// Holds the table in docs/reference/shared-widgets.md#which-widget to the SPA's exports.
+// Holds the table in docs/reference/shared-widgets.md#which-widget to the SPA's exports, and the SPA's sources to Ant Design's documented API and to ResizeHandle for every size handle.
 import { describe, expect, it } from 'vitest'
 import { docsTables, tablesIn } from '../test/docTables'
 
@@ -104,12 +104,158 @@ describe('the Which widget table', () => {
   })
 })
 
+const spaSources = import.meta.glob(['../**/*.{ts,tsx}', '!../**/*.test.{ts,tsx}', '!../test/**'], {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>
+
+/** A selector on one of Ant Design's own class names, such as `.ant-table-content`, see docs/reference/shared-widgets.md#the-rule. */
+const antClassSelector = /\.ant-[a-z]/
+
+/** Each line of the sources that names an Ant Design class, as `path:line: text`. */
+function antClassSelectors(sources: Record<string, string>): string[] {
+  return Object.entries(sources).flatMap(([path, text]) =>
+    text
+      .split('\n')
+      .flatMap((line, index) => (antClassSelector.test(line) ? [`${path}:${index + 1}: ${line.trim()}`] : [])),
+  )
+}
+
+/** A `<ul>` opening tag, which may span lines. */
+const listTag = /<ul\b[^>]*>/g
+
+/**
+ * The `<ul>` tags that show bullets without `useBulletList`, each as `path: first line of the tag`. A tag passes when it
+ * is a plain list with `listStyle: 'none'`, or when its style is `NAME.list` and the file has `NAME = useBulletList()`.
+ */
+function rawBulletLists(sources: Record<string, string>): string[] {
+  const refused: string[] = []
+  for (const [path, text] of Object.entries(sources)) {
+    for (const [tag] of text.matchAll(listTag)) {
+      if (/listStyle:\s*'none'/.test(tag)) continue
+      const name = /style=\{(\w+)\.list\}/.exec(tag)?.[1]
+      if (name !== undefined && new RegExp(`\\b${name}\\s*=\\s*useBulletList\\(\\)`).test(text)) continue
+      refused.push(`${path}: ${tag.split('\n')[0]}`)
+    }
+  }
+  return refused
+}
+
+describe("Ant Design's class names", () => {
+  it('refuses a selector on one of its class names, with the line that names it', () => {
+    expect(antClassSelectors({ 'a.tsx': "x.querySelector('.ant-table-content')" })).toEqual([
+      "a.tsx:1: x.querySelector('.ant-table-content')",
+    ])
+  })
+
+  it('accepts an import from its icons package, a CSS variable and an Axis class', () => {
+    expect(
+      antClassSelectors({
+        'a.tsx': "import { X } from '@ant-design/icons'",
+        'b.ts': 'color: var(--ant-color-text)',
+        'c.ts': "'.axis-field'",
+      }),
+    ).toEqual([])
+  })
+
+  it('finds no Ant Design class name in the SPA sources', () => {
+    expect(antClassSelectors(spaSources)).toEqual([])
+  })
+})
+
+describe('bulleted lists', () => {
+  const hook = 'const bullets = useBulletList()\n'
+
+  it('accepts a list that draws through useBulletList, also when its tag spans lines', () => {
+    expect(
+      rawBulletLists({
+        'a.tsx': hook + '<ul style={bullets.list}>',
+        'b.tsx': hook + '<ul\n  data-testid="x"\n  style={bullets.list}\n>',
+      }),
+    ).toEqual([])
+  })
+
+  it("accepts a plain list with listStyle: 'none'", () => {
+    expect(rawBulletLists({ 'a.tsx': "<ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>" })).toEqual([])
+  })
+
+  it('refuses a bare list', () => {
+    expect(rawBulletLists({ 'a.tsx': '<ul>' })).toEqual(['a.tsx: <ul>'])
+  })
+
+  it('refuses a list with a style of its own', () => {
+    expect(rawBulletLists({ 'a.tsx': '<ul style={{ margin: 0 }}>' })).toEqual(['a.tsx: <ul style={{ margin: 0 }}>'])
+  })
+
+  it('refuses a list that names a style its file does not take from useBulletList', () => {
+    expect(rawBulletLists({ 'a.tsx': '<ul style={bullets.list}>' })).toEqual(['a.tsx: <ul style={bullets.list}>'])
+  })
+
+  it('finds no list in the SPA that skips useBulletList', () => {
+    expect(rawBulletLists(spaSources)).toEqual([])
+  })
+})
+
+/** `ResizeHandle.tsx` as the glob names it, relative to this file in `src/platform/`. */
+const resizeHandlePath = './ResizeHandle.tsx'
+
+/** A cursor that only a size handle takes. */
+const resizeCursor = /\b(?:col|row|ew|ns)-resize\b/
+
+/**
+ * The size handles that a file draws on its own, see docs/reference/shared-widgets.md#what-the-build-checks: each line
+ * with a resize cursor as `path:line: text`, and each file with both a `separator` role and `aria-valuenow`, which is
+ * what ARIA calls a window splitter, as `path`. `ResizeHandle.tsx` is the one file that may.
+ */
+function ownSizeHandles(sources: Record<string, string>): string[] {
+  return Object.entries(sources).flatMap(([path, text]) => {
+    if (path === resizeHandlePath) return []
+    const cursors = text
+      .split('\n')
+      .flatMap((line, index) => (resizeCursor.test(line) ? [`${path}:${index + 1}: ${line.trim()}`] : []))
+    const splitter = /role="separator"/.test(text) && /aria-valuenow/.test(text) ? [path] : []
+    return [...cursors, ...splitter]
+  })
+}
+
+describe('size handles', () => {
+  it('refuses a resize cursor, with the line that names it', () => {
+    expect(ownSizeHandles({ 'a.tsx': "const x = 1\nstyle={{ cursor: 'col-resize' }}" })).toEqual([
+      "a.tsx:2: style={{ cursor: 'col-resize' }}",
+    ])
+  })
+
+  it('refuses a separator that reports a value', () => {
+    expect(ownSizeHandles({ 'a.tsx': '<div role="separator" tabIndex={0} aria-valuenow={width} />' })).toEqual([
+      'a.tsx',
+    ])
+  })
+
+  it('accepts a separator that reports no value, as a menu or a section draws', () => {
+    expect(
+      ownSizeHandles({
+        'a.tsx': '<div role="separator" />',
+        'b.tsx': "{ type: 'divider' }\nstyle={{ cursor: 'pointer' }}",
+      }),
+    ).toEqual([])
+  })
+
+  it('accepts ResizeHandle.tsx', () => {
+    expect(
+      ownSizeHandles({
+        [resizeHandlePath]: '<div role="separator" aria-valuenow={value} style={{ cursor: \'row-resize\' }} />',
+      }),
+    ).toEqual([])
+  })
+
+  it('finds no size handle in the SPA outside ResizeHandle.tsx', () => {
+    expect(ownSizeHandles(spaSources)).toEqual([])
+  })
+})
+
 describe('the Which widget table against the SPA', () => {
-  const sources = import.meta.glob(['../**/*.{ts,tsx}', '!../**/*.test.{ts,tsx}', '!../test/**'], {
-    query: '?raw',
-    import: 'default',
-    eager: true,
-  }) as Record<string, string>
+  const sources = spaSources
 
   const tables = docsTables(tableHeader)
 

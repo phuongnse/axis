@@ -131,9 +131,10 @@ sorts and pages them, see [the list route](user-administration.md#read-routes).
 - **Filter.** Filter, in the toolbar, filters by any column: the text of the name, the email and the
   sign-in, the status (`invited`, `active` or `disabled`) and the day of the last sign-in. An account has no
   provider, so the filter "is empty" on Sign-in finds the accounts.
+- **Refresh.** Refresh, in the toolbar, loads the list again.
 - **Paging.** The pager says "1–20 of N" and has a page size picker.
 - **The address.** The view lives in the address as `search`, `filter`, `sort`, `page`, `pageSize` and
-  `columns`, so a reload or the Back button keeps it. See [tables](actions-and-controls.md#tables).
+  `columns`, so a reload or the Back button keeps it. See [tables](tables.md#tables).
 - **Refusals.** A `403` shows that the page is for administrators. A `404`, which a preview tenant and
   a tenant without a users client answer, shows the not-found page. Any other failure shows an error
   message.
@@ -187,9 +188,9 @@ one for the platform, where the administrator gives and removes them. Their text
   display name, with User as its line, and its first part is the email as a fact, or "Not set" when the person has none. It loads the name, the email and
   the roles from the roles route, so a reload or a shared link shows it. A `403` shows that the page is for
   administrators, and a `404` shows the not-found page.
-- **Applications.** The title of an application's section opens that application in Studio for a reader who may use
-  Studio, through `StudioLink`. The platform's section, and the section of an application that is not active, stay
-  plain text.
+- **Applications.** The title of an application's section is plain text. A reader who may use Studio has an Open in
+  Studio button on the section's heading, through `OpenInStudioButton`, which opens that application in Studio. The
+  platform's section, and the section of an application that is not active, have no button.
 - **Tags.** Each role shows the "Given" `StatusTag` in `neutral` when the person has it. A given role that is not
   declared any more has a "Not declared" `StatusTag` in `attention`, and its section lists it even when its
   application is not active.
@@ -324,10 +325,13 @@ tenant with no directory row. A `403` or `404` is not logged, and any other fail
   holds, with no new request.
 - **Client IDs.** Under "Allow list", an editable list of client IDs shows. A typed ID is added with Enter. The tab keeps
   the list when another mode is chosen and sends it under every mode, because the server stores it under every mode.
-- **Save.** The "Save" button sends both values with `PUT /api/tenant/outside-clients`, then reads
-  `GET /api/tenant/outside-clients` again, so the tab shows what the server stored, with the IDs trimmed and without
-  repeats. It then says "The setting was saved."
-- **A failed save.** The tab says "The setting was not saved." and keeps the edited values on screen. A `502` says "The
+- **Trusted domains.** Under "All", an editable list of the domains from which the identity provider may read an MCP
+  client's metadata document shows. A typed domain is added with Enter. The tab keeps the list when another mode is chosen
+  and sends it under every mode, because the server stores it under every mode.
+- **Save.** The "Save" button sends the three values with `PUT /api/tenant/outside-clients`, then reads
+  `GET /api/tenant/outside-clients` again, so the tab shows what the server stored, with the IDs and the domains trimmed
+  and without repeats. It then says "The setting was saved." above the mode
+- **A failed save.** The tab says "The setting was not saved." above the mode and keeps the edited values on screen. A `502` says "The
   setting was stored, but the identity provider did not apply it. Save again to apply it.", because the server keeps the
   stored change when the identity provider fails.
 - **Apps with consent.** Below the switch, a table headed "Apps with consent" lists each outside MCP client that people
@@ -356,7 +360,7 @@ The page shows names and the values that the administrator may read, and never a
 person may not read. Its texts are `shell.audit.*`.
 
 - **The table.** It lists the audit records from `GET /api/tenant/audit-records`, newest first, 20 to a page,
-  in [the table](actions-and-controls.md#tables) that every list uses. The server filters, sorts and pages them.
+  in [the table](tables.md#tables) that every list uses. The server filters, sorts and pages them.
 - **Columns.** Each row has the time, the person, the action, the application, the entity, the record and
   the changes. The person is the display name, else the user id, and "System" for `system`. The changes
   column lists each changed field with its old and new value, or only the field's label when the
@@ -383,7 +387,7 @@ person may restore. The rules, the routes and the refusals are in [recycle bin](
 `shell.recycleBin.*`.
 
 - **The table.** It lists the records from `GET /api/tenant/recycle-bin`, oldest deletion first, 20 to a
-  page, in [the table](actions-and-controls.md#tables) that every list uses. A row shows the record by its
+  page, in [the table](tables.md#tables) that every list uses. A row shows the record by its
   display value, or by its id when the person may not read the display field, then its entity, its
   application, who deleted it and when, and when it will be purged. The record has no page of its own while
   it is in the bin, so its name is not a link.

@@ -1,7 +1,7 @@
 import { theme } from 'antd'
 import type { CSSProperties } from 'react'
 import { describe, expect, it } from 'vitest'
-import { antConfigFor, antThemeFor, fieldRules, tableTheme } from './antTheme'
+import { antConfigFor, antThemeFor, fieldRules, tableTheme, textButtonClass } from './antTheme'
 import {
   colourTokens,
   designTokensFor,
@@ -56,8 +56,9 @@ describe.each(['light', 'dark'] as const)('the accessible colours of the Ant Des
     expect(token.colorTextPlaceholder).toBe(colour.textMuted)
   })
 
-  it('draws a select arrow in the muted text colour and a checked radio in primaryText', () => {
+  it('draws a select arrow in the muted text colour and a checked checkbox and radio in primaryText', () => {
     expect(config.components?.Select).toMatchObject({ colorTextQuaternary: colour.textMuted })
+    expect(config.components?.Checkbox).toMatchObject({ colorPrimary: colour.primaryText })
     expect(config.components?.Radio).toMatchObject({ colorPrimary: colour.primaryText })
   })
 
@@ -73,6 +74,10 @@ describe.each(['light', 'dark'] as const)('the accessible colours of the Ant Des
     }
   })
 
+  it('sets the Ant Design link tokens to no underline and an underline on hover, as opening things says', () => {
+    expect(antThemeFor(mode).token).toMatchObject({ linkDecoration: 'none', linkHoverDecoration: 'underline' })
+  })
+
   it('draws links and state text in the text tokens', () => {
     expect(token.colorLink).toBe(colour.primaryText)
     expect(token.colorLinkHover).toBe(colour.primaryText)
@@ -83,7 +88,7 @@ describe.each(['light', 'dark'] as const)('the accessible colours of the Ant Des
     expect(token.colorInfoText).toBe(colour.infoText)
   })
 
-  it('draws validation messages, the selected tab, the selected menu entry, the current page and destructive menu entries in the text tokens', () => {
+  it('draws validation messages, the selected tab, the selected menu entry and its submenu title, the current page and destructive menu entries in the text tokens', () => {
     expect(config.components?.Form).toMatchObject({ colorError: colour.dangerText })
     expect(config.components?.Dropdown).toMatchObject({ colorError: colour.dangerText })
     expect(config.components?.Tabs).toMatchObject({
@@ -93,6 +98,7 @@ describe.each(['light', 'dark'] as const)('the accessible colours of the Ant Des
     })
     expect(config.components?.Menu).toMatchObject({
       itemSelectedColor: colour.primaryText,
+      subMenuItemSelectedColor: colour.primaryText,
       horizontalItemSelectedColor: colour.primaryText,
       collapsedWidth: 64,
       dangerItemColor: colour.dangerText,
@@ -164,7 +170,7 @@ describe.each(['light', 'dark'] as const)('the shared dialog frame in %s mode', 
 
 describe.each(['light', 'dark'] as const)('the shared field rules in %s mode', (mode) => {
   const { colour } = designTokensFor(mode)
-  const { theme: themeConfig, checkbox, radio } = antConfigFor(mode)
+  const { theme: themeConfig, checkbox, radio, form } = antConfigFor(mode)
 
   it('draws the border of an input, number input, select, date picker, mentions, cascader and tree select in dangerText on an error', () => {
     for (const name of [
@@ -211,33 +217,21 @@ describe.each(['light', 'dark'] as const)('the shared field rules in %s mode', (
     expect(radio).toMatchObject(box)
   })
 
-  it('gives a message a 4px gap and a 14/20 line, and leaves the item its own gap below it', () => {
-    const rules = fieldRules(mode)
-    expect(rules).toContain(
-      '.ant-form-item .ant-form-item-explain { margin-top: 4px; font-size: 14px; line-height: 20px; }',
-    )
-    expect(rules).toContain('.ant-form-item-margin-offset { display: none; }')
+  it("gives a form's messages a 4px gap and a 14/20 line through the form's help part", () => {
+    expect(form?.styles).toEqual({ help: { marginTop: 4, fontSize: 14, lineHeight: '20px' } })
   })
 
-  it('gives a subtle button the light fill of its hover on keyboard focus', () => {
+  it('names no Ant Design form message class, so an item grows by its message', () => {
+    expect(fieldRules(mode)).not.toMatch(/\.ant-form-item-(explain|margin-offset)/)
+  })
+
+  it('gives a text button of AxisButton the light fill of its hover on keyboard focus', () => {
     const hoverFill = theme.getDesignToken(antThemeFor(mode)).colorBgTextHover
-    expect(fieldRules(mode)).toContain(
-      `.ant-btn-variant-text:not(:disabled):focus-visible { background: ${hoverFill}; }`,
-    )
+    expect(fieldRules(mode)).toContain(`.${textButtonClass}:not(:disabled):focus-visible { background: ${hoverFill}; }`)
   })
 
-  it('draws the icon of each kind of message in that kind text colour', () => {
-    const rules = fieldRules(mode)
-    expect(rules).toContain(`.ant-alert.ant-alert-info .ant-alert-icon { color: ${colour.infoText}; }`)
-    expect(rules).toContain(`.ant-alert.ant-alert-success .ant-alert-icon { color: ${colour.successText}; }`)
-    expect(rules).toContain(`.ant-alert.ant-alert-warning .ant-alert-icon { color: ${colour.warningText}; }`)
-    expect(rules).toContain(`.ant-alert.ant-alert-error .ant-alert-icon { color: ${colour.dangerText}; }`)
-  })
-
-  it('draws an unticked checkbox or radio in a field with an error in dangerText', () => {
-    expect(fieldRules(mode)).toContain(
-      `.ant-form-item-has-error .ant-checkbox:not(.ant-checkbox-checked), .ant-form-item-has-error .ant-radio:not(.ant-radio-checked) { border-color: ${colour.dangerText}; }`,
-    )
+  it('names no Ant Design button, checkbox or radio class', () => {
+    expect(fieldRules(mode)).not.toMatch(/\.ant-(btn|checkbox|radio)/)
   })
 })
 
@@ -312,7 +306,14 @@ describe('the Ant Design theme with page values', () => {
 
 describe('theme values', () => {
   const sources = import.meta.glob(
-    ['../**/*.{ts,tsx}', '!../**/*.test.{ts,tsx}', '!./designTokens.ts', '!./antTheme.ts'],
+    [
+      '../**/*.{ts,tsx}',
+      '!../**/*.test.{ts,tsx}',
+      '!./designTokens.ts',
+      '!./antTheme.ts',
+      '../../sign-up/**/*.{ts,tsx}',
+      '!../../sign-up/**/*.test.{ts,tsx}',
+    ],
     {
       query: '?raw',
       import: 'default',
@@ -331,6 +332,11 @@ describe('theme values', () => {
 
   it('finds the sources', () => {
     expect(Object.keys(sources).length).toBeGreaterThan(50)
+  })
+
+  it('reads the sign-up sources and no sign-up test', () => {
+    expect(Object.keys(sources)).toContain('../../sign-up/SignUpPage.tsx')
+    expect(Object.keys(sources)).not.toContain('../../sign-up/SignUpEntry.test.tsx')
   })
 
   it('takes the width of every dialog from a dialog size token', () => {
@@ -420,6 +426,174 @@ describe('theme values', () => {
 
   it('draws every form through AxisForm, see docs/reference/actions-and-controls.md#fields', () => {
     expect(antForms(sources)).toEqual([])
+  })
+
+  /** The index of the `>` that ends the tag whose text starts at `from`. A tag's own braces hide its `>` and `/>`. */
+  function tagEnd(text: string, from: number): number {
+    let depth = 0
+    let end = from
+    for (; end < text.length; end++) {
+      if (text[end] === '{') {
+        depth++
+      } else if (text[end] === '}') {
+        depth--
+      } else if (text[end] === '>' && depth === 0) {
+        break
+      }
+    }
+    return end
+  }
+
+  /**
+   * The children of each element named `tag` in a file, which end at its own closing tag. An element nested inside
+   * another of the same name is matched to its own closing tag, not the first one. A self-closing element has none.
+   */
+  function elementChildren(text: string, tag: string): string[] {
+    const children: string[] = []
+    for (const match of text.matchAll(new RegExp(`<${tag}[\\s>]`, 'g'))) {
+      const end = tagEnd(text, match.index + tag.length + 1)
+      if (text[end - 1] === '/') {
+        continue
+      }
+      const tags = new RegExp(`<${tag}[\\s>]|</${tag}>`, 'g')
+      tags.lastIndex = end + 1
+      let depth = 1
+      let close = -1
+      for (let next = tags.exec(text); next !== null; next = tags.exec(text)) {
+        if (next[0].startsWith('</')) {
+          depth--
+          if (depth === 0) {
+            close = next.index
+            break
+          }
+        } else if (text[tagEnd(text, next.index + tag.length + 1) - 1] !== '/') {
+          depth++
+        }
+      }
+      children.push(text.slice(end + 1, close === -1 ? undefined : close))
+    }
+    return children
+  }
+
+  /**
+   * The files that draw an AxisAlert among an AxisForm's children, or just before an AxisForm (only whitespace, `)` and
+   * `}` between them), instead of through its `message`.
+   */
+  function alertsInForms(files: Record<string, string>) {
+    const justBefore = (text: string) =>
+      [...text.matchAll(/<AxisAlert[\s>]/g)].some((match) =>
+        /^\s*\)?\s*\}?\s*<AxisForm[\s>]/.test(text.slice(tagEnd(text, match.index + '<AxisAlert'.length) + 1)),
+      )
+    return Object.entries(files)
+      .filter(
+        ([, text]) =>
+          elementChildren(text, 'AxisForm').some((children) => children.includes('<AxisAlert')) || justBefore(text),
+      )
+      .map(([file]) => file)
+  }
+
+  it("places every form's message through AxisForm's message, see docs/reference/actions-and-controls.md#messages", () => {
+    expect(alertsInForms(sources)).toEqual([])
+  })
+
+  it('names a form that draws an alert among its children or just before it, and not one whose message draws it', () => {
+    expect(
+      alertsInForms({
+        '../pages/Sample.tsx':
+          '<AxisForm form={form}>\n<AxisField/>\n{e && <AxisAlert kind="error" message={e} />}\n</AxisForm>',
+      }),
+    ).toEqual(['../pages/Sample.tsx'])
+    expect(
+      alertsInForms({
+        '../pages/Sample.tsx':
+          '{e && <AxisAlert kind="error" message={e} />}\n<AxisForm form={form}>\n<AxisField/>\n</AxisForm>',
+      }),
+    ).toEqual(['../pages/Sample.tsx'])
+    expect(
+      alertsInForms({
+        '../pages/Sample.tsx':
+          '{e && (\n<AxisAlert kind="error" message={e} />\n)}\n<AxisForm form={form}>\n<AxisField/>\n</AxisForm>',
+      }),
+    ).toEqual(['../pages/Sample.tsx'])
+    expect(
+      alertsInForms({
+        '../pages/Sample.tsx':
+          '<AxisForm message={e && <AxisAlert kind="error" message={e} />} onFinish={() => go()}>\n<AxisField/>\n</AxisForm>',
+      }),
+    ).toEqual([])
+    expect(
+      alertsInForms({
+        '../pages/Sample.tsx':
+          '<Typography.Paragraph>Intro</Typography.Paragraph>\n<AxisForm form={form}>\n<AxisField/>\n</AxisForm>',
+      }),
+    ).toEqual([])
+  })
+
+  /**
+   * Whether children draw an AxisAlert at their top level, as a fragment's or a direct child, not inside another element
+   * such as a row. An AxisAlert that is a branch of `? :` stands in place of the content, so it does not count.
+   */
+  function drawsTopLevelAlert(children: string): boolean {
+    let depth = 0
+    for (const match of children.matchAll(/<(\/?)([A-Za-z][\w.]*)?/g)) {
+      const [, closing, name] = match
+      if (name === undefined) {
+        // A fragment's `<>` and `</>` count for nothing.
+        continue
+      }
+      if (closing) {
+        depth--
+        continue
+      }
+      if (name === 'AxisAlert' && depth === 0 && !/[?:][\s(]*$/.test(children.slice(0, match.index))) {
+        return true
+      }
+      if (children[tagEnd(children, match.index + 1 + name.length) - 1] !== '/') {
+        depth++
+      }
+    }
+    return false
+  }
+
+  /** The files that draw an AxisAlert in a SectionPart's children, instead of through its `message`. */
+  function alertsInSections(files: Record<string, string>) {
+    return Object.entries(files)
+      .filter(([, text]) => elementChildren(text, 'SectionPart').some(drawsTopLevelAlert))
+      .map(([file]) => file)
+  }
+
+  it("places every section's message through SectionPart's message, see docs/reference/actions-and-controls.md#messages", () => {
+    expect(alertsInSections(sources)).toEqual([])
+  })
+
+  it('names a section that draws an alert among its children, and not one whose message draws it', () => {
+    expect(
+      alertsInSections({
+        '../pages/Sample.tsx':
+          '<SectionPart testName="a">\n{e && <AxisAlert kind="error" message={e} />}\n<Fields/>\n</SectionPart>',
+      }),
+    ).toEqual(['../pages/Sample.tsx'])
+    expect(
+      alertsInSections({
+        '../pages/Sample.tsx':
+          '<SectionPart testName="a" message={e && <AxisAlert kind="error" message={e} />}>\n<Fields/>\n</SectionPart>',
+      }),
+    ).toEqual([])
+  })
+
+  it('lets a section draw an alert in place of its content as a branch of a ? : or inside a row', () => {
+    expect(
+      alertsInSections({
+        '../pages/Sample.tsx':
+          '<SectionPart testName="a">\n{failed ? (<AxisAlert kind="error" message={e} />) : (<List/>)}\n</SectionPart>',
+      }),
+    ).toEqual([])
+    expect(
+      alertsInSections({
+        '../pages/Sample.tsx':
+          '<SectionPart testName="a">\n<Row>{e && <AxisAlert kind="error" message={e} />}</Row>\n</SectionPart>',
+      }),
+    ).toEqual([])
   })
 
   it("names a file that renders Ant Design's form, and not one that only uses its hooks and items", () => {

@@ -240,12 +240,11 @@ returns no label when the user may not read the target's display field.
 
 ## Child collections
 
-A child collection field shows its rows as a table under the field's label.
+A child collection field shows its rows as a table, named by the field's label.
 
-- **Label on the toolbar** _(planned, #5133)_. An editable collection's label, its required mark and its help sit on the
+- **Label on the toolbar**. An editable collection's label, its required mark and its help sit on the
   left of its table's toolbar, on one row with Add row on the right. A read-only collection has no toolbar and keeps
   its label above its table.
-
 - **Columns.** There is one column per child field, headed by its label or its name. Integer, decimal
   and money columns sit on the right, in the header and in every cell, in tabular figures, see the
   [shown values](frontend.md#shown-values).
@@ -259,7 +258,7 @@ A child collection field shows its rows as a table under the field's label.
   italic "—". A read-only file cell shows its download link, or a dash when it has no file.
 - **References in cells**. A reference cell has the same Open button as a reference field, and a read-only
   reference cell is a link to its record page.
-- **Table.** The table is the shared table, see [tables](actions-and-controls.md#tables). A reference
+- **Table.** The table is the shared table, see [tables](tables.md#tables). A reference
   cell's input keeps at least 240px and the other inputs at least 160px.
 - **Rows.** Delete row is the row's icon action: a trash icon button in `dangerText`, with its name as
   a tooltip on hover and on keyboard focus. Below 992px it stays a trash icon, as the row's one action, and does not fold. Add row is the table
@@ -267,7 +266,7 @@ A child collection field shows its rows as a table under the field's label.
   [buttons](actions-and-controls.md#buttons). It appends a row with every child field `null`, and
   focus moves to the row's first input.
 - **Order** _(planned for M42)_. Each editable row has a drag handle, and the keyboard moves a row with Move up and
-  Move down in the row's menu. The rows reorder through the table's `reorder`, see [tables](actions-and-controls.md#tables).
+  Move down in the row's menu. The rows reorder through the table's `reorder`, see [tables](tables.md#tables).
   The form sends the rows in the shown order, because a new order counts as a change.
   The server keeps the order it is sent, see [child rows](record-child-rows-and-validations.md#child-rows-computed-fields-and-validations).
   A read-only collection has no handle. As [D159](../decisions/d159-pages-show-related-lists-boards-and-calendars-forms-take-context-and-drafts-and-each-site-has-its-brand.md) agrees.
@@ -374,15 +373,18 @@ A `form` widget can declare `startProcess` actions, which save the record and st
 }
 ```
 
-- **Buttons.** On a saved record, each action is a button with its label, outlined as a page's own action, see
-  [buttons](actions-and-controls.md#buttons) and [on the page heading](#start-process-actions). For a signed-in user,
+- **Buttons.** On a saved record, each action has its label. The first is an outlined `main` button and a second is a
+  secondary button, since a screen keeps one main action, see [buttons](actions-and-controls.md#buttons) and
+  [on the page heading](#start-process-actions). From three actions on, the first stays a button and the others fold
+  into the More actions menu, see [menus](actions-and-controls.md#menus). For a signed-in user,
   page metadata lists only the actions whose process the user holds a `start` grant on. A new record shows no action buttons, so a
   failed start never leaves a record behind on a form that still says new.
-- **On the page heading.** Each action on a saved record is the page's own: an outlined `main`
-  button on the right of the page's heading, on its row, through `PageActions`, with the `navigate` buttons
-  after the `startProcess` ones. A form drawn with no page heading, such as in a widget's preview, puts them at
-  its top, on the right. On a designer's canvas the actions stay at the form's top, because the canvas's page heading is
-  not the form's.
+- **On the page heading.** Each action on a saved record is the page's own, on the right of the page's heading, on its
+  row, through `PageActions`, with the `navigate` actions after the `startProcess` ones. The actions after the first
+  are `PageActions`' `fold`, so from three on they are menu entries that do what their buttons do. A form drawn with
+  no page heading, such as in a widget's preview, puts them at its top, on the right. On a designer's canvas the
+  actions stay at the form's top, because the canvas's page heading is not the form's, and every action stays a
+  button that never folds, so the author can select each one.
 - **Compile checks.** The process must name the form's entity as its subject. An unknown process is
   `AXC0087`, and a process over another entity is `AXC0088`, both at
   `/widgets/{i}/actions/{j}/process`. `actions` on another widget type is `AXC0060`. The label joins
@@ -415,9 +417,11 @@ A new record has no history.
   and paging states stay.
 - **Entry.** Each entry shows its action, who did it, its time and a short summary. The action is a
   platform text, such as "Updated" or "Task decided", and an action without a text shows as it is.
-- **Who.** Who did it is the `actorName` the history answers. Without one, it is "System" for
-  `system`, "Anonymous" for `anonymous`, or else the raw user id.
-- **Time.** The time uses the user's locale, with the medium date and time styles.
+- **Who.** Who did it is the `actorName` the history answers, drawn by `PersonName`, so the reader's own
+  entries are followed by "(you)". Without one, it is "System" for `system`, "Anonymous" for `anonymous`, or
+  else the raw user id.
+- **Time.** The time is drawn by `EventTime`: how long ago within a week, such as "5 minutes ago", and the
+  date and time from a week on, see [shown values](frontend.md#shown-values).
 - **Summary.** The summary is built from the details: the labels of the fields it names, then the task
   outcome, then the step. An entry whose details name none of them has no summary. Outcome and step
   names show as declared, such as `approve`. Comments are never shown, because audit records never hold
@@ -425,8 +429,9 @@ A new record has no history.
 - **Values** _(planned for M41)_. An entry that changed fields shows each field's label with its old and new
   value, as [values in history](record-audit.md#values-in-history) holds them. A field the person may not
   read shows only its label, so the person sees that it changed and not what it was.
-- **Summary lines**. In the summary the field labels are joined by commas, and the
-  task outcome and the step each take a line of their own, never joined by a separator, see
+- **Summary lines**. In the summary the field labels are joined in the locale's list format, such as "Title,
+  Amount, and Notes", and the task outcome and the step each take a line of their own, never joined by a
+  separator, see
   [text](actions-and-controls.md#text).
 - **Open process.** An entry whose `inspectPath` is not `null` links to the instance page of the first
   page of the site whose widget is a `processInspector` that names the entry's process. The link reads
@@ -481,5 +486,7 @@ each entity field has `helpKey`, the text key of its `help`, or `null`. It adds 
     [frontend](frontend.md) say.
   - `opensForm` is `true` when the target page holds a form widget, so the SPA opens `/new` without
     `record`.
-  - A saved record shows a button for each `navigate` action after its `startProcess` buttons, with
-    values from the record as it was loaded, so unsaved edits are not used. A new record shows none.
+  - A saved record shows each `navigate` action on the page heading after its `startProcess` actions, in the
+    same order. From three actions on, those after the first are entries of the More actions menu, as
+    [start process actions](#start-process-actions) says. Its values come from the record as it was loaded, so
+    unsaved edits are not used. A new record shows none.
