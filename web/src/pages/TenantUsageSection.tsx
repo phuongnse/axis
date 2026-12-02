@@ -1,19 +1,27 @@
 import { Flex, Progress, Typography } from 'antd'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { AxisButton } from '../platform/AxisButton'
 import { AxisTable, type AxisColumn } from '../platform/AxisTable'
 import { Chart } from '../platform/Chart'
+import { useCurrentUser } from '../platform/currentUser'
 import { EmptyDash } from '../platform/EmptyValue'
 import { EmptyState } from '../platform/EmptyState'
 import { formatValue } from '../platform/formatValue'
 import { numberColumn } from '../platform/numberColumn'
 import { SectionPart } from '../platform/SectionParts'
+import { localized } from '../platform/site'
+import { StatusTag } from '../platform/StatusTag'
+import { TermList } from '../platform/TermList'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import {
   fetchTenantUsage,
   formatBytes,
   formatQuotaAmount,
+  nextDay,
   quotaLevel,
+  subscriptionStateTones,
+  type TenantSubscription,
   type TenantQuotaUse,
   type TenantUsage,
   type TenantUsageDay,
@@ -29,12 +37,16 @@ const megabyte = 1024 ** 2
 /**
  * The "Usage" section of the users page for an administrator in a cell tenant. It renders nothing unless
  * `GET /api/tenant/usage` answers `200`, so it stays hidden outside a cell and for a non-administrator. Its quota table
- * and its last 30 days follow docs/reference/platform-pages.md#export-data-and-usage.
+ * and its last 30 days follow docs/reference/platform-pages.md#export-data-and-usage. With a subscription it is headed
+ * "Plan and usage", opens with the plan strip, and carries Open billing page when `GET /api/me` gives a `billingUrl`. A
+ * tenant with no subscription keeps the heading "Usage", with no plan and no link, see
+ * docs/reference/subscriptions.md#what-a-tenant-administrator-sees.
  */
 export function TenantUsageSection() {
   const t = useText()
   const { locale } = usePlatform().current
   const { colour } = useDesignTokens()
+  const user = useCurrentUser()
   const [usage, setUsage] = useState<TenantUsage | null>(null)
 
   useEffect(() => {
@@ -105,9 +117,23 @@ export function TenantUsageSection() {
     },
   ]
 
+  const { subscription } = usage
+  const billingUrl = subscription ? user?.billingUrl : null
+
   return (
-    <SectionPart testName="tenant-usage" heading={{ title: t('shell.users.usage.title') }}>
+    <SectionPart
+      testName="tenant-usage"
+      heading={{ title: t(subscription ? 'shell.users.usage.titleWithPlan' : 'shell.users.usage.title') }}
+      action={
+        billingUrl ? (
+          <AxisButton role="secondary" href={billingUrl}>
+            {t('shell.users.usage.billing')}
+          </AxisButton>
+        ) : undefined
+      }
+    >
       <Flex vertical gap="middle">
+        {subscription && <TenantPlan subscription={subscription} locale={locale} />}
         <AxisTable<QuotaRow>
           testId="tenant-usage-quotas"
           rowKey={(row) => row.key}
@@ -117,6 +143,40 @@ export function TenantUsageSection() {
         <TenantUsageDays days={usage.days} locale={locale} />
       </Flex>
     </SectionPart>
+  )
+}
+
+/**
+ * The plan strip: Plan, the plan's name with its state's tag, and the next date under the term that the state names, see
+ * docs/reference/subscriptions.md#what-a-tenant-administrator-sees. The date is the UTC day of `nextAt`, shown as data
+ * through `formatValue`. `data-testid` is `tenant-usage-plan`.
+ */
+function TenantPlan({ subscription, locale }: { subscription: TenantSubscription; locale: string }) {
+  const t = useText()
+  const { state } = subscription
+  return (
+    <div data-testid="tenant-usage-plan">
+      <TermList
+        row
+        terms={[
+          {
+            key: 'plan',
+            term: t('shell.users.usage.plan'),
+            value: (
+              <Flex gap="small" align="center">
+                {localized(subscription.planName, locale)}
+                <StatusTag tone={subscriptionStateTones[state]}>{t(`shell.users.usage.state.${state}`)}</StatusTag>
+              </Flex>
+            ),
+          },
+          {
+            key: 'next',
+            term: t(`shell.users.usage.next.${state}`),
+            value: formatValue({ name: 'nextAt', type: 'date' }, nextDay(subscription.nextAt), {}, { locale, text: t }),
+          },
+        ]}
+      />
+    </div>
   )
 }
 

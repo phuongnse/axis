@@ -1,4 +1,5 @@
 import { apiFetch } from './api'
+import type { StatusTone } from './statusTones'
 
 /** A quota's `limit`, `null` for no limit, and what the tenant `used` now, `null` when nothing counts it. */
 export interface TenantQuotaUse {
@@ -18,10 +19,42 @@ export interface TenantUsageDay {
   workItemsRun: number
 }
 
-/** The tenant's quotas by key, and its last 30 days, newest first. */
+/** The state of a tenant's subscription, as the cell's copy of it names it, see docs/reference/subscriptions.md#states. */
+export type SubscriptionState = 'trialing' | 'active' | 'pastDue' | 'readOnly' | 'cancelled'
+
+/**
+ * The cell's copy of the tenant's subscription: the plan's name in each locale, the state, and `nextAt`, the date that the
+ * state's term names, see docs/reference/subscriptions.md#what-a-tenant-administrator-sees.
+ */
+export interface TenantSubscription {
+  planName: Record<string, string>
+  state: SubscriptionState
+  nextAt: string
+}
+
+/**
+ * The tone of a subscription's state tag, see docs/reference/subscriptions.md#what-a-tenant-administrator-sees. The
+ * subscription's `readOnly` is Expired and `danger`. The tenant's own `readOnly` status is Read-only and keeps
+ * `cellTenantStatusTones`, which gives it `attention`. They are two facts, so the maps stay apart.
+ */
+export const subscriptionStateTones: Record<SubscriptionState, StatusTone> = {
+  trialing: 'neutral',
+  active: 'success',
+  pastDue: 'attention',
+  readOnly: 'danger',
+  cancelled: 'muted',
+}
+
+/** The UTC calendar day of an instant, as `YYYY-MM-DD`, which is how {@link formatValue} reads a date. */
+export function nextDay(nextAt: string): string {
+  return new Date(nextAt).toISOString().slice(0, 10)
+}
+
+/** The tenant's quotas by key, its last 30 days, newest first, and its subscription, `null` for a tenant with none. */
 export interface TenantUsage {
   quotas: Record<string, TenantQuotaUse>
   days: TenantUsageDay[]
+  subscription: TenantSubscription | null
 }
 
 /**
