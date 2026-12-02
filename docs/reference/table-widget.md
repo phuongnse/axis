@@ -30,12 +30,12 @@ platform text `shell.table.refresh` ("Refresh", in `vi` "Làm mới"), and it lo
 Import, Export and the toolbar actions after the first are secondary actions. The first shown toolbar action is the
 table's main action, see [buttons](actions-and-controls.md#buttons). Toolbar actions sit above the table.
 
-**The order** _(planned, #5425)_. The controls of the toolbar follow the order of [tables](tables.md#tables).
+**The order**. The controls of the toolbar follow the order of [tables](tables.md#tables).
 
 ### Search
 
-A table whose rows can be searched shows a search box above the rows, on the left, with the toolbar buttons on the
-right.
+A table whose rows can be searched shows a search box above the rows, on the left, with the toolbar's actions on the
+right, see [tables](tables.md#tables).
 
 - **When.** An entity table has a search box when the entity's display field is among the fields the user may read,
   that is in the widget's `entity.fields`. A data source table has one when the data source's metadata has

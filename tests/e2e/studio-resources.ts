@@ -337,19 +337,15 @@ export async function saveResource(page: Page) {
 }
 
 /**
- * Opens the dialog that adds an item to a list of objects, by the list's Add…, such as Add module…, and returns the
- * dialog. `list` is the list's JSON Pointer. A list that is the only one in its section has its Add… in the section's
- * heading, and any other list has it above its table. The fields of the new item sit at the pointer after the last row.
+ * Opens the dialog that adds an item to a list of objects, by the list's Add…, such as Add module…, on the list's table
+ * toolbar, and returns the dialog. `list` is the list's JSON Pointer. The fields of the new item sit at the pointer after
+ * the last row.
  */
 export async function addListItem(page: Page, list: string): Promise<Locator> {
-  const field = page.getByTestId(`studio-field-${list}`)
-  const add = /^Add .+…$/
-  const inList = field.getByRole('button', { name: add })
-  const button =
-    (await inList.count()) > 0
-      ? inList
-      : field.locator('xpath=ancestor::section[1]').getByRole('button', { name: add })
-  await button.click()
+  await page
+    .getByTestId(`studio-field-${list}`)
+    .getByRole('button', { name: /^Add .+…$/ })
+    .click()
   return waitForDialog(page)
 }
 

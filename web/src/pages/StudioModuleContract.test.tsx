@@ -132,7 +132,7 @@ describe('StudioModuleContract', () => {
     expect(rowTexts(screen.getByTestId('studio-contract-ceiling'))[1]).toContain('read và update')
   })
 
-  it('draws Add state and Add transition as secondary buttons on the title rows of their tables', async () => {
+  it('draws Add state and Add transition on their tables toolbars in the main role, not in the title rows', async () => {
     renderView(
       new Response(
         JSON.stringify({ id: 'contract-id', kind: 'contract', name: 'ChecklistContract', content: contract }),
@@ -145,9 +145,9 @@ describe('StudioModuleContract', () => {
       [states, 'Add state'],
       [transitions, 'Add transition'],
     ] as const) {
-      const add = within(table).getByRole('button', { name })
-      expect(add).toHaveClass('ant-btn-variant-outlined')
-      expect(add).not.toHaveClass('ant-btn-variant-text')
+      const add = within(within(table).getByTestId('axis-table-actions')).getByRole('button', { name })
+      expect(add).toHaveClass('ant-btn-color-primary', 'ant-btn-variant-outlined')
+      expect(within(table).getAllByRole('button', { name })).toHaveLength(1)
     }
   })
 

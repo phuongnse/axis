@@ -117,9 +117,10 @@ export interface AxisBulkAction<T> {
 }
 
 /**
- * The toolbar of every table, see docs/reference/tables.md#tables. AxisTable draws the view's Search, Filter
- * Columns and Views on the left. The toolbar gives the right side: Refresh, the secondary actions such as Import and Export, and
- * the main action last. Each is there only when the table has it.
+ * The toolbar of every table, see docs/reference/tables.md#tables. AxisTable draws the view's title, Search, Filter,
+ * Columns and Views on the left, and Refresh last of that group. The right side holds only actions: the secondary
+ * actions, such as Import and Export, then the main action last. Each is there only when the table has it, and the
+ * right side is not drawn for a table with no action.
  */
 export interface AxisTableToolbar {
   onRefresh?: () => void
@@ -222,7 +223,7 @@ const foldFrom = 3
 
 /**
  * The one table of the platform, see docs/reference/tables.md#tables. It draws the toolbar in its fixed
- * order, with the Columns button after Search and Filter for a view that turns it on, then the Views button for a view with `saved`, the columns by their kind, rows and a header of the `tableRow` size, the row actions, which a row
+ * order, with the Columns button after Search and Filter for a view that turns it on, then the Views button for a view with `saved`, then Refresh, and on the right the secondary actions and the main action last, the columns by their kind, rows and a header of the `tableRow` size, the row actions, which a row
  * folds into one "…" menu from three on, or below 992 px from two on, the row checkboxes and the selection bar of the bulk actions, the paging, the columns that move under their row and then the sideways scrolling when the page is narrower than the columns, and the em
  * dash for an empty cell.
  */
@@ -635,7 +636,12 @@ export function AxisTable<T extends object>({
         <Flex justify="space-between" align="center" gap="small" wrap>
           {/* The search box keeps its own width, so Filter, Columns and Views follow it on one line, see
               docs/reference/tables.md#tables. */}
-          {(title !== undefined || searchable || filterable || arrangeable || view?.saved !== undefined) && (
+          {(title !== undefined ||
+            searchable ||
+            filterable ||
+            arrangeable ||
+            view?.saved !== undefined ||
+            toolbar.onRefresh !== undefined) && (
             <Flex gap="small" align="center" wrap style={{ minWidth: 0 }}>
               {title !== undefined && <div data-testid="axis-table-title">{title}</div>}
               {searchable && (
@@ -664,20 +670,22 @@ export function AxisTable<T extends object>({
                 />
               )}
               {view?.saved && <TableViewsButton saved={view.saved} />}
+              {toolbar.onRefresh && (
+                <AxisButton
+                  role="subtle"
+                  nameKey="shell.table.refresh"
+                  icon={<ReloadOutlined />}
+                  onClick={toolbar.onRefresh}
+                />
+              )}
             </Flex>
           )}
-          <Flex gap="small" style={{ marginInlineStart: 'auto' }}>
-            {toolbar.onRefresh && (
-              <AxisButton
-                role="subtle"
-                nameKey="shell.table.refresh"
-                icon={<ReloadOutlined />}
-                onClick={toolbar.onRefresh}
-              />
-            )}
-            {toolbar.secondary}
-            {toolbar.main}
-          </Flex>
+          {(toolbar.secondary !== undefined || toolbar.main !== undefined) && (
+            <Flex gap="small" style={{ marginInlineStart: 'auto' }} data-testid="axis-table-actions">
+              {toolbar.secondary}
+              {toolbar.main}
+            </Flex>
+          )}
         </Flex>
       )}
       {filterable && query?.filter && (

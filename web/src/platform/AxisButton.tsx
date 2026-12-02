@@ -277,26 +277,49 @@ export function AxisActionRow({
     <ActionRowContext.Provider value={!outlined}>
       <Flex gap="small" justify={justify} align={align} {...rowProps}>
         {children}
-        {fold && (folding && folded ? <FoldMenu actions={fold} /> : <FoldButtons actions={fold} />)}
+        {fold &&
+          (folding && folded ? (
+            <AxisMenuButton actions={fold} nameKey="shell.actionRow.more" icon={<EllipsisOutlined />} />
+          ) : (
+            <FoldButtons actions={fold} />
+          ))}
         {end}
       </Flex>
     </ActionRowContext.Provider>
   )
 }
 
-/** The "…" menu of `actions`, named More actions, see docs/reference/actions-and-controls.md#menus. */
-function FoldMenu({ actions }: { actions: readonly AxisAction[] }) {
+/**
+ * A button that opens a menu of `actions`, see docs/reference/actions-and-controls.md#menus. The menu is named by the text
+ * of `nameKey`, and its first entry takes the focus when it opens. With `icon`, the button is an icon-only subtle button,
+ * such as the "…" menu More actions. Without it, the button is a text button of `role`, which ends in a caret.
+ */
+export function AxisMenuButton({
+  actions,
+  nameKey,
+  icon,
+  role = 'secondary',
+  loading,
+}: {
+  actions: readonly AxisAction[]
+  /** The text key of the menu's name, which the button's name and tooltip also take. */
+  nameKey: string
+  /** The icon of an icon-only trigger. Without it, the trigger is a text button. */
+  icon?: ReactNode
+  /** The role of a text trigger. */
+  role?: 'secondary' | 'main'
+  loading?: boolean
+}) {
   const t = useText()
   return (
-    <Dropdown
-      trigger={['click']}
-      autoFocus
-      menu={{
-        ...menuOf(actions, t),
-        'aria-label': t('shell.actionRow.more'),
-      }}
-    >
-      <AxisButton role="subtle" nameKey="shell.actionRow.more" icon={<EllipsisOutlined />} />
+    <Dropdown trigger={['click']} autoFocus menu={{ ...menuOf(actions, t), 'aria-label': t(nameKey) }}>
+      {icon === undefined ? (
+        <AxisButton role={role} caret loading={loading}>
+          {t(nameKey)}
+        </AxisButton>
+      ) : (
+        <AxisButton role="subtle" nameKey={nameKey} icon={icon} loading={loading} />
+      )}
     </Dropdown>
   )
 }
@@ -337,7 +360,11 @@ export function TitleRowActions({ children, fold = [] }: { children?: ReactNode;
     <ActionRowContext.Provider value={false}>
       <Flex gap="small" align="center" wrap>
         {children}
-        {folded ? <FoldMenu actions={fold} /> : fold.length > 0 && <FoldButtons actions={fold} />}
+        {folded ? (
+          <AxisMenuButton actions={fold} nameKey="shell.actionRow.more" icon={<EllipsisOutlined />} />
+        ) : (
+          fold.length > 0 && <FoldButtons actions={fold} />
+        )}
       </Flex>
     </ActionRowContext.Provider>
   )

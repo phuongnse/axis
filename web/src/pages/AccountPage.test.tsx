@@ -364,6 +364,34 @@ describe('AccountPage', () => {
     expect(screen.getAllByRole('separator')).toHaveLength(2)
   })
 
+  it('puts Add on the Authenticators toolbar and End all other sessions on the Sessions toolbar, and fills each part', async () => {
+    stubServer(() => json(sessions(true)))
+    renderPage()
+
+    const authenticators = await screen.findByRole('region', { name: 'Authenticators' })
+    const add = within(within(authenticators).getByTestId('axis-table-actions')).getByRole('button', { name: 'Add' })
+    expect(add).toHaveClass('ant-btn-color-primary', 'ant-btn-variant-outlined')
+    expect(within(authenticators).getAllByRole('button', { name: 'Add' })).toHaveLength(1)
+
+    const active = screen.getByRole('region', { name: 'Active sessions' })
+    const end = within(within(active).getByTestId('axis-table-actions')).getByRole('button', {
+      name: 'End all other sessions',
+    })
+    expect(end).toHaveClass('ant-btn-variant-outlined')
+    expect(end).toHaveStyle({ color: designTokensFor('light').colour.dangerText })
+    expect(within(active).getAllByRole('button', { name: 'End all other sessions' })).toHaveLength(1)
+
+    // No wrapper between a table and its part sizes the table to its content.
+    for (const part of [authenticators, active]) {
+      const table = within(part).getByRole('table')
+      const wrappers: Element[] = []
+      for (let node = table.parentElement; node && node !== part; node = node.parentElement) {
+        wrappers.push(node)
+      }
+      expect(wrappers.some((node) => node.classList.contains('ant-flex-align-flex-start'))).toBe(false)
+    }
+  })
+
   it('shows only Active sessions, with no rule, to a user who is not an account', async () => {
     stubServer(
       () => json(sessions(true)),

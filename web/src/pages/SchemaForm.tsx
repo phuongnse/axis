@@ -131,9 +131,9 @@ function Sections({
         const itemSchema = singleSchema?.type === 'array' ? singleSchema.items : undefined
         const items = single === undefined ? undefined : (value[single] as unknown)
         const itemResolved = itemSchema === undefined ? undefined : resolveSchema(itemSchema, schema)
-        // A list of objects draws its own Add… into the slot in the heading, see ObjectList.
-        const tableInHeading = itemResolved !== undefined && isObjectList(itemResolved)
-        const fieldsIn = (slot: HTMLElement | null | undefined) => (
+        // A list of objects is a table with its own Add… on its toolbar, so its heading has none, see ObjectList.
+        const objectList = itemResolved !== undefined && isObjectList(itemResolved)
+        const fieldsIn = () => (
           <Flex vertical gap="small">
             {group.properties.map((name) =>
               renderProperty({
@@ -150,7 +150,6 @@ function Sections({
                 t,
                 kind,
                 named: name === single,
-                addIn: name === single && tableInHeading ? slot : undefined,
               }),
             )}
           </Flex>
@@ -158,7 +157,7 @@ function Sections({
         if (group.name === undefined) {
           return (
             <SectionPart key="rest" testName="rest">
-              {fieldsIn(undefined)}
+              {fieldsIn()}
             </SectionPart>
           )
         }
@@ -169,7 +168,7 @@ function Sections({
             testName={group.name}
             heading={{ title: t(prefix), line: t(`${prefix}.line`) }}
             action={
-              single !== undefined && itemSchema !== undefined && !tableInHeading ? (
+              single !== undefined && itemSchema !== undefined && !objectList ? (
                 <AxisButton
                   role="secondary"
                   onClick={() =>
@@ -184,7 +183,7 @@ function Sections({
               ) : null
             }
           >
-            {tableInHeading ? fieldsIn : fieldsIn(undefined)}
+            {fieldsIn()}
           </SectionPart>
         )
       })}
@@ -200,8 +199,6 @@ interface PropertyContext extends NodeProps {
   kind: unknown
   /** Whether the heading of a section names this property, see {@link SchemaNode}. */
   named?: boolean
-  /** The slot in the section's heading that a list of objects draws its Add… into, see {@link SchemaNode}. */
-  addIn?: Element | null
 }
 
 /** The node of one property of an object, with its label and help from the kind's field texts. */
@@ -219,7 +216,6 @@ function renderProperty({
   t,
   kind,
   named,
-  addIn,
 }: PropertyContext): ReactNode {
   const childPath = path === '' ? name : `${path}.${name}`
   const { label, help } = fieldTexts(t, kind, childPath, name)
@@ -237,7 +233,6 @@ function renderProperty({
       required={new Set(node.required).has(name)}
       readOnly={readOnlyNames?.has(name) ?? false}
       named={named}
-      addIn={addIn}
       onChange={onChange}
     />
   )
@@ -286,7 +281,6 @@ function SchemaNode({
   readOnly = false,
   item = false,
   named = false,
-  addIn,
   onChange,
 }: NodeProps & {
   name: string
@@ -296,8 +290,6 @@ function SchemaNode({
   item?: boolean
   /** Whether the heading of a section names this field, so it shows no label, help or group of its own. */
   named?: boolean
-  /** The element that a list of objects draws its Add… into, in place of the toolbar row of its table. */
-  addIn?: Element | null
 }) {
   const t = useText()
   const { colour, spacing } = useDesignTokens()
@@ -489,7 +481,6 @@ function SchemaNode({
         pointer={pointer}
         path={path}
         value={value}
-        addIn={addIn}
         onChange={onChange}
       />
     )
@@ -827,7 +818,6 @@ function ObjectList({
   pointer,
   path,
   value,
-  addIn,
   onChange,
 }: {
   itemSchema: JsonSchema
@@ -836,7 +826,6 @@ function ObjectList({
   pointer: string
   path: string
   value: unknown
-  addIn?: Element | null
   onChange: ChangeHandler
 }) {
   const t = useText()
@@ -938,7 +927,6 @@ function ObjectList({
         required={requiredShown}
         large={large}
         newItem={() => defaultFor(itemSchema, root) as Record<string, unknown>}
-        addIn={addIn}
         onChange={onChange}
         onDone={() => {
           for (const [key, text] of Object.entries(held)) {

@@ -13,7 +13,7 @@ be kept right.
   users page are all drawn by one shared table, `AxisTable` in `web/src/platform/`, on Ant Design's
   table, and the shared-widgets check refuses an import of `Table` from `antd` anywhere but
   `AxisTable.tsx`, see [what the build checks](shared-widgets.md#what-the-build-checks).
-- **Toolbar** _(planned, #5425)_. One toolbar holds for every table. Its left holds what reads the table, in
+- **Toolbar**. One toolbar holds for every table. Its left holds what reads the table, in
   this order: its title, Search, Filter, Columns and Views, and Refresh last, each when the table has it. Refresh
   only reads the rows again, so it ends the view controls. Its right holds only actions on the whole table: the
   secondary ones, such as Import, Export or End all other sessions, in the destructive tone where one removes,
@@ -112,7 +112,7 @@ be kept right.
   text share the width left in equal parts, and their text wraps. A table with no free text gives the
   width left to its last column. Every cell keeps `spacing-lg` on each side. Numbers sit on the right
   in tabular figures.
-- **A table fills its part** _(planned, #5425)_. A table fills the width of the part that holds it. Nothing around
+- **A table fills its part**. A table fills the width of the part that holds it. Nothing around
   it shrinks it to its content.
 - **Rows.** Every row and the header are of the `tableRow` height, whatever they hold, icon buttons
   included: `spacing-xs` above and below a `smallControl` line. A row of more lines grows and reads
