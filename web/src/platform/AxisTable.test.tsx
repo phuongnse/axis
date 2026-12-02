@@ -1,4 +1,3 @@
-import { DeleteOutlined } from '@ant-design/icons'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Button } from 'antd'
@@ -111,7 +110,7 @@ function AddressProbe() {
 const deleteAction: AxisAction = {
   key: 'delete',
   labelKey: 'row.delete',
-  icon: <DeleteOutlined />,
+  meaning: 'remove',
   destructive: true,
   onClick: vi.fn(),
 }

@@ -1,10 +1,9 @@
-import { SendOutlined } from '@ant-design/icons'
 import { AxisAlert } from './AxisAlert'
 import { useEffect, useMemo, useState } from 'react'
 import { AxisTable, type AxisColumn } from './AxisTable'
-import type { AxisAction } from './menuActions'
 import { formatValue } from './formatValue'
 import {
+  deadLetterActions,
   deadLetterCommands,
   fetchDeadLetters,
   forbidden,
@@ -166,16 +165,7 @@ export function DeadLetterList({ deadLettersPath, locale }: DeadLetterListProps)
             view={{ query: view, onChange: setView, total: load.page?.totalCount ?? 0 }}
             rowActions={{
               configured: deadLetterCommands.length,
-              actions: (item) =>
-                deadLetterCommands
-                  .filter((command) => item.commands.includes(command))
-                  .map((command): AxisAction => ({
-                    key: command,
-                    labelKey: `shell.inspector.commands.${command}`,
-                    ...(command === 'redeliver' ? { icon: <SendOutlined /> } : { meaning: 'remove' as const }),
-                    onClick: () => setOpen({ command, item }),
-                    attributes: { 'data-testid': `inspector-dead-letter-${command}-${item.id}` },
-                  })),
+              actions: (item) => deadLetterActions(item, (command) => setOpen({ command, item }), 'inspector'),
             }}
           />
         )}

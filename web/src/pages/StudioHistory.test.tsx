@@ -181,6 +181,7 @@ describe('StudioHistory', () => {
     const undoOf = (row: HTMLElement) => within(row).queryByRole('button', { name: /^Undo/ })
     expect(rows.map((row) => row.getAttribute('data-id'))).toEqual(['r3', 'r2', 'r1'])
     expect(undoOf(rows[0])).not.toBeNull()
+    expect(undoOf(rows[0])?.querySelector('.anticon-undo')).not.toBeNull()
     expect(undoOf(rows[1])).not.toBeNull()
     expect(undoOf(rows[2])).toBeNull()
   })

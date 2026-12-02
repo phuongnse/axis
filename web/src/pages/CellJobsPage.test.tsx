@@ -260,7 +260,7 @@ describe('CellJobsPage', () => {
 
     const table = await loadedTable()
     const rows = within(table).getAllByRole('row')
-    expect(within(rows[1]).getByRole('button', { name: 'Run again' })).toBeInTheDocument()
+    expect(within(rows[1]).getByRole('button', { name: 'Run again' }).querySelector('.anticon-redo')).not.toBeNull()
     expect(within(rows[2]).queryByRole('button', { name: 'Run again' })).not.toBeInTheDocument()
 
     await user.click(within(rows[1]).getByRole('button', { name: 'Run again' }))

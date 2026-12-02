@@ -2,6 +2,7 @@ import { apiFetch } from './api'
 import { fillText } from './fillText'
 import { formatDuration } from './formatValue'
 import { parseRecordJson, type RecordProblem } from './records'
+import type { AxisAction } from './menuActions'
 import type { StatusTone } from './statusTones'
 
 /** The states of a process instance, as the inspection API's `state` filter takes them. */
@@ -698,6 +699,26 @@ export const deadLetterCommands = ['redeliver', 'discard'] as const
 
 /** An operator command the dead letter list offers. */
 export type DeadLetterCommand = (typeof deadLetterCommands)[number]
+
+/**
+ * The row actions of a dead letter, one for each command it lists, see docs/reference/tables.md#tables. Redeliver and
+ * Discard take their icons from their meanings. Both dead letter lists build their rows with it.
+ */
+export function deadLetterActions(
+  item: DeadLetterItem,
+  onCommand: (command: DeadLetterCommand) => void,
+  testIdPrefix: string,
+): AxisAction[] {
+  return deadLetterCommands
+    .filter((command) => item.commands.includes(command))
+    .map((command) => ({
+      key: command,
+      labelKey: `shell.inspector.commands.${command}`,
+      meaning: command === 'redeliver' ? ('redeliver' as const) : ('remove' as const),
+      onClick: () => onCommand(command),
+      attributes: { 'data-testid': `${testIdPrefix}-dead-letter-${command}-${item.id}` },
+    }))
+}
 
 /**
  * A dead letter in the list of a process's dead letters. The ids that its kind lacks are `null`.

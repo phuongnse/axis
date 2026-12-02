@@ -897,6 +897,9 @@ function MovedCells({
   )
 }
 
+/** A row action with the icon its `meaning` gives, which only a row draws. A page cannot set it. */
+type RowAction = AxisAction & { icon?: ReactNode }
+
 /**
  * A row's actions: icon buttons only, or one "…" menu of text entries, never both, see
  * docs/reference/tables.md#tables. A row shows icon buttons when every action has an icon, which its `meaning` gives
@@ -910,14 +913,10 @@ export function RowActions({ actions, fold = false }: { actions: AxisAction[] | 
   if (actions === null || actions.length === 0) {
     return null
   }
-  const resolved = actions.map((action): AxisAction => {
+  const resolved = actions.map((action): RowAction => {
     const look = action.meaning && meaningLooks[action.meaning]
     // An action with a `label` has no meaning and no icon, so the cast only keeps the union's two shapes apart.
-    return {
-      ...action,
-      icon: look?.icon ?? action.icon,
-      destructive: action.destructive || look?.destructive,
-    } as AxisAction
+    return { ...action, icon: look?.icon, destructive: action.destructive || look?.destructive } as RowAction
   })
   const folded =
     resolved.some((action) => !action.icon) || resolved.length >= foldFrom || (resolved.length > 1 && (fold || narrow))
@@ -937,7 +936,7 @@ export function RowActions({ actions, fold = false }: { actions: AxisAction[] | 
  * One row action as a button. An action with a path in `href` is a router link, so a plain click opens it in place and
  * Ctrl+click opens a new tab, see docs/reference/actions-and-controls.md#opening-things.
  */
-function RowActionButton({ action }: { action: AxisAction }) {
+function RowActionButton({ action }: { action: RowAction }) {
   if (action.href?.startsWith('/')) {
     return <RouterRowAction action={action} />
   }
@@ -945,7 +944,7 @@ function RowActionButton({ action }: { action: AxisAction }) {
 }
 
 /** A row action whose `href` is a path in the site. The router opens it on a plain click, see `RowActionButton`. */
-function RouterRowAction({ action }: { action: AxisAction }) {
+function RouterRowAction({ action }: { action: RowAction }) {
   const go = useLinkClickHandler(action.href!)
   return <RowButton action={action} href={action.href} onClick={(event) => go(event as never)} />
 }
@@ -956,7 +955,7 @@ function RowButton({
   href,
   onClick,
 }: {
-  action: AxisAction
+  action: RowAction
   href?: string
   onClick?: (event: MouseEvent<HTMLButtonElement | HTMLAnchorElement>) => void
 }) {
