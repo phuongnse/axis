@@ -167,10 +167,10 @@ sorts and pages them, see [the list route](user-administration.md#read-routes).
 
 ### Disabling, enabling and resetting an authenticator
 
-- **Which commands** _(planned, #5426)_. A row's commands are icon buttons, see [row actions](tables.md#tables). A row that is
-  `active` or `invited` has "Disable", and a row that is `disabled` has "Enable" instead. A row for an
-  account, not a brokered user, has "Reset authenticator". Disable also shows on the administrator's own
-  row, where the server answers `409`.
+- **Which commands.** A row that is `active` or `invited` has "Disable", and a row that is `disabled` has "Enable"
+  instead. A row for an account, not a brokered user, has "Reset authenticator". Disable also shows on the
+  administrator's own row, where the server answers `409`.
+- **The commands' look** _(planned, #5426)_. A row's commands are icon buttons, see [row actions](tables.md#tables).
 - **Confirmation.** Each command asks for confirmation, names the person and the email, calls its route
   and loads the list again. The Disable and Reset confirmations add a line on the effect: the person's
   sessions end, and they cannot sign in until they are enabled, or their next sign-in asks them to add
@@ -358,8 +358,8 @@ tenant with no directory row. A `403` or `404` is not logged, and any other fail
   that was never used show the em dash. With no such client, the table says "No app has consent yet. People give
   consent when they connect an MCP client." A list that does not load says "The apps with consent could not be
   loaded." in place of the rows, and the switch above still works.
-- **Revoke** _(planned, #5426)_. Each row's Revoke is an icon button, see [row actions](tables.md#tables), that opens a
-  confirmation titled "Revoke the consent?". It names the
+- **Revoke** _(planned, #5426)_. Each row's Revoke is an icon button, see [row actions](tables.md#tables).
+- **The consent confirmation.** Revoke opens a confirmation titled "Revoke the consent?". It names the
   client by its name, or by its client ID when it has no name: "Every person's consent to {client} is removed, and its
   tokens stop working at once. People must consent again to use it." Only the confirmation's "Revoke" button sends
   `POST /api/tenant/connected-apps/{clientId}/revoke`. On `204` the tab reads `GET /api/tenant/connected-apps` again, so
@@ -429,4 +429,3 @@ person may restore. The rules, the routes and the refusals are in [recycle bin](
   Another person does not see the setting.
 - **Empty.** An empty bin says "The recycle bin is empty."
 - **Refusals.** A failed load shows an error message.
-

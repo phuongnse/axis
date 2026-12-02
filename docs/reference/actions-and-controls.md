@@ -12,12 +12,12 @@ A button's style follows its role, so the same kind of action always looks the s
 decides the rest. One shared button, `AxisButton` in `web/src/platform/`, takes the role, and each
 widget names a role, never an Ant Design button type.
 
-| Role      | Look                                                                            | Used for                                                                                                                                                                         |
-| --------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Finish    | Solid primary, or in the destructive tone a solid `danger` fill with white text | The one action that finishes a task, such as Save or Next, one per screen                                                                                                        |
+| Role      | Look                                                                            | Used for                                                                                                                                                                      |
+| --------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Finish    | Solid primary, or in the destructive tone a solid `danger` fill with white text | The one action that finishes a task, such as Save or Next, one per screen                                                                                                     |
 | Main      | Outlined in `primaryText`                                                       | The main action of a region: a table's main toolbar action, drawn last, such as New request, Add row of a child collection, and a `startProcess` action on a form or a detail |
-| Secondary | The default grey outline                                                        | Other actions, such as Cancel and Import                                                                                                                                         |
-| Subtle    | Borderless in the text colour, with a light fill on hover and focus             | Tools such as Refresh, Format and Undo, header controls such as the account button, and icon-only buttons. Choose and Clear of a `reference` field are bordered and joined       |
+| Secondary | The default grey outline                                                        | Other actions, such as Cancel and Import                                                                                                                                      |
+| Subtle    | Borderless in the text colour, with a light fill on hover and focus             | Tools such as Refresh, Format and Undo, header controls such as the account button, and icon-only buttons. Choose and Clear of a `reference` field are bordered and joined    |
 
 - **Four roles, by weight.** Finish is a solid fill, the one action that finishes a task, one a screen.
   Main is outlined in `primaryText`, the main action of a region, one a region. Secondary is the default grey outline,
@@ -139,8 +139,8 @@ choices.
   title row. From three on, the actions the heading marks as foldable fold into one "…" menu of two or more.
 - **A destructive entry comes last.** In a menu of actions, a destructive entry comes after the others, behind one
   divider.
-- **A menu never holds one entry**. A menu has at least two entries. A row's "…" menu is the one exception, as
-  [row actions](tables.md#tables) say.
+- **A menu never holds one entry**. A menu has at least two entries.
+- **A row's menu of one entry** _(planned, #5426)_. A row's "…" menu may hold one entry, as [row actions](tables.md#tables) say.
 
 ## Fields
 

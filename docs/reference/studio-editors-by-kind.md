@@ -140,14 +140,14 @@ body as nested lists, and a row opens its widget's panel at its own pointer, suc
   `<type><n>`, such as `table1`, with the first `n` free on the page at any depth, ignoring letter case.
   A new `columns` starts with the columns `column1` and `column2` of width 6, a new `tabs` with `tab1`,
   and a new `section` empty.
-- **Moving** _(planned, #5426)_. Every row has a Move to picker and three icon buttons at its end, Move up, Move down
-  and Delete, see [row actions](tables.md#tables). Delete is destructive. The actions change only the list that holds
-  the widget, Move up is off on the list's first row and Move down on its last. The row's button
-  that selects the widget is a subtle button on the selected tint in `primaryText`, with `aria-pressed="true"`
-  while the widget is selected and `aria-pressed="false"` otherwise.
-  Move to lists every other widget list as a path, such as
+- **Moving.** Every row has a Move to picker at its end. Move to lists every other widget list as a path, such as
   `Page › columns 1 › Column 2`, leaves out the widget's own list and the lists inside it, and replaces
   the page's `widgets` in one change. A type change or a move keeps the widget's name.
+- **Selecting.** The row's button that selects the widget is a subtle button on the selected tint in `primaryText`,
+  with `aria-pressed="true"` while the widget is selected and `aria-pressed="false"` otherwise.
+- **The row's actions** _(planned, #5426)_. Every row has three icon buttons, Move up, Move down and Delete, see
+  [row actions](tables.md#tables). Delete is destructive. The actions change only the list that holds the widget,
+  Move up is off on the list's first row and Move down on its last.
 - **Fixed containers.** A container's type is fixed. The compiler reports the depth limit and an empty
   list after the save.
 
