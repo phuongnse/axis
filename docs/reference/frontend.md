@@ -302,16 +302,18 @@ response looks like this:
         "recordsPath": "/api/apps/RecordsApp/entities/Item/records",
         "fields": [
           {
-            "name": "name", "type": "text", "labelKey": null,
+            "name": "name", "type": "text", "labelKey": null, "helpKey": null,
             "required": true, "unique": false, "computed": false, "sequence": false,
             "creator": false, "maxLength": 100, "minLength": null,
-            "precision": null, "scale": null, "currency": null, "currencyField": null, "min": null, "max": null, "values": null, "valueLabelKeys": null, "target": null, "fields": null
+            "precision": null, "scale": null, "currency": null, "currencyField": null, "min": null, "max": null, "values": null, "valueLabelKeys": null,
+            "maxSize": null, "accept": null, "uploadPath": null, "downloadPath": null, "usersPath": null, "target": null, "fields": null
           },
           {
-            "name": "department", "type": "reference", "labelKey": "item.department",
+            "name": "department", "type": "reference", "labelKey": "item.department", "helpKey": null,
             "required": false, "unique": false, "computed": false, "sequence": false,
             "creator": false, "maxLength": null, "minLength": null, "precision": null,
-            "scale": null, "currency": null, "currencyField": null, "min": null, "max": null, "values": null, "valueLabelKeys": null, "target": {
+            "scale": null, "currency": null, "currencyField": null, "min": null, "max": null, "values": null, "valueLabelKeys": null,
+            "maxSize": null, "accept": null, "uploadPath": null, "downloadPath": null, "usersPath": null, "target": {
               "entity": "Department",
               "displayField": "name",
               "recordsPath": "/api/apps/RecordsApp/entities/Department/records"
@@ -431,12 +433,13 @@ columns, one holding a table and the other a section with a task inbox:
   either. Forms show a child collection's rows and a `references` field's records as a list, and a detail shows a
   `references` field's labels.
 - **A field's keys.** Each field has its name, its `type` as written in entity files (such as `date-time`), its label
-  key, `required`, `unique`, `computed`, `sequence` and `creator`, `maxLength` and `minLength` for text, `min` and `max`
+  key, `helpKey` (the text key of the field's [help](resource-files.md), or `null`), `required`, `unique`, `computed`,
+  `sequence` and `creator`, `maxLength` and `minLength` for text, `min` and `max`
   for integer, decimal, date and date-time, `precision` and `scale` for decimal and money, `currency` (the fixed code)
   or `currencyField` (the field holding the code) for money, `values` for enum, `valueLabelKeys` for an enum with
   `valueLabels`, `maxSize`, `accept`, `uploadPath` and `downloadPath` for file, `usersPath` for a text field marked
   `userId`, `target` for reference and references, and `fields` for child collection. A property the field's type
-  does not have, or a label the file leaves out, is `null` and never left out.
+  does not have, or a label or help the file leaves out, is `null` and never left out.
 - **`min` and `max`** are strings in the entity file's literal form, such as `"0.5"` or `"2026-01-01"`.
 - **`valueLabelKeys`** maps each enum value to the text key of its label, and is `null` when the enum has no labels.
 - **File fields.** `maxSize` (bytes) and `accept` (media types) are the entity file's, or `null` when it declares
