@@ -4,6 +4,7 @@ import { AxisTable } from '../platform/AxisTable'
 import { numberColumn } from '../platform/numberColumn'
 import { useDesignTokens } from '../platform/themeMode'
 import { Chart } from '../platform/Chart'
+import { EmptyState } from '../platform/EmptyState'
 import { SectionPart } from '../platform/SectionParts'
 import { useText } from '../platform/texts'
 import { StatusTag } from '../platform/StatusTag'
@@ -187,16 +188,16 @@ export function TenantUsageSection() {
     formatValue({ name: 'day', type: 'date' }, entry.day, {}, { locale, text: t }),
   )
   const chart = (titleKey: string, testId: string, content: Omit<Parameters<typeof Chart>[0], 'title'>) => (
-    <Flex vertical gap={spacing.xs / 2} data-testid={testId}>
+    <Flex vertical gap={spacing.xs} data-testid={testId}>
       <Typography.Text type="secondary">{t(titleKey)}</Typography.Text>
       <Chart title={t(titleKey)} {...content} />
     </Flex>
   )
   const days = (
-    <Flex vertical gap="small">
+    <Flex vertical gap={spacing.xs}>
       <Typography.Text strong>{t('shell.users.usage.days.title')}</Typography.Text>
       {usage.days.length === 0 ? (
-        <Typography.Text type="secondary">{t('shell.users.usage.noDays')}</Typography.Text>
+        <EmptyState text={t('shell.users.usage.noDays')} />
       ) : (
         <Flex vertical gap={spacing.lg}>
           {chart('shell.users.usage.chart.storage', 'tenant-usage-storage', {
