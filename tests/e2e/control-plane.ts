@@ -10,7 +10,6 @@ import { required } from './server-settings'
 const repositoryRoot = path.resolve(import.meta.dirname, '..', '..')
 const controlPlaneProject = path.join(repositoryRoot, 'controlplane', 'src', 'Axis.ControlPlane')
 const controlPlaneDll = path.join(controlPlaneProject, 'bin', 'Release', 'net10.0', 'Axis.ControlPlane.dll')
-const logPath = path.join(repositoryRoot, 'artifacts', 'logs', 'e2e-controlplane-journey.log')
 const readyTimeout = 90_000
 
 /**
@@ -77,23 +76,31 @@ function connectionString(database: string, role: string): string {
 }
 
 /**
- * Starts a control plane of the spec's own, with its own databases `axis_cp_journey` and `axis_dir_journey`, and returns
+ * Starts a control plane of the spec's own, with its own databases `axis_cp_<name>` and `axis_dir_<name>`, and returns
  * once it answers /health/live. The run's shared control plane has no cell, which sign-up.spec.ts relies on, and a
- * second process on its databases would also take that spec's `provisionTenant` jobs. This one is the control plane of
+ * second process on its databases would also take that spec's `provisionTenant` jobs. Two specs that run side by side
+ * need their own `options.name` each, which defaults to `journey`. This one is the control plane of
  * the region `vn` with the tenant domain `localhost`, offers the Approvals application, and has one cell, `vn-1`, which
  * it reaches at `cell.internalUrl` with the token of `cell.clientId` from `cell.tokenUrl`. The run's certificate is its
  * client certificate and the authority it trusts. Once the directory has migrated, the function seeds the region and the
- * cell in it. The output goes to artifacts/logs/e2e-controlplane-journey.log. `stop` ends it with SIGTERM, and with
- * SIGKILL after 15 seconds.
+ * cell in it. `options.env` is added last, so it adds settings and replaces the ones above. The output goes to
+ * artifacts/logs/e2e-controlplane-<name>.log. `stop` ends it with SIGTERM, and with SIGKILL after 15 seconds.
  */
-export async function startControlPlane(cell: {
-  internalUrl: string
-  tokenUrl: string
-  clientId: string
-  clientSecret: string
-}): Promise<{ url: string; stop(): Promise<void> }> {
-  createDatabase('axis_cp_journey', 'axis_controlplane')
-  createDatabase('axis_dir_journey', 'axis_directory')
+export async function startControlPlane(
+  cell: {
+    internalUrl: string
+    tokenUrl: string
+    clientId: string
+    clientSecret: string
+  },
+  options: { name?: string; env?: Record<string, string> } = {},
+): Promise<{ url: string; stop(): Promise<void> }> {
+  const name = options.name ?? 'journey'
+  const controlPlaneDatabase = `axis_cp_${name}`
+  const directoryDatabase = `axis_dir_${name}`
+  const logPath = path.join(repositoryRoot, 'artifacts', 'logs', `e2e-controlplane-${name}.log`)
+  createDatabase(controlPlaneDatabase, 'axis_controlplane')
+  createDatabase(directoryDatabase, 'axis_directory')
   const url = `http://127.0.0.1:${await sparePort()}`
   const certificate = required('AXIS_E2E_TLS_CERT', 'the path of the certificate of the run')
   const key = required('AXIS_E2E_TLS_KEY', 'the path of the private key of the run')
@@ -106,8 +113,8 @@ export async function startControlPlane(cell: {
       ASPNETCORE_ENVIRONMENT: 'Testing',
       ControlPlane__Region: 'vn',
       ControlPlane__TenantDomain: 'localhost',
-      ControlPlane__ConnectionString: connectionString('axis_cp_journey', 'axis_controlplane'),
-      ControlPlane__DirectoryConnectionString: connectionString('axis_dir_journey', 'axis_directory'),
+      ControlPlane__ConnectionString: connectionString(controlPlaneDatabase, 'axis_controlplane'),
+      ControlPlane__DirectoryConnectionString: connectionString(directoryDatabase, 'axis_directory'),
       ControlPlane__Dns__Provider: 'InMemory',
       ControlPlane__MailFrom: 'no-reply@localhost',
       ControlPlane__Mail__Host: '127.0.0.1',
@@ -154,6 +161,7 @@ export async function startControlPlane(cell: {
       ControlPlane__CellClientCertificate__Path: certificate,
       ControlPlane__CellClientCertificate__KeyPath: key,
       ControlPlane__CellCertificateAuthorityPath: certificate,
+      ...options.env,
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
@@ -192,7 +200,7 @@ export async function startControlPlane(cell: {
     // The directory has migrated by now. The cap is high because the control plane counts every tenant of the shared
     // platform database against it, which the other cell specs fill too.
     psql(
-      'axis_dir_journey',
+      directoryDatabase,
       `INSERT INTO directory.regions (code, tenant_domain, api_url) VALUES ('vn', 'localhost', 'https://api.localhost') ON CONFLICT DO NOTHING; INSERT INTO directory.cells (id, region_code, internal_url, cap) VALUES ('vn-1', 'vn', '${cell.internalUrl}', 1000) ON CONFLICT DO NOTHING`,
     )
   } catch (error) {
