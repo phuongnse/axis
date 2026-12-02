@@ -515,7 +515,7 @@ transitions through a layer, and relaxes and restores points.
   prefix: `states.filter`, `transitions.filter`, `validations.filter`, `effects.filter` or `ceiling.filter`. A state or
   transition that the saved contract does not have stays shown under any filter, so an author sees what they just
   added. A change to a filter does not ask to leave without saving.
-- **Add state and Add transition on the toolbars** _(planned, #5425)_. Add state and Add transition sit on the States
+- **Add state and Add transition on the toolbars**. Add state and Add transition sit on the States
   and Transitions tables' toolbars in the main role, see [tables](tables.md#tables).
 - **Added states and transitions.** **Add state** and **Add transition** each open a dialog. A contract with a lifecycle shows each table with its
   empty message when it has no rows, so its Add button stays reachable. A state takes a

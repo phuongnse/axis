@@ -259,11 +259,6 @@ export function SeedGrid({
     <SectionPart
       testName="records"
       heading={{ title: t('shell.studio.field.seed.records'), line: t('shell.studio.field.seed.records.help') }}
-      action={
-        <AxisButton role="secondary" onClick={() => onChange('/records', [...list, { id: newUuid(), values: {} }])}>
-          {t('shell.studio.seed.addRecord')}
-        </AxisButton>
-      }
     >
       <div data-testid="studio-field-/records">
         <Flex vertical gap="small" data-testid="studio-seed-grid">
@@ -273,6 +268,13 @@ export function SeedGrid({
             view={{ query: view, onChange: setView, paging: false }}
             keep={(row) => !savedIds.includes(row.id)}
             emptyText={t('shell.table.empty')}
+            toolbar={{
+              main: (
+                <AxisButton role="main" onClick={() => onChange('/records', [...list, { id: newUuid(), values: {} }])}>
+                  {t('shell.studio.seed.addRecord')}
+                </AxisButton>
+              ),
+            }}
             rowAttributes={(row) =>
               ({ 'data-testid': 'studio-seed-row', 'data-record-id': display(row.id) }) as HTMLAttributes<HTMLElement>
             }

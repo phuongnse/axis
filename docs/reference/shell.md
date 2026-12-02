@@ -145,7 +145,7 @@ their own controls where they expect them.
 - **Fields as wide as each other**. Every field of a region is as wide as the others, and no button stands
   loose beside an input. An action of the whole region, such as Reset or Import, sits in its title row, and an action
   of one control goes with the control.
-- **A table's actions sit on its toolbar** _(planned, #5425)_. An action on a table sits on the table's own toolbar,
+- **A table's actions sit on its toolbar**. An action on a table sits on the table's own toolbar,
   never in the region's title row, see [tables](tables.md#tables).
 - **A title row's tools are light**. Tools such as the explorer's New and Refresh are subtle buttons, or
   icon-only ones with their names as tooltips, at the usual button size. A region's main action there keeps its border,

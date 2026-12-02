@@ -1464,7 +1464,7 @@ describe('TableWidget', () => {
       })
     })
 
-    it('puts the first toolbar action last, after Refresh, Import and Export', async () => {
+    it('puts the actions on the right with the first toolbar action last, and Refresh last on the left', async () => {
       stubRecords()
       const main: NavigateAction = { ...open, record: null, labelKey: 'note.add' }
       const other: NavigateAction = { ...main, labelKey: 'note.close' }
@@ -1476,12 +1476,15 @@ describe('TableWidget', () => {
       })
 
       await screen.findByRole('row', { name: /Buy paper/ })
-      const bar = screen.getByRole('button', { name: 'Refresh' }).parentElement!
+      const refresh = screen.getByRole('button', { name: 'Refresh' })
+      expect(refresh.parentElement!.lastElementChild).toBe(refresh)
+      const actions = screen.getByTestId('axis-table-actions')
+      expect(within(actions).queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument()
       expect(
-        within(bar)
+        within(actions)
           .getAllByRole('button')
           .map((button) => button.textContent || button.getAttribute('aria-label')),
-      ).toEqual(['Refresh', 'Import…', 'Export', 'Close note', 'Add note'])
+      ).toEqual(['Import…', 'Export', 'Close note', 'Add note'])
     })
   })
 
@@ -2135,6 +2138,18 @@ describe('TableWidget export', () => {
     createObjectURL.mockClear()
     revokeObjectURL.mockClear()
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL }))
+  })
+
+  it('opens a menu named Export, with its first entry focused, and ends the button in a caret', async () => {
+    stubExport(() => file())
+    renderWidget('', exportWidget)
+
+    const button = await screen.findByRole('button', { name: 'Export' })
+    expect(button.querySelector('.anticon-down')).not.toBeNull()
+    await userEvent.click(button)
+
+    expect(await screen.findByRole('menu', { name: 'Export' })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'CSV' })).toHaveFocus())
   })
 
   it('shows the Export button when the access lists export and hides it when it does not', async () => {

@@ -706,7 +706,7 @@ describe('AxisTable', () => {
       expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument()
     })
 
-    it('puts Search and Filter on the left, then Refresh, the secondary actions and the main action last', () => {
+    it('puts Search, Filter and Refresh last on the left, then the secondary actions and the main action on the right', () => {
       const searchable: AxisColumn<Row> = {
         ...nameColumn,
         searchText: (row) => row.name ?? '',
@@ -731,16 +731,27 @@ describe('AxisTable', () => {
       const search = screen.getByRole('searchbox', { name: 'Search' })
       const filter = screen.getByRole('button', { name: 'Filter' })
       const refresh = screen.getByRole('button', { name: 'Refresh' })
-      const right = refresh.parentElement!
-      expect(
-        within(right)
-          .getAllByRole('button')
-          .map((button) => button.textContent || button.getAttribute('aria-label')),
-      ).toEqual(['Refresh', 'Import', 'Export', 'Add'])
-      expect(within(right).queryByRole('searchbox')).not.toBeInTheDocument()
-      expect(within(right).queryByRole('button', { name: 'Filter' })).not.toBeInTheDocument()
+      // Refresh is the last control of the left group, after Search and Filter.
+      expect(refresh.parentElement!.lastElementChild).toBe(refresh)
       expect(search.compareDocumentPosition(filter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       expect(filter.compareDocumentPosition(refresh) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      // The right group holds the actions only, the secondary ones first and the main one last.
+      const actions = screen.getByTestId('axis-table-actions')
+      expect(
+        within(actions)
+          .getAllByRole('button')
+          .map((button) => button.textContent || button.getAttribute('aria-label')),
+      ).toEqual(['Import', 'Export', 'Add'])
+      expect(within(actions).queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument()
+      expect(within(actions).queryByRole('searchbox')).not.toBeInTheDocument()
+      expect(within(actions).queryByRole('button', { name: 'Filter' })).not.toBeInTheDocument()
+    })
+
+    it('draws no actions group for a table whose toolbar holds only Refresh', () => {
+      renderTable({ toolbar: { onRefresh: () => {} } })
+
+      expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument()
+      expect(screen.queryByTestId('axis-table-actions')).not.toBeInTheDocument()
     })
 
     describe('search box width', () => {

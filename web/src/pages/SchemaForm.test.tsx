@@ -356,17 +356,14 @@ describe('SchemaForm sections', () => {
     expect(screen.queryByRole('heading')).toBeNull()
   })
 
-  it('puts the Add module… of the Modules list in the section heading, with no toolbar in the table', async () => {
+  it('puts the Add module… of the Modules list on the table toolbar in the main role, not in the section heading', async () => {
     renderForm((await loadKindSchema('application'))!, applicationValue)
 
     const section = screen.getByTestId('studio-section-modules')
-    const add = within(section).getAllByRole('button', { name: 'Add module…' })
-    expect(add).toHaveLength(1)
-    expect(add[0]).toHaveClass('ant-btn-variant-outlined')
-    expect(add[0]).not.toHaveClass('ant-btn-variant-text')
-    expect(
-      within(screen.getByTestId('studio-field-/modules')).queryByRole('button', { name: 'Add module…' }),
-    ).toBeNull()
+    const actions = within(section).getByTestId('axis-table-actions')
+    const add = within(actions).getByRole('button', { name: 'Add module…' })
+    expect(add).toHaveClass('ant-btn-color-primary', 'ant-btn-variant-outlined')
+    expect(within(section).getAllByRole('button', { name: 'Add module…' })).toHaveLength(1)
   })
 
   it('adds a module only on Done of the Add module dialog', async () => {

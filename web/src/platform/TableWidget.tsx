@@ -1,10 +1,10 @@
-import { Dropdown, Modal } from 'antd'
+import { Modal } from 'antd'
 import { AxisAlert } from './AxisAlert'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
-import { AxisButton } from './AxisButton'
+import { AxisButton, AxisMenuButton } from './AxisButton'
 import { AxisTable, type AxisColumn } from './AxisTable'
-import { menuOf, type AxisAction } from './menuActions'
+import type { AxisAction } from './menuActions'
 import { DialogFooter } from './DialogFooter'
 import { useCanvasActions } from './canvasActions'
 import { EmptyDash } from './EmptyValue'
@@ -201,10 +201,10 @@ function ResolvedOpenLink({
  * action is the link. A `reference` cell is a link to its record's page, in every column where the row's link does not
  * hold it, and plain text where the entity has no record page. The other row actions show in the row, a delete as a
  * trash icon. Three or more configured ones fold a row into one "Actions" menu, and below 992 px a row with two or more
- * does, so a row with one action shows it as a button. The toolbar always shows. Its right side has a Refresh
- * button that loads the current page of rows again, then Import, Export and the toolbar actions, with the first toolbar
- * action last. The table is drawn on `AxisTable`, which owns the
- * toolbar order, the column widths, the 40 px rows, the folding of row actions, the paging and the em dash of an empty
+ * does, so a row with one action shows it as a button. The toolbar always shows. Its left side ends in a Refresh
+ * button that loads the current page of rows again, after Search, Filter, Columns and Views. Its right side holds
+ * Import, Export and the toolbar actions, with the first toolbar action last, see docs/reference/tables.md#tables. The
+ * table is drawn on `AxisTable`, which owns the toolbar order, the column widths, the 40 px rows, the folding of row actions, the paging and the em dash of an empty
  * cell. Text, reference and file columns are free text: they share the width left in equal parts and wrap at the
  * edge of their column. Every other column, an enum too, fits its content.
  * Paging and sorting live in the URL as the API's `page`, `pageSize` and `sort`, so reload, sharing
@@ -636,6 +636,8 @@ export function TableWidget({ sitePath, pageName, widget, locale, pageValues }: 
   const canImport = widget.entity !== null && widget.access?.actions.includes('import') === true
   // A table whose access lists export offers a file of what it shows. The canvas draws the button and exports nothing.
   const canExport = widget.access?.actions.includes('export') === true
+  // The right side of the toolbar is drawn only when it has an action, see docs/reference/tables.md#tables.
+  const hasSecondary = canImport || canExport || toolbarButtons.length > 1
 
   // The first shown toolbar action is the main action, so it comes last, after the secondary ones.
   const toolbarButton = ({ action, path, index }: (typeof toolbarButtons)[number]) => (
@@ -675,7 +677,7 @@ export function TableWidget({ sitePath, pageName, widget, locale, pageValues }: 
             setReloads((count) => count + 1)
           }
         },
-        secondary: (
+        secondary: hasSecondary ? (
           <>
             {canImport && (
               <AxisButton role="secondary" onClick={() => !canvas.active && setImporting(true)}>
@@ -683,34 +685,26 @@ export function TableWidget({ sitePath, pageName, widget, locale, pageValues }: 
               </AxisButton>
             )}
             {canExport && (
-              <Dropdown
-                trigger={['click']}
-                menu={{
-                  ...menuOf(
-                    [
-                      {
-                        key: 'csv',
-                        labelKey: 'shell.table.exportCsv',
-                        onClick: () => !canvas.active && void runExport('csv'),
-                      },
-                      {
-                        key: 'xlsx',
-                        labelKey: 'shell.table.exportXlsx',
-                        onClick: () => !canvas.active && void runExport('xlsx'),
-                      },
-                    ],
-                    t,
-                  ),
-                }}
-              >
-                <AxisButton role="secondary" loading={exporting}>
-                  {t('shell.table.export')}
-                </AxisButton>
-              </Dropdown>
+              <AxisMenuButton
+                nameKey="shell.table.export"
+                loading={exporting}
+                actions={[
+                  {
+                    key: 'csv',
+                    labelKey: 'shell.table.exportCsv',
+                    onClick: () => !canvas.active && void runExport('csv'),
+                  },
+                  {
+                    key: 'xlsx',
+                    labelKey: 'shell.table.exportXlsx',
+                    onClick: () => !canvas.active && void runExport('xlsx'),
+                  },
+                ]}
+              />
             )}
             {toolbarButtons.slice(1).map(toolbarButton)}
           </>
-        ),
+        ) : undefined,
         main: toolbarButtons[0] ? toolbarButton(toolbarButtons[0]) : undefined,
       }}
       below={

@@ -238,9 +238,9 @@ interface ContractFilter<T> {
 
 /**
  * A table of the contract with a Filter on each column that gives `filter`, kept in the address under `prefix`. It
- * shows every row on one page. A row that `keep` names stays shown under any filter. Its `action`, such as Add state,
- * is a secondary button on the table's title row, see docs/reference/shell.md#layout. The table shows with its empty message
- * while it has an `action` and no rows, so the action stays reachable.
+ * shows every row on one page. A row that `keep` names stays shown under any filter. Its `main`, such as Add state,
+ * is the table's main action on its toolbar, see docs/reference/tables.md#tables. The table shows with its empty message
+ * while it has a `main` and no rows, so the action stays reachable.
  */
 function ContractTable<T extends object>({
   testId,
@@ -249,7 +249,7 @@ function ContractTable<T extends object>({
   rows,
   columns,
   keep,
-  action,
+  main,
 }: {
   testId: string
   title: string
@@ -262,7 +262,7 @@ function ContractTable<T extends object>({
     filter?: ContractFilter<T>
   }[]
   keep?: (row: T) => boolean
-  action?: React.ReactNode
+  main?: React.ReactNode
 }) {
   const t = useText()
   // The signature keeps the fields the same between draws, as `useTableView` needs.
@@ -279,14 +279,15 @@ function ContractTable<T extends object>({
     [signature],
   )
   const { view, setView } = useTableView(fields, recordPageSize, noParameters, false, true, false, prefix)
-  if (rows.length === 0 && action === undefined) {
+  if (rows.length === 0 && main === undefined) {
     return null
   }
   return (
-    <SectionPart testId={testId} heading={{ title }} action={action}>
+    <SectionPart testId={testId} heading={{ title }}>
       <AxisTable<{ key: number; row: T }>
         rowKey={(entry) => String(entry.key)}
         emptyText={t('shell.table.empty')}
+        toolbar={main === undefined ? undefined : { main }}
         dataSource={rows.map((row, key) => ({ key, row }))}
         view={{ query: view, onChange: setView, paging: false }}
         keep={keep && ((entry) => keep(entry.row))}
@@ -763,10 +764,10 @@ export function StudioModuleContract({
           prefix="states."
           rows={view.states}
           keep={(row) => !savedStates.has(row.name)}
-          action={
+          main={
             hasLifecycle ? (
               <AxisButton
-                role="secondary"
+                role="main"
                 data-testid="studio-contract-add-state"
                 disabled={saving || reconnecting}
                 onClick={() => setStateOpen(true)}
@@ -811,10 +812,10 @@ export function StudioModuleContract({
           prefix="transitions."
           rows={view.transitions}
           keep={(row) => !savedTransitions.has(row.name)}
-          action={
+          main={
             hasLifecycle ? (
               <AxisButton
-                role="secondary"
+                role="main"
                 data-testid="studio-contract-add-transition"
                 disabled={saving || reconnecting}
                 onClick={() => setTransitionOpen(true)}

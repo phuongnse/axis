@@ -54,7 +54,7 @@ sign-in first. A signed-out visit shows the sign-in prompt, because the list cal
   a `403`, the page loads the list again, and any other answer shows an error message.
 - **End as an icon** _(planned, #5426)_. A session's End is an icon button in the destructive tone, see
   [row actions](tables.md#tables).
-- **The tables' actions** _(planned, #5425)_. Authenticators' Add is the main action on the Authenticators table's
+- **The tables' actions**. Authenticators' Add is the main action on the Authenticators table's
   toolbar. End all other sessions is a secondary action in the destructive tone on the sessions table's toolbar, see
   [tables](tables.md#tables). Both tables fill the width of the tab.
 - **Sign in again.** When `endAllowed` is `false`, both kinds of button are disabled, and a message

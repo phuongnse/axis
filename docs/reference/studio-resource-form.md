@@ -19,7 +19,7 @@ with no heading. A property that no section names goes to a last section with no
 
 - **One field in a section.** A section that holds one field names it in its heading, so the field has
   no label of its own. A section that holds one object shows the object's fields itself.
-- **One list in a section** _(planned, #5425)_. A section that holds one list of objects, which is a table, puts the
+- **One list in a section**. A section that holds one list of objects, which is a table, puts the
   list's Add… on the table's toolbar in the main role, not on the section's heading, see [tables](tables.md#tables).
 - **One rhythm.** There is `spacing-md` on each side of the rule.
 - **One shared part.** The section is `SectionPart`, in `SectionParts`, one shared part that the generic form
@@ -32,7 +32,7 @@ with no heading. A property that no section names goes to a last section with no
   A module data source, rule, trigger, sequence, event, seed or entity draws the same parts, under its Customized tag and Reset all.
 - **Add… in the heading of a list that is not a table**. An endpoint's values, a site's sign-in providers and a
   form's steps are not tables, so their Add… sits on the right of their heading, see [buttons](actions-and-controls.md#buttons).
-- **A seed's records** _(planned, #5425)_. The records grid is a table, so its Add record sits on the table's toolbar
+- **A seed's records**. The records grid is a table, so its Add record sits on the table's toolbar
   in the main role, see [tables](tables.md#tables).
 - **Every Studio form is built from it.** The entity designer draws its sections through it too.
 
