@@ -52,7 +52,7 @@ sign-in first. A signed-out visit shows the sign-in prompt, because the list cal
 - **Ending sessions.** Every other row has End as a row action (`DELETE /api/me/sessions/{id}`). End all
   other sessions (`DELETE /api/me/sessions`) is disabled when no other session exists. After a `204` or
   a `403`, the page loads the list again, and any other answer shows an error message.
-- **End as an icon** _(planned, #5426)_. A session's End is an icon button in the destructive tone, see
+- **End as an icon**. A session's End is an icon button in the destructive tone, see
   [row actions](tables.md#tables).
 - **The tables' actions**. Authenticators' Add is the main action on the Authenticators table's
   toolbar. End all other sessions is a secondary action in the destructive tone on the sessions table's toolbar, see
@@ -170,7 +170,7 @@ sorts and pages them, see [the list route](user-administration.md#read-routes).
 - **Which commands.** A row that is `active` or `invited` has "Disable", and a row that is `disabled` has "Enable"
   instead. A row for an account, not a brokered user, has "Reset authenticator". Disable also shows on the
   administrator's own row, where the server answers `409`.
-- **The commands' look** _(planned, #5426)_. A row's commands are icon buttons, see [row actions](tables.md#tables).
+- **The commands' look**. A row's commands are icon buttons, see [row actions](tables.md#tables).
 - **Confirmation.** Each command asks for confirmation, names the person and the email, calls its route
   and loads the list again. The Disable and Reset confirmations add a line on the effect: the person's
   sessions end, and they cannot sign in until they are enabled, or their next sign-in asks them to add
@@ -358,7 +358,7 @@ tenant with no directory row. A `403` or `404` is not logged, and any other fail
   that was never used show the em dash. With no such client, the table says "No app has consent yet. People give
   consent when they connect an MCP client." A list that does not load says "The apps with consent could not be
   loaded." in place of the rows, and the switch above still works.
-- **Revoke** _(planned, #5426)_. Each row's Revoke is an icon button, see [row actions](tables.md#tables).
+- **Revoke**. Each row's Revoke is an icon button, see [row actions](tables.md#tables).
 - **The consent confirmation.** Revoke opens a confirmation titled "Revoke the consent?". It names the
   client by its name, or by its client ID when it has no name: "Every person's consent to {client} is removed, and its
   tokens stop working at once. People must consent again to use it." Only the confirmation's "Revoke" button sends

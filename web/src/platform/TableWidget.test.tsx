@@ -13,7 +13,7 @@ import type {
   WidgetAccess,
   WidgetMetadata,
 } from './site'
-import { chooseOption, isSortableHeader, optionTexts, shownDropdown, tabTo } from '../test/antd'
+import { chooseOption, chooseRowAction, isSortableHeader, optionTexts, shownDropdown, tabTo } from '../test/antd'
 import { hostileMarkup } from '../test/hostile'
 import { clickInDialog, dialog, filterTexts, pick } from '../test/tableFilter'
 import { designTokensFor } from './designTokens'
@@ -671,7 +671,7 @@ describe('TableWidget', () => {
         }))
       })
 
-      it('shows one row action besides the open link as a button, not a menu', async () => {
+      it('folds one row action besides the open link into an Actions menu of one entry', async () => {
         stubRecords()
         renderWidget('', {
           ...noteWidget,
@@ -681,9 +681,12 @@ describe('TableWidget', () => {
 
         const buttons = within(row).getAllByRole('button')
         expect(buttons).toHaveLength(1)
-        expect(buttons[0]).toHaveAccessibleName('Edit')
+        expect(buttons[0]).toHaveAccessibleName('Actions')
         expect(within(row).getByRole('link', { name: 'Buy paper' })).toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
+        await userEvent.click(buttons[0])
+        expect(await screen.findAllByRole('menuitem')).toHaveLength(1)
+        expect(screen.getByRole('menuitem', { name: 'Edit' })).toBeInTheDocument()
       })
 
       it('folds two row actions besides the open link into one Actions button', async () => {
@@ -705,7 +708,7 @@ describe('TableWidget', () => {
         expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
       })
 
-      it('opens the target page from the row button, from the table address', async () => {
+      it('opens the target page from the row menu, from the table address', async () => {
         stubRecords()
         renderWidget('?page=2', {
           ...noteWidget,
@@ -713,7 +716,8 @@ describe('TableWidget', () => {
         })
         const row = await screen.findByRole('row', { name: /Buy paper/ })
 
-        await userEvent.click(within(row).getByRole('button', { name: 'Edit' }))
+        await userEvent.click(within(row).getByRole('button', { name: 'Actions' }))
+        await userEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }))
 
         await waitFor(() => expect(screen.getByTestId('path')).toHaveTextContent(`/e2e/noteform/${noteId}`))
         expect(search()).toBe('')
@@ -1335,7 +1339,7 @@ describe('TableWidget', () => {
       })
     })
 
-    it('folds three or more other actions into one Actions menu with the delete marked danger', async () => {
+    it('folds four actions into one Actions menu with the delete marked danger', async () => {
       stubRecords()
 
       renderWidget('', { ...noteWidget, rowActions: [open, close, edit, remove] })
@@ -1352,18 +1356,36 @@ describe('TableWidget', () => {
       expect(items[0]).not.toHaveClass('ant-dropdown-menu-item-danger')
     })
 
-    it('shows one or two other actions in the row', async () => {
+    it('folds an author action and the delete into one Actions menu with the delete last after a divider', async () => {
       stubRecords()
 
       renderWidget('', { ...noteWidget, rowActions: [open, close, remove] })
 
       const row = await screen.findByRole('row', { name: /Buy paper/ })
-      expect(within(row).getByRole('button', { name: 'Close note' })).toBeInTheDocument()
+      const buttons = within(row).getAllByRole('button')
+      expect(buttons).toHaveLength(1)
+      expect(buttons[0]).toHaveAccessibleName('Actions')
+      expect(within(row).queryByRole('button', { name: 'Close note' })).not.toBeInTheDocument()
+      expect(within(row).queryByRole('button', { name: 'Delete note' })).not.toBeInTheDocument()
+      await userEvent.click(buttons[0])
+      await screen.findByRole('menuitem', { name: 'Delete note' })
+      const entries = screen.getByRole('menu').querySelectorAll('[role="menuitem"], [role="separator"]')
+      expect(
+        Array.from(entries, (entry) => (entry.getAttribute('role') === 'separator' ? '---' : entry.textContent)),
+      ).toEqual(['Close note', '---', 'Delete note'])
+    })
+
+    it('shows one delete beside no author action as the trash button, so it is no menu of one entry', async () => {
+      stubRecords()
+
+      renderWidget('', { ...noteWidget, rowActions: [open, remove] })
+
+      const row = await screen.findByRole('row', { name: /Buy paper/ })
       expect(within(row).getByRole('button', { name: 'Delete note' })).toBeInTheDocument()
       expect(within(row).queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
     })
 
-    it('keeps a download link in a file column, so the first navigate action stays a row action', async () => {
+    it('keeps a download link in a file column, so the first navigate action stays a row action in a menu of one', async () => {
       stubRecords(receiptPage)
       const widget = {
         ...receiptWidget,
@@ -1381,7 +1403,10 @@ describe('TableWidget', () => {
         'href',
         `/api/apps/E2eApp/files/${fileId}`,
       )
-      expect(within(row).getByRole('button', { name: 'Details' })).toBeInTheDocument()
+      expect(within(row).queryByRole('button', { name: 'Details' })).not.toBeInTheDocument()
+      await userEvent.click(within(row).getByRole('button', { name: 'Actions' }))
+      expect(await screen.findAllByRole('menuitem')).toHaveLength(1)
+      expect(screen.getByRole('menuitem', { name: 'Details' })).toBeInTheDocument()
     })
 
     it('loads the same page of rows again when Refresh is clicked', async () => {
@@ -1515,7 +1540,7 @@ describe('TableWidget', () => {
       renderWidget('', closableWidget)
       const row = await screen.findByRole('row', { name: /Buy paper/ })
 
-      await userEvent.click(within(row).getByRole('button', { name: 'Close note' }))
+      await chooseRowAction(row, 'Close note')
 
       await waitFor(() => expect(calls().filter(([, init]) => init?.method !== 'POST')).toHaveLength(2))
       const [first, second] = calls().filter(([, init]) => init?.method !== 'POST')
@@ -1534,7 +1559,7 @@ describe('TableWidget', () => {
       renderWidget('', closableWidget)
       const row = await screen.findByRole('row', { name: /Buy paper/ })
 
-      await userEvent.click(within(row).getByRole('button', { name: 'Close note' }))
+      await chooseRowAction(row, 'Close note')
 
       expect(await screen.findByTestId('table-action-error')).toHaveTextContent(
         'This record is already in a running process.',
@@ -1547,7 +1572,7 @@ describe('TableWidget', () => {
       renderWidget('', closableWidget)
       const row = await screen.findByRole('row', { name: /Buy paper/ })
 
-      await userEvent.click(within(row).getByRole('button', { name: 'Close note' }))
+      await chooseRowAction(row, 'Close note')
 
       expect(await screen.findByTestId('table-action-error')).toHaveTextContent('Only open notes can be closed.')
     })
@@ -1558,9 +1583,9 @@ describe('TableWidget', () => {
       renderWidget('', closableWidget)
       const row = await screen.findByRole('row', { name: /Buy paper/ })
 
-      await userEvent.click(within(row).getByRole('button', { name: 'Close note' }))
+      await chooseRowAction(row, 'Close note')
       expect(await screen.findByTestId('table-action-error')).toHaveTextContent('The process could not be started.')
-      await userEvent.click(within(row).getByRole('button', { name: 'Close note' }))
+      await chooseRowAction(row, 'Close note')
 
       await waitFor(() => expect(calls().filter(([, init]) => init?.method === 'POST')).toHaveLength(2))
       const keys = calls()

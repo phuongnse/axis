@@ -586,7 +586,8 @@ export function TableWidget({ sitePath, pageName, widget, locale, pageValues }: 
         labelKey: action.labelKey,
         disabled: action.type !== 'navigate' && (starting || deleting),
         attributes: canvas.props(`rowActions/${index}`),
-        // The platform knows what a delete means, so `RowActions` draws its trash icon. A configured action keeps its text.
+        // A delete takes its trash icon through `meaning`. An author's action has no icon, so its row folds into one menu, see
+        // docs/reference/tables.md#tables.
         ...(action.type === 'delete' ? { meaning: 'remove' as const } : {}),
       }
       // The canvas draws every action, also one that the site would hide.

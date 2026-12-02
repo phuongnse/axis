@@ -3,7 +3,7 @@ import { render } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
-import { menuOf, type AxisAction } from './menuActions'
+import { meaningLooks, menuOf, type ActionMeaning, type AxisAction } from './menuActions'
 
 const text = (key: string) => `text:${key}`
 
@@ -147,5 +147,36 @@ describe('menuOf', () => {
 
     expect(getByTestId('entry-a')).toHaveTextContent('text:test.a')
     expect(getByTestId('entry-a')).not.toHaveTextContent('Other')
+  })
+})
+
+describe('meaningLooks', () => {
+  // Typed against ActionMeaning, so a new meaning that this list misses fails the build.
+  const meanings = [
+    'remove',
+    'moveUp',
+    'moveDown',
+    'openElsewhere',
+    'resend',
+    'enable',
+    'disable',
+    'reset',
+    'end',
+    'revoke',
+    'redeliver',
+    'retry',
+    'undo',
+    'activate',
+  ] as const satisfies readonly ActionMeaning[]
+
+  it('gives every meaning an icon, and nothing else', () => {
+    expect(Object.keys(meaningLooks).sort()).toEqual([...meanings].sort())
+    for (const meaning of meanings) {
+      expect(meaningLooks[meaning].icon, meaning).toBeTruthy()
+    }
+  })
+
+  it('marks Remove, End and Revoke as destructive and no other meaning', () => {
+    expect(meanings.filter((meaning) => meaningLooks[meaning].destructive)).toEqual(['remove', 'end', 'revoke'])
   })
 })

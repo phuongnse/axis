@@ -277,12 +277,7 @@ export function AxisActionRow({
     <ActionRowContext.Provider value={!outlined}>
       <Flex gap="small" justify={justify} align={align} {...rowProps}>
         {children}
-        {fold &&
-          (folding && folded ? (
-            <AxisMenuButton actions={fold} nameKey="shell.actionRow.more" icon={<EllipsisOutlined />} />
-          ) : (
-            <FoldButtons actions={fold} />
-          ))}
+        {fold && (folding && folded ? <ActionsMenu actions={fold} /> : <FoldButtons actions={fold} />)}
         {end}
       </Flex>
     </ActionRowContext.Provider>
@@ -300,6 +295,7 @@ export function AxisMenuButton({
   icon,
   role = 'secondary',
   loading,
+  size,
 }: {
   actions: readonly AxisAction[]
   /** The text key of the menu's name, which the button's name and tooltip also take. */
@@ -309,6 +305,8 @@ export function AxisMenuButton({
   /** The role of a text trigger. */
   role?: 'secondary' | 'main'
   loading?: boolean
+  /** The size of an icon-only trigger. */
+  size?: 'small'
 }) {
   const t = useText()
   return (
@@ -318,10 +316,26 @@ export function AxisMenuButton({
           {t(nameKey)}
         </AxisButton>
       ) : (
-        <AxisButton role="subtle" nameKey={nameKey} icon={icon} loading={loading} />
+        <AxisButton role="subtle" size={size} nameKey={nameKey} icon={icon} loading={loading} />
       )}
     </Dropdown>
   )
+}
+
+/**
+ * The "…" menu of `actions`: a row's, an action row's or a title row's, see
+ * docs/reference/actions-and-controls.md#menus. It is `AxisMenuButton` with the "…" icon, named by `nameKey`.
+ */
+export function ActionsMenu({
+  actions,
+  nameKey = 'shell.actionRow.more',
+  size,
+}: {
+  actions: readonly AxisAction[]
+  nameKey?: string
+  size?: 'small'
+}) {
+  return <AxisMenuButton actions={actions} nameKey={nameKey} icon={<EllipsisOutlined />} size={size} />
 }
 
 /** The `actions` as secondary buttons, in their order, each with its spinner while it waits. */
@@ -360,11 +374,7 @@ export function TitleRowActions({ children, fold = [] }: { children?: ReactNode;
     <ActionRowContext.Provider value={false}>
       <Flex gap="small" align="center" wrap>
         {children}
-        {folded ? (
-          <AxisMenuButton actions={fold} nameKey="shell.actionRow.more" icon={<EllipsisOutlined />} />
-        ) : (
-          fold.length > 0 && <FoldButtons actions={fold} />
-        )}
+        {folded ? <ActionsMenu actions={fold} /> : fold.length > 0 && <FoldButtons actions={fold} />}
       </Flex>
     </ActionRowContext.Provider>
   )

@@ -3,6 +3,7 @@ import type { APIRequestContext, Page } from '@playwright/test'
 import { csrfHeaders } from '../csrf'
 import { waitForDialog } from '../dialogs'
 import { fieldLabel } from '../fields'
+import { chooseRowAction } from '../rows'
 import { pickOption } from '../select'
 import { useSession } from '../sessions'
 import { chooseTheme } from '../shell'
@@ -147,7 +148,7 @@ test('a manager adds a two-step request type, an employee submits a request, the
     await expect(page.getByRole('row', { name: new RegExp(title) })).toContainText('Approved', { timeout: 1_000 })
   }).toPass({ timeout: 30_000 })
 
-  await page.getByRole('row', { name: new RegExp(title) }).getByRole('button', { name: 'View', exact: true }).click()
+  await chooseRowAction(page.getByRole('row', { name: new RegExp(title) }), 'View')
   await expect(page).toHaveURL(/\/approvals\/approvals\/requestdetail\?request=[0-9a-f-]{36}$/)
   await expectApproved(page, title)
 

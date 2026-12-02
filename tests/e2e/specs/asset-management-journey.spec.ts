@@ -7,6 +7,7 @@ import { dragTo, waitForCanvas } from '../design-drag'
 import { compareApplicationFolders, textEditorKeys } from '../folder-comparison'
 import { pickerLabel } from '../picker-labels'
 import { pickAction, pickOption, pickOptions } from '../select'
+import { chooseRowAction } from '../rows'
 import { assetManagement, journeyApplications, journeyURL } from '../server-settings'
 import { csrfHeaders } from '../csrf'
 import { cellValue, expectShown, fieldLabel } from '../fields'
@@ -1308,7 +1309,7 @@ test.describe('the author builds the asset management application with Studio on
 
     await searchRegister(page, registered)
     const row = page.getByRole('row', { name: new RegExp(registered) })
-    await row.getByRole('button', { name: 'View', exact: true }).click()
+    await chooseRowAction(row, 'View')
     await expect(page).toHaveURL(/\/asset-management\/assetdetail\?asset=/)
 
     const detail = page.getByTestId('detail')

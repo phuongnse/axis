@@ -1,3 +1,19 @@
+import {
+  ArrowDownOutlined,
+  ArrowUpOutlined,
+  CheckCircleOutlined,
+  DeleteOutlined,
+  DisconnectOutlined,
+  ExportOutlined,
+  KeyOutlined,
+  LogoutOutlined,
+  MailOutlined,
+  PlayCircleOutlined,
+  RedoOutlined,
+  SendOutlined,
+  StopOutlined,
+  UndoOutlined,
+} from '@ant-design/icons'
 import type { MenuProps } from 'antd'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
@@ -7,13 +23,52 @@ type Text = (key: string) => string
 
 type Item = NonNullable<MenuProps['items']>[number]
 
+/** What a built-in row action means, which gives it its icon, see docs/reference/tables.md#tables. */
+export type ActionMeaning =
+  | 'remove'
+  | 'moveUp'
+  | 'moveDown'
+  | 'openElsewhere'
+  | 'resend'
+  | 'enable'
+  | 'disable'
+  | 'reset'
+  | 'end'
+  | 'revoke'
+  | 'redeliver'
+  | 'retry'
+  | 'undo'
+  | 'activate'
+
 /**
- * The name of an action. One the platform knows, such as Remove, has a `labelKey` and may have an `icon`, a `meaning` and
- * a `nameSuffix`. An `icon` shows only where a row draws an icon button, named by its text as a tooltip. One whose name
- * an author wrote, such as an application's title, has a `label` and nothing else.
+ * The one map from a built-in action's meaning to its outlined icon and whether it removes, see
+ * docs/reference/tables.md#tables. A row's actions and the Columns dialog's arrows both take their icons from it.
+ */
+export const meaningLooks: Record<ActionMeaning, { icon: ReactNode; destructive?: boolean }> = {
+  remove: { icon: <DeleteOutlined />, destructive: true },
+  moveUp: { icon: <ArrowUpOutlined /> },
+  moveDown: { icon: <ArrowDownOutlined /> },
+  openElsewhere: { icon: <ExportOutlined /> },
+  resend: { icon: <MailOutlined /> },
+  enable: { icon: <CheckCircleOutlined /> },
+  disable: { icon: <StopOutlined /> },
+  reset: { icon: <KeyOutlined /> },
+  end: { icon: <LogoutOutlined />, destructive: true },
+  revoke: { icon: <DisconnectOutlined />, destructive: true },
+  redeliver: { icon: <SendOutlined /> },
+  retry: { icon: <RedoOutlined /> },
+  undo: { icon: <UndoOutlined /> },
+  activate: { icon: <PlayCircleOutlined /> },
+}
+
+/**
+ * The name of an action. One the platform knows, such as Remove, has a `labelKey` and may have a `meaning`, which gives
+ * its icon, and a `nameSuffix`. For now it may also have an `icon` of its own, which a later change removes. An icon
+ * shows only where a row draws an icon button, named by its text as a tooltip. One whose name an author wrote, such as
+ * an application's title, has a `label` and nothing else.
  */
 type Named =
-  | { labelKey: string; label?: never; icon?: ReactNode; meaning?: 'remove'; nameSuffix?: string }
+  | { labelKey: string; label?: never; icon?: ReactNode; meaning?: ActionMeaning; nameSuffix?: string }
   | { label: string; labelKey?: never; icon?: never; meaning?: never; nameSuffix?: never }
 
 /**

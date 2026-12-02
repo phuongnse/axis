@@ -185,6 +185,7 @@ export function ConsolePublishing({ applications, locale }: ConsolePublishingPro
             {
               key: 'studio',
               labelKey: 'shell.studio.openInStudio',
+              meaning: 'openElsewhere' as const,
               href: studioReleaseAddress(applicationName, row.number),
             },
           ],

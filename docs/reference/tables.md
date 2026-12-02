@@ -127,7 +127,7 @@ be kept right.
   come from that list too. Configuration names no icon, so an action an author configures, such as a table widget's
   `navigate` or `startProcess`, has none. Remove and Delete are the trash icon in `dangerText`. Open in Studio is the
   export icon, and it stays a link with a real address, so Ctrl+click opens it in a new tab.
-- **A row shows icons only, or one "…" menu** _(planned, #5426)_. A row, in a table or a list, never mixes icon
+- **A row shows icons only, or one "…" menu**. A row, in a table or a list, never mixes icon
   buttons with a "…" menu. It shows only icon buttons when every action has an icon and the row has fewer than four.
   Otherwise it shows one "…" menu of text entries: when any action has no icon, even when it is the row's only one;
   from four actions on; at narrow width from two on; and, in a table set up for four or more actions, on every row

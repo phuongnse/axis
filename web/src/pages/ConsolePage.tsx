@@ -142,6 +142,7 @@ export function ConsolePage() {
                           {
                             key: 'studio',
                             labelKey: 'shell.studio.openInStudio',
+                            meaning: 'openElsewhere',
                             href: studioApplicationAddress(row.name),
                           },
                         ],

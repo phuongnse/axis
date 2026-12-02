@@ -1,7 +1,6 @@
-import { DeleteOutlined, EllipsisOutlined, ReloadOutlined } from '@ant-design/icons'
+import { ReloadOutlined } from '@ant-design/icons'
 import {
   ConfigProvider,
-  Dropdown,
   Flex,
   Input,
   Pagination,
@@ -25,7 +24,7 @@ import {
 } from 'react'
 import { useLinkClickHandler } from 'react-router'
 import { tableTheme } from './antTheme'
-import { AxisButton } from './AxisButton'
+import { ActionsMenu, AxisButton } from './AxisButton'
 import { EmptyDash } from './EmptyValue'
 import { EmptyState } from './EmptyState'
 import { FoldButton } from './FoldButton'
@@ -34,7 +33,7 @@ import { paginationItems } from './pagination'
 import { matchesFilter, type FilterGroup, type FilterKind } from './tableFilterModel'
 import { TableFilterButton, TableFilterChips, type FilterColumn } from './TableFilter'
 import { TableColumnsButton } from './TableColumns'
-import { actionText, menuOf, type AxisAction } from './menuActions'
+import { meaningLooks, type AxisAction } from './menuActions'
 import { TableViewsButton } from './TableViews'
 import { shownColumns, type TableQuery, type TableSort } from './tableQuery'
 import { makeRoom, type ColumnPriority } from './tableRoom'
@@ -219,12 +218,12 @@ const freeTextMinWidth = 160
  * A row's actions fold into one menu from this many on, and at narrow width from two on, see
  * docs/reference/tables.md#tables. A table set up for this many actions folds each row with two or more.
  */
-const foldFrom = 3
+const foldFrom = 4
 
 /**
  * The one table of the platform, see docs/reference/tables.md#tables. It draws the toolbar in its fixed
  * order, with the Columns button after Search and Filter for a view that turns it on, then the Views button for a view with `saved`, then Refresh, and on the right the secondary actions and the main action last, the columns by their kind, rows and a header of the `tableRow` size, the row actions, which a row
- * folds into one "…" menu from three on, or below 992 px from two on, the row checkboxes and the selection bar of the bulk actions, the paging, the columns that move under their row and then the sideways scrolling when the page is narrower than the columns, and the em
+ * folds into one "…" menu from four on, or below 992 px from two on, the row checkboxes and the selection bar of the bulk actions, the paging, the columns that move under their row and then the sideways scrolling when the page is narrower than the columns, and the em
  * dash for an empty cell.
  */
 export function AxisTable<T extends object>({
@@ -899,40 +898,35 @@ function MovedCells({
 }
 
 /**
- * A row's actions: icon or text buttons, or one "…" menu of text entries when they fold. A row folds from three actions
- * on, and at narrow width from two on, so a menu never holds one entry. `fold` folds a row with two or more actions, as
- * `AxisTable` asks for a table set up for three or more, so a menu never holds one entry either. A known Remove,
- * `meaning: 'remove'`, is the trash icon in `dangerText` and a red entry in a menu. An action with an `href` is drawn
- * as a link button, which opens a path in the router. It is exported for a list that is not a table, see
- * docs/reference/tables.md#tables.
+ * A row's actions: icon buttons only, or one "…" menu of text entries, never both, see
+ * docs/reference/tables.md#tables. A row shows icon buttons when every action has an icon, which its `meaning` gives
+ * through `meaningLooks`, and there are fewer than four. Otherwise it folds into one menu, which may hold one entry:
+ * for an action with no icon, from four actions on, at narrow width from two on, and with `fold`, as `AxisTable` asks
+ * for a table set up for four or more. A destructive entry comes last in the menu, behind a divider. An action with
+ * an `href` is drawn as a link button, which opens a path in the router. It is exported for a list that is not a table.
  */
 export function RowActions({ actions, fold = false }: { actions: AxisAction[] | null; fold?: boolean }) {
-  const t = useText()
   const narrow = useNarrowWidth()
   if (actions === null || actions.length === 0) {
     return null
   }
-  const shown = actions.map((action) =>
-    action.meaning === 'remove' ? { ...action, icon: <DeleteOutlined />, destructive: true } : action,
-  )
-  const folded = shown.length > 1 && (fold || narrow || shown.length >= foldFrom)
+  const resolved = actions.map((action): AxisAction => {
+    const look = action.meaning && meaningLooks[action.meaning]
+    // An action with a `label` has no meaning and no icon, so the cast only keeps the union's two shapes apart.
+    return {
+      ...action,
+      icon: look?.icon ?? action.icon,
+      destructive: action.destructive || look?.destructive,
+    } as AxisAction
+  })
+  const folded =
+    resolved.some((action) => !action.icon) || resolved.length >= foldFrom || (resolved.length > 1 && (fold || narrow))
   if (folded) {
-    return (
-      <Dropdown
-        trigger={['click']}
-        autoFocus
-        menu={{
-          ...menuOf(shown, t),
-          'aria-label': t('shell.table.rowActions'),
-        }}
-      >
-        <AxisButton role="subtle" size="small" nameKey="shell.table.rowActions" icon={<EllipsisOutlined />} />
-      </Dropdown>
-    )
+    return <ActionsMenu actions={resolved} nameKey="shell.table.rowActions" size="small" />
   }
   return (
     <Flex gap="small">
-      {shown.map((action) => (
+      {resolved.map((action) => (
         <RowActionButton key={action.key} action={action} />
       ))}
     </Flex>
@@ -956,7 +950,7 @@ function RouterRowAction({ action }: { action: AxisAction }) {
   return <RowButton action={action} href={action.href} onClick={(event) => go(event as never)} />
 }
 
-/** The button of one row action: an icon button named by its text, or a subtle text button. */
+/** The button of one row action: an icon button named by its text as a tooltip. */
 function RowButton({
   action,
   href,
@@ -966,34 +960,18 @@ function RowButton({
   href?: string
   onClick?: (event: MouseEvent<HTMLButtonElement | HTMLAnchorElement>) => void
 }) {
-  const t = useText()
-  if (action.icon) {
-    return (
-      <AxisButton
-        role="subtle"
-        size="small"
-        nameKey={action.labelKey!}
-        destructive={action.destructive}
-        icon={action.icon}
-        nameSuffix={action.nameSuffix}
-        disabled={action.disabled}
-        href={href}
-        onClick={onClick}
-        {...action.attributes}
-      />
-    )
-  }
   return (
     <AxisButton
       role="subtle"
       size="small"
+      nameKey={action.labelKey!}
       destructive={action.destructive}
+      icon={action.icon}
+      nameSuffix={action.nameSuffix}
       disabled={action.disabled}
       href={href}
       onClick={onClick}
       {...action.attributes}
-    >
-      {actionText(action, t)}
-    </AxisButton>
+    />
   )
 }

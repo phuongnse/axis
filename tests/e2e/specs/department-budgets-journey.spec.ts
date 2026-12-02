@@ -2,6 +2,7 @@ import { expect, test } from '../test'
 import { chooseDepartment } from '../department-budgets'
 import { fieldLabel } from '../fields'
 import { appPath } from '../purchase-requests'
+import { chooseRowAction } from '../rows'
 import { useSession } from '../sessions'
 
 // The purchase request sample declares the department-budgets module and maps its approver slot to
@@ -42,7 +43,7 @@ test('a manager creates and submits a budget of the module, a second manager app
   const started = page.waitForResponse(
     (response) => response.request().method() === 'POST' && response.url().endsWith('/processes/department-budgets/BudgetApproval/instances'),
   )
-  await row.getByRole('button', { name: 'Submit for approval', exact: true }).click()
+  await chooseRowAction(row, 'Submit for approval')
   expect((await started).status()).toBe(201)
 
   await useSession(page, 'manager-2')

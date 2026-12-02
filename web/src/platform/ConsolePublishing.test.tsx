@@ -247,6 +247,9 @@ describe('ConsolePublishing', () => {
     expect(within(releases).queryByRole('link', { name: '#2' })).toBeNull()
     expect(within(releases).queryByRole('link', { name: '#1' })).toBeNull()
     const openLinks = within(releases).getAllByRole('link', { name: 'Open in Studio' })
+    // Each is a link with the export icon and no Actions menu.
+    expect(openLinks.every((link) => link.querySelector('.anticon-export') !== null)).toBe(true)
+    expect(within(releases).queryByRole('button', { name: 'Actions' })).toBeNull()
     expect(openLinks.map((link) => link.getAttribute('href'))).toEqual([
       '/studio?app=Leave&view=release&release=2',
       '/studio?app=Leave&view=release&release=1',
