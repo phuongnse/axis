@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react'
 import { EmptyDash } from './EmptyValue'
 import { AxisTable, type AxisTableView } from './AxisTable'
+import { numberColumn } from './numberColumn'
 import { useText } from './texts'
+import { formatValue } from './formatValue'
 import { formatBytes, type TenantUsageDay } from './tenantUsage'
 
 /**
@@ -49,12 +51,13 @@ export function TenantUsageDayTable({
           filter: { kind: 'date' },
           sorter,
           title: t('shell.users.usage.day.date'),
-          render: (_value, row) => new Date(row.day).toLocaleDateString(locale, { timeZone: 'UTC' }),
+          render: (_value, row) => formatValue({ name: 'day', type: 'date' }, row.day, {}, { locale, text: t }),
         },
         {
           key: 'databaseBytes',
           kind: 'fixed',
           filter: { kind: 'number' },
+          ...numberColumn,
           sorter,
           title: t('shell.users.usage.day.databaseBytes'),
           render: (_value, row) => formatBytes(row.databaseBytes, locale),
@@ -63,6 +66,7 @@ export function TenantUsageDayTable({
           key: 'fileBytes',
           kind: 'fixed',
           filter: { kind: 'number' },
+          ...numberColumn,
           sorter,
           title: t('shell.users.usage.day.fileBytes'),
           render: (_value, row) => formatBytes(row.fileBytes, locale),
@@ -71,6 +75,7 @@ export function TenantUsageDayTable({
           key: 'users',
           kind: 'fixed',
           filter: { kind: 'number' },
+          ...numberColumn,
           sorter,
           title: t('shell.users.usage.day.users'),
           render: (_value, row) => count(row.users),
@@ -79,6 +84,7 @@ export function TenantUsageDayTable({
           key: 'applications',
           kind: 'fixed',
           filter: { kind: 'number' },
+          ...numberColumn,
           sorter,
           title: t('shell.users.usage.day.applications'),
           render: (_value, row) => count(row.applications),
@@ -87,6 +93,7 @@ export function TenantUsageDayTable({
           key: 'emailsSent',
           kind: 'fixed',
           filter: { kind: 'number' },
+          ...numberColumn,
           sorter,
           title: t('shell.users.usage.day.emailsSent'),
           render: (_value, row) => count(row.emailsSent),
@@ -95,6 +102,7 @@ export function TenantUsageDayTable({
           key: 'connectorCalls',
           kind: 'fixed',
           filter: { kind: 'number' },
+          ...numberColumn,
           sorter,
           title: t('shell.users.usage.day.connectorCalls'),
           render: (_value, row) => count(row.connectorCalls),
@@ -103,6 +111,7 @@ export function TenantUsageDayTable({
           key: 'workItemsRun',
           kind: 'fixed',
           filter: { kind: 'number' },
+          ...numberColumn,
           sorter,
           title: t('shell.users.usage.day.workItemsRun'),
           render: (_value, row) => count(row.workItemsRun),
