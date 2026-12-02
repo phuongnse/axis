@@ -345,6 +345,7 @@
   "Axis.Integration.Tests.RecordListFilterTests": 2,
   "Axis.Integration.Tests.RecordMatchedReferenceTests": 1,
   "Axis.Integration.Tests.RecordMoneyEndpointTests": 0,
+  "Axis.Integration.Tests.RecordPolicyTests": 1,
   "Axis.Integration.Tests.RecordRangeEndpointTests": 0,
   "Axis.Integration.Tests.RecordReferencesEndpointTests": 1,
   "Axis.Integration.Tests.RecordSensitiveSortTests": 0,
