@@ -128,7 +128,7 @@ public sealed class KeycloakFixture : IAsyncDisposable
                 admin off
                 auto_https off
             }
-            http://127.0.0.1:{{port}} {
+            http://127.0.0.1:{{port}}, http://localhost:{{port}} {
                 bind 127.0.0.1
                 root * /srv
                 file_server

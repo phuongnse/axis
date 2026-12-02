@@ -2255,7 +2255,7 @@ internal static partial class AdminCommands
             baseAddress = new Uri(baseAddress.ToString() + "/");
         }
 
-        return new IdentityProviderAdmin(baseAddress, clientId, clientSecret);
+        return new IdentityProviderAdmin(baseAddress, clientId, clientSecret, environment.IsDevelopment());
     }
 
     /// <summary>Returns the reason to refuse the command, or null. It checks the admin role and the input before any tenant work.</summary>

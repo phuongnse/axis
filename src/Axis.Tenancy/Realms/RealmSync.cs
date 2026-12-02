@@ -34,6 +34,7 @@ namespace Axis.Tenancy.Realms;
 /// from the identity provider, which another sync of the same realm at the same time can cause, makes the sync read the
 /// realm again and repeat, up to three attempts. It also writes the tenant's legal links on every client of the realm, turns the realm's Terms and Conditions
 /// step on while the tenant has a terms address, and asks every user to accept the terms again when the terms version changes (<see cref="SyncLegalAsync"/>).
+/// It also keeps the policy <see cref="MetadataDocumentsPolicy"/> in step with the tenant's switch and trusted domains (<see cref="SyncOutsideClientsAsync"/>).
 /// It also keeps the realm's <see cref="AuthoringScope"/> client scope in step with the tenant's hosts (<see cref="SyncPlatformAddressesAsync"/>).
 /// It puts back the settings of the agent client <see cref="RealmAgentClient.ClientId"/>, which <c>tenant create</c> makes, when the realm holds it: token exchange on, refresh tied to the session,
 /// and <see cref="AuthoringScope"/> as its only optional scope. It never creates the client, because it does not hold the client's secret. Site clients do not copy the platform client's
@@ -102,6 +103,16 @@ public sealed class RealmSync(HttpClient http, Uri baseAddress)
 
     /// <summary>The component type of Keycloak's client registration policies, which <c>TenantRealm</c> and the sync both read.</summary>
     public const string RegistrationPolicyType = "org.keycloak.services.clientregistration.policy.ClientRegistrationPolicy";
+
+    /// <summary>The name of the client policy and of its profile that let a client sign in by its Client ID Metadata Document (<c>docs/reference/mcp-server.md#client-registration</c>).</summary>
+    public const string MetadataDocumentsPolicy = "axis-mcp-metadata-documents";
+
+    /// <summary>The domains that a Development realm trusts for a metadata document besides the tenant's own: the loopback addresses, fetched over <c>http</c>.</summary>
+    public static readonly IReadOnlyList<string> LoopbackDocumentDomains = ["127.0.0.1", "[::1]"];
+
+    private const string MetadataDocumentExecutor = "client-id-metadata-document";
+    private const string DocumentHttpKey = "cimd-allow-http-scheme";
+    private const string DocumentDomainsKey = "cimd-allow-permitted-domains";
 
     private const string AuthoringAudiencePrefix = "mcp audience ";
     private const string AudienceMapper = "oidc-audience-mapper";
@@ -255,12 +266,21 @@ public sealed class RealmSync(HttpClient http, Uri baseAddress)
     /// An outside client is a public client that is not one of Keycloak's own, and it is turned on when the switch allows it and off otherwise: every one under <c>all</c>, the ones named in
     /// <paramref name="allowedClients"/> under <c>allowList</c> and none under <c>none</c>. A client that is off gets no code and no token. A confidential client, so every client of Axis,
     /// and Keycloak's own clients stay as they are. It signs in as <c>axis-activation</c>, whose <c>manage-clients</c> and <c>manage-realm</c> rights cover them.
+    /// Last it applies the switch to metadata documents (<see cref="SyncMetadataDocumentsAsync"/>): the realm's policy <see cref="MetadataDocumentsPolicy"/> is on under <c>all</c>
+    /// and off otherwise, and its executor trusts <paramref name="documentDomains"/>, the tenant's <c>Ai:ClientDocumentDomains</c>, together with the loopback entries it already holds.
+    /// A realm without the policy, such as one made before it existed, is skipped without an error.
     /// An error names the step and the status code, never a response body or a secret.
     /// </summary>
     public async Task SyncOutsideClientsAsync(
-        string realm, string activationSecret, string outsideClients, IReadOnlyCollection<string> allowedClients, CancellationToken cancellationToken)
+        string realm,
+        string activationSecret,
+        string outsideClients,
+        IReadOnlyCollection<string> allowedClients,
+        IReadOnlyCollection<string> documentDomains,
+        CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(allowedClients);
+        ArgumentNullException.ThrowIfNull(documentDomains);
         if (outsideClients is not (TenantOutsideClients.All or TenantOutsideClients.AllowList or TenantOutsideClients.None))
         {
             throw new ArgumentException($"The outside clients setting '{outsideClients}' is not one of all, allowList or none.", nameof(outsideClients));
@@ -291,6 +311,120 @@ public sealed class RealmSync(HttpClient http, Uri baseAddress)
             using var updated = await SendAsync(token, HttpMethod.Put, clientPath, representation, cancellationToken);
             EnsureSuccess(updated, $"{(allow ? "turn on" : "turn off")} the client '{clientId}'");
         }
+
+        await SyncMetadataDocumentsAsync(token, realmPath, outsideClients == TenantOutsideClients.All, documentDomains, cancellationToken);
+    }
+
+    /// <summary>
+    /// The profile of the client policy <see cref="MetadataDocumentsPolicy"/>: Keycloak's metadata document executor alone, which fetches a document only from <paramref name="domains"/>,
+    /// and over <c>http</c> only when <paramref name="allowHttp"/>. The registration rules reach a client made from a document through <c>axis-mcp-registration</c>
+    /// (<c>docs/reference/mcp-server.md#client-registration</c>), so this profile repeats none of them.
+    /// </summary>
+    public static Dictionary<string, object?> MetadataDocumentsProfile(IEnumerable<string> domains, bool allowHttp) => new()
+    {
+        ["name"] = MetadataDocumentsPolicy,
+        ["description"] = "Lets a client sign in by its Client ID Metadata Document from a domain the tenant trusts.",
+        ["executors"] = new object[]
+        {
+            new Dictionary<string, object?>
+            {
+                ["executor"] = MetadataDocumentExecutor,
+                ["configuration"] = new Dictionary<string, object?>
+                {
+                    [DocumentHttpKey] = allowHttp,
+                    [DocumentDomainsKey] = domains.ToArray(),
+                },
+            },
+        },
+    };
+
+    /// <summary>
+    /// The client policy <see cref="MetadataDocumentsPolicy"/>. It applies its profile only to a client whose id is an <c>https</c> or <c>http</c> URL on one of <paramref name="domains"/>, through Keycloak's
+    /// <c>client-id-uri</c> condition, so a client with any other id, such as a registered one or <c>axis-platform</c>, never meets the metadata document executor. That condition is false without a domain.
+    /// It decides who may sign in by a document only while it is <paramref name="enabled"/>.
+    /// </summary>
+    public static Dictionary<string, object?> MetadataDocumentsPolicyEntry(bool enabled, IEnumerable<string> domains) => new()
+    {
+        ["name"] = MetadataDocumentsPolicy,
+        ["description"] = "Applies the metadata document profile to a client whose id is a document URL on a trusted domain, while the tenant lets every outside client in.",
+        ["enabled"] = enabled,
+        ["conditions"] = new object[]
+        {
+            new Dictionary<string, object?>
+            {
+                ["condition"] = "client-id-uri",
+                ["configuration"] = new Dictionary<string, object?>
+                {
+                    ["client-id-uri-scheme"] = new[] { "https", "http" },
+                    ["client-id-uri-allow-permitted-domains"] = domains.ToArray(),
+                },
+            },
+        },
+        ["profiles"] = new[] { MetadataDocumentsPolicy },
+    };
+
+    /// <summary>
+    /// Writes the tenant's domains into the executor of the profile <see cref="MetadataDocumentsPolicy"/>, after the loopback entries and the <c>http</c> switch that <c>tenant create</c> wrote,
+    /// and turns the policy on when <paramref name="open"/> and the executor trusts at least one domain, else off. An executor with no domain would trust every host in some Keycloak versions,
+    /// so the policy stays off then. A realm without the profile is left as it is (<c>docs/reference/identity-provider.md#keeping-the-realm-in-step</c>).
+    /// </summary>
+    private async Task SyncMetadataDocumentsAsync(
+        string token, string realmPath, bool open, IReadOnlyCollection<string> documentDomains, CancellationToken cancellationToken)
+    {
+        var profilesPath = $"{realmPath}/client-policies/profiles";
+        using var readProfiles = await SendAsync(token, HttpMethod.Get, profilesPath, null, cancellationToken);
+        EnsureSuccess(readProfiles, "read the client profiles");
+        var profiles = (await readProfiles.Content.ReadFromJsonAsync<JsonElement>(cancellationToken)).TryGetProperty("profiles", out var listed) && listed.ValueKind == JsonValueKind.Array
+            ? listed.EnumerateArray().ToList()
+            : [];
+        var current = profiles.FirstOrDefault(profile => profile.TryGetProperty("name", out var name) && name.GetString() == MetadataDocumentsPolicy);
+        if (current.ValueKind != JsonValueKind.Object)
+        {
+            return;
+        }
+
+        var allowHttp = false;
+        var kept = new List<string>();
+        if (current.TryGetProperty("executors", out var executors) && executors.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var executor in executors.EnumerateArray())
+            {
+                if (executor.TryGetProperty("executor", out var id) && id.GetString() == MetadataDocumentExecutor
+                    && executor.TryGetProperty("configuration", out var configuration) && configuration.ValueKind == JsonValueKind.Object)
+                {
+                    allowHttp = configuration.TryGetProperty(DocumentHttpKey, out var httpSwitch)
+                        && (httpSwitch.ValueKind == JsonValueKind.True || (httpSwitch.ValueKind == JsonValueKind.String && httpSwitch.GetString() == "true"));
+                    if (configuration.TryGetProperty(DocumentDomainsKey, out var domains) && domains.ValueKind == JsonValueKind.Array)
+                    {
+                        kept.AddRange(domains.EnumerateArray().Select(domain => domain.GetString()!).Where(LoopbackDocumentDomains.Contains));
+                    }
+                }
+            }
+        }
+
+        var effective = kept.Concat(documentDomains).Distinct(StringComparer.Ordinal).ToList();
+        var written = profiles.Where(profile => profile.GetProperty("name").GetString() != MetadataDocumentsPolicy)
+            .Cast<object?>().Append(MetadataDocumentsProfile(effective, allowHttp)).ToList();
+        using var writeProfiles = await SendAsync(token, HttpMethod.Put, profilesPath, new Dictionary<string, object?> { ["profiles"] = written }, cancellationToken);
+        EnsureSuccess(writeProfiles, "write the client profiles");
+
+        var policiesPath = $"{realmPath}/client-policies/policies";
+        using var readPolicies = await SendAsync(token, HttpMethod.Get, policiesPath, null, cancellationToken);
+        EnsureSuccess(readPolicies, "read the client policies");
+        var policies = (await readPolicies.Content.ReadFromJsonAsync<JsonElement>(cancellationToken)).TryGetProperty("policies", out var policyList) && policyList.ValueKind == JsonValueKind.Array
+            ? policyList.EnumerateArray().ToList()
+            : [];
+        if (!policies.Any(policy => policy.GetProperty("name").GetString() == MetadataDocumentsPolicy))
+        {
+            return;
+        }
+
+        var enabled = open && effective.Count > 0;
+        var rewritten = policies.Select(policy => policy.GetProperty("name").GetString() == MetadataDocumentsPolicy
+            ? MetadataDocumentsPolicyEntry(enabled, effective)
+            : (object?)policy).ToList();
+        using var writePolicies = await SendAsync(token, HttpMethod.Put, policiesPath, new Dictionary<string, object?> { ["policies"] = rewritten }, cancellationToken);
+        EnsureSuccess(writePolicies, "write the client policies");
     }
 
     /// <summary>

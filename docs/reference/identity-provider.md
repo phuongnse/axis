@@ -373,7 +373,10 @@ provider's admin rights over every realm, from the `IdentityProvider` settings o
   - lets an outside MCP client register itself without a token only when the tenant's
     `Ai:OutsideClients` setting allows it, with the client policy `axis-mcp-registration` and the
     realm's anonymous registration policies, under the rules of
-    [client registration](mcp-server.md#client-registration). A new tenant allows none.
+    [client registration](mcp-server.md#client-registration). A new tenant allows none;
+  - lets an outside client sign in by its Client ID Metadata Document, with the client policy
+    `axis-mcp-metadata-documents`, written off. The realm sync turns it on and fills it, see
+    [client registration](mcp-server.md#client-registration).
 
   A second run updates the realm, brings it up to the account rules and the token rules and sets its
   login theme and its email theme to `axis` again. When the identity provider answers a server error (5xx), the realm step
@@ -789,7 +792,7 @@ not an extension, a name that [extension packages](extension-packages.md) keep f
   a client that Keycloak makes from a Client ID Metadata Document. A rerun of `tenant create` or
   `tenant restore` switches an older realm. Keycloak runs the executor for a client that it makes from a
   metadata document too, so a document whose redirect address is `http` on another host gets no code and
-  Keycloak stores no client for it. No realm uses metadata documents yet, see [Installation](#installation).
+  Keycloak stores no client for it. It also refuses a client id that is an `http` address outside `127.0.0.1` and `[::1]`.
 - **The source.** `deploy/keycloak/provider/` holds the Java source and the service file that registers the
   executor's factory.
 - **The build.** The `keycloak-provider` target of the root `Dockerfile` compiles it against the jars of the
@@ -829,9 +832,9 @@ serves local work and the tests.
   Document feature on, which Keycloak still marks as experimental. It is `KC_FEATURES` where Keycloak reads
   its environment (Compose, the on-premises Compose example and the Helm chart) and `--features` where Axis
   passes Keycloak's arguments (`scripts/e2e.sh`, the AI eval stack and the integration tests, which name it in
-  `KeycloakFixture.Features`). The feature changes nothing until a realm holds a client policy that uses it,
-  and no realm does yet. A Keycloak that an operator runs outside the Compose example and the Helm chart must
-  turn the feature on too, as a later release's realms need it. A client that Keycloak makes from a document
+  `KeycloakFixture.Features`). A realm's policy `axis-mcp-metadata-documents` uses it, and is on only under `all`.
+  A Keycloak that an operator runs outside the Compose example and the Helm chart must
+  turn the feature on too, or `tenant create` fails. A client that Keycloak makes from a document
   gets the registration rules of [Axis's Keycloak provider](#axiss-keycloak-provider).
 - **The development realm.** The development realm `axis` is the `default` tenant's realm for
   `scripts/dev.sh` and the tests, see [development users](security.md#development-users). Under
