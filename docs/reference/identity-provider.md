@@ -784,8 +784,10 @@ not an extension, a name that [extension packages](extension-packages.md) keep f
   wildcard and every other address, `http://localhost` included, with the error code `invalid_client_metadata`
   that Keycloak's `secure-client-uris-pattern` executor gives, as
   [client registration](mcp-server.md#client-registration) says. The rules live in its code and take no
-  configuration. It does nothing for an event or a context it cannot read. No realm uses it yet: the
-  registration rules still hold `secure-client-uris-pattern`, and a later change switches them.
+  configuration. It does nothing for an event or a context it cannot read. The profile `axis-mcp-registration`
+  of every realm that `tenant create` makes uses it in place of `secure-client-uris-pattern`, which throws for
+  a client that Keycloak makes from a Client ID Metadata Document. A rerun of `tenant create` or
+  `tenant restore` switches an older realm.
 - **The source.** `deploy/keycloak/provider/` holds the Java source and the service file that registers the
   executor's factory.
 - **The build.** The `keycloak-provider` target of the root `Dockerfile` compiles it against the jars of the
@@ -803,7 +805,8 @@ not an extension, a name that [extension packages](extension-packages.md) keep f
   it from the source of the release and provides it again on every upgrade, because it is compiled against the
   pinned Keycloak, see [upgrade](upgrade.md#upgrade).
 - **What shows it.** An integration test finds the executor in Keycloak's `GET /admin/serverinfo`, and so does
-  the smoke test of the AI eval stack.
+  the smoke test of the AI eval stack. The registration refusal tests and a profile test, which also switches
+  an older profile by a rerun, show its rules on real Keycloak.
 
 ## Installation
 
