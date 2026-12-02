@@ -11,6 +11,8 @@ source scripts/lib/test-results.sh
 
 # The tests' Keycloak loads the Axis theme from the test output, which copies artifacts/keycloak-theme.
 npm run build:keycloak-theme --prefix web
+# It loads Axis's Keycloak provider from the test output too, which copies artifacts/keycloak-providers.
+bash scripts/lib/build-keycloak-provider.sh
 
 filter=("$@")
 [ "$#" -gt 0 ] || filter=(--filter-class '*PerformanceTests')

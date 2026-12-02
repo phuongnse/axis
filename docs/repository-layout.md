@@ -87,7 +87,7 @@ deploy/
   compose/                production Compose example
   helm/axis/              Helm chart for Kubernetes
   helm/axis-controlplane/ Helm chart that installs the Axis control plane of a region on Kubernetes
-  keycloak/               the breached-password list that tenant realms check
+  keycloak/               the breached-password list that tenant realms check and the source of Axis's Keycloak provider
 docs/                     the docs, and the map of them in README.md
 scripts/                  the scripts of AGENTS.md and the checks that lint runs
 ```

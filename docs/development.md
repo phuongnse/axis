@@ -173,7 +173,7 @@ jsdom matches every rule on each query. A test that checks a style calls `withAn
 
 ### Integration tests
 
-`scripts/integration.sh` loads the [saved images](#setup), builds the Keycloak theme and installs the Python and the TypeScript sample packages as the [build](#build) does, then runs the .NET tests against real PostgreSQL
+`scripts/integration.sh` loads the [saved images](#setup), builds the Keycloak theme and [provider](reference/identity-provider.md#axiss-keycloak-provider), and installs the Python and the TypeScript sample packages as the [build](#build) does, then runs the .NET tests against real PostgreSQL
 and Keycloak through Testcontainers. They also run the test scenarios of every application under
 `samples/apps/` on that PostgreSQL, and the control plane's `Axis.ControlPlane.Integration.Tests`.
 The performance tests, whose class names end in `PerformanceTests`, stay out: `scripts/performance.sh`

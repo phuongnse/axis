@@ -76,6 +76,10 @@ test('the stack runs from source', { timeout }, async () => {
   const theme = spawnSync('npm', ['run', 'build:keycloak-theme', '--prefix', 'web'], { cwd: root, encoding: 'utf8' })
   assert.equal(theme.status, 0, `the Keycloak theme build exited with ${theme.status}\n${tail(`${theme.stdout}${theme.stderr}`)}`)
 
+  // Keycloak mounts Axis's Keycloak provider from artifacts/keycloak-providers, so it is built first too.
+  const provider = spawnSync('bash', ['scripts/lib/build-keycloak-provider.sh'], { cwd: root, encoding: 'utf8' })
+  assert.equal(provider.status, 0, `the Keycloak provider build exited with ${provider.status}\n${tail(`${provider.stdout}${provider.stderr}`)}`)
+
   // The build runs on its own, so a failed build is not reported as a failed start.
   await runDocker(['compose', '-p', project, 'build'], { env })
 

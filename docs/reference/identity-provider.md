@@ -4,7 +4,7 @@ Axis ships an identity provider of its own, so people sign in on one standard Ax
 identity provider their organization uses. Each application declares how its people sign in, each
 site picks from that, and the tenant's platform sign-in says how people reach the pages that belong to
 no site. This page covers the realm of each tenant, the `identityProvider` resource, sign-in per site
-and for the platform, how activation keeps the realm in step, and the Axis theme. The reasons are in
+and for the platform, how activation keeps the realm in step, the Axis theme, and Axis's Keycloak provider. The reasons are in
 [D99](../decisions/d99-axis-ships-its-own-identity-provider.md) and
 [D100](../decisions/d100-identity-providers-per-application-and-sign-in-per-site.md). Accounts, roles
 that an administrator gives and the users page are in [user administration](user-administration.md).
@@ -772,6 +772,33 @@ applications' texts, which activation writes to the realm.
   their login theme. The on-premises Compose example loads it from `AXIS_IDENTITY_THEME_DIR`, see
   [on premises](installation-on-premises.md#on-premises). The Helm chart loads it from the volume
   `identity.theme.volume`, see [in the cloud](installation-in-the-cloud.md#in-the-cloud).
+
+## Axis's Keycloak provider
+
+A provider is Keycloak's name for a plug-in jar that it loads from `/opt/keycloak/providers`. Axis builds one
+from its own source and calls it Axis's Keycloak provider. It is platform code that only Keycloak loads, so it is
+not an extension, a name that [extension packages](extension-packages.md) keep for customer code.
+
+- **What it holds.** The client policy executor `axis-redirect-addresses`. It accepts a redirect address
+  only when it is `https`, or `http` on `127.0.0.1` or `[::1]` with any port and path. It refuses a
+  wildcard and every other address, `http://localhost` included, with the error code `invalid_client_metadata`
+  that Keycloak's `secure-client-uris-pattern` executor gives, as
+  [client registration](mcp-server.md#client-registration) says. The rules live in its code and take no
+  configuration. It does nothing for an event or a context it cannot read. No realm uses it yet: the
+  registration rules still hold `secure-client-uris-pattern`, and a later change switches them.
+- **The source.** `deploy/keycloak/provider/` holds the Java source and the service file that registers the
+  executor's factory.
+- **The build.** The `keycloak-provider` target of the root `Dockerfile` compiles it against the jars of the
+  pinned Keycloak image, on a JDK image that `scripts/docker-images.json` lists.
+  `scripts/lib/build-keycloak-provider.sh` runs that target and writes the jar to
+  `artifacts/keycloak-providers`. It needs Docker with BuildKit. `scripts/build.sh` does not run it, because
+  every script that starts Keycloak does.
+- **Where it is loaded.** Compose and `scripts/dev.sh`, the integration tests, the performance tests and the
+  Compose smoke test load it at `/opt/keycloak/providers`, and each builds it first. The Keycloak of the
+  integration tests loads it from the test output, and `KeycloakFixture` fails with a message that names the
+  build script when it is missing. The E2E run, the AI eval stack, load, the on-premises Compose example and the
+  Helm chart do not load it yet.
+- **What shows it.** An integration test finds the executor in Keycloak's `GET /admin/serverinfo`.
 
 ## Installation
 

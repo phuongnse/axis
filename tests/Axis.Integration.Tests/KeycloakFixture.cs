@@ -10,7 +10,9 @@ namespace Axis.Integration.Tests;
 /// One real Keycloak container with the development realm, shared by the whole run. It starts the
 /// first time a test needs it, so a run that needs no Keycloak never starts one. It loads the Axis theme, which the
 /// realm uses as its login theme, from the test output. Build the theme first with
-/// <c>npm run build:keycloak-theme --prefix web</c>. It also holds the breached-password list that the realms made by <c>TenantRealm</c> name in their password policy. The fixture removes
+/// <c>npm run build:keycloak-theme --prefix web</c>. It loads Axis's Keycloak provider from the test output too, see
+/// docs/reference/identity-provider.md#axiss-keycloak-provider. Build it first with <c>bash scripts/lib/build-keycloak-provider.sh</c>.
+/// It also holds the breached-password list that the realms made by <c>TenantRealm</c> name in their password policy. The fixture removes
 /// the container when the run ends. It joins the <see cref="IntegrationNetwork"/>, so it reaches the Mailpit servers of <see cref="MailpitFixture"/> by their network aliases. It also holds the organization realm <c>company</c>, which plays an
 /// organization's own identity provider. A test may create and delete a realm of its own, but must not change the
 /// <c>axis</c> or <c>company</c> realm. Keycloak keeps its data in a PostgreSQL container of its own, on the same network, so that a test reads its
@@ -122,6 +124,13 @@ public sealed class KeycloakFixture : IAsyncDisposable
                 "The Axis Keycloak theme is missing from the test output. Run 'npm run build:keycloak-theme --prefix web' and build the tests again.");
         }
 
+        var providers = new DirectoryInfo(Path.Combine(AppContext.BaseDirectory, "KeycloakProviders"));
+        if (!File.Exists(Path.Combine(providers.FullName, "axis-keycloak-provider.jar")))
+        {
+            throw new InvalidOperationException(
+                "Axis's Keycloak provider is missing from the test output. Run 'bash scripts/lib/build-keycloak-provider.sh' and build the tests again.");
+        }
+
         var network = await IntegrationNetwork.GetAsync();
 
         var database = new PostgreSqlBuilder(PostgreSqlServer.Image)
@@ -140,6 +149,7 @@ public sealed class KeycloakFixture : IAsyncDisposable
             .WithResourceMapping(new FileInfo(Path.Combine(AppContext.BaseDirectory, "Keycloak", "company-realm.json")), "/opt/keycloak/data/import/")
             .WithResourceMapping(new FileInfo(Path.Combine(AppContext.BaseDirectory, "Keycloak", "axis-breached-passwords.txt")), "/opt/keycloak/data/password-blacklists/")
             .WithResourceMapping(theme, "/opt/keycloak/themes/")
+            .WithResourceMapping(providers, "/opt/keycloak/providers/")
             .WithCommand("--import-realm", "--spi-password-policy-password-blacklist-false-positive-probability=0.0000001")
             .WithEnvironment("KC_BOOTSTRAP_ADMIN_CLIENT_ID", AdminClientId)
             .WithEnvironment("KC_BOOTSTRAP_ADMIN_CLIENT_SECRET", AdminClientSecret)

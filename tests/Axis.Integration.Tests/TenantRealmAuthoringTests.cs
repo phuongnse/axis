@@ -86,6 +86,18 @@ public sealed class TenantRealmAuthoringTests(KeycloakFixture keycloak, PostgreS
     }
 
     [Fact]
+    public async Task The_identity_provider_lists_the_axis_redirect_addresses_executor()
+    {
+        // Axis's Keycloak provider is loaded from /opt/keycloak/providers, see docs/reference/identity-provider.md#axiss-keycloak-provider.
+        // No realm names the executor yet, so this shows only that Keycloak loads it.
+        var info = await GetJsonAsync("admin/serverinfo");
+        var executors = info.GetProperty("componentTypes")
+            .GetProperty("org.keycloak.services.clientpolicy.executor.ClientPolicyExecutorProvider");
+
+        Assert.Contains(executors.EnumerateArray(), executor => executor.GetProperty("id").GetString() == "axis-redirect-addresses");
+    }
+
+    [Fact]
     public async Task A_public_client_signs_a_person_in_with_pkce_and_the_scope_and_gets_a_session_from_initialize_on_mcp()
     {
         var (realm, secret) = await NewRealmAsync();
