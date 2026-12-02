@@ -528,8 +528,9 @@ transitions through a layer, and relaxes and restores points.
   `StudioProblemList`. The layer's problems sit under its file as one group, errors first. Each problem is a bullet
   with its severity as a status tag, Error in `danger` or Warning in `attention`, then its code and message, as in the
   [Problems panel](studio-workspace.md#problems-panel).
-- **Added rows.** A state or transition that the application added shows an **Added** tag and a
-  **Delete** button, and has no named point, because a relax entry cannot name it. The module's own states and
+- **Added rows.** A state or transition that the application added shows an **Added** tag, and its **Delete**
+  is a [row action](tables.md#tables) in the row's actions column. It has no named point, because a relax entry
+  cannot name it. The module's own states and
   transitions show neither and stay read-only. **Delete** takes the row out of the unsaved draft, and **Save** writes
   the contract's layer, or deletes the layer file when no added row is left.
 - **Relax.** Each point has a **Relax** action, which asks for the reason and writes the `relax` entry

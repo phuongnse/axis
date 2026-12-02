@@ -1,6 +1,6 @@
 import { Checkbox, Descriptions, Flex, Typography } from 'antd'
 import { useContext } from 'react'
-import { AxisButton } from '../platform/AxisButton'
+import { RowActions } from '../platform/AxisTable'
 import { AxisFieldGroup } from '../platform/AxisFieldGroup'
 import { EmptyState } from '../platform/EmptyState'
 import { fillText } from '../platform/fillText'
@@ -81,20 +81,21 @@ export function StudioModulePolicy({
                 {layer !== undefined && typeof grant.name === 'string' && (
                   <LayerMarkTag layer={layer} list="/grants" index={index} name={grant.name} />
                 )}
-                <AxisButton
-                  role="secondary"
-                  destructive
-                  size="small"
-                  disabled={grants.length === 1}
-                  onClick={() =>
-                    onChange(
-                      '/grants',
-                      grants.filter((_, position) => position !== index),
-                    )
-                  }
-                >
-                  {t('shell.studio.matrix.removeGrant')}
-                </AxisButton>
+                <RowActions
+                  actions={[
+                    {
+                      key: 'remove',
+                      labelKey: 'shell.studio.matrix.removeGrant',
+                      meaning: 'remove',
+                      disabled: grants.length === 1,
+                      onClick: () =>
+                        onChange(
+                          '/grants',
+                          grants.filter((_, position) => position !== index),
+                        ),
+                    },
+                  ]}
+                />
               </Flex>
               <AxisFieldGroup {...group('grants.actions')}>
                 <Flex gap="small" align="center" wrap>

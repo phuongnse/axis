@@ -988,7 +988,10 @@ describe('PageEditor navigate actions', () => {
       platformEnglish['shell.studio.page.undeclaredParameter.help'],
     )
     expect(within(row).getByRole('textbox', { name: 'Expression' })).toHaveValue('id')
-    await userEvent.click(within(row).getByRole('button', { name: 'Remove' }))
+    // The undeclared value's Remove is the trash icon, named with its parameter's key.
+    const remove = within(row).getByRole('button', { name: 'Remove extra' })
+    expect(remove.querySelector('.anticon-delete')).not.toBeNull()
+    await userEvent.click(remove)
 
     expect(firstAction(saved).parameters).toEqual({ request: 'id' })
   })
@@ -1646,6 +1649,8 @@ describe('PageEditor kpi and chart panels', () => {
     await chooseOption('openCount')
     expect(saved()).toMatchObject({ widgets: [{ comparison: { measure: 'openCount' } }] })
 
+    // Remove comparison removes one setting, so it stays a text button, not the trash icon.
+    expect(screen.getByRole('button', { name: 'Remove comparison' }).querySelector('.anticon-delete')).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'Remove comparison' }))
     expect(saved()).not.toHaveProperty('widgets.0.comparison')
   })

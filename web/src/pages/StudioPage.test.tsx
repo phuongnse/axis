@@ -347,6 +347,13 @@ function addShellRegions() {
   document.body.append(sidebar, aside)
 }
 
+/** Finds the delete dialog by its title, as an open field drawer is a dialog too. */
+async function deleteDialog() {
+  return (await screen.findByText('Delete this resource?', { selector: '.ant-modal-title' })).closest<HTMLElement>(
+    '.ant-modal',
+  )!
+}
+
 /** Renders the page with a shell sidebar. The sidebar's content goes into `sidebar`, and the returned spy counts its claims. */
 function renderPage(entry = '/studio?app=PurchaseRequests', locale?: string) {
   const claim = vi.fn(() => () => {})
@@ -1506,10 +1513,10 @@ describe('StudioPage', () => {
     const fetchMock = stubServer()
     renderPage(`/studio?app=PurchaseRequests&resource=${entityId}`)
     await screen.findByTestId('studio-editor')
-    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     await openDeleteDialog()
 
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await deleteDialog()
     expect(within(within(dialog).getByTestId('studio-delete-warning')).getByText('3')).toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
 
@@ -1535,8 +1542,8 @@ describe('StudioPage', () => {
     await waitFor(() => expect(loads()).toBe(2))
 
     await openDeleteDialog()
-    // The field drawer is open too, so the dialog is the one that holds Delete.
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+    const dialog = await deleteDialog()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(loads()).toBe(3))
   })
 
@@ -1746,8 +1753,8 @@ describe('StudioPage leaving unsaved changes', () => {
     await editMaxLength()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Delete…' }))
-    // The field drawer is open too, so the dialog is the one that holds Delete.
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+    const dialog = await deleteDialog()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
 
     await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe(overview))
     expect(screen.queryByText('Leave without saving?')).not.toBeInTheDocument()

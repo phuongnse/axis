@@ -595,6 +595,7 @@ describe.each(['light', 'dark'])('StudioPolicyMatrixTable in %s mode', (mode) =>
     await userEvent.click(screen.getByTestId('studio-matrix-cell-employee-process-PurchaseApproval'))
     const group = await screen.findByTestId('studio-matrix-actions')
     expect(screen.getByRole('button', { name: 'Delete grant' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Delete grant' }).querySelector('.anticon-delete')).not.toBeNull()
     expect(screen.queryByTestId('studio-matrix-actions-required')).toBeNull()
 
     await userEvent.click(within(group).getByRole('checkbox', { name: 'start' }))
@@ -629,6 +630,7 @@ describe.each(['light', 'dark'])('StudioPolicyMatrixTable in %s mode', (mode) =>
     expect(within(grants[1]).getAllByRole('checkbox')[0]).toHaveFocus()
     expect(patches(fetchMock)).toHaveLength(0)
     expect(screen.getAllByRole('button', { name: 'Delete grant' })[0]).toBeEnabled()
+    expect(screen.getAllByRole('button', { name: 'Delete grant' })[0].querySelector('.anticon-delete')).not.toBeNull()
 
     await userEvent.click(within(grants[1]).getAllByRole('checkbox')[0])
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
