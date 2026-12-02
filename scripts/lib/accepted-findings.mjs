@@ -6,9 +6,10 @@ import { readFileSync } from 'node:fs'
 // its time frame, counted from the date it was found, has not ended.
 //
 // Past its time frame, a finding with no fix may pass on the owner's acceptance, an `until` date and
-// an `assessment` of the entry (D172, docs/development.md#dependency-updates). `until` is at most
+// an `assessment` of the entry (D173, docs/development.md#dependency-updates). `until` is at most
 // the severity's time frame after the day of the scan. The acceptance fails once `until` has passed
-// and as soon as the scanner names a fixed version of the finding.
+// and as soon as the scanner names a fixed version of the finding. A source that names none, such as
+// NuGet or an image that Axis pulls, ends the acceptance on its date alone.
 const failing = new Set(['high', 'critical'])
 const timeFrameDays = { critical: 7, high: 30 }
 const datePattern = /^\d{4}-\d{2}-\d{2}$/
