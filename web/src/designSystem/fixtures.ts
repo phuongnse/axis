@@ -22,7 +22,7 @@ import type {
   WidgetMetadata,
 } from '../platform/site'
 import type { TaskItem, TaskPage } from '../platform/tasks'
-import type { TenantUsage } from '../platform/tenantUsage'
+import type { SubscriptionState, TenantSubscription, TenantUsage } from '../platform/tenantUsage'
 import type {
   AddAuthenticatorContext,
   AddAuthenticatorTexts,
@@ -1797,10 +1797,11 @@ const mb = 1024 ** 2
  * The usage of a tenant, as `GET /api/tenant/usage` answers it in `src/Axis.Server/Cell/TenantUsageEndpoints.cs`. Its
  * quotas follow `QuotaKeys.All` and cover each level: storage under 80%, users from 80%, applications at the limit,
  * package run time with no limit, and the concurrent quotas with a use the server does not count. Its 30 days run newest
- * first, from 2026-11-30 back to 2026-11-01, with fixed values, so the preview looks the same on every run. It has no
- * `subscription`.
+ * first, from 2026-11-30 back to 2026-11-01, with fixed values, so the preview looks the same on every run. Its
+ * `subscription` is a trial that ends on 2026-12-16, the first of the states of {@link tenantUsageByState}.
  */
 export const tenantUsage: TenantUsage = {
+  subscription: { planName: { en: 'Trial', vi: 'Dùng thử' }, state: 'trialing', nextAt: '2026-12-16T00:00:00+00:00' },
   quotas: {
     storage: { limit: 2048 * mb, used: 1285 * mb },
     users: { limit: 10, used: 8 },
@@ -1829,6 +1830,34 @@ export const tenantUsage: TenantUsage = {
     }
   }),
 }
+
+/** A subscription in a state, for the states of {@link tenantUsageByState}. */
+function subscriptionIn(state: SubscriptionState, planName: TenantSubscription['planName'], nextAt: string) {
+  return { ...tenantUsage, subscription: { planName, state, nextAt } }
+}
+
+/**
+ * The usage of a tenant in each state of its subscription, as docs/reference/subscriptions.md#what-a-tenant-administrator-sees
+ * says the section shows them: the trial ends on 2026-12-16, a paid-through date is the day before `nextAt`, so `active`
+ * is paid through 2026-12-31, the grace of `pastDue` ends on 2026-12-14, the deletion of `readOnly` is on 2027-02-28, and a
+ * `cancelled` subscription is read-only from 2027-01-01.
+ */
+export const tenantUsageByState: Record<SubscriptionState, TenantUsage> = {
+  trialing: tenantUsage,
+  active: subscriptionIn('active', { en: 'Business', vi: 'Doanh nghiệp' }, '2026-12-31T00:00:00+00:00'),
+  pastDue: subscriptionIn('pastDue', { en: 'Business', vi: 'Doanh nghiệp' }, '2026-12-14T00:00:00+00:00'),
+  readOnly: subscriptionIn('readOnly', { en: 'Business', vi: 'Doanh nghiệp' }, '2027-02-28T00:00:00+00:00'),
+  cancelled: subscriptionIn('cancelled', { en: 'Business', vi: 'Doanh nghiệp' }, '2027-01-01T00:00:00+00:00'),
+}
+
+/** The usage of a tenant with no subscription, such as one created in the cell console: quotas and days, no plan. */
+export const tenantUsageWithoutPlan: TenantUsage = { ...tenantUsage, subscription: null }
+
+/** The administrator of the Usage states: the cell sets a billing page, so the section links it. */
+export const usageUser: CurrentUser = { ...currentUser, billingUrl: 'https://billing.example.com/tenants/acme' }
+
+/** The administrator of a read-only tenant, so the shell also shows its read-only banner, as Usage read-only does. */
+export const readOnlyUsageUser: CurrentUser = { ...usageUser, tenantStatus: 'readOnly' }
 
 /**
  * The answers of the fixture application's APIs, by path or by path and query. The page's own
