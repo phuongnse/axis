@@ -283,8 +283,9 @@ function Subject({ value, onChange }: { value: Content; onChange: ChangeHandler 
 
 /**
  * One step of a process, as the Form tab shows it, for the Design tab's side panel. Move up, Move down and
- * Delete are entries of the block's "…" menu, Delete last after a divider, which a read-only editor does not show, see
- * docs/reference/process-designer.md#step-panel. Move up and Move down call `onMove`, and Delete calls `onRemove`.
+ * Delete are three icon buttons on the block's title row, which a read-only editor does not show, see
+ * docs/reference/process-designer.md#step-panel and docs/reference/tables.md#tables. Move up and Move down call `onMove`,
+ * and Delete calls `onRemove`.
  * Each owns the change, the selection and what is said.
  */
 export function ProcessStepPanel({
@@ -370,12 +371,14 @@ function Step({
                       {
                         key: 'moveUp',
                         labelKey: 'shell.studio.process.moveUp',
+                        meaning: 'moveUp',
                         disabled: index === 0,
                         onClick: () => onMove(-1),
                       },
                       {
                         key: 'moveDown',
                         labelKey: 'shell.studio.process.moveDown',
+                        meaning: 'moveDown',
                         disabled: last,
                         onClick: () => onMove(1),
                       },

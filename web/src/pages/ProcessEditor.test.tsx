@@ -13,15 +13,7 @@ import { StudioNamesContext } from '../platform/studioNames'
 import { loadKindSchema, type JsonSchema } from '../platform/studioSchemas'
 import { ThemeModeProvider } from '../platform/theme'
 import { useThemeMode } from '../platform/themeMode'
-import {
-  chooseOption,
-  chooseRowAction,
-  emptyDescription,
-  openDropdown,
-  openRowMenu,
-  optionTexts,
-  selectRoot,
-} from '../test/antd'
+import { chooseOption, chooseRowAction, emptyDescription, openDropdown, optionTexts, selectRoot } from '../test/antd'
 import { ExpressionCheckContext } from './expressionCheckContext'
 import { ProcessEditor } from './ProcessEditor'
 
@@ -1283,16 +1275,32 @@ describe('ProcessEditor choices, rows and required fields', () => {
 })
 
 describe('ProcessEditor step actions', () => {
-  it("keeps a step's Move up, Move down and Delete in its menu, Delete last after a divider, with Move up off on the first step", async () => {
+  it("shows a step's Move up, Move down and Delete as three icon buttons with no Actions menu", () => {
     renderEditor()
-    const menu = await openRowMenu(screen.getByTestId('studio-step-actions-0'))
+    const buttons = screen.getByTestId('studio-step-actions-0')
 
-    const entries = menu.querySelectorAll('[role="menuitem"], [role="separator"]')
     expect(
-      Array.from(entries, (entry) => (entry.getAttribute('role') === 'separator' ? '---' : entry.textContent)),
-    ).toEqual(['Move up', 'Move down', '---', 'Delete'])
-    expect(within(menu).getByRole('menuitem', { name: 'Move up' })).toHaveAttribute('aria-disabled', 'true')
-    expect(within(menu).getByRole('menuitem', { name: 'Move down' })).not.toHaveAttribute('aria-disabled', 'true')
+      within(buttons)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Move up', 'Move down', 'Delete'])
+    expect(within(buttons).getByRole('button', { name: 'Move up' }).querySelector('.anticon-arrow-up')).not.toBeNull()
+    expect(
+      within(buttons).getByRole('button', { name: 'Move down' }).querySelector('.anticon-arrow-down'),
+    ).not.toBeNull()
+    expect(within(buttons).getByRole('button', { name: 'Delete' }).querySelector('.anticon-delete')).not.toBeNull()
+    expect(within(buttons).queryByRole('button', { name: 'Actions' })).toBeNull()
+  })
+
+  it('disables Move up on the first step and Move down on the last', () => {
+    renderEditor()
+
+    expect(within(screen.getByTestId('studio-step-actions-0')).getByRole('button', { name: 'Move up' })).toBeDisabled()
+    expect(within(screen.getByTestId('studio-step-actions-0')).getByRole('button', { name: 'Move down' })).toBeEnabled()
+    expect(within(screen.getByTestId('studio-step-actions-4')).getByRole('button', { name: 'Move up' })).toBeEnabled()
+    expect(
+      within(screen.getByTestId('studio-step-actions-4')).getByRole('button', { name: 'Move down' }),
+    ).toBeDisabled()
   })
 
   it("removes that step when Delete is chosen in the step's menu", async () => {
@@ -1307,11 +1315,12 @@ describe('ProcessEditor step actions', () => {
     ])
   })
 
-  it('shows no step menu while the editor is read-only', () => {
+  it('shows no step buttons while the editor is read-only', () => {
     renderEditor(process, false, true)
 
     expect(screen.queryAllByTestId(/^studio-step-actions-/)).toHaveLength(0)
     expect(screen.queryAllByRole('button', { name: 'Actions' })).toHaveLength(0)
+    expect(screen.queryAllByRole('button', { name: 'Move up' })).toHaveLength(0)
   })
 })
 
@@ -1347,6 +1356,7 @@ describe('ProcessEditor lists', () => {
       expect(screen.queryByRole('button', { name })).toBeNull()
     }
     expect(screen.queryAllByRole('button', { name: 'Actions' })).toHaveLength(0)
+    expect(screen.queryAllByRole('button', { name: 'Move up' })).toHaveLength(0)
     expect(screen.getByRole('group', { name: label('steps.timeout') })).toBeInTheDocument()
   })
 
@@ -1357,6 +1367,7 @@ describe('ProcessEditor lists', () => {
       expect(screen.queryByRole('button', { name })).toBeNull()
     }
     expect(screen.queryAllByRole('button', { name: 'Actions' })).toHaveLength(0)
+    expect(screen.queryAllByRole('button', { name: 'Move up' })).toHaveLength(0)
     expect(screen.getByTestId('studio-field-/steps/0/escalations/0')).toBeInTheDocument()
   })
 
@@ -1374,6 +1385,7 @@ describe('ProcessEditor lists', () => {
       expect(screen.queryByRole('button', { name })).toBeNull()
     }
     expect(screen.queryAllByRole('button', { name: 'Actions' })).toHaveLength(0)
+    expect(screen.queryAllByRole('button', { name: 'Move up' })).toHaveLength(0)
   })
 })
 

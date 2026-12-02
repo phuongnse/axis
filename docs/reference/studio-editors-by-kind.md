@@ -145,7 +145,7 @@ body as nested lists, and a row opens its widget's panel at its own pointer, suc
   the page's `widgets` in one change. A type change or a move keeps the widget's name.
 - **Selecting.** The row's button that selects the widget is a subtle button on the selected tint in `primaryText`,
   with `aria-pressed="true"` while the widget is selected and `aria-pressed="false"` otherwise.
-- **The row's actions** _(planned, #5426)_. Every row has three icon buttons, Move up, Move down and Delete, see
+- **The row's actions**. Every row has three icon buttons, Move up, Move down and Delete, see
   [row actions](tables.md#tables). Delete is destructive. The actions change only the list that holds the widget,
   Move up is off on the list's first row and Move down on its last.
 - **Fixed containers.** A container's type is fixed. The compiler reports the depth limit and an empty
@@ -305,7 +305,7 @@ sub-process and wait for event steps and of a task's deadline and escalations.
 - **Steps.** The steps show as blocks in file order. Each block has the step's name and type on a title row with
   a rule under it, and a rule parts it from the next step. Add step appends a step
   of the chosen type, with an empty name. A type change works as the [step panel](process-designer.md#step-panel) says.
-- **Step actions** _(planned, #5426)_. A step's Move up, Move down and Delete are three icon buttons on its title row,
+- **Step actions**. A step's Move up, Move down and Delete are three icon buttons on its title row,
   see [row actions](tables.md#tables). Move up is off on the first step and Move down on the last.
 - **Decision and end.** A decision shows its branches, each with a `when` expression and a target, and
   its `otherwise`. A branch is added and removed as the [Lists](#process-editor) bullet says, and a new one is
@@ -427,7 +427,7 @@ stays as the second view of the same draft. Scenarios themselves are in [test sc
   languages, so a person sees "Moves time by" and not the property name `by`.
 - **Steps.** Each step has a type. Changing the type keeps the properties the new type takes and drops
   the others, and keys the editor does not show stay in the file.
-- **Step actions** _(planned, #5426)_. A step's Move up, Move down and Delete are three icon buttons on the block's
+- **Step actions**. A step's Move up, Move down and Delete are three icon buttons on the block's
   title row, see [row actions](tables.md#tables). Move up is off on the first step and Move down on the last.
   A read-only tab shows none of them.
 - **Rows.** A key and value list, such as an expected notification's values or a stub's output, has Add on

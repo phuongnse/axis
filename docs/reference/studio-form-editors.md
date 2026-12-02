@@ -62,7 +62,7 @@ a row. The picker lists the sections that have a `name`, so an unnamed section i
 removes `steps`, and the form goes back to one page. A condition offers the fields that the form lists, because a
 condition reads only those. A `steps` value that is not a list is left to the JSON view.
 
-- **The step's actions** _(planned, #5426)_. Move up, Move down and Delete step are three icon buttons at the row's top
+- **The step's actions**. Move up, Move down and Delete step are three icon buttons at the row's top
   right, see [row actions](tables.md#tables). Move up is off on the first step and Move down on the last. Delete step
   is in the destructive tone, and it removes that step.
 - **Read-only.** While the tab is read-only, such as while the JSON has an error, the part shows neither Add step nor

@@ -160,7 +160,7 @@ removal.
 Selecting a node opens the step's block of the Form tab beside the canvas. Each move is one change of `steps`, so one Undo
 reverses it, and an edit in the panel redraws the graph.
 
-- **The step's actions** _(planned, #5426)_. The block's title row holds three icon buttons, Move up, Move down and
+- **The step's actions**. The block's title row holds three icon buttons, Move up, Move down and
   Delete, see [row actions](tables.md#tables). A read-only tab shows none of them.
 
 With no step selected, the panel says "Select a step on the canvas." The panel is drawn in

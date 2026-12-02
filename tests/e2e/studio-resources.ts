@@ -271,25 +271,21 @@ export async function chooseValueSource(page: Page, way: string) {
 }
 
 /**
- * Chooses Move up, Move down or Remove in the "…" menu of the row of field `index` of the open entity. It closes an open
- * field first. It presses Enter on the entry instead of clicking it: the row's expression checks finish after the menu
- * opens, add lines and move the menu, so a click can miss the entry. It waits until the menu has closed, so its entries
- * do not match the next action. The fields after a removed one move up an index.
+ * Clicks Move up, Move down or Remove, the icon button of the row of field `index` of the open entity. It closes an open
+ * field first. It presses Enter on the button instead of clicking it: the row's expression checks finish after the row
+ * draws, add lines and move it, so a click can miss the button. The fields after a removed one move up an index.
  */
 export async function entityFieldAction(page: Page, index: number, action: 'Move up' | 'Move down' | 'Remove') {
   await closeEntityField(page)
-  await page.getByTestId(`studio-field-/fields/${index}`).getByRole('button', { name: 'Actions', exact: true }).click()
   await page
-    .getByRole('menu', { name: 'Actions', exact: true })
-    .getByRole('menuitem', { name: action, exact: true })
+    .getByTestId(`studio-field-/fields/${index}`)
+    .getByRole('button', { name: action, exact: true })
     .press('Enter')
-  await expect(page.getByRole('menu', { name: 'Actions', exact: true })).toHaveCount(0)
 }
 
 /**
- * Chooses Move up, Move down or Delete in the "…" menu of the process step at `index`, on the Form tab or in the Design
- * tab's step panel. It presses Enter on the entry, as `entityFieldAction` does, and waits until the menu has closed.
- * `timeout` limits each wait, for a caller that retries the action inside `toPass`.
+ * Clicks Move up, Move down or Delete, the icon buttons of the process step at `index`, on the Form tab or in the Design
+ * tab's step panel. `timeout` limits each wait, for a caller that retries the action inside `toPass`.
  */
 export async function processStepAction(
   page: Page,
@@ -299,22 +295,19 @@ export async function processStepAction(
 ) {
   await page
     .getByTestId(`studio-step-actions-${index}`)
-    .getByRole('button', { name: 'Actions', exact: true })
+    .getByRole('button', { name: action, exact: true })
     .click({ timeout })
-  const menu = page.getByRole('menu', { name: 'Actions', exact: true })
-  await menu.getByRole('menuitem', { name: action, exact: true }).press('Enter', { timeout })
-  await expect(menu).toHaveCount(0, { timeout })
 }
 
 /**
- * Chooses Move up, Move down or Delete in the "…" menu of the widget row at `pointer` in `scope`, such as a page's design
- * panel. It presses Enter on the entry, as `entityFieldAction` does, and waits until the menu has closed.
+ * Clicks Move up, Move down or Delete, the icon buttons of the widget row at `pointer` in `scope`, such as a page's design
+ * panel. Each row shows its three buttons, so no menu opens first.
  */
 export async function widgetRowAction(scope: Locator, pointer: string, action: 'Move up' | 'Move down' | 'Delete') {
-  await scope.getByTestId(`studio-widget-row-${pointer}`).getByRole('button', { name: 'Actions', exact: true }).click()
-  const menu = scope.page().getByRole('menu', { name: 'Actions', exact: true })
-  await menu.getByRole('menuitem', { name: action, exact: true }).press('Enter')
-  await expect(menu).toHaveCount(0)
+  await scope
+    .getByTestId(`studio-widget-row-${pointer}`)
+    .getByRole('button', { name: action, exact: true })
+    .click()
 }
 
 /**

@@ -21,7 +21,7 @@ import {
 import { StudioNamesContext } from '../platform/studioNames'
 import { ThemeModeProvider } from '../platform/theme'
 import { useThemeMode } from '../platform/themeMode'
-import { emptyDescription, flexOf, shownMenu } from '../test/antd'
+import { emptyDescription, flexOf } from '../test/antd'
 import { ScenarioEditor } from './ScenarioEditor'
 
 const english: Record<string, string> = platformEnglish
@@ -533,15 +533,13 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/by', 'PT1H0')
   })
 
-  it('titles the second step "Step 2" and deletes that step from its menu', async () => {
+  it('titles the second step "Step 2" and deletes that step from its own Delete button', async () => {
     const { onChange } = renderHarness(scenario([fixtures.advanceTime, fixtures.expectRecord]))
 
     const cards = screen.getAllByTestId('studio-scenario-step')
     expect(cards).toHaveLength(2)
     expect(cards[1]).toHaveTextContent('Step 2')
-    await userEvent.click(within(cards[1]).getByRole('button', { name: 'Actions' }))
-    await shownMenu('Actions')
-    await userEvent.click(screen.getByRole('menuitem', { name: 'Delete' }))
+    await userEvent.click(within(cards[1]).getByRole('button', { name: 'Delete' }))
 
     expect(onChange).toHaveBeenLastCalledWith('/steps/1', undefined)
     const remaining = screen.getAllByTestId('studio-scenario-step')
@@ -550,22 +548,23 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
     expect(screen.getByRole('textbox', { name: 'Moves time by' })).toHaveValue('PT1H')
   })
 
-  it('keeps Move up, Move down and Delete in a step menu, with Delete last after a divider and Move down off on the last step', async () => {
+  it('shows Move up, Move down and Delete as three icon buttons on each step, with no Actions menu', () => {
     renderHarness(scenario([fixtures.advanceTime, fixtures.expectRecord]))
 
     const cards = screen.getAllByTestId('studio-scenario-step')
-    for (const name of ['Move up', 'Move down', 'Delete']) {
-      expect(within(cards[1]).queryByRole('button', { name })).toBeNull()
+    for (const card of cards) {
+      expect(
+        within(card)
+          .getAllByRole('button', { name: /^(Move up|Move down|Delete)$/ })
+          .map((button) => button.getAttribute('aria-label')),
+      ).toEqual(['Move up', 'Move down', 'Delete'])
+      expect(within(card).queryByRole('button', { name: 'Actions' })).toBeNull()
     }
-    await userEvent.click(within(cards[1]).getByRole('button', { name: 'Actions' }))
-    const menu = await shownMenu('Actions')
-    const entries = menu.querySelectorAll('[role="menuitem"], [role="separator"]')
-    expect(
-      Array.from(entries, (entry) => (entry.getAttribute('role') === 'separator' ? '---' : entry.textContent)),
-    ).toEqual(['Move up', 'Move down', '---', 'Delete'])
-    const items = within(menu)
-    expect(items.getByRole('menuitem', { name: 'Move up' })).not.toHaveAttribute('aria-disabled', 'true')
-    expect(items.getByRole('menuitem', { name: 'Move down' })).toHaveAttribute('aria-disabled', 'true')
+    expect(within(cards[1]).getByRole('button', { name: 'Delete' }).querySelector('.anticon-delete')).not.toBeNull()
+    expect(within(cards[0]).getByRole('button', { name: 'Move up' })).toBeDisabled()
+    expect(within(cards[0]).getByRole('button', { name: 'Move down' })).toBeEnabled()
+    expect(within(cards[1]).getByRole('button', { name: 'Move up' })).toBeEnabled()
+    expect(within(cards[1]).getByRole('button', { name: 'Move down' })).toBeDisabled()
   })
 
   it('shows no Add, no step menu and no Delete on a user or a row while the editor is read-only', () => {
@@ -581,6 +580,7 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
     expect(screen.queryByRole('button', { name: 'Add user' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Add stub' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Move up' })).toBeNull()
     expect(screen.queryAllByRole('button', { name: 'Actions' })).toHaveLength(0)
   })
 
