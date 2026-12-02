@@ -7,4 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 source scripts/lib/retry.sh
 
+mkdir -p artifacts/keycloak-providers
 retry 3 docker build --target keycloak-provider --output type=local,dest=artifacts/keycloak-providers .
+# The export creates the folder readable by its owner alone, and Keycloak runs as another user in its container.
+chmod -R a+rX artifacts/keycloak-providers
