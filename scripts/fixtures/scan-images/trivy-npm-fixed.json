@@ -1,0 +1,24 @@
+{
+  "SchemaVersion": 2,
+  "ArtifactName": "axis-package-host-node:scan",
+  "ArtifactType": "container_image",
+  "Results": [
+    {
+      "Target": "Node.js",
+      "Class": "lang-pkgs",
+      "Type": "node-pkg",
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "CVE-2026-120001",
+          "PkgName": "npm",
+          "PkgPath": "usr/local/lib/node_modules/npm/package.json",
+          "InstalledVersion": "11.21.2",
+          "FixedVersion": "11.21.3",
+          "Severity": "HIGH",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-120001",
+          "Title": "npm: arbitrary code execution through a crafted package manifest"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,40 @@
+{
+  "SchemaVersion": 2,
+  "ArtifactName": "axis-package-host-node:scan",
+  "ArtifactType": "container_image",
+  "Results": [
+    {
+      "Target": "Node.js",
+      "Class": "lang-pkgs",
+      "Type": "node-pkg",
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "CVE-2026-140234",
+          "PkgName": "tar",
+          "PkgPath": "usr/local/lib/node_modules/npm/node_modules/tar/package.json",
+          "InstalledVersion": "7.5.22",
+          "FixedVersion": "8.0.0",
+          "Severity": "HIGH",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-140234",
+          "Title": "node-tar: arbitrary file write while extracting a crafted archive"
+        }
+      ]
+    },
+    {
+      "Target": "usr/local/bin/trivy",
+      "Class": "lang-pkgs",
+      "Type": "gobinary",
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "CVE-2026-97054",
+          "PkgName": "stdlib",
+          "InstalledVersion": "v1.25.4",
+          "FixedVersion": "1.25.5",
+          "Severity": "HIGH",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2026-97054",
+          "Title": "golang: net/http: denial of service via a crafted request"
+        }
+      ]
+    }
+  ]
+}

@@ -400,10 +400,15 @@ that adds a source changes this section too. A package's own dependencies belong
   matches. After `until` the scan fails and prints `acceptance ended <date>`.
 - **A fix ends the acceptance.** While a finding is accepted past its time frame, the scan fails with
   `a fix exists: <version>` as soon as its source names a fix. Trivy names a fixed version in an image
-  that Axis builds, and npm audit names one in `fixAvailable`, or `npm audit fix` when npm can fix the
-  package in place. NuGet's report names none, nor does the scan of an image that Axis does not build,
-  such as the identity provider image, because its fix reaches Axis only in the vendor's next image. Those
-  acceptances end on their date alone, and the owner checks for a fixed vendor release at each renewal.
+  that Axis builds, except for a package that another component bundles: a module or the standard
+  library of a Go binary, or an npm package inside the folder of another npm package, such as npm's own
+  `node_modules`. The scan decides this from Trivy's report, never from the entry. A package that the
+  image installs directly, such as a Debian package or npm itself, keeps the rule. npm audit names a
+  fix in `fixAvailable`, or `npm audit fix` when npm can fix the package in place. NuGet's report names
+  none, nor does the scan of an image that Axis does not build, such as the identity provider image,
+  because its fix reaches Axis only in the vendor's next image. A bundled package is the same, because
+  its fix reaches Axis only in a release of the bundling component. Those acceptances end on their date
+  alone, and the owner checks for a release of the bundling component or the vendor at each renewal.
   A finding within its time frame passes even when a fix exists.
 - **Renewing.** Each renewal or new acceptance is a new change that the owner approves, because it is a
   new exception to a check, see [delivery](delivery.md#how-pull-requests-merge).
@@ -421,7 +426,7 @@ that adds a source changes this section too. A package's own dependencies belong
   `autopilot.dependabot` to `high`, see
   [D107](decisions/d107-the-dependency-scan-runs-now-and-images-are-scanned-and-signed.md).
 
-[D173](decisions/d173-a-finding-past-its-time-frame-with-no-fix-that-axis-can-take-may-be-accepted-for-a-short-time-and-the-acceptance-ends-once-such-a-fix-exists.md)
+[D174](decisions/d174-a-finding-past-its-time-frame-with-no-fix-that-axis-can-take-may-be-accepted-for-a-short-time-and-only-a-fix-that-reaches-axis-ends-the-acceptance-early.md)
 adds the owner's acceptance.
 
 ## Test runs and reports

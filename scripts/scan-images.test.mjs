@@ -228,6 +228,41 @@ describe('scripts/scan-images.sh', () => {
     assert.match(result.stdout, /CVE-2023-4911.*acceptance ended 2026-10-27/)
   })
 
+  describe('a package that another component bundles', () => {
+    const bundledEnv = { TRIVY_FIXTURE_axis_package_host_node: `${fixtures}trivy-bundled-fixed.json` }
+
+    test('passes an accepted finding past its time frame up to until, though Trivy names a fix', () => {
+      const result = scan({ ...bundledEnv, accepted: 'accepted-bundled-until-today.json' })
+      assert.equal(result.status, 0, result.stdout + result.stderr)
+      assert.match(result.stdout, /CVE-2026-140234.*accepted past its time frame until 2026-10-28/)
+      assert.match(result.stdout, /CVE-2026-97054.*accepted past its time frame until 2026-10-28/)
+      assert.doesNotMatch(result.stdout, /a fix exists/)
+    })
+
+    test('fails the acceptance after its until date', () => {
+      const result = scan({ ...bundledEnv, accepted: 'accepted-bundled-until-ended.json' })
+      assert.equal(result.status, 1)
+      assert.match(result.stdout, /CVE-2026-140234.*acceptance ended 2026-10-27/)
+      assert.match(result.stdout, /CVE-2026-97054.*acceptance ended 2026-10-27/)
+    })
+  })
+
+  describe('a package that the image installs directly', () => {
+    const npmEnv = { TRIVY_FIXTURE_axis_package_host_node: `${fixtures}trivy-npm-fixed.json` }
+
+    test('fails an accepted finding past its time frame when Trivy names a fix', () => {
+      const result = scan({ ...npmEnv, accepted: 'accepted-npm-until-today.json' })
+      assert.equal(result.status, 1)
+      assert.match(result.stdout, /axis-package-host-node:scan.*npm 11\.21\.2.*a fix exists: 11\.21\.3/)
+    })
+
+    test('fails the same way when the accepted entry marks itself bundled', () => {
+      const result = scan({ ...npmEnv, accepted: 'accepted-npm-marked-bundled.json' })
+      assert.equal(result.status, 1)
+      assert.match(result.stdout, /axis-package-host-node:scan.*npm 11\.21\.2.*a fix exists: 11\.21\.3/)
+    })
+  })
+
   test('passes a finding within its time frame even when a fixed version exists', () => {
     const result = scan({ trivy: 'trivy-high-fixed.json', accepted: 'accepted-high-20-days.json' })
     assert.equal(result.status, 0, result.stdout + result.stderr)

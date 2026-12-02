@@ -1,0 +1,6 @@
+{
+  "accepted": [
+    { "advisory": "CVE-2026-140234", "package": "tar", "found": "2026-09-27", "until": "2026-10-27", "assessment": "Not reachable from Axis; the package host extracts no archive from a user", "reason": "No release of the bundling component ships the fix yet" },
+    { "advisory": "CVE-2026-97054", "package": "stdlib", "found": "2026-09-27", "until": "2026-10-27", "assessment": "Not reachable from Axis; the scanner never serves requests", "reason": "No release of the bundling component ships the fix yet" }
+  ]
+}
