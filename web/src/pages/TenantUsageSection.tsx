@@ -1,9 +1,9 @@
 import { Flex, Progress, Typography } from 'antd'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { AxisTable } from '../platform/AxisTable'
 import { numberColumn } from '../platform/numberColumn'
 import { useDesignTokens } from '../platform/themeMode'
-import { TenantUsageDayTable } from '../platform/TenantUsageDayTable'
+import { Chart } from '../platform/Chart'
 import { SectionPart } from '../platform/SectionParts'
 import { useText } from '../platform/texts'
 import { StatusTag } from '../platform/StatusTag'
@@ -35,6 +35,8 @@ const stateTones: Record<TenantSubscriptionState, StatusTone> = {
 /** A row of the quota table: the quota's key, its limit and its use. */
 type QuotaRow = TenantQuotaUse & { key: string }
 
+const megabyte = 1024 * 1024
+
 const dayInMilliseconds = 24 * 60 * 60 * 1000
 
 /**
@@ -57,6 +59,8 @@ export function TenantUsageSection() {
   // Proposed: the billing link is the current user's `billingUrl`, as the app switcher's and the read-only banner's are.
   const billingUrl = useCurrentUser()?.billingUrl ?? null
   const { colour, spacing } = useDesignTokens()
+  // The storage chart plots megabytes, so its axis steps fall on round sizes.
+  const megabytes = useCallback((value: number) => formatBytes(value * megabyte, locale), [locale])
 
   useEffect(() => {
     const controller = new AbortController()
@@ -174,6 +178,62 @@ export function TenantUsageSection() {
     />
   )
 
+  // Proposed: the last 30 days are two charts, one above the other across the section, on one axis of days, oldest
+  // first: Storage, the database and the files in bytes, and Activity, the emails, connector calls and background jobs
+  // of each day. Each chart holds one unit, so no chart has two value axes. The quotas above show the users and the
+  // applications as they are now, so no chart repeats them.
+  const oldestFirst = [...usage.days].reverse()
+  const categories = oldestFirst.map((entry) =>
+    formatValue({ name: 'day', type: 'date' }, entry.day, {}, { locale, text: t }),
+  )
+  const chart = (titleKey: string, testId: string, content: Omit<Parameters<typeof Chart>[0], 'title'>) => (
+    <Flex vertical gap={spacing.xs / 2} data-testid={testId}>
+      <Typography.Text type="secondary">{t(titleKey)}</Typography.Text>
+      <Chart title={t(titleKey)} height={200} {...content} />
+    </Flex>
+  )
+  const days = (
+    <Flex vertical gap="small">
+      <Typography.Text strong>{t('shell.users.usage.days.title')}</Typography.Text>
+      {usage.days.length === 0 ? (
+        <Typography.Text type="secondary">{t('shell.users.usage.noDays')}</Typography.Text>
+      ) : (
+        <Flex vertical gap={spacing.lg}>
+          {chart('shell.users.usage.chart.storage', 'tenant-usage-storage', {
+            kind: 'line',
+            categories,
+            format: megabytes,
+            series: [
+              {
+                label: t('shell.users.usage.day.databaseBytes'),
+                values: oldestFirst.map((entry) => entry.databaseBytes / megabyte),
+              },
+              {
+                label: t('shell.users.usage.day.fileBytes'),
+                values: oldestFirst.map((entry) => entry.fileBytes / megabyte),
+              },
+            ],
+          })}
+          {chart('shell.users.usage.chart.activity', 'tenant-usage-activity', {
+            kind: 'line',
+            categories,
+            series: [
+              { label: t('shell.users.usage.day.emailsSent'), values: oldestFirst.map((entry) => entry.emailsSent) },
+              {
+                label: t('shell.users.usage.day.connectorCalls'),
+                values: oldestFirst.map((entry) => entry.connectorCalls),
+              },
+              {
+                label: t('shell.users.usage.day.workItemsRun'),
+                values: oldestFirst.map((entry) => entry.workItemsRun),
+              },
+            ],
+          })}
+        </Flex>
+      )}
+    </Flex>
+  )
+
   return (
     <SectionPart
       testName="tenant-usage"
@@ -189,13 +249,7 @@ export function TenantUsageSection() {
       <Flex vertical gap={spacing.lg}>
         {plan}
         {quotas}
-        {/* Proposed: the days are open, under the table's own title. */}
-        <TenantUsageDayTable
-          days={usage.days}
-          locale={locale}
-          testId="tenant-usage-days"
-          title={<Typography.Text strong>{t('shell.users.usage.days.title')}</Typography.Text>}
-        />
+        {days}
       </Flex>
     </SectionPart>
   )

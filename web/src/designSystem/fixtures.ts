@@ -48,7 +48,7 @@ import type {
   UpdateProfileTexts,
 } from '../identitySignIn/signInContext'
 import type { UserList, UserRoles } from '../platform/users'
-import type { TenantUsage } from '../platform/tenantUsage'
+import type { TenantUsage, TenantUsageDay } from '../platform/tenantUsage'
 import type { FixtureRoute } from './fixtureFetch'
 
 /** The fixture application. Its name is also the marker that tells a design-system build from the production SPA. */
@@ -925,8 +925,29 @@ export function waitingUser(waiting: { terms?: OperatorTermsDocument; dpa?: Oper
 export const usageUser: CurrentUser = { ...currentUser, billingUrl: 'https://billing.example.com/axis' }
 
 /**
+ * Thirty days of a tenant's usage, newest first, from 2026-12-01 back, as `GET /api/tenant/usage` answers them. The
+ * stored bytes grow day by day, and the emails, connector calls and background jobs dip at the weekend, so a chart of
+ * them has a shape. The newest day matches the quotas of {@link tenantUsage}.
+ */
+const usageDays: TenantUsageDay[] = Array.from({ length: 30 }, (_, back) => {
+  const day = new Date(Date.UTC(2026, 11, 1 - back))
+  const weekend = day.getUTCDay() === 0 || day.getUTCDay() === 6
+  const busy = weekend ? 0.35 : 1 + 0.25 * Math.sin(back * 1.7)
+  return {
+    day: day.toISOString().slice(0, 10),
+    databaseBytes: 301989888 - back * 3145728 - (back % 4) * 524288,
+    fileBytes: 110100480 - back * 1048576,
+    users: back < 3 ? 9 : back < 12 ? 6 : 4,
+    applications: back < 20 ? 3 : 2,
+    emailsSent: back === 0 ? 172 : Math.round(120 * busy),
+    connectorCalls: back === 0 ? 212 : Math.round(260 * busy),
+    workItemsRun: back === 0 ? 96 : Math.round(90 * busy),
+  }
+})
+
+/**
  * The usage of a tenant on its trial, as `GET /api/tenant/usage` answers it: every quota key, two near their limit and
- * one at it, with no use for the concurrency quotas, `workerWeight` and `authoringRequests`, and its days, newest first. The `subscription` is Proposed.
+ * one at it, with no use for the concurrency quotas, `workerWeight` and `authoringRequests`, and its last 30 days. The `subscription` is Proposed.
  */
 export const tenantUsage: TenantUsage = {
   quotas: {
@@ -941,38 +962,7 @@ export const tenantUsage: TenantUsage = {
     workerWeight: { limit: 1, used: null },
     authoringRequests: { limit: 50, used: null },
   },
-  days: [
-    {
-      day: '2026-12-01',
-      databaseBytes: 301989888,
-      fileBytes: 110100480,
-      users: 9,
-      applications: 3,
-      emailsSent: 172,
-      connectorCalls: 212,
-      workItemsRun: 96,
-    },
-    {
-      day: '2026-11-30',
-      databaseBytes: 297795584,
-      fileBytes: 109051904,
-      users: 4,
-      applications: 3,
-      emailsSent: 52,
-      connectorCalls: 340,
-      workItemsRun: 141,
-    },
-    {
-      day: '2026-11-29',
-      databaseBytes: 289406976,
-      fileBytes: 104857600,
-      users: 3,
-      applications: 2,
-      emailsSent: 18,
-      connectorCalls: 95,
-      workItemsRun: 60,
-    },
-  ],
+  days: usageDays,
   // The trial ends 14 days from the day the preview shows, so its sentence always reads "in 14 days".
   subscription: {
     planName: { en: 'Trial', vi: 'Dùng thử' },

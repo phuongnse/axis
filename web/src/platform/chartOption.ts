@@ -12,11 +12,14 @@ export interface ChartData {
   kind: ChartKind
   categories: string[]
   series: ChartSeries[]
+  /** Proposed: writes a value on the value axis and in the tooltip, such as a size in bytes as "288 MB". */
+  format?: (value: number) => string
 }
 
 /** The chart options for the data, with every colour, the font and the spacing taken from the Axis tokens. */
 export function chartOptionFor(data: ChartData, tokens: DesignTokens): EChartsCoreOption {
   const { colour, type, spacing } = tokens
+  const valueFormatter = data.format && ((value: unknown) => (typeof value === 'number' ? data.format!(value) : ''))
   const base = {
     color: [colour.primary, colour.success, colour.warning, colour.danger, colour.info],
     backgroundColor: 'transparent',
@@ -26,6 +29,7 @@ export function chartOptionFor(data: ChartData, tokens: DesignTokens): EChartsCo
       backgroundColor: colour.surface,
       borderColor: colour.border,
       textStyle: { color: colour.text },
+      ...(valueFormatter ? { valueFormatter } : {}),
     },
   }
 
@@ -65,7 +69,7 @@ export function chartOptionFor(data: ChartData, tokens: DesignTokens): EChartsCo
     yAxis: {
       type: 'value',
       axisLine: { show: true, lineStyle: { color: colour.border } },
-      axisLabel: { color: colour.textMuted },
+      axisLabel: { color: colour.textMuted, ...(data.format ? { formatter: data.format } : {}) },
       splitLine: { lineStyle: { color: colour.divider } },
     },
     series: data.series.map((series) => ({ type: data.kind, name: series.label, data: series.values })),
