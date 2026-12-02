@@ -156,7 +156,7 @@ allows in the authoring API, and the Studio fields of `GET /api/me` that follow 
   `Studio:Tests` on. One development user holds the publisher role, see
   [development users](security.md#development-users). `scripts/dev.sh` and Compose set
   `Studio:ApplicationsPath` to `artifacts/studio-apps`, which git ignores, see
-  [development](../development.md#docker-compose), and E2E's journey server uses a temporary folder.
+  [development](../development-services.md#docker-compose), and E2E's journey server uses a temporary folder.
 - **In a cell.** When `Cell:Id` is set, each tenant's applications are under
   `<Studio:ApplicationsPath>/<tenant id>/`, and Studio on a tenant's host reads, writes and creates
   only there. Studio creates the folder the first time it uses it. Another tenant's application, by

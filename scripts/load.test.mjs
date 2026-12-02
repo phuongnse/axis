@@ -73,6 +73,7 @@ ${log('docker')}if [[ "$*" == *" k6 run "* ]]; then
   done
   exit "\${STUB_K6_STATUS:-0}"
 fi
+if [[ "$*" == *" up -d identity"* ]]; then echo "identity-env AXIS_IDENTITY_PROVIDERS_DIR=$AXIS_IDENTITY_PROVIDERS_DIR" >> "$STUB_LOG"; fi
 if [[ "$*" == *" up -d server worker"* && -e artifacts/load-results/worker-metrics.json ]]; then echo "metrics-file-before-worker" >> "$STUB_LOG"; fi
 if [[ "$*" == *" stop worker"* ]]; then printf '%s' "$STUB_WORKER_METRICS" > artifacts/load-results/worker-metrics.json; fi
 exit 0
@@ -123,6 +124,7 @@ function runLoad(args = [], extraEnv = {}, setup = () => {}) {
       'samples/keycloak/axis-realm.json',
       'scripts/lib/postgres-tls.mjs',
       'scripts/lib/retry.sh',
+      'scripts/lib/build-keycloak-provider.sh',
       'deploy/compose/compose.yaml',
       'tests/load/objectives.js',
       'tests/load/lib/objectives-loop.js',
@@ -218,6 +220,9 @@ describe('scripts/load.sh starts the reference stack and runs the objectives sce
     const second = indexOf(run, '--profile replicas up -d server-2')
     assert.ok(indexOf(run, ' up -d postgres') < indexOf(run, ' up -d identity proxy'))
     assert.ok(indexOf(run, ' up -d identity proxy') < first)
+    // Axis's Keycloak provider is built before the identity provider starts, and Compose gets its folder.
+    assert.ok(indexOf(run, 'docker build --target keycloak-provider ') < indexOf(run, ' up -d identity proxy'))
+    assert.match(run.calls[indexOf(run, 'identity-env ')], /^identity-env AXIS_IDENTITY_PROVIDERS_DIR=\S+\/artifacts\/keycloak-providers$/)
     assert.ok(first < second)
     assert.ok(second < indexOf(run, 'admin migrate'))
     assert.ok(indexOf(run, 'admin migrate') < indexOf(run, 'admin tenant create load --host load.axis.test'))

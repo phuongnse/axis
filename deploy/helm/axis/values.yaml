@@ -263,8 +263,8 @@ ai:
   allowTenantKeys: false
   defaultBinding: ""
 
-# Axis's identity provider: one Keycloak pod, always on, with the Axis theme and the breached-password
-# list. It listens on HTTPS only, with the certificate of secrets.identityCertificate. Its database
+# Axis's identity provider: one Keycloak pod, always on, with the Axis theme, Axis's Keycloak provider and the
+# breached-password list. It listens on HTTPS only, with the certificate of secrets.identityCertificate. Its database
 # settings and the axis-admin client secret come from the identity secrets below. Clustering Keycloak
 # is not supported, so it always runs one replica. The chart renders no Ingress for it: yours sends the
 # identity host to the Service <release>-identity.
@@ -285,6 +285,11 @@ identity:
   #     persistentVolumeClaim:
   #       claimName: axis-keycloak-theme
   theme:
+    volume: {}
+  # Required. Axis's Keycloak provider, the output of `bash scripts/lib/build-keycloak-provider.sh` built from the
+  # source of the release you install, mounted read-only at /opt/keycloak/providers. It is compiled against the pinned
+  # Keycloak, so every upgrade provides a new build. Same form as theme.volume.
+  providers:
     volume: {}
   # Required. The breached-password list that every realm checks (deploy/keycloak/password-blacklists),
   # mounted read-only at /opt/keycloak/data/password-blacklists. Same form as theme.volume.

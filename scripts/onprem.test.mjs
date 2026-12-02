@@ -362,6 +362,9 @@ describe('the identity provider', () => {
     assert.equal(mounts(identity, '/db-ca').length, 1)
     assert.equal(mounts(identity, '/db-ca')[0].read_only, true)
     assert.equal(mounts(identity, '/opt/keycloak/themes')[0]?.read_only, true)
+    assert.equal(mounts(identity, '/opt/keycloak/providers').length, 1)
+    assert.equal(mounts(identity, '/opt/keycloak/providers')[0].read_only, true)
+    assert.equal(mounts(identity, '/opt/keycloak/providers')[0].source, join(root, 'deploy/compose/keycloak-providers'))
     assert.equal(mounts(identity, '/opt/keycloak/data/password-blacklists')[0]?.read_only, true)
     for (const [name, service] of Object.entries(services)) {
       if (name === 'identity') continue
@@ -810,6 +813,10 @@ describe('the on-premises installation', () => {
       const theme = spawnSync('npm', ['run', 'build:keycloak-theme', '--prefix', 'web'], { cwd: root, encoding: 'utf8' })
       assert.equal(theme.status, 0, `npm run build:keycloak-theme\n${theme.stdout}${theme.stderr}`)
 
+      // The identity provider also mounts Axis's Keycloak provider from artifacts/keycloak-providers, built from source.
+      const provider = spawnSync('bash', ['scripts/lib/build-keycloak-provider.sh'], { cwd: root, encoding: 'utf8' })
+      assert.equal(provider.status, 0, `bash scripts/lib/build-keycloak-provider.sh\n${provider.stdout}${provider.stderr}`)
+
       // Step 1, the images. scripts/smoke.sh built the seven targets with the version that compose.yaml requires.
       version = smokeImages(targets)
 
@@ -1071,6 +1078,7 @@ describe('the on-premises installation', () => {
         AXIS_IDENTITY_TLS_DIR: identityTls,
         AXIS_IDENTITY_DB_CA_DIR: identityDbCa,
         AXIS_IDENTITY_THEME_DIR: join(root, 'artifacts/keycloak-theme'),
+        AXIS_IDENTITY_PROVIDERS_DIR: join(root, 'artifacts/keycloak-providers'),
         AXIS_SERVER_TLS_DIR: serverTls,
         AXIS_WORKER_HEALTH_PORT: String(workerPort),
         AXIS_AGENT_HEALTH_PORT: String(agentPort),

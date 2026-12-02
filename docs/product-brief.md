@@ -205,7 +205,7 @@ application lives as configuration in `samples/apps/purchase-requests/` and is n
 The Purchasing site allows two sign-ins: accounts, and the organization's own identity provider,
 `company`. A person in that provider's `employees` group signs in through "Continue with Example
 Company" and gets the `employee` role. The development setup is in
-[the development realm](development.md#development-realm-and-users).
+[the development realm](development-services.md#development-realm-and-users).
 
 ### Scenarios the application must pass
 
