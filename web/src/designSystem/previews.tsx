@@ -213,9 +213,8 @@ function studioDesignerStates(resourceId: string): readonly PreviewState[] {
 /** The least height of every `shell` state's frame, so more of each page shows in a short window. */
 const shellFrameHeight = 800
 
-/** What a preview draws: its states, each the shared widget component over fixture metadata. */
 /** A state of the users page scrolled to its Usage section, over `usage` and the signed-in `user`. */
-function usageState(caption: string, usage: TenantUsage, user: CurrentUser) {
+function usageState(caption: string, usage: TenantUsage, user: CurrentUser): PreviewState {
   return {
     caption,
     draw: () => (
@@ -229,6 +228,7 @@ function usageState(caption: string, usage: TenantUsage, user: CurrentUser) {
   }
 }
 
+/** What a preview draws: its states, each the shared widget component over fixture metadata. */
 export const previews: Record<string, readonly PreviewState[]> = {
   table: [
     ...withAndWithoutData(
