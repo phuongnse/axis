@@ -1,0 +1,5 @@
+{
+  "accepted": [
+    { "advisory": "CVE-2026-120001", "package": "npm", "found": "2026-09-27", "until": "2026-10-28", "assessment": "Not reachable from Axis; the package host extracts no archive from a user", "reason": "No release of the bundling component ships the fix yet" }
+  ]
+}
