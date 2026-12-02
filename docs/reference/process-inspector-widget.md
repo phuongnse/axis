@@ -309,9 +309,8 @@ it was dead-lettered.
   page 1. A `state` in the address is not read.
 - **Buttons.** A row has a Redeliver and a Discard button for each of those commands that the item's
   `commands` lists, which it does for an open dead letter and a user with the `retry` grant. A user
-  with only `inspect` sees no button, and a command name the SPA does not know is left out. Redeliver,
-  with a send icon, and Discard, with a trash icon in `dangerText`, are icon buttons with their names as
-  tooltips.
+  with only `inspect` sees no button, and a command name the SPA does not know is left out. Redeliver and Discard
+  are icon buttons, see [row actions](tables.md#tables), with their names as tooltips, and Discard is in `dangerText`.
 - **Reason.** A button opens the same reason dialog as Cancel and Retry, with the same rules for the
   reason, and posts it to `{deadLettersPath}/{id}/redeliver` or `…/discard`.
 - **Answer.** On success, the dialog closes and the list is requested again, so a settled dead letter

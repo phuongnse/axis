@@ -17,7 +17,7 @@ seed's `entity`, and the JSON view stays as the second view of the same draft.
 - **No column.** A computed field, a `sequence` field, a `creator` field and a `child-collection` field
   get no column, because seeding rejects a value for the first three, and child collections stay as the
   file has them. A value the grid does not show, an unknown key included, is saved unchanged.
-- **Rows.** Add record adds a row with a new record id. Each row's Delete, the trash icon named by its tooltip, deletes the record from the draft.
+- **Rows.** Add record adds a row with a new record id. Each row's Delete, see [row actions](tables.md#tables), deletes the record from the draft.
   Clearing a cell removes its key from the record's `values`, so the grid never writes `null`.
 - **Filter.** The grid has a Filter on the Id and every column, each by its kind of value: text for `text`,
   `reference` and the Id, number for `integer`, `decimal` and `money`, a choice of Yes or No for `boolean`, a choice
@@ -44,8 +44,8 @@ The field is picked from the fields of the endpoint's entity, found by name amon
 names, and is typed while those are unknown. Add mapping lists the fields that have no row. Renaming a
 row's field keeps its place in the file, and a value that is not an object is left to the JSON view.
 
-- **Where the actions sit.** Add mapping is a secondary button on the part's title row. Each value row's Remove is the
-  trash icon, named by its tooltip. The `event`'s fields use MappingRows, whose Remove is the trash icon too.
+- **Where the actions sit.** Add mapping is a secondary button on the part's title row. Each value row's Remove is a row
+  action, see [row actions](tables.md#tables). The `event`'s fields use MappingRows, whose Remove is the same.
 - **Read-only.** While the tab is read-only, such as while the JSON has an error, the part shows neither Add mapping nor
   any row's action.
 
@@ -56,13 +56,14 @@ A form keeps the generic form for its entity, sections and fields, with an
 shows its `steps` as rows. The [form designer](form-designer.md) edits the same draft on a canvas.
 
 The rows sit in a part headed Steps, with no box round them: spacing sets each row apart. Each row has a title and a
-section picker, as wide as its field, and a "…" menu at its top right, the table's
+section picker, as wide as its field, and its actions are the table's
 [row actions](tables.md#tables). Add step is a secondary button in the part's title row, and it appends
 a row. The picker lists the sections that have a `name`, so an unnamed section is not offered. Removing the last step
 removes `steps`, and the form goes back to one page. A condition offers the fields that the form lists, because a
 condition reads only those. A `steps` value that is not a list is left to the JSON view.
 
-- **The step menu.** A step's "…" menu holds Move up and Move down, then Delete step after a divider. Move up is off on
-  the first step and Move down is off on the last. Delete step is a destructive entry, and it removes that step.
+- **The step's actions** _(planned, #5426)_. Move up, Move down and Delete step are three icon buttons at the row's top
+  right, see [row actions](tables.md#tables). Move up is off on the first step and Move down on the last. Delete step
+  is in the destructive tone, and it removes that step.
 - **Read-only.** While the tab is read-only, such as while the JSON has an error, the part shows neither Add step nor
-  any step's menu.
+  any step's Move up, Move down or Delete step.

@@ -32,7 +32,7 @@ description are an `AxisFieldGroup` of [label texts](studio.md#label-texts). The
   up, the arrow keys move it, Space drops it and Escape cancels, as [tables](tables.md#tables)
   say. While a search or a filter hides rows, the handles are off, and their tooltip says "Clear the search
   and the filter to reorder". The table has no sort.
-- **Row menu** _(planned, #5049)_. Each row's "…" menu holds Move up, Move down and Delete, the way to move a row
+- **Row actions** _(planned, #5049)_. Each row has three icon buttons, Move up, Move down and Delete, the way to move a row
   without a drag. Move up is off on the first row and Move down on the last, and Delete is destructive.
   Each entry replaces the `fields` array. A read-only designer has no menu.
 - **Name.** The Name cell is a real link to the field's drawer, at `&field=<name>`, with the field's layer mark
@@ -225,7 +225,7 @@ _(planned, #5049)_
 
 The Indexes section, after Validations, is a table of the entity's `indexes`. Its columns are Name, Fields, by their
 labels in the index's order, and Unique, Yes or No. Rows are ordered by dragging, as [the Fields table](#fields) is,
-and each row's "…" menu holds Move up, Move down and Delete, with Move up off on the first index and Move down on the
+and each row has Move up, Move down and Delete as three icon buttons, with Move up off on the first index and Move down on the
 last. Empty, it shows the one [empty state](actions-and-controls.md#showing-what-is-empty), "No indexes yet.". A name
 opens the index's panel at `&index=<name>`.
 
@@ -243,7 +243,7 @@ _(planned, #5049)_
 
 The Validations section is a table of the entity's validations, after Fields. Its columns are Name, Message, in the
 author's language, else in English, and Field, by its label. A validation of the whole record has no field, so its
-Field cell shows the dash. Rows are ordered by dragging, and each row's "…" menu holds Move up, Move down and Delete.
+Field cell shows the dash. Rows are ordered by dragging, and each row has Move up, Move down and Delete as three icon buttons.
 Empty, it shows the one empty state, "No validations yet.". A name opens the validation's panel at
 `&validation=<name>`.
 

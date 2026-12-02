@@ -12,12 +12,12 @@ A button's style follows its role, so the same kind of action always looks the s
 decides the rest. One shared button, `AxisButton` in `web/src/platform/`, takes the role, and each
 widget names a role, never an Ant Design button type.
 
-| Role      | Look                                                                            | Used for                                                                                                                                                                         |
-| --------- | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Finish    | Solid primary, or in the destructive tone a solid `danger` fill with white text | The one action that finishes a task, such as Save or Next, one per screen                                                                                                        |
+| Role      | Look                                                                            | Used for                                                                                                                                                                      |
+| --------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Finish    | Solid primary, or in the destructive tone a solid `danger` fill with white text | The one action that finishes a task, such as Save or Next, one per screen                                                                                                     |
 | Main      | Outlined in `primaryText`                                                       | The main action of a region: a table's main toolbar action, drawn last, such as New request, Add row of a child collection, and a `startProcess` action on a form or a detail |
-| Secondary | The default grey outline                                                        | Other actions, such as Cancel and Import                                                                                                                                         |
-| Subtle    | Borderless in the text colour, with a light fill on hover and focus             | Tools such as Refresh, Format and Undo, header controls such as the account button, and icon-only buttons. Choose and Clear of a `reference` field are bordered and joined       |
+| Secondary | The default grey outline                                                        | Other actions, such as Cancel and Import                                                                                                                                      |
+| Subtle    | Borderless in the text colour, with a light fill on hover and focus             | Tools such as Refresh, Format and Undo, header controls such as the account button, and icon-only buttons. Choose and Clear of a `reference` field are bordered and joined    |
 
 - **Four roles, by weight.** Finish is a solid fill, the one action that finishes a task, one a screen.
   Main is outlined in `primaryText`, the main action of a region, one a region. Secondary is the default grey outline,
@@ -72,12 +72,13 @@ widget names a role, never an Ant Design button type.
 - **Actions that manage one thing fold into a split button**. From three on, the one used most stays the
   button and the others are the entries of a menu on its joined caret, in their order, a destructive one in
   `dangerText`. Its menu holds at least two entries and never repeats the button, and a destructive entry comes last,
-  after a divider. It is one button in one shape, as Ant Design joins one with Space.Compact: its text does the action and
+  see [menus](#menus). It is one button in one shape, as Ant Design joins one with Space.Compact: its text does the action and
   its caret opens the menu. `AxisSplitButton` draws it.
 - **Tools stay side by side**. Find, Format, Copy, Zoom in, Zoom out, Undo and Redo stay as
   buttons, because a menu would cost a click each time. They fold into "…" only when their row runs out of room.
-- **All text or all icons**. A group of actions is all text or all icons. The "…" or the caret that opens
-  a menu is no action of its own, so it stays an icon beside text or icons alike.
+- **All text or all icons**. A group of actions is all text or all icons. A row's actions follow
+  [row actions](tables.md#tables). The "…" or the caret that opens a menu is no action of its own, so it stays an icon
+  beside text or icons alike.
 - **A page's actions and a tree's rows keep their own rules**. A page's actions keep the page's rules, and
   a file tree's node keeps its actions on a right click, Shift+F10 or the menu key.
 - **Text or an icon, never both.** An action shows its text or its icon. An icon goes with text only
@@ -89,7 +90,7 @@ widget names a role, never an Ant Design button type.
 - **Icon-only buttons** are only for actions repeated on every row, or where space is tight, and main
   toolbar actions keep their text. Every icon-only button shows its name as a tooltip on hover and on
   keyboard focus, and has the same text, from the text resources, as its accessible name. At narrow
-  width a row with two or more actions folds into a menu of text entries, so touch users lose nothing.
+  width a row folds into a menu of text entries as [row actions](tables.md#tables) say, so touch users lose nothing.
 - **The platform picks the icons.** Configuration names no icon, except a site's navigation entry,
   which names one from Axis's own list, see [navigation icons](shell.md#navigation-icons). So the
   platform gives an icon only to an action whose meaning it knows.
@@ -132,14 +133,14 @@ choices.
   apart by their heading, with no divider between them.
 - **A menu's minimum width.** Every dropdown menu is at least as wide as the `menu`
   size token, and wider when an item needs the room.
-- **One threshold everywhere**. One or two actions show as buttons in a table's row or a list's item. From three
-  on, or when the row runs out of room, they fold into one "…" menu.
+- **A row's threshold** _(planned, #5426)_. A table's row and a list's item show or fold their actions as
+  [row actions](tables.md#tables) say.
 - **One threshold on a heading**. One or two actions show as buttons on a page's heading or a section's
-  title row. From three on, the actions the heading marks as foldable fold into one "…" menu of two or more, as a row's
-  actions do.
+  title row. From three on, the actions the heading marks as foldable fold into one "…" menu of two or more.
 - **A destructive entry comes last.** In a menu of actions, a destructive entry comes after the others, behind one
   divider.
 - **A menu never holds one entry**. A menu has at least two entries.
+- **A row's menu of one entry** _(planned, #5426)_. A row's "…" menu may hold one entry, as [row actions](tables.md#tables) say.
 
 ## Fields
 

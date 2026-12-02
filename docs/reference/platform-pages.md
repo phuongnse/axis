@@ -29,7 +29,7 @@ of a brokered provider, and the page shows the sessions only.
 - **Change password and Authenticators.** Above the sessions, two actions start the identity
   provider's own steps, as application-initiated actions through a sign-in with `kc_action`. Change
   password starts `UPDATE_PASSWORD`. Authenticators lists the person's authenticators with Add, which
-  starts `CONFIGURE_TOTP`, and for each authenticator a Remove, which is the trash icon named by its tooltip and
+  starts `CONFIGURE_TOTP`, and for each authenticator a Remove, see [row actions](tables.md#tables), which
   starts `delete_credential:<id>`. Their pages are
   Axis pages, see [theme](identity-provider.md#theme), and Cancel on them returns to the account page
   with nothing changed.
@@ -49,9 +49,11 @@ sign-in first. A signed-out visit shows the sign-in prompt, because the list cal
 - **Filter.** The sessions table has Filter on Signed in and Last active, each by the day in the person's
   own time zone. The filter is kept in the address as `sessions.filter` and narrows the rows the page
   already holds, with no new request.
-- **Ending sessions.** Every other row has End as a row action in the destructive tone (`DELETE /api/me/sessions/{id}`). End all
+- **Ending sessions.** Every other row has End as a row action (`DELETE /api/me/sessions/{id}`). End all
   other sessions (`DELETE /api/me/sessions`) is disabled when no other session exists. After a `204` or
   a `403`, the page loads the list again, and any other answer shows an error message.
+- **End as an icon** _(planned, #5426)_. A session's End is an icon button in the destructive tone, see
+  [row actions](tables.md#tables).
 - **The tables' actions** _(planned, #5425)_. Authenticators' Add is the main action on the Authenticators table's
   toolbar. End all other sessions is a secondary action in the destructive tone on the sessions table's toolbar, see
   [tables](tables.md#tables). Both tables fill the width of the tab.
@@ -158,18 +160,17 @@ sorts and pages them, see [the list route](user-administration.md#read-routes).
   sent." and loads the list again, because an invitation whose email failed leaves the account as
   `invited`.
 - **Resend invitation.** A row that is `invited` and is an account, not a brokered user, has "Resend
-  invitation" in its "…" row-actions menu. It asks for confirmation, names the person and the email, calls the resend route,
+  invitation" among its row actions, see [row actions](tables.md#tables). It asks for confirmation, names the person and the email, calls the resend route,
   shows "The invitation was sent again." and loads the list again, because the resend gives the person
   a new id. It shows a `403` as "This page is for administrators." and a `409` as "This person has a
   password or signs in through a provider, so they cannot get a new invitation."
 
 ### Disabling, enabling and resetting an authenticator
 
-- **Which commands.** A row's commands are entries of its "…" row-actions menu when it has two or more. A row with one
-  command, such as a person who signs in through a provider, shows it as a button. A row that is
-  `active` or `invited` has "Disable", and a row that is `disabled` has "Enable" instead. A row for an
-  account, not a brokered user, has "Reset authenticator". Disable also shows on the administrator's own
-  row, where the server answers `409`.
+- **Which commands.** A row that is `active` or `invited` has "Disable", and a row that is `disabled` has "Enable"
+  instead. A row for an account, not a brokered user, has "Reset authenticator". Disable also shows on the
+  administrator's own row, where the server answers `409`.
+- **The commands' look** _(planned, #5426)_. A row's commands are icon buttons, see [row actions](tables.md#tables).
 - **Confirmation.** Each command asks for confirmation, names the person and the email, calls its route
   and loads the list again. The Disable and Reset confirmations add a line on the effect: the person's
   sessions end, and they cannot sign in until they are enabled, or their next sign-in asks them to add
@@ -323,7 +324,7 @@ administrator and a preview tenant do not see it. Its texts are `shell.users.pac
 - **Add.** The "Add runner…" button opens a dialog with a name field. Only its "Create" button sends
   `POST /api/tenant/package-runners`. The dialog then shows the client ID and the secret, with "Copy the secret now.
   It is not shown again." The section reads `GET /api/tenant/package-runners` again, so it shows what the server stored.
-- **Revoke.** Each row has a "Revoke…" button that opens a confirmation titled "Revoke this runner?". Only its
+- **Revoke.** Each row's Revoke is an icon button, see [row actions](tables.md#tables), that opens a confirmation titled "Revoke this runner?". Only its
   "Revoke" button sends `POST /api/tenant/package-runners/{id}/revoke`. The section then reads
   `GET /api/tenant/package-runners` again, so the runner drops out.
 
@@ -357,7 +358,8 @@ tenant with no directory row. A `403` or `404` is not logged, and any other fail
   that was never used show the em dash. With no such client, the table says "No app has consent yet. People give
   consent when they connect an MCP client." A list that does not load says "The apps with consent could not be
   loaded." in place of the rows, and the switch above still works.
-- **Revoke.** Each row has a "Revoke…" button that opens a confirmation titled "Revoke the consent?". It names the
+- **Revoke** _(planned, #5426)_. Each row's Revoke is an icon button, see [row actions](tables.md#tables).
+- **The consent confirmation.** Revoke opens a confirmation titled "Revoke the consent?". It names the
   client by its name, or by its client ID when it has no name: "Every person's consent to {client} is removed, and its
   tokens stop working at once. People must consent again to use it." Only the confirmation's "Revoke" button sends
   `POST /api/tenant/connected-apps/{clientId}/revoke`. On `204` the tab reads `GET /api/tenant/connected-apps` again, so
@@ -427,4 +429,3 @@ person may restore. The rules, the routes and the refusals are in [recycle bin](
   Another person does not see the setting.
 - **Empty.** An empty bin says "The recycle bin is empty."
 - **Refusals.** A failed load shows an error message.
-
