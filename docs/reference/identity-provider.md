@@ -527,7 +527,7 @@ provider's admin rights over every realm, from the `IdentityProvider` settings o
     provider's admin API shows it masked.
   - The development realm `axis` has a mail server in `samples/keycloak/axis-realm.json` that points at
     Mailpit as `mailpit:1025`, see
-    [development realm and users](../development.md#development-realm-and-users).
+    [development realm and users](../development-services.md#development-realm-and-users).
 - **Brought in step by migrate:** the `realm` step of [`migrate`](administration.md#migrate) makes
   `kc-admin-api` a default client scope of `axis-activation` and `axis-users` in the realm of each tenant
   that has its own, where either lacks it. It changes nothing else in the realm, creates no scope and
@@ -823,7 +823,7 @@ serves local work and the tests.
   `axis-activation` client, so the realm holds a `site-` client for each sample site and the brokered
   provider `oidc-companyissuer`, which the purchase request sample's `company` provider names and which
   brokers to the `company` realm, see
-  [development realm and users](../development.md#development-realm-and-users). Under Docker Compose it
+  [development realm and users](../development-services.md#development-realm-and-users). Under Docker Compose it
   does not, because the server's container cannot reach Keycloak at `localhost:8080`.
 - **Backup and restore:** the identity provider's database holds the accounts and their credentials,
   and the operator backs it up with the installation. `tenant backup` carries the accounts and their

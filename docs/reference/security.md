@@ -486,7 +486,7 @@ a shortcut that only test hosts have.
 
 Docker Compose, `scripts/dev.sh` and the E2E run start Keycloak with the development realm `axis`. Its
 users, clients and roles, and why a sign-in under Docker Compose cannot complete, are in
-[development realm and users](../development.md#development-realm-and-users).
+[development realm and users](../development-services.md#development-realm-and-users).
 
 ### Development users
 
@@ -494,8 +494,8 @@ These are test fixtures. Docs and GitHub text name roles instead. A new
 sample reuses a user that holds the role it needs before it adds a user.
 `scripts/lint.sh` checks this table against `samples/keycloak/axis-realm.json` and
 `samples/keycloak/axis-operators-realm.json`. How a user signs in, with the development
-password and a code, is in [the axis realm](../development.md#the-axis-realm). The operator
-realm's user signs in as in [the operator realm](../development.md#the-operator-realm).
+password and a code, is in [the axis realm](../development-services.md#the-axis-realm). The operator
+realm's user signs in as in [the operator realm](../development-services.md#the-operator-realm).
 
 | User                | Roles                   | Used by                                                                                                                                       |
 | ------------------- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |

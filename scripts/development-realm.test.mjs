@@ -143,7 +143,7 @@ describe('scripts/lib/development-realm.mjs adds the axis first login flow to th
   })
 })
 
-// The themes of the development realms, see docs/development.md#the-axis-realm and docs/development.md#the-company-realm.
+// The themes of the development realms, see docs/development-services.md#the-axis-realm and docs/development-services.md#the-company-realm.
 describe('the themes of the development realm files', () => {
   const realm = (name) => JSON.parse(readFileSync(new URL(`../samples/keycloak/${name}-realm.json`, import.meta.url), 'utf8'))
 
