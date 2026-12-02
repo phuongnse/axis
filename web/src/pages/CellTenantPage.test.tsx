@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent, { type UserEvent } from '@testing-library/user-event'
 import { MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -453,6 +453,31 @@ describe('CellTenantPage', () => {
     const rows = within(table).getAllByRole('row')
     expect(rows).toHaveLength(2)
     expect(rows[1]).toHaveTextContent('4,321')
+  })
+
+  it('writes the day of the usage table in the one date format of the locale', async () => {
+    const day = {
+      day: '2026-11-06',
+      databaseBytes: 0,
+      fileBytes: 0,
+      users: null,
+      applications: null,
+      emailsSent: 0,
+      connectorCalls: 0,
+      workItemsRun: 0,
+    }
+    stubRoutes(ok(acme), undefined, undefined, { ...noDays, items: [day], totalCount: 1 })
+    renderPage('/tenants/acme')
+
+    const table = await screen.findByTestId('cell-tenant-usage')
+    expect(await within(table).findByRole('cell', { name: '11/06/2026' })).toBeVisible()
+
+    cleanup()
+    stubRoutes(ok(acme), undefined, undefined, { ...noDays, items: [day], totalCount: 1 })
+    renderPage('/tenants/acme', vi.fn(), true)
+
+    const vietnameseTable = await screen.findByTestId('cell-tenant-usage')
+    expect(await within(vietnameseTable).findByRole('cell', { name: '06/11/2026' })).toBeVisible()
   })
 
   it('shows the empty text when the usage days route has no days', async () => {

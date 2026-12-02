@@ -65,7 +65,7 @@ be kept right.
     column of the [AI requests table](ai-authoring-in-studio.md#the-request-panel) has no Filter either.
   - **A table with no Filter.** A child collection on a [form or detail](form-widget.md#child-collections) and a
     list of objects in a [Studio form](studio-form-editors.md) have none. So do the publishing releases table of the
-    [operator console](operator-console.md#views), and the Hosts table and the Usage section's quota and day tables of
+    [operator console](operator-console.md#views), and the Hosts table and the Usage section's quota table of
     the [users page](platform-pages.md#export-data-and-usage). The DNS records of a host request dialog have none too.
     A [reference lookup](form-widget.md#lookup) on a target with no display field has none. The cell console's job
     table, on a tenant's view and in Create a tenant, has none, see [the cell console](cell-console.md).
