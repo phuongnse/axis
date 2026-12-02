@@ -340,6 +340,8 @@ user name.
   `platform.tenant_usage` and nothing else. The route checks in the order of the
   [read routes](user-administration.md#read-routes) and answers `503` when the platform database
   cannot be read.
+- **The subscription** _(planned for M34, #4978)_. The route also answers `subscription`, see
+  [what a tenant administrator sees](subscriptions.md#what-a-tenant-administrator-sees).
 - **Plans.** The [plans](plans.md) read the usage, so that a downgrade is refused while the tenant's use is over the smaller plan.
 - **The tenant's own usage.** A tenant administrator sees the tenant's own quotas and its usage of the last 30 days
   in the users page's "Usage" section, see [platform pages](platform-pages.md#export-data-and-usage).
