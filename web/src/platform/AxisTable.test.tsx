@@ -64,6 +64,9 @@ const texts = {
   'row.open': 'Open',
   'row.close': 'Close',
   'row.revoke': 'Revoke',
+  'row.up': 'Move up',
+  'row.down': 'Move down',
+  'row.end': 'End',
   'shell.studio.openInStudio': 'Open in Studio',
   'shell.empty.noData': 'No data yet.',
   ...filterTexts,
@@ -115,6 +118,9 @@ const deleteAction: AxisAction = {
 const openAction: AxisAction = { key: 'open', labelKey: 'row.open', onClick: vi.fn() }
 const closeAction: AxisAction = { key: 'close', labelKey: 'row.close', onClick: vi.fn() }
 const removeAction: AxisAction = { key: 'remove', labelKey: 'row.delete', meaning: 'remove', onClick: vi.fn() }
+const upAction: AxisAction = { key: 'up', labelKey: 'row.up', meaning: 'moveUp', onClick: vi.fn() }
+const downAction: AxisAction = { key: 'down', labelKey: 'row.down', meaning: 'moveDown', onClick: vi.fn() }
+const endAction: AxisAction = { key: 'end', labelKey: 'row.end', meaning: 'end', onClick: vi.fn() }
 
 /** Draws one list row's actions outside a table, as a list that is not a table does. */
 function renderRowActions(actions: AxisAction[], fold?: boolean) {
@@ -466,41 +472,78 @@ describe('AxisTable', () => {
       actions: (row: Row) => (row.id === '2' ? null : actions),
     })
 
-    it('draws an icon action by its name and a configured action by its text', () => {
-      renderTable({ rowActions: actionsFor(deleteAction, openAction) })
+    it('draws one to three actions that all have a meaning as icon buttons only, with no Actions menu', () => {
+      renderTable({ rowActions: actionsFor(upAction, downAction, removeAction) })
 
       const row = screen.getByRole('row', { name: /Buy paper/ })
-      expect(within(row).getByRole('button', { name: 'Delete' })).toBeInTheDocument()
-      expect(within(row).getByRole('button', { name: 'Open' })).toHaveTextContent('Open')
+      expect(
+        within(row)
+          .getAllByRole('button')
+          .map((button) => button.getAttribute('aria-label')),
+      ).toEqual(['Move up', 'Move down', 'Delete'])
+      expect(within(row).getByRole('button', { name: 'Move up' }).querySelector('.anticon-arrow-up')).not.toBeNull()
+      expect(within(row).getByRole('button', { name: 'Move down' }).querySelector('.anticon-arrow-down')).not.toBeNull()
+      expect(within(row).getByRole('button', { name: 'Delete' }).querySelector('.anticon-delete')).not.toBeNull()
       expect(within(row).queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
     })
 
-    it('draws a text action as a subtle button, and a destructive one in dangerText with no border', () => {
-      const revokeAction: AxisAction = { key: 'revoke', labelKey: 'row.revoke', destructive: true, onClick: vi.fn() }
-      renderTable({ rowActions: actionsFor(openAction, revokeAction) })
+    it('draws a meaning that removes in dangerText with no border, and one that does not in the text colour', () => {
+      renderTable({ rowActions: actionsFor(upAction, endAction) })
 
       const row = screen.getByRole('row', { name: /Buy paper/ })
-      const open = within(row).getByRole('button', { name: 'Open' })
-      expect(open).toHaveClass('ant-btn-variant-text')
-      expect(open.style.color).toBe('')
-      const revoke = within(row).getByRole('button', { name: 'Revoke' })
-      expect(revoke).toHaveClass('ant-btn-variant-text')
-      expect(revoke).toHaveStyle({ color: designTokensFor('light').colour.dangerText })
-      expect(revoke.style.borderColor).toBe('')
+      const up = within(row).getByRole('button', { name: 'Move up' })
+      expect(up).toHaveClass('ant-btn-variant-text')
+      expect(up.style.color).toBe('')
+      const end = within(row).getByRole('button', { name: 'End' })
+      expect(end).toHaveClass('ant-btn-variant-text')
+      expect(end).toHaveStyle({ color: designTokensFor('light').colour.dangerText })
+      expect(end.style.borderColor).toBe('')
     })
 
-    it('draws an action with a path as a link button, which a plain click opens in the router', () => {
-      const studio: AxisAction = { key: 'studio', labelKey: 'shell.studio.openInStudio', href: '/studio?app=Leave' }
+    it('folds a lone action with no meaning into one Actions menu of one entry', async () => {
+      renderTable({ rowActions: actionsFor(openAction) })
+
+      const row = screen.getByRole('row', { name: /Buy paper/ })
+      expect(within(row).getAllByRole('button')).toHaveLength(1)
+      expect(within(row).queryByRole('button', { name: 'Open' })).not.toBeInTheDocument()
+      await userEvent.click(within(row).getByRole('button', { name: 'Actions' }))
+      expect(await screen.findAllByRole('menuitem')).toHaveLength(1)
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Open' }))
+      expect(openAction.onClick).toHaveBeenCalled()
+    })
+
+    it('folds a row of one action with a meaning and one with none into one menu, never icons and a menu', () => {
+      renderTable({ rowActions: actionsFor(openAction, removeAction) })
+
+      const row = screen.getByRole('row', { name: /Buy paper/ })
+      expect(within(row).getAllByRole('button')).toHaveLength(1)
+      expect(within(row).getByRole('button', { name: 'Actions' })).toBeInTheDocument()
+    })
+
+    it('draws an action with a path as an icon link, which a plain click opens in the router', () => {
+      const studio: AxisAction = {
+        key: 'studio',
+        labelKey: 'shell.studio.openInStudio',
+        meaning: 'openElsewhere',
+        href: '/studio?app=Leave',
+      }
       renderTable({ rowActions: actionsFor(studio) }, '/leave')
 
       const row = screen.getByRole('row', { name: /Buy paper/ })
-      expect(within(row).getByRole('link', { name: 'Open in Studio' })).toHaveAttribute('href', '/studio?app=Leave')
-      expect(fireEvent.click(within(row).getByRole('link', { name: 'Open in Studio' }))).toBe(false)
+      const link = within(row).getByRole('link', { name: 'Open in Studio' })
+      expect(link).toHaveAttribute('href', '/studio?app=Leave')
+      expect(link.querySelector('.anticon-export')).not.toBeNull()
+      expect(fireEvent.click(link)).toBe(false)
       expect(screen.getByTestId('address')).toHaveTextContent('/studio?app=Leave')
     })
 
     it('leaves a Ctrl+click on an action with a path to the browser, which opens a new tab', () => {
-      const studio: AxisAction = { key: 'studio', labelKey: 'shell.studio.openInStudio', href: '/studio?app=Leave' }
+      const studio: AxisAction = {
+        key: 'studio',
+        labelKey: 'shell.studio.openInStudio',
+        meaning: 'openElsewhere',
+        href: '/studio?app=Leave',
+      }
       renderTable({ rowActions: actionsFor(studio) }, '/leave')
 
       const row = screen.getByRole('row', { name: /Buy paper/ })
@@ -531,8 +574,8 @@ describe('AxisTable', () => {
       expect(within(row).queryByRole('button')).not.toBeInTheDocument()
     })
 
-    it('folds three actions into one Actions menu, with Delete last after a divider', async () => {
-      renderTable({ rowActions: actionsFor(deleteAction, openAction, closeAction) })
+    it('folds four actions into one Actions menu, with Delete last after a divider', async () => {
+      renderTable({ rowActions: actionsFor(deleteAction, openAction, closeAction, upAction) })
 
       const row = screen.getByRole('row', { name: /Buy paper/ })
       const buttons = within(row).getAllByRole('button')
@@ -544,35 +587,64 @@ describe('AxisTable', () => {
       const entries = screen.getByRole('menu').querySelectorAll('[role="menuitem"], [role="separator"]')
       expect(
         Array.from(entries, (entry) => (entry.getAttribute('role') === 'separator' ? '---' : entry.textContent)),
-      ).toEqual(['Open', 'Close', '---', 'Delete'])
+      ).toEqual(['Open', 'Close', 'Move up', '---', 'Delete'])
       await userEvent.click(screen.getByRole('menuitem', { name: 'Close' }))
       expect(closeAction.onClick).toHaveBeenCalled()
     })
 
+    it('puts the destructive entry of a folded row last after a divider, also when the meaning makes it so', async () => {
+      renderTable({ rowActions: actionsFor(removeAction, openAction) })
+
+      await userEvent.click(screen.getByRole('button', { name: 'Actions' }))
+      await screen.findByRole('menuitem', { name: 'Delete' })
+      const entries = screen.getByRole('menu').querySelectorAll('[role="menuitem"], [role="separator"]')
+      expect(
+        Array.from(entries, (entry) => (entry.getAttribute('role') === 'separator' ? '---' : entry.textContent)),
+      ).toEqual(['Open', '---', 'Delete'])
+    })
+
     it('names the Actions button in a tooltip on keyboard focus', async () => {
-      renderTable({ rowActions: actionsFor(deleteAction, openAction, closeAction) })
+      renderTable({ rowActions: actionsFor(deleteAction, openAction, closeAction, upAction) })
 
       await tabTo(screen.getByRole('button', { name: 'Actions' }))
 
       expect(await screen.findByRole('tooltip')).toHaveTextContent('Actions')
     })
 
-    it('draws the one action of a row as a button in a table set up for three actions', () => {
-      renderTable({ rowActions: { configured: 3, actions: (row) => (row.id === '2' ? null : [openAction]) } })
+    it('draws the one action with a meaning of a row as an icon button in a table set up for three actions', () => {
+      renderTable({ rowActions: { configured: 3, actions: (row) => (row.id === '2' ? null : [removeAction]) } })
 
       const row = screen.getByRole('row', { name: /Buy paper/ })
-      expect(within(row).getByRole('button', { name: 'Open' })).toBeInTheDocument()
+      expect(within(row).getByRole('button', { name: 'Delete' })).toBeInTheDocument()
       expect(within(row).queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
     })
 
-    it('folds the two actions of a row in a table set up for three actions into one Actions menu', () => {
+    it('draws two actions with a meaning as icon buttons in a table set up for three actions', () => {
       renderTable({
-        rowActions: { configured: 3, actions: (row) => (row.id === '2' ? null : [openAction, closeAction]) },
+        rowActions: { configured: 3, actions: (row) => (row.id === '2' ? null : [upAction, downAction]) },
+      })
+
+      const row = screen.getByRole('row', { name: /Buy paper/ })
+      expect(within(row).getAllByRole('button')).toHaveLength(2)
+      expect(within(row).queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
+    })
+
+    it('folds the two actions of a row in a table set up for four actions into one Actions menu', () => {
+      renderTable({
+        rowActions: { configured: 4, actions: (row) => (row.id === '2' ? null : [upAction, downAction]) },
       })
 
       const row = screen.getByRole('row', { name: /Buy paper/ })
       expect(within(row).getAllByRole('button')).toHaveLength(1)
       expect(within(row).getByRole('button', { name: 'Actions' })).toBeInTheDocument()
+    })
+
+    it('keeps the one action with a meaning of a row in a table set up for four actions as an icon button', () => {
+      renderTable({ rowActions: { configured: 4, actions: (row) => (row.id === '2' ? null : [removeAction]) } })
+
+      const row = screen.getByRole('row', { name: /Buy paper/ })
+      expect(within(row).getByRole('button', { name: 'Delete' })).toBeInTheDocument()
+      expect(within(row).queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
     })
 
     describe('at narrow width', () => {
@@ -597,27 +669,27 @@ describe('AxisTable', () => {
         expect(within(row).getByRole('button', { name: 'Actions' })).toBeInTheDocument()
       })
 
-      it('draws the one action of a row as a button, with no Actions menu', () => {
-        renderTable({ rowActions: actionsFor(openAction) })
+      it('folds two actions with a meaning into one Actions menu', () => {
+        renderTable({ rowActions: actionsFor(upAction, downAction) })
 
         const row = screen.getByRole('row', { name: /Buy paper/ })
         expect(within(row).getAllByRole('button')).toHaveLength(1)
-        expect(within(row).getByRole('button', { name: 'Open' })).toBeInTheDocument()
-        expect(within(row).queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
+        expect(within(row).getByRole('button', { name: 'Actions' })).toBeInTheDocument()
       })
 
-      it('draws a lone action of a list row as a button, with no Actions menu', () => {
+      it('draws the one action with a meaning of a row as an icon button, with no Actions menu', () => {
+        renderTable({ rowActions: actionsFor(upAction) })
+
+        const row = screen.getByRole('row', { name: /Buy paper/ })
+        expect(within(row).getAllByRole('button')).toHaveLength(1)
+        expect(within(row).getByRole('button', { name: 'Move up' })).toBeInTheDocument()
+      })
+
+      it('draws a lone action with no meaning of a list row as an Actions menu of one entry', () => {
         renderRowActions([openAction])
 
-        expect(screen.getByRole('button', { name: 'Open' })).toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
-      })
-
-      it('draws a lone action as a button, with no Actions menu, even when the row is asked to fold', () => {
-        renderRowActions([openAction], true)
-
-        expect(screen.getByRole('button', { name: 'Open' })).toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Actions' })).toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument()
       })
 
       it('draws a lone known Remove as the trash icon, even when the row is asked to fold', () => {
@@ -955,6 +1027,17 @@ describe('AxisTable', () => {
 
     const headers = () => screen.getAllByRole('columnheader').map((header) => header.textContent)
     const columnsDialog = () => screen.getByRole('dialog', { name: 'Columns' })
+
+    it('draws the Move up and Move down buttons with the arrows of meaningLooks', async () => {
+      render(<Harness />)
+
+      await userEvent.click(screen.getByRole('button', { name: 'Columns' }))
+      const lines = within(columnsDialog())
+      expect(lines.getByRole('button', { name: 'Move up Note' }).querySelector('.anticon-arrow-up')).not.toBeNull()
+      expect(
+        lines.getByRole('button', { name: 'Move down Amount' }).querySelector('.anticon-arrow-down'),
+      ).not.toBeNull()
+    })
 
     it('hides a column and reorders the rest, keeping the identifying column first and always shown', async () => {
       render(<Harness />)

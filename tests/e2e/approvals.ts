@@ -7,6 +7,7 @@ import { csrfHeaders } from './csrf'
 import { waitForDialog } from './dialogs'
 import { confirmPublish } from './studio-resources'
 import { fieldLabel } from './fields'
+import { chooseRowAction } from './rows'
 import { journeyApplications, journeyURL } from './server-settings'
 import { useJourneySession } from './sessions'
 
@@ -274,10 +275,7 @@ export async function submitRequest(
 /** Opens the detail page of the request `title` from My requests, as the current user. */
 export async function openRequestDetail(page: Page, sitePath: string, title: string) {
   await page.goto(`${journeyURL}/${sitePath}/approvals/myrequests`)
-  await page
-    .getByRole('row', { name: new RegExp(title) })
-    .getByRole('button', { name: 'View', exact: true })
-    .click()
+  await chooseRowAction(page.getByRole('row', { name: new RegExp(title) }), 'View')
   await expect(page).toHaveURL(new RegExp(`/${sitePath}/approvals/requestdetail\\?request=[0-9a-f-]{36}$`))
 }
 

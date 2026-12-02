@@ -12,6 +12,7 @@ import { confirmDialog, waitForDialog } from '../dialogs'
 import { expectShown, fieldLabel, fieldValue } from '../fields'
 import { guardStep } from '../hang-guard'
 import { appPath, createRequest, decide, expectStatus, submit, waitForTask } from '../purchase-requests'
+import { chooseRowAction } from '../rows'
 import { previewURL, purchaseRequests } from '../server-settings'
 import { useSession } from '../sessions'
 import {
@@ -504,7 +505,7 @@ test.describe('the active release of the purchase request sample changes', () =>
             response.request().method() === 'POST' &&
             response.url().endsWith('/processes/department-budgets/BudgetApproval/instances'),
         )
-        await row.getByRole('button', { name: 'Submit for approval', exact: true }).click()
+        await chooseRowAction(row, 'Submit for approval')
         expect((await started).status()).toBe(201)
 
         await useSession(page, 'manager-2')

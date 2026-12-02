@@ -3,6 +3,7 @@ import type { APIRequest, APIRequestContext, Page } from "@playwright/test";
 import { csrfHeaders } from "../csrf";
 import { waitForDialog } from "../dialogs";
 import { expectShown, fieldLabel, fieldValue } from "../fields";
+import { chooseRowAction } from "../rows";
 import { expectChosen, pickOption } from "../select";
 import { sessionFile, useSession, type SampleUser } from "../sessions";
 
@@ -360,10 +361,7 @@ test("requester presses View on their ticket in My tickets and sees it read-only
 
   await useSession(page, "requester");
   await page.goto("/service-desk/mytickets?pageSize=100");
-  await page
-    .getByRole("row", { name: new RegExp(title) })
-    .getByRole("button", { name: "View", exact: true })
-    .click();
+  await chooseRowAction(page.getByRole("row", { name: new RegExp(title) }), "View");
 
   await expect(page).toHaveURL(`/service-desk/ticketdetail?ticket=${id}`);
   await expect(page.getByTestId("detail")).toContainText(title);

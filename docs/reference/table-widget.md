@@ -237,7 +237,7 @@ read, each with its `parameters`, `record`, `opensForm` and `paths`. It lists a 
 with a `start` grant on its process. A `navigate` action may sit in either list, and `startProcess` and `delete` are
 row actions only. A row of a data source acts on its root record, and a group row has no actions.
 
-- **In the row** _(planned, #5426)_. A row's actions show as [row actions](tables.md#tables) say. A `delete` is Delete,
+- **In the row**. A row's actions show as [row actions](tables.md#tables) say. A `delete` is Delete,
   named by its label. A `navigate` or `startProcess` has no icon, so a row with one of them shows one
   "…" menu, with Delete last, and no icon buttons.
 - **Folded.** A row's actions fold into one "…" icon button named by the platform text `shell.table.rowActions`, which

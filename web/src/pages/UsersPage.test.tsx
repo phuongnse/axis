@@ -127,7 +127,7 @@ function isList(input: string) {
   return /^\/api\/users(\?|$)/.test(input)
 }
 
-/** Chooses the command of a row, from its "…" menu or as its button when the row has one command. */
+/** Chooses the command of a row, which is an icon button named by its tooltip. */
 async function chooseCommand(row: HTMLElement, name: string) {
   await chooseRowAction(row, name)
 }
@@ -678,7 +678,8 @@ describe('UsersPage', () => {
     const fetchMock = stubInvitations()
     renderPage()
     const row = (await screen.findByText('Ann Invited')).closest('tr')!
-    expect(screen.queryByRole('button', { name: 'Resend invitation' })).toBeNull()
+    expect(screen.getAllByRole('button', { name: 'Resend invitation' })).toHaveLength(1)
+    expect(within(row).getByRole('button', { name: 'Resend invitation' })).toBeInTheDocument()
 
     await chooseCommand(row, 'Resend invitation')
     const dialog = await confirmation('Resend the invitation?')
@@ -712,24 +713,26 @@ describe('UsersPage', () => {
     expect(screen.queryByTestId('users-done')).toBeNull()
   })
 
-  it('offers Disable, Enable and Reset authenticator by status and by how the person signs in', async () => {
+  it('offers Resend invitation, Disable, Enable and Reset authenticator as icon buttons, by status and sign-in', async () => {
     stubInvitations()
     renderPage()
     await screen.findByText('Ann Invited')
-    const names = async (person: string) => {
-      await userEvent.click(within(screen.getByText(person).closest('tr')!).getByRole('button', { name: 'Actions' }))
-      // A menu that was closed stays in the page, so the newest one is the open one.
-      const menu = (await screen.findAllByRole('menu', { name: 'Actions' })).at(-1)!
-      const entries = within(menu)
-        .getAllByRole('menuitem')
-        .map((item) => item.textContent)
-      await userEvent.keyboard('{Escape}')
-      return entries
+    const icons = (person: string) => {
+      const row = within(screen.getByText(person).closest('tr')!)
+      expect(row.queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
+      return row.getAllByRole('button').filter((button) => button.querySelector('.anticon') !== null)
     }
+    const named = (buttons: HTMLElement[]) => buttons.map((button) => button.getAttribute('aria-label'))
 
-    expect(await names('Ann Invited')).toEqual(['Resend invitation', 'Disable', 'Reset authenticator'])
-    expect(await names('Cid Disabled')).toEqual(['Enable', 'Reset authenticator'])
-    // A person who signs in through a provider has one command, so it is a button and not a menu of one.
+    const ann = icons('Ann Invited')
+    expect(named(ann)).toEqual(['Resend invitation', 'Disable', 'Reset authenticator'])
+    expect(ann[0].querySelector('.anticon-mail')).not.toBeNull()
+    expect(ann[1].querySelector('.anticon-stop')).not.toBeNull()
+    expect(ann[2].querySelector('.anticon-key')).not.toBeNull()
+    const cid = icons('Cid Disabled')
+    expect(named(cid)).toEqual(['Enable', 'Reset authenticator'])
+    expect(cid[0].querySelector('.anticon-check-circle')).not.toBeNull()
+    // A person who signs in through a provider has one command, which is an icon button and no menu.
     const bob = within(screen.getByText('Bob Active').closest('tr')!)
     expect(bob.getByRole('button', { name: 'Disable' })).toBeInTheDocument()
     expect(bob.queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()

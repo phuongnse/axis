@@ -245,7 +245,7 @@ export function ConnectedAppsTab({ initial }: { initial: TenantOutsideClients })
             {
               key: 'revoke',
               labelKey: 'shell.users.connectedApps.revoke',
-              destructive: true,
+              meaning: 'revoke',
               onClick: () => {
                 setRevokeNotice(undefined)
                 setPending(app)

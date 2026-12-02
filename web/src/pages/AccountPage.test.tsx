@@ -178,6 +178,9 @@ describe('AccountPage', () => {
     expect(within(row).getAllByRole('button')).toEqual([end])
     expect(end.closest('td')).toBe(within(row).getAllByRole('cell').at(-1))
     expect(end).toHaveStyle({ color: designTokensFor('light').colour.dangerText })
+    // End is the sign-out icon named by its tooltip, with no Actions menu.
+    expect(end.querySelector('.anticon-logout')).not.toBeNull()
+    expect(within(row).queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
   })
 
   it('ends one session with the CSRF header, then loads the list again', async () => {

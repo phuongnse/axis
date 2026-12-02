@@ -295,7 +295,7 @@ export function AccountPage() {
                                     {
                                       key: 'end',
                                       labelKey: 'shell.account.sessions.end',
-                                      destructive: true,
+                                      meaning: 'end',
                                       disabled: !endAllowed,
                                       onClick: () => end(() => endSession(session.id)),
                                     },

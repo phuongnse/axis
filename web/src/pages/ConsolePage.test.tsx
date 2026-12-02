@@ -283,6 +283,9 @@ describe('ConsolePage', () => {
     expect(within(view).queryByRole('link', { name: '#3 Spring' })).toBeNull()
     const leave = within(view).getByText('Leave').closest('tr')!
     expect(within(leave).getByRole('link', { name: 'Open in Studio' })).toHaveAttribute('href', '/studio?app=Leave')
+    // Open in Studio is a link with the export icon, with no Actions menu.
+    expect(within(leave).getByRole('link', { name: 'Open in Studio' }).querySelector('.anticon-export')).not.toBeNull()
+    expect(within(view).queryByRole('button', { name: 'Actions' })).toBeNull()
     const purchasing = within(view).getByText('Purchasing').closest('tr')!
     expect(within(purchasing).getByRole('link', { name: 'Open in Studio' })).toHaveAttribute(
       'href',

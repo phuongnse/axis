@@ -2,6 +2,7 @@ import { expect, test } from '../test'
 import { csrfHeaders } from '../csrf'
 import { noSideways, phoneWidth } from '../phone'
 import { pickOption } from '../select'
+import { chooseRowAction } from '../rows'
 import { sessionFile, useSession } from '../sessions'
 
 // At phone width, requester creates a draft ticket and opens it from the row's one action, and lead sees the Dashboard.
@@ -38,10 +39,10 @@ test("requester creates a draft ticket at phone width and opens it from the row'
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   await expect(page).toHaveURL(/\/service-desk\/mytickets\?pageSize=100$/)
 
-  // The row's one action is a button on a phone, not a menu of one.
+  // The row's one action has no icon, so it sits in one Actions menu on a phone, a menu of one entry.
   const row = page.getByRole('row', { name: new RegExp(title) })
   await expect(row.getByRole('button')).toHaveCount(1)
-  await row.getByRole('button', { name: 'View', exact: true }).click()
+  await chooseRowAction(row, 'View')
 
   await expect(page).toHaveURL(/\/service-desk\/ticketdetail\?ticket=[^&]+$/)
   await expect(page.getByTestId('detail')).toContainText(title)

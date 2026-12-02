@@ -133,14 +133,14 @@ choices.
   apart by their heading, with no divider between them.
 - **A menu's minimum width.** Every dropdown menu is at least as wide as the `menu`
   size token, and wider when an item needs the room.
-- **A row's threshold** _(planned, #5426)_. A table's row and a list's item show or fold their actions as
+- **A row's threshold**. A table's row and a list's item show or fold their actions as
   [row actions](tables.md#tables) say.
 - **One threshold on a heading**. One or two actions show as buttons on a page's heading or a section's
   title row. From three on, the actions the heading marks as foldable fold into one "…" menu of two or more.
 - **A destructive entry comes last.** In a menu of actions, a destructive entry comes after the others, behind one
   divider.
 - **A menu never holds one entry**. A menu has at least two entries.
-- **A row's menu of one entry** _(planned, #5426)_. A row's "…" menu may hold one entry, as [row actions](tables.md#tables) say.
+- **A row's menu of one entry**. A row's "…" menu may hold one entry, as [row actions](tables.md#tables) say.
 
 ## Fields
 

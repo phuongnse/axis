@@ -1,8 +1,9 @@
-import { ArrowDownOutlined, ArrowUpOutlined, TableOutlined } from '@ant-design/icons'
+import { TableOutlined } from '@ant-design/icons'
 import { Checkbox, Flex, Modal } from 'antd'
 import { useState } from 'react'
 import { AxisButton } from './AxisButton'
 import { DialogFooter } from './DialogFooter'
+import { meaningLooks } from './menuActions'
 import { columnsChoice } from './tableQuery'
 import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
@@ -106,7 +107,7 @@ export function TableColumnsButton({
                     role="subtle"
                     nameKey="shell.table.columnsMoveUp"
                     nameSuffix={titles.get(line.key)}
-                    icon={<ArrowUpOutlined />}
+                    icon={meaningLooks.moveUp.icon}
                     disabled={index === 1}
                     onClick={() => swap(index, index - 1)}
                   />
@@ -114,7 +115,7 @@ export function TableColumnsButton({
                     role="subtle"
                     nameKey="shell.table.columnsMoveDown"
                     nameSuffix={titles.get(line.key)}
-                    icon={<ArrowDownOutlined />}
+                    icon={meaningLooks.moveDown.icon}
                     disabled={index === draft.length - 1}
                     onClick={() => swap(index, index + 1)}
                   />
