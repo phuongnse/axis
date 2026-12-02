@@ -466,7 +466,7 @@ export function TableWidget({ sitePath, pageName, widget, locale, pageValues }: 
   // The first `navigate` row action is the link of the identifying column, which is the first column. A file
   // column keeps its download link, and a link cannot hold a link, so then every action stays a row action.
   const openIndex = fields[0]?.type === 'file' ? -1 : rowActions.findIndex((action) => action.type === 'navigate')
-  // The rule of three counts the configured actions, so every row has the same layout.
+  // A row folds by the count of configured actions, so every row has the same layout, see `RowActions`.
   const otherIndexes = useMemo(
     () => rowActions.flatMap((_, index) => (index === openIndex ? [] : [index])),
     [rowActions, openIndex],
@@ -586,7 +586,8 @@ export function TableWidget({ sitePath, pageName, widget, locale, pageValues }: 
         labelKey: action.labelKey,
         disabled: action.type !== 'navigate' && (starting || deleting),
         attributes: canvas.props(`rowActions/${index}`),
-        // The platform knows what a delete means, so `RowActions` draws its trash icon. A configured action keeps its text.
+        // The platform knows what a delete means, which gives its trash icon. A configured action has no icon, so a row
+        // that holds one shows all its actions, Delete last, in its "…" menu, see `RowActions`.
         ...(action.type === 'delete' ? { meaning: 'remove' as const } : {}),
       }
       // The canvas draws every action, also one that the site would hide.

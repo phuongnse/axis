@@ -1,3 +1,4 @@
+import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, ExportOutlined } from '@ant-design/icons'
 import type { MenuProps } from 'antd'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
@@ -8,10 +9,21 @@ type Text = (key: string) => string
 type Item = NonNullable<MenuProps['items']>[number]
 
 /**
- * An action whose meaning the platform knows, which gives it its icon in a row, see `RowActions`. Proposed (#5413): Move up
- * and Move down join Remove.
+ * An action whose meaning the platform knows, which gives it its icon in a row, see `RowActions`. Proposed (#5413): Move up,
+ * Move down and Open elsewhere join Remove.
  */
-export type ActionMeaning = 'remove' | 'moveUp' | 'moveDown'
+export type ActionMeaning = 'remove' | 'moveUp' | 'moveDown' | 'openElsewhere'
+
+/**
+ * The icon of each meaning the platform knows, and whether it removes. Proposed (#5413): Move up, Move down and Open
+ * elsewhere, a link to another site, join Remove, see docs/reference/tables.md#tables.
+ */
+export const meaningLooks: Record<ActionMeaning, { icon: ReactNode; destructive?: true }> = {
+  remove: { icon: <DeleteOutlined />, destructive: true },
+  moveUp: { icon: <ArrowUpOutlined /> },
+  moveDown: { icon: <ArrowDownOutlined /> },
+  openElsewhere: { icon: <ExportOutlined /> },
+}
 
 /**
  * The name of an action. One the platform knows, such as Remove, has a `labelKey` and may have an `icon`, a `meaning` and

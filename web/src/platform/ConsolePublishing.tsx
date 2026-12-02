@@ -1,4 +1,3 @@
-import { ExportOutlined } from '@ant-design/icons'
 import { Flex, Select, Typography } from 'antd'
 import { AxisAlert } from './AxisAlert'
 import { useEffect, useMemo, useState } from 'react'
@@ -186,7 +185,7 @@ export function ConsolePublishing({ applications, locale }: ConsolePublishingPro
             {
               key: 'studio',
               labelKey: 'shell.studio.openInStudio',
-              icon: <ExportOutlined />,
+              meaning: 'openElsewhere' as const,
               href: studioReleaseAddress(applicationName, row.number),
             },
           ],

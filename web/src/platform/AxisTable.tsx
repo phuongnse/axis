@@ -1,7 +1,6 @@
-import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, EllipsisOutlined, ReloadOutlined } from '@ant-design/icons'
+import { ReloadOutlined } from '@ant-design/icons'
 import {
   ConfigProvider,
-  Dropdown,
   Flex,
   Input,
   Pagination,
@@ -25,7 +24,7 @@ import {
 } from 'react'
 import { useLinkClickHandler } from 'react-router'
 import { tableTheme } from './antTheme'
-import { AxisButton } from './AxisButton'
+import { ActionsMenu, AxisButton } from './AxisButton'
 import { EmptyDash } from './EmptyValue'
 import { EmptyState } from './EmptyState'
 import { FoldButton } from './FoldButton'
@@ -34,7 +33,7 @@ import { paginationItems } from './pagination'
 import { matchesFilter, type FilterGroup, type FilterKind } from './tableFilterModel'
 import { TableFilterButton, TableFilterChips, type FilterColumn } from './TableFilter'
 import { TableColumnsButton } from './TableColumns'
-import { actionText, menuOf, type ActionMeaning, type AxisAction } from './menuActions'
+import { actionText, meaningLooks, type AxisAction } from './menuActions'
 import { TableViewsButton } from './TableViews'
 import { shownColumns, type TableQuery, type TableSort } from './tableQuery'
 import { makeRoom, type ColumnPriority } from './tableRoom'
@@ -224,7 +223,7 @@ const foldFrom = 4
 /**
  * The one table of the platform, see docs/reference/tables.md#tables. It draws the toolbar in its fixed
  * order, with the Columns button after Search and Filter for a view that turns it on, then the Views button for a view with `saved`, the columns by their kind, rows and a header of the `tableRow` size, the row actions, which a row
- * folds into one "…" menu from three on, or below 992 px from two on, the row checkboxes and the selection bar of the bulk actions, the paging, the columns that move under their row and then the sideways scrolling when the page is narrower than the columns, and the em
+ * shows as icons or folds into one "…" menu, see {@link RowActions}, the row checkboxes and the selection bar of the bulk actions, the paging, the columns that move under their row and then the sideways scrolling when the page is narrower than the columns, and the em
  * dash for an empty cell.
  */
 export function AxisTable<T extends object>({
@@ -892,16 +891,6 @@ function MovedCells({
 }
 
 /**
- * The icon of each meaning the platform knows, and whether it removes. Proposed (#5413): Move up and Move down join
- * Remove, see docs/reference/tables.md#tables.
- */
-const meaningLooks: Record<ActionMeaning, { icon: ReactNode; destructive?: true }> = {
-  remove: { icon: <DeleteOutlined />, destructive: true },
-  moveUp: { icon: <ArrowUpOutlined /> },
-  moveDown: { icon: <ArrowDownOutlined /> },
-}
-
-/**
  * A row's actions, see docs/reference/tables.md#tables. Proposed (#5413): a row never mixes icons with a menu. It shows
  * only icon buttons, each named by its tooltip, when every action is one the platform knows, which has its `icon` or a
  * `meaning`, and the row has fewer than four. Otherwise it shows one "…" menu of all its actions as text entries, with a
@@ -923,7 +912,7 @@ export function RowActions({ actions, fold = false }: { actions: AxisAction[] | 
   const folded =
     shown.some((action) => !action.icon) || (shown.length > 1 && (fold || narrow || shown.length >= foldFrom))
   if (folded) {
-    return <RowMenu actions={shown} />
+    return <ActionsMenu actions={shown} nameKey="shell.table.rowActions" size="small" />
   }
   return (
     <Flex gap="small">
@@ -931,23 +920,6 @@ export function RowActions({ actions, fold = false }: { actions: AxisAction[] | 
         <RowActionButton key={action.key} action={action} />
       ))}
     </Flex>
-  )
-}
-
-/** A row's "…" menu of text entries, named Actions. */
-function RowMenu({ actions }: { actions: AxisAction[] }) {
-  const t = useText()
-  return (
-    <Dropdown
-      trigger={['click']}
-      autoFocus
-      menu={{
-        ...menuOf(actions, t),
-        'aria-label': t('shell.table.rowActions'),
-      }}
-    >
-      <AxisButton role="subtle" size="small" nameKey="shell.table.rowActions" icon={<EllipsisOutlined />} />
-    </Dropdown>
   )
 }
 

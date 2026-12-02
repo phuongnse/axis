@@ -1,4 +1,3 @@
-import { ExportOutlined } from '@ant-design/icons'
 import { Flex, Result } from 'antd'
 import dayjs from 'dayjs'
 import { AxisAlert } from '../platform/AxisAlert'
@@ -143,7 +142,7 @@ export function ConsolePage() {
                           {
                             key: 'studio',
                             labelKey: 'shell.studio.openInStudio',
-                            icon: <ExportOutlined />,
+                            meaning: 'openElsewhere',
                             href: studioApplicationAddress(row.name),
                           },
                         ],

@@ -277,15 +277,31 @@ export function AxisActionRow({
     <ActionRowContext.Provider value={!outlined}>
       <Flex gap="small" justify={justify} align={align} {...rowProps}>
         {children}
-        {fold && (folding && folded ? <FoldMenu actions={fold} /> : <FoldButtons actions={fold} />)}
+        {fold &&
+          (folding && folded ? (
+            <ActionsMenu actions={fold} nameKey="shell.actionRow.more" />
+          ) : (
+            <FoldButtons actions={fold} />
+          ))}
         {end}
       </Flex>
     </ActionRowContext.Provider>
   )
 }
 
-/** The "…" menu of `actions`, named More actions, see docs/reference/actions-and-controls.md#menus. */
-function FoldMenu({ actions }: { actions: readonly AxisAction[] }) {
+/**
+ * The "…" menu of `actions`, named by `nameKey`, see docs/reference/actions-and-controls.md#menus: an action row's
+ * More actions, and a row's Actions in `size` small.
+ */
+export function ActionsMenu({
+  actions,
+  nameKey,
+  size,
+}: {
+  actions: readonly AxisAction[]
+  nameKey: string
+  size?: 'small'
+}) {
   const t = useText()
   return (
     <Dropdown
@@ -293,10 +309,10 @@ function FoldMenu({ actions }: { actions: readonly AxisAction[] }) {
       autoFocus
       menu={{
         ...menuOf(actions, t),
-        'aria-label': t('shell.actionRow.more'),
+        'aria-label': t(nameKey),
       }}
     >
-      <AxisButton role="subtle" nameKey="shell.actionRow.more" icon={<EllipsisOutlined />} />
+      <AxisButton role="subtle" size={size} nameKey={nameKey} icon={<EllipsisOutlined />} />
     </Dropdown>
   )
 }
@@ -337,7 +353,11 @@ export function TitleRowActions({ children, fold = [] }: { children?: ReactNode;
     <ActionRowContext.Provider value={false}>
       <Flex gap="small" align="center" wrap>
         {children}
-        {folded ? <FoldMenu actions={fold} /> : fold.length > 0 && <FoldButtons actions={fold} />}
+        {folded ? (
+          <ActionsMenu actions={fold} nameKey="shell.actionRow.more" />
+        ) : (
+          fold.length > 0 && <FoldButtons actions={fold} />
+        )}
       </Flex>
     </ActionRowContext.Provider>
   )
