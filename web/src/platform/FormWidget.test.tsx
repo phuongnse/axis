@@ -374,7 +374,6 @@ const texts = {
   'shell.form.addRow': 'Add row',
   'shell.form.removeRow': 'Delete row',
   'shell.form.removeReference': 'Remove',
-  'shell.form.removeReferenceNamed': 'Remove {name}',
   'shell.form.add': 'Add',
   'shell.form.addNamed': 'Add {field}',
   'shell.form.added': 'Added {name}',
@@ -1269,7 +1268,8 @@ describe('FormWidget', () => {
       within(list)
         .getAllByRole('listitem')
         .map((item) => item.firstChild?.textContent),
-    ).toEqual(['WordRemove', 'ExcelRemove'])
+    ).toEqual(['Word', 'Excel'])
+    expect(screen.getByRole('button', { name: 'Remove Word' }).querySelector('.anticon-delete')).not.toBeNull()
 
     await userEvent.click(screen.getByRole('button', { name: 'Remove Word' }))
     expect(announcement).toHaveTextContent('Removed Word')

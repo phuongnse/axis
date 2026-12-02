@@ -7,6 +7,7 @@ import { AxisCheckboxField } from '../platform/AxisCheckboxField'
 import { AxisField } from '../platform/AxisField'
 import { AxisTable } from '../platform/AxisTable'
 import { fillText } from '../platform/fillText'
+import type { AxisAction } from '../platform/menuActions'
 import { SectionPart } from '../platform/SectionParts'
 import { diffPatch, getAt, setAt } from '../platform/jsonPatch'
 import { layerMarks, markOf } from '../platform/layerMarks'
@@ -240,7 +241,8 @@ interface ContractFilter<T> {
  * A table of the contract with a Filter on each column that gives `filter`, kept in the address under `prefix`. It
  * shows every row on one page. A row that `keep` names stays shown under any filter. Its `main`, such as Add state,
  * is the table's main action on its toolbar, see docs/reference/tables.md#tables. The table shows with its empty message
- * while it has a `main` and no rows, so the action stays reachable.
+ * while it has a `main` and no rows, so the action stays reachable. Its `rowActions`, when given, draw a row's actions in
+ * the row's actions column, which the table keeps for every row, even one with no action.
  */
 function ContractTable<T extends object>({
   testId,
@@ -250,6 +252,7 @@ function ContractTable<T extends object>({
   columns,
   keep,
   main,
+  rowActions,
 }: {
   testId: string
   title: string
@@ -263,6 +266,7 @@ function ContractTable<T extends object>({
   }[]
   keep?: (row: T) => boolean
   main?: React.ReactNode
+  rowActions?: (row: T, index: number) => AxisAction[] | null
 }) {
   const t = useText()
   // The signature keeps the fields the same between draws, as `useTableView` needs.
@@ -291,6 +295,7 @@ function ContractTable<T extends object>({
         dataSource={rows.map((row, key) => ({ key, row }))}
         view={{ query: view, onChange: setView, paging: false }}
         keep={keep && ((entry) => keep(entry.row))}
+        rowActions={rowActions && { configured: 1, actions: (entry) => rowActions(entry.row, entry.key) }}
         columns={columns.map((column) => {
           const { filter } = column
           return {
@@ -500,9 +505,8 @@ function AddTransitionDialog({
   )
 }
 
-/** A row's name, and when the application added the row, its Added tag and a Delete button named after it. */
-function RowName({ name, added, onRemove }: { name: string; added: boolean; onRemove: () => void }) {
-  const t = useText()
+/** A row's name, and when the application added the row, its Added tag. Its Delete is a row action, not part of the name. */
+function RowName({ name, added }: { name: string; added: boolean }) {
   if (!added) {
     return name
   }
@@ -510,15 +514,6 @@ function RowName({ name, added, onRemove }: { name: string; added: boolean; onRe
     <Flex gap="small" align="center" wrap>
       {name}
       <LayerMarkLabel mark="added" name={name} />
-      <AxisButton
-        role="secondary"
-        destructive
-        size="small"
-        aria-label={fillText(t('shell.studio.contract.removeName'), { name })}
-        onClick={onRemove}
-      >
-        {t('shell.studio.contract.remove')}
-      </AxisButton>
     </Flex>
   )
 }
@@ -529,8 +524,8 @@ function RowName({ name, added, onRemove }: { name: string; added: boolean; onRe
  * the core validations, the effects and the ceiling entries. Each row shows its named point, the
  * `<entity>/<part>/<name>` handle that a relax entry or a contract scenario names. The module owns the file, so only
  * the application's own states and transitions can be edited: Add state and Add transition open a dialog from the title
- * row of their table, and a row that the application added shows an Added tag and a Remove button, and the module's own
- * rows show neither. Save sends the whole
+ * row of their table, and a row that the application added shows an Added tag and a Delete row action, see
+ * docs/reference/tables.md#tables, and the module's own rows show neither. Save sends the whole
  * contract to the module save route, which writes the difference as the contract's layer. Removing every added row and
  * saving deletes the layer. An added row has no named point, because a relax entry cannot name it. `diagnostics`, the
  * folder's, are shown when they name the contract's layer, such as `AXC0370` for a transition into a protected state.
@@ -776,18 +771,25 @@ export function StudioModuleContract({
               </AxisButton>
             ) : undefined
           }
+          rowActions={(row, index) =>
+            isAdded(statesList, row.name, savedStates)
+              ? [
+                  {
+                    key: 'remove',
+                    labelKey: 'shell.studio.contract.remove',
+                    meaning: 'remove',
+                    nameSuffix: row.name,
+                    onClick: () => remove(statesList, index),
+                  },
+                ]
+              : null
+          }
           columns={[
             {
               key: 'name',
               title: t('shell.studio.contract.state'),
               filter: { kind: 'text', value: (row) => row.name },
-              render: (row, index) => (
-                <RowName
-                  name={row.name}
-                  added={isAdded(statesList, row.name, savedStates)}
-                  onRemove={() => remove(statesList, index)}
-                />
-              ),
+              render: (row) => <RowName name={row.name} added={isAdded(statesList, row.name, savedStates)} />,
             },
             {
               key: 'marks',
@@ -824,18 +826,25 @@ export function StudioModuleContract({
               </AxisButton>
             ) : undefined
           }
+          rowActions={(row, index) =>
+            isAdded(transitionsList, row.name, savedTransitions)
+              ? [
+                  {
+                    key: 'remove',
+                    labelKey: 'shell.studio.contract.remove',
+                    meaning: 'remove',
+                    nameSuffix: row.name,
+                    onClick: () => remove(transitionsList, index),
+                  },
+                ]
+              : null
+          }
           columns={[
             {
               key: 'name',
               title: t('shell.studio.contract.name'),
               filter: { kind: 'text', value: (row) => row.name },
-              render: (row, index) => (
-                <RowName
-                  name={row.name}
-                  added={isAdded(transitionsList, row.name, savedTransitions)}
-                  onRemove={() => remove(transitionsList, index)}
-                />
-              ),
+              render: (row) => <RowName name={row.name} added={isAdded(transitionsList, row.name, savedTransitions)} />,
             },
             {
               key: 'from',

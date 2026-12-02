@@ -7,7 +7,7 @@ import { Link } from 'react-router'
 import { AxisField } from '../platform/AxisField'
 import { StatusTag } from '../platform/StatusTag'
 import { AxisFieldGroup } from '../platform/AxisFieldGroup'
-import { AxisTable, type AxisColumn } from '../platform/AxisTable'
+import { AxisTable, type AxisColumn, RowActions } from '../platform/AxisTable'
 import { EmptyState } from '../platform/EmptyState'
 import { fillText } from '../platform/fillText'
 import { diffPatch, setAt } from '../platform/jsonPatch'
@@ -543,15 +543,17 @@ function OwnGrants({
                   {grant.name}
                 </Typography.Text>
               )}
-              <AxisButton
-                role="secondary"
-                destructive
-                size="small"
-                disabled={grants.length === 1}
-                onClick={() => edit(`/grants/${index}`, undefined)}
-              >
-                {t('shell.studio.matrix.removeGrant')}
-              </AxisButton>
+              <RowActions
+                actions={[
+                  {
+                    key: 'remove',
+                    labelKey: 'shell.studio.matrix.removeGrant',
+                    meaning: 'remove',
+                    disabled: grants.length === 1,
+                    onClick: () => edit(`/grants/${index}`, undefined),
+                  },
+                ]}
+              />
             </Flex>
             {/* The actions are one group with its help, see docs/reference/actions-and-controls.md#fields. */}
             <AxisFieldGroup {...groupText('grants.actions')}>

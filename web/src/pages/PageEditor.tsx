@@ -1517,9 +1517,17 @@ function ParameterExpressions({
                     />
                   </AxisField>
                 </div>
-                <AxisButton role="secondary" destructive onClick={() => onChange(rowPointer, undefined)}>
-                  {t('shell.studio.process.removeMapping')}
-                </AxisButton>
+                <RowActions
+                  actions={[
+                    {
+                      key: 'remove',
+                      labelKey: 'shell.studio.process.removeMapping',
+                      meaning: 'remove',
+                      nameSuffix: key,
+                      onClick: () => onChange(rowPointer, undefined),
+                    },
+                  ]}
+                />
               </Flex>
               <WarningLine testId="studio-parameter-undeclared">
                 {t('shell.studio.page.undeclaredParameter')}
