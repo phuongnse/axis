@@ -391,7 +391,7 @@ that adds a source changes this section too. A package's own dependencies belong
 - **Past the deadline.** After that date the scan fails again and prints
   `past its time frame since <date>` on the finding's line, unless the owner accepts it, see below.
   Update or remove the package, and delete the entry.
-- **The owner's acceptance.** When no fix exists anywhere, the owner may accept a finding past its
+- **The owner's acceptance.** When Axis cannot take a fix, the owner may accept a finding past its
   time frame for a short time. The entry then also holds `"until": "YYYY-MM-DD"` and
   `"assessment": "<why the finding cannot be reached or does little harm in Axis, and what limits
   it>"`. The scan passes the finding up to and including `until`, and prints
@@ -399,10 +399,12 @@ that adds a source changes this section too. A package's own dependencies belong
   day of the scan, 7 days for critical and 30 for high, and the check runs on the finding that the entry
   matches. After `until` the scan fails and prints `acceptance ended <date>`.
 - **A fix ends the acceptance.** While a finding is accepted past its time frame, the scan fails with
-  `a fix exists: <version>` as soon as its source names a fix. Trivy names a fixed version, and npm audit
-  names one in `fixAvailable`, or `npm audit fix` when npm can fix the package in place. NuGet's report
-  names none, so a NuGet acceptance ends on its date alone. A finding within its time frame passes even
-  when a fix exists.
+  `a fix exists: <version>` as soon as its source names a fix. Trivy names a fixed version in an image
+  that Axis builds, and npm audit names one in `fixAvailable`, or `npm audit fix` when npm can fix the
+  package in place. NuGet's report names none, nor does the scan of an image that Axis does not build,
+  such as the identity provider image, because its fix reaches Axis only in the vendor's next image. Those
+  acceptances end on their date alone, and the owner checks for a fixed vendor release at each renewal.
+  A finding within its time frame passes even when a fix exists.
 - **Renewing.** Each renewal or new acceptance is a new change that the owner approves, because it is a
   new exception to a check, see [delivery](delivery.md#how-pull-requests-merge).
 - **A bad entry.** An entry with no advisory, no package, no date, an invalid date or a date in the
@@ -419,7 +421,7 @@ that adds a source changes this section too. A package's own dependencies belong
   `autopilot.dependabot` to `high`, see
   [D107](decisions/d107-the-dependency-scan-runs-now-and-images-are-scanned-and-signed.md).
 
-[D172](decisions/d172-a-finding-past-its-time-frame-with-no-fix-may-be-accepted-for-a-short-time-and-the-acceptance-ends-once-a-fix-exists.md)
+[D173](decisions/d173-a-finding-past-its-time-frame-with-no-fix-that-axis-can-take-may-be-accepted-for-a-short-time-and-the-acceptance-ends-once-such-a-fix-exists.md)
 adds the owner's acceptance.
 
 ## Test runs and reports

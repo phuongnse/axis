@@ -7,7 +7,7 @@ import { applyAccepted, parseJson, printReport, readAccepted, todayFromEnv } fro
 // and fails on a high or critical one, and on any scan that cannot complete. A high or critical
 // finding that scripts/scan-accepted.json records with the date it was found passes until its time
 // frame ends, then fails again, unless the owner accepted it past its time frame for a short time
-// with an `until` date and an assessment (D172). That acceptance ends when `until` passes and when
+// with an `until` date and an assessment (D173). That acceptance ends when `until` passes and when
 // npm audit names a fix. NuGet's report names none, so a NuGet acceptance ends on its date. DOTNET
 // and NPM name the commands, SCAN_ACCEPTED the accepted list and SCAN_TODAY (YYYY-MM-DD) the date,
 // so the tests can replace them.

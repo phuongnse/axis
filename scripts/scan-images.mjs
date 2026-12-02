@@ -11,7 +11,8 @@ import { findImages } from './lib/images.mjs'
 // a high or critical one, and on any build, pull or scan that cannot complete. A high or critical
 // finding that scripts/scan-images-accepted.json records with the date it was found passes until its
 // time frame ends, with the same rules as the dependency scan, including the owner's acceptance past
-// the time frame, which ends when Trivy names a fixed version (D172). TRIVY names the scanner,
+// the time frame, which ends when Trivy names a fixed version in an image Axis builds, and on its date
+// alone in the identity provider image that Axis pulls (D173). TRIVY names the scanner,
 // SCAN_IMAGES_ACCEPTED the accepted list and SCAN_TODAY (YYYY-MM-DD) the date, so the tests can
 // replace them. AXIS_RETRY_DELAY_SECONDS sets the wait between retries.
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -51,7 +52,10 @@ async function scanImage(reference) {
   throw new Error(`${problem} (after ${attempts} attempts)`)
 }
 
-function collect(reference, report) {
+// A vendor image is one that the scan pulls instead of building. A fix in a package of it reaches Axis
+// only in a new release of the vendor's image, which Trivy cannot see, so the finding carries no fixed
+// version and its acceptance ends on `until` alone (D173, docs/development.md#dependency-updates).
+function collect(reference, report, vendor) {
   const seen = new Set()
   for (const result of report.Results ?? []) {
     for (const vulnerability of result.Vulnerabilities ?? []) {
@@ -66,7 +70,7 @@ function collect(reference, report) {
         advisory: vulnerability.VulnerabilityID,
         url: vulnerability.PrimaryURL,
         title: vulnerability.Title,
-        fixedVersion: vulnerability.FixedVersion || undefined,
+        fixedVersion: vendor ? undefined : vulnerability.FixedVersion || undefined,
       })
     }
   }
@@ -78,19 +82,20 @@ try {
   images = [
     ...targets.map((target) => ({
       reference: `${target}:scan`,
+      vendor: false,
       get: () => buildImage({ target, version: '0.0.0-scan', tag: `${target}:scan` }),
     })),
-    { reference: identity, get: () => runDocker(['pull', identity]) },
+    { reference: identity, vendor: true, get: () => runDocker(['pull', identity]) },
   ]
 } catch (error) {
   failures.push(`images: ${error.message}`)
   images = []
 }
 
-for (const { reference, get } of images) {
+for (const { reference, vendor, get } of images) {
   try {
     await get()
-    collect(reference, await scanImage(reference))
+    collect(reference, await scanImage(reference), vendor)
   } catch (error) {
     failures.push(`${reference}: ${error.message}`)
   }
