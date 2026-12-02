@@ -80,8 +80,9 @@ describe('the authoring eval stack', () => {
         /public const string Features = "([^"]+)";/,
       )?.[1]
       assert.ok(features, 'KeycloakFixture.cs has no Features constant')
-      const enabled = Object.values(info.profileInfo).flat()
-      assert.ok(enabled.some((feature) => feature.toLowerCase() === features), `the features: ${JSON.stringify(info.profileInfo)}`)
+      // Keycloak lists a feature that is off in disabledFeatures, so being listed in any other list is not enough.
+      const disabled = (info.profileInfo.disabledFeatures ?? []).map((feature) => feature.toLowerCase())
+      assert.ok(!disabled.includes(features), `the disabled features: ${JSON.stringify(info.profileInfo.disabledFeatures)}`)
     } catch (error) {
       console.error(stack?.logs())
       throw error
