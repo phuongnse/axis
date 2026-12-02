@@ -1,4 +1,3 @@
-import { UndoOutlined } from '@ant-design/icons'
 import { Flex, Spin, Typography } from 'antd'
 import { AxisAlert } from '../platform/AxisAlert'
 import { useContext, useEffect, useState, type HTMLAttributes } from 'react'
@@ -240,7 +239,7 @@ export function StudioHistory({
                     key: 'undo',
                     labelKey: 'shell.studio.history.undo',
                     nameSuffix: row.summary,
-                    icon: <UndoOutlined />,
+                    meaning: 'undo',
                     disabled: busy,
                     onClick: () => void undo(row),
                   },

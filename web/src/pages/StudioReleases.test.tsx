@@ -263,6 +263,9 @@ describe.each(['light', 'dark'])('StudioReleasesList in %s mode', (mode) => {
     expect(
       rows.map((row) => within(row).queryByRole('button', { name: /^Activate release \d+$/ })?.ariaLabel ?? null),
     ).toEqual(['Activate release 4', 'Activate release 3', null, 'Activate release 1'])
+    expect(
+      within(rows[0]).getByRole('button', { name: 'Activate release 4' }).querySelector('.anticon-play-circle'),
+    ).not.toBeNull()
   })
 
   it('turns the buttons off while busy', async () => {
