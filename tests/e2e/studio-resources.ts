@@ -271,11 +271,11 @@ export async function chooseValueSource(page: Page, way: string) {
 }
 
 /**
- * Clicks Move up, Move down or Remove, the icon button of the row of field `index` of the open entity. It closes an open
+ * Clicks Move up, Move down or Delete, the icon button of the row of field `index` of the open entity. It closes an open
  * field first. It presses Enter on the button instead of clicking it: the row's expression checks finish after the row
  * draws, add lines and move it, so a click can miss the button. The fields after a removed one move up an index.
  */
-export async function entityFieldAction(page: Page, index: number, action: 'Move up' | 'Move down' | 'Remove') {
+export async function entityFieldAction(page: Page, index: number, action: 'Move up' | 'Move down' | 'Delete') {
   await closeEntityField(page)
   await page
     .getByTestId(`studio-field-/fields/${index}`)
