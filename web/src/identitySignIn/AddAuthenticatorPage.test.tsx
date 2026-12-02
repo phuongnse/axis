@@ -113,12 +113,23 @@ describe('AddAuthenticatorPage', () => {
     expect(screen.queryByText(context.texts.codeRequired)).not.toBeInTheDocument()
   })
 
-  it('shows an error above the form', () => {
+  it('shows an error first in the form, before the intro text and the QR code', () => {
     render(<AddAuthenticatorPage context={{ ...context, error: 'Invalid authenticator code.' }} />, {
       wrapper: ThemeModeProvider,
     })
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Invalid authenticator code.')
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('Invalid authenticator code.')
+    expect(alert.closest('form')).not.toBeNull()
+    expect(
+      alert.compareDocumentPosition(screen.getByText(context.texts.message)) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
+    expect(alert.closest('form')).toBe(screen.getByText(context.texts.message).closest('form'))
+    expect(screen.getByRole('img', { name: context.texts.qrCode }).closest('form')).toBe(alert.closest('form'))
+    expect(
+      alert.compareDocumentPosition(screen.getByRole('img', { name: context.texts.qrCode })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
   })
 
   it('shows no alert without an error', () => {

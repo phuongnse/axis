@@ -24,6 +24,14 @@ describe('quotaRefusalTitle', () => {
     )
   })
 
+  it("gives the title of a refusal while the operator's new terms wait", async () => {
+    const body = { title: 'Accept the new terms to go on.', status: 403, reason: 'operator-terms-pending' }
+
+    expect(await quotaRefusalTitle(new Response(JSON.stringify(body), { status: 403 }))).toBe(
+      'Accept the new terms to go on.',
+    )
+  })
+
   it.each([
     ['a 403 without a reason', 403, JSON.stringify({ title: 'You may not import records here.', status: 403 })],
     [

@@ -106,9 +106,16 @@ describe('TermsPage', () => {
     expect(screen.getByRole('button', { name: 'Decline and sign out' })).toHaveAttribute('type', 'submit')
   })
 
-  it('shows an error above the form', () => {
+  it('shows an error first in the form, before its first field', () => {
     render(<TermsPage context={{ ...context, error: 'Something failed.' }} />, { wrapper: ThemeModeProvider })
 
-    expect(screen.getByRole('alert')).toHaveTextContent('Something failed.')
+    const alert = screen.getByRole('alert')
+    expect(alert).toHaveTextContent('Something failed.')
+    const form = alert.closest('form') as HTMLFormElement
+    expect(form).not.toBeNull()
+    expect(
+      alert.compareDocumentPosition(form.querySelector('input:not([type=hidden])') as Element) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
   })
 })

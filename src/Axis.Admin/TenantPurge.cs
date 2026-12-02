@@ -202,7 +202,7 @@ internal sealed class TenantPurge(
         await platform.TenantDailyCounters.Where(row => row.TenantId == id).ExecuteDeleteAsync(cancellationToken);
     }
 
-    // The row cascades to the host requests, bindings, platform providers, legal links and backup time.
+    // The row cascades to the host requests, bindings, platform providers, legal links, backup time, and the operator's current terms and their acceptances.
     private async Task DirectoryAsync(string id, CancellationToken cancellationToken)
     {
         await using var platform = NewPlatform();

@@ -143,6 +143,9 @@ nothing:
 - **The provisioning API.** The platform operator's `PUT /api/cell/tenants/{id}/quotas` is never
   refused over the `storage` quota. It writes platform rows and no tenant data, so the operator can
   raise a quota that a tenant has reached.
+- **The operator's terms.** The platform operator's `PUT /api/cell/tenants/{id}/operator-terms` and a tenant
+  administrator's `POST /api/me/operator-terms` are never refused over the `storage` quota. They write platform
+  rows and no tenant data, and a tenant over its quota must still be able to accept the operator's new terms.
 
 ## Work at once
 

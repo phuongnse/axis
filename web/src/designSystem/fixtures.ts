@@ -1,5 +1,5 @@
 import type { ChartKind } from '../platform/chartOption'
-import type { CurrentUser } from '../platform/currentUser'
+import type { CurrentUser, OperatorTermsDocument } from '../platform/currentUser'
 import type { LegalLinks } from '../platform/LegalLine'
 import type { NotificationPage } from '../platform/notifications'
 import type { OwnAuthenticators } from '../platform/ownAuthenticators'
@@ -902,6 +902,23 @@ export const currentUser: CurrentUser = {
   tenantStatus: 'active',
   billingUrl: null,
   tenantExports: false,
+  operatorTerms: null,
+}
+
+/** The operator's new terms and data processing agreement that the New terms states wait on. */
+export const newTermsDocument: OperatorTermsDocument = { version: '2', url: 'https://axis.example.com/terms' }
+export const newDpaDocument: OperatorTermsDocument = { version: '2', url: 'https://axis.example.com/dpa' }
+
+/** The administrator of the shell's states with the operator's new terms waiting, see docs/reference/shell.md#design-system-previews. */
+export function waitingUser(waiting: { terms?: OperatorTermsDocument; dpa?: OperatorTermsDocument }): CurrentUser {
+  return {
+    ...currentUser,
+    operatorTerms: {
+      terms: waiting.terms ?? null,
+      dpa: waiting.dpa ?? null,
+      privacy: { version: '3', url: 'https://axis.example.com/privacy' },
+    },
+  }
 }
 
 /** The current user of the Usage state: an administrator in a cell whose operator has a billing page. */
@@ -1443,6 +1460,9 @@ export const identitySignInContext: SignInContext = {
 
 /** The message of the sign-in page after a wrong password. */
 export const identityInvalid = 'Invalid email, username or password.'
+
+/** The message of the two-step page after a wrong code. */
+export const identityInvalidCode = 'Invalid authenticator code.'
 
 /** The texts of the two-step verification page, in English. */
 export const identityTwoStepTexts: TwoStepTexts = {

@@ -2,10 +2,12 @@ using Axis.Configuration.Model;
 using Axis.Core.Tenancy;
 using Axis.Data.Profiles;
 using Axis.Data.Storage;
+using Axis.Presentation.Texts;
 using Axis.Server.Applications;
 using Axis.Server.Authentication;
 using Axis.Server.CellApi;
 using Axis.Server.Http;
+using Axis.Server.Presentation;
 using Axis.Server.Studio;
 using Axis.Server.Tenancy;
 using Axis.Studio;
@@ -24,7 +26,8 @@ namespace Axis.Server.Users;
 /// <c>Console:OperatorRole</c> names. It also says whether the user may administer users: the user holds the role that
 /// <c>Users:AdministratorRole</c> names and the tenant is not a preview tenant, which has no users page. It also says the
 /// tenant's status and, for an administrator in a cell, the address of the operator's billing page from <c>Cell:BillingPageUrl</c>, <c>null</c> without it. It also says
-/// whether the tenant has exports for the administrator, see <see cref="TenantExportEndpoints.CellTenant"/>.
+/// whether the tenant has exports for the administrator, see <see cref="TenantExportEndpoints.CellTenant"/>, and for that administrator the
+/// documents of the operator that wait for acceptance, <c>operatorTerms</c>.
 /// <para>
 /// <c>GET /api/users</c> lists the users of the tenant's realm to an administrator, as
 /// <c>{ "items": [...], "page", "pageSize", "totalCount" }</c>, see <c>docs/reference/user-administration.md#read-routes</c>. It reads every
@@ -198,25 +201,45 @@ internal static partial class UserEndpoints
 
     // It takes the request rather than the context, so it binds as a route handler and its result is written.
     private static async Task<IResult> GetCurrentUserAsync(
-        HttpRequest request, StudioOptions studio, ConsoleSettings console, UsersSettings users, CellOptions cell, ITenantCatalog catalog, ITenantContextAccessor tenants) =>
-        await CurrentUsers.FindAsync(request.HttpContext) is { } user
-            ? Results.Ok(new CurrentUserMeResponse(
-                user.Id,
-                user.DisplayName,
-                user.Roles,
-                studio.Allows(user.Roles),
-                studio.AllowsPublish(user.Roles),
-                studio.AllowsTests(user.Roles),
-                studio.AllowsCreate(user.Roles),
-                studio.AllowsAi(user.Roles),
-                StudioEndpoints.DeveloperRefusal(studio, user.Roles, ApplicationPackages(catalog, tenants)) is null,
-                PreviewHost(studio.Allows(user.Roles), catalog, tenants),
-                console.Allows(user.Roles),
-                users.Allows(user.Roles) && !IsPreview(catalog, tenants),
-                tenants.Current is { ReadOnly: true } ? "readOnly" : "active",
-                BillingUrl(users.Allows(user.Roles), cell, catalog, tenants),
-                users.Allows(user.Roles) && TenantExportEndpoints.CellTenant(cell, catalog, tenants) is not null))
-            : Grants.SignInRequired();
+        HttpRequest request,
+        StudioOptions studio,
+        ConsoleSettings console,
+        UsersSettings users,
+        CellOptions cell,
+        ITenantCatalog catalog,
+        ITenantContextAccessor tenants,
+        OperatorTermsHere here,
+        ITextResourceProvider texts)
+    {
+        if (await CurrentUsers.FindAsync(request.HttpContext) is not { } user)
+        {
+            return Grants.SignInRequired();
+        }
+
+        var administrator = users.Allows(user.Roles);
+        var cellTenant = administrator ? TenantExportEndpoints.CellTenant(cell, catalog, tenants) : null;
+        var operatorTerms = cellTenant is null
+            ? null
+            : CellOperatorTerms.ToMe(here.Waiting(catalog, cellTenant), RequestLocale.Choose(request, texts).Locale == "vi");
+
+        return Results.Ok(new CurrentUserMeResponse(
+            user.Id,
+            user.DisplayName,
+            user.Roles,
+            studio.Allows(user.Roles),
+            studio.AllowsPublish(user.Roles),
+            studio.AllowsTests(user.Roles),
+            studio.AllowsCreate(user.Roles),
+            studio.AllowsAi(user.Roles),
+            StudioEndpoints.DeveloperRefusal(studio, user.Roles, ApplicationPackages(catalog, tenants)) is null,
+            PreviewHost(studio.Allows(user.Roles), catalog, tenants),
+            console.Allows(user.Roles),
+            administrator && !IsPreview(catalog, tenants),
+            tenants.Current is { ReadOnly: true } ? "readOnly" : "active",
+            BillingUrl(administrator, cell, catalog, tenants),
+            cellTenant is not null,
+            operatorTerms));
+    }
 
     private static string? BillingUrl(bool administrator, CellOptions cell, ITenantCatalog catalog, ITenantContextAccessor tenants) =>
         cell.IsCell && administrator && !IsPreview(catalog, tenants) && tenants.Current is { } tenant
@@ -293,7 +316,11 @@ internal sealed record CurrentUserResponse(string Id, string DisplayName, IReadO
 /// operator's billing page from <c>Cell:BillingPageUrl</c>, with the tenant's id in place of <c>{tenantId}</c>, and is <c>null</c>
 /// outside a cell, without the setting, for a user without the administrator role and in a preview tenant. <c>TenantExports</c> is true when the user
 /// holds the administrator role and the tenant is a cell tenant that is not a preview tenant, the tenants whose export routes answer.
+/// <c>OperatorTerms</c> is <c>null</c> unless <c>TenantExports</c> is true, and also when the control plane has set no terms for the tenant or
+/// nothing waits. Otherwise it names the documents of the operator that wait for the administrator's acceptance, see
+/// <see cref="CellOperatorTerms.ToMe"/>, which reads the tenant catalogue, and <c>docs/reference/security.md#roles-and-the-current-user</c>. Its <c>url</c> follows the
+/// request's <c>Accept-Language</c>.
 /// </summary>
 internal sealed record CurrentUserMeResponse(
     string Id, string DisplayName, IReadOnlyList<string> Roles, bool Studio, bool StudioPublisher, bool StudioTest, bool StudioCreate, bool StudioAi, bool StudioDeveloper, string? StudioPreviewHost, bool Console, bool Users,
-    string TenantStatus, string? BillingUrl, bool TenantExports);
+    string TenantStatus, string? BillingUrl, bool TenantExports, OperatorTermsMe? OperatorTerms);

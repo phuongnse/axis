@@ -11,8 +11,8 @@ import type { UpdatePasswordContext } from './signInContext'
  * The page that sets a password, which an invitation and a reset link open. It is a real `<form method="post">` to the
  * login address, with `password-new` and `password-confirm`. The hidden `logout-sessions=on` keeps Keycloak's default
  * of signing the person out on other devices. The browser checks only that both fields are filled and that they match.
- * Keycloak checks the password rules and shows its error above the form. When an application started the step, a second
- * form below posts `cancel-aia=true`, which skips these checks and returns to the application with nothing changed.
+ * Keycloak checks the password rules and shows its error first in the form, under the title. When an application started
+ * the step, a second form below posts `cancel-aia=true`, which skips these checks and returns to the application with nothing changed.
  */
 export function UpdatePasswordPage({ context }: { context: UpdatePasswordContext }) {
   const { texts, error, loginAction, appInitiated } = context
@@ -22,16 +22,16 @@ export function UpdatePasswordPage({ context }: { context: UpdatePasswordContext
   const submitRef = useRef<HTMLInputElement>(null)
   return (
     <IdentityFrame title={texts.title} frame={context}>
-      <Typography.Paragraph style={{ margin: 0 }}>{texts.message}</Typography.Paragraph>
-      {error && <AxisAlert kind="error" message={error} />}
       <AxisForm
         name={formId}
         method="post"
         action={loginAction}
         unmarked
+        message={error && <AxisAlert kind="error" message={error} />}
         // Ant Design validates and stops the submit event, so the native post happens here.
         onFinish={() => submitRef.current?.form?.submit()}
       >
+        <Typography.Paragraph style={{ margin: 0 }}>{texts.message}</Typography.Paragraph>
         <Form.Item
           name="password-new"
           label={<span style={labelStyle}>{texts.newPassword}</span>}

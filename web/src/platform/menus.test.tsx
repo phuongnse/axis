@@ -35,6 +35,7 @@ const requester = {
   tenantStatus: 'active',
   billingUrl: null,
   tenantExports: false,
+  operatorTerms: null,
 }
 
 const texts = {

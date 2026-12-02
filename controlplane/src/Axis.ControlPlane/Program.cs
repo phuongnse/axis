@@ -122,6 +122,11 @@ if (!string.IsNullOrWhiteSpace(options.DirectoryConnectionString) && options.Cel
     builder.Services.AddSingleton<IJobHandler, QuotaSync>();
     builder.Services.AddSingleton(new RecurringJob(QuotaSync.JobKind, TimeSpan.FromDays(1)));
 
+    // The sync of the operator's terms with each cell, queued every 24 hours: it sends the current versions and reads back the acceptances, see docs/reference/sign-up.md#terms-acceptance. It finds each tenant's cell in the directory and calls it.
+    builder.Services.AddSingleton<IJobHandler, TenantOperatorTerms>();
+    builder.Services.AddSingleton<IJobHandler, OperatorTermsSync>();
+    builder.Services.AddSingleton(new RecurringJob(OperatorTermsSync.JobKind, TimeSpan.FromDays(1)));
+
     // The queue of each tenant's finished day of usage as a usage.daily event, every hour, only when the billing events address is set, see docs/reference/billing-api.md#daily-usage.
     if (options.BillingEvents.IsSet)
     {

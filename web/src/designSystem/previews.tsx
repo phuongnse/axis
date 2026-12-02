@@ -3,6 +3,7 @@ import type { InitialEntry } from 'react-router'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { SignInCard } from '../pages/HomePage'
 import { ChartWidget } from '../platform/ChartWidget'
+import { resetCurrentUser } from '../platform/currentUserCache'
 import { DetailWidget } from '../platform/DetailWidget'
 import { FormWidget } from '../platform/FormWidget'
 import { KpiWidget } from '../platform/KpiWidget'
@@ -58,9 +59,12 @@ import {
   missingTaskId,
   loadingRoutes,
   loadingTableWidget,
+  newDpaDocument,
+  newTermsDocument,
   instanceId,
   noRowsPath,
   type PreviewFieldType,
+  waitingUser,
   locale,
   processInspectorWidget,
   requestId,
@@ -391,6 +395,36 @@ export const previews: Record<string, readonly PreviewState[]> = {
       entry: '/users',
       frameHeight: shellFrameHeight,
     },
+    {
+      caption: 'New terms',
+      draw: () => <ShellPreview />,
+      fixtures: { '/api/me': () => waitingUser({ terms: newTermsDocument }) },
+      entry: '/',
+      frameHeight: shellFrameHeight,
+    },
+    {
+      caption: 'New data processing agreement',
+      draw: () => <ShellPreview />,
+      fixtures: { '/api/me': () => waitingUser({ dpa: newDpaDocument }) },
+      entry: '/',
+      frameHeight: shellFrameHeight,
+    },
+    {
+      caption: 'Accepting the new terms failed',
+      draw: () => (
+        <ClickOnMount selector='button[type="submit"]'>
+          <ClickOnMount selector='input[type="checkbox"]'>
+            <ShellPreview />
+          </ClickOnMount>
+        </ClickOnMount>
+      ),
+      fixtures: {
+        '/api/me': () => waitingUser({ terms: newTermsDocument, dpa: newDpaDocument }),
+        '/api/me/operator-terms': () => new Response(null, { status: 500 }),
+      },
+      entry: '/',
+      frameHeight: shellFrameHeight,
+    },
   ],
   studio: [
     { caption: 'Typical', fixtures: studioFixtures.typical, entry: `/studio?app=${application}` },
@@ -490,6 +524,7 @@ export const previews: Record<string, readonly PreviewState[]> = {
     },
     { caption: 'Organization sign-in only', draw: () => <IdentitySignIn page="organizationOnly" />, frameHeight: 600 },
     { caption: 'Two-step verification', draw: () => <IdentitySignIn page="twoStep" />, frameHeight: 600 },
+    { caption: 'Wrong code', draw: () => <IdentitySignIn page="wrongCode" />, frameHeight: 600 },
     { caption: 'Forgot password', draw: () => <IdentitySignIn page="resetPassword" />, frameHeight: 600 },
     { caption: 'Set password', draw: () => <IdentitySignIn page="updatePassword" />, frameHeight: 600 },
     { caption: 'Add an authenticator', draw: () => <IdentitySignIn page="addAuthenticator" />, frameHeight: 760 },
@@ -548,9 +583,11 @@ export function stateRoutes(all: Record<string, readonly PreviewState[]>): Recor
 /** The answers of the state that the preview shows. */
 let chosen: Record<string, FixtureRoute> = {}
 
-/** Makes `state` the one whose `fixtures` answer, before it is drawn. */
+/** Makes `state` the one whose `fixtures` answer, before it is drawn, and forgets the loaded user. */
 export function chooseFixtures(state: PreviewState): void {
   chosen = state.fixtures ?? {}
+  // The shell keeps the user it loaded for the page, so a state that answers `/api/me` itself makes it load again.
+  resetCurrentUser()
 }
 
 /**

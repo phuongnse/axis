@@ -20,12 +20,12 @@ export function TermsPage({ context }: { context: TermsContext }) {
   const submitRef = useRef<HTMLInputElement>(null)
   return (
     <IdentityFrame title={texts.title} frame={context}>
-      {error && <AxisAlert kind="error" message={error} />}
       <AxisForm
         name={formId}
         method="post"
         action={loginAction}
         unmarked
+        message={error && <AxisAlert kind="error" message={error} />}
         // Ant Design validates and stops the submit event, so the native post happens here.
         onFinish={() => submitRef.current?.form?.submit()}
       >

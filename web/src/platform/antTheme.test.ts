@@ -56,8 +56,9 @@ describe.each(['light', 'dark'] as const)('the accessible colours of the Ant Des
     expect(token.colorTextPlaceholder).toBe(colour.textMuted)
   })
 
-  it('draws a select arrow in the muted text colour and a checked radio in primaryText', () => {
+  it('draws a select arrow in the muted text colour and a checked checkbox and radio in primaryText', () => {
     expect(config.components?.Select).toMatchObject({ colorTextQuaternary: colour.textMuted })
+    expect(config.components?.Checkbox).toMatchObject({ colorPrimary: colour.primaryText })
     expect(config.components?.Radio).toMatchObject({ colorPrimary: colour.primaryText })
   })
 
@@ -474,10 +475,20 @@ describe('theme values', () => {
     return children
   }
 
-  /** The files that draw an AxisAlert among an AxisForm's children, instead of through its `message`. */
+  /**
+   * The files that draw an AxisAlert among an AxisForm's children, or just before an AxisForm (only whitespace, `)` and
+   * `}` between them), instead of through its `message`.
+   */
   function alertsInForms(files: Record<string, string>) {
+    const justBefore = (text: string) =>
+      [...text.matchAll(/<AxisAlert[\s>]/g)].some((match) =>
+        /^\s*\)?\s*\}?\s*<AxisForm[\s>]/.test(text.slice(tagEnd(text, match.index + '<AxisAlert'.length) + 1)),
+      )
     return Object.entries(files)
-      .filter(([, text]) => elementChildren(text, 'AxisForm').some((children) => children.includes('<AxisAlert')))
+      .filter(
+        ([, text]) =>
+          elementChildren(text, 'AxisForm').some((children) => children.includes('<AxisAlert')) || justBefore(text),
+      )
       .map(([file]) => file)
   }
 
@@ -485,7 +496,7 @@ describe('theme values', () => {
     expect(alertsInForms(sources)).toEqual([])
   })
 
-  it('names a form that draws an alert among its children, and not one whose message draws it', () => {
+  it('names a form that draws an alert among its children or just before it, and not one whose message draws it', () => {
     expect(
       alertsInForms({
         '../pages/Sample.tsx':
@@ -495,7 +506,25 @@ describe('theme values', () => {
     expect(
       alertsInForms({
         '../pages/Sample.tsx':
+          '{e && <AxisAlert kind="error" message={e} />}\n<AxisForm form={form}>\n<AxisField/>\n</AxisForm>',
+      }),
+    ).toEqual(['../pages/Sample.tsx'])
+    expect(
+      alertsInForms({
+        '../pages/Sample.tsx':
+          '{e && (\n<AxisAlert kind="error" message={e} />\n)}\n<AxisForm form={form}>\n<AxisField/>\n</AxisForm>',
+      }),
+    ).toEqual(['../pages/Sample.tsx'])
+    expect(
+      alertsInForms({
+        '../pages/Sample.tsx':
           '<AxisForm message={e && <AxisAlert kind="error" message={e} />} onFinish={() => go()}>\n<AxisField/>\n</AxisForm>',
+      }),
+    ).toEqual([])
+    expect(
+      alertsInForms({
+        '../pages/Sample.tsx':
+          '<Typography.Paragraph>Intro</Typography.Paragraph>\n<AxisForm form={form}>\n<AxisField/>\n</AxisForm>',
       }),
     ).toEqual([])
   })

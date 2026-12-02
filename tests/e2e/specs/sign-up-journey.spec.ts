@@ -1,9 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import type { Page } from '@playwright/test'
-import { runAdmin } from '../admin-tool'
 import { openNewRequest, submitRequest } from '../approvals'
 import { giveApplicationRole } from '../application-roles'
-import { cellSettings, startCell } from '../cell'
+import { addOperatorClient, startCell } from '../cell'
 import { confirmDialog, waitForDialog } from '../dialogs'
 import { fieldLabel } from '../fields'
 import { startControlPlane, startTokenProxy } from '../control-plane'
@@ -42,14 +41,10 @@ test.beforeAll(async () => {
   const internalUrl = `https://localhost:${httpsPort}`
   cell = await startCell(13, { Tenancy__RefreshInterval: '00:00:02', Cell__InternalUrl: internalUrl })
 
-  const clientId = `cp-journey-${Date.now()}`
-  const added = await runAdmin(['cell', 'operator', 'client', 'add', clientId], 120_000, cellSettings)
-  expect(added.status, `cell operator client add printed:\n${added.stdout}\n${added.stderr}`).toBe(0)
-  const clientSecret = /client-secret (\S+)/.exec(added.stdout)?.[1]
-  expect(clientSecret, 'the tool prints the secret of the new client once').toBeTruthy()
+  const { clientId, clientSecret } = await addOperatorClient('cp-journey')
 
   proxy = await startTokenProxy()
-  controlPlane = await startControlPlane({ internalUrl, tokenUrl: proxy.url, clientId, clientSecret: clientSecret! })
+  controlPlane = await startControlPlane({ internalUrl, tokenUrl: proxy.url, clientId, clientSecret })
 })
 
 test.afterAll(async () => {

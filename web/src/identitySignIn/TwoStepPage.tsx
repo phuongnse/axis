@@ -19,17 +19,17 @@ export function TwoStepPage({ context }: { context: TwoStepContext }) {
   const submitRef = useRef<HTMLInputElement>(null)
   return (
     <IdentityFrame title={texts.title} frame={context}>
-      <Typography.Paragraph style={{ margin: 0 }}>{texts.message}</Typography.Paragraph>
-      {error && <AxisAlert kind="error" message={error} />}
       <AxisForm
         form={form}
         name={formId}
         method="post"
         action={loginAction}
         unmarked
+        message={error && <AxisAlert kind="error" message={error} />}
         // Ant Design validates and stops the submit event, so the native post happens here.
         onFinish={() => submitRef.current?.form?.submit()}
       >
+        <Typography.Paragraph style={{ margin: 0 }}>{texts.message}</Typography.Paragraph>
         <CodeField
           form={form}
           postAs="otp"

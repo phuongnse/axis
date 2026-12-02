@@ -11,7 +11,7 @@ import type { UpdateProfileContext } from './signInContext'
  * The pages that update a profile: Keycloak's update profile step and the review after a first brokered sign-in. Both
  * draw one single-line input per user profile field, filled with its current value, and only the title differs. It is
  * a real `<form method="post">` to the login address, with each field posted under its attribute name. A field's error
- * shows under it, and an error that belongs to no field shows above the form, next to Keycloak's reminder.
+ * shows under it, and an error that belongs to no field is the form's message, first in the form after Keycloak's reminder.
  */
 export function UpdateProfilePage({ context }: { context: UpdateProfileContext }) {
   const { texts, notice, error, loginAction, fields } = context
@@ -29,8 +29,6 @@ export function UpdateProfilePage({ context }: { context: UpdateProfileContext }
   }, [])
   return (
     <IdentityFrame title={context.title} frame={context}>
-      {notice && <AxisAlert kind="info" message={notice} />}
-      {error && <AxisAlert kind="error" message={error} />}
       <AxisForm
         form={form}
         name={formId}
@@ -38,6 +36,12 @@ export function UpdateProfilePage({ context }: { context: UpdateProfileContext }
         action={loginAction}
         unmarked
         initialValues={initialValues}
+        message={
+          <>
+            {notice && <AxisAlert kind="info" message={notice} />}
+            {error && <AxisAlert kind="error" message={error} />}
+          </>
+        }
         // Ant Design validates and stops the submit event, so the native post happens here.
         onFinish={() => submitRef.current?.form?.submit()}
       >

@@ -322,6 +322,8 @@ public sealed class AdminTenantPurgeTests(KeycloakFixture keycloak, PostgreSqlFi
             $"INSERT INTO platform.tenant_daily_counters (tenant_id, day, counter, value) VALUES ('{id}', current_date, 'emails', 3)",
             $"INSERT INTO platform.tenant_backups (tenant_id, last_success_at) VALUES ('{id}', now())",
             $"INSERT INTO platform.tenant_host_requests (tenant_id, host, token, state, requested_at, expires_at, actor) VALUES ('{id}', 'own-{id}.example.test', 'token', 'pending', now(), now() + interval '1 day', 'operator-1')",
+            $"INSERT INTO platform.tenant_operator_terms (tenant_id, document, version, updated_at) VALUES ('{id}', 'terms', '2', now())",
+            $"INSERT INTO platform.tenant_operator_terms_acceptances (id, tenant_id, document, version, privacy_version, user_id, accepted_at) VALUES (gen_random_uuid(), '{id}', 'terms', '2', '3', 'admin-1', now())",
             $"INSERT INTO platform.tenant_site_legal_links (tenant_id, site_path, privacy_url) VALUES ('{id}', 'sales', 'https://example.test/privacy')",
             $"INSERT INTO platform.tenant_platform_providers (tenant_id, name, type, role_values) VALUES ('{id}', 'corp', 'oidc', '[]')",
             $"INSERT INTO platform.tenant_bindings (tenant_id, name, kind, url) VALUES ('{id}', 'ReportsUrl', 'url', 'https://reports.example.test')",

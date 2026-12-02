@@ -336,6 +336,15 @@ and backdates the last `advanceSubscriptions` job, so the control plane's clock 
 shows the read-only banner, a save of a new request is refused with the banner's title in the form's error area, and
 the administrator starts an export on the users page and downloads its ZIP.
 
+**The operator's new terms journey** serves its tenant `new-terms-made` from a directory server on the port offset 14, with
+the cell settings, `Cell:InternalUrl` set to `https://localhost:<its https port>` and a 2-second refresh of the tenant
+directory. The spec creates the tenant with `tenant create` and a member who is not an administrator. It sets a newer terms
+version through the cell's provisioning route, `PUT /api/cell/tenants/{id}/operator-terms`, with a bearer token of an
+operator client from `cell operator client add`, and waits for the gate's `403` with the reason `operator-terms-pending`.
+The administrator then sees only the acceptance page and accepts it with the keyboard alone. A reload and a new sign-in in
+a fresh browser show the shell, the member sees the shell throughout, and the provisioning read of acceptances lists one
+acceptance of the terms, with the privacy version that was sent.
+
 **The purchasing system.** The E2E run starts the [purchasing system stub](#purchasing-system-stub)
 from the build output, and fails if it does not answer. Specs find it at `AXIS_E2E_PURCHASING_URL`.
 The E2E server and worker run in the `Development` environment, because only Development lets a

@@ -13,6 +13,7 @@ import {
   identityAddAuthenticatorContext,
   identityErrorContext,
   identityInvalid,
+  identityInvalidCode,
   identityNoticeContext,
   identityResetPasswordContext,
   identitySelectAuthenticatorContext,
@@ -30,6 +31,7 @@ export type IdentitySignInPage =
   | 'fieldsEmpty'
   | 'organizationOnly'
   | 'twoStep'
+  | 'wrongCode'
   | 'resetPassword'
   | 'updatePassword'
   | 'addAuthenticator'
@@ -53,6 +55,8 @@ export function IdentitySignIn({ page }: { page: IdentitySignInPage }) {
       return <SignInPage context={{ ...identitySignInContext, accounts: false }} />
     case 'twoStep':
       return <TwoStepPage context={identityTwoStepContext} />
+    case 'wrongCode':
+      return <TwoStepPage context={{ ...identityTwoStepContext, error: identityInvalidCode }} />
     case 'resetPassword':
       return <ResetPasswordPage context={identityResetPasswordContext} />
     case 'updatePassword':

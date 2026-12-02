@@ -203,6 +203,8 @@ const stateKeys: Record<string, Record<string, (state: Locator) => Locator>> = {
       }),
     "Two-step verification": (state) =>
       state.getByText("Verification code", { exact: true }),
+    "Wrong code": (state) =>
+      state.getByText("Invalid authenticator code.", { exact: true }),
     "Forgot password": (state) =>
       state.getByRole("button", { name: "Send link", exact: true }),
     "Set password": (state) =>

@@ -88,6 +88,9 @@ A person accepts the tenant's terms in a step of the identity provider, once and
 - **Once, then on each new version.** After a person's first sign-in, and again when the tenant's terms change
   version, the identity provider asks them to accept the terms in a step of its own, never as a box on every sign-in.
   It is Keycloak's Terms and Conditions required action, drawn as an Axis page.
+- **One link for a legal document**. `DocumentLink`, beside `AcceptTermsField`, draws every legal
+  document named in a sentence: in the terms box and in the text that tells the Privacy policy. It is a link in
+  `primaryText` that opens in a new tab, or the plain name while its address is not known.
 - **The tenant's terms.** The step asks for the tenant's terms and privacy policy, whichever client signs the person
   in, because the identity provider asks it of the whole realm. A site's own addresses change only its legal line.
 - **One required tick.** The page shows one checkbox that names the Terms of service and the Privacy policy as links,
@@ -104,7 +107,8 @@ A person accepts the tenant's terms in a step of the identity provider, once and
   and off when it has none, so the page never shows without a link. When the tenant's terms version changes, the
   sync asks it again of every user of the realm, and then stores the version in the realm attribute
   `axis.termsVersion`. When the tenant has no terms the sync clears that attribute, so terms set later ask everyone.
-- **The operator's terms** _(planned for M34)_. In Axis SaaS, the operator's terms of service and data processing
+- **The operator's terms**. In Axis SaaS, the operator's terms of service and data processing
   agreement are different from the tenant's terms. A person accepts them at sign-up. A tenant administrator accepts
-  a new version in the shell, not in this identity provider step. See [the shell](shell.md#layout) and
+  a new version in the shell, not in this identity provider step. The acceptance page uses `AcceptTermsField`, and its
+  box names only the documents whose new version waits. See [the shell](shell.md#the-operators-new-terms) and
   [terms acceptance](sign-up.md#terms-acceptance).

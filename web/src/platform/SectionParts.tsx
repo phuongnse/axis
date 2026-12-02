@@ -56,6 +56,20 @@ function hasContent(node: ReactNode): boolean {
 }
 
 /**
+ * A part's or a form's message: several messages `spacing-sm` apart, `spacing-md` above the content, see
+ * docs/reference/actions-and-controls.md#messages. Nothing when it has no content.
+ */
+export function MessageBlock({ children }: { children: ReactNode }) {
+  const { spacing } = useDesignTokens()
+  if (!hasContent(children)) return null
+  return (
+    <Flex vertical gap={spacing.sm} style={{ marginBottom: spacing.md }}>
+      {children}
+    </Flex>
+  )
+}
+
+/**
  * The test id of a part, either the `testName` of `studio-section-<testName>` or a whole `testId` for a part that keeps
  * the test id it had as a card. One of the two is required.
  */
@@ -107,15 +121,9 @@ export function SectionPart({
   const bodyId = useId()
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const dataTestId = testId ?? `studio-section-${testName}`
-  // The message sits `spacing-md` above the content, and several messages `spacing-sm` apart.
-  const messageBlock = hasContent(message) && (
-    <Flex vertical gap={spacing.sm} style={{ marginBottom: spacing.md }}>
-      {message}
-    </Flex>
-  )
   const drawn = (
     <RuleAbove.Provider value={false}>
-      {messageBlock}
+      <MessageBlock>{message}</MessageBlock>
       {typeof children === 'function' ? children(slot) : children}
     </RuleAbove.Provider>
   )

@@ -92,10 +92,16 @@ over a private network with mutual TLS.
   the cell answers `404`. The [subscription clock](subscriptions.md#one-clock) uses them.
 - **Quotas.** The client also sends `PUT /api/cell/tenants/{id}/quotas` with a `set` of quota values and
   no `Idempotency-Key`, and accepts only `200`. The [quota write](plans.md#from-a-plan-to-the-quotas) uses it.
-- **The subscription and the terms** _(planned for M34)_. The client also sends each tenant's plan, state and next
-  date, and the current versions and addresses of the terms and the data processing agreement. It reads back each
-  acceptance that a cell keeps, see [what a tenant administrator sees](subscriptions.md#what-a-tenant-administrator-sees)
-  and [terms acceptance](sign-up.md#terms-acceptance).
+- **The operator's terms.** The client also sends `PUT /api/cell/tenants/{id}/operator-terms` with the
+  `terms`, the `dpa` and the `privacy` document, each with its `version` and its `urls` in `en` and `vi`, and
+  for the first two the `accepted` version, which is `null` when the tenant has none. It sends no
+  `Idempotency-Key`, as the call sets every document, and accepts `200`, or `404` for a tenant that the cell
+  does not know. It reads `GET /api/cell/tenants/{id}/operator-terms/acceptances`, which also answers `404` for
+  an unknown tenant. Each acceptance needs the cell's `id`, a `document` of `terms` or `dpa`, a version, a Privacy
+  policy version, a user id and a time, and an address that parses or none. Any other body fails the read, with a
+  fixed text that holds none of it. The [operator's terms sync](sign-up.md#terms-acceptance) uses both calls.
+- **The subscription** _(planned for M34)_. The client also sends each tenant's plan, state and next date, see
+  [what a tenant administrator sees](subscriptions.md#what-a-tenant-administrator-sees).
 
 ## Its own work
 
@@ -129,7 +135,7 @@ every business change.
     such as the directory's correction and the expiry of pending [sign-ups](sign-up.md#verifying-the-email-first)
     (`expireSignUps`, which also deletes the used [proof-of-work solutions](sign-up.md#bots-and-abuse) past their expiry and the counts of sign-up emails older than 24 hours), each every 5 minutes, and the [subscription clock](subscriptions.md#one-clock)
     (`advanceSubscriptions`) every hour. When the directory and a cell are set, it also queues the
-    [quota sync](plans.md#from-a-plan-to-the-quotas) (`syncQuotas`) every 24 hours. When the directory, a cell and `ControlPlane:BillingEvents:Url` are set, it also queues the
+    [quota sync](plans.md#from-a-plan-to-the-quotas) (`syncQuotas`) and the [operator's terms sync](sign-up.md#terms-acceptance) (`syncOperatorTerms`) every 24 hours. When the directory, a cell and `ControlPlane:BillingEvents:Url` are set, it also queues the
     [daily usage events](billing-api.md#daily-usage) (`queueDailyUsage`) every hour. When both `ControlPlane:SignUp:DisposableDomains` settings are set, it also queues the refresh of the
     [disposable mailbox domains](sign-up.md#bots-and-abuse) (`refreshDisposableDomains`) every 7 days. Under a database lock on the kind, it queues
     a job only when none of that kind is `queued` or `running` and none was created within the

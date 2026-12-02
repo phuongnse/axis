@@ -39,3 +39,43 @@ internal sealed record CellUsageDay(
 
 /// <summary>The body of one page of <c>GET /api/cell/tenants/{id}/usage-days</c>, of which the client reads the items.</summary>
 internal sealed record CellUsageDayList(IReadOnlyList<CellUsageDay?>? Items);
+
+/// <summary>
+/// One document of the body of <c>PUT /api/cell/tenants/{id}/operator-terms</c>: its current version and its addresses in each language, see
+/// <c>docs/reference/sign-up.md#terms-acceptance</c>. <see cref="Accepted"/> is the version the tenant accepted most recently, or null when it has none.
+/// </summary>
+internal sealed record CellOperatorTermsDocument(string Version, string? En, string? Vi, string? Accepted);
+
+/// <summary>The Privacy policy of the body of <c>PUT /api/cell/tenants/{id}/operator-terms</c>: its version and its addresses. It has no accepted version.</summary>
+internal sealed record CellOperatorTermsPrivacy(string Version, string? En, string? Vi);
+
+/// <summary>The body of <c>PUT /api/cell/tenants/{id}/operator-terms</c>: the three documents of the region.</summary>
+internal sealed record CellOperatorTermsBody(CellOperatorTermsDocument Terms, CellOperatorTermsDocument Dpa, CellOperatorTermsPrivacy Privacy);
+
+/// <summary>
+/// One acceptance of a tenant administrator, read from <c>GET /api/cell/tenants/{id}/operator-terms/acceptances</c>. <see cref="Id"/> is the cell's id of it,
+/// <see cref="Document"/> is <c>terms</c> or <c>dpa</c> and <see cref="UserId"/> is the administrator's user id.
+/// </summary>
+internal sealed record CellOperatorTermsAcceptance(
+    Guid Id,
+    string Document,
+    string Version,
+    string PrivacyVersion,
+    string UserId,
+    DateTimeOffset AcceptedAt,
+    System.Net.IPAddress? ClientAddress,
+    string? UserAgent);
+
+/// <summary>The body of <c>GET /api/cell/tenants/{id}/operator-terms/acceptances</c>, before its items are checked.</summary>
+internal sealed record CellOperatorTermsAcceptanceList(IReadOnlyList<CellOperatorTermsAcceptanceItem?>? Items);
+
+/// <summary>One item of <see cref="CellOperatorTermsAcceptanceList"/>, before it is checked.</summary>
+internal sealed record CellOperatorTermsAcceptanceItem(
+    Guid? Id,
+    string? Document,
+    string? Version,
+    string? PrivacyVersion,
+    string? UserId,
+    DateTimeOffset? AcceptedAt,
+    string? ClientAddress,
+    string? UserAgent);

@@ -17,7 +17,7 @@ export function SignInPage({ context }: { context: SignInContext }) {
 }
 
 function SignInBody({ context }: { context: SignInContext }) {
-  const { site, texts, error, notice } = context
+  const { site, texts, notice } = context
   const providers = site
     ? context.providers.filter((provider) => site.providers.includes(provider.alias))
     : context.providers
@@ -38,7 +38,6 @@ function SignInBody({ context }: { context: SignInContext }) {
         </AxisButton>
       ))}
       {accounts && providers.length > 0 && <Divider plain>{texts.or}</Divider>}
-      {accounts && error && <AxisAlert kind="error" message={error} />}
       {accounts && <AccountForm context={context} />}
     </>
   )
@@ -57,6 +56,7 @@ function AccountForm({ context }: { context: SignInContext }) {
       action={loginAction}
       unmarked
       initialValues={{ username }}
+      message={error && <AxisAlert kind="error" message={error} />}
       // Ant Design validates and stops the submit event, so the native post happens here.
       onFinish={() => credentialRef.current?.form?.submit()}
     >

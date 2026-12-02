@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { chromium, type Browser } from '@playwright/test'
-import { startPublisher } from './admin-tool'
+import { runAdmin, startPublisher } from './admin-tool'
 import { startDirectoryServer } from './directory-server'
 import { required } from './server-settings'
 
@@ -22,6 +22,36 @@ const exportStorage = {
   Cell__ExportStorage__Bucket: required('AXIS_E2E_EXPORT_STORAGE_BUCKET', 'the bucket of the export storage'),
   Cell__ExportStorage__AccessKeyId: required('AXIS_E2E_EXPORT_STORAGE_ACCESS_KEY', 'the access key of the export storage'),
   Cell__ExportStorage__SecretAccessKey: required('AXIS_E2E_EXPORT_STORAGE_SECRET_KEY', 'the secret key of the export storage'),
+}
+
+/**
+ * Adds an operator client to the cell's `axis-operators` realm with `cell operator client add`, as the control plane or a
+ * machine client of a spec needs one. The client's id is `prefix` and the time, so two specs never share one. It
+ * returns the id and the secret, which the tool prints once.
+ */
+export async function addOperatorClient(prefix: string): Promise<{ clientId: string; clientSecret: string }> {
+  const clientId = `${prefix}-${Date.now()}`
+  const added = await runAdmin(['cell', 'operator', 'client', 'add', clientId], 120_000, cellSettings)
+  if (added.status !== 0) {
+    throw new Error(`cell operator client add printed:\n${added.stdout}\n${added.stderr}`)
+  }
+  const clientSecret = /client-secret (\S+)/.exec(added.stdout)?.[1]
+  if (!clientSecret) throw new Error('The tool prints the secret of the new client once.')
+  return { clientId, clientSecret }
+}
+
+/**
+ * A token of an operator client from `addOperatorClient`, for a machine call to a cell's provisioning API. It asks Keycloak
+ * on its plain http address, which is the issuer that a cell's `IdentityProvider__Url` names, so the token's issuer matches.
+ */
+export async function operatorToken(clientId: string, clientSecret: string): Promise<string> {
+  const keycloakUrl = required('AXIS_E2E_KEYCLOAK_URL', 'the address of Keycloak')
+  const response = await fetch(`${keycloakUrl}/realms/axis-operators/protocol/openid-connect/token`, {
+    method: 'POST',
+    body: new URLSearchParams({ grant_type: 'client_credentials', client_id: clientId, client_secret: clientSecret }),
+  })
+  if (!response.ok) throw new Error(`Signing in as ${clientId} failed with HTTP ${response.status}.`)
+  return ((await response.json()) as { access_token: string }).access_token
 }
 
 /**

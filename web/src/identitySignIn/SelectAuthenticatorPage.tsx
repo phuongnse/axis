@@ -13,8 +13,8 @@ export function SelectAuthenticatorPage({ context }: { context: SelectAuthentica
   const { texts, error, loginAction, restartUrl, methods } = context
   return (
     <IdentityFrame title={texts.title} frame={context}>
-      <Typography.Paragraph style={{ margin: 0 }}>{texts.message}</Typography.Paragraph>
       {error && <AxisAlert kind="error" message={error} />}
+      <Typography.Paragraph style={{ margin: 0 }}>{texts.message}</Typography.Paragraph>
       <form method="post" action={loginAction}>
         <Flex vertical gap="small">
           {methods.map((method) => (

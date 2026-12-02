@@ -98,7 +98,12 @@ export function antThemeFor(mode: ThemeMode, page?: PageTokenValues, reducedMoti
       InputNumber: fieldBorder,
       // The arrow takes the muted text colour: Ant Design's quaternary text misses 3:1 on a field.
       Select: { ...fieldBorder, colorTextQuaternary: colour.textMuted },
-      // A checked radio takes primaryText: primary misses 3:1 on surface in dark mode.
+      // A checked checkbox or radio takes primaryText: primary misses 3:1 on surface in dark mode.
+      Checkbox: {
+        colorPrimary: colour.primaryText,
+        colorPrimaryHover: colour.primaryText,
+        colorPrimaryActive: colour.primaryText,
+      },
       Radio: {
         colorPrimary: colour.primaryText,
         colorPrimaryHover: colour.primaryText,
