@@ -22,6 +22,7 @@ import type {
   WidgetMetadata,
 } from '../platform/site'
 import type { TaskItem, TaskPage } from '../platform/tasks'
+import type { TenantUsage } from '../platform/tenantUsage'
 import type {
   AddAuthenticatorContext,
   AddAuthenticatorTexts,
@@ -1789,6 +1790,45 @@ export const fixtureScopes = [
 
 /** A person's table choices when nothing is kept. */
 export const noTableChoices = { columns: null, views: [] }
+
+const mb = 1024 ** 2
+
+/**
+ * The usage of a tenant, as `GET /api/tenant/usage` answers it in `src/Axis.Server/Cell/TenantUsageEndpoints.cs`. Its
+ * quotas follow `QuotaKeys.All` and cover each level: storage under 80%, users from 80%, applications at the limit,
+ * package run time with no limit, and the concurrent quotas with a use the server does not count. Its 30 days run newest
+ * first, from 2026-11-30 back to 2026-11-01, with fixed values, so the preview looks the same on every run. It has no
+ * `subscription`.
+ */
+export const tenantUsage: TenantUsage = {
+  quotas: {
+    storage: { limit: 2048 * mb, used: 1285 * mb },
+    users: { limit: 10, used: 8 },
+    applications: { limit: 5, used: 5 },
+    emailsPerDay: { limit: 500, used: 120 },
+    packageCpuSecondsPerDay: { limit: null, used: 340 },
+    concurrentImports: { limit: 2, used: null },
+    concurrentConnectorCalls: { limit: 10, used: null },
+    concurrentQueries: { limit: 8, used: null },
+    workerWeight: { limit: 1, used: null },
+    authoringRequests: { limit: 200, used: null },
+  },
+  days: Array.from({ length: 30 }, (_, index) => {
+    // `age` counts the days since 2026-11-01, so the newest day (index 0) has the largest values: 990 MB of database
+    // and 295 MB of files, which is the storage use of 1285 MB.
+    const age = 29 - index
+    return {
+      day: `2026-11-${String(30 - index).padStart(2, '0')}`,
+      databaseBytes: (700 + 10 * age) * mb,
+      fileBytes: (150 + 5 * age) * mb,
+      users: 8,
+      applications: 5,
+      emailsSent: 80 + ((age * 7) % 60),
+      connectorCalls: 400 + ((age * 37) % 250),
+      workItemsRun: 30 + ((age * 11) % 25),
+    }
+  }),
+}
 
 /**
  * The answers of the fixture application's APIs, by path or by path and query. The page's own

@@ -182,6 +182,7 @@ const stateKeys: Record<string, Record<string, (state: Locator) => Locator>> = {
         exact: true,
         level: 1,
       }),
+    Usage: (state) => state.getByTestId("tenant-usage-quotas"),
   },
   signIn: {
     "Sign-in refused": (state) => state.getByTestId("sign-in-failed"),

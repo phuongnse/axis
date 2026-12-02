@@ -80,6 +80,7 @@ import {
   tabsWidget,
   taskId,
   taskInboxWidget,
+  tenantUsage,
   wizardFormRoutes,
   wizardRequestForm,
 } from './fixtures'
@@ -380,6 +381,13 @@ export const previews: Record<string, readonly PreviewState[]> = {
       caption: 'User page',
       draw: () => <ShellPreview />,
       entry: `/users/${shellUserId}`,
+      frameHeight: shellFrameHeight,
+    },
+    {
+      caption: 'Usage',
+      draw: () => <ShellPreview />,
+      fixtures: { '/api/tenant/usage': () => tenantUsage },
+      entry: '/users',
       frameHeight: shellFrameHeight,
     },
     {
