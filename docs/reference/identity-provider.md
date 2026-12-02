@@ -793,12 +793,17 @@ not an extension, a name that [extension packages](extension-packages.md) keep f
   `scripts/lib/build-keycloak-provider.sh` runs that target and writes the jar to
   `artifacts/keycloak-providers`. It needs Docker with BuildKit. `scripts/build.sh` does not run it, because
   every script that starts Keycloak does.
-- **Where it is loaded.** Compose and `scripts/dev.sh`, the integration tests, the performance tests and the
-  Compose smoke test load it at `/opt/keycloak/providers`, and each builds it first. The Keycloak of the
-  integration tests loads it from the test output, and `KeycloakFixture` fails with a message that names the
-  build script when it is missing. The E2E run, the AI eval stack, load, the on-premises Compose example and the
-  Helm chart do not load it yet.
-- **What shows it.** An integration test finds the executor in Keycloak's `GET /admin/serverinfo`.
+- **Where it is loaded.** Every Keycloak that Axis starts loads it at `/opt/keycloak/providers`, as it loads the
+  theme. Compose and `scripts/dev.sh`, the integration tests, the performance tests, the Compose smoke test, the
+  E2E run, the AI eval stack and load each build it first and mount it read-only. The Keycloak of the integration
+  tests loads it from the test output, and `KeycloakFixture` fails with a message that names the build script
+  when it is missing. The on-premises Compose example loads it from `AXIS_IDENTITY_PROVIDERS_DIR`, see
+  [on premises](installation-on-premises.md#on-premises). The Helm chart loads it from the required volume
+  `identity.providers.volume`, see [in the cloud](installation-in-the-cloud.md#in-the-cloud). An operator builds
+  it from the source of the release and provides it again on every upgrade, because it is compiled against the
+  pinned Keycloak, see [upgrade](upgrade.md#upgrade).
+- **What shows it.** An integration test finds the executor in Keycloak's `GET /admin/serverinfo`, and so does
+  the smoke test of the AI eval stack.
 
 ## Installation
 
@@ -809,8 +814,8 @@ serves local work and the tests.
   on the PostgreSQL server, behind the same TLS proxy as the server, on one host of its own for the
   installation. It pins the Keycloak version of development and the tests, and the operator upgrades it
   with Axis. See [on premises](installation-on-premises.md#on-premises).
-- **In the cloud.** The Helm chart runs it the same way: one Deployment and a Service, with the theme
-  and the password list from volumes that the operator names. See
+- **In the cloud.** The Helm chart runs it the same way: one Deployment and a Service, with the theme,
+  Axis's Keycloak provider and the password list from volumes that the operator names. See
   [in the cloud](installation-in-the-cloud.md#in-the-cloud).
 - **The development realm.** The development realm `axis` is the `default` tenant's realm for
   `scripts/dev.sh` and the tests, see [development users](security.md#development-users). Under

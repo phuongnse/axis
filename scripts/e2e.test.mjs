@@ -60,6 +60,8 @@ function runE2e(shard, args = [], extraEnv = {}) {
     for (const file of [
       'scripts/e2e.sh',
       'scripts/lib/test-results.sh',
+      'scripts/lib/build-keycloak-provider.sh',
+      'scripts/lib/retry.sh',
       'scripts/lib/affected.mjs',
       '.nexkit/config.json',
       'scripts/lib/e2e-shard.mjs',
@@ -241,6 +243,19 @@ describe('scripts/e2e.sh runs Playwright, or one shard of it with AXIS_E2E_SHARD
     )
     assert.ok(build >= 0, run.calls.join('\n'))
     assert.ok(keycloak > build, run.calls.join('\n'))
+  })
+
+  test("Axis's Keycloak provider is built before Keycloak starts, and Keycloak mounts it read-only", () => {
+    const run = runE2e()
+
+    assert.equal(run.status, 0, run.stdout + run.stderr)
+    const build = run.calls.findIndex((call) => call.startsWith('docker build --target keycloak-provider '))
+    const keycloak = run.calls.findIndex(
+      (call) => call.startsWith('docker run ') && call.includes('/opt/keycloak/themes:ro'),
+    )
+    assert.ok(build >= 0, run.calls.join('\n'))
+    assert.ok(keycloak > build, run.calls.join('\n'))
+    assert.match(run.calls[keycloak], /artifacts\/keycloak-providers:\/opt\/keycloak\/providers:ro/)
   })
 
   test('Keycloak mounts the breached-password list and gets the axis-admin client, and PostgreSQL gets the role axis_admin', () => {

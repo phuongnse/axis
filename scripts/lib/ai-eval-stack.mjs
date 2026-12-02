@@ -130,12 +130,13 @@ function run(command, args) {
   return result.stdout
 }
 
-/** Builds what the stack runs: the three hosts in Release, the Keycloak theme, the installed modules and the installed templates. Every build is incremental. */
+/** Builds what the stack runs: the three hosts in Release, the Keycloak theme, Axis's Keycloak provider (docs/reference/identity-provider.md#axiss-keycloak-provider), the installed modules and the installed templates. Every build is incremental. */
 export function buildStack() {
   for (const project of ['Axis.Server', 'Axis.Admin', 'Axis.Agent']) {
     run('dotnet', ['build', `src/${project}/${project}.csproj`, '-c', 'Release', '--nologo', '-v', 'quiet'])
   }
   run('npm', ['run', 'build:keycloak-theme', '--prefix', 'web'])
+  run('bash', ['scripts/lib/build-keycloak-provider.sh'])
   run('bash', ['scripts/lib/install-modules.sh'])
   run('bash', ['scripts/lib/install-sample-templates.sh'])
 }
@@ -462,6 +463,7 @@ export async function startStack({ binding, answersFile } = {}) {
       '-e', 'KC_BOOTSTRAP_ADMIN_CLIENT_ID=axis-admin', '-e', `KC_BOOTSTRAP_ADMIN_CLIENT_SECRET=${adminSecret}`,
       '-v', `${join(root, 'deploy/keycloak/password-blacklists')}:/opt/keycloak/data/password-blacklists:ro`,
       '-v', `${join(root, 'artifacts/keycloak-theme')}:/opt/keycloak/themes:ro`,
+      '-v', `${join(root, 'artifacts/keycloak-providers')}:/opt/keycloak/providers:ro`,
       '-p', `127.0.0.1:${keycloakPort}:${keycloakPort}`,
       listedImage(root, 'quay.io/keycloak/keycloak'), 'start-dev', `--http-port=${keycloakPort}`,
       '--spi-password-policy-password-blacklist-false-positive-probability=0.0000001',

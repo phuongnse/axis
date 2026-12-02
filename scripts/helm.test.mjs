@@ -611,7 +611,7 @@ describe('the Axis Helm chart', () => {
     }
   })
 
-  test('the identity Deployment runs the pinned Keycloak with start, the theme and the password list read-only', () => {
+  test("the identity Deployment runs the pinned Keycloak with start, the theme, Axis's Keycloak provider and the password list read-only", () => {
     const fixture = readFileSync(new URL('../tests/Axis.Integration.Tests/KeycloakFixture.cs', import.meta.url), 'utf8')
     const pinned = fixture.match(/public const string Image = "([^"]+)";/)?.[1]
     assert.ok(pinned, 'KeycloakFixture.Image not found')
@@ -623,6 +623,8 @@ describe('the Axis Helm chart', () => {
     assert.match(identity, /exec \/opt\/keycloak\/bin\/kc\.sh "\$@"/)
     assert.match(identity, /- name: theme\n\s+mountPath: \/opt\/keycloak\/themes\n\s+readOnly: true\n/)
     assert.match(identity, /- name: theme\n\s+persistentVolumeClaim:\n\s+claimName: axis-keycloak-theme\n/)
+    assert.match(identity, /- name: providers\n\s+mountPath: \/opt\/keycloak\/providers\n\s+readOnly: true\n/)
+    assert.match(identity, /- name: providers\n\s+persistentVolumeClaim:\n\s+claimName: axis-keycloak-providers\n/)
     assert.match(identity, /- name: password-blacklists\n\s+mountPath: \/opt\/keycloak\/data\/password-blacklists\n\s+readOnly: true\n/)
     assert.match(identity, /- name: password-blacklists\n\s+configMap:\n\s+name: axis-password-blacklists\n/)
     assert.match(identity, /- name: KC_HOSTNAME\n\s+value: "https:\/\/id\.example\.com"\n/)
@@ -889,6 +891,7 @@ describe('the Axis Helm chart', () => {
     ['identity.hostname', 'identity.hostname='],
     ['secrets.identityCertificate.name', 'secrets.identityCertificate.name='],
     ['identity.theme.volume', 'identity.theme.volume=null'],
+    ['identity.providers.volume', 'identity.providers.volume=null'],
     ['identity.passwordBlacklists.volume', 'identity.passwordBlacklists.volume=null'],
     ['secrets.identityDatabaseUrl.name', 'secrets.identityDatabaseUrl.name='],
     ['secrets.identityAdminClientSecret.name', 'secrets.identityAdminClientSecret.name='],

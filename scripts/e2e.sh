@@ -6,7 +6,8 @@
 # realm at the address the browser uses. This script then adds the axis first login flow to the axis realm through the
 # admin API, before the server starts. The server signs people in through that realm at
 # /api/auth/sign-in. The SPA does not offer it yet. The realm signs people in on the Axis theme, which this script
-# builds into artifacts/keycloak-theme and mounts read-only before Keycloak starts.
+# builds into artifacts/keycloak-theme and mounts read-only before Keycloak starts. Keycloak also loads Axis's Keycloak
+# provider, which this script builds into artifacts/keycloak-providers and mounts read-only the same way.
 # The axis realm sends its emails, such as a password reset link, to Mailpit. This script starts Mailpit on a Docker
 # network of its own with the alias mailpit, joins Keycloak to that network, and removes both at the end. Mailpit also
 # publishes its SMTP and API ports on 127.0.0.1: the control plane sends its emails to the SMTP port, and Playwright
@@ -226,8 +227,9 @@ if affected playwright; then
   port="$(docker port "$container" 5432/tcp | head -n1 | sed 's/.*://')"
 
   # Keycloak starts now and imports the realm while PostgreSQL and the build get ready. It mounts the folder of the
-  # theme, so the rebuild in scripts/build.sh later is fine.
+  # theme, so the rebuild in scripts/build.sh later is fine. Axis's Keycloak provider is mounted the same way.
   npm run build:keycloak-theme --prefix web
+  bash scripts/lib/build-keycloak-provider.sh
   keycloak_port="${AXIS_E2E_KEYCLOAK_PORT:-8180}"
   # The realm names Mailpit by its alias, so both containers join a network of their own.
   docker network create "$network" >/dev/null
@@ -250,7 +252,8 @@ if affected playwright; then
     -e KC_BOOTSTRAP_ADMIN_CLIENT_ID=axis-admin -e KC_BOOTSTRAP_ADMIN_CLIENT_SECRET="$identity_admin_secret" \
     -v "$PWD/deploy/keycloak/password-blacklists:/opt/keycloak/data/password-blacklists:ro" \
     -v "$PWD/samples/keycloak:/opt/keycloak/data/import:ro" \
-    -v "$PWD/artifacts/keycloak-theme:/opt/keycloak/themes:ro" -p "127.0.0.1:$keycloak_port:$keycloak_port" \
+    -v "$PWD/artifacts/keycloak-theme:/opt/keycloak/themes:ro" \
+    -v "$PWD/artifacts/keycloak-providers:/opt/keycloak/providers:ro" -p "127.0.0.1:$keycloak_port:$keycloak_port" \
     "$keycloak_image" start-dev --import-realm --http-port="$keycloak_port" \
     --spi-password-policy-password-blacklist-false-positive-probability=0.0000001 >/dev/null
 

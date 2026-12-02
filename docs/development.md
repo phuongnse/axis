@@ -189,7 +189,7 @@ runs them.
 
 ### End-to-end tests
 
-`scripts/e2e.sh` loads the [saved images](#setup), builds the Keycloak theme, then starts the stack that Playwright runs against, and
+`scripts/e2e.sh` loads the [saved images](#setup), builds the Keycloak theme/[provider](reference/identity-provider.md#axiss-keycloak-provider), then starts the stack that Playwright runs against, and
 runs Playwright in Chromium. It:
 
 - starts PostgreSQL, Keycloak, the built purchasing system stub, the server, the worker and the
@@ -249,7 +249,7 @@ agent host and the Node.js package host. The test removes the Compose project at
 
 `scripts/smoke.sh` builds the [production images](production-images.md) once, before `images` and `onprem`, which both use them,
 and removes them when it exits. A change that skips both tests builds nothing. The `ai-eval` tests need no production image: each builds the server, the publisher and the agent host in Release,
-the Keycloak theme and the templates before it starts them. `ai-eval-pass` starts the eval stack twice, once for its stack test and once for its run of `scripts/ai-eval.sh`, and its two test files run one at a time. `ai-eval-refusal` starts the stack once, for its run. The PostgreSQL tools layer of
+the Keycloak theme/provider and the templates before it starts them. `ai-eval-pass` starts the eval stack twice, once for its stack test and once for its run of `scripts/ai-eval.sh`, and its two test files run one at a time. `ai-eval-refusal` starts the stack once, for its run. The PostgreSQL tools layer of
 `axis-admin` comes from the `admin-tools` stage of the `Dockerfile`. The build saves that stage and its base
 image in `~/.cache/axis-docker/admin-tools-<hash>.tar`, where the hash is of the stage text without its
 comments, and loads the file in a later run, so the run does not download the packages again, and pulls the base

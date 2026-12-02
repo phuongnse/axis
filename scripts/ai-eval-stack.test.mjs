@@ -4,14 +4,15 @@
 // tenant's signed-in author it reads the application's authoring requests, which answers 200, and without the session,
 // which answers 401. It sends an authoring request and sees it reach its plan, which the agent host makes through the
 // MCP server at `https://<host>/mcp`. It also sees the MCP server answer 401 over https to a call without a token.
-// The stack builds the hosts, the Keycloak theme, the modules and the templates it runs.
+// Keycloak loads Axis's Keycloak provider, which serverinfo lists as the client policy executor axis-redirect-addresses.
+// The stack builds the hosts, the Keycloak theme, Axis's Keycloak provider, the modules and the templates it runs.
 // Requires Docker. Run from scripts/smoke.sh.
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
-import { applicationName, createTenant, planAnswer, startStack } from './lib/ai-eval-stack.mjs'
+import { applicationName, createTenant, keycloakAdmin, planAnswer, startStack } from './lib/ai-eval-stack.mjs'
 
 const timeout = 30 * 60 * 1000
 
@@ -59,6 +60,21 @@ describe('the authoring eval stack', () => {
     try {
       const response = await fetch(`${stack.agentHealthUrl}/health/ready`)
       assert.equal(response.status, 200)
+    } catch (error) {
+      console.error(stack?.logs())
+      throw error
+    }
+  })
+
+  test("Keycloak loads Axis's Keycloak provider", { timeout }, async () => {
+    try {
+      const admin = await keycloakAdmin(stack)
+      const info = JSON.parse((await admin('GET', '/admin/serverinfo', undefined, 200)).body)
+      const executors = info.componentTypes['org.keycloak.services.clientpolicy.executor.ClientPolicyExecutorProvider']
+      assert.ok(
+        executors.some((executor) => executor.id === 'axis-redirect-addresses'),
+        `the client policy executors: ${JSON.stringify(executors.map((executor) => executor.id))}`,
+      )
     } catch (error) {
       console.error(stack?.logs())
       throw error

@@ -14,6 +14,8 @@
 # worker's metrics over https and writes them to artifacts/load-results/worker-metrics.json. After k6 the script stops the
 # worker and then the collector, so the last metrics reach the file. Removes the stack at the end, unless --keep
 # is given. Arguments after -- go to k6.
+# The identity provider loads the Axis theme and Axis's Keycloak provider, which this script builds into
+# artifacts/keycloak-theme and artifacts/keycloak-providers.
 # The files of the run, with the certificates and secret files, are in artifacts/load. See docs/reference/performance.md.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -39,6 +41,7 @@ folder="$root/artifacts/load"
 results="$root/artifacts/load-results"
 
 npm run build:keycloak-theme --prefix web
+bash scripts/lib/build-keycloak-provider.sh
 for target in axis-server axis-worker axis-admin; do
   retry 3 docker build --target "$target" --build-arg "AXIS_VERSION=$version" -t "$target:$version" .
 done
@@ -60,6 +63,7 @@ export AXIS_SERVER_TLS_DIR="$folder/server-tls"
 export AXIS_IDENTITY_TLS_DIR="$folder/identity-tls"
 export AXIS_IDENTITY_DB_CA_DIR="$folder/db-ca"
 export AXIS_IDENTITY_THEME_DIR="$root/artifacts/keycloak-theme"
+export AXIS_IDENTITY_PROVIDERS_DIR="$root/artifacts/keycloak-providers"
 export AXIS_IDENTITY_HOST="$identity_host"
 # Ports that differ from scripts/dev.sh, so both can run on one machine. The variables override them.
 : "${AXIS_SERVER_PORT:=18080}"
