@@ -114,7 +114,7 @@ lists the instances of the process, whatever release they are pinned to.
 ```
 
 - `step` is the step the instance runs next, or waits on. `endedAt` is `null`
-  until the instance is `completed` or `failed`.
+  until the instance is `completed`, `failed` or `cancelled`.
 - Each item also has `subjectLabel` and `releaseNumber`, so the
   [process inspector widget](process-inspector-widget.md) shows no identifier.
   `subjectLabel` is the value of the subject record's display field, such as
