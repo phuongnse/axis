@@ -147,55 +147,59 @@ export function AccountPage() {
                   )}
                   {authenticators?.account && (
                     <SectionPart testName="authenticators" heading={{ title: t('shell.account.authenticators.title') }}>
-                      <Flex vertical gap="small" align="flex-start">
-                        <AxisButton
-                          role="secondary"
-                          onClick={() => assignLocation(accountActionUrl('/account', 'CONFIGURE_TOTP'))}
-                        >
-                          {t('shell.account.authenticators.add')}
-                        </AxisButton>
-                        <AxisTable<OwnAuthenticator>
-                          rowKey={(authenticator) => authenticator.id}
-                          view={{ query: authenticatorsView.view, onChange: authenticatorsView.setView, paging: false }}
-                          dataSource={authenticators.authenticators}
-                          emptyText={t('shell.account.authenticators.empty')}
-                          columns={[
-                            {
-                              key: 'label',
-                              kind: 'freeText',
-                              title: t('shell.account.authenticators.name'),
-                              render: (_value, authenticator) =>
-                                authenticator.label ?? t('shell.account.authenticators.unnamed'),
-                              filter: { kind: 'text', value: (authenticator) => authenticator.label },
+                      {/* Proposed (#5413): a table's actions sit on its toolbar, and the table fills its part's width. */}
+                      <AxisTable<OwnAuthenticator>
+                        testId="account-authenticators"
+                        rowKey={(authenticator) => authenticator.id}
+                        toolbar={{
+                          main: (
+                            <AxisButton
+                              role="main"
+                              onClick={() => assignLocation(accountActionUrl('/account', 'CONFIGURE_TOTP'))}
+                            >
+                              {t('shell.account.authenticators.add')}
+                            </AxisButton>
+                          ),
+                        }}
+                        view={{ query: authenticatorsView.view, onChange: authenticatorsView.setView, paging: false }}
+                        dataSource={authenticators.authenticators}
+                        emptyText={t('shell.account.authenticators.empty')}
+                        columns={[
+                          {
+                            key: 'label',
+                            kind: 'freeText',
+                            title: t('shell.account.authenticators.name'),
+                            render: (_value, authenticator) =>
+                              authenticator.label ?? t('shell.account.authenticators.unnamed'),
+                            filter: { kind: 'text', value: (authenticator) => authenticator.label },
+                          },
+                          {
+                            key: 'createdAt',
+                            kind: 'fixed',
+                            title: t('shell.account.authenticators.addedAt'),
+                            render: (_value, authenticator) =>
+                              authenticator.createdAt ? time(authenticator.createdAt) : null,
+                            filter: {
+                              kind: 'date',
+                              value: (authenticator) =>
+                                authenticator.createdAt ? dayjs(authenticator.createdAt).format('YYYY-MM-DD') : null,
                             },
+                          },
+                        ]}
+                        rowActions={{
+                          configured: 1,
+                          actions: (authenticator) => [
                             {
-                              key: 'createdAt',
-                              kind: 'fixed',
-                              title: t('shell.account.authenticators.addedAt'),
-                              render: (_value, authenticator) =>
-                                authenticator.createdAt ? time(authenticator.createdAt) : null,
-                              filter: {
-                                kind: 'date',
-                                value: (authenticator) =>
-                                  authenticator.createdAt ? dayjs(authenticator.createdAt).format('YYYY-MM-DD') : null,
-                              },
+                              key: 'remove',
+                              labelKey: 'shell.account.authenticators.remove',
+                              meaning: 'remove',
+                              disabled: authenticators.authenticators.length <= 1,
+                              onClick: () =>
+                                assignLocation(accountActionUrl('/account', `delete_credential:${authenticator.id}`)),
                             },
-                          ]}
-                          rowActions={{
-                            configured: 1,
-                            actions: (authenticator) => [
-                              {
-                                key: 'remove',
-                                labelKey: 'shell.account.authenticators.remove',
-                                meaning: 'remove',
-                                disabled: authenticators.authenticators.length <= 1,
-                                onClick: () =>
-                                  assignLocation(accountActionUrl('/account', `delete_credential:${authenticator.id}`)),
-                              },
-                            ],
-                          }}
-                        />
-                      </Flex>
+                          ],
+                        }}
+                      />
                     </SectionPart>
                   )}
                   <SectionPart
@@ -236,70 +240,71 @@ export function AccountPage() {
                       </>
                     }
                   >
-                    <Flex vertical gap="small">
-                      {sessions && (
-                        <Flex vertical gap="small" align="flex-start">
-                          <AxisButton
-                            role="secondary"
-                            destructive
-                            disabled={!endAllowed || sessions.sessions.every((session) => session.current)}
-                            onClick={() => end(endOtherSessions)}
-                          >
-                            {t('shell.account.sessions.endOthers')}
-                          </AxisButton>
-                          <AxisTable<OwnSession>
-                            rowKey={(session) => session.id}
-                            view={{ query: sessionsView.view, onChange: sessionsView.setView, paging: false }}
-                            dataSource={sessions.sessions}
-                            emptyText={t('shell.account.sessions.empty')}
-                            columns={[
-                              {
-                                key: 'signedInAt',
-                                kind: 'fixed',
-                                title: t('shell.account.sessions.signedInAt'),
-                                render: (_value, session) => (
-                                  <Flex gap="small" align="center">
-                                    {time(session.signedInAt)}
-                                    {session.current && (
-                                      <StatusTag tone="neutral">{t('shell.account.sessions.current')}</StatusTag>
-                                    )}
-                                  </Flex>
-                                ),
-                                filter: {
-                                  kind: 'date',
-                                  value: (session) => dayjs(session.signedInAt).format('YYYY-MM-DD'),
-                                },
-                              },
-                              {
-                                key: 'lastRequestAt',
-                                kind: 'fixed',
-                                title: t('shell.account.sessions.lastRequestAt'),
-                                render: (_value, session) => time(session.lastRequestAt),
-                                filter: {
-                                  kind: 'date',
-                                  value: (session) => dayjs(session.lastRequestAt).format('YYYY-MM-DD'),
-                                },
-                              },
-                            ]}
-                            rowActions={{
-                              configured: 1,
-                              actions: (session) =>
-                                session.current
-                                  ? null
-                                  : [
-                                      {
-                                        key: 'end',
-                                        labelKey: 'shell.account.sessions.end',
-                                        destructive: true,
-                                        disabled: !endAllowed,
-                                        onClick: () => end(() => endSession(session.id)),
-                                      },
-                                    ],
-                            }}
-                          />
-                        </Flex>
-                      )}
-                    </Flex>
+                    {sessions && (
+                      <AxisTable<OwnSession>
+                        testId="account-sessions"
+                        rowKey={(session) => session.id}
+                        toolbar={{
+                          secondary: (
+                            <AxisButton
+                              role="secondary"
+                              destructive
+                              disabled={!endAllowed || sessions.sessions.every((session) => session.current)}
+                              onClick={() => end(endOtherSessions)}
+                            >
+                              {t('shell.account.sessions.endOthers')}
+                            </AxisButton>
+                          ),
+                        }}
+                        view={{ query: sessionsView.view, onChange: sessionsView.setView, paging: false }}
+                        dataSource={sessions.sessions}
+                        emptyText={t('shell.account.sessions.empty')}
+                        columns={[
+                          {
+                            key: 'signedInAt',
+                            kind: 'fixed',
+                            title: t('shell.account.sessions.signedInAt'),
+                            render: (_value, session) => (
+                              <Flex gap="small" align="center">
+                                {time(session.signedInAt)}
+                                {session.current && (
+                                  <StatusTag tone="neutral">{t('shell.account.sessions.current')}</StatusTag>
+                                )}
+                              </Flex>
+                            ),
+                            filter: {
+                              kind: 'date',
+                              value: (session) => dayjs(session.signedInAt).format('YYYY-MM-DD'),
+                            },
+                          },
+                          {
+                            key: 'lastRequestAt',
+                            kind: 'fixed',
+                            title: t('shell.account.sessions.lastRequestAt'),
+                            render: (_value, session) => time(session.lastRequestAt),
+                            filter: {
+                              kind: 'date',
+                              value: (session) => dayjs(session.lastRequestAt).format('YYYY-MM-DD'),
+                            },
+                          },
+                        ]}
+                        rowActions={{
+                          configured: 1,
+                          actions: (session) =>
+                            session.current
+                              ? null
+                              : [
+                                  {
+                                    key: 'end',
+                                    labelKey: 'shell.account.sessions.end',
+                                    destructive: true,
+                                    disabled: !endAllowed,
+                                    onClick: () => end(() => endSession(session.id)),
+                                  },
+                                ],
+                        }}
+                      />
+                    )}
                   </SectionPart>
                 </SectionParts>
               </>

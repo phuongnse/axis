@@ -259,11 +259,6 @@ export function SeedGrid({
     <SectionPart
       testName="records"
       heading={{ title: t('shell.studio.field.seed.records'), line: t('shell.studio.field.seed.records.help') }}
-      action={
-        <AxisButton role="secondary" onClick={() => onChange('/records', [...list, { id: newUuid(), values: {} }])}>
-          {t('shell.studio.seed.addRecord')}
-        </AxisButton>
-      }
     >
       <div data-testid="studio-field-/records">
         <Flex vertical gap="small" data-testid="studio-seed-grid">
@@ -271,6 +266,14 @@ export function SeedGrid({
             rowKey={(row) => String(row.index)}
             dataSource={rows}
             view={{ query: view, onChange: setView, paging: false }}
+            // Proposed (#5413): a table's Add is the main action on its toolbar, see docs/reference/tables.md#tables.
+            toolbar={{
+              main: (
+                <AxisButton role="main" onClick={() => onChange('/records', [...list, { id: newUuid(), values: {} }])}>
+                  {t('shell.studio.seed.addRecord')}
+                </AxisButton>
+              ),
+            }}
             keep={(row) => !savedIds.includes(row.id)}
             emptyText={t('shell.table.empty')}
             rowAttributes={(row) =>

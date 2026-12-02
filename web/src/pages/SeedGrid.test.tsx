@@ -207,17 +207,14 @@ describe('SeedGrid', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Delete$/)
   })
 
-  it('puts Add record on the right of the heading and nowhere else in the part', () => {
+  // Proposed (#5413): a table's Add is the main action on its toolbar, not on the part's heading.
+  it("puts Add record on the table's toolbar and nowhere else in the part", () => {
     renderGrid()
 
     const part = screen.getByTestId('studio-section-records')
-    const body = screen.getByTestId('studio-field-/records')
+    const grid = screen.getByTestId('studio-seed-grid')
     expect(within(part).getAllByRole('button', { name: 'Add record' })).toHaveLength(1)
-    expect(within(body).queryByRole('button', { name: 'Add record' })).toBeNull()
-    expect(
-      within(part).getByRole('button', { name: 'Add record' }).compareDocumentPosition(body) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
+    expect(within(grid).getByRole('button', { name: 'Add record' })).toHaveClass('ant-btn-variant-outlined')
   })
 
   it('keeps Add record off when the editor is read-only', () => {

@@ -276,6 +276,21 @@ describe('AccountPage', () => {
     expect(remove.querySelector('.anticon-delete')).not.toBeNull()
   })
 
+  // Proposed (#5413): a table's actions sit on its toolbar, the main one last.
+  it('puts Add on the Authenticators table and End all other sessions on the Sessions table', async () => {
+    stubServer(
+      () => json(sessions(true)),
+      undefined,
+      () => json(authenticatorsOf('totp-1')),
+    )
+    renderPage()
+
+    const authenticators = await screen.findByTestId('account-authenticators')
+    expect(within(authenticators).getByRole('button', { name: 'Add' })).toHaveClass('ant-btn-variant-outlined')
+    const sessionsTable = screen.getByTestId('account-sessions')
+    expect(within(sessionsTable).getByRole('button', { name: 'End all other sessions' })).toBeVisible()
+  })
+
   it('enables Remove when the person has two authenticators', async () => {
     stubServer(
       () => json(sessions(true)),

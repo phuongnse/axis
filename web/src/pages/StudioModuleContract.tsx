@@ -239,7 +239,7 @@ interface ContractFilter<T> {
 /**
  * A table of the contract with a Filter on each column that gives `filter`, kept in the address under `prefix`. It
  * shows every row on one page. A row that `keep` names stays shown under any filter. Its `action`, such as Add state,
- * is a secondary button on the table's title row, see docs/reference/shell.md#layout. The table shows with its empty message
+ * is the main action on the table's toolbar, see docs/reference/tables.md#tables (Proposed, #5413). The table shows with its empty message
  * while it has an `action` and no rows, so the action stays reachable.
  */
 function ContractTable<T extends object>({
@@ -283,8 +283,9 @@ function ContractTable<T extends object>({
     return null
   }
   return (
-    <SectionPart testId={testId} heading={{ title }} action={action}>
+    <SectionPart testId={testId} heading={{ title }}>
       <AxisTable<{ key: number; row: T }>
+        toolbar={action === undefined ? undefined : { main: action }}
         rowKey={(entry) => String(entry.key)}
         emptyText={t('shell.table.empty')}
         dataSource={rows.map((row, key) => ({ key, row }))}
@@ -766,7 +767,7 @@ export function StudioModuleContract({
           action={
             hasLifecycle ? (
               <AxisButton
-                role="secondary"
+                role="main"
                 data-testid="studio-contract-add-state"
                 disabled={saving || reconnecting}
                 onClick={() => setStateOpen(true)}
@@ -814,7 +815,7 @@ export function StudioModuleContract({
           action={
             hasLifecycle ? (
               <AxisButton
-                role="secondary"
+                role="main"
                 data-testid="studio-contract-add-transition"
                 disabled={saving || reconnecting}
                 onClick={() => setTransitionOpen(true)}
