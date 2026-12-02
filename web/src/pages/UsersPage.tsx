@@ -1,7 +1,8 @@
+import { CheckCircleOutlined, KeyOutlined, MailOutlined, StopOutlined } from '@ant-design/icons'
 import { Flex, Modal, Result, Tabs, Typography } from 'antd'
 import { AxisAlert } from '../platform/AxisAlert'
 import { AxisButton } from '../platform/AxisButton'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { AxisTable, type AxisColumn } from '../platform/AxisTable'
 import type { AxisAction } from '../platform/menuActions'
 import { PageLayout } from '../platform/PageLayout'
@@ -53,6 +54,14 @@ const statusTones: Record<UserListItem['status'], StatusTone> = {
 }
 
 type Command = 'resend' | 'disable' | 'enable' | 'reset'
+
+/** Proposed (#5413): the icon of each command on a user's row, as every action the platform knows is an icon. */
+const commandIcons: Record<Command, ReactNode> = {
+  resend: <MailOutlined />,
+  enable: <CheckCircleOutlined />,
+  disable: <StopOutlined />,
+  reset: <KeyOutlined />,
+}
 
 const commandFailedKey = 'shell.users.command.failed'
 
@@ -233,6 +242,7 @@ export function UsersPage() {
     return commands.map((command) => ({
       key: command,
       labelKey: `shell.users.${command}`,
+      icon: commandIcons[command],
       onClick: () => setPending({ command, user: row }),
     }))
   }

@@ -487,12 +487,14 @@ function WidgetRow({
               {
                 key: 'moveUp',
                 labelKey: 'shell.studio.page.moveUp',
+                meaning: 'moveUp',
                 disabled: index === 0,
                 onClick: () => move(-1),
               },
               {
                 key: 'moveDown',
                 labelKey: 'shell.studio.page.moveDown',
+                meaning: 'moveDown',
                 disabled: index === widgets.length - 1,
                 onClick: () => move(1),
               },

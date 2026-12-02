@@ -1,4 +1,4 @@
-import { DeleteOutlined, EllipsisOutlined, ReloadOutlined } from '@ant-design/icons'
+import { ArrowDownOutlined, ArrowUpOutlined, DeleteOutlined, EllipsisOutlined, ReloadOutlined } from '@ant-design/icons'
 import {
   ConfigProvider,
   Dropdown,
@@ -34,7 +34,7 @@ import { paginationItems } from './pagination'
 import { matchesFilter, type FilterGroup, type FilterKind } from './tableFilterModel'
 import { TableFilterButton, TableFilterChips, type FilterColumn } from './TableFilter'
 import { TableColumnsButton } from './TableColumns'
-import { actionText, menuOf, type AxisAction } from './menuActions'
+import { actionText, menuOf, type ActionMeaning, type AxisAction } from './menuActions'
 import { TableViewsButton } from './TableViews'
 import { shownColumns, type TableQuery, type TableSort } from './tableQuery'
 import { makeRoom, type ColumnPriority } from './tableRoom'
@@ -216,9 +216,10 @@ const freeTextMinWidth = 160
 
 /**
  * A row's actions fold into one menu from this many on, and at narrow width from two on, see
- * docs/reference/tables.md#tables. A table set up for this many actions folds each row with two or more.
+ * docs/reference/tables.md#tables. A table set up for this many actions folds each row with two or more. Proposed
+ * (#5413): four, since a row's actions are icons, which take less room than words.
  */
-const foldFrom = 3
+const foldFrom = 4
 
 /**
  * The one table of the platform, see docs/reference/tables.md#tables. It draws the toolbar in its fixed
@@ -891,36 +892,38 @@ function MovedCells({
 }
 
 /**
- * A row's actions: icon or text buttons, or one "…" menu of text entries when they fold. A row folds from three actions
- * on, and at narrow width from two on, so a menu never holds one entry. `fold` folds a row with two or more actions, as
- * `AxisTable` asks for a table set up for three or more, so a menu never holds one entry either. A known Remove,
- * `meaning: 'remove'`, is the trash icon in `dangerText` and a red entry in a menu. An action with an `href` is drawn
- * as a link button, which opens a path in the router. It is exported for a list that is not a table, see
- * docs/reference/tables.md#tables.
+ * The icon of each meaning the platform knows, and whether it removes. Proposed (#5413): Move up and Move down join
+ * Remove, see docs/reference/tables.md#tables.
+ */
+const meaningLooks: Record<ActionMeaning, { icon: ReactNode; destructive?: true }> = {
+  remove: { icon: <DeleteOutlined />, destructive: true },
+  moveUp: { icon: <ArrowUpOutlined /> },
+  moveDown: { icon: <ArrowDownOutlined /> },
+}
+
+/**
+ * A row's actions, see docs/reference/tables.md#tables. Proposed (#5413): a row never mixes icons with a menu. It shows
+ * only icon buttons, each named by its tooltip, when every action is one the platform knows, which has its `icon` or a
+ * `meaning`, and the row has fewer than four. Otherwise it shows one "…" menu of all its actions as text entries, with a
+ * destructive one last after a divider: when an action has no icon, such as one an author configured, even alone, from
+ * four actions on, at narrow width from two on, and when `fold` asks for it with two or more, as `AxisTable` does for a
+ * table set up for four or more. A known Remove, `meaning: 'remove'`, is the trash icon in `dangerText` and a red entry
+ * in a menu. An action with an `href` is drawn as a link button, which opens a path in the router. It is exported for a
+ * list that is not a table.
  */
 export function RowActions({ actions, fold = false }: { actions: AxisAction[] | null; fold?: boolean }) {
-  const t = useText()
   const narrow = useNarrowWidth()
   if (actions === null || actions.length === 0) {
     return null
   }
   const shown = actions.map((action) =>
-    action.meaning === 'remove' ? { ...action, icon: <DeleteOutlined />, destructive: true } : action,
+    action.meaning === undefined ? action : { ...action, ...meaningLooks[action.meaning] },
   )
-  const folded = shown.length > 1 && (fold || narrow || shown.length >= foldFrom)
+  // A row never mixes icons with its menu: one action with no icon puts every action in the menu.
+  const folded =
+    shown.some((action) => !action.icon) || (shown.length > 1 && (fold || narrow || shown.length >= foldFrom))
   if (folded) {
-    return (
-      <Dropdown
-        trigger={['click']}
-        autoFocus
-        menu={{
-          ...menuOf(shown, t),
-          'aria-label': t('shell.table.rowActions'),
-        }}
-      >
-        <AxisButton role="subtle" size="small" nameKey="shell.table.rowActions" icon={<EllipsisOutlined />} />
-      </Dropdown>
-    )
+    return <RowMenu actions={shown} />
   }
   return (
     <Flex gap="small">
@@ -928,6 +931,23 @@ export function RowActions({ actions, fold = false }: { actions: AxisAction[] | 
         <RowActionButton key={action.key} action={action} />
       ))}
     </Flex>
+  )
+}
+
+/** A row's "…" menu of text entries, named Actions. */
+function RowMenu({ actions }: { actions: AxisAction[] }) {
+  const t = useText()
+  return (
+    <Dropdown
+      trigger={['click']}
+      autoFocus
+      menu={{
+        ...menuOf(actions, t),
+        'aria-label': t('shell.table.rowActions'),
+      }}
+    >
+      <AxisButton role="subtle" size="small" nameKey="shell.table.rowActions" icon={<EllipsisOutlined />} />
+    </Dropdown>
   )
 }
 

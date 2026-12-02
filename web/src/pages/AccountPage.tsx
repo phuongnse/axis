@@ -1,3 +1,4 @@
+import { LogoutOutlined } from '@ant-design/icons'
 import { Flex, Tabs } from 'antd'
 import dayjs from 'dayjs'
 import { AxisAlert } from '../platform/AxisAlert'
@@ -297,6 +298,7 @@ export function AccountPage() {
                                   {
                                     key: 'end',
                                     labelKey: 'shell.account.sessions.end',
+                                    icon: <LogoutOutlined />,
                                     destructive: true,
                                     disabled: !endAllowed,
                                     onClick: () => end(() => endSession(session.id)),

@@ -99,12 +99,14 @@ export function FormSteps({
       {
         key: 'moveUp',
         labelKey: 'shell.studio.formSteps.moveUp',
+        meaning: 'moveUp',
         disabled: index === 0,
         onClick: () => move(index, index - 1),
       },
       {
         key: 'moveDown',
         labelKey: 'shell.studio.formSteps.moveDown',
+        meaning: 'moveDown',
         disabled: index === list.length - 1,
         onClick: () => move(index, index + 1),
       },

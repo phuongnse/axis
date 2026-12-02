@@ -370,12 +370,14 @@ function Step({
                       {
                         key: 'moveUp',
                         labelKey: 'shell.studio.process.moveUp',
+                        meaning: 'moveUp',
                         disabled: index === 0,
                         onClick: () => onMove(-1),
                       },
                       {
                         key: 'moveDown',
                         labelKey: 'shell.studio.process.moveDown',
+                        meaning: 'moveDown',
                         disabled: last,
                         onClick: () => onMove(1),
                       },

@@ -8,12 +8,18 @@ type Text = (key: string) => string
 type Item = NonNullable<MenuProps['items']>[number]
 
 /**
+ * An action whose meaning the platform knows, which gives it its icon in a row, see `RowActions`. Proposed (#5413): Move up
+ * and Move down join Remove.
+ */
+export type ActionMeaning = 'remove' | 'moveUp' | 'moveDown'
+
+/**
  * The name of an action. One the platform knows, such as Remove, has a `labelKey` and may have an `icon`, a `meaning` and
  * a `nameSuffix`. An `icon` shows only where a row draws an icon button, named by its text as a tooltip. One whose name
  * an author wrote, such as an application's title, has a `label` and nothing else.
  */
 type Named =
-  | { labelKey: string; label?: never; icon?: ReactNode; meaning?: 'remove'; nameSuffix?: string }
+  | { labelKey: string; label?: never; icon?: ReactNode; meaning?: ActionMeaning; nameSuffix?: string }
   | { label: string; labelKey?: never; icon?: never; meaning?: never; nameSuffix?: never }
 
 /**

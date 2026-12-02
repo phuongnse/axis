@@ -694,12 +694,14 @@ const Fields = memo(function Fields({
                       {
                         key: 'moveUp',
                         labelKey: 'shell.studio.entity.moveUp',
+                        meaning: 'moveUp',
                         disabled: index === 0,
                         onClick: () => onMove(index, -1),
                       },
                       {
                         key: 'moveDown',
                         labelKey: 'shell.studio.entity.moveDown',
+                        meaning: 'moveDown',
                         disabled: index === fields.length - 1,
                         onClick: () => onMove(index, 1),
                       },
@@ -1711,12 +1713,14 @@ const Indexes = memo(function Indexes({
                         {
                           key: 'moveUp',
                           labelKey: 'shell.studio.entity.moveUp',
+                          meaning: 'moveUp',
                           disabled: position === 0,
                           onClick: () => move(position, -1),
                         },
                         {
                           key: 'moveDown',
                           labelKey: 'shell.studio.entity.moveDown',
+                          meaning: 'moveDown',
                           disabled: position === list.length - 1,
                           onClick: () => move(position, 1),
                         },
@@ -1890,12 +1894,14 @@ const ValidationRow = memo(function ValidationRow({
                     {
                       key: 'moveUp',
                       labelKey: 'shell.studio.entity.moveUp',
+                      meaning: 'moveUp' as const,
                       disabled: index === 0,
                       onClick: () => onMove(index, -1),
                     },
                     {
                       key: 'moveDown',
                       labelKey: 'shell.studio.entity.moveDown',
+                      meaning: 'moveDown' as const,
                       disabled: last,
                       onClick: () => onMove(index, 1),
                     },

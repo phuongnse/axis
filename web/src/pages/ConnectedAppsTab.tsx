@@ -1,3 +1,4 @@
+import { DisconnectOutlined } from '@ant-design/icons'
 import { Flex, Modal, Select, Typography } from 'antd'
 import dayjs from 'dayjs'
 import { useEffect, useState } from 'react'
@@ -245,6 +246,7 @@ export function ConnectedAppsTab({ initial }: { initial: TenantOutsideClients })
             {
               key: 'revoke',
               labelKey: 'shell.users.connectedApps.revoke',
+              icon: <DisconnectOutlined />,
               destructive: true,
               onClick: () => {
                 setRevokeNotice(undefined)
