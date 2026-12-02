@@ -10,8 +10,9 @@ import { StatusTag } from '../platform/StatusTag'
 import type { StatusTone } from '../platform/statusTones'
 import { TermList } from '../platform/TermList'
 import { AxisButton } from '../platform/AxisButton'
-import { fetchCurrentUser } from '../platform/currentUser'
+import { useCurrentUser } from '../platform/currentUser'
 import { formatValue } from '../platform/formatValue'
+import { localized } from '../platform/site'
 import {
   fetchTenantUsage,
   formatBytes,
@@ -53,7 +54,8 @@ export function TenantUsageSection() {
   const t = useText()
   const { locale } = usePlatform().current
   const [usage, setUsage] = useState<TenantUsage | null>(null)
-  const [billingUrl, setBillingUrl] = useState<string | null>(null)
+  // Proposed: the billing link is the current user's `billingUrl`, as the app switcher's and the read-only banner's are.
+  const billingUrl = useCurrentUser()?.billingUrl ?? null
   const { colour, spacing } = useDesignTokens()
 
   useEffect(() => {
@@ -67,19 +69,6 @@ export function TenantUsageSection() {
       (error: unknown) => {
         if (!controller.signal.aborted) {
           console.warn('Loading the usage failed', error)
-        }
-      },
-    )
-    // Proposed: the billing link is the current user's `billingUrl`, as the app switcher's and the read-only banner's are.
-    fetchCurrentUser(controller.signal).then(
-      (user) => {
-        if (!controller.signal.aborted) {
-          setBillingUrl(user?.billingUrl ?? null)
-        }
-      },
-      (error: unknown) => {
-        if (!controller.signal.aborted) {
-          console.warn('Loading the current user failed', error)
         }
       },
     )
@@ -107,7 +96,7 @@ export function TenantUsageSection() {
           term: t('shell.users.usage.plan'),
           value: (
             <Flex gap="small" align="center" wrap>
-              {subscription.planName[locale] ?? subscription.planName.en ?? Object.values(subscription.planName)[0]}
+              {localized(subscription.planName, locale)}
               <StatusTag tone={stateTones[subscription.state]}>
                 {t(`shell.users.usage.state.${subscription.state}`)}
               </StatusTag>

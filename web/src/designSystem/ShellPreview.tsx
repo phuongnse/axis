@@ -3,6 +3,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { PlatformContext, type Platform } from '../pages/context'
 import { PlatformRoutes } from '../pages/PlatformRoutes'
 import { locale, platformSite } from './fixtures'
+import { sizeTokens, spacingTokens } from '../platform/designTokens'
 
 const platform: Platform = {
   site: platformSite,
@@ -64,9 +65,9 @@ export function ClickOnMount({ selector, children }: { selector: string; childre
   return <div ref={wrapper}>{children}</div>
 }
 
-/** Scrolls `target` to the top of the frame, below the shell's sticky top bar. `scrollIntoView` is optional, as jsdom has none. */
+/** Scrolls `target` to the top of the frame, `spacing-md` below the shell's sticky top bar. `scrollIntoView` is optional, as jsdom has none. */
 const scrollIntoView = (target: HTMLElement) => {
-  target.style.scrollMarginTop = '64px'
+  target.style.scrollMarginTop = `${sizeTokens.bar + spacingTokens.md}px`
   target.scrollIntoView?.({ block: 'start' })
 }
 
