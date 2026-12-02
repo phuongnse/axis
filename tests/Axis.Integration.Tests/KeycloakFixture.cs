@@ -1,3 +1,6 @@
+using System.Text;
+using DotNet.Testcontainers.Builders;
+using DotNet.Testcontainers.Containers;
 using Npgsql;
 using Testcontainers.Keycloak;
 using Testcontainers.PostgreSql;
@@ -21,6 +24,13 @@ namespace Axis.Integration.Tests;
 public sealed class KeycloakFixture : IAsyncDisposable
 {
     public const string Image = "quay.io/keycloak/keycloak:26.8.2";
+
+    /// <summary>
+    /// The Keycloak feature that every Keycloak Axis starts turns on, the Client ID Metadata Document feature, see
+    /// docs/reference/identity-provider.md#installation. The scripts' tests read it from here, as they read <see cref="Image"/>.
+    /// </summary>
+    public const string Features = "cimd";
+
     public const string ClientId = "axis";
     public const string ClientSecret = "axis-development-secret";
     public const string Password = "axis";
@@ -106,6 +116,48 @@ public sealed class KeycloakFixture : IAsyncDisposable
         }.ConnectionString;
     }
 
+    /// <summary>
+    /// Serves <paramref name="files"/>, by name, over <c>http</c> on <c>127.0.0.1:<paramref name="port"/></c> inside Keycloak's own network namespace, so that Keycloak
+    /// fetches a Client ID Metadata Document from its own loopback. Dispose the result to stop the server.
+    /// </summary>
+    public async Task<IAsyncDisposable> ServeOnKeycloakLoopbackAsync(int port, IReadOnlyDictionary<string, string> files)
+    {
+        var containers = await _container.Value;
+        var caddyfile = $$"""
+            {
+                admin off
+                auto_https off
+            }
+            http://127.0.0.1:{{port}} {
+                bind 127.0.0.1
+                root * /srv
+                file_server
+            }
+
+            """;
+        var builder = new ContainerBuilder("caddy:2.10.2-alpine")
+            .WithResourceMapping(Encoding.UTF8.GetBytes(caddyfile), "/etc/caddy/Caddyfile")
+            .WithCommand("caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile")
+            .WithCreateParameterModifier(parameters => parameters.HostConfig!.NetworkMode = $"container:{containers.Keycloak.Id}")
+            .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted("wget", "-q", "-O", "/dev/null", $"http://127.0.0.1:{port}/{files.Keys.First()}"));
+        foreach (var (name, content) in files)
+        {
+            builder = builder.WithResourceMapping(Encoding.UTF8.GetBytes(content), $"/srv/{name}");
+        }
+
+        var server = builder.Build();
+        try
+        {
+            await server.StartAsync();
+            return server;
+        }
+        catch
+        {
+            await server.DisposeAsync();
+            throw;
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         // A failed start already removed its container.
@@ -150,7 +202,7 @@ public sealed class KeycloakFixture : IAsyncDisposable
             .WithResourceMapping(new FileInfo(Path.Combine(AppContext.BaseDirectory, "Keycloak", "axis-breached-passwords.txt")), "/opt/keycloak/data/password-blacklists/")
             .WithResourceMapping(theme, "/opt/keycloak/themes/")
             .WithResourceMapping(providers, "/opt/keycloak/providers/")
-            .WithCommand("--import-realm", "--spi-password-policy-password-blacklist-false-positive-probability=0.0000001")
+            .WithCommand("--import-realm", $"--features={Features}", "--spi-password-policy-password-blacklist-false-positive-probability=0.0000001")
             .WithEnvironment("KC_BOOTSTRAP_ADMIN_CLIENT_ID", AdminClientId)
             .WithEnvironment("KC_BOOTSTRAP_ADMIN_CLIENT_SECRET", AdminClientSecret)
             .WithEnvironment("KC_DB", "postgres")

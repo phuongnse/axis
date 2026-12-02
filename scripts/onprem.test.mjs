@@ -351,6 +351,10 @@ describe('the identity provider', () => {
     }
     assert.equal(environment.KC_HOSTNAME, `https://${identityHost}`)
     assert.equal(environment.KC_BOOTSTRAP_ADMIN_CLIENT_ID, 'axis-admin')
+    // Keycloak's Client ID Metadata Document feature is on, by the name that the fixture holds, see docs/reference/identity-provider.md#installation.
+    const features = fixture.match(/public const string Features = "([^"]+)";/)?.[1]
+    assert.ok(features, 'KeycloakFixture.cs has no Features constant')
+    assert.equal(environment.KC_FEATURES, features)
     assert.equal(environment.KC_PROXY_TRUSTED_ADDRESSES, services.proxy.networks.default.ipv4_address)
     assert.equal(environment.KC_HTTPS_CERTIFICATE_FILE, '/identity-tls/tls.crt')
     assert.equal(environment.KC_HTTPS_CERTIFICATE_KEY_FILE, '/identity-tls/tls.key')

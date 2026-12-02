@@ -465,7 +465,7 @@ export async function startStack({ binding, answersFile } = {}) {
       '-v', `${join(root, 'artifacts/keycloak-theme')}:/opt/keycloak/themes:ro`,
       '-v', `${join(root, 'artifacts/keycloak-providers')}:/opt/keycloak/providers:ro`,
       '-p', `127.0.0.1:${keycloakPort}:${keycloakPort}`,
-      listedImage(root, 'quay.io/keycloak/keycloak'), 'start-dev', `--http-port=${keycloakPort}`,
+      listedImage(root, 'quay.io/keycloak/keycloak'), 'start-dev', '--features=cimd', `--http-port=${keycloakPort}`,
       '--spi-password-policy-password-blacklist-false-positive-probability=0.0000001',
     ])
 

@@ -254,7 +254,7 @@ if affected playwright; then
     -v "$PWD/samples/keycloak:/opt/keycloak/data/import:ro" \
     -v "$PWD/artifacts/keycloak-theme:/opt/keycloak/themes:ro" \
     -v "$PWD/artifacts/keycloak-providers:/opt/keycloak/providers:ro" -p "127.0.0.1:$keycloak_port:$keycloak_port" \
-    "$keycloak_image" start-dev --import-realm --http-port="$keycloak_port" \
+    "$keycloak_image" start-dev --import-realm --features=cimd --http-port="$keycloak_port" \
     --spi-password-policy-password-blacklist-false-positive-probability=0.0000001 >/dev/null
 
   # Check over TCP: the image's initialization server listens only on the Unix socket, so the check

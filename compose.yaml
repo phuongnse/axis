@@ -57,6 +57,8 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: admin
       KC_BOOTSTRAP_ADMIN_PASSWORD: admin
+      # Keycloak's Client ID Metadata Document feature, see docs/reference/identity-provider.md#installation.
+      KC_FEATURES: cimd
     volumes:
       - ./samples/keycloak:/opt/keycloak/data/import:ro
       - ./deploy/keycloak/password-blacklists:/opt/keycloak/data/password-blacklists:ro

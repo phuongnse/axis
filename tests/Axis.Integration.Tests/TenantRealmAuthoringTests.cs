@@ -23,7 +23,7 @@ namespace Axis.Integration.Tests;
 /// and the realm refuses a registration of a confidential client, of the implicit or password flow, of an <c>http</c> redirect address that is not a loopback address
 /// and of a scope other than <c>axis:authoring</c> and the realm's default scopes. The tenant's <c>Ai:OutsideClients</c> switch decides who may register and who gets a token:
 /// under <c>none</c> registration answers <c>403</c> and every outside client is off, under <c>allowList</c> only the listed clients are on, under <c>all</c> registration is open,
-/// and the clients of Axis stay on under every value. The registration rules check redirect addresses with Axis's executor <c>axis-redirect-addresses</c>, and a rerun of <c>tenant create</c> switches an older realm to it. A client's first <c>/mcp</c> call for a person after the consent writes one platform audit record
+/// and the clients of Axis stay on under every value. The registration rules check redirect addresses with Axis's executor <c>axis-redirect-addresses</c>, and a rerun of <c>tenant create</c> switches an older realm to it. The same rules reach a client that Keycloak makes from a Client ID Metadata Document, which Keycloak's feature allows in every Keycloak that Axis starts. A client's first <c>/mcp</c> call for a person after the consent writes one platform audit record
 /// and a call with a token of <c>axis-agent</c> writes none (<c>docs/reference/mcp-server.md#audit</c>).
 /// </summary>
 public sealed class TenantRealmAuthoringTests(KeycloakFixture keycloak, PostgreSqlFixture database) : IClassFixture<PostgreSqlFixture>, IAsyncLifetime
@@ -404,6 +404,89 @@ public sealed class TenantRealmAuthoringTests(KeycloakFixture keycloak, PostgreS
     }
 
     [Fact]
+    public async Task A_client_made_from_a_metadata_document_gets_the_registration_rules_and_one_with_an_http_redirect_on_another_host_gets_no_code()
+    {
+        // Keycloak runs with its Client ID Metadata Document feature on, and the registration rules reach a client that it makes from a document,
+        // see docs/reference/identity-provider.md#installation and docs/reference/mcp-server.md#client-registration.
+        const int port = 8091;
+        const string goodRedirect = "http://127.0.0.1:8123/callback";
+        const string badRedirect = "http://client.example/callback";
+        var goodUrl = $"http://127.0.0.1:{port}/good.json";
+        var badUrl = $"http://127.0.0.1:{port}/bad.json";
+        var (realm, secret) = await NewRealmAsync();
+        await AddMetadataDocumentPolicyAsync(realm);
+        await using var server = await keycloak.ServeOnKeycloakLoopbackAsync(port, new Dictionary<string, string>
+        {
+            ["good.json"] = MetadataDocument(goodUrl, goodRedirect),
+            ["bad.json"] = MetadataDocument(badUrl, badRedirect),
+        });
+
+        string? consentFor = null;
+        await SignInAsync(realm, secret, goodUrl, goodRedirect, onConsent: name => consentFor = name, scope: "openid");
+        Assert.Equal(DraftHelper, consentFor);
+        var stored = await OutsideClientAsync(realm, goodUrl);
+        Assert.True(stored.GetProperty("publicClient").GetBoolean());
+        Assert.True(stored.GetProperty("consentRequired").GetBoolean());
+        Assert.False(stored.GetProperty("fullScopeAllowed").GetBoolean());
+
+        await AssertNoCodeAsync(realm, badUrl, badRedirect, "openid");
+        Assert.Equal(0, (await GetJsonAsync($"admin/realms/{realm}/clients?clientId={Uri.EscapeDataString(badUrl)}")).GetArrayLength());
+    }
+
+    private static string MetadataDocument(string url, string redirectUri) =>
+        JsonSerializer.Serialize(new Dictionary<string, object>
+        {
+            ["client_id"] = url,
+            ["client_name"] = DraftHelper,
+            ["redirect_uris"] = new[] { redirectUri },
+            ["token_endpoint_auth_method"] = "none",
+            ["grant_types"] = _documentGrants,
+            ["response_types"] = _documentResponses,
+        });
+
+    private static readonly string[] _documentGrants = ["authorization_code", "refresh_token"];
+    private static readonly string[] _documentResponses = ["code"];
+    private static readonly string[] _documentTrustedDomains = ["127.0.0.1", "client.example"];
+
+    // A bare policy: Keycloak's document executor alone, trusting 127.0.0.1 and client.example over http, for every client. Keycloak's own domain check then lets a redirect address on client.example through, so only the realm's rules can refuse it. It adds none of the registration rules, so the test shows that the realm's own policy reaches the client.
+    private async Task AddMetadataDocumentPolicyAsync(string realm)
+    {
+        const string name = "test-metadata-documents";
+        var profilesPath = $"admin/realms/{realm}/client-policies/profiles";
+        var policiesPath = $"admin/realms/{realm}/client-policies/policies";
+        var profiles = (await GetJsonAsync(profilesPath)).GetProperty("profiles").EnumerateArray().Select(profile => (object)profile).ToList();
+        profiles.Add(new
+        {
+            name,
+            executors = new[]
+            {
+                new
+                {
+                    executor = "client-id-metadata-document",
+                    configuration = new Dictionary<string, object> { ["cimd-allow-http-scheme"] = true, ["cimd-allow-permitted-domains"] = _documentTrustedDomains },
+                },
+            },
+        });
+        using (var put = await SendAsync(HttpMethod.Put, profilesPath, new { profiles }))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, put.StatusCode);
+        }
+
+        var policies = (await GetJsonAsync(policiesPath)).GetProperty("policies").EnumerateArray().Select(policy => (object)policy).ToList();
+        policies.Add(new
+        {
+            name,
+            enabled = true,
+            conditions = new[] { new { condition = "any-client", configuration = new Dictionary<string, object>() } },
+            profiles = new[] { name },
+        });
+        using (var put = await SendAsync(HttpMethod.Put, policiesPath, new { policies }))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, put.StatusCode);
+        }
+    }
+
+    [Fact]
     public async Task A_rerun_repairs_the_registration_rules_that_were_changed_by_hand()
     {
         var (realm, _) = await NewRealmAsync();
@@ -723,9 +806,9 @@ public sealed class TenantRealmAuthoringTests(KeycloakFixture keycloak, PostgreS
         (await GetJsonAsync($"admin/realms/{realm}/clients?clientId={Uri.EscapeDataString(clientId)}")).EnumerateArray().Single();
 
     // A client that is off gets no code: Keycloak answers its authorization request with an error page and never with a redirect that carries a code.
-    private async Task AssertNoCodeAsync(string realm, string clientId, string redirectUri)
+    private async Task AssertNoCodeAsync(string realm, string clientId, string redirectUri, string scope = $"openid {RealmSync.AuthoringScope}")
     {
-        using var response = await _http.GetAsync(new Uri(_baseAddress, AuthorizePath(realm, clientId, redirectUri) + Pkce.New().Query), CancellationToken);
+        using var response = await _http.GetAsync(new Uri(_baseAddress, AuthorizePath(realm, clientId, redirectUri, scope) + Pkce.New().Query), CancellationToken);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Null(response.Headers.Location);
