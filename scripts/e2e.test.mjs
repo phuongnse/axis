@@ -268,6 +268,10 @@ describe('scripts/e2e.sh runs Playwright, or one shard of it with AXIS_E2E_SHARD
     assert.match(keycloak, /--spi-password-policy-password-blacklist-false-positive-probability=0\.0000001/)
     assert.match(keycloak, /KC_BOOTSTRAP_ADMIN_CLIENT_ID=axis-admin/)
     assert.match(keycloak, /KC_BOOTSTRAP_ADMIN_CLIENT_SECRET=\S+/)
+    // Keycloak's Client ID Metadata Document feature is on, by the name that the fixture holds, see docs/reference/identity-provider.md#installation.
+    const features = readFileSync(join(root, 'tests/Axis.Integration.Tests/KeycloakFixture.cs'), 'utf8').match(/public const string Features = "([^"]+)";/)?.[1]
+    assert.ok(features, 'KeycloakFixture.cs has no Features constant')
+    assert.match(keycloak, new RegExp(` --features=${features} `))
     const role = run.calls.find((call) => call.startsWith('docker exec ') && call.includes('CREATE ROLE axis_admin'))
     assert.ok(role, run.calls.join('\n'))
     assert.match(role, /CREATE ROLE axis_admin LOGIN PASSWORD 'axis' CREATEDB CREATEROLE/)

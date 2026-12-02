@@ -15,6 +15,9 @@ scripts/lib/build-keycloak-provider.sh` builds it into `artifacts/keycloak-provi
 `/opt/keycloak/providers`. Every Keycloak that Axis starts loads it: Compose, `scripts/dev.sh`, the integration, performance
 and E2E tests, the AI eval stack, load and the Compose smoke test. The registration rules of realms that `tenant create` makes use it.
 
+Every Keycloak that Axis starts also runs with Keycloak's Client ID Metadata Document feature on, see
+[Installation](../../docs/reference/identity-provider.md#installation).
+
 The on-premises Compose example in `deploy/compose/` mounts all three: the password list from this folder, the theme
 from `AXIS_IDENTITY_THEME_DIR` and the provider from `AXIS_IDENTITY_PROVIDERS_DIR`, see [on premises](../../docs/reference/installation-on-premises.md#on-premises). The Helm chart
 mounts them from the volumes `identity.passwordBlacklists.volume`, `identity.theme.volume` and `identity.providers.volume`, see

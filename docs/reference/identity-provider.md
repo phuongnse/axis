@@ -787,7 +787,9 @@ not an extension, a name that [extension packages](extension-packages.md) keep f
   configuration. It does nothing for an event or a context it cannot read. The profile `axis-mcp-registration`
   of every realm that `tenant create` makes uses it in place of `secure-client-uris-pattern`, which throws for
   a client that Keycloak makes from a Client ID Metadata Document. A rerun of `tenant create` or
-  `tenant restore` switches an older realm.
+  `tenant restore` switches an older realm. Keycloak runs the executor for a client that it makes from a
+  metadata document too, so a document whose redirect address is `http` on another host gets no code and
+  Keycloak stores no client for it. No realm uses metadata documents yet, see [Installation](#installation).
 - **The source.** `deploy/keycloak/provider/` holds the Java source and the service file that registers the
   executor's factory.
 - **The build.** The `keycloak-provider` target of the root `Dockerfile` compiles it against the jars of the
@@ -806,7 +808,10 @@ not an extension, a name that [extension packages](extension-packages.md) keep f
   pinned Keycloak, see [upgrade](upgrade.md#upgrade).
 - **What shows it.** An integration test finds the executor in Keycloak's `GET /admin/serverinfo`, and so does
   the smoke test of the AI eval stack. The registration refusal tests and a profile test, which also switches
-  an older profile by a rerun, show its rules on real Keycloak.
+  an older profile by a rerun, show its rules on real Keycloak. Another integration test adds a bare metadata
+  document policy to a realm. A loopback document gets a code, and its stored client requires consent and has
+  the full scope off. A document with the redirect address `http://client.example/callback` gets no code, and
+  the realm stores no client for it.
 
 ## Installation
 
@@ -820,6 +825,14 @@ serves local work and the tests.
 - **In the cloud.** The Helm chart runs it the same way: one Deployment and a Service, with the theme,
   Axis's Keycloak provider and the password list from volumes that the operator names. See
   [in the cloud](installation-in-the-cloud.md#in-the-cloud).
+- **The metadata document feature.** Every Keycloak that Axis starts runs with Keycloak's Client ID Metadata
+  Document feature on, which Keycloak still marks as experimental. It is `KC_FEATURES` where Keycloak reads
+  its environment (Compose, the on-premises Compose example and the Helm chart) and `--features` where Axis
+  passes Keycloak's arguments (`scripts/e2e.sh`, the AI eval stack and the integration tests, which name it in
+  `KeycloakFixture.Features`). The feature changes nothing until a realm holds a client policy that uses it,
+  and no realm does yet. A Keycloak that an operator runs outside the Compose example and the Helm chart must
+  turn the feature on too, as a later release's realms need it. A client that Keycloak makes from a document
+  gets the registration rules of [Axis's Keycloak provider](#axiss-keycloak-provider).
 - **The development realm.** The development realm `axis` is the `default` tenant's realm for
   `scripts/dev.sh` and the tests, see [development users](security.md#development-users). Under
   `scripts/dev.sh` and in the E2E run, the server's startup activation keeps it in step through its

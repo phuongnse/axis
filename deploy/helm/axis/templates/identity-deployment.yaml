@@ -65,6 +65,9 @@ spec:
               value: "true"
             - name: KC_BOOTSTRAP_ADMIN_CLIENT_ID
               value: axis-admin
+            # Keycloak's Client ID Metadata Document feature, see docs/reference/identity-provider.md#installation.
+            - name: KC_FEATURES
+              value: cimd
             {{- $trusted := concat (.Values.forwardedHeaders.knownProxies | default list) (.Values.forwardedHeaders.knownNetworks | default list) }}
             {{- if $trusted }}
             # Keycloak trusts every caller when proxy headers are on and no address is listed.

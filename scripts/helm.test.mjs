@@ -631,6 +631,10 @@ describe('the Axis Helm chart', () => {
     assert.match(identity, /- name: KC_HTTPS_CERTIFICATE_FILE\n\s+value: \/identity-tls\/tls\.crt\n/)
     assert.match(identity, /- name: KC_HTTPS_CERTIFICATE_KEY_FILE\n\s+value: \/identity-tls\/tls\.key\n/)
     assert.doesNotMatch(identity, /KC_HTTP_ENABLED/)
+    // Keycloak's Client ID Metadata Document feature is on, by the name that the fixture holds, see docs/reference/identity-provider.md#installation.
+    const features = fixture.match(/public const string Features = "([^"]+)";/)?.[1]
+    assert.ok(features, 'KeycloakFixture.Features not found')
+    assert.match(identity, new RegExp(`- name: KC_FEATURES\\n\\s+value: "?${features}"?\\n`))
   })
 
   test('the identity Deployment has startup, liveness and readiness probes over HTTPS on its management port', () => {

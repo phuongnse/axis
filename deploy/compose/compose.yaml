@@ -169,6 +169,8 @@ services:
       KC_PROXY_HEADERS: xforwarded
       KC_PROXY_TRUSTED_ADDRESSES: ${AXIS_PROXY_ADDRESS:-172.31.250.10}
       KC_BOOTSTRAP_ADMIN_CLIENT_ID: axis-admin
+      # Keycloak's Client ID Metadata Document feature, see docs/reference/identity-provider.md#installation.
+      KC_FEATURES: cimd
     volumes:
       - ./identity-entrypoint.sh:/opt/axis/identity-entrypoint.sh:ro
       - ${AXIS_IDENTITY_THEME_DIR:-./keycloak-theme}:/opt/keycloak/themes:ro
