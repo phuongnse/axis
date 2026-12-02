@@ -81,8 +81,10 @@ where the owner chooses, as Start step 2 says. The step goes on without it. A st
    `src/Axis.Server/Processes/ProcessInspectionEndpoints.cs`. A value no API gives
    is a field marked `Proposed:`, named in the build notes. Open no issue for other
    missing fixtures.
-8. Run `npx tsc -b --noEmit` in `web/`, then `scripts/design-system.sh`, which writes
-   `artifacts/design-system/axis-design-system.js` and checks it.
+8. Run `npx tsc -b --noEmit` in `web/`. Its errors in a `*.test.ts` or `*.test.tsx`
+   file are expected when the change breaks such a test, and do not fail this step: the
+   test stays as it is. Any other error fails it. Then run `scripts/design-system.sh`,
+   which writes `artifacts/design-system/axis-design-system.js` and checks it.
 9. Check every changed card as [checking-a-card.md](checking-a-card.md) says,
    including the rules for every screen.
 10. Commit with a message that says what it shows, and push the branch.
