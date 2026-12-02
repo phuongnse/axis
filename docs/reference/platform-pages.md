@@ -232,12 +232,26 @@ The "Usage" section is a component of its own, below "Export data". It loads `GE
 unless the route answers `200`. That keeps it hidden outside a cell and from a user who is not an administrator. Its texts
 are `shell.users.usage.*`.
 
-- **Quotas.** Each quota is a row with its name, a bar and "{used} of {limit}". A quota that has reached its limit also
-  shows an "At limit" `StatusTag` in `attention`, so the state is not shown by colour alone. A quota with no limit shows "No limit", with its
-  use on a line of its own when the server counts it. A quota whose use the server does not count shows its limit only, with no bar.
-- **Days.** A table lists the tenant's rows of the last 30 days, newest first: the database and file sizes, users,
-  applications, emails sent, connector calls and work items run. A count the server does not keep shows the em dash. The cell console's Tenant view shows the same table.
-- **The plan and the subscription** _(planned for M34)_. The section also shows the plan, the state, the next date and a link to the operator's billing page, see [what a tenant administrator sees](subscriptions.md#what-a-tenant-administrator-sees).
+- **Heading** _(planned for M34, #4978)_. With a subscription, `SectionPart` heads the section "Plan and usage" / "Gói dịch vụ và mức sử dụng".
+  When `GET /api/me` also gives a `billingUrl`, read through `useCurrentUser`, the heading's action is **Open billing
+  page** / **Mở trang thanh toán**, a secondary `AxisButton` with `href`. Without a subscription the heading reads
+  "Usage" / "Mức sử dụng".
+- **The plan.** With a subscription, the plan strip comes first, see
+  [what a tenant administrator sees](subscriptions.md#what-a-tenant-administrator-sees).
+- **Quotas** _(planned for M34, #4978)_. One `AxisTable` with no view lists every quota, in the order the API gives. **Quota** / **Hạn mức**
+  is `fixed`. **Used** / **Đã dùng** and **Limit** / **Giới hạn** go through `numberColumn`, a size through
+  `formatBytes`. A quota with no limit reads "No limit" / "Không giới hạn", and a quota whose use the server does not
+  count shows the em dash under Used. **Share of limit** / **Tỷ lệ so với giới hạn** is the last column and takes the
+  width left. It holds a 6 px `Progress` bar for a counted quota with a limit: `primary` under 80%, `warning` from 80%
+  and `danger` at the limit. Other rows show the em dash. No tag marks a quota at its limit, so Used, Limit and the
+  bar's level say it.
+- **The last 30 days** _(planned for M34, #4978)_. Under the quotas, "Daily usage, last 30 days" / "Mức sử dụng theo ngày, 30 ngày qua", strong,
+  heads two shared `Chart`s, one above the other, `spacing-lg` apart. Each has its name muted above it. **Storage** /
+  **Dung lượng** plots the database and the files in megabytes, with round axis steps and `formatBytes` on the axis and
+  in the tooltip. **Activity** / **Hoạt động** plots the emails sent, the connector calls and the background jobs run as
+  counts. Both share one axis of days, oldest first, each day through `formatValue` with `type: 'date'`. Each chart holds
+  one unit, and the users and the applications are not charted. With no days, `EmptyState` reads "No usage recorded
+  yet." / "Chưa ghi nhận mức sử dụng nào." The cell console's Tenant view keeps its day table.
 
 The "Hosts" section is a component of its own, below "Usage". It loads `GET /api/tenant/hosts` and renders nothing unless
 the route answers `200`. That keeps it hidden outside a cell, in a preview tenant and from a user who is not an

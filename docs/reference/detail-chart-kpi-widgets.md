@@ -93,6 +93,9 @@ as the [widget binding](data-sources.md#widget-binding) says.
   draw, and the tooltip and the data table keep the source text.
 - **Look.** The shared chart component in `web/src/platform/Chart.tsx` draws bar, line and pie charts from categories
   and labelled series, with series colours from the theme tokens in light and dark mode.
+- **A value format** _(planned for M34, #4978)_. The shared `Chart` takes an optional `format` that writes a value on the value axis and in
+  the tooltip, such as "288 MB". The `chart` widget passes none. `Chart` draws the table that only screen readers reach,
+  so every chart that uses it has one.
 - **A tile.** A chart is a tile: on `surface` with a `borderSubtle` border, `radius-base` corners and
   `spacing-md` padding, as a home page tile is. Its title is a heading at the `heading5` size, `spacing-sm` above the
   chart, with no header bar and no rule.

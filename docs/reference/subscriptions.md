@@ -80,6 +80,9 @@ A subscription is in one of these states, and each state says how the tenant wor
   the audit record `subscription.pastDue` and gives 14 days of grace. `pastDue` ends in `readOnly` after
   those 14 days, and `cancelled` ends in `readOnly` at its next date.
 - **A past-due banner** _(planned for M34)_. A `pastDue` tenant's administrators see a banner that links the operator's billing page.
+- **Expired on screen** _(planned for M34, #4978)_. A subscription's `readOnly` state means its term ended unpaid, so its tag reads
+  Expired / Hết hạn. Read-only names the tenant's own status, which keeps its words and its `attention` tone in
+  the cell console and in the shell's banner. The state keeps the name `readOnly` in code and docs.
 - **A paid-through date makes the tenant active.** A date set through the
   [billing API](billing-api.md#setting-the-paid-through-date) makes a `trialing`, `pastDue`, `readOnly` or
   `cancelled` subscription `active` at once, in the call's own transaction, see
@@ -153,16 +156,34 @@ and `POST /api/cell/tenants/{id}/read-only` set and `resume` clears.
 
 ## What a tenant administrator sees
 
-_(planned for M34)_
+_(planned for M34, #4978)_
 
 A tenant administrator sees the tenant's plan and subscription in the tenant's administration. They see what
 the tenant has and when its next step comes, without asking the operator.
 
 - **Where.** The Usage section of the users page, see
   [export data and usage](platform-pages.md#export-data-and-usage).
-- **What.** The plan's name in the person's language. Each quota with its use, as
-  [the usage route](tenant-quotas.md#usage) answers. The state, and the next date. The next date is the
-  trial's end, the day after the paid-through date, or the next step of the clock.
+- **The plan.** A strip of two facts, a `TermList` with `row`. **Plan** / **Gói dịch vụ** shows the plan's name
+  in the person's language, through `localized`, with the state's `StatusTag` beside it. The next date follows,
+  under the term that the state names. It reads as a date that is data, through `formatValue` with
+  `type: 'date'` and no relative words, see [shown values](frontend.md#shown-values). Each quota with its use
+  comes below the strip, as [the usage route](tenant-quotas.md#usage) answers.
+- **Each state.** The tag and the next date's term depend on the state:
+
+  | State | Tag | Tone | Next date's term | The date |
+  | --- | --- | --- | --- | --- |
+  | `trialing` | Trial / Dùng thử | `neutral` | Trial ends / Hết dùng thử | The trial's end |
+  | `active` | Active / Đang hoạt động | `success` | Paid through / Đã thanh toán đến | The paid-through date |
+  | `pastDue` | Payment overdue / Quá hạn thanh toán | `attention` | Read-only from / Chỉ xem từ | The end of the 14 days of grace |
+  | `readOnly` | Expired / Hết hạn | `danger` | Deleted unless paid by / Bị xóa nếu chưa thanh toán trước | The deletion |
+  | `cancelled` | Cancelled / Đã hủy | `muted` | Read-only from / Chỉ xem từ | The day after the paid-through date |
+
+  A read-only tenant's shell also shows its banner, see [the read-only tenant](#the-read-only-tenant). The
+  section adds nothing to it.
+- **The route.** `GET /api/tenant/usage` also answers `subscription`:
+  `{ planName: { <locale>: <name> }, state: 'trialing' | 'active' | 'pastDue' | 'readOnly' | 'cancelled', nextAt }`,
+  or `null` for a tenant with no subscription. `nextAt` is the date that the state's term names: the paid-through
+  date for `active`, and the next date of the clock for the others. The SPA counts no day.
 - **From the control plane.** A cell never calls the control plane. The control plane sends the plan, the
   state and the next date through the [provisioning API](tenant-lifecycle.md#provisioning-api). It sends them
   with each move of the clock, each [plan call](billing-api.md#setting-the-plan-and-add-ons) and the nightly
@@ -170,8 +191,9 @@ the tenant has and when its next step comes, without asking the operator.
 - **The billing page.** A link to the operator's billing page, the `billingUrl` of `GET /api/me`. The link
   comes from the cell setting `Cell:BillingPageUrl`, see [cell settings](host-settings.md#cell-settings).
   Without that setting, no billing link shows.
-- **No subscription.** A tenant with no subscription in the control plane shows no plan, state, next date or
-  link.
+- **No subscription.** A tenant with no subscription in the control plane, such as one that an operator creates
+  in the cell console, has `subscription: null`. Its section is headed Usage and shows the quotas and the charts
+  only, with no plan, next date or billing link.
 
 ## Emails
 
