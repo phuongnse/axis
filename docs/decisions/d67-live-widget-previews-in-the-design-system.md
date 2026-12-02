@@ -13,7 +13,8 @@ validation messages or hover states, and a token edited on the page changes noth
 - **One bundle.** The repository builds one classic script that sets `window.Axis`, with one mount per
   preview. It holds the shared widgets, their fixtures, React and Ant Design, and needs no server or
   sign-in. It carries its own React, because React 19 ships no UMD build for a page to provide.
-- **Fixtures stay inside it.** They answer only the fixture application's API paths, and every other
+- **Fixtures stay inside it.** They answer only the API paths the previews call: the fixture application's
+  API and the platform routes the shared widgets use, such as `/api/me` and `/api/studio/`. Every other
   request goes to the page's own `fetch`.
 - **Theme and tokens follow the page.** A mounted widget follows the page's `data-theme` and the Axis
   tokens in its CSS custom properties. A token the page leaves out keeps its value from the token

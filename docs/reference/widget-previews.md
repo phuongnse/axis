@@ -5,8 +5,11 @@ and dark mode, so the Design System artifact in Claude shows what the SPA draws,
 [D67](../decisions/d67-live-widget-previews-in-the-design-system.md) and
 [design changes](../delivery.md#design-changes). The previews are one bundle, built from
 `web/src/designSystem/`. It feeds fixture page metadata to the widgets and answers their API calls
-from fixtures, only for the API paths of the fixture application, so it needs no server, database or
-sign-in. Every other request goes to the page's own fetch, unchanged.
+from fixtures, so it needs no server, database or sign-in. The fixtures answer the fixture application's
+API and the platform routes that the shared widgets call. The list of those paths is `fixtureScopes` in
+`web/src/designSystem/fixtures.ts`. Only a request to the page's own origin counts. A request on a listed
+path with no fixture gets a 404 and a console error. Every other request goes to the page's own fetch,
+unchanged.
 
 ## The bundle
 
