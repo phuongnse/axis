@@ -336,6 +336,22 @@ and backdates the last `advanceSubscriptions` job, so the control plane's clock 
 shows the read-only banner, a save of a new request is refused with the banner's title in the form's error area, and
 the administrator starts an export on the users page and downloads its ZIP.
 
+**The billing journey** serves a cell on the port offset 15 and starts a control plane of its own, with the databases
+`axis_cp_billing` and `axis_dir_billing`, the same cell link as the sign-up journey and a paid plan `team` beside the
+trial. It signs up and takes the invitation through the same helpers as the sign-up journey, in `tests/e2e/trial-tenant.ts`.
+The control plane's billing API and events point at a fake billing system, `tests/e2e/billing-system.ts`. That is one https
+server on the run's certificate. It is the operator's identity provider, with its own OpenID discovery document and signing
+key, because the E2E Keycloak serves only http and the control plane needs https sign-in metadata. It signs the billing
+client's tokens itself, and it receives the control plane's events, keeping each one only when its Standard Webhooks
+signature checks. The control plane trusts the run's certificate through `SSL_CERT_FILE`, and it gets the events secret
+through the environment, as the cell's secret does. The spec waits for the signed `tenant.created` event of the new trial
+tenant and submits a request. It then calls the billing API as the billing system does: it sets the `team` plan and a
+paid-through date 30 days ahead, and the Plan and usage section shows Team with the plan's users quota, while the request
+of the trial is still listed. The clock moves by SQL, as in the sign-up journey: the spec moves the subscription's
+`paid_through` and `next_at` into the past and backdates the last `advanceSubscriptions` job, once for past due and once
+for read-only. The billing system has received a state change for each move, the tenant shows the read-only banner, and a
+save is refused. A new paid-through date makes the subscription active, the banner goes and a new request saves.
+
 **The operator's new terms journey** serves its tenant `new-terms-made` from a directory server on the port offset 14, with
 the cell settings, `Cell:InternalUrl` set to `https://localhost:<its https port>` and a 2-second refresh of the tenant
 directory. The spec creates the tenant with `tenant create` and a member who is not an administrator. It sets a newer terms
@@ -368,7 +384,7 @@ subdomain check finds a taken name.
 **Logs.** The worker output goes to `artifacts/logs/e2e-worker.log`, the journey server output to
 `artifacts/logs/e2e-journey-server.log`, the stub output to `artifacts/logs/e2e-purchasing.log` and the control
 plane output to `artifacts/logs/e2e-controlplane.log`. The sign-up journey's control plane writes to
-`artifacts/logs/e2e-controlplane-journey.log`.
+`artifacts/logs/e2e-controlplane-journey.log`, and the billing journey's to `artifacts/logs/e2e-controlplane-billing.log`.
 
 ## Journeys on the journey tenant
 

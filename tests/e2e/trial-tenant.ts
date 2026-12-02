@@ -1,0 +1,102 @@
+import { randomBytes } from 'node:crypto'
+import type { Page } from '@playwright/test'
+import { giveApplicationRole } from './application-roles'
+import { fieldLabel } from './fields'
+import { addAuthenticator, signInUsername, submitCode, submitPassword } from './keycloak'
+import { emailTextTo } from './mailpit'
+import { pickOption } from './select'
+import { expect } from './test'
+import { nextTotp, totp } from './totp'
+
+// The steps that the sign-up journey and the billing journey share: a person signs up from the Approvals application on a
+// control plane that is connected to a cell, accepts the invitation of the tenant that the cell creates and builds a
+// request type. Each spec starts its own control plane and cell, see docs/testing.md.
+
+/**
+ * Signs up from the Approvals application at `controlPlaneUrl` as `address` with the business name `businessName`, and
+ * confirms from the email in Mailpit. The page ends on the sign-up's progress page.
+ */
+export async function signUpAndConfirm(page: Page, controlPlaneUrl: string, address: string, businessName: string) {
+  await page.goto(`${controlPlaneUrl}/sign-up`)
+  await page.getByRole('textbox', { name: 'Full name', exact: true }).fill('Ana Nguyen')
+  await page.getByRole('textbox', { name: 'Work email', exact: true }).fill(address)
+  await page.getByRole('textbox', { name: 'Business name', exact: true }).fill(businessName)
+  // The radio's name holds the application's description, so a pattern matches the title.
+  await page.getByRole('radiogroup', { name: 'Start from', exact: true }).getByRole('radio', { name: /^Approvals/ }).check()
+  await page.getByRole('checkbox').check()
+  await expect(page.getByText('This subdomain is free.', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Sign up', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Check your inbox', exact: true })).toBeVisible()
+
+  const link = /https?:\/\/\S+\/sign-up\/verify#[A-Za-z0-9_-]{43}/.exec(await emailTextTo(address))?.[0]
+  expect(link, 'the confirm email holds the link of the verify page').toBeTruthy()
+  await page.goto(link!)
+  await expect(page.getByRole('heading', { name: 'Confirm your sign-up', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+}
+
+/**
+ * Takes the invitation that the tenant's creation sent to `email`: it sets a password and an authenticator at the identity
+ * provider and signs in on the tenant at `origin`, where the shell's banner shows.
+ */
+export async function acceptInvitation(page: Page, origin: string, email: string) {
+  // The invitation is the newest email with the identity provider's action link, which the tenant's creation sent.
+  const link = /https?:\/\/[^\s<>"]*login-actions\/action-token[^\s<>"]*/.exec(
+    await emailTextTo(email, { matching: /login-actions\/action-token/ }),
+  )?.[0]
+  expect(link, 'the invitation holds the action link of the identity provider').toBeTruthy()
+  await page.goto(link!)
+  await page.getByRole('link', { name: 'Continue', exact: true }).click()
+
+  // The identity provider asks for a password and an authenticator, in an order that it picks, so each page is taken when it shows.
+  const password = `Journey-${randomBytes(9).toString('base64url')}-9a`
+  let secret: string | undefined
+  let used: string | undefined
+  for (let step = 0; step < 2; step++) {
+    const passwordField = page.locator('#root input[name="password-new"]')
+    await expect(passwordField.or(page.getByLabel('Device name', { exact: true }))).toBeVisible()
+    if (await passwordField.isVisible()) {
+      await page.getByLabel('New password', { exact: true }).fill(password)
+      await page.getByLabel('Confirm password', { exact: true }).fill(password)
+      await page.getByRole('button', { name: 'Set password', exact: true }).click()
+    } else {
+      secret = await addAuthenticator(page)
+      used = totp(secret)
+    }
+  }
+  expect(secret, 'the invitation asked for an authenticator').toBeTruthy()
+
+  // The identity provider may keep the session of the invitation, so the sign-in form shows only when it does not.
+  await page.goto(`${origin}/api/auth/sign-in?returnUrl=/`)
+  await expect(async () => {
+    expect((await signInUsername(page).isVisible()) || (await page.getByRole('banner').isVisible())).toBe(true)
+  }).toPass({ timeout: 60_000 })
+  if (await signInUsername(page).isVisible()) {
+    await submitPassword(page, email, password)
+    await submitCode(page, await nextTotp(secret!, used!))
+  }
+  await page.waitForURL(`${origin}/`)
+  await expect(page.getByRole('banner')).toBeVisible()
+}
+
+/**
+ * As the first administrator of the tenant at `origin`, gives `email` the Approvals roles `admin` and `employee` on the
+ * users page, and creates the request type `name` with the code `code`, whose one step goes to the department head.
+ */
+export async function addRequestType(page: Page, origin: string, email: string, name: string, code: string) {
+  await giveApplicationRole(page, origin, email, 'Approvals', 'admin')
+  await giveApplicationRole(page, origin, email, 'Approvals', 'employee')
+
+  await page.goto(`${origin}/approvals/approvals/requesttypes`)
+  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await expect(page).toHaveURL(/\/approvals\/approvals\/requesttypeform\/new$/)
+  await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
+  await page.getByRole('textbox', { name: 'Code', exact: true }).fill(code)
+  await page.getByRole('button', { name: 'Add row', exact: true }).click()
+  await page.getByLabel(fieldLabel('Sequence 1')).fill('1')
+  // A new tenant has no employee record, so the department head step routes the request to an administrator.
+  await pickOption(page.getByRole('combobox', { name: 'Approver 1', exact: true }), 'Department head')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await expect(page).toHaveURL(/\/approvals\/approvals\/requesttypes$/)
+  await expect(page.getByRole('row', { name: new RegExp(name) })).toBeVisible()
+}
