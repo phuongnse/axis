@@ -23,7 +23,7 @@ namespace Axis.Integration.Tests;
 /// and the realm refuses a registration of a confidential client, of the implicit or password flow, of an <c>http</c> redirect address that is not a loopback address
 /// and of a scope other than <c>axis:authoring</c> and the realm's default scopes. The tenant's <c>Ai:OutsideClients</c> switch decides who may register and who gets a token:
 /// under <c>none</c> registration answers <c>403</c> and every outside client is off, under <c>allowList</c> only the listed clients are on, under <c>all</c> registration is open,
-/// and the clients of Axis stay on under every value. A client's first <c>/mcp</c> call for a person after the consent writes one platform audit record
+/// and the clients of Axis stay on under every value. The registration rules check redirect addresses with Axis's executor <c>axis-redirect-addresses</c>, and a rerun of <c>tenant create</c> switches an older realm to it. A client's first <c>/mcp</c> call for a person after the consent writes one platform audit record
 /// and a call with a token of <c>axis-agent</c> writes none (<c>docs/reference/mcp-server.md#audit</c>).
 /// </summary>
 public sealed class TenantRealmAuthoringTests(KeycloakFixture keycloak, PostgreSqlFixture database) : IClassFixture<PostgreSqlFixture>, IAsyncLifetime
@@ -59,6 +59,8 @@ public sealed class TenantRealmAuthoringTests(KeycloakFixture keycloak, PostgreS
         },
     };
 
+    private static readonly JsonElement _olderRedirectExecutor = JsonDocument.Parse(
+        """{"executor":"secure-client-uris-pattern","configuration":{"client-uri-fields":["redirectUris"],"allowed-patterns":["^https://[^\\s*]+$"]}}""").RootElement.Clone();
     private static readonly TenantRealmSecrets _secrets = new("platform-secret-1", "activation-secret-1", "users-secret-1", "agent-secret-1");
 
     private readonly HttpClient _http = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
@@ -89,13 +91,60 @@ public sealed class TenantRealmAuthoringTests(KeycloakFixture keycloak, PostgreS
     public async Task The_identity_provider_lists_the_axis_redirect_addresses_executor()
     {
         // Axis's Keycloak provider is loaded from /opt/keycloak/providers, see docs/reference/identity-provider.md#axiss-keycloak-provider.
-        // No realm names the executor yet, so this shows only that Keycloak loads it.
         var info = await GetJsonAsync("admin/serverinfo");
         var executors = info.GetProperty("componentTypes")
             .GetProperty("org.keycloak.services.clientpolicy.executor.ClientPolicyExecutorProvider");
 
         Assert.Contains(executors.EnumerateArray(), executor => executor.GetProperty("id").GetString() == "axis-redirect-addresses");
     }
+
+    [Fact]
+    public async Task The_registration_profile_checks_redirect_addresses_with_axis_redirect_addresses_and_a_rerun_switches_an_older_profile()
+    {
+        // The registration rules use Axis's executor, see docs/reference/identity-provider.md#axiss-keycloak-provider.
+        var (realm, _) = await NewRealmAsync();
+        var profilesPath = $"admin/realms/{realm}/client-policies/profiles";
+
+        var executors = await RegistrationExecutorsAsync(profilesPath);
+        Assert.Contains("axis-redirect-addresses", executors);
+        Assert.Contains("secure-redirect-uris-enforcer", executors);
+        Assert.DoesNotContain("secure-client-uris-pattern", executors);
+
+        // An older realm holds the executor that Keycloak ships, which a rerun replaces.
+        var profiles = (await GetJsonAsync(profilesPath)).GetProperty("profiles").EnumerateArray().Select(profile =>
+        {
+            var copy = profile.Deserialize<Dictionary<string, JsonElement>>()!;
+            if (profile.GetProperty("name").GetString() == TenantRealm.RegistrationPolicy)
+            {
+                copy["executors"] = JsonSerializer.SerializeToElement(profile.GetProperty("executors").EnumerateArray().Select(executor =>
+                    executor.GetProperty("executor").GetString() == "axis-redirect-addresses"
+                        ? _olderRedirectExecutor
+                        : executor).ToList());
+            }
+
+            return copy;
+        }).ToList();
+        using (var put = await SendAsync(HttpMethod.Put, profilesPath, new Dictionary<string, object> { ["profiles"] = profiles }))
+        {
+            Assert.Equal(HttpStatusCode.NoContent, put.StatusCode);
+        }
+
+        var older = await RegistrationExecutorsAsync(profilesPath);
+        Assert.Contains("secure-client-uris-pattern", older);
+        Assert.DoesNotContain("axis-redirect-addresses", older);
+
+        var admin = new IdentityProviderAdmin(_baseAddress, KeycloakFixture.AdminClientId, KeycloakFixture.AdminClientSecret);
+        await new TenantRealm(_http, admin).EnsureAsync(realm, "Acme Corporation", _secrets, new Dictionary<string, string>(), CancellationToken);
+
+        var repaired = await RegistrationExecutorsAsync(profilesPath);
+        Assert.Contains("axis-redirect-addresses", repaired);
+        Assert.DoesNotContain("secure-client-uris-pattern", repaired);
+    }
+
+    private async Task<string[]> RegistrationExecutorsAsync(string profilesPath) =>
+        (await GetJsonAsync(profilesPath)).GetProperty("profiles").EnumerateArray()
+            .Single(profile => profile.GetProperty("name").GetString() == TenantRealm.RegistrationPolicy)
+            .GetProperty("executors").EnumerateArray().Select(executor => executor.GetProperty("executor").GetString()!).ToArray();
 
     [Fact]
     public async Task A_public_client_signs_a_person_in_with_pkce_and_the_scope_and_gets_a_session_from_initialize_on_mcp()

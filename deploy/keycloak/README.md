@@ -13,7 +13,7 @@ Realms made by `tenant create` name the login theme `axis`, which `npm run build
 [Axis's Keycloak provider](../../docs/reference/identity-provider.md#axiss-keycloak-provider). `bash
 scripts/lib/build-keycloak-provider.sh` builds it into `artifacts/keycloak-providers`, and Keycloak loads it from
 `/opt/keycloak/providers`. Every Keycloak that Axis starts loads it: Compose, `scripts/dev.sh`, the integration, performance
-and E2E tests, the AI eval stack, load and the Compose smoke test. No realm uses it yet.
+and E2E tests, the AI eval stack, load and the Compose smoke test. The registration rules of realms that `tenant create` makes use it.
 
 The on-premises Compose example in `deploy/compose/` mounts all three: the password list from this folder, the theme
 from `AXIS_IDENTITY_THEME_DIR` and the provider from `AXIS_IDENTITY_PROVIDERS_DIR`, see [on premises](../../docs/reference/installation-on-premises.md#on-premises). The Helm chart

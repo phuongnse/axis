@@ -79,13 +79,6 @@ internal sealed class TenantRealm(HttpClient http, IdentityProviderAdmin admin)
     private const string CreateUserIfUnique = "idp-create-user-if-unique";
     private const int ServerErrorAttempts = 3;
 
-    // An anonymous registration may name only these redirect addresses: any https address, and http only on the IPv4 or IPv6 loopback address (RFC 8252).
-    private static readonly string[] _registrationRedirectPatterns =
-    [
-        @"^https://[^\s*]+$",
-        @"^http://(127\.0\.0\.1|\[::1\])(:[0-9]{1,5})?(/[^\s*]*)?$",
-    ];
-
     private static readonly string[] _activationRoles =
     [
         "manage-identity-providers", "view-identity-providers", "manage-clients", "view-clients", "query-clients",
@@ -366,7 +359,7 @@ internal sealed class TenantRealm(HttpClient http, IdentityProviderAdmin admin)
     /// Gives the rules of an outside MCP client's registration at the realm, as a public client that requires consent
     /// (<c>docs/reference/mcp-server.md#client-registration</c>). It does not open registration, which only <see cref="RealmSync.SyncOutsideClientsAsync"/> does.
     /// The client policy <see cref="RegistrationPolicy"/> applies to a client that an anonymous
-    /// registration writes and to an update with the registration access token that the registration returns, and never to a client that an administrator or Axis writes. Its executors refuse a redirect address that is neither <c>https</c>
+    /// registration writes and to an update with the registration access token that the registration returns, and never to a client that an administrator or Axis writes. Its executors, among them Axis's <c>axis-redirect-addresses</c>, refuse a redirect address that is neither <c>https</c>
     /// nor <c>http</c> on a loopback address, the implicit flow, the password flow and every client authenticator, which makes a confidential client impossible,
     /// and they set consent required and the full scope off. A Consent Required anonymous registration policy is added when the realm lacks it. The Allowed Client Scopes
     /// policy comes from <see cref="RealmSync.SyncPlatformAddressesAsync"/>, because Keycloak refuses <see cref="RealmSync.AuthoringScope"/> before the scope exists.
@@ -380,7 +373,8 @@ internal sealed class TenantRealm(HttpClient http, IdentityProviderAdmin admin)
             ["description"] = "Holds the rules of an anonymous client registration.",
             ["executors"] = new object[]
             {
-                // Keycloak accepts an http loopback address only when it accepts every http address, so the pattern executor narrows it.
+                // Keycloak's enforcer accepts an http loopback address only when it accepts every http address, so Axis's executor axis-redirect-addresses narrows http to 127.0.0.1 and [::1],
+                // see docs/reference/mcp-server.md#client-registration and docs/reference/identity-provider.md#axiss-keycloak-provider.
                 new Dictionary<string, object?>
                 {
                     ["executor"] = "secure-redirect-uris-enforcer",
@@ -393,15 +387,7 @@ internal sealed class TenantRealm(HttpClient http, IdentityProviderAdmin admin)
                         ["allow-wildcard-context-path"] = false,
                     },
                 },
-                new Dictionary<string, object?>
-                {
-                    ["executor"] = "secure-client-uris-pattern",
-                    ["configuration"] = new Dictionary<string, object?>
-                    {
-                        ["client-uri-fields"] = new[] { "redirectUris" },
-                        ["allowed-patterns"] = _registrationRedirectPatterns,
-                    },
-                },
+                Executor("axis-redirect-addresses", new()),
                 Executor("reject-implicit-grant", new Dictionary<string, object?> { ["auto-configure"] = false }),
                 Executor("reject-ropc-grant", new Dictionary<string, object?> { ["auto-configure"] = false }),
                 Executor("consent-required", new Dictionary<string, object?> { ["auto-configure"] = true }),
