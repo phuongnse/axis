@@ -91,8 +91,8 @@ Content-Type: application/json
 
 - **The whole list.** `addOns` is the whole list of packs the tenant keeps. An empty list drops every pack.
 - **The answer.** `200` with the tenant, as [the shared answers](#answers-every-call-shares) say.
-- **The move.** The call pins the plan version and the packs. It queues `writeQuotas` in the same
-  transaction, through the one helper that every move uses.
+- **The move.** The call pins the plan version and the packs. It queues `writeQuotas`, and `writeSubscription`
+  for the cell's copy of the plan's name, in the same transaction, through the one helper that every move uses.
 - **At once, in any state.** The plan applies at once in every state except `deleting` and `deleted`, a
   `trialing` subscription included. The call leaves the state and the dates alone.
 - **The same values again.** A call with the plan and packs the tenant already has is a new instruction. It
@@ -136,9 +136,9 @@ Content-Type: application/json
 
 - **The answer.** `200` with the tenant, as [the shared answers](#answers-every-call-shares) say.
 - **A subscription that becomes active.** A `trialing`, `pastDue`, `readOnly` or `cancelled` subscription
-  becomes `active`. The move queues `writeQuotas`, and from `pastDue` or `readOnly` it also queues
+  becomes `active`. The move queues `writeQuotas` and `writeSubscription`, and from `pastDue` or `readOnly` it also queues
   `resumeTenant`, as [states](subscriptions.md#states) says. An `active` subscription keeps its state and
-  takes the new date.
+  takes the new date, and the call queues `writeSubscription` for it.
 - **The move.** The call sets the next date to the start of the day after the paid-through date in UTC.
   That is when the clock moves an `active` subscription to `pastDue`.
 - **`422`** for a date before today in UTC. The check comes after the replay check, so a retry on the next day
@@ -162,7 +162,8 @@ The call has no body.
 
 - **The move.** An `active` subscription becomes `cancelled`, with a new step id. It keeps its paid-through
   date and its next date, so the tenant works until the day after its paid-through date. Then the clock
-  moves it to `readOnly`, as [the clock](subscriptions.md#one-clock) says.
+  moves it to `readOnly`, as [the clock](subscriptions.md#one-clock) says. The move queues `writeSubscription`,
+  so the cell's copy shows `cancelled`.
 - **The answer.** `200` with the tenant, as [the shared answers](#answers-every-call-shares) say.
 - **Already cancelled.** A `cancelled` subscription answers `200` with the tenant and writes nothing. It
   keeps nothing under the key either, and a retry gets the same answer because the state does not change.

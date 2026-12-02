@@ -79,3 +79,6 @@ internal sealed record CellOperatorTermsAcceptanceItem(
     DateTimeOffset? AcceptedAt,
     string? ClientAddress,
     string? UserAgent);
+
+/// <summary>The cell's copy of one tenant's subscription: the plan's name in each locale, the state and the date that the state's term names, see <c>docs/reference/subscriptions.md#what-a-tenant-administrator-sees</c>.</summary>
+internal sealed record CellSubscriptionCopy(string PlanNameEn, string PlanNameVi, string State, DateTimeOffset NextAt);

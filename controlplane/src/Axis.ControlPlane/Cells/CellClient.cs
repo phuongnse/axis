@@ -18,6 +18,7 @@ namespace Axis.ControlPlane.Cells;
 /// <see cref="ListTenantsAsync"/> reads the cell's whole tenant list, page by page, <see cref="GetTenantAsync"/> one tenant's status and usage, <see cref="GetTenantStatusAsync"/> only its status and
 /// <see cref="ListAdministratorsAsync"/> its administrators and <see cref="GetUsageDayAsync"/> one day of its usage, with the same token and the same failures. <see cref="PutQuotasAsync"/> sets a
 /// tenant's quotas with a <c>PUT</c> that carries no idempotency key: it sets every key it names, so a repeat gives the same rows.
+/// <see cref="PutSubscriptionAsync"/> sets the cell's copy of a tenant's subscription the same way,
 /// <see cref="PutOperatorTermsAsync"/> sets a tenant's operator terms the same way, and <see cref="ListOperatorTermsAcceptancesAsync"/> reads the acceptances
 /// of its administrators, see <c>docs/reference/sign-up.md#terms-acceptance</c>.
 /// </summary>
@@ -100,6 +101,24 @@ internal sealed class CellClient : IDisposable
         var content = JsonSerializer.SerializeToUtf8Bytes(new { set }, JsonSerializerOptions.Web);
         await CallAsync(
             HttpMethod.Put, $"/api/cell/tenants/{Uri.EscapeDataString(tenantId)}/quotas", null, content, ReadQuotasWrittenAsync, cancellationToken);
+    }
+
+    /// <summary>
+    /// Sets the cell's copy of one tenant's subscription, <c>PUT /api/cell/tenants/{id}/subscription</c>, see
+    /// <c>docs/reference/subscriptions.md#what-a-tenant-administrator-sees</c>. The body holds the plan's name in each locale, the state and the date that the
+    /// state's term names. The call carries no idempotency key: it sets the whole copy, so a repeat gives the same row. The cell answers <c>200</c>, and any
+    /// other answer, a <c>404</c> for a tenant it does not know too, throws <see cref="CellCallException"/>.
+    /// </summary>
+    public async Task PutSubscriptionAsync(string tenantId, CellSubscriptionCopy copy, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
+        ArgumentNullException.ThrowIfNull(copy);
+
+        var content = JsonSerializer.SerializeToUtf8Bytes(
+            new { planName = new { en = copy.PlanNameEn, vi = copy.PlanNameVi }, state = copy.State, nextAt = copy.NextAt },
+            JsonSerializerOptions.Web);
+        await CallAsync(
+            HttpMethod.Put, $"/api/cell/tenants/{Uri.EscapeDataString(tenantId)}/subscription", null, content, ReadQuotasWrittenAsync, cancellationToken);
     }
 
     /// <summary>

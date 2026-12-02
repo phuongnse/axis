@@ -159,7 +159,7 @@ public sealed class SubscriptionQuotaTests : IAsyncLifetime
         Assert.Equal(10_737_418_240, _cell.Quotas[Tenant][QuotaKeys.Storage]);
         Assert.Equal(25, _cell.Quotas[Tenant][QuotaKeys.Users]);
         Assert.DoesNotContain(_cell.Puts, put => put.Path.Contains(OtherTenant, StringComparison.Ordinal));
-        Assert.Equal(0L, await ScalarAsync<long>($"SELECT count(*) FROM control_plane.jobs WHERE state <> 'succeeded'"));
+        Assert.Equal(0L, await ScalarAsync<long>($"SELECT count(*) FROM control_plane.jobs WHERE kind = '{SubscriptionQuotas.JobKind}' AND state <> 'succeeded'"));
     }
 
     [Fact]

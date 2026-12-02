@@ -88,7 +88,8 @@ A subscription is in one of these states, and each state says how the tenant wor
   `cancelled` subscription `active` at once, in the call's own transaction, see
   [D168](../decisions/d168-billing-is-the-operators-own-system-and-axis-keeps-plans-as-quotas-the-clock-and-a-billing-api.md).
   The move writes the audit record `subscription.active`, with the billing client as its actor, and queues
-  `writeQuotas`, so the tenant gets the plan's quotas. From `pastDue` or `readOnly` it also queues
+  `writeQuotas`, so the tenant gets the plan's quotas, and `writeSubscription`, so the cell's copy shows the
+  new state. From `pastDue` or `readOnly` it also queues
   `resumeTenant`, which calls the cell's resume with the key `resume:<step id>`. The job queue retries a failed
   call with the same key. The job does nothing once a later move has changed the step id. The move sets
   `paid_through` and sets `next_at` to the start of the day after that date in UTC. An `active` subscription
@@ -184,10 +185,22 @@ the tenant has and when its next step comes, without asking the operator.
   that the state's term names: the paid-through date for `active`, and the next date of the clock for the others. The
   route passes it on as sent, and the SPA counts no day. The copy keeps no read-only flag of its own: while the tenant's
   status is `readOnly`, the route answers the state `readOnly`, so it never disagrees with `tenantStatus` of `GET /api/me`.
-- **From the control plane** _(planned for M34, #4978)_. A cell never calls the control plane. The control plane sends the plan, the
-  state and the next date through the [provisioning API](tenant-lifecycle.md#provisioning-api). It sends them
-  with each move of the clock, each [plan call](billing-api.md#setting-the-plan-and-add-ons) and the nightly
-  [quota sync](plans.md#from-a-plan-to-the-quotas).
+- **From the control plane.** A cell never calls the control plane. The `writeSubscription` job sends the plan,
+  the state and the next date with one `PUT /api/cell/tenants/{id}/subscription` through the
+  [provisioning API](tenant-lifecycle.md#provisioning-api). The call sets the whole copy, so a repeat writes the same row.
+  - **The plan's name** is the pinned plan's, in each locale. A subscription that pins no plan, such as a trial,
+    sends the name of the newest trial plan, as [the trial's quotas](plans.md#from-a-plan-to-the-quotas) says.
+  - **The date** is the paid-through date at 00:00 UTC for `active`, and the subscription's next date for every
+    other state: the trial's end, the end of the grace, the deletion, or the day after the paid-through date.
+  - **When it is queued**, in the transaction of the change: when provisioning marks the sign-up `ready`, because the
+    tenant is in its cell then, each move of the clock, the billing API's
+    [paid-through, end](billing-api.md#setting-the-paid-through-date) and [plan](billing-api.md#setting-the-plan-and-add-ons)
+    calls, `trial extend`, and each night the [quota sync](plans.md#from-a-plan-to-the-quotas), so a lost call is
+    corrected within a day.
+  - **No call** for a subscription that is `deleting` or `deleted`, so a move into either sends nothing, and for a
+    tenant with no row in the region directory, whose job succeeds because the copy has nowhere to go yet.
+  - **A failed call** fails the job and the job queue retries it. The warning names the subscription and the cell,
+    never the tenant. The job changes no subscription, so it writes no audit record.
 - **The billing page** _(planned for M34, #4978)_. A link to the operator's billing page, the `billingUrl` of `GET /api/me`. The link
   comes from the cell setting `Cell:BillingPageUrl`, see [cell settings](host-settings.md#cell-settings).
   Without that setting, no billing link shows.

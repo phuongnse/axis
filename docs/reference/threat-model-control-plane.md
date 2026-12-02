@@ -173,7 +173,7 @@ flowchart LR
     Route -->|keeps the answer in| Keys
     Route -->|changes| Subs
     Route -->|appends to| Audit
-    Route -->|queues writeQuotas and resumeTenant in| Queue
+    Route -->|queues writeQuotas, writeSubscription and resumeTenant in| Queue
     Route -->|reads usage from| Cell
 ```
 

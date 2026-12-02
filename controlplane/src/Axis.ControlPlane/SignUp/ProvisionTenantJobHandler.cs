@@ -4,6 +4,7 @@ using Axis.ControlPlane.Emails;
 using Axis.ControlPlane.Jobs;
 using Axis.ControlPlane.Plans;
 using Axis.ControlPlane.RegionDirectory;
+using Axis.ControlPlane.Subscriptions;
 using Axis.Tenancy;
 using Npgsql;
 
@@ -17,8 +18,8 @@ namespace Axis.ControlPlane.SignUp;
 /// on every run, as the cell refuses the same key with another body. A tenant that the directory holds already goes to its own cell again,
 /// and not to a cell the <see cref="CellPicker"/> chooses, so a run that follows a crash never creates a second tenant. With no cell left the
 /// sign-up is <c>queued</c> and the job queues itself again in 5 minutes and succeeds, so the wait for an operator does not use up its
-/// retries. The job follows the cell's create job to its end and then queues the <c>tenantReady</c> email in the transaction that sets
-/// <c>ready</c>, so a second run sends none. A failed cell job makes the sign-up <c>delayed</c>, logs an error that names the sign-up, the cell
+/// retries. The job follows the cell's create job to its end and then queues the <c>tenantReady</c> email, and the <c>writeSubscription</c> job of each live subscription of the sign-up, in the transaction that sets
+/// <c>ready</c>, so a second run sends none. The cell's copy of a subscription can only be written once the tenant is in its cell. A failed cell job makes the sign-up <c>delayed</c>, logs an error that names the sign-up, the cell
 /// and the cell's job, and queues the <c>provisioningDelayed</c> email in the transaction that sets <c>delayed</c>, so a second run sends none.
 /// The run then succeeds, as a retry asks the cell for the same failed job. A sign-up that is not verified is skipped.
 /// </summary>
@@ -178,6 +179,29 @@ internal sealed partial class ProvisionTenantJobHandler(
             if (await update.ExecuteNonQueryAsync(cancellationToken) == 0)
             {
                 return;
+            }
+        }
+
+        if (progress == "ready")
+        {
+            // The tenant exists in its cell now, so the cell can take the copy of its subscription, see docs/reference/subscriptions.md#what-a-tenant-administrator-sees.
+            var subscriptionIds = new List<Guid>();
+            await using (var select = new NpgsqlCommand(
+                "SELECT id FROM control_plane.subscriptions WHERE sign_up_id = @id AND state NOT IN ('deleting', 'deleted') ORDER BY id",
+                connection,
+                transaction))
+            {
+                select.Parameters.AddWithValue("id", signUpId);
+                await using var reader = await select.ExecuteReaderAsync(cancellationToken);
+                while (await reader.ReadAsync(cancellationToken))
+                {
+                    subscriptionIds.Add(reader.GetGuid(0));
+                }
+            }
+
+            foreach (var subscriptionId in subscriptionIds)
+            {
+                await SubscriptionCopy.EnqueueAsync(connection, transaction, subscriptionId, cancellationToken);
             }
         }
 
