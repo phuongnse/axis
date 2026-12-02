@@ -86,6 +86,39 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
      test whose section or decision asks for one whole flow keeps it.
   4. **Otherwise the owner decides.** When none of these fits, the owner decides, and the test keeps what it
      proves rather than being narrowed.
+- **Texts by key.** _(planned, #5456)_ A test of the platform finds and checks each screen text by
+  its key in the text resources, through `text()` or `textPattern()` of its runner's helper, so a
+  reworded text changes no test and a removed key fails the type check. The texts of an application,
+  which a test or a sample writes, stay as written.
+  - **Playwright specs.** _(planned, #5456)_ Lint refuses a platform text written out in a spec or
+    a helper under `tests/e2e`.
+  - **Vitest tests.** _(planned, #5465)_ Lint refuses a platform text written out in a Vitest test.
+- **Errors by type.** _(planned, #5481)_ A .NET test checks a problem answer by its `type`, not its
+  title, through a shared assertion that prints the whole answer when it fails.
+- **Waits.** _(planned, #5475)_ A test waits for a state through the shared helpers of its runner,
+  never for a time. In every .NET test project, waits go through `Polling`, and lint refuses
+  `Task.Delay` and `Thread.Sleep`.
+  - **Nothing happened.** _(planned, #5464)_ A check that something did not happen first waits for
+    the signal that the step it watches has run. Lint refuses a fixed wait in every Playwright spec
+    and helper.
+  - **Vitest waits.** _(planned, #5470)_ Every Vitest test shows that nothing happened through one
+    shared helper, and lint refuses a fixed sleep.
+  - **Today's date.** _(planned, #5476)_ A .NET test that needs today's date takes it from a fixed
+    clock or from the server, and lint refuses a date of the real clock.
+- **Failure messages.** _(planned, #5477)_ An assertion prints its expected and actual values. In
+  every .NET test project, a JSON comparison goes through `JsonAssert.Equal`, and lint refuses
+  `Assert.True` or `Assert.False` over a comparison or a compound condition.
+  - **Vitest failures.** _(planned, #5471)_ A failed Vitest query names the focused element and the
+    open dialog or menu, and lint refuses a boolean assertion over a compound condition.
+- **Test levels.** _(planned, #5463)_ Each level proves what it alone can, as
+  [D176](decisions/d176-tests-find-what-they-check-by-stable-handles-a-browser-test-runs-once-more-before-it-fails-and-every-failure-shows-its-cause.md)
+  says. The design system's previews and contrast run in the `ui` check, with no server.
+  - **Integration classes.** _(planned, #5479)_ Every class of an integration test project uses a
+    test container. A class that needs none lives in the unit test project of the code it tests.
+  - **Vitest setup.** _(planned, #5469)_ Every Vitest test runs without motion, waits up to one
+    shared time-out and starts from clean module state.
+  - **Library parts.** _(planned, #5472)_ A Vitest test finds a part of the UI library only through
+    `web/src/test/antd.ts`, and lint refuses an `ant-` class in any other Vitest test file.
 
 ## Shared test services
 
@@ -103,6 +136,8 @@ The integration tests share their containers, so a run starts each service at mo
   `pg_stat_activity` filter on `current_database()`, so they neither see nor end other classes'
   sessions. Tests that count or drop scenario databases use the scenario role `axis_scenario_counted`,
   act only on its databases, and share one collection, so they never drop each other's.
+- **Control plane.** _(planned, #5473)_ The control plane's integration tests follow the PostgreSQL
+  rule above, and their hosts run no recurring job unless a test starts it.
 - **Models.** No test calls a paid model. Tests that need a model's answer use the scripted adapter,
   see [model bindings](reference/model-bindings.md#bindings).
 - **Scenarios.** `scripts/integration.sh` runs the scenarios of every application under

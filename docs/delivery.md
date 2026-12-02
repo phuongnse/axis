@@ -235,7 +235,7 @@ that holds it.
   [test runs and reports](development.md#skipped-suites).
 - **The performance tests run on `main` only,** in the performance workflow, and neither in NexKit's
   checks nor in CI's integration jobs, because they depend on the runner's load, as
-  [D97](decisions/d97-reliable-test-runs.md) says.
+  [D176](decisions/d176-tests-find-what-they-check-by-stable-handles-a-browser-test-runs-once-more-before-it-fails-and-every-failure-shows-its-cause.md) says.
 - **NexKit restores the dependency caches that CI on `main` saves:** NuGet, npm, the Playwright
   browsers, the pinned chart tools and schemas of [setup](development.md#setup), the container images
   of the integration, E2E and smoke checks, and the PostgreSQL tools layer of the

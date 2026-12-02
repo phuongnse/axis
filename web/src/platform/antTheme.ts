@@ -15,7 +15,7 @@ const keepLink: typeof theme.darkAlgorithm = (seed, map) => {
 /**
  * The theme for one mode. Ant Design keeps its algorithm and derives hover and active colours from it. Page values
  * replace the token file's values where the theme can use them. Under reduced motion, Ant Design shows and hides
- * its components at once, see D97.
+ * its components at once, see D176.
  */
 export function antThemeFor(mode: ThemeMode, page?: PageTokenValues, reducedMotion = false): ThemeConfig {
   const { colour, type, spacing, radius, shadow } = designTokensFor(mode, page)

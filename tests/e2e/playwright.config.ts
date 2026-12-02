@@ -57,7 +57,7 @@ export default defineConfig({
     actionTimeout: 15_000,
     trace: 'retain-on-failure',
     // The SPA turns its animations off for this preference, so no step clicks during an opening animation or a
-    // fading overlay (D97). Every project inherits it.
+    // fading overlay (D176). Every project inherits it.
     reducedMotion: 'reduce',
   },
   projects: [

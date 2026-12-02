@@ -431,8 +431,8 @@ adds the owner's acceptance.
 
 ## Test runs and reports
 
-This section says which suites a run skips, how CI and NexKit split the slow suites into shards, where
-the results go, and how a flaky test is handled.
+This section says which suites a run skips, how CI and NexKit split the slow suites into shards, what
+the test checks build, where the results go, and how a flaky test is handled.
 
 ### Skipped suites
 
@@ -461,11 +461,13 @@ change since NexKit's commit can affect.
   and which commit it compared with. A skipped suite is listed as skipped, and on GitHub Actions it
   gets a notice annotation, so the run's page lists what each check skipped. GitHub shows the check's
   job as passed, because the job decides what to skip only after it starts.
+- **The tests a change reaches.** _(planned, #5483)_ A script lists the tests that a change can reach,
+  so an agent runs them before it finishes.
 
 ### Shards
 
 NexKit's `e2e`, `integration`, `smoke` and `test` checks run in as many shards as their split's `--count` prints,
-as [D97](decisions/d97-reliable-test-runs.md) says: `e2e-1` to `e2e-N`, each with `NEXKIT_SHARD=k/N`, and [CI on
+as [D176](decisions/d176-tests-find-what-they-check-by-stable-handles-a-browser-test-runs-once-more-before-it-fails-and-every-failure-shows-its-cause.md) says: `e2e-1` to `e2e-N`, each with `NEXKIT_SHARD=k/N`, and [CI on
 main](delivery.md#ci-on-main) runs the same. A check's `max` matches its split's cap, since NexKit fails a count
 above it. Two NexKit rounds at their caps fit within the jobs that GitHub's Pro plan runs at once, as
 `nexkit-shards.test.mjs` checks, and when a third round or CI on `main` and its two scans run beside them, a few
@@ -529,6 +531,11 @@ jobs may wait.
   `scripts/performance.sh` runs it. The class joins its project's performance collection, which runs
   alone, one class at a time, and a guard test fails when a `*PerformanceTests` class is outside that
   collection.
+- **Builds.** _(planned, #5462)_ The test checks build what they run without the type check, which
+  belongs to the build and lint checks, so a type error fails only those.
+- **The `ui` check.** _(planned, #5463)_ The design system's previews, its contrast and the select
+  helper's own test run in a check of their own, with no server, only when a change can reach the user
+  interface. The E2E shards hold the journeys and the checks of denied access.
 
 ### Results and logs
 
@@ -557,6 +564,10 @@ suite and time from its JUnit file. On GitHub Actions the summary goes to the jo
 test becomes an error annotation. The failed tests are also listed at the end of the job log, with each
 message cut to 20 lines.
 
+- **The failure block.** _(planned, #5461)_ At the end of each check's output, after any logs, each
+  failed test gets its assertion with the expected and actual values, and a browser test also gets its
+  page's accessibility snapshot.
+
 The Duration column shows how long the suite's command ran, as `run_suite` measures it. A suite that no
 command of its own runs, such as `scenarios-<application name>` and the control plane integration suite,
 shows the time in its JUnit file instead. Vitest's JUnit file adds up its files' times across parallel
@@ -570,13 +581,19 @@ A failure names the scenario and the step. To run them by hand, run
 
 ### Flaky tests
 
-Playwright does not retry a failed test, on CI or locally, so a flaky test fails its job, and its trace is kept. On
-`main`, NexKit runs a failed job once more, and a run that passes only on that retry is recorded on a `bug` issue.
+- **A second run for browser tests.** _(planned, #5460)_ A Playwright test that fails runs once more
+  in its check, on CI and in NexKit's checks. A pass on that run passes the check, and the report lists
+  the test as flaky. A failed test keeps its trace.
+- **Flaky tests become issues.** _(planned, #5484)_ A test that passed only on its second run, in a
+  round or in CI on `main`, is recorded on a `nexkit:flaky` issue.
+- **Unit and integration tests run once** in their check, so a flaky one fails it. On `main`, NexKit runs a
+  failed job once more, and a run that passes only on that retry is recorded on a `bug` issue.
 
 A test that fails at times is fixed by its cause, for every test with that cause, as
-[D97](decisions/d97-reliable-test-runs.md) says. The plan of its `bug` issue names the cause's
+[D176](decisions/d176-tests-find-what-they-check-by-stable-handles-a-browser-test-runs-once-more-before-it-fails-and-every-failure-shows-its-cause.md) says. The plan of its issue names the cause's
 class. When that class has failed a test before, the change fixes or guards every test of the
-class, through a shared helper, a fixture or a lint rule. The classes seen so far and their guards:
+class, through a shared helper, a fixture or a lint rule. When a class fails again behind its guard,
+the change fixes the guard. The classes seen so far and their guards:
 
 | Cause                                      | Guard                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -585,7 +602,7 @@ class, through a shared helper, a fixture or a lint rule. The classes seen so fa
 | The real clock                             | A test fixes the time with `axis.now` and runs schedules in UTC                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | State left by another test                 | A test counts from its own baseline                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | Planner statistics                         | A seed that a plan depends on runs `ANALYZE` over every row                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| The MinIO test container cuts a connection | `MinioFixture.ReadObjectAsync` reads an object, `MinioFixture.UploadObjectAsync` uploads one, `MinioFixture.CreateBucketAsync` creates a bucket and `MinioFixture.ListKeysAsync` lists a bucket's keys. Each tries again from the start up to five times when the connection drops or MinIO answers that the client disconnected, waiting half a second, then 1, 2 and 4 seconds. A create that finds the bucket already owned counts as created, because the S3 client may have sent it once already                                                                                                                                                                                                                          |
+| The MinIO test container cuts a connection | `MinioFixture.ReadObjectAsync` reads an object, `MinioFixture.UploadObjectAsync` uploads one, `MinioFixture.CreateBucketAsync` creates a bucket and `MinioFixture.ListKeysAsync` lists a bucket's keys. Each tries again from the start up to five times when the connection drops or MinIO answers that the client disconnected, waiting half a second, then 1, 2 and 4 seconds. A create that finds the bucket already owned counts as created, because the S3 client may have sent it once already. _(planned, #5474)_ The container counts as ready only when its final server answers, and every test reaches it through `MinioFixture`                                                                                                                                                                                                                          |
 | A read of the page that does not wait      | A step that acts on what a list shows waits for it with a retrying assertion such as `toHaveCount`, not a single `count()` right after a click or a change of address, and a step that needs to know which files the server wrote reads them from the folder                                                                                                                                                                                                                                                                                                                                                                                                               |
 | A canvas drawing older than the last save  | The page and form canvases post the draft again after each save, so a label whose texts Save wrote draws without its error, see [page designer](reference/studio-editors-by-kind.md#page-designer)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 
