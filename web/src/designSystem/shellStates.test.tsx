@@ -88,6 +88,7 @@ describe('the design-system shell states', () => {
     ['Users page', 'Users', 'link', 'Priya Raman'],
     ['User page', 'Priya Raman', 'heading', 'Priya Raman'],
     ['Usage', 'Users', 'link', 'Open billing page'],
+    ['Usage without a plan', 'Users', 'heading', 'Usage'],
   ] as const)(
     'draws the %s with its title alone in the band over fixtures',
     async (caption, title, role, loaded) => {

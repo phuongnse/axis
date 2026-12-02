@@ -924,6 +924,12 @@ export function waitingUser(waiting: { terms?: OperatorTermsDocument; dpa?: Oper
 /** The current user of the Usage state: an administrator in a cell whose operator has a billing page. */
 export const usageUser: CurrentUser = { ...currentUser, billingUrl: 'https://billing.example.com/axis' }
 
+/** The start of the day `days` after today in UTC, so a next date always reads the same distance ahead. */
+const daysAhead = (days: number) =>
+  new Date(
+    Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() + days),
+  ).toISOString()
+
 /**
  * Thirty days of a tenant's usage, newest first, from 2026-12-01 back, as `GET /api/tenant/usage` answers them. The
  * stored bytes grow day by day, and the emails, connector calls and background jobs dip at the weekend, so a chart of
@@ -967,11 +973,29 @@ export const tenantUsage: TenantUsage = {
   subscription: {
     planName: { en: 'Trial', vi: 'Dùng thử' },
     state: 'trialing',
-    nextAt: new Date(
-      Date.UTC(new Date().getUTCFullYear(), new Date().getUTCMonth(), new Date().getUTCDate() + 14),
-    ).toISOString(),
+    nextAt: daysAhead(14),
   },
 }
+
+const paidPlan = { en: 'Standard', vi: 'Tiêu chuẩn' }
+
+/**
+ * Proposed: the usage of a tenant in each other state of its subscription, each with the next date the state names:
+ * the day after the paid-through date, the end of the grace, the deletion and the end of a cancelled subscription, see
+ * docs/reference/subscriptions.md#states.
+ */
+export const tenantUsageByState = {
+  active: { ...tenantUsage, subscription: { planName: paidPlan, state: 'active', nextAt: daysAhead(21) } },
+  pastDue: { ...tenantUsage, subscription: { planName: paidPlan, state: 'pastDue', nextAt: daysAhead(9) } },
+  readOnly: { ...tenantUsage, subscription: { planName: paidPlan, state: 'readOnly', nextAt: daysAhead(60) } },
+  cancelled: { ...tenantUsage, subscription: { planName: paidPlan, state: 'cancelled', nextAt: daysAhead(10) } },
+} satisfies Record<string, TenantUsage>
+
+/** The usage of a tenant with no subscription in the control plane, which shows no plan, next date or billing link. */
+export const tenantUsageWithoutPlan: TenantUsage = { ...tenantUsage, subscription: null }
+
+/** The administrator of a read-only tenant, whose shell shows the read-only banner on every page. */
+export const readOnlyUsageUser: CurrentUser = { ...usageUser, tenantStatus: 'readOnly' }
 
 /** The texts of the instance's release: its process's title and its steps' labels, in English. */
 const approveTexts: Record<string, string> = {

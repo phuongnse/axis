@@ -4,6 +4,8 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { SignInCard } from '../pages/HomePage'
 import { ChartWidget } from '../platform/ChartWidget'
 import { resetCurrentUser } from '../platform/currentUserCache'
+import type { CurrentUser } from '../platform/currentUser'
+import type { TenantUsage } from '../platform/tenantUsage'
 import { DetailWidget } from '../platform/DetailWidget'
 import { FormWidget } from '../platform/FormWidget'
 import { KpiWidget } from '../platform/KpiWidget'
@@ -73,6 +75,9 @@ import {
   shellUserId,
   tenantUsage,
   usageUser,
+  tenantUsageByState,
+  tenantUsageWithoutPlan,
+  readOnlyUsageUser,
   signUpApplications,
   signUpDocuments,
   signUpRegion,
@@ -209,6 +214,21 @@ function studioDesignerStates(resourceId: string): readonly PreviewState[] {
 const shellFrameHeight = 800
 
 /** What a preview draws: its states, each the shared widget component over fixture metadata. */
+/** A state of the users page scrolled to its Usage section, over `usage` and the signed-in `user`. */
+function usageState(caption: string, usage: TenantUsage, user: CurrentUser) {
+  return {
+    caption,
+    draw: () => (
+      <ScrolledOnMount selector='[data-testid="studio-section-tenant-usage"]'>
+        <ShellPreview />
+      </ScrolledOnMount>
+    ),
+    fixtures: { '/api/tenant/usage': () => usage, '/api/me': () => user },
+    entry: '/users',
+    frameHeight: shellFrameHeight,
+  }
+}
+
 export const previews: Record<string, readonly PreviewState[]> = {
   table: [
     ...withAndWithoutData(
@@ -384,17 +404,12 @@ export const previews: Record<string, readonly PreviewState[]> = {
       entry: `/users/${shellUserId}`,
       frameHeight: shellFrameHeight,
     },
-    {
-      caption: 'Usage',
-      draw: () => (
-        <ScrolledOnMount selector='[data-testid="studio-section-tenant-usage"]'>
-          <ShellPreview />
-        </ScrolledOnMount>
-      ),
-      fixtures: { '/api/tenant/usage': () => tenantUsage, '/api/me': () => usageUser },
-      entry: '/users',
-      frameHeight: shellFrameHeight,
-    },
+    usageState('Usage', tenantUsage, usageUser),
+    usageState('Usage active', tenantUsageByState.active, usageUser),
+    usageState('Usage payment overdue', tenantUsageByState.pastDue, usageUser),
+    usageState('Usage read-only', tenantUsageByState.readOnly, readOnlyUsageUser),
+    usageState('Usage cancelled', tenantUsageByState.cancelled, usageUser),
+    usageState('Usage without a plan', tenantUsageWithoutPlan, usageUser),
     {
       caption: 'New terms',
       draw: () => <ShellPreview />,
