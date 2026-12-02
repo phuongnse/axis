@@ -94,6 +94,7 @@ public sealed class StorageQuotaRouteTests
         "POST /api/cell/tenants/{id}/suspend",
         "PUT /api/cell/tenants/{id}/operator-terms",
         "PUT /api/cell/tenants/{id}/quotas",
+        "PUT /api/cell/tenants/{id}/subscription",
 
         // A tenant administrator's export writes only platform rows (a job and an audit record), and a tenant over its
         // quota must still be able to take its data.

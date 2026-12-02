@@ -200,6 +200,7 @@ internal sealed class TenantPurge(
         await platform.TenantUsage.Where(row => row.TenantId == id).ExecuteDeleteAsync(cancellationToken);
         await platform.TenantUsageLatest.Where(row => row.TenantId == id).ExecuteDeleteAsync(cancellationToken);
         await platform.TenantDailyCounters.Where(row => row.TenantId == id).ExecuteDeleteAsync(cancellationToken);
+        await platform.TenantSubscriptions.Where(row => row.TenantId == id).ExecuteDeleteAsync(cancellationToken);
     }
 
     // The row cascades to the host requests, bindings, platform providers, legal links, backup time, and the operator's current terms and their acceptances.

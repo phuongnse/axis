@@ -866,6 +866,68 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
     }
 
     [Fact]
+    public async Task A_subscription_copy_with_a_bad_body_answers_400_and_stores_nothing()
+    {
+        await using var factory = await StartAsync();
+        using var client = CreateClient(factory, _console);
+        var token = await TokenAsync(_realm, CallerClientId, ClientSecret);
+        var name = new Dictionary<string, string> { ["en"] = "Team", ["vi"] = "Nhóm" };
+        const string path = "/api/cell/tenants/b/subscription";
+        const string next = "2026-12-16T00:00:00Z";
+
+        var bodies = new object?[]
+        {
+            new { planName = name, state = "deleting", nextAt = next },
+            new { planName = name, state = "nope", nextAt = next },
+            new { planName = new Dictionary<string, string> { ["en"] = "Team" }, state = "active", nextAt = next },
+            new { planName = new Dictionary<string, string> { ["en"] = "Team", ["vi"] = " " }, state = "active", nextAt = next },
+            new { planName = new Dictionary<string, string> { ["en"] = "Team", ["vi"] = "Nhóm", ["fr"] = "Équipe" }, state = "active", nextAt = next },
+            new { planName = name, state = "active" },
+            new { planName = name, nextAt = next },
+            null,
+        };
+        foreach (var body in bodies)
+        {
+            using var response = await SendAsync(client, HttpMethod.Put, path, token, body);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        }
+
+        // The body is checked before the tenant is looked up.
+        using var unknownTenant = await SendAsync(client, HttpMethod.Put, "/api/cell/tenants/nobody/subscription", token, new { planName = name, state = "nope", nextAt = next });
+        Assert.Equal(HttpStatusCode.BadRequest, unknownTenant.StatusCode);
+        Assert.Equal(0, await CountAsync("platform.tenant_subscriptions"));
+        Assert.Equal(0, await CountAsync("platform.audit_records"));
+    }
+
+    [Fact]
+    public async Task Setting_a_subscription_copy_without_the_role_answers_403_and_an_unknown_or_preview_tenant_answers_404()
+    {
+        await using var factory = await StartAsync();
+        using var client = CreateClient(factory, _console);
+        var operatorToken = await TokenAsync(_realm, CallerClientId, ClientSecret);
+        var noRoleToken = await TokenAsync(_realm, NoRoleClientId, ClientSecret);
+        var body = new
+        {
+            planName = new Dictionary<string, string> { ["en"] = "Team", ["vi"] = "Nhóm" },
+            state = "active",
+            nextAt = "2026-12-16T00:00:00Z",
+        };
+
+        using var noRole = await SendAsync(client, HttpMethod.Put, "/api/cell/tenants/b/subscription", noRoleToken, body);
+        using var none = await SendAsync(client, HttpMethod.Put, "/api/cell/tenants/b/subscription", token: null, body);
+        using var unknown = await SendAsync(client, HttpMethod.Put, "/api/cell/tenants/nobody/subscription", operatorToken, body);
+        using var preview = await SendAsync(client, HttpMethod.Put, "/api/cell/tenants/a-preview/subscription", operatorToken, body);
+
+        Assert.Equal(HttpStatusCode.Forbidden, noRole.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, none.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, preview.StatusCode);
+        Assert.Equal(0, await CountAsync("platform.tenant_subscriptions"));
+        Assert.Equal(0, await CountAsync("platform.audit_records"));
+    }
+
+    [Fact]
     public async Task A_host_request_answers_201_with_the_token_the_txt_record_and_the_cname_and_stores_a_pending_row()
     {
         await using var factory = await StartAsync();
@@ -2357,7 +2419,7 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
         return records;
     }
 
-    private static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string path, string? token, object body)
+    private static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string path, string? token, object? body)
     {
         using var request = new HttpRequestMessage(method, new Uri(path, UriKind.Relative)) { Content = JsonContent.Create(body) };
         if (token is not null)
