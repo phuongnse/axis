@@ -8,6 +8,13 @@ create` fails at its realm step.
 Realms made by `tenant create` name the login theme `axis`, which `npm run build:keycloak-theme --prefix web` builds into
 `artifacts/keycloak-theme`. Mount it at `/opt/keycloak/themes/`. Without it, Keycloak shows its own sign-in page.
 
+`provider/` holds the Java source of Axis's Keycloak provider, a jar that adds the client policy executor
+`axis-redirect-addresses` to Keycloak, see
+[Axis's Keycloak provider](../../docs/reference/identity-provider.md#axiss-keycloak-provider). `bash
+scripts/lib/build-keycloak-provider.sh` builds it into `artifacts/keycloak-providers`, and Keycloak loads it from
+`/opt/keycloak/providers`. Compose, `scripts/dev.sh`, the integration and performance tests and the Compose smoke test
+load it. No realm uses it yet.
+
 The on-premises Compose example in `deploy/compose/` mounts both: the password list from this folder and the theme
 from `AXIS_IDENTITY_THEME_DIR`, see [on premises](../../docs/reference/installation-on-premises.md#on-premises). The Helm chart
 mounts both from the volumes `identity.passwordBlacklists.volume` and `identity.theme.volume`, see

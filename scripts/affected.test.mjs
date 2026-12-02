@@ -372,9 +372,10 @@ describe("check scripts", () => {
       "git",
       `[ "$1" = diff ] && printf '%s\\n' "$FAKE_CHANGED"\nexit 0\n`,
     );
+    // A docker build succeeds, as the provider build that integration.sh and performance.sh run needs. Every other call fails.
     writeExecutable(
       "docker",
-      `printf '%s\\n' "$*" >>"$FAKE_DOCKER_LOG"\nexit 1\n`,
+      `printf '%s\\n' "$*" >>"$FAKE_DOCKER_LOG"\n[ "$1" = build ] && exit 0\nexit 1\n`,
     );
     // Logs each call and writes a passing JUnit file where the call asks for one.
     writeExecutable(

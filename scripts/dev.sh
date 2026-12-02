@@ -4,7 +4,8 @@
 # PostgreSQL accepts connections, Keycloak's development realm answers and the stub answers. The
 # server signs people in through that realm at /api/auth/sign-in. Before the server starts, this script adds the axis first
 # login flow to the realm through the admin API. The SPA does not offer it yet. The realm signs
-# people in on the Axis theme, which this script builds into artifacts/keycloak-theme before Keycloak starts. It copies the sample
+# people in on the Axis theme, which this script builds into artifacts/keycloak-theme before Keycloak starts. It builds Axis's Keycloak
+# provider into artifacts/keycloak-providers there too, see docs/reference/identity-provider.md#axiss-keycloak-provider. It copies the sample
 # themes of samples/keycloak/themes beside it, so the company realm signs people in on a look of its own, and writes the
 # open source licences list that /licences shows. It gives the default tenant example privacy and terms links and a terms
 # version, so the identity provider shows the legal line and the terms step.
@@ -88,9 +89,11 @@ if [ ! -d web/node_modules ] || ! cmp -s web/package-lock.json "$marker"; then
   cp web/package-lock.json "$marker"
 fi
 
-# Keycloak's compose service mounts the theme from artifacts/keycloak-theme.
+# Keycloak's compose service mounts the theme from artifacts/keycloak-theme and Axis's Keycloak provider from artifacts/keycloak-providers.
 log "Building the Keycloak theme"
 npm run build:keycloak-theme --prefix web
+log "Building Axis's Keycloak provider"
+bash scripts/lib/build-keycloak-provider.sh
 
 # The sample themes are sample data, so only this script copies them. The Vite build empties only axis/login/resources,
 # so the copies stay.

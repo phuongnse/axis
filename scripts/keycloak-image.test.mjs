@@ -27,6 +27,7 @@ describe('the repository', () => {
   test('finds the references in the files that name Keycloak', () => {
     const found = new Set(references.map((reference) => reference.file))
     for (const file of [
+      'Dockerfile',
       'tests/Axis.Integration.Tests/KeycloakFixture.cs',
       'scripts/e2e.sh',
       'compose.yaml',
