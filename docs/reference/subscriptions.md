@@ -157,8 +157,7 @@ and `POST /api/cell/tenants/{id}/read-only` set and `resume` clears.
 ## What a tenant administrator sees
 
 A tenant administrator can read the tenant's plan and subscription from the tenant's own host, so they see what
-the tenant has and when its next step comes, without asking the operator. The route is built, and the screen that
-shows it is planned.
+the tenant has and when its next step comes, without asking the operator.
 
 - **Where** _(planned for M34, #4978)_. The Usage section of the users page, see
   [export data and usage](platform-pages.md#export-data-and-usage).
