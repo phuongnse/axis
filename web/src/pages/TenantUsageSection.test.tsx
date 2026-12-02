@@ -1,16 +1,21 @@
 import { act, render, screen, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
-import { TenantUsageDayTable } from '../platform/TenantUsageDayTable'
+import type { ChartDrawingProps } from '../platform/ChartDrawing'
 import { TextProvider } from '../platform/TextProvider'
 import type { TenantUsage } from '../platform/tenantUsage'
 import { PlatformContext, type Platform } from './context'
 import { TenantUsageSection } from './TenantUsageSection'
 
-vi.mock('../platform/TenantUsageDayTable', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../platform/TenantUsageDayTable')>()
-  return { TenantUsageDayTable: vi.fn(original.TenantUsageDayTable) }
-})
+// The chart library is not under test here. The mock stands in for the drawing, so the real `Chart` and its data table
+// render, and it records what each chart is given.
+const drawn = vi.hoisted(() => ({ props: [] as unknown[] }))
+vi.mock('../platform/ChartDrawing', () => ({
+  default: (props: ChartDrawingProps) => {
+    drawn.props.push(props)
+    return <div role="img" aria-label={props.title} />
+  },
+}))
 
 const platform: Platform = {
   site: {
@@ -74,6 +79,15 @@ async function quotaRow(key: string): Promise<HTMLElement> {
   return row
 }
 
+/** The props of the last drawing of each chart, by the chart's title. */
+function lastDrawings(): Map<string, ChartDrawingProps> {
+  const byTitle = new Map<string, ChartDrawingProps>()
+  for (const props of drawn.props as ChartDrawingProps[]) {
+    byTitle.set(props.title, props)
+  }
+  return byTitle
+}
+
 /** The text of each cell of a row, in order. */
 function cellTexts(row: HTMLElement): string[] {
   return within(row)
@@ -100,6 +114,10 @@ function renderSection() {
     </PlatformContext.Provider>,
   )
 }
+
+beforeEach(() => {
+  drawn.props.length = 0
+})
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -177,18 +195,46 @@ describe('TenantUsageSection', () => {
     expect(within(queries).queryByRole('progressbar')).toBeNull()
   })
 
-  it('lists one row per day of the answer', async () => {
+  it('draws the days as Storage and Activity charts, oldest first', async () => {
     stubServer(json(usage))
     renderSection()
 
     const days = await screen.findByTestId('tenant-usage-days')
-    const rows = within(days).getAllByRole('row')
-    expect(rows).toHaveLength(3)
-    expect(within(rows[1]).getByText('3 MB')).toBeVisible()
-    expect(vi.mocked(TenantUsageDayTable)).toHaveBeenCalledWith(
-      expect.objectContaining({ days: usage.days, locale: 'en', testId: 'tenant-usage-days' }),
-      undefined,
-    )
+    expect(within(days).getByText('Daily usage, last 30 days')).toBeVisible()
+    await vi.waitFor(() => expect(lastDrawings().size).toBe(2))
+
+    const drawings = lastDrawings()
+    const storage = drawings.get('Storage')
+    const activity = drawings.get('Activity')
+    expect(storage?.kind).toBe('line')
+    expect(activity?.kind).toBe('line')
+
+    const oldestFirst = ['11/05/2026', '11/06/2026']
+    expect(storage?.categories).toEqual(oldestFirst)
+    expect(activity?.categories).toEqual(oldestFirst)
+
+    expect(storage?.series.map((series) => series.label)).toEqual(['Database', 'Files'])
+    expect(storage?.series[0].values).toEqual([3, 3])
+    expect(storage?.format?.(3)).toBe('3 MB')
+
+    expect(activity?.series.map((series) => series.label)).toEqual([
+      'Emails sent',
+      'Connector calls',
+      'Background jobs run',
+    ])
+    expect(activity?.series[0].values).toEqual([0, 4])
+  })
+
+  it('shows the empty state and no chart when there are no days', async () => {
+    stubServer(json({ ...usage, days: [] }))
+    renderSection()
+
+    await quotaRow('storage')
+    const days = screen.getByTestId('tenant-usage-days')
+    expect(within(days).getByText('Daily usage, last 30 days')).toBeVisible()
+    expect(within(days).getByText('No usage recorded yet.')).toBeVisible()
+    expect(screen.queryAllByRole('img')).toHaveLength(0)
+    expect(drawn.props).toHaveLength(0)
   })
 
   it('renders nothing when the route answers 404', async () => {

@@ -248,7 +248,7 @@ are `shell.users.usage.*`.
   the last column and takes the width left. It holds a 6 px `Progress` bar for a counted quota with a limit:
   `primary` under 80%, `warning` from 80% and `danger` at the limit. Other rows show the em dash. No tag marks a quota
   at its limit, so Used, Limit and the bar's level say it.
-- **The last 30 days** _(planned for M34, #4978)_. Under the quotas, "Daily usage, last 30 days" / "Mức sử dụng theo ngày, 30 ngày qua", strong,
+- **The last 30 days**. Under the quotas, "Daily usage, last 30 days" / "Mức sử dụng theo ngày, 30 ngày qua", strong,
   heads two shared `Chart`s, one above the other, `spacing-lg` apart. Each has its name muted above it. **Storage** /
   **Dung lượng** plots the database and the files in megabytes, with round axis steps and `formatBytes` on the axis and
   in the tooltip. **Activity** / **Hoạt động** plots the emails sent, the connector calls and the background jobs run as
