@@ -14,6 +14,7 @@ import { FilterBar } from './FilterBar'
 import { enumLabel, formatValue, isNumeric } from './formatValue'
 import { ImportDialog } from './ImportDialog'
 import { importsPath } from './imports'
+import { numberColumn } from './numberColumn'
 import { navigatePath, navigateTarget, type NavigateOpen, type NavigateScope } from './navigateAction'
 import { newIdempotencyKey, startProcess } from './processes'
 import {
@@ -540,12 +541,11 @@ export function TableWidget({ sitePath, pageName, widget, locale, pageValues }: 
       kind: freeTextTypes.includes(field.type) ? 'freeText' : 'fixed',
       // The record API sorts a reference by its id, which is not the label people see, and cannot sort a file.
       sorter: field.type !== 'reference' && field.type !== 'file',
-      align: isNumeric(field.type) ? 'right' : undefined,
       // The author's priority decides which columns move under the row first when room runs out.
       priority: widget.priorities[field.name],
       filter: filterOf(field),
-      // Digits of equal width line up in a column.
-      onCell: () => (isNumeric(field.type) ? { style: { fontVariantNumeric: 'tabular-nums' } } : {}),
+      // A number column sits on the right in digits of equal width.
+      ...(isNumeric(field.type) ? numberColumn : {}),
       render: (value: unknown, record: TableRow) => {
         // A group row of a data source has no id and stays blank. The table draws the dash of any other empty cell.
         if (value === null || value === undefined) {

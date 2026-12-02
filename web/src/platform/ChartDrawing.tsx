@@ -11,13 +11,15 @@ registerComponents([BarChart, LineChart, PieChart, GridComponent, TooltipCompone
 export interface ChartDrawingProps extends ChartData {
   title: string
   height: number
+  /** Writes a value on the value axis and in the tooltip. */
+  format?: (value: number) => string
 }
 
 /**
  * Draws the chart with the chart library. This is the only file that imports it, and `Chart` reaches it through a
  * dynamic import, so the library loads in its own chunk.
  */
-export default function ChartDrawing({ title, height, kind, categories, series }: ChartDrawingProps) {
+export default function ChartDrawing({ title, height, kind, categories, series, format }: ChartDrawingProps) {
   const element = useRef<HTMLDivElement>(null)
   const chart = useRef<EChartsType | null>(null)
   const tokens = useDesignTokens()
@@ -39,8 +41,8 @@ export default function ChartDrawing({ title, height, kind, categories, series }
   }, [])
 
   useEffect(() => {
-    chart.current?.setOption(chartOptionFor({ kind, categories, series }, tokens), { notMerge: true })
-  }, [kind, categories, series, tokens])
+    chart.current?.setOption(chartOptionFor({ kind, categories, series }, tokens, format), { notMerge: true })
+  }, [kind, categories, series, format, tokens])
 
   return <div ref={element} aria-label={title} role="img" style={{ height }} />
 }

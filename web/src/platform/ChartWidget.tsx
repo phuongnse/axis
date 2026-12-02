@@ -8,7 +8,6 @@ import { fetchRecords, type RecordItem, type RecordValue } from './records'
 import type { DataSourceColumn, WidgetMetadata } from './site'
 import { useText } from './texts'
 import { Tile } from './Tile'
-import { visuallyHidden } from './visuallyHidden'
 
 interface ChartWidgetProps {
   /** A chart widget: it has a data source and its `chart` metadata. */
@@ -54,8 +53,9 @@ function cellText(
  * and asks again when one changes. The compiler makes every parameter that the widget leaves unbound
  * optional. It draws at most 100 groups and says so when the data source has more. A null category
  * shows the platform text for an empty value. The chart is a `Tile` with its title as a part heading above it, see
- * docs/reference/detail-chart-kpi-widgets.md. The chart's data is also in a table, inside a hidden wrapper, that only screen readers
- * reach, with the category and each measure as columns, and its values look as they do in a table cell.
+ * docs/reference/detail-chart-kpi-widgets.md#chart-widget. `Chart` draws the chart's data as a table that only screen
+ * readers reach, with the category and each measure as columns. This widget gives each series the text that a table cell
+ * shows for each value.
  */
 export function ChartWidget({ widget, locale, pageValues }: ChartWidgetProps) {
   const t = useText()
@@ -99,14 +99,18 @@ export function ChartWidget({ widget, locale, pageValues }: ChartWidgetProps) {
   )
   const series = useMemo(
     () =>
-      measures.map((measure) => ({
-        label: t(measure.labelKey),
-        values: rows.map((item) => {
-          const value = item.values[measure.name]
-          return value === null || value === undefined ? null : Number(value)
-        }),
-      })),
-    [rows, measures, t],
+      measures.map((measure) => {
+        const column = columns.find((candidate) => candidate.name === measure.name)
+        return {
+          label: t(measure.labelKey),
+          values: rows.map((item) => {
+            const value = item.values[measure.name]
+            return value === null || value === undefined ? null : Number(value)
+          }),
+          texts: rows.map((item) => cellText(column, item, measure.name, { locale, text: t })),
+        }
+      }),
+    [rows, measures, columns, locale, t],
   )
 
   // The note sits above the chart, and shows only with the chart, see docs/reference/actions-and-controls.md#messages.
@@ -120,41 +124,13 @@ export function ChartWidget({ widget, locale, pageValues }: ChartWidgetProps) {
     content = <div data-testid="chart-empty">{t('shell.chart.empty')}</div>
   } else {
     content = (
-      <>
-        <Chart title={title} kind={kind} categories={categories} series={series} />
-        <div style={visuallyHidden}>
-          <table>
-            <caption>{title}</caption>
-            <thead>
-              <tr>
-                <th scope="col">{categoryColumn?.labelKey ? t(categoryColumn.labelKey) : category}</th>
-                {measures.map((measure) => (
-                  <th key={measure.name} scope="col">
-                    {t(measure.labelKey)}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((item, index) => (
-                <tr key={index}>
-                  <th scope="row">{categories[index]}</th>
-                  {measures.map((measure) => (
-                    <td key={measure.name}>
-                      {cellText(
-                        columns.find((candidate) => candidate.name === measure.name),
-                        item,
-                        measure.name,
-                        { locale, text: t },
-                      )}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </>
+      <Chart
+        title={title}
+        kind={kind}
+        categories={categories}
+        series={series}
+        categoryTitle={categoryColumn?.labelKey ? t(categoryColumn.labelKey) : category}
+      />
     )
   }
 

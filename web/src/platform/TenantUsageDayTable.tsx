@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { EmptyDash } from './EmptyValue'
 import { AxisTable, type AxisTableView } from './AxisTable'
 import { useText } from './texts'
+import { numberColumn } from './numberColumn'
 import { formatBytes, type TenantUsageDay } from './tenantUsage'
 
 /**
@@ -51,6 +52,7 @@ export function TenantUsageDayTable({
         {
           key: 'databaseBytes',
           kind: 'fixed',
+          ...numberColumn,
           filter: { kind: 'number' },
           sorter,
           title: t('shell.users.usage.day.databaseBytes'),
@@ -59,6 +61,7 @@ export function TenantUsageDayTable({
         {
           key: 'fileBytes',
           kind: 'fixed',
+          ...numberColumn,
           filter: { kind: 'number' },
           sorter,
           title: t('shell.users.usage.day.fileBytes'),
@@ -67,6 +70,7 @@ export function TenantUsageDayTable({
         {
           key: 'users',
           kind: 'fixed',
+          ...numberColumn,
           filter: { kind: 'number' },
           sorter,
           title: t('shell.users.usage.day.users'),
@@ -75,6 +79,7 @@ export function TenantUsageDayTable({
         {
           key: 'applications',
           kind: 'fixed',
+          ...numberColumn,
           filter: { kind: 'number' },
           sorter,
           title: t('shell.users.usage.day.applications'),
@@ -83,6 +88,7 @@ export function TenantUsageDayTable({
         {
           key: 'emailsSent',
           kind: 'fixed',
+          ...numberColumn,
           filter: { kind: 'number' },
           sorter,
           title: t('shell.users.usage.day.emailsSent'),
@@ -91,6 +97,7 @@ export function TenantUsageDayTable({
         {
           key: 'connectorCalls',
           kind: 'fixed',
+          ...numberColumn,
           filter: { kind: 'number' },
           sorter,
           title: t('shell.users.usage.day.connectorCalls'),
@@ -99,6 +106,7 @@ export function TenantUsageDayTable({
         {
           key: 'workItemsRun',
           kind: 'fixed',
+          ...numberColumn,
           filter: { kind: 'number' },
           sorter,
           title: t('shell.users.usage.day.workItemsRun'),

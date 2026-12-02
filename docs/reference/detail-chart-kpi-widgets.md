@@ -93,20 +93,22 @@ as the [widget binding](data-sources.md#widget-binding) says.
   draw, and the tooltip and the data table keep the source text.
 - **Look.** The shared chart component in `web/src/platform/Chart.tsx` draws bar, line and pie charts from categories
   and labelled series, with series colours from the theme tokens in light and dark mode.
-- **A value format** _(planned for M34, #4978)_. The shared `Chart` takes an optional `format` that writes a value on the value axis and in
-  the tooltip, such as "288 MB". The `chart` widget passes none. `Chart` draws the table that only screen readers reach,
-  so every chart that uses it has one.
+- **A value format.** The shared `Chart` takes an optional `format` that writes a value on the value axis and in
+  the tooltip, such as "288 MB", and in its data table. The `chart` widget passes none. Without a `format`, the chart
+  writes a value as the chart library does. `Chart` draws the table that only screen readers reach, so every chart
+  that uses it has one.
 - **A tile.** A chart is a tile: on `surface` with a `borderSubtle` border, `radius-base` corners and
   `spacing-md` padding, as a home page tile is. Its title is a heading at the `heading5` size, `spacing-sm` above the
   chart, with no header bar and no rule.
 - **Loading the library.** The SPA loads the chart library lazily in its own chunk, as it loads React Flow, so a page
   without a chart never loads it. `scripts/build.sh` prints the chunk's size and fails when the chunk is missing or
   part of the main bundle.
-- **Accessibility.** The title is the chart's accessible name. Screen readers get the data as a table that only they
-  reach, with the category and each measure as columns. The loading, empty, error, null category and
+- **Accessibility.** The title is the chart's accessible name. The shared `Chart` gives screen readers the data as a
+  table that only they reach, with the category's title and each series as columns. The `chart` widget's cells read
+  as a table cell shows them. The loading, empty, error, null category and
   more-than-100-groups texts are platform texts.
-- **Hidden table.** The table that only screen readers reach hides in a `div` with `visuallyHidden`, never
-  on the table itself, because a table sizes to its rows and would spill out of its tile.
+- **Hidden table.** `Chart` draws the table that only screen readers reach, and it shows without waiting for the
+  chart library. It hides in a `div` with `visuallyHidden`, never on the table itself, because a table sizes to its rows and would spill out of its tile.
 
 ### Drill-down
 
