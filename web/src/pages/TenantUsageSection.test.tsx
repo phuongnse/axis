@@ -32,7 +32,7 @@ const usage: TenantUsage = {
   quotas: {
     storage: { limit: gigabyte, used: megabyte * 512 },
     users: { limit: 5, used: 5 },
-    applications: { limit: 10, used: 3 },
+    applications: { limit: 10, used: 8 },
     emailsPerDay: { limit: 100, used: 0 },
     concurrentImports: { limit: 2, used: null },
     concurrentConnectorCalls: { limit: null, used: null },
@@ -64,6 +64,23 @@ const usage: TenantUsage = {
   ],
 }
 
+/** The row of a quota in the quota table, once the answer has loaded. */
+async function quotaRow(key: string): Promise<HTMLElement> {
+  const table = await screen.findByTestId('tenant-usage-quotas')
+  const row = table.querySelector<HTMLElement>(`tbody tr[data-row-key="${key}"]`)
+  if (!row) {
+    throw new Error(`No row for the quota ${key}`)
+  }
+  return row
+}
+
+/** The text of each cell of a row, in order. */
+function cellTexts(row: HTMLElement): string[] {
+  return within(row)
+    .getAllByRole('cell')
+    .map((cell) => cell.textContent ?? '')
+}
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
@@ -90,33 +107,74 @@ afterEach(() => {
 })
 
 describe('TenantUsageSection', () => {
-  it('shows each quota with its limit and use', async () => {
+  it('lists every quota in one table, in the order of the answer', async () => {
     stubServer(json(usage))
     renderSection()
 
-    const section = await screen.findByRole('region', { name: 'Usage' })
-    expect(within(section).getByRole('heading', { name: 'Usage', level: 2 })).toBeVisible()
-    expect(within(screen.getByTestId('tenant-usage-quota-storage')).getByText('512 MB of 1 GB')).toBeVisible()
-    expect(within(screen.getByTestId('tenant-usage-quota-applications')).getByText('3 of 10')).toBeVisible()
-    expect(within(screen.getByTestId('tenant-usage-quota-emailsPerDay')).getByText('0 of 100')).toBeVisible()
-    expect(within(screen.getByTestId('tenant-usage-quota-workerWeight')).getByText('No limit')).toBeVisible()
-    expect(within(screen.getByTestId('tenant-usage-quota-concurrentQueries')).getByText('8')).toBeVisible()
-    const authoring = screen.getByTestId('tenant-usage-quota-authoringRequests')
-    expect(within(authoring).getByText('No limit')).toBeVisible()
-    expect(within(authoring).getByText('12')).toBeVisible()
-    expect(within(screen.getByTestId('tenant-usage-quota-concurrentQueries')).queryByRole('progressbar')).toBeNull()
+    const table = await screen.findByTestId('tenant-usage-quotas')
+    const headers = within(table)
+      .getAllByRole('columnheader')
+      .map((header) => header.textContent)
+    expect(headers).toEqual(['Quota', 'Used', 'Limit', 'Share of limit'])
+    const keys = Array.from(table.querySelectorAll('tbody tr[data-row-key]')).map((row) =>
+      row.getAttribute('data-row-key'),
+    )
+    expect(keys).toEqual(Object.keys(usage.quotas))
   })
 
-  it('marks a quota at its limit in words and leaves the others unmarked', async () => {
+  it('shows the use and the limit of each quota, with a bar at its level', async () => {
     stubServer(json(usage))
     renderSection()
 
-    const users = await screen.findByTestId('tenant-usage-quota-users')
-    expect(within(users).getByText('5 of 5')).toBeVisible()
-    expect(within(users).getByText('At limit')).toBeVisible()
-    expect(within(users).getByText('At limit').closest('[data-tone]')).toHaveAttribute('data-tone', 'attention')
-    expect(screen.getAllByText('At limit')).toHaveLength(1)
-    expect(within(screen.getByTestId('tenant-usage-quota-applications')).queryByText('At limit')).toBeNull()
+    const storage = await quotaRow('storage')
+    expect(cellTexts(storage).slice(0, 3)).toEqual(['Storage', '512 MB', '1 GB'])
+    expect(within(storage).getByRole('progressbar', { name: 'Storage' })).toHaveAttribute('data-tone', 'primary')
+
+    const applications = await quotaRow('applications')
+    expect(cellTexts(applications).slice(0, 3)).toEqual(['Applications', '8', '10'])
+    expect(within(applications).getByRole('progressbar', { name: 'Applications' })).toHaveAttribute(
+      'data-tone',
+      'warning',
+    )
+
+    const users = await quotaRow('users')
+    expect(cellTexts(users).slice(0, 3)).toEqual(['Users', '5', '5'])
+    expect(within(users).getByRole('progressbar', { name: 'Users' })).toHaveAttribute('data-tone', 'danger')
+  })
+
+  it('shows the bars at all three levels and no tag for a quota at its limit', async () => {
+    stubServer(json(usage))
+    renderSection()
+
+    await screen.findByTestId('tenant-usage-quotas')
+    const tones = Array.from(document.querySelectorAll('[role="progressbar"]')).map((bar) =>
+      bar.getAttribute('data-tone'),
+    )
+    expect(tones).toEqual(['primary', 'danger', 'warning', 'primary'])
+    expect(screen.queryByText('At limit')).toBeNull()
+    expect(screen.queryByText('512 MB of 1 GB')).toBeNull()
+  })
+
+  it('shows "No limit" under Limit and an em dash for a quota with no limit or no use', async () => {
+    stubServer(json(usage))
+    renderSection()
+
+    const workerWeight = await quotaRow('workerWeight')
+    expect(cellTexts(workerWeight)).toEqual(['Share of background work', '—', 'No limit', '—'])
+    expect(within(workerWeight).queryByRole('progressbar')).toBeNull()
+
+    const authoring = await quotaRow('authoringRequests')
+    expect(cellTexts(authoring)).toEqual(['AI authoring requests a month', '12', 'No limit', '—'])
+    expect(within(authoring).queryByRole('progressbar')).toBeNull()
+  })
+
+  it('shows an em dash under Used for a use the server does not count', async () => {
+    stubServer(json(usage))
+    renderSection()
+
+    const queries = await quotaRow('concurrentQueries')
+    expect(cellTexts(queries)).toEqual(['Queries at once', '—', '8', '—'])
+    expect(within(queries).queryByRole('progressbar')).toBeNull()
   })
 
   it('lists one row per day of the answer', async () => {

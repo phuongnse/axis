@@ -241,13 +241,13 @@ are `shell.users.usage.*`.
   "Usage" / "Mức sử dụng".
 - **The plan** _(planned for M34, #4978)_. With a subscription, the plan strip comes first, see
   [what a tenant administrator sees](subscriptions.md#what-a-tenant-administrator-sees).
-- **Quotas** _(planned for M34, #4978)_. One `AxisTable` with no view lists every quota, in the order the API gives. **Quota** / **Hạn mức**
-  is `fixed`. **Used** / **Đã dùng** and **Limit** / **Giới hạn** go through `numberColumn`, a size through
-  `formatBytes`. A quota with no limit reads "No limit" / "Không giới hạn", and a quota whose use the server does not
-  count shows the em dash under Used. **Share of limit** / **Tỷ lệ so với giới hạn** is the last column and takes the
-  width left. It holds a 6 px `Progress` bar for a counted quota with a limit: `primary` under 80%, `warning` from 80%
-  and `danger` at the limit. Other rows show the em dash. No tag marks a quota at its limit, so Used, Limit and the
-  bar's level say it.
+- **Quotas.** One `AxisTable` with no view lists every quota, in the order the API gives. **Quota** / **Hạn mức**
+  is `fixed`. **Used** / **Đã dùng** and **Limit** / **Giới hạn** go through `numberColumn` and `formatQuotaAmount`,
+  which writes a size through `formatBytes`. A quota with no limit reads "No limit" / "Không giới hạn", and a quota
+  whose use the server does not count shows the em dash under Used. **Share of limit** / **Tỷ lệ so với giới hạn** is
+  the last column and takes the width left. It holds a 6 px `Progress` bar for a counted quota with a limit:
+  `primary` under 80%, `warning` from 80% and `danger` at the limit. Other rows show the em dash. No tag marks a quota
+  at its limit, so Used, Limit and the bar's level say it.
 - **The last 30 days** _(planned for M34, #4978)_. Under the quotas, "Daily usage, last 30 days" / "Mức sử dụng theo ngày, 30 ngày qua", strong,
   heads two shared `Chart`s, one above the other, `spacing-lg` apart. Each has its name muted above it. **Storage** /
   **Dung lượng** plots the database and the files in megabytes, with round axis steps and `formatBytes` on the axis and
