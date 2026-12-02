@@ -80,7 +80,7 @@ A subscription is in one of these states, and each state says how the tenant wor
   the audit record `subscription.pastDue` and gives 14 days of grace. `pastDue` ends in `readOnly` after
   those 14 days, and `cancelled` ends in `readOnly` at its next date.
 - **A past-due banner** _(planned for M34)_. A `pastDue` tenant's administrators see a banner that links the operator's billing page.
-- **Expired on screen** _(planned for M34, #4978)_. A subscription's `readOnly` state means its term ended unpaid, so its tag reads
+- **Expired on screen**. A subscription's `readOnly` state means its term ended unpaid, so its tag reads
   Expired / Hết hạn. Read-only names the tenant's own status, which keeps its words and its `attention` tone in
   the cell console and in the shell's banner. The state keeps the name `readOnly` in code and docs.
 - **A paid-through date makes the tenant active.** A date set through the
@@ -160,14 +160,14 @@ and `POST /api/cell/tenants/{id}/read-only` set and `resume` clears.
 A tenant administrator can read the tenant's plan and subscription from the tenant's own host, so they see what
 the tenant has and when its next step comes, without asking the operator.
 
-- **Where** _(planned for M34, #4978)_. The Usage section of the users page, see
+- **Where**. The Usage section of the users page, see
   [export data and usage](platform-pages.md#export-data-and-usage).
-- **The plan** _(planned for M34, #4978)_. A strip of two facts, a `TermList` with `row`. **Plan** / **Gói dịch vụ** shows the plan's name
+- **The plan**. A strip of two facts, a `TermList` with `row`. **Plan** / **Gói dịch vụ** shows the plan's name
   in the person's language, through `localized`, with the state's `StatusTag` beside it. The next date follows,
   under the term that the state names. It reads as a date that is data, through `formatValue` with
   `type: 'date'` and no relative words, see [shown values](frontend.md#shown-values). Each quota with its use
   comes below the strip, as [the usage route](tenant-quotas.md#usage) answers.
-- **Each state** _(planned for M34, #4978)_. The tag and the next date's term depend on the state:
+- **Each state**. The tag and the next date's term depend on the state:
 
   | State | Tag | Tone | Next date's term | The date |
   | --- | --- | --- | --- | --- |
@@ -201,10 +201,10 @@ the tenant has and when its next step comes, without asking the operator.
     tenant with no row in the region directory, whose job succeeds because the copy has nowhere to go yet.
   - **A failed call** fails the job and the job queue retries it. The warning names the subscription and the cell,
     never the tenant. The job changes no subscription, so it writes no audit record.
-- **The billing page** _(planned for M34, #4978)_. A link to the operator's billing page, the `billingUrl` of `GET /api/me`. The link
+- **The billing page**. A link to the operator's billing page, the `billingUrl` of `GET /api/me`. The link
   comes from the cell setting `Cell:BillingPageUrl`, see [cell settings](host-settings.md#cell-settings).
   Without that setting, no billing link shows.
-- **No subscription** _(planned for M34, #4978)_. A tenant with no subscription in the control plane, such as one that an operator creates
+- **No subscription**. A tenant with no subscription in the control plane, such as one that an operator creates
   in the cell console, has `subscription: null`. Its section is headed Usage and shows the quotas and the charts
   only, with no plan, next date or billing link.
 

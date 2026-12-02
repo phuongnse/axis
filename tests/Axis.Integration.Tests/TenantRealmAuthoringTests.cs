@@ -480,6 +480,26 @@ public sealed class TenantRealmAuthoringTests(KeycloakFixture keycloak, PostgreS
     }
 
     [Fact]
+    public async Task While_the_metadata_documents_policy_is_on_a_registered_client_and_the_platform_client_still_sign_in()
+    {
+        // The policy applies to a client id that is a URL on a trusted domain alone, so a client with any other id never meets the document executor,
+        // see docs/reference/mcp-server.md#client-registration.
+        var (realm, secret) = await NewDocumentRealmAsync(domains: ["apps.example.com"]);
+        Assert.True(await MetadataDocumentsPolicyEnabledAsync(realm));
+
+        var (status, registered) = await RegisterAsync(realm, []);
+        Assert.True(status == HttpStatusCode.Created, registered.GetRawText());
+        var tokens = await SignInAsync(realm, secret, registered.GetProperty("client_id").GetString()!, LoopbackRedirectUri);
+        Assert.False(string.IsNullOrEmpty(tokens.Tokens.GetProperty("access_token").GetString()));
+        await WaitForNextAuthenticatorPeriodAsync();
+        Assert.False(string.IsNullOrEmpty(await PlatformAccessTokenAsync(realm, secret)));
+    }
+
+    private async Task<bool> MetadataDocumentsPolicyEnabledAsync(string realm) =>
+        (await GetJsonAsync($"admin/realms/{realm}/client-policies/policies")).GetProperty("policies").EnumerateArray()
+            .Single(entry => entry.GetProperty("name").GetString() == RealmSync.MetadataDocumentsPolicy).GetProperty("enabled").GetBoolean();
+
+    [Fact]
     public async Task Under_none_and_in_a_realm_not_set_up_in_development_a_valid_loopback_document_gets_no_code()
     {
         const int port = 8093;

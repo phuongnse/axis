@@ -433,11 +433,12 @@ internal sealed class TenantRealm(HttpClient http, IdentityProviderAdmin admin)
     /// </summary>
     private async Task EnsureMetadataDocumentsAsync(string token, string realmPath, CancellationToken cancellationToken)
     {
+        IReadOnlyList<string> domains = admin.Development ? RealmSync.LoopbackDocumentDomains : [];
         await ReplaceClientPolicyEntryAsync(
             token, $"{realmPath}/client-policies/profiles", "profiles", "profile",
-            RealmSync.MetadataDocumentsProfile(admin.Development ? RealmSync.LoopbackDocumentDomains : [], admin.Development), cancellationToken);
+            RealmSync.MetadataDocumentsProfile(domains, admin.Development), cancellationToken);
         await ReplaceClientPolicyEntryAsync(
-            token, $"{realmPath}/client-policies/policies", "policies", "policy", RealmSync.MetadataDocumentsPolicyEntry(false), cancellationToken);
+            token, $"{realmPath}/client-policies/policies", "policies", "policy", RealmSync.MetadataDocumentsPolicyEntry(false, domains), cancellationToken);
     }
 
     private async Task EnsureAnonymousRegistrationPoliciesAsync(string token, string realmPath, CancellationToken cancellationToken)

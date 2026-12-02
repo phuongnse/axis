@@ -338,15 +338,27 @@ public sealed class RealmSync(HttpClient http, Uri baseAddress)
         },
     };
 
-    /// <summary>The client policy <see cref="MetadataDocumentsPolicy"/>, which applies its profile to every client. It decides who may sign in by a document only while it is <paramref name="enabled"/>.</summary>
-    public static Dictionary<string, object?> MetadataDocumentsPolicyEntry(bool enabled) => new()
+    /// <summary>
+    /// The client policy <see cref="MetadataDocumentsPolicy"/>. It applies its profile only to a client whose id is an <c>https</c> or <c>http</c> URL on one of <paramref name="domains"/>, through Keycloak's
+    /// <c>client-id-uri</c> condition, so a client with any other id, such as a registered one or <c>axis-platform</c>, never meets the metadata document executor. That condition is false without a domain.
+    /// It decides who may sign in by a document only while it is <paramref name="enabled"/>.
+    /// </summary>
+    public static Dictionary<string, object?> MetadataDocumentsPolicyEntry(bool enabled, IEnumerable<string> domains) => new()
     {
         ["name"] = MetadataDocumentsPolicy,
-        ["description"] = "Applies the metadata document profile while the tenant lets every outside client in.",
+        ["description"] = "Applies the metadata document profile to a client whose id is a document URL on a trusted domain, while the tenant lets every outside client in.",
         ["enabled"] = enabled,
         ["conditions"] = new object[]
         {
-            new Dictionary<string, object?> { ["condition"] = "any-client", ["configuration"] = new Dictionary<string, object?>() },
+            new Dictionary<string, object?>
+            {
+                ["condition"] = "client-id-uri",
+                ["configuration"] = new Dictionary<string, object?>
+                {
+                    ["client-id-uri-scheme"] = new[] { "https", "http" },
+                    ["client-id-uri-allow-permitted-domains"] = domains.ToArray(),
+                },
+            },
         },
         ["profiles"] = new[] { MetadataDocumentsPolicy },
     };
@@ -409,7 +421,7 @@ public sealed class RealmSync(HttpClient http, Uri baseAddress)
 
         var enabled = open && effective.Count > 0;
         var rewritten = policies.Select(policy => policy.GetProperty("name").GetString() == MetadataDocumentsPolicy
-            ? MetadataDocumentsPolicyEntry(enabled)
+            ? MetadataDocumentsPolicyEntry(enabled, effective)
             : (object?)policy).ToList();
         using var writePolicies = await SendAsync(token, HttpMethod.Put, policiesPath, new Dictionary<string, object?> { ["policies"] = rewritten }, cancellationToken);
         EnsureSuccess(writePolicies, "write the client policies");

@@ -100,7 +100,8 @@ clients may connect at all.
   The policy and its profile hold Keycloak's metadata document executor `client-id-metadata-document` alone, because
   the registration rules reach a client made from a document. `tenant create` and `tenant restore` write them turned off, with no trusted domain.
   In a realm set up in Development the profile also trusts `127.0.0.1` and `[::1]` and fetches over `http`, and every other
-  realm fetches over `https` only. The sync, which runs on every `PUT /api/tenant/outside-clients`, `tenant create` and `tenant restore`, writes
+  realm fetches over `https` only. The policy applies only to a client whose id is an `https` or `http` URL on a trusted domain,
+  through Keycloak's `client-id-uri` condition, so a registered client and Axis's own clients never meet the executor. The sync, which runs on every `PUT /api/tenant/outside-clients`, `tenant create` and `tenant restore`, writes
   the tenant's `Ai:ClientDocumentDomains` into the executor after the loopback entries it holds, and leaves the policy off while
   the executor trusts no domain, so it never opens every host. A realm without the policy, such as one made before it existed or the development
   realm `axis`, is skipped without an error and gets the policy from the next `tenant create` or `tenant restore`.
