@@ -30,7 +30,7 @@ public sealed class WorkerHealthTests(PostgreSqlFixture database) : IClassFixtur
         await using var app = BuildWorker(logs, connectionString);
         await app.StartAsync(CancellationToken);
         using var client = ClientOf(app);
-        await WaitUntilAsync(() => Task.FromResult(logs.Entries.Contains(WaitingLog)), "The worker did not wait for the migrations.");
+        await WaitForAsync(() => logs.Entries.FirstOrDefault(entry => entry == WaitingLog), entry => entry is not null, "The worker did not wait for the migrations.");
 
         var before = await GetAsync(client, "/health/ready");
         var live = await GetAsync(client, "/health/live");
@@ -40,7 +40,7 @@ public sealed class WorkerHealthTests(PostgreSqlFixture database) : IClassFixtur
 
         await MigrateAsync(connectionString);
 
-        await WaitUntilAsync(async () => await GetAsync(client, "/health/ready") == (HttpStatusCode.OK, "Healthy"), "The worker did not become ready.");
+        await WaitForAsync(async () => await GetAsync(client, "/health/ready"), health => health == (HttpStatusCode.OK, "Healthy"), "The worker did not become ready.");
     }
 
     [Fact]
@@ -52,13 +52,14 @@ public sealed class WorkerHealthTests(PostgreSqlFixture database) : IClassFixtur
         await using var app = BuildWorker(new LogCollector(), connectionString, handler, ("Worker:LeaseDuration", "00:00:01"));
         await app.StartAsync(CancellationToken);
         using var client = ClientOf(app);
-        await WaitUntilAsync(async () => await GetAsync(client, "/health/ready") == (HttpStatusCode.OK, "Healthy"), "The worker did not become ready.");
+        await WaitForAsync(async () => await GetAsync(client, "/health/ready"), health => health == (HttpStatusCode.OK, "Healthy"), "The worker did not become ready.");
 
         await EnqueueAsync(connectionString);
         await handler.Started.Task.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken);
 
-        await WaitUntilAsync(
-            async () => await GetAsync(client, "/health/live") == (HttpStatusCode.ServiceUnavailable, "Unhealthy"),
+        await WaitForAsync(
+            async () => await GetAsync(client, "/health/live"),
+            health => health == (HttpStatusCode.ServiceUnavailable, "Unhealthy"),
             "The loop did not count as stalled within 15 seconds.",
             TimeSpan.FromSeconds(15));
         Assert.Equal((HttpStatusCode.ServiceUnavailable, "Unhealthy"), await GetAsync(client, "/health/ready"));
