@@ -10,17 +10,17 @@ using Axis.ControlPlane.RegionDirectory;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace Axis.ControlPlane.Integration.Tests;
 
 /// <summary>
 /// The correction of the region directory on a real PostgreSQL, against cells that a message handler stands in for. Each test class
-/// instance has a container of its own, with the region <c>vn</c> and the cells <c>vn-1</c> and <c>vn-2</c>.
+/// instance has a database of its own on the run's shared PostgreSQL, with the region <c>vn</c> and the cells <c>vn-1</c> and <c>vn-2</c>.
 /// </summary>
 public sealed class DirectoryCorrectionTests : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    private readonly PostgreSqlFixture _postgreSql = new();
+    private string _connectionString = null!;
     private readonly LogCollector _logs = new();
     private readonly CellHandler _handler = new();
     private NpgsqlDataSource _dataSource = null!;
@@ -31,9 +31,10 @@ public sealed class DirectoryCorrectionTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         var token = TestContext.Current.CancellationToken;
-        await _container.StartAsync(token);
+        await _postgreSql.InitializeAsync();
+        _connectionString = await PostgreSqlServer.SuperuserConnectionStringAsync(_postgreSql.ConnectionString);
         var options = new DbContextOptionsBuilder<DirectoryDbContext>()
-            .UseNpgsql(new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Pooling = false }.ConnectionString)
+            .UseNpgsql(new NpgsqlConnectionStringBuilder(_connectionString) { Pooling = false }.ConnectionString)
             .Options;
         await using (var context = new DirectoryDbContext(options))
         {
@@ -41,8 +42,8 @@ public sealed class DirectoryCorrectionTests : IAsyncLifetime
         }
 
         // The two schemas have their own history tables, so the directory and the control plane share this database.
-        await ControlPlaneDatabase.MigrateAsync(_container.GetConnectionString(), token);
-        _dataSource = NpgsqlDataSource.Create(_container.GetConnectionString());
+        await ControlPlaneDatabase.MigrateAsync(_connectionString, token);
+        _dataSource = NpgsqlDataSource.Create(_connectionString);
         await Execute("INSERT INTO directory.regions (code, tenant_domain, api_url) VALUES ('vn', 'vn.example.com', 'https://api.vn.example.com')");
         await Execute("""
             INSERT INTO directory.cells (id, region_code, internal_url, cap, tenant_count)
@@ -67,7 +68,7 @@ public sealed class DirectoryCorrectionTests : IAsyncLifetime
         _loggers.Dispose();
         _handler.Dispose();
         await _dataSource.DisposeAsync();
-        await _container.DisposeAsync();
+        await _postgreSql.DisposeAsync();
     }
 
     [Fact]

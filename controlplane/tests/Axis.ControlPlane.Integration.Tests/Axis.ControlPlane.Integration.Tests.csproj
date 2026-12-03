@@ -16,6 +16,12 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Using Include="Axis.Integration.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\..\tests\Axis.Integration.Tests\PostgreSqlServer.cs" Link="PostgreSqlServer.cs" />
+    <Compile Include="..\..\..\tests\Axis.Integration.Tests\PostgreSqlFixture.cs" Link="PostgreSqlFixture.cs" />
   </ItemGroup>
 
   <ItemGroup>

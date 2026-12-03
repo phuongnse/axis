@@ -243,7 +243,6 @@ describe('the repository', () => {
       'deploy/compose/compose.yaml',
       'tests/Axis.Integration.Tests/PostgreSqlServer.cs',
       'controlplane/tests/Axis.ControlPlane.Integration.Tests/BindFixture.cs',
-      'controlplane/tests/Axis.ControlPlane.Integration.Tests/SignUpTests.cs',
       'scripts/e2e.sh',
       'scripts/integration.sh',
     ]) {

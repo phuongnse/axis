@@ -3,34 +3,32 @@ using System.Net;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Logging;
-using Testcontainers.PostgreSql;
+using Npgsql;
 
 namespace Axis.ControlPlane.Integration.Tests;
 
 /// <summary>
 /// The ready check of the control plane against a real region directory, see docs/reference/control-plane.md#health-and-telemetry.
-/// Each test class instance has containers of its own, because a test stops the directory's.
+/// Each test class instance has a control plane database and a directory database of its own on the run's shared PostgreSQL, because a test drops the directory's.
 /// </summary>
 public sealed class DirectoryHealthEndpointTests(MailpitFixture mailpit) : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _controlPlane = new PostgreSqlBuilder("postgres:18-alpine").Build();
-    private readonly PostgreSqlContainer _directory = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    private readonly PostgreSqlFixture _postgreSql = new();
+    private string _controlPlane = null!;
+    private string _directory = null!;
     private readonly LogCollector _logs = new();
 
     public async ValueTask InitializeAsync()
     {
-        await _controlPlane.StartAsync(TestContext.Current.CancellationToken);
-        await _directory.StartAsync(TestContext.Current.CancellationToken);
+        await _postgreSql.InitializeAsync();
+        _controlPlane = await PostgreSqlServer.SuperuserConnectionStringAsync(_postgreSql.ConnectionString);
+        _directory = await ControlPlaneDatabase.CreateAsync(_postgreSql, "directory", TestContext.Current.CancellationToken);
     }
 
-    public async ValueTask DisposeAsync()
-    {
-        await _controlPlane.DisposeAsync();
-        await _directory.DisposeAsync();
-    }
+    public async ValueTask DisposeAsync() => await _postgreSql.DisposeAsync();
 
     [Fact]
-    public async Task Ready_answers_unhealthy_when_the_directory_is_stopped_and_names_the_directory_check_in_the_logs()
+    public async Task Ready_answers_unhealthy_when_the_directory_is_dropped_and_names_the_directory_check_in_the_logs()
     {
         using var factory = CreateFactory();
         using var client = factory.CreateClient();
@@ -38,7 +36,7 @@ public sealed class DirectoryHealthEndpointTests(MailpitFixture mailpit) : IAsyn
         Assert.Equal(HttpStatusCode.OK, healthy.StatusCode);
         Assert.Equal("""{"status":"Healthy"}""", await healthy.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
 
-        await _directory.StopAsync(TestContext.Current.CancellationToken);
+        await PostgreSqlServer.DropDatabaseAsync(new NpgsqlConnectionStringBuilder(_directory).Database!, TestContext.Current.CancellationToken);
 
         var response = await client.GetAsync("/health/ready", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
@@ -57,16 +55,15 @@ public sealed class DirectoryHealthEndpointTests(MailpitFixture mailpit) : IAsyn
     {
         var host = mailpit.SmtpHostAsync().GetAwaiter().GetResult();
         var port = mailpit.SmtpPortAsync().GetAwaiter().GetResult();
-        var directoryConnectionString = new Npgsql.NpgsqlConnectionStringBuilder($"{_directory.GetConnectionString()};Timeout=2;Command Timeout=2")
+        var directoryConnectionString = new NpgsqlConnectionStringBuilder($"{_directory};Timeout=2;Command Timeout=2")
         {
             Pooling = false,
         }.ConnectionString;
-        return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        return ControlPlaneHost.Create(builder =>
         {
-            builder.UseEnvironment("Testing");
             builder.UseSetting("ControlPlane:Region", "vn");
             builder.UseSetting("ControlPlane:TenantDomain", "vn.example.com");
-            builder.UseSetting("ControlPlane:ConnectionString", $"{_controlPlane.GetConnectionString()};Timeout=2;Command Timeout=2");
+            builder.UseSetting("ControlPlane:ConnectionString", $"{_controlPlane};Timeout=2;Command Timeout=2");
             builder.UseSetting("ControlPlane:DirectoryConnectionString", directoryConnectionString);
             builder.UseSetting("ControlPlane:Dns:Provider", "InMemory");
             builder.UseSetting("ControlPlane:MailFrom", "no-reply@vn.example.com");

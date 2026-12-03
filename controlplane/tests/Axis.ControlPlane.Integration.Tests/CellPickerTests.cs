@@ -5,17 +5,17 @@ using Axis.ControlPlane.RegionDirectory;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace Axis.ControlPlane.Integration.Tests;
 
 /// <summary>
-/// The cell picker on the region directory's own database on a real PostgreSQL. Each test class instance has a container of its
-/// own, with the region <c>vn</c> and the cells that the test seeds.
+/// The cell picker on the region directory's own database on a real PostgreSQL. Each test class instance has a database of its
+/// own on the run's shared PostgreSQL, with the region <c>vn</c> and the cells that the test seeds.
 /// </summary>
 public sealed class CellPickerTests : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    private readonly PostgreSqlFixture _postgreSql = new();
+    private string _connectionString = null!;
     private readonly LogCollector _logs = new();
     private NpgsqlDataSource _dataSource = null!;
     private ILoggerFactory _loggers = null!;
@@ -24,9 +24,10 @@ public sealed class CellPickerTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         var token = TestContext.Current.CancellationToken;
-        await _container.StartAsync(token);
+        await _postgreSql.InitializeAsync();
+        _connectionString = await PostgreSqlServer.SuperuserConnectionStringAsync(_postgreSql.ConnectionString);
         var options = new DbContextOptionsBuilder<DirectoryDbContext>()
-            .UseNpgsql(new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Pooling = false }.ConnectionString)
+            .UseNpgsql(new NpgsqlConnectionStringBuilder(_connectionString) { Pooling = false }.ConnectionString)
             .Options;
         await using (var context = new DirectoryDbContext(options))
         {
@@ -34,8 +35,8 @@ public sealed class CellPickerTests : IAsyncLifetime
         }
 
         // The two schemas have their own history tables, so the directory and the control plane share this database.
-        await ControlPlaneDatabase.MigrateAsync(_container.GetConnectionString(), token);
-        _dataSource = NpgsqlDataSource.Create(_container.GetConnectionString());
+        await ControlPlaneDatabase.MigrateAsync(_connectionString, token);
+        _dataSource = NpgsqlDataSource.Create(_connectionString);
         await ControlPlaneDatabase.ExecuteAsync(
             _dataSource, "INSERT INTO directory.regions (code, tenant_domain, api_url) VALUES ('vn', 'vn.example.com', 'https://api.vn.example.com')", token);
         _loggers = LoggerFactory.Create(builder => builder.AddProvider(_logs));
@@ -46,7 +47,7 @@ public sealed class CellPickerTests : IAsyncLifetime
     {
         _loggers.Dispose();
         await _dataSource.DisposeAsync();
-        await _container.DisposeAsync();
+        await _postgreSql.DisposeAsync();
     }
 
     [Fact]

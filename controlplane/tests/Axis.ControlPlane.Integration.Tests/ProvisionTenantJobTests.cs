@@ -16,18 +16,18 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace Axis.ControlPlane.Integration.Tests;
 
 /// <summary>
 /// The <c>provisionTenant</c> job on a real PostgreSQL, against cells that a message handler stands in for and the in-memory DNS,
-/// see <c>docs/reference/sign-up.md#provisioning</c>. Each test class instance has a container of its own, with the region <c>vn</c>, the
+/// see <c>docs/reference/sign-up.md#provisioning</c>. Each test class instance has a database of its own on the run's shared PostgreSQL, with the region <c>vn</c>, the
 /// cells <c>vn-1</c> (10 of 100 tenants) and <c>vn-2</c> (20 of 100), and the verified sign-up of the subdomain <c>acme</c>.
 /// </summary>
 public sealed class ProvisionTenantJobTests : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    private readonly PostgreSqlFixture _postgreSql = new();
+    private string _connectionString = null!;
     private readonly CellHandler _cells = new();
     private readonly InMemoryDnsRecords _dns = new();
     private readonly LogCollector _logs = new();
@@ -41,17 +41,18 @@ public sealed class ProvisionTenantJobTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         var token = TestContext.Current.CancellationToken;
-        await _container.StartAsync(token);
+        await _postgreSql.InitializeAsync();
+        _connectionString = await PostgreSqlServer.SuperuserConnectionStringAsync(_postgreSql.ConnectionString);
         var options = new DbContextOptionsBuilder<DirectoryDbContext>()
-            .UseNpgsql(new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Pooling = false }.ConnectionString)
+            .UseNpgsql(new NpgsqlConnectionStringBuilder(_connectionString) { Pooling = false }.ConnectionString)
             .Options;
         await using (var context = new DirectoryDbContext(options))
         {
             await context.Database.MigrateAsync(token);
         }
 
-        await ControlPlaneDatabase.MigrateAsync(_container.GetConnectionString(), token);
-        _dataSource = NpgsqlDataSource.Create(_container.GetConnectionString());
+        await ControlPlaneDatabase.MigrateAsync(_connectionString, token);
+        _dataSource = NpgsqlDataSource.Create(_connectionString);
         await Execute("INSERT INTO directory.regions (code, tenant_domain, api_url) VALUES ('vn', 'vn.example.com', 'https://api.vn.example.com')");
         await Execute("INSERT INTO directory.cells (id, region_code, internal_url, cap, tenant_count) VALUES ('vn-1', 'vn', 'https://vn-1.test', 100, 10), ('vn-2', 'vn', 'https://vn-2.test', 100, 20)");
         await SeedSignUpAsync();
@@ -81,7 +82,7 @@ public sealed class ProvisionTenantJobTests : IAsyncLifetime
         _loggers.Dispose();
         _cells.Dispose();
         await _dataSource.DisposeAsync();
-        await _container.DisposeAsync();
+        await _postgreSql.DisposeAsync();
     }
 
     [Fact]
