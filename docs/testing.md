@@ -101,9 +101,9 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
 - **Waits.** _(planned, #5475)_ A test waits for a state through the shared helpers of its runner,
   never for a time. In every .NET test project, waits go through `Polling`, and lint refuses
   `Task.Delay` and `Thread.Sleep`.
-  - **Nothing happened.** _(planned, #5464)_ A check that something did not happen first waits for
-    the signal that the step it watches has run. Lint refuses a fixed wait in every Playwright spec
-    and helper.
+  - **Nothing happened.** A check that something did not happen first waits for the signal that the
+    step it watches has run. Oxlint's `axis/wait-for-state` refuses `waitForTimeout` in every
+    Playwright spec and helper under `tests/e2e`.
   - **Page states.** A Playwright step that picks between page states waits until one of them shows,
     through `waitForOneOf` in `tests/e2e/states.ts`. It returns the state's key, and an earlier key wins
     when several show. A step that must reach an end state retries inside `toPass`.
@@ -138,8 +138,9 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
     its own stubs as the exception.
   - **Vitest state.** After each Vitest test, `web/src/test/setup.ts` resets keyboard-focus tracking, the host
     site of site links, the API guard and the side panel width kept in memory, and puts back the address the
-    file started at. `web/src/test/cleanState.test.tsx` shows each one back at its start in the next test.
-  - **Vitest setup.** _(planned, #5469)_ Every Vitest test starts with every spied function restored.
+    file started at. It also restores every function that `vi.spyOn` replaced, so a test creates its spies in
+    the test or in `beforeEach`. `web/src/test/cleanState.test.tsx` shows each one back at its start in the
+    next test.
   - **Library parts.** _(planned, #5472)_ A Vitest test finds a part of the UI library only through
     `web/src/test/antd.ts`, and lint refuses an `ant-` class in any other Vitest test file.
 

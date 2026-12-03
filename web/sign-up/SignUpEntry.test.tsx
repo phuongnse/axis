@@ -155,7 +155,6 @@ describe('SignUpEntry', () => {
   })
 
   afterEach(() => {
-    vi.restoreAllMocks()
     solveChallenge.mockClear()
   })
 

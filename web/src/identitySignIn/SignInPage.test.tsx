@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { identityFrameTexts, identityLegal } from '../designSystem/fixtures'
 import { designTokensFor } from '../platform/designTokens'
 import { ThemeModeProvider } from '../platform/theme'
@@ -57,10 +57,6 @@ function form(container: HTMLElement) {
 }
 
 describe('SignInPage', () => {
-  afterEach(() => {
-    vi.restoreAllMocks()
-  })
-
   it("draws the organization's name beside a 32 px mark above the card", () => {
     render(<SignInPage context={context} />, { wrapper: ThemeModeProvider })
 

@@ -106,7 +106,6 @@ async function allowClient(user: ReturnType<typeof userEvent.setup>, clientId: s
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('ConnectedAppsTab', () => {

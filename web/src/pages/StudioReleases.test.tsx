@@ -119,7 +119,6 @@ async function renderList(
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
   localStorage.clear()
 })
 

@@ -20,7 +20,6 @@ describe('installFixtureFetch', () => {
 
   afterEach(() => {
     window.fetch = originalFetch
-    vi.restoreAllMocks()
   })
 
   test('answers a fixture application path with the fixture', async () => {
