@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using Axis.Tenancy.Platform;
 using Npgsql;
 using static Axis.Integration.Tests.ContractTestModules;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -344,17 +345,11 @@ public sealed class PublisherContractScenarioTests(PostgreSqlFixture database) :
         var run = scenario.RunAsync(["publisher"], stop: stop, extra: settings);
         try
         {
-            var deadline = DateTime.UtcNow + _limit;
-            while (!run.IsCompleted && DateTime.UtcNow < deadline)
-            {
-                var status = await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'");
-                if (status is "succeeded" or "failed")
-                {
-                    break;
-                }
-
-                await Task.Delay(200, CancellationToken);
-            }
+            await WaitForAsync(
+                async () => (string?)await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"),
+                status => run.IsCompleted || status is "succeeded" or "failed",
+                "The publish request did not end while the publisher ran.",
+                _limit);
         }
         finally
         {

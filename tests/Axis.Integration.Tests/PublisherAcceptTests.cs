@@ -10,6 +10,7 @@ using LibGit2Sharp;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using static Axis.Integration.Tests.ContractTestModules;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -547,22 +548,20 @@ public sealed class PublisherAcceptTests(PostgreSqlFixture database) : IClassFix
         var run = scenario.RunAsync(["publisher"], stop: stop, extra: settings);
         try
         {
-            var deadline = DateTime.UtcNow.AddSeconds(withScenarioServer ? 180 : 60);
-            while (!run.IsCompleted && DateTime.UtcNow < deadline)
-            {
-                var final = true;
-                foreach (var request in requests)
+            await WaitForAsync(
+                async () =>
                 {
-                    final &= await StatusAsync(scenario, tenant, request) is "succeeded" or "failed";
-                }
+                    var statuses = new string[requests.Length];
+                    for (var i = 0; i < requests.Length; i++)
+                    {
+                        statuses[i] = await StatusAsync(scenario, tenant, requests[i]);
+                    }
 
-                if (final)
-                {
-                    break;
-                }
-
-                await Task.Delay(200, CancellationToken);
-            }
+                    return statuses;
+                },
+                statuses => run.IsCompleted || statuses.All(status => status is "succeeded" or "failed"),
+                "The publish requests did not end while the publisher ran.",
+                TimeSpan.FromSeconds(withScenarioServer ? 180 : 60));
         }
         finally
         {

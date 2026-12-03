@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using Axis.Configuration.Tests;
 using Npgsql;
 using NpgsqlTypes;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -254,18 +255,11 @@ public sealed class PublisherRunRequestTests(PostgreSqlFixture database) : IClas
     // Polls the row until it is succeeded or failed.
     internal static async Task WaitForFinalAsync(string connectionString, Guid request)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(180);
-        while (DateTime.UtcNow < deadline)
-        {
-            if (await ColumnAsync(connectionString, request, "status") is "succeeded" or "failed")
-            {
-                return;
-            }
-
-            await Task.Delay(200, CancellationToken);
-        }
-
-        Assert.Fail("The request did not end in time. Is the publisher running?");
+        await WaitForAsync(
+            () => ColumnAsync(connectionString, request, "status"),
+            status => status is "succeeded" or "failed",
+            "The publish request did not end. Is the publisher running?",
+            TimeSpan.FromSeconds(180));
     }
 
     internal static async Task<string?> ColumnAsync(string connectionString, Guid request, string column) =>

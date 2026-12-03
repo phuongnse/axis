@@ -10,6 +10,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -471,24 +472,21 @@ public sealed class StudioPublishTests : IAsyncLifetime
         }
     }
 
-    // Polls the request through the API until it is succeeded or failed.
+    // Polls the request through the API until it is succeeded or failed, then returns its document.
     internal static async Task<JsonDocument> WaitForFinalAsync(HttpClient client, string location, string host)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(180);
-        while (DateTime.UtcNow < deadline)
-        {
-            var status = await GetJsonAsync(client, location, host);
-            if (status.RootElement.GetProperty("status").GetString() is "succeeded" or "failed")
-            {
-                return status;
-            }
+        await WaitForAsync(
+            () => StatusAsync(client, location, host),
+            status => status is "succeeded" or "failed",
+            "The request did not end. Is the publisher running?",
+            TimeSpan.FromSeconds(180));
+        return await GetJsonAsync(client, location, host);
+    }
 
-            status.Dispose();
-            await Task.Delay(200, CancellationToken);
-        }
-
-        Assert.Fail("The request did not end in time. Is the publisher running?");
-        return null!;
+    private static async Task<string?> StatusAsync(HttpClient client, string location, string host)
+    {
+        using var status = await GetJsonAsync(client, location, host);
+        return status.RootElement.GetProperty("status").GetString();
     }
 
     internal static async Task EditTextsAsync(string folder, string from, string to)
