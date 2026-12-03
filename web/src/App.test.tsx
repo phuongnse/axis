@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, Outlet, RouterProvider, useLocation } from 'react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../src/Axis.Presentation/Texts/en.json'
 import platformVietnamese from '../../src/Axis.Presentation/Texts/vi.json'
 import { appRoutes } from './appRoutes'
@@ -19,7 +19,6 @@ import type {
   SiteMetadata,
   WidgetAccess,
 } from './platform/site'
-import { setHostSite } from './platform/siteLinks'
 import { ThemeModeProvider } from './platform/theme'
 import { withAntdStyles } from './test/antdStyles'
 
@@ -540,8 +539,6 @@ async function findShellRoot(mode: 'light' | 'dark') {
 }
 
 describe('App', () => {
-  afterEach(() => setHostSite(null))
-
   it('scrolls to the top at a new address and back to the saved position on Back', async () => {
     stubServer()
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})

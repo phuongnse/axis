@@ -33,3 +33,8 @@ document.addEventListener(
 export function focusFollowsTab(): boolean {
   return tabbed
 }
+
+/** Forgets the last key, as if it were not Tab: after a test. */
+export function resetFocusFollowsTab(): void {
+  tabbed = false
+}

@@ -1,6 +1,6 @@
 import { renderHook } from '@testing-library/react'
 import type { ReactNode } from 'react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { isRecordPage, RecordPagesContext, useRecordOpener } from './recordPages'
 import { setHostSite } from './siteLinks'
 
@@ -21,8 +21,6 @@ function opener(pages: Record<string, string> | null = recordPages) {
 }
 
 describe('useRecordOpener', () => {
-  afterEach(() => setHostSite(null))
-
   it('appends the id to the page an entity names, ignoring the letter case of the site', () => {
     expect(opener()('Request', id)).toBe(`/sample/request/${id}`)
   })

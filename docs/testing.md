@@ -128,8 +128,11 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
   says. The design system's previews and contrast run in the `ui` check, with no server.
   - **Integration classes.** _(planned, #5479)_ Every class of an integration test project uses a
     test container. A class that needs none lives in the unit test project of the code it tests.
-  - **Vitest setup.** _(planned, #5469)_ Every Vitest test runs without motion, passes no time-out to
-    a wait and starts from clean module state.
+  - **Vitest state.** After each Vitest test, `web/src/test/setup.ts` resets keyboard-focus tracking, the host
+    site of site links, the API guard and the side panel width kept in memory, and puts back the address the
+    file started at. `web/src/test/cleanState.test.tsx` shows each one back at its start in the next test.
+  - **Vitest setup.** _(planned, #5469)_ Every Vitest test runs without motion, passes no time-out to a wait
+    and starts with every spied function restored.
   - **Library parts.** _(planned, #5472)_ A Vitest test finds a part of the UI library only through
     `web/src/test/antd.ts`, and lint refuses an `ant-` class in any other Vitest test file.
 

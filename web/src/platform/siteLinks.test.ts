@@ -1,9 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { setHostSite, siteAddress } from './siteLinks'
 
 describe('siteAddress', () => {
-  afterEach(() => setHostSite(null))
-
   it('keeps the site path when the host belongs to no site', () => {
     expect(siteAddress('shop')).toBe('/shop')
     expect(siteAddress('shop', 'orders')).toBe('/shop/orders')
