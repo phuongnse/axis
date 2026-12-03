@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { confirmDialog, waitForDialog } from './dialogs'
 import { pickOption, pickOptions } from './select'
+import { waitForOneOf } from './states'
 
 /**
  * Opens the Problems panel from the band's problems button, unless it is open, and returns the panel. The button
@@ -17,12 +18,26 @@ export async function openProblems(page: Page): Promise<Locator> {
   return panel
 }
 
-/** Like `openProblems`, but without waiting for a problem: with none, the band has no button and the panel is absent, so test it with `filter` and `toHaveCount`. */
+/**
+ * Like `openProblems`, but without waiting for a problem. It waits for the Studio band, then retries until the Problems
+ * panel is open. When the band has no problems button, the wait ends at once, so a problem that is not drawn yet is
+ * missed. Callers must first wait for the save or the validation that draws the problems. Test the returned panel with
+ * `filter` and `toHaveCount`, as it is absent when there are no problems. See docs/testing.md#rules-for-tests.
+ */
 export async function openProblemsIfAny(page: Page): Promise<Locator> {
-  if ((await page.getByTestId('studio-problems').count()) > 0) {
-    return openProblems(page)
-  }
-  return page.getByTestId('studio-diagnostics')
+  await expect(page.getByTestId('studio-band')).toBeVisible()
+  const button = page.getByTestId('studio-problems')
+  const panel = page.getByTestId('studio-diagnostics')
+  await expect(async () => {
+    if ((await button.count()) === 0) {
+      return
+    }
+    if ((await button.getAttribute('aria-expanded')) !== 'true') {
+      await button.click({ timeout: 2_000 })
+    }
+    await expect(panel).toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 10_000 })
+  return panel
 }
 
 /** The sidebar entry of a kind. Its address ends in `&kind=<kind>`, so it is found by that and not by its label. */
@@ -195,11 +210,12 @@ function fieldDrawer(page: Page): Locator {
  */
 export async function closeEntityField(page: Page) {
   const drawer = page.getByTestId('studio-field-drawer')
-  if (!(await drawer.isVisible())) {
-    return
-  }
-  await fieldDrawer(page).getByRole('button', { name: 'Close', exact: true }).click()
-  await expect(drawer).toBeHidden()
+  await expect(async () => {
+    if (await drawer.isVisible()) {
+      await fieldDrawer(page).getByRole('button', { name: 'Close', exact: true }).click({ timeout: 2_000 })
+    }
+    await expect(drawer).toBeHidden({ timeout: 2_000 })
+  }).toPass({ timeout: 10_000 })
 }
 
 /**
@@ -318,14 +334,15 @@ export async function widgetRowAction(scope: Locator, pointer: string, action: '
 export async function saveResource(page: Page) {
   await closeEntityField(page)
   await page.getByRole('button', { name: 'Save', exact: true }).click()
-  const saved = page.getByTestId('studio-saved')
-  const error = page.getByTestId('studio-save-error')
-  const conflict = page.getByTestId('studio-conflict')
-  await expect(saved.or(error).or(conflict)).toBeVisible({ timeout: 30_000 })
-  for (const failure of [error, conflict]) {
-    if (await failure.isVisible()) {
-      throw new Error(`The save failed: ${await failure.textContent()}`)
-    }
+  // A failure is listed before Saved, so it wins when both show.
+  const states = {
+    error: page.getByTestId('studio-save-error'),
+    conflict: page.getByTestId('studio-conflict'),
+    saved: page.getByTestId('studio-saved'),
+  }
+  const state = await waitForOneOf(states, { timeout: 30_000 })
+  if (state !== 'saved') {
+    throw new Error(`The save failed: ${await states[state].textContent()}`)
   }
 }
 
