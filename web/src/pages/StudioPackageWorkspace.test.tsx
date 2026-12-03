@@ -9,6 +9,7 @@ import type { StudioDiagnostic, StudioRunInput } from '../platform/studio'
 import { TextProvider } from '../platform/TextProvider'
 import { designTokensFor } from '../platform/designTokens'
 import { ThemeModeProvider } from '../platform/theme'
+import { inputRoot } from '../test/antd'
 import { expectNothingHappened } from '../test/nothingHappened'
 import { StudioPackageWorkspace } from './StudioPackageWorkspace'
 
@@ -257,9 +258,9 @@ function renderWorkspace(
 }
 
 const treeNames = () =>
-  [...within(screen.getByTestId('studio-package-tree')).getByRole('tree').querySelectorAll('.ant-tree-title')].map(
-    (title) => title.textContent,
-  )
+  within(screen.getByTestId('studio-package-tree'))
+    .getAllByRole('treeitem')
+    .map((item) => item.textContent)
 
 /** Opens a file from the tree and waits for its editor. */
 async function openFile(name: string, path: string) {
@@ -819,7 +820,7 @@ describe('StudioPackageWorkspace', () => {
     })
 
     describe('dragging', () => {
-      const row = (name: string) => within(tree()).getAllByText(name, { exact: true })[0].closest('.ant-tree-treenode')!
+      const row = (name: string) => within(tree()).getAllByText(name, { exact: true })[0].closest('[role="treeitem"]')!
       const dataTransfer = { setData: vi.fn(), getData: vi.fn(), effectAllowed: 'move', dropEffect: 'move' }
       /** Drags the node `from` and drops it on `onto`, a row of the tree or the tree's free space. */
       function drag(from: string, onto: Element) {
@@ -1105,7 +1106,7 @@ describe('StudioPackageWorkspace', () => {
       const panel = await openRun()
 
       const checkbox = within(panel).getByRole('checkbox', { name: /^enabled/ })
-      expect(checkbox.closest('.ant-checkbox-wrapper')).not.toHaveStyle({ width: '100%' })
+      expect(inputRoot(checkbox)).not.toHaveStyle({ width: '100%' })
       expect(within(panel).getByRole('textbox', { name: /^name/ })).toHaveStyle({ width: '100%' })
     })
 

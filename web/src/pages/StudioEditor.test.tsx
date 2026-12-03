@@ -347,7 +347,7 @@ describe('StudioEditor for a seed', () => {
     stub(seedContent('order', []))
     renderEditor(16)
 
-    const tabBar = (await screen.findByRole('tab', { name: 'Form' })).closest('.ant-tabs-nav')
+    const tabBar = (await screen.findByRole('tab', { name: 'Form' })).closest('[role="tablist"]')
     expect(tabBar).toHaveStyle({
       height: '40px',
       borderBottom: `1px solid ${colourTokens.borderSubtle.light}`,

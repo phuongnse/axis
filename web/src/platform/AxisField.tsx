@@ -11,6 +11,8 @@ type FieldInput = ReactElement<{
   id?: string
   'aria-describedby'?: string
   'aria-invalid'?: boolean
+  /** Set by an input that is busy on its own, such as a switch that is saving. */
+  'aria-busy'?: boolean
   status?: 'error'
   onChange?: (...args: never[]) => void
 }>
@@ -276,7 +278,8 @@ const HelpedInput = forwardRef(function HelpedInput(
           ...control,
           ref,
           'aria-describedby': describedBy,
-          'aria-busy': status?.state === 'running' ? true : undefined,
+          // A field that is validating is busy. An input that is busy on its own, such as a saving switch, keeps its state.
+          'aria-busy': status?.state === 'running' ? true : input.props['aria-busy'],
           ...(error === undefined ? {} : { 'aria-invalid': true, status: 'error' }),
         } as object)}
       </FieldInputFrame>

@@ -125,9 +125,14 @@ export async function clearSelect(field: HTMLElement): Promise<void> {
   await userEvent.click(clearButton(field)!)
 }
 
+/** The date picker in `scope`, the whole document by default, or null when there is none. */
+export function datePicker(scope: ParentNode = document): HTMLElement | null {
+  return scope.querySelector<HTMLElement>('.ant-picker')
+}
+
 /** Hovers the date picker in `field` and clicks its clear button. */
 export async function clearPicker(field: HTMLElement): Promise<void> {
-  const picker = field.querySelector<HTMLElement>('.ant-picker')!
+  const picker = datePicker(field)!
   await userEvent.hover(picker)
   await userEvent.click(picker.querySelector<HTMLElement>('.ant-picker-clear')!)
 }
@@ -138,6 +143,13 @@ export async function removeTag(field: HTMLElement, text?: string): Promise<void
     ? within(field).getByText(text).closest<HTMLElement>('.ant-select-selection-item')
     : field.querySelector<HTMLElement>('.ant-select-selection-item')
   await userEvent.click(tag!.querySelector('.ant-select-selection-item-remove')!)
+}
+
+/** The scroll box of the open dropdown `dropdown`, which holds its options. Throws when it has none. */
+export function dropdownListHolder(dropdown: HTMLElement): HTMLElement {
+  const holder = dropdown.querySelector<HTMLElement>('.ant-select-dropdown-list-holder')
+  if (!holder) throw new Error('The dropdown has no list holder')
+  return holder
 }
 
 /** The `.ant-select` element that holds `combobox`. */
@@ -222,6 +234,11 @@ export function alertType(alert: HTMLElement): 'success' | 'info' | 'warning' | 
   return type[1] as 'success' | 'info' | 'warning' | 'error'
 }
 
+/** The description of `alert`, the text under its title, or null when it shows none. */
+export function alertDescription(alert: HTMLElement): HTMLElement | null {
+  return alert.querySelector<HTMLElement>('.ant-alert-description')
+}
+
 /** The tag that holds `element`, or null when it is not inside a tag. */
 export function tagOf(element: HTMLElement): HTMLElement | null {
   return element.closest<HTMLElement>('.ant-tag')
@@ -288,6 +305,11 @@ export function isSelectedItem(item: HTMLElement): boolean {
 /** Whether a flex lays its children out in a column. */
 export function isVerticalFlex(element: HTMLElement): boolean {
   return element.classList.contains('ant-flex-vertical')
+}
+
+/** Whether a flex lines its children up at the start, which Ant Design marks with a class on the flex. */
+export function isStartAlignedFlex(element: Element): boolean {
+  return element.classList.contains('ant-flex-align-flex-start')
 }
 
 /** Whether a flex lets its children wrap onto more lines. */

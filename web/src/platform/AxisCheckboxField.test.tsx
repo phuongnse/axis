@@ -101,6 +101,28 @@ describe('AxisCheckboxField', () => {
     expect(onChange).toHaveBeenCalledWith(true)
   })
 
+  it('shows a switch the caller holds as busy while it is loading, and not once it is done', () => {
+    const renderSwitch = (loading: boolean) => (
+      <ThemeModeProvider initialMode="light">
+        <TextProvider catalogs={catalogs} development={false}>
+          <AxisCheckboxField
+            kind="switch"
+            label="Active"
+            help="Turn it on."
+            checked
+            onChange={vi.fn()}
+            loading={loading}
+          />
+        </TextProvider>
+      </ThemeModeProvider>
+    )
+    const { rerender } = render(renderSwitch(true))
+    expect(screen.getByRole('switch', { name: 'Active' })).toHaveAttribute('aria-busy', 'true')
+
+    rerender(renderSwitch(false))
+    expect(screen.getByRole('switch', { name: 'Active' })).not.toHaveAttribute('aria-busy', 'true')
+  })
+
   it('draws a checkbox the caller holds, with no form, and tells the screen the new state', async () => {
     const onChange = vi.fn()
     render(

@@ -5,6 +5,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import type { Cell } from '../platform/cell'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
+import { cards } from '../test/antd'
 import { CellPage } from './CellPage'
 import { PlatformContext, type Platform } from './context'
 
@@ -65,7 +66,7 @@ describe('CellPage', () => {
     renderPage()
 
     expect(await screen.findByTestId('cell-overview')).toBeInTheDocument()
-    expect(document.querySelector('.ant-card')).toBeNull()
+    expect(cards()).toEqual([])
   })
 
   it('shows the count alone when the cell has no cap', async () => {

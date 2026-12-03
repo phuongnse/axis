@@ -14,7 +14,7 @@ import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
 import { CellTenantPage } from './CellTenantPage'
 import { PlatformContext, type Platform } from './context'
-import { hasFieldError, isRequiredLabel, shownMenu } from '../test/antd'
+import { cards, formItem, hasFieldError, isRequiredLabel, shownMenu } from '../test/antd'
 import { clickInDialog, pick } from '../test/tableFilter'
 
 const platform: Platform = {
@@ -687,7 +687,7 @@ describe('CellTenantPage', () => {
       expect(within(region).getByRole('heading', { level: 2, name })).toBeInTheDocument()
     }
     expect(screen.getAllByRole('separator')).toHaveLength(4)
-    expect(document.querySelector('.ant-card')).toBeNull()
+    expect(cards()).toEqual([])
   })
 
   it('shows only the Jobs part, with no rule, when the tenant fails to load', async () => {
@@ -897,7 +897,7 @@ describe('CellTenantPage', () => {
     await user.click(save)
 
     const message = await within(dialog).findByText('Enter a value.')
-    expect(users.closest('.ant-form-item')).toContainElement(message)
+    expect(formItem(users)).toContainElement(message)
     expect(users.compareDocumentPosition(message) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(hasFieldError(users)).toBe(true)
     await waitFor(() => expect(users).toHaveFocus())

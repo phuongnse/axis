@@ -12,6 +12,7 @@ import { StudioApplicationContext, StudioNamesContext } from '../platform/studio
 import type { JsonSchema } from '../platform/studioSchemas'
 import { ThemeModeProvider } from '../platform/theme'
 import { useThemeMode } from '../platform/themeMode'
+import { compactGroupOf, selectRoot } from '../test/antd'
 import { ReferencePicker } from './ReferencePicker'
 import { SchemaForm } from './SchemaForm'
 
@@ -446,9 +447,9 @@ describe('ReferencePicker in a field', () => {
   it('fills the field with a chosen resource, its select and its Open link joined together', () => {
     renderForm({ entity: 'Order', grants: [] }, true, schema, 'Shop')
 
-    const group = screen.getByRole('link', { name: 'Open entity' }).closest<HTMLElement>('.ant-space-compact')
+    const group = compactGroupOf(screen.getByRole('link', { name: 'Open entity' }))
     expect(group?.closest('.axis-field')).not.toBeNull()
     expect(group).toHaveStyle({ width: '100%' })
-    expect(group?.querySelector('.ant-select')).toHaveStyle({ flexGrow: '1' })
+    expect(selectRoot(within(group).getByRole('combobox'))).toHaveStyle({ flexGrow: '1' })
   })
 })
