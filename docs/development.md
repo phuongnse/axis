@@ -27,6 +27,7 @@ from the repository root. NexKit and CI run the scripts from `scripts/setup.sh` 
 | `scripts/test.sh`               | .NET unit tests, the control plane's unit tests, Vitest and the scripts' own tests                                                                                | Python 3, pip          |
 | `scripts/integration.sh`        | .NET tests and every sample's test scenarios on real PostgreSQL and Keycloak                                                                                      | Docker, Python 3, pip  |
 | `scripts/e2e.sh`                | Playwright against the full stack                                                                                                                                 | Docker                 |
+| `scripts/ui.sh`                 | The Playwright specs that need no server: the design system's previews and contrast, and the select helper's test                                                 |                        |
 | `scripts/smoke.sh`              | Smoke tests of `scripts/dev.sh`, Compose, the production images and the on-premises install                                                                       | Docker                 |
 | `scripts/performance.sh`        | The `*PerformanceTests` classes alone, as the performance workflow runs them                                                                                      | Docker                 |
 | `scripts/scan.sh`               | NuGet and npm vulnerability scan                                                                                                                                  | Network                |
@@ -235,16 +236,30 @@ runs Playwright in Chromium. It:
 - makes a throwaway TLS certificate for the run, which the https server of each spec that runs `tenant create`
   uses, on `AXIS_E2E_TENANT_HTTPS_PORT` (default 5283) and the ports after it, one offset for each spec. The AI
   authoring specs are the exception: each makes its own certificate for `*.eval.localhost`, see
-  [the E2E stack](testing.md#the-e2e-stack);
-- builds and checks the design-system bundle in `artifacts/design-system` for its spec, see
-  [widget previews](reference/widget-previews.md).
+  [the E2E stack](testing.md#the-e2e-stack).
 
 Arguments go to Playwright, such as `tests/e2e/specs/studio.spec.ts` or `--grep 'publishes'`, and run
 only the matching specs, after the sign-in setup. `AXIS_E2E_SHARD`, such as `1/3`, runs only that
 shard, and with arguments it runs Playwright's own `--shard` of the matching tests. Playwright and the
 services it starts are skipped when NexKit gives a commit to compare with and every file changed
 since it is under `docs/`, `.github/` or `.nexkit/` or is a Markdown file. What the E2E stack holds is
-in [Testing](testing.md).
+in [Testing](testing.md). The specs that need no server run in [UI tests](#ui-tests).
+
+### UI tests
+
+`scripts/ui.sh` runs the Playwright specs that need no server, under `tests/e2e/ui/`, in Chromium with
+`tests/e2e/playwright.ui.config.ts`. They are the design system's previews, its contrast and its dev server, and
+the select helper's own test. It:
+
+- bundles the SPA without the type check, because the design system spec checks that no fixture reaches the
+  server's web root;
+- builds and checks the design-system bundle in `artifacts/design-system`, see
+  [widget previews](reference/widget-previews.md);
+- runs the specs with no Docker, no Axis server and no Keycloak, and writes `artifacts/test-results/ui.xml`.
+
+Port 5174 must be free, because the dev server spec starts Vite there, see [widget previews](#widget-previews).
+Arguments go to Playwright, such as `tests/e2e/ui/select.spec.ts`. The run is skipped when no change since
+NexKit's commit can reach the user interface, see [skipped suites](#skipped-suites).
 
 ### Smoke tests
 
@@ -453,7 +468,7 @@ the test checks build, where the results go, and how a flaky test is handled.
 
 ### Skipped suites
 
-The test, integration and E2E scripts run every suite even when one fails, except the suites that no
+The test, integration, E2E and UI scripts run every suite even when one fails, except the suites that no
 change since NexKit's commit can affect.
 
 - **The commit.** It is `NEXKIT_CHECK_VERIFIED_SHA`, the head on which that check last passed with its
@@ -470,10 +485,13 @@ change since NexKit's commit can affect.
   have a list that holds the SPA under `web/`, but not its package files, the Keycloak login theme in
   `web/keycloak-theme/` or the Vite configs that build it, because `scripts/integration.sh` builds that
   theme and the tests read its sign-in page. Playwright and the smoke tests have the smaller list of
-  `docs/`, Markdown files, the GitHub workflows in `.github/` and NexKit's settings in `.nexkit/`.
+  `docs/`, Markdown files, the GitHub workflows in `.github/` and NexKit's settings in `.nexkit/`. The UI
+  tests list every path and take back the ones that reach the user interface: the SPA under `web/`, the
+  platform texts, the configuration schemas that Studio reads, `tests/e2e/` and the scripts that build and
+  run them.
 - **Doubt runs the suite:** a missing base, a git error or an empty change list.
 - **NexKit's own skip.** NexKit reads the same `unaffected_by` lists, so it can skip a smoke,
-  integration or E2E check before it gets a runner.
+  integration, E2E or UI check before it gets a runner.
 - **What a run shows.** Under NexKit, a suite that runs in full says which changed path made it run
   and which commit it compared with. A skipped suite is listed as skipped, and on GitHub Actions it
   gets a notice annotation, so the run's page lists what each check skipped. GitHub shows the check's
@@ -550,9 +568,9 @@ jobs may wait.
   collection.
 - **Builds.** The test checks build what they run without the type check, which belongs to the
   [build](#build) and lint checks, so a type error fails only those.
-- **The `ui` check.** _(planned, #5463)_ The design system's previews, its contrast and the select
-  helper's own test run in a check of their own, with no server, only when a change can reach the user
-  interface. The E2E shards hold the journeys and the checks of denied access.
+- **The `ui` check.** The design system's previews, its contrast and the select helper's own test run in
+  [a check of their own](#ui-tests), with no server, only when a change can reach the user interface. It has
+  no shards. The E2E shards hold the journeys and the checks of denied access.
 
 ### Results and logs
 
@@ -634,8 +652,8 @@ a restart. The query parameters are the ones in [widget previews](reference/widg
 
 The harness loads the app's fonts, `web/src/fonts.css`, so a preview shows its text in IBM Plex Sans, the app's font,
 with the same line spacing. The design-system bundle carries no fonts, see
-[design tokens and previews](reference/frontend.md#design-tokens-and-previews). `tests/e2e/specs/design-system-dev-server.spec.ts`
-starts this server on port 5174 and checks that the font loads, so port 5174 must be free when the e2e suite runs.
+[design tokens and previews](reference/frontend.md#design-tokens-and-previews). `tests/e2e/ui/design-system-dev-server.spec.ts`
+starts this server on port 5174 and checks that the font loads, so port 5174 must be free when the `ui` check runs.
 
 The server serves the harness, the modules it loads and the files in `web/`. Paths that begin with `/api` or
 `/health` go to the Axis server, and answer `502` while it is not running. Any other path that names none of

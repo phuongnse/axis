@@ -99,7 +99,6 @@ function runE2e(shard, args = [], extraEnv = {}) {
     writeFileSync(join(dir, 'scripts/build.sh'), '#!/usr/bin/env bash\necho "build.sh $*" >> "$STUB_LOG"\nexit 0\n', {
       mode: 0o755,
     })
-    writeFileSync(join(dir, 'scripts/design-system.sh'), '#!/usr/bin/env bash\nexit 0\n', { mode: 0o755 })
     for (const suite of ['compose', 'images', 'onprem']) {
       writeFileSync(
         join(dir, `scripts/${suite}.test.mjs`),

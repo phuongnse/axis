@@ -92,6 +92,31 @@ describe("decideSafe", () => {
     assert.equal(runs("playwright", ["tests/e2e/specs/x.spec.ts"]), true);
   });
 
+  test("skips the ui check for a change outside the user interface", () => {
+    for (const paths of [
+      ["src/Axis.Server/Program.cs"],
+      ["docs/delivery.md"],
+      ["scripts/e2e.sh"],
+      ["tests/Axis.Integration.Tests/Foo.cs"],
+    ]) {
+      assert.equal(runs("ui", paths), false, paths.join(" "));
+    }
+  });
+
+  test("runs the ui check when a change touches the SPA, the texts, the configuration schemas, the specs or the scripts that run it", () => {
+    for (const filePath of [
+      "web/src/App.tsx",
+      "src/Axis.Presentation/Texts/en.json",
+      "src/Axis.Configuration/Schemas/entity.schema.json",
+      "tests/e2e/ui/select.spec.ts",
+      "scripts/ui.sh",
+      "scripts/design-system.sh",
+      "scripts/lib/affected.mjs",
+    ]) {
+      assert.equal(runs("ui", ["src/Axis.Server/Program.cs", filePath]), true, filePath);
+    }
+  });
+
   test("runs every suite with no base, an empty base, a listing error or no changed path", () => {
     const listError = () => {
       throw new Error("bad revision");

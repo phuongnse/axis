@@ -10,6 +10,6 @@
   },
   "overrides": [
     // Specs reach a dialog through waitForDialog and confirmDialog, see docs/testing.md#rules-for-tests.
-    { "files": ["specs/**"], "rules": { "axis/exact-locators": "error" } }
+    { "files": ["specs/**", "ui/**"], "rules": { "axis/exact-locators": "error" } }
   ]
 }
