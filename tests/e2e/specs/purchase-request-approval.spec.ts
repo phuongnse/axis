@@ -16,6 +16,7 @@ import {
   waitForTask,
 } from '../purchase-requests'
 import { useSession } from '../sessions'
+import { waitForOneOf } from '../states'
 
 /**
  * Stops the E2E worker process and waits until scripts/e2e.sh has started another one and it is
@@ -89,22 +90,28 @@ async function countHistory(page: Page, ...texts: string[]) {
   const matching = texts.reduce((locator, text) => locator.filter({ hasText: text }), entries)
   const next = history.getByTitle('Next Page', { exact: true })
   await expect(entries.first()).toBeVisible()
-  // An earlier count leaves the panel on its last page.
-  const first = history.getByTitle('1', { exact: true })
-  if ((await first.count()) > 0) {
-    await first.click()
-    await expect(history.locator('[aria-current="page"]')).toHaveText('1')
-    await expect(history).toHaveAttribute('aria-busy', 'false')
+  await expect(history).toHaveAttribute('aria-busy', 'false')
+  // The pager is drawn in the same render as the entries, and only when they take more than one page.
+  const pager = await waitForOneOf({
+    paged: next,
+    single: history.filter({ hasNot: page.getByTitle('Next Page', { exact: true }) }),
+  })
+  if (pager === 'single') {
+    return await matching.count()
   }
-  let count = await matching.count()
-  for (let current = 2; (await next.count()) > 0; current++) {
+  // An earlier count leaves the panel on its last page.
+  await history.getByTitle('1', { exact: true }).click()
+  await expect(history.locator('[aria-current="page"]')).toHaveText('1')
+  await expect(history).toHaveAttribute('aria-busy', 'false')
+  let count = 0
+  for (let current = 2; ; current++) {
+    count += await matching.count()
     if ((await next.getAttribute('aria-disabled')) === 'true') {
       break
     }
     await next.click()
     await expect(history.locator('[aria-current="page"]')).toHaveText(String(current))
     await expect(history).toHaveAttribute('aria-busy', 'false')
-    count += await matching.count()
   }
   return count
 }

@@ -450,15 +450,76 @@ const noSleep = {
   },
 }
 
+// The name a member call calls, as in `page.waitForTimeout` or `page['waitForTimeout']`, or undefined for any other key.
+const calledName = (callee) =>
+  callee.computed ? (isString(callee.property) ? callee.property.value : undefined) : propertyName(callee.property)
+
+const readMethods = new Set(['isVisible', 'isHidden', 'count'])
+const branchTypes = new Set([
+  'IfStatement',
+  'ConditionalExpression',
+  'WhileStatement',
+  'DoWhileStatement',
+  'ForStatement',
+])
+const functionTypes = new Set(['ArrowFunctionExpression', 'FunctionExpression', 'FunctionDeclaration'])
+
+// Whether the read sits in the test of a branch or a loop, and not in a function that the test starts.
+function inBranchTest(node) {
+  for (
+    let child = node, current = node.parent;
+    current && !functionTypes.has(current.type);
+    child = current, current = current.parent
+  ) {
+    if (branchTypes.has(current.type) && current.test === child) return true
+  }
+  return false
+}
+
+const isExpect = (node) => node?.type === 'Identifier' && node.name === 'expect'
+
+// Whether `fn` is the callback of `expect(fn).toPass(...)` or of `expect.poll(fn)`, which retry until they pass.
+function isRetryingCallback(fn) {
+  const call = fn.parent
+  if (call?.type !== 'CallExpression' || call.arguments[0] !== fn) return false
+  const callee = call.callee
+  if (callee.type === 'MemberExpression' && isExpect(callee.object) && propertyName(callee.property) === 'poll')
+    return true
+  const member = call.parent
+  return (
+    isExpect(callee) &&
+    member?.type === 'MemberExpression' &&
+    member.object === call &&
+    propertyName(member.property) === 'toPass' &&
+    member.parent?.type === 'CallExpression' &&
+    member.parent.callee === member
+  )
+}
+
+// Whether any function around the read is a retrying callback, so a read in a callback nested in one is accepted too.
+function insideRetryingBlock(node) {
+  for (let current = node.parent; current; current = current.parent) {
+    if (functionTypes.has(current.type) && isRetryingCallback(current)) return true
+  }
+  return false
+}
+
 // A Playwright test waits for a state, never for a time, see docs/testing.md#rules-for-tests. A call of
 // `waitForTimeout` on a page or a frame is a fixed wait, whichever object it is called on. A string key counts
 // too, as in `page['waitForTimeout']`, so that the spelling does not hide it.
+//
+// A read that decides the next step is refused too: `isVisible()`, `isHidden()` or `count()` written in the test of an
+// `if`, a ternary or a loop. A read inside the callback of `expect(fn).toPass(...)` or `expect.poll(fn)` is accepted,
+// because that block retries. The rule reads only the test itself: a read in a function written inside the test, or a
+// read kept in a variable first, is not reported.
 const waitForState = {
   meta: {
     type: 'problem',
     messages: {
       fixedWait:
         'A test waits for a state, never for a time. Wait for the response, event or element that shows the step has run.',
+      readBranch:
+        'A single read cannot decide what a test does next. Wait for the state with a retrying assertion, toPass or waitForOneOf from tests/e2e/states.ts.',
     },
     schema: [],
   },
@@ -467,10 +528,12 @@ const waitForState = {
       CallExpression(node) {
         const callee = node.callee
         if (callee.type !== 'MemberExpression') return
-        const isFixedWait = callee.computed
-          ? isString(callee.property) && callee.property.value === 'waitForTimeout'
-          : propertyName(callee.property) === 'waitForTimeout'
-        if (isFixedWait) context.report({ node, messageId: 'fixedWait' })
+        const name = calledName(callee)
+        if (name === 'waitForTimeout') {
+          context.report({ node, messageId: 'fixedWait' })
+        } else if (readMethods.has(name) && inBranchTest(node) && !insideRetryingBlock(node)) {
+          context.report({ node, messageId: 'readBranch' })
+        }
       },
     }
   },

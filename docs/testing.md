@@ -109,6 +109,10 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
   - **Page states.** A Playwright step that picks between page states waits until one of them shows,
     through `waitForOneOf` in `tests/e2e/states.ts`. It returns the state's key, and an earlier key wins
     when several show. A step that must reach an end state retries inside `toPass`.
+  - **Reads that decide.** A read that decides what a Playwright step does next is a retrying assertion,
+    a `toPass` block or `waitForOneOf`. Oxlint's `axis/wait-for-state` refuses `isVisible()`, `isHidden()`
+    or `count()` written directly in the condition of an `if`, a ternary or a loop. It accepts such a read
+    in the callback of `toPass` or `expect.poll`, because that block retries.
   - **Vitest waits.** A Vitest test shows that nothing happened through `expectNothingHappened` in
     `web/src/test/nothingHappened.ts`. With fake timers it runs the pending timers and the promises
     they start, and with real timers it waits for the signal that the watched step has run. Then it
