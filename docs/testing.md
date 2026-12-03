@@ -18,9 +18,11 @@ Every acceptance criterion maps to at least one of these levels. The commands th
 
 These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a machine can check.
 
-- **Locators.** Playwright specs find elements by role, accessible name and ARIA state, and never
-  select a class of the UI library. `scripts/lint.sh` fails when a file under `tests/` names a class
-  that starts with `ant-`.
+- **Locators.** Tests find elements by role, accessible name and ARIA state, and never select a class
+  of the UI library. A Vitest test that needs a part no role tells finds it through a helper of
+  `web/src/test/antd.ts`, the one file that may name a class. `scripts/check-ant-classes.mjs`, which
+  `scripts/lint.sh` runs, refuses a class that starts with `ant-` in any other file under `tests/` and in
+  the code and styles of `web/`, and ignores the package name `@ant-design/`.
 - **Exact names.** A string name or text passed to `getByRole`, `getByLabel`, `getByText` or
   `getByTitle` comes with `exact: true`, and only a pattern matches part of a name: a regular
   expression, `new RegExp(...)`, `fieldLabel(...)` or a `const` that holds one. The oxlint rule
@@ -141,8 +143,6 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
     file started at. It also restores every function that `vi.spyOn` replaced, so a test creates its spies in
     the test or in `beforeEach`. `web/src/test/cleanState.test.tsx` shows each one back at its start in the
     next test.
-  - **Library parts.** _(planned, #5472)_ A Vitest test finds a part of the UI library only through
-    `web/src/test/antd.ts`, and lint refuses an `ant-` class in any other Vitest test file.
 
 ## Shared test services
 

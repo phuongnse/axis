@@ -128,8 +128,8 @@ build also fails when the login theme has no `theme.properties`, `login.ftl` or
 `scripts/lint.sh` runs these checks:
 
 - the `dotnet format` check, oxlint, and the TypeScript and Prettier checks;
-- that no test selects an `ant-` class, and that oxlint, with the locator rule of Axis's plugin on
-  `tests/e2e`, finds every Playwright locator matching a string name or text exactly, see
+- that no file under `tests/` or `web/` but `web/src/test/antd.ts` names an `ant-` class, and that
+  oxlint, with the locator rule of Axis's plugin on `tests/e2e`, finds every Playwright locator matching a string name or text exactly, see
   [Testing](testing.md#rules-for-tests);
 - that oxlint's `axis/wait-for-state` refuses `waitForTimeout` in every Playwright spec and helper under
   `tests/e2e`, see [Testing](testing.md#rules-for-tests);
