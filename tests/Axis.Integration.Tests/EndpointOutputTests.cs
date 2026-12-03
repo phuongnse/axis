@@ -145,12 +145,13 @@ public sealed class EndpointOutputTests(EndpointOutputFixture fixture) : IClassF
         // The endpoint waits 30 seconds, so a call that answers within the 9-second deadline is 3.3 times
         // short of its wait.
         var call = CallAsync("ImportFailingNote", """{ "input": { "title": "Bound to fail", "quantity": 2 } }""");
-        await Polling.WaitUntilAsync(
+        await Polling.WaitForAsync(
             async () =>
             {
                 await fixture.RunUntilIdleAsync(CancellationToken);
-                return call.IsCompleted;
+                return call.Status;
             },
+            status => status is TaskStatus.RanToCompletion or TaskStatus.Faulted or TaskStatus.Canceled,
             "The call kept waiting for its failed instance.",
             TimeSpan.FromSeconds(9));
         using var response = await call;

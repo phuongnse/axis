@@ -30,7 +30,7 @@ public sealed class PackageRunnerOutcomeTests(PackageCallFixture fixture) : ICla
         await AssertCallAsync(callId, PackageCalls.Unknown, PackageCallHandler.TimedOut, "unknown");
         Assert.Equal((ProcessStarts.Waiting, 2L, "slow", false), await fixture.Tenant.InstanceAsync(instanceId));
         var runner = Assert.Single(host.RunnerIds(TestPackages.Id, "1.0.0"));
-        await Polling.WaitUntilAsync(() => TestPackageHost.HasExited(runner), "The runner process did not exit after the timeout.");
+        await Polling.WaitForAsync(() => TestPackageHost.HasExited(runner), exited => exited, "The runner process did not exit after the timeout.");
     }
 
     [Fact]
@@ -45,7 +45,7 @@ public sealed class PackageRunnerOutcomeTests(PackageCallFixture fixture) : ICla
         await AssertCallAsync(callId, PackageCalls.Pending, PackageCallHandler.TimedOut, "unknown");
         Assert.NotNull(await fixture.DueAtAsync(callId));
         var runner = Assert.Single(host.RunnerIds(TestPackages.Id, "1.0.0"));
-        await Polling.WaitUntilAsync(() => TestPackageHost.HasExited(runner), "The runner process did not exit after the timeout.");
+        await Polling.WaitForAsync(() => TestPackageHost.HasExited(runner), exited => exited, "The runner process did not exit after the timeout.");
     }
 
     [Fact]
@@ -61,7 +61,7 @@ public sealed class PackageRunnerOutcomeTests(PackageCallFixture fixture) : ICla
         var instance = await fixture.Tenant.InstanceAsync(instanceId);
         Assert.Equal((ProcessStarts.Waiting, "exit"), (instance.State, instance.Step));
         var runner = Assert.Single(host.RunnerIds(TestPackages.Id, "1.0.0"));
-        await Polling.WaitUntilAsync(() => TestPackageHost.HasExited(runner), "The runner process did not exit after it ended itself.");
+        await Polling.WaitForAsync(() => TestPackageHost.HasExited(runner), exited => exited, "The runner process did not exit after it ended itself.");
     }
 
     [Fact]
@@ -76,7 +76,7 @@ public sealed class PackageRunnerOutcomeTests(PackageCallFixture fixture) : ICla
         await AssertCallAsync(callId, PackageCalls.Pending, PackageCallHandler.RunnerExited, "unknown");
         Assert.NotNull(await fixture.DueAtAsync(callId));
         var runner = Assert.Single(host.RunnerIds(TestPackages.Id, "1.0.0"));
-        await Polling.WaitUntilAsync(() => TestPackageHost.HasExited(runner), "The runner process did not exit after it ended itself.");
+        await Polling.WaitForAsync(() => TestPackageHost.HasExited(runner), exited => exited, "The runner process did not exit after it ended itself.");
     }
 
     [Theory]
@@ -89,7 +89,7 @@ public sealed class PackageRunnerOutcomeTests(PackageCallFixture fixture) : ICla
         await fixture.StageAsync(failing, CancellationToken);
         Assert.Equal(WorkItemOutcome.Completed, await fixture.RunCallOnAsync(worker, CancellationToken));
         var first = Assert.Single(host.RunnerIds(TestPackages.Id, "1.0.0"));
-        await Polling.WaitUntilAsync(() => TestPackageHost.HasExited(first), "The runner process did not exit after the failure.");
+        await Polling.WaitForAsync(() => TestPackageHost.HasExited(first), exited => exited, "The runner process did not exit after the failure.");
 
         var (subjectId, _) = await fixture.StageAsync("PackageSum", CancellationToken);
         Assert.Equal(WorkItemOutcome.Completed, await fixture.RunCallOnAsync(worker, CancellationToken));
@@ -113,7 +113,7 @@ public sealed class PackageRunnerOutcomeTests(PackageCallFixture fixture) : ICla
         Assert.Single(relay.LinesOf("run"));
         Assert.Equal((ProcessStarts.Waiting, 2L, "slow", false), await fixture.Tenant.InstanceAsync(instanceId));
         var runner = Assert.Single(host.RunnerIds(TestPackages.Id, "1.0.0"));
-        await Polling.WaitUntilAsync(() => TestPackageHost.HasExited(runner), "The runner process did not exit after its connection closed.");
+        await Polling.WaitForAsync(() => TestPackageHost.HasExited(runner), exited => exited, "The runner process did not exit after its connection closed.");
     }
 
     [Fact]

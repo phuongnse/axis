@@ -163,8 +163,11 @@ public sealed class AdminTenantBackupTests(AdminBackupFixture fixture) : IClassF
         var file = Path.Combine(folder.Path, "backup.tar");
         try
         {
-            await Polling.WaitUntilAsync(() => Task.FromResult(created.Count >= 3 || writer.IsFaulted), "The writer did not create three records.");
-            Assert.False(writer.IsFaulted, "Creating records failed.");
+            var progress = await Polling.WaitForAsync(
+                () => (Created: created.Count, WriterFaulted: writer.IsFaulted),
+                state => state.Created >= 3 || state.WriterFaulted,
+                "The writer did not create three records.");
+            Assert.False(progress.WriterFaulted, "Creating records failed.");
             before = [.. created];
             result = await fixture.BackupAsync(file);
         }
