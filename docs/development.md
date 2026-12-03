@@ -561,12 +561,12 @@ When a suite has failed tests or wrote no results file, the failed tests come fi
 
 Every summary ends with a collapsed list of the job's five slowest test cases. It gives each case's name,
 suite and time from its JUnit file. On GitHub Actions the summary goes to the job summary, and each failed
-test becomes an error annotation. The failed tests are also listed at the end of the job log, with each
-message cut to 20 lines.
+test becomes an error annotation.
 
-- **The failure block.** _(planned, #5461)_ At the end of each check's output, after any logs, each
-  failed test gets its assertion with the expected and actual values, and a browser test also gets its
-  page's accessibility snapshot.
+- **The failure block.** At the end of each test check's output, after any logs, each failed test gets
+  its title, its `file:line` and up to 20 lines of its error, without stack frames. A browser test also
+  gets up to 40 lines of its page snapshot. A suite that wrote no results file gets one line. The block
+  stays under 12,000 characters, and when it leaves failed tests out it says how many.
 
 The Duration column shows how long the suite's command ran, as `run_suite` measures it. A suite that no
 command of its own runs, such as `scenarios-<application name>` and the control plane integration suite,

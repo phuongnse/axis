@@ -10,8 +10,9 @@
 // per-suite table is collapsed. Otherwise the failed tests come first and the table stays open.
 // Both end with the five slowest test cases. On GitHub Actions every failed test also gets an
 // ::error annotation, and every skipped suite a ::notice one, so
-// the run's page lists what a check skipped. When the summary goes to that file,
-// the failed tests are also listed on stdout, for the job log. A suite named by --skipped
+// the run's page lists what a check skipped. Last on stdout comes the failure block: each failed
+// test with the first lines of its error, and for a browser test the start of its page snapshot,
+// so the end of the output says why a test failed. A suite named by --skipped
 // did not run and has no results file. It is reported as skipped. Exits 1 when any other
 // suite has failed tests or no results file.
 import { appendFileSync, existsSync, readFileSync, statSync } from 'node:fs'
@@ -50,15 +51,19 @@ export function parseJunit(xml) {
   let suiteDepth = 0
   let current
   let inFailure = false
+  let inSystemOut = false
 
   for (const [, cdata, closing, tag, attributeText, selfClosing, text] of xml.matchAll(tokenPattern)) {
     if (tag === undefined) {
-      if (inFailure) current.details += cdata ?? unescapeXml(text ?? '')
+      const content = cdata ?? unescapeXml(text ?? '')
+      if (inFailure) current.details += content
+      else if (inSystemOut && current) current.output += content
       continue
     }
     if (closing) {
       if (tag === 'testsuite') suiteDepth--
       else if (tag === 'failure' || tag === 'error') inFailure = false
+      else if (tag === 'system-out') inSystemOut = false
       else if (tag === 'testcase' && current) {
         tests.push(current)
         current = undefined
@@ -84,11 +89,14 @@ export function parseJunit(xml) {
         status: 'passed',
         message: '',
         details: '',
+        output: '',
       }
       if (selfClosing) {
         tests.push(current)
         current = undefined
       }
+    } else if (tag === 'system-out') {
+      inSystemOut = !selfClosing
     } else if (current && (tag === 'failure' || tag === 'error')) {
       if (current.status !== 'failed') {
         current.status = 'failed'
@@ -106,11 +114,16 @@ export function parseJunit(xml) {
 // Stack frames: "in /path/File.cs:line 12" (.NET) and "path/file.ts:12:5" (Node).
 const framePattern = / in (\S.*?):line (\d+)|((?:[A-Za-z]:[\\/])?[^\s()'"`<>:]+):(\d+):\d+/g
 
-function resolveFile(candidate, root, cwd) {
+// extraBases are further directories a relative path may start from, such as the folder of a JUnit file.
+function resolveFile(candidate, root, cwd, extraBases = []) {
   const filePath = candidate.replace(/^file:\/\//, '')
   const options = path.isAbsolute(filePath)
     ? [filePath]
-    : [path.resolve(root, cwd, filePath), path.resolve(root, filePath)]
+    : [
+        path.resolve(root, cwd, filePath),
+        path.resolve(root, filePath),
+        ...extraBases.map((base) => path.resolve(base, filePath)),
+      ]
   for (const option of options) {
     const relative = path.relative(root, option)
     if (!relative || relative.startsWith('..') || path.isAbsolute(relative)) continue
@@ -132,6 +145,57 @@ export function locateFailure(test, root, cwd) {
     if (file) return { file, line: test.line ?? frames.find((frame) => frame.file === file)?.line }
   }
   return frames[0] ?? {}
+}
+
+const ansiPattern = /\x1b\[[0-9;]*m/g
+
+/** The lines that say why a test failed: the assertion, its values and the locator. Stack frames,
+ * the failure header and the attachment list are left out. A message that starts a Playwright
+ * location and title, or whose first line the details repeat, is replaced by the details. */
+export function errorText(test) {
+  const message = (test.message ?? '').replace(ansiPattern, '').trim()
+  const details = (test.details ?? '').replace(ansiPattern, '').trim()
+  const firstLine = message.split(/\r?\n/)[0]
+  const detailsAlone = /^\S+:\d+:\d+ /.test(message) || (firstLine !== '' && details.includes(firstLine))
+  const text = detailsAlone && details !== '' ? details : [message, details].filter((part) => part !== '').join('\n')
+
+  const lines = []
+  for (const line of text.split(/\r?\n/)) {
+    if (/^\s*(attachment #\d+|Error Context:)/.test(line)) break
+    if (/^\s*(at |❯ |\d+\) \[)/.test(line)) continue
+    if (line.trim() === '' && (lines.length === 0 || lines.at(-1) === '')) continue
+    lines.push(line.trimEnd())
+  }
+  while (lines.at(-1) === '') lines.pop()
+  // Lines that a reporter indented as a whole start at the left edge, and their own indent stays.
+  const indents = lines.filter((line) => line !== '').map((line) => line.match(/^\s*/)[0].length)
+  const indent = indents.length > 0 ? Math.min(...indents) : 0
+  return lines.map((line) => line.slice(indent))
+}
+
+/** The repository-relative path of a Playwright test's error-context.md, or undefined. Playwright's
+ * JUnit file names it as an attachment, relative to that file, and the error text names it relative
+ * to the suite's folder. Either path is tried. */
+export function findErrorContext(test, root, cwd, junitDir) {
+  for (const [, candidate] of (test.output ?? '').matchAll(/\[\[ATTACHMENT\|([^\]]+)\]\]/g)) {
+    if (path.basename(candidate) === 'error-context.md') {
+      const file = resolveFile(candidate, root, cwd, [junitDir])
+      if (file) return file
+    }
+  }
+  const named = /Error Context: (\S+)/.exec(test.details ?? '')
+  return named ? resolveFile(named[1], root, cwd, [junitDir]) : undefined
+}
+
+/** The body of the first fenced block under a heading that names the page snapshot, or the whole
+ * text when there is no such heading. */
+export function pageSnapshot(text) {
+  const lines = text.split(/\r?\n/)
+  const heading = lines.findIndex((line) => /^#+ .*Page snapshot/.test(line))
+  const open = heading === -1 ? -1 : lines.findIndex((line, index) => index > heading && /^\s*```/.test(line))
+  if (open === -1) return lines
+  const close = lines.findIndex((line, index) => index > open && /^\s*```/.test(line))
+  return lines.slice(open + 1, close === -1 ? undefined : close)
 }
 
 const slowestCount = 5
@@ -167,12 +231,19 @@ export function buildReport({ suites, resultsDir, root, skipped = [], durations 
     const count = (status) => tests.filter((test) => test.status === status).length
     const failures = tests
       .filter((test) => test.status === 'failed')
-      .map((test) => ({
-        suite: name,
-        name: test.name,
-        message: (test.message || test.details).trim(),
-        ...locateFailure(test, root, cwd || '.'),
-      }))
+      .map((test) => {
+        const errorContext = findErrorContext(test, root, cwd || '.', path.dirname(file))
+        return {
+          suite: name,
+          name: test.name,
+          message: (test.message || test.details).trim(),
+          error: errorText(test),
+          snapshot: errorContext
+            ? { file: errorContext, lines: pageSnapshot(readFileSync(path.join(root, errorContext), 'utf8')) }
+            : undefined,
+          ...locateFailure(test, root, cwd || '.'),
+        }
+      })
     return {
       name,
       missing: false,
@@ -304,29 +375,73 @@ export function formatAnnotations(report) {
   return lines
 }
 
-const maxMessageLines = 20
+const maxBlockCharacters = 12000
+const maxErrorLines = 20
+const maxSnapshotLines = 40
+const maxLineLength = 200
+const blockHeader = 'Failed tests, with their causes:'
 
-function formatTestList(title, tests) {
-  if (tests.length === 0) return []
-  const lines = [title]
-  for (const test of tests) {
-    const location = test.file ? ` (${test.line ? `${test.file}:${test.line}` : test.file})` : ''
-    lines.push(`- ${test.suite}: ${test.name}${location}`)
-    const messageLines = (test.message || '(no message)').split(/\r?\n/)
-    for (const line of messageLines.slice(0, maxMessageLines)) lines.push(`    ${line}`)
-    if (messageLines.length > maxMessageLines) {
-      lines.push(`    ... ${messageLines.length - maxMessageLines} more lines, see the job summary`)
-    }
-  }
-  return lines
+const clipLine = (line) => (line.length > maxLineLength ? `${line.slice(0, maxLineLength - 3)}...` : line)
+
+/** Lines indented under an entry, with a count of the lines past the limit. */
+function indentedLines(lines, indent, limit) {
+  const pad = ' '.repeat(indent)
+  const kept = lines.slice(0, limit).map((line) => (line ? pad + line : line))
+  if (lines.length > limit) kept.push(`${pad}... ${lines.length - limit} more lines`)
+  return kept
 }
 
-/** The failed tests as plain text for the job log, or no lines when every test passed. */
-export function formatFailedTests(report) {
-  return formatTestList(
-    'Failed tests:',
-    report.suites.flatMap((suite) => suite.failures),
-  )
+function failureLines(failure) {
+  const location = failure.file ? ` (${failure.line ? `${failure.file}:${failure.line}` : failure.file})` : ''
+  const error = failure.error?.length ? failure.error : ['(no message)']
+  const lines = [`- ${failure.suite}: ${failure.name}${location}`, ...indentedLines(error, 4, maxErrorLines)]
+  if (failure.snapshot) {
+    lines.push(`    Page snapshot (${failure.snapshot.file}):`, ...indentedLines(failure.snapshot.lines, 6, maxSnapshotLines))
+  }
+  return lines.map(clipLine)
+}
+
+/** The failure block that ends the output: each failed test with its cause, and a browser test with
+ * the start of its page snapshot. A suite that wrote no results file gets one line, listed first.
+ * The failed tests follow in suite order and stop at the first one that does not fit within the
+ * limit. The first failed test is always shown, cut to fit. A footer counts the failed tests left
+ * out. Returns no lines when every test passed and every suite wrote its results. */
+export function formatFailureBlock(report, limit = maxBlockCharacters) {
+  const failures = report.suites.flatMap((suite) => suite.failures)
+  const missing = report.suites.filter((suite) => suite.missing)
+  if (failures.length === 0 && missing.length === 0) return []
+
+  const footer = (count) =>
+    `... ${count} more failed tests left out to keep this block under ${limit} characters, see the job summary and artifacts/test-results.`
+  // The footer is reserved at its longest, so adding it never takes the block over the limit.
+  const room = limit - footer(failures.length).length - 1
+  const entries = [
+    ...missing.map((suite) => ({ failed: false, lines: [`- ${suite.name}: wrote no test results`] })),
+    ...failures.map((failure) => ({ failed: true, lines: failureLines(failure) })),
+  ]
+
+  const block = [blockHeader]
+  let length = blockHeader.length
+  let shown = 0
+  let stopped = false
+  for (const entry of entries) {
+    if (stopped) break
+    const text = entry.lines.join('\n')
+    if (length + 1 + text.length <= room) {
+      block.push(...entry.lines)
+      length += 1 + text.length
+      if (entry.failed) shown++
+    } else {
+      stopped = true
+      if (entry.failed && shown === 0) {
+        block.push(...`${text.slice(0, Math.max(0, room - length - 4))}...`.split('\n'))
+        shown++
+      }
+    }
+  }
+  const left = failures.length - shown
+  if (left > 0) block.push(footer(left))
+  return block
 }
 
 /** Runs the report with command-line arguments and returns the exit code. */
@@ -356,9 +471,7 @@ export function main(args, env = process.env, stdout = process.stdout) {
   if (env.GITHUB_ACTIONS === 'true') {
     for (const line of formatAnnotations(report)) stdout.write(`${line}\n`)
   }
-  if (env.GITHUB_STEP_SUMMARY) {
-    for (const line of formatFailedTests(report)) stdout.write(`${line}\n`)
-  }
+  for (const line of formatFailureBlock(report)) stdout.write(`${line}\n`)
   return report.ok ? 0 : 1
 }
 

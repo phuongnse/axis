@@ -41,7 +41,8 @@ esac
 exec sleep 60
 `,
   // The theme build exits at once. Playwright waits until the worker and the publisher have reported
-  // ready, as the real run does, then writes one passing test to its JUnit file.
+  // ready, as the real run does, then writes one test to its JUnit file. With STUB_PLAYWRIGHT_FAIL
+  // the test fails with the message "Expected: visible" and Playwright exits 1.
   npm: `#!/usr/bin/env bash
 ${log('npm')}if [ "$1 $2" = "run build:keycloak-theme" ]; then exit 0; fi
 if [ "$1" = "test" ]; then echo "playwright-env AXIS_E2E_MAILPIT_URL=$AXIS_E2E_MAILPIT_URL" >> "$STUB_LOG"; fi
@@ -50,6 +51,10 @@ for _ in $(seq 1 100); do
     grep -q 'journey ready' "$PWD/artifacts/logs/e2e-publisher.log" 2>/dev/null; then break; fi
   sleep 0.1
 done
+if [ -n "$STUB_PLAYWRIGHT_FAIL" ]; then
+  echo '<testsuites><testsuite name="s" tests="1"><testcase name="t" time="0"><failure message="Expected: visible"/></testcase></testsuite></testsuites>' > "$AXIS_E2E_JUNIT"
+  exit 1
+fi
 echo '<testsuites><testsuite name="s" tests="1"><testcase name="t" time="0"/></testsuite></testsuites>' > "$AXIS_E2E_JUNIT"
 `,
 }
@@ -176,6 +181,18 @@ describe('scripts/e2e.sh loads the saved container images', () => {
     } finally {
       rmSync(cache, { recursive: true, force: true })
     }
+  })
+})
+
+describe('scripts/e2e.sh ends a failed run with the failure block after the logs', () => {
+  test('prints the server log before the failure block, and the block ends the output', () => {
+    const run = runE2e(undefined, [], { STUB_PLAYWRIGHT_FAIL: '1' })
+
+    assert.equal(run.status, 1, run.stdout + run.stderr)
+    const log = run.stdout.indexOf('Axis server log')
+    const block = run.stdout.indexOf('Failed tests, with their causes:')
+    assert.ok(log !== -1 && log < block, run.stdout)
+    assert.equal(run.stdout.trimEnd().split('\n').at(-1), '    Expected: visible', run.stdout)
   })
 })
 
