@@ -61,7 +61,7 @@ public sealed class WorkerTenantUsageTests(PostgreSqlFixture database, KeycloakF
         await app.StartAsync(CancellationToken);
 
         // The counts are written after the storage.
-        await WaitUntilAsync(async () => (await DayAsync(platform, "a", clock.Today)).SingleOrDefault()?.Applications is not null, "The worker did not sample the tenant.");
+        await WaitForAsync(async () => (await DayAsync(platform, "a", clock.Today)).SingleOrDefault(), day => day?.Applications is not null, "The worker did not sample the tenant.");
 
         var latest = (await LatestAsync(platform, "a"))!.Value;
         Assert.True(latest.FileBytes >= FileSize, $"{latest.FileBytes} file bytes");
@@ -87,10 +87,10 @@ public sealed class WorkerTenantUsageTests(PostgreSqlFixture database, KeycloakF
         await using var app = BuildWorker(platform, new ManualClock(), _cellSettings);
 
         await app.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await LatestAsync(platform, "a") is not null, "The worker did not sample the tenant.");
+        var latest = (await WaitForAsync<LatestUsage?>(() => LatestAsync(platform, "a"), current => current is not null, "The worker did not sample the tenant."))!.Value;
 
         // A completed instance, a pending call and a discarded dead letter are not failed work.
-        Assert.Equal(new TenantFailedWorkCounts(1, 1, 1), (await LatestAsync(platform, "a"))!.Value.FailedWork);
+        Assert.Equal(new TenantFailedWorkCounts(1, 1, 1), latest.FailedWork);
     }
 
     [Fact]
@@ -109,16 +109,14 @@ public sealed class WorkerTenantUsageTests(PostgreSqlFixture database, KeycloakF
         await using var app = BuildWorker(platform, clock, _cellSettings);
 
         await app.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await LatestAsync(platform, "a") is not null, "The worker did not sample the tenant.");
-
-        var first = (await LatestAsync(platform, "a"))!.Value;
+        var first = (await WaitForAsync<LatestUsage?>(() => LatestAsync(platform, "a"), current => current is not null, "The worker did not sample the tenant."))!.Value;
         Assert.True(first.DatabaseBytes < larger);
         Assert.Equal((larger, 7L), DayTotals((await DayAsync(platform, "a", clock.Today)).Single()));
 
         // The next sample is due one hour later, and the tenant holds more by then.
         await InsertFileAsync(tenant);
         clock.Advance(TimeSpan.FromHours(1));
-        await WaitUntilAsync(async () => (await LatestAsync(platform, "a"))!.Value.SampledAt == clock.GetUtcNow(), "The worker did not sample again.");
+        await WaitForAsync(async () => (await LatestAsync(platform, "a"))!.Value.SampledAt, sampledAt => sampledAt == clock.GetUtcNow(), "The worker did not sample again.");
 
         var second = (await LatestAsync(platform, "a"))!.Value;
         Assert.True(second.FileBytes > first.FileBytes, $"{second.FileBytes} file bytes after {first.FileBytes}");
@@ -251,8 +249,9 @@ public sealed class WorkerTenantUsageTests(PostgreSqlFixture database, KeycloakF
         await using var app = BuildWorker(platform, new ManualClock(), []);
 
         await app.StartAsync(CancellationToken);
-        await WaitUntilAsync(
-            async () => (long)(await PostgreSqlServer.AdminScalarAsync(tenant.SchemaConnectionString, $"SELECT count(*) FROM test_runs WHERE item_id = '{item}'", CancellationToken))! == 1,
+        await WaitForAsync(
+            async () => (long)(await PostgreSqlServer.AdminScalarAsync(tenant.SchemaConnectionString, $"SELECT count(*) FROM test_runs WHERE item_id = '{item}'", CancellationToken))!,
+            count => count == 1,
             "The work did not run.");
         await Task.Delay(TimeSpan.FromMilliseconds(500), CancellationToken);
 
@@ -355,7 +354,7 @@ public sealed class WorkerTenantUsageTests(PostgreSqlFixture database, KeycloakF
             await using var app = BuildWorker(platform, clock, logs, [.. _cellSettings, ("Tenancy:RefreshInterval", "00:01:00")]);
 
             await app.StartAsync(CancellationToken);
-            await WaitUntilAsync(async () => await DenyStepAsync(realms, id) == "REQUIRED", "The worker did not switch the users quota step on.");
+            await WaitForAsync(() => DenyStepAsync(realms, id), step => step == "REQUIRED", "The worker did not switch the users quota step on.");
 
             Assert.Contains(
                 logs.Records,
@@ -373,9 +372,9 @@ public sealed class WorkerTenantUsageTests(PostgreSqlFixture database, KeycloakF
             await PostgreSqlServer.AdminScalarAsync(platform, $"UPDATE platform.tenant_quotas SET value = 5 WHERE tenant_id = '{id}'", CancellationToken);
             var refreshes = RefreshCount(logs);
             clock.Advance(TimeSpan.FromMinutes(2));
-            await WaitUntilAsync(() => Task.FromResult(RefreshCount(logs) > refreshes), "The worker did not read the directory again.");
+            await WaitForAsync(() => RefreshCount(logs), count => count > refreshes, "The worker did not read the directory again.");
             clock.Advance(TimeSpan.FromHours(1));
-            await WaitUntilAsync(async () => await DenyStepAsync(realms, id) == "DISABLED", "The worker did not switch the users quota step off.");
+            await WaitForAsync(() => DenyStepAsync(realms, id), step => step == "DISABLED", "The worker did not switch the users quota step off.");
         }
         finally
         {
@@ -421,9 +420,10 @@ public sealed class WorkerTenantUsageTests(PostgreSqlFixture database, KeycloakF
             await using var app = BuildWorker(platform, clock, [.. _cellSettings, ("Studio:ApplicationsPath", studio)]);
 
             await app.StartAsync(CancellationToken);
-            await WaitUntilAsync(async () => (await DayAsync(platform, id, clock.Today)).SingleOrDefault()?.Users is not null, "The worker did not count the tenant.");
-
-            var day = (await DayAsync(platform, id, clock.Today)).Single();
+            var day = (await WaitForAsync(
+                async () => (await DayAsync(platform, id, clock.Today)).SingleOrDefault(),
+                row => row?.Users is not null,
+                "The worker did not count the tenant."))!;
             Assert.Equal((3, 2, 4), (day.Users, day.Applications, day.EmailsSent));
 
             // One user is disabled, an application and an email are added, and the next pass is due one hour later.
@@ -432,8 +432,9 @@ public sealed class WorkerTenantUsageTests(PostgreSqlFixture database, KeycloakF
             AddApplication(studio, id, "three");
             await SetEmailsAsync(platform, id, clock.Today, 5);
             clock.Advance(TimeSpan.FromHours(1));
-            await WaitUntilAsync(
-                async () => (await DayAsync(platform, id, clock.Today)).Single() is { Users: 2, Applications: 3, EmailsSent: 5 },
+            await WaitForAsync(
+                async () => (await DayAsync(platform, id, clock.Today)).Single(),
+                row => row is { Users: 2, Applications: 3, EmailsSent: 5 },
                 "The worker did not replace the counts of the day.");
         }
         finally
