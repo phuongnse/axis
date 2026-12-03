@@ -17,18 +17,16 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace Axis.ControlPlane.Integration.Tests;
 
 /// <summary>
 /// Sign-up on a real PostgreSQL and a real Mailpit: the pending sign-up, its confirm email, the hold on its subdomain and the
-/// expiry. The hosted job runner of the service sends the email, so a test waits for it with a deadline. The recurring jobs are not started, so a test runs the expiry handler itself. Each test class instance
-/// has a container of its own, as the subdomain check tests have, and each test an address and a subdomain of its own.
+/// expiry. The hosted job runner of the service sends the email, so a test waits for it with a deadline. The host has no recurring job, so a test runs the expiry handler itself. Each test class instance
+/// has a control plane database and a directory database of its own on the run's shared PostgreSQL, as the subdomain check tests have, and each test an address and a subdomain of its own.
 /// </summary>
 public sealed partial class SignUpTests(MailpitFixture mailpit) : IAsyncLifetime
 {
-    private const string DirectoryDatabase = "axis_directory";
     private const string Proxy = "10.0.0.5";
     private const string CompanyDomain = "contoso.example";
     private const string TermsVersion = "2026-01";
@@ -37,23 +35,24 @@ public sealed partial class SignUpTests(MailpitFixture mailpit) : IAsyncLifetime
 
     private static readonly byte[] _challengeKey = Enumerable.Range(0, 32).Select(index => (byte)index).ToArray();
 
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    private readonly PostgreSqlFixture _postgreSql = new();
+    private string _connectionString = null!;
+    private string _directoryDatabase = null!;
     private NpgsqlDataSource _controlPlane = null!;
 
     public async ValueTask InitializeAsync()
     {
-        await _container.StartAsync(TestContext.Current.CancellationToken);
-        await using var connection = new NpgsqlConnection(_container.GetConnectionString());
-        await connection.OpenAsync(TestContext.Current.CancellationToken);
-        await using var command = new NpgsqlCommand($"CREATE DATABASE {DirectoryDatabase}", connection);
-        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        await _postgreSql.InitializeAsync();
+        _connectionString = await PostgreSqlServer.SuperuserConnectionStringAsync(_postgreSql.ConnectionString);
+        var directory = await ControlPlaneDatabase.CreateAsync(_postgreSql, "directory", TestContext.Current.CancellationToken);
+        _directoryDatabase = new NpgsqlConnectionStringBuilder(directory).Database!;
         _controlPlane = NpgsqlDataSource.Create(ControlPlaneConnectionString);
     }
 
     public async ValueTask DisposeAsync()
     {
         await _controlPlane.DisposeAsync();
-        await _container.DisposeAsync();
+        await _postgreSql.DisposeAsync();
     }
 
     [Fact]
@@ -1142,10 +1141,10 @@ public sealed partial class SignUpTests(MailpitFixture mailpit) : IAsyncLifetime
         Assert.Equal(1, await Scalar<long>("SELECT count(*) FROM control_plane.sign_up_emails WHERE address_hash = sha256('fresh'::bytea)"));
     }
 
-    private string ControlPlaneConnectionString => $"{_container.GetConnectionString()};Timeout=5;Command Timeout=5";
+    private string ControlPlaneConnectionString => $"{_connectionString};Timeout=5;Command Timeout=5";
 
     private string DirectoryConnectionString =>
-        new NpgsqlConnectionStringBuilder(ControlPlaneConnectionString) { Database = DirectoryDatabase, Pooling = false }.ConnectionString;
+        new NpgsqlConnectionStringBuilder(ControlPlaneConnectionString) { Database = _directoryDatabase, Pooling = false }.ConnectionString;
 
     [Fact]
     public async Task The_sixth_try_in_an_hour_from_one_client_address_answers_429_with_retry_after_and_limit_address_and_another_address_passes()
@@ -1284,9 +1283,8 @@ public sealed partial class SignUpTests(MailpitFixture mailpit) : IAsyncLifetime
     {
         var host = await mailpit.SmtpHostAsync();
         var port = await mailpit.SmtpPortAsync();
-        return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        return ControlPlaneHost.Create(builder =>
         {
-            builder.UseEnvironment("Testing");
             builder.UseSetting("ControlPlane:Region", "vn");
             builder.UseSetting("ControlPlane:TenantDomain", "vn.example.com");
             builder.UseSetting("ControlPlane:ConnectionString", ControlPlaneConnectionString);
@@ -1338,12 +1336,7 @@ public sealed partial class SignUpTests(MailpitFixture mailpit) : IAsyncLifetime
             // The test server has no client address, so the filter gives every request the one proxy the control plane trusts.
             // A test then picks the client address with X-Forwarded-For. A request without the header shares one address.
             builder.UseSetting("ForwardedHeaders:KnownProxies:0", Proxy);
-            // The recurring jobs are removed, so the expiry of pending sign-ups runs only when a test runs its handler.
-            builder.ConfigureServices(services =>
-            {
-                services.AddSingleton<IStartupFilter, ProxyStartupFilter>();
-                services.RemoveAll<RecurringJob>();
-            });
+            builder.ConfigureServices(services => services.AddSingleton<IStartupFilter, ProxyStartupFilter>());
         });
     }
 

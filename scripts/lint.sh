@@ -31,8 +31,15 @@ fi
 
 # A test outside a *PerformanceTests class passes or fails the same way on any runner, so it measures
 # no elapsed time. A polling deadline built on DateTime.UtcNow only ends a wait and is allowed.
-if git grep -nE --untracked '(^|[^[:alnum:]_])(Stopwatch|GetElapsedTime)([^[:alnum:]_]|$)|\.Elapsed([^[:alnum:]_]|$)' -- 'tests/*.cs' ':(exclude)tests/*PerformanceTests.cs'; then
+if git grep -nE --untracked '(^|[^[:alnum:]_])(Stopwatch|GetElapsedTime)([^[:alnum:]_]|$)|\.Elapsed([^[:alnum:]_]|$)' -- 'tests/*.cs' 'controlplane/tests/*.cs' ':(exclude)tests/*PerformanceTests.cs' ':(exclude)controlplane/tests/*PerformanceTests.cs'; then
   echo 'A test outside a *PerformanceTests class measures elapsed time. Assert a count or an outcome, or poll with a DateTime.UtcNow deadline.' >&2
+  exit 1
+fi
+
+# The control plane's integration tests work in databases of their own on the run's one shared PostgreSQL container, see
+# docs/testing.md#shared-test-services. A test class that built a container would start one for each test.
+if git grep -nE --untracked 'PostgreSqlBuilder|PostgreSqlContainer' -- 'controlplane/tests/*.cs'; then
+  echo "A control plane test starts a PostgreSQL container of its own. Use PostgreSqlFixture on the run's shared container." >&2
   exit 1
 fi
 

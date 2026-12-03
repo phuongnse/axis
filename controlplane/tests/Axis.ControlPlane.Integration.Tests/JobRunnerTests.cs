@@ -5,30 +5,31 @@ using Axis.ControlPlane.Jobs;
 using Axis.ControlPlane.Telemetry;
 using Microsoft.Extensions.Logging;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace Axis.ControlPlane.Integration.Tests;
 
 /// <summary>
-/// The job runner against a real PostgreSQL. The tests share one container and use a kind of their own each, so a runner
-/// built for a kind never sees the jobs of another test.
+/// The job runner against a real PostgreSQL. Each test class instance has a database of its own on the run's shared PostgreSQL, and each test uses a kind of its own,
+/// so a runner built for a kind never sees the jobs of another test.
 /// </summary>
 public sealed class JobRunnerTests : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    private readonly PostgreSqlFixture _postgreSql = new();
+    private string _connectionString = null!;
     private NpgsqlDataSource _dataSource = null!;
 
     public async ValueTask InitializeAsync()
     {
-        await _container.StartAsync(TestContext.Current.CancellationToken);
-        await ControlPlaneDatabase.MigrateAsync(_container.GetConnectionString(), TestContext.Current.CancellationToken);
-        _dataSource = NpgsqlDataSource.Create(_container.GetConnectionString());
+        await _postgreSql.InitializeAsync();
+        _connectionString = await PostgreSqlServer.SuperuserConnectionStringAsync(_postgreSql.ConnectionString);
+        await ControlPlaneDatabase.MigrateAsync(_connectionString, TestContext.Current.CancellationToken);
+        _dataSource = NpgsqlDataSource.Create(_connectionString);
     }
 
     public async ValueTask DisposeAsync()
     {
         await _dataSource.DisposeAsync();
-        await _container.DisposeAsync();
+        await _postgreSql.DisposeAsync();
     }
 
     [Fact]

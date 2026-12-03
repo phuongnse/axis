@@ -1,5 +1,4 @@
 using System.Text.RegularExpressions;
-using Axis.Data.Storage;
 using Npgsql;
 using Testcontainers.PostgreSql;
 
@@ -20,7 +19,7 @@ public sealed partial class PostgreSqlServer : IAsyncDisposable
     /// <summary>
     /// xUnit runs about one test class per CPU core in parallel, and one class can hold about 30
     /// connections: the server pools, the worker, data sources and the 20 concurrent requests in
-    /// <see cref="RecordSequenceEndpointTests"/>. The default of 100 is too low for that.
+    /// <c>RecordSequenceEndpointTests</c>. The default of 100 is too low for that.
     /// </summary>
     public const int MaxConnections = 500;
 
@@ -54,7 +53,7 @@ public sealed partial class PostgreSqlServer : IAsyncDisposable
     /// <summary>
     /// Creates a new database named <c>&lt;prefix&gt;_&lt;guid&gt;</c>, unique in the run, owned by
     /// <see cref="SchemaRole"/>, and returns that role's connection string to it. <see cref="RuntimeRole"/>
-    /// has no rights in it until a server starts or <see cref="GrantRuntimeRoleAsync"/> runs. The prefix is at most 30 lowercase letters, digits and underscores,
+    /// has no rights in it until a server starts or <c>GrantRuntimeRoleAsync</c> runs. The prefix is at most 30 lowercase letters, digits and underscores,
     /// so the name stays within PostgreSQL's 63-character limit.
     /// </summary>
     public static async Task<string> CreateDatabaseAsync(string prefix, CancellationToken cancellationToken = default)
@@ -76,17 +75,6 @@ public sealed partial class PostgreSqlServer : IAsyncDisposable
             Username = SchemaRole,
             Password = RolePassword,
         }.ConnectionString;
-    }
-
-    /// <summary>
-    /// Runs the server's grant step on the database that <paramref name="schemaConnectionString"/> names, for
-    /// fixtures that migrate a database themselves. Call it after the migrations.
-    /// </summary>
-    public static async Task GrantRuntimeRoleAsync(string schemaConnectionString, CancellationToken cancellationToken = default)
-    {
-        await using var connection = new NpgsqlConnection(schemaConnectionString);
-        await connection.OpenAsync(cancellationToken);
-        await RuntimeRoleGrants.ApplyAsync(connection, RuntimeRole, cancellationToken);
     }
 
     /// <summary>The same database as <paramref name="connectionString"/>, as <see cref="RuntimeRole"/>.</summary>
@@ -111,6 +99,13 @@ public sealed partial class PostgreSqlServer : IAsyncDisposable
         var value = await command.ExecuteScalarAsync(cancellationToken);
         return value is DBNull ? null : value;
     }
+
+    /// <summary>The same database as <paramref name="connectionString"/>, as the container's superuser.</summary>
+    public static async Task<string> SuperuserConnectionStringAsync(string connectionString) =>
+        new NpgsqlConnectionStringBuilder(await AdminConnectionStringAsync())
+        {
+            Database = new NpgsqlConnectionStringBuilder(connectionString).Database,
+        }.ConnectionString;
 
     /// <summary>The connection string of <paramref name="role"/> to the maintenance database, as <c>Scenarios:ServerConnectionString</c> takes it.</summary>
     public static async Task<string> ScenarioConnectionStringAsync(string role = ScenarioRole) =>
