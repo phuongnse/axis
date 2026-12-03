@@ -95,7 +95,7 @@ describe('apiFetch', () => {
     await apiFetch('/api/x', init)
 
     expect(fetchMock).toHaveBeenCalledWith('/api/x', init)
-    expect(new Headers(fetchMock.mock.calls[0][1]?.headers).has('X-Axis-Csrf')).toBe(false)
+    expect(new Headers(fetchMock.mock.calls[0][1]?.headers).get('X-Axis-Csrf')).toBeNull()
   })
 
   it('passes a call without options through unchanged, as a GET', async () => {

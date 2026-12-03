@@ -128,7 +128,7 @@ describe('The operator terms in the shell', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
     expect(await screen.findByText('Accept the new terms to go on.')).toBeInTheDocument()
-    expect(fetchMock.mock.calls.some(([input]) => String(input) === '/api/me/operator-terms')).toBe(false)
+    expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/me/operator-terms')).toEqual([])
 
     await userEvent.click(box)
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }))

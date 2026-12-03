@@ -60,7 +60,7 @@ describe('layoutGraph', () => {
 
     expect(positions.get('b')!.x).toBeGreaterThan(positions.get('a')!.x)
     expect(positions.get('c')!.x).toBeGreaterThan(positions.get('b')!.x)
-    expect(routes.has('a-missing')).toBe(false)
+    expect(routes.get('a-missing')).toBeUndefined()
     expect(routes.get('a-b')).toMatchObject({ source: 'a', target: 'b' })
     expect(routes.get('c-a')).toMatchObject({ source: 'c', target: 'a' })
     const forward = routes.get('a-b')!.points

@@ -383,11 +383,7 @@ describe('UsersPage', () => {
 
     await vi.waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('pageSize=50'))
     await vi.waitFor(() =>
-      expect(
-        requested(fetchMock)
-          .filter(isList)
-          .some((input) => input.includes('pageSize=50')),
-      ).toBe(true),
+      expect(requested(fetchMock).filter(isList)).toContainEqual(expect.stringContaining('pageSize=50')),
     )
   })
 
@@ -427,7 +423,7 @@ describe('UsersPage', () => {
     await vi.waitFor(() => {
       const query = new URLSearchParams(requested(fetchMock).filter(isList).at(-1)!.split('?')[1])
       expect(query.get('filter')).toBe(filter)
-      expect(query.has('page')).toBe(false)
+      expect(query.get('page')).toBeNull()
     })
     expect(new URLSearchParams(screen.getByTestId('location').textContent!).get('filter')).toBe(filter)
   })

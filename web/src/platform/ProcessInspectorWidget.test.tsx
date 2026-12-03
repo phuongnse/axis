@@ -290,7 +290,7 @@ describe('ProcessInspectorWidget', () => {
     )
     const address = new URLSearchParams(screen.getByTestId('search').textContent ?? '')
     expect(JSON.parse(address.get('filter')!)).toEqual({ all: [{ field: 'state', op: 'eq', value: 'failed' }] })
-    expect(address.has('page')).toBe(false)
+    expect(address.get('page')).toBeNull()
     expect(address.get('pageSize')).toBe('10')
   })
 
@@ -518,7 +518,7 @@ describe('ProcessInspectorWidget', () => {
     const params = new URL(requests.deadLetterRequests()[0].url, 'http://localhost').searchParams
     expect(params.get('state')).toBe('open')
     expect(params.get('filter')).toBe(filter)
-    expect(params.has('page')).toBe(false)
+    expect(params.get('page')).toBeNull()
     const instanceParams = new URL(requests()[0], 'http://localhost').searchParams
     expect(JSON.parse(instanceParams.get('filter')!)).toEqual({ all: [{ field: 'step', op: 'eq', value: 'x' }] })
   })

@@ -259,7 +259,7 @@ describe('SignUpEntry', () => {
       expect(wrapper.parentElement?.nextElementSibling).toBe(stack)
       expect(wrapper.compareDocumentPosition(notice) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       expect(notice.compareDocumentPosition(fullName) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-      expect([...stack.children].some((child) => child.contains(notice))).toBe(true)
+      expect(stack).toContainElement(notice)
     })
   })
 

@@ -391,7 +391,7 @@ describe('AccountPage', () => {
       for (let node = table.parentElement; node && node !== part; node = node.parentElement) {
         wrappers.push(node)
       }
-      expect(wrappers.some((node) => node.classList.contains('ant-flex-align-flex-start'))).toBe(false)
+      expect(wrappers.filter((node) => node.classList.contains('ant-flex-align-flex-start'))).toEqual([])
     }
   })
 

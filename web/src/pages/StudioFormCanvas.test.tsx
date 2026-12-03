@@ -426,9 +426,9 @@ describe('the Design tab of a form', () => {
 
     await waitFor(
       () =>
-        expect(
-          metadataPosts(fetchMock).some((body) => body.sections[1].fields[1].visibleWhen === "status != 'open'"),
-        ).toBe(true),
+        expect(metadataPosts(fetchMock).map((body) => body.sections[1].fields[1].visibleWhen)).toContain(
+          "status != 'open'",
+        ),
       slow,
     )
   })
@@ -453,9 +453,9 @@ describe('the Design tab of a form', () => {
     act(() => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: "status != 'open'" } }))
     await waitFor(
       () =>
-        expect(
-          metadataPosts(fetchMock).some((body) => body.sections[1].fields[1].visibleWhen === "status != 'open'"),
-        ).toBe(true),
+        expect(metadataPosts(fetchMock).map((body) => body.sections[1].fields[1].visibleWhen)).toContain(
+          "status != 'open'",
+        ),
       slow,
     )
     const before = metadataPosts(fetchMock)
@@ -506,7 +506,7 @@ describe('the Design tab of a form', () => {
     await userEvent.type(width, '8')
 
     await waitFor(
-      () => expect(metadataPosts(fetchMock).some((body) => body.sections[0].fields[0].width === 8)).toBe(true),
+      () => expect(metadataPosts(fetchMock).map((body) => body.sections[0].fields[0].width)).toContain(8),
       slow,
     )
   })

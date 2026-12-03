@@ -155,7 +155,7 @@ describe('AxisChoiceField', () => {
       <AxisChoiceField label="Size" help="Pick one." name="size" options={options} requiredMessage="Choose a size." />,
     )
     const icons = screen.getAllByRole('radio').map((radio) => radio.closest<HTMLElement>('.ant-radio'))
-    expect(icons.every((icon) => icon?.style.borderColor === '')).toBe(true)
+    expect(icons.map((icon) => icon?.style.borderColor)).toEqual(icons.map(() => ''))
 
     await userEvent.click(screen.getByRole('button', { name: 'Submit' }))
 
@@ -166,7 +166,7 @@ describe('AxisChoiceField', () => {
 
     await userEvent.click(screen.getByRole('radio', { name: /Large/ }))
 
-    await waitFor(() => expect(icons.every((icon) => icon?.style.borderColor === '')).toBe(true))
+    await waitFor(() => expect(icons.map((icon) => icon?.style.borderColor)).toEqual(icons.map(() => '')))
   })
 
   it('keeps the width of the radio group in a form, so a click beside an option does not pick it', () => {

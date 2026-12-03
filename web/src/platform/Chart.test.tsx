@@ -77,7 +77,7 @@ describe('the shared chart', () => {
   it('writes the value axis as plain numbers without a format', async () => {
     const { svg } = await drawn('bar')
     expect(texts(svg)).toContain('0')
-    expect(texts(svg).some((text) => text?.endsWith(' MB'))).toBe(false)
+    expect(texts(svg).filter((text) => text?.endsWith(' MB'))).toEqual([])
   })
 
   it('has exactly one data table, named by the title, with the category title and the series as columns', async () => {

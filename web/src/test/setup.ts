@@ -5,6 +5,7 @@ import { resetCurrentUser } from '../platform/currentUserCache'
 import { resetSignInNeeded } from '../platform/signInNeeded'
 import { recordAntdDeprecation, takeAntdDeprecations } from './antdDeprecations'
 import { installStyleSwitch } from './antdStyles'
+import { installQueryErrors } from './queryErrors'
 
 // Ant Design 6 keeps deprecated props in its types, so only its runtime warning shows them. Record it to fail the test.
 const consoleError = console.error.bind(console)
@@ -32,6 +33,9 @@ afterAll(() => {
 
 // Ant Design's styles stay out of jsdom until a test calls withAntdStyles(), see docs/development.md#unit-tests.
 installStyleSwitch()
+
+// A failed query shows the focused element and the open overlays, not a page dump, see docs/testing.md#rules-for-tests.
+installQueryErrors()
 
 // jsdom does not implement matchMedia, which Ant Design and the theme provider use.
 Object.defineProperty(window, 'matchMedia', {

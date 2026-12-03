@@ -709,9 +709,9 @@ describe('StudioEditor for a connector', () => {
     ])
     for (const operation of operations) {
       expect(operation.path).not.toMatch(/(Value|Kind)$/)
-      expect(
-        typeof operation.value === 'string' || (operation.value as { binding?: unknown })?.binding !== undefined,
-      ).toBe(true)
+      const bound =
+        typeof operation.value === 'string' ? operation.value : (operation.value as { binding?: unknown })?.binding
+      expect(bound, operation.path).toBeDefined()
     }
     expect(new Set(fetchMock.mock.calls.map(([input]) => input))).toEqual(new Set([url, '/api/studio/bindings']))
   })
@@ -1440,7 +1440,7 @@ describe('StudioEditor for a text resource', () => {
     expect(new Headers(patches[0][1].headers).get('If-Match')).toBe('"e1"')
     expect(JSON.parse(patches[0][1].body as string)).toEqual([{ op: 'replace', path: '/texts/greeting', value: 'Hi' }])
     expect(calls(fetchMock, 'PUT')).toHaveLength(0)
-    expect(fetchMock.mock.calls.some(([input, init]) => input === viUrl && init?.method !== undefined)).toBe(false)
+    expect(fetchMock.mock.calls.filter(([input, init]) => input === viUrl && init?.method !== undefined)).toEqual([])
   })
 
   it('sends the version of the texts route answer on the next save, without the added key', async () => {
@@ -1761,7 +1761,7 @@ describe('StudioEditor for a page', () => {
       { op: 'remove', path: '/widgets/0/form' },
       { op: 'remove', path: '/widgets/0/actions' },
     ])
-    expect(operations.some((operation) => operation.path.includes('x-note'))).toBe(false)
+    expect(operations.filter((operation) => operation.path.includes('x-note'))).toEqual([])
   })
 
   describe('undo and redo', () => {

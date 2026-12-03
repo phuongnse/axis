@@ -1,5 +1,6 @@
 // Axis's lint rules, run by oxlint through `jsPlugins`. The rules for the SPA's source are on in
-// web/.oxlintrc.json. The rule for the end-to-end tests, exact-locators, is on in tests/e2e/.oxlintrc.json.
+// web/.oxlintrc.json, which includes no-compound-boolean-assertion for the Vitest files. The rule for the end-to-end
+// tests, exact-locators, is on in tests/e2e/.oxlintrc.json.
 //
 // They are written against ESLint's rule API only, so ESLint can run them if oxlint's JS plugins change.
 // Each rule reads the syntax tree, so a comment or a string that names a forbidden call is not reported.
@@ -391,6 +392,76 @@ const exactLocators = {
   },
 }
 
+const booleanMatchers = new Set(['toBe', 'toEqual', 'toStrictEqual'])
+const truthMatchers = new Set(['toBeTruthy', 'toBeFalsy'])
+const matcherModifiers = new Set(['not', 'resolves', 'rejects'])
+const conditionMethods = new Set(['some', 'every', 'includes', 'has'])
+
+// The call of `expect(...)` or `expect.soft(...)` that a matcher chain such as `expect(x).not.` starts from.
+function expectCall(node) {
+  let current = node
+  while (
+    current?.type === 'MemberExpression' &&
+    !current.computed &&
+    matcherModifiers.has(propertyName(current.property))
+  ) {
+    current = current.object
+  }
+  if (current?.type !== 'CallExpression') return undefined
+  const callee = current.callee
+  const isExpect =
+    (callee.type === 'Identifier' && callee.name === 'expect') ||
+    (callee.type === 'MemberExpression' &&
+      !callee.computed &&
+      callee.object.type === 'Identifier' &&
+      callee.object.name === 'expect' &&
+      propertyName(callee.property) === 'soft')
+  return isExpect ? current : undefined
+}
+
+// Whether the value is `a && b`, `a || b` or a call to `.some(`, `.every(`, `.includes(` or `.has(`, through casts and `!`.
+function isCompoundCondition(node) {
+  let current = node
+  while (current && (wrappers.has(current.type) || (current.type === 'UnaryExpression' && current.operator === '!'))) {
+    current = current.type === 'UnaryExpression' ? current.argument : current.expression
+  }
+  if (current?.type === 'ChainExpression') current = current.expression
+  if (current?.type === 'LogicalExpression') return current.operator === '&&' || current.operator === '||'
+  return (
+    current?.type === 'CallExpression' &&
+    current.callee.type === 'MemberExpression' &&
+    !current.callee.computed &&
+    conditionMethods.has(propertyName(current.callee.property))
+  )
+}
+
+// A boolean matcher over a compound condition fails with only "expected true", see docs/testing.md#rules-for-tests.
+const noCompoundBooleanAssertion = {
+  meta: {
+    type: 'problem',
+    messages: {
+      compound:
+        'expect(<compound condition>).toBe(true|false) fails with only "expected true". Assert on the values, such as toContain or toEqual over a filter.',
+    },
+    schema: [],
+  },
+  create(context) {
+    return {
+      CallExpression(node) {
+        const callee = node.callee
+        if (callee.type !== 'MemberExpression' || callee.computed) return
+        const matcher = propertyName(callee.property)
+        const [argument] = node.arguments
+        const isBoolean =
+          booleanMatchers.has(matcher) && argument?.type === 'Literal' && typeof argument.value === 'boolean'
+        if (!isBoolean && !truthMatchers.has(matcher)) return
+        const subject = expectCall(callee.object)?.arguments[0]
+        if (isCompoundCondition(subject)) context.report({ node, messageId: 'compound' })
+      },
+    }
+  },
+}
+
 export default {
   meta: { name: 'axis' },
   rules: {
@@ -404,5 +475,6 @@ export default {
     'no-card-panel': noCardPanel,
     'field-label-through-axis-field': fieldLabelThroughAxisField,
     'exact-locators': exactLocators,
+    'no-compound-boolean-assertion': noCompoundBooleanAssertion,
   },
 }

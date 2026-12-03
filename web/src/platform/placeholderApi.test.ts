@@ -136,7 +136,7 @@ describe('placeholderApi', () => {
       { name: 'details', visible: true },
     ])
     expect(Object.keys(state.fields)).toEqual(entity.fields.map((field) => field.name))
-    expect(Object.values(state.fields).every((field) => field.visible && !field.readOnly)).toBe(true)
+    expect(Object.values(state.fields).filter((field) => !field.visible || field.readOnly)).toEqual([])
     expect(state.errors).toEqual({})
   })
 

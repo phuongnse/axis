@@ -306,7 +306,10 @@ describe('design-system previews', () => {
     expect(paths.length).toBeGreaterThan(0)
     for (const path of paths) {
       expect(stateOwn).not.toContain(path)
-      expect(fixtureScopes.some((scope) => path.startsWith(scope))).toBe(true)
+      expect(
+        fixtureScopes.filter((scope) => path.startsWith(scope)),
+        path,
+      ).not.toEqual([])
     }
   })
 
@@ -442,7 +445,10 @@ describe('design-system previews', () => {
     expect(new Set(paths).size).toBe(paths.length)
     for (const path of paths) {
       expect(Object.keys(routes)).not.toContain(path)
-      expect(fixtureScopes.some((scope) => path.startsWith(scope))).toBe(true)
+      expect(
+        fixtureScopes.filter((scope) => path.startsWith(scope)),
+        path,
+      ).not.toEqual([])
     }
   })
 })

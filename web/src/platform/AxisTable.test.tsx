@@ -1429,7 +1429,7 @@ describe('AxisTable', () => {
         await waitFor(() => expect(address().get('search')).toBe('pen'))
         expect(address().get('filter')).toBe(filter)
         expect(address().get('sort')).toBe('-amount')
-        expect(address().has('page')).toBe(false)
+        expect(address().get('page')).toBeNull()
         expect(address().get('pageSize')).toBe('50')
         expect(screen.getByTestId('navigation')).toHaveTextContent('PUSH')
       })
@@ -1451,7 +1451,7 @@ describe('AxisTable', () => {
         await userEvent.click(within(await openViews()).getByRole('button', { name: 'Old' }))
 
         await waitFor(() => expect(address().get('search')).toBe('pen'))
-        expect(address().has('filter')).toBe(false)
+        expect(address().get('filter')).toBeNull()
       })
 
       it('shows no Views button before the views have loaded', async () => {

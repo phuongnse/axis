@@ -332,7 +332,7 @@ describe('stepRuns', () => {
       ['approve', 1, 'done', '2026-10-10T02:05:00Z', '2026-10-10T02:05:01Z'],
       ['register', 1, 'waitingForEvent', null, null],
     ])
-    expect(runStates.has('done')).toBe(false)
+    expect(runStates.get('done')).toBeUndefined()
   })
 
   it("marks the transition that a run's decision took when two lead to the same step", () => {

@@ -374,7 +374,7 @@ describe('CellTenantPage', () => {
       .map(([input]) => String(input))
       .filter((url) => url.startsWith('/api/cell/tenants/acme'))
     expect(tenantUrls.length).toBeGreaterThan(0)
-    expect(tenantUrls.some((url) => new URL(url, 'http://localhost').searchParams.has('filter'))).toBe(false)
+    expect(tenantUrls.filter((url) => new URL(url, 'http://localhost').searchParams.has('filter'))).toEqual([])
   })
 
   it('filters the host verification on the day its request expires, and no other state has one', async () => {
@@ -508,9 +508,7 @@ describe('CellTenantPage', () => {
 
     await waitFor(() => expect(screen.getByTestId('address').textContent).toContain('pageSize=50'))
     await waitFor(() =>
-      expect(requests().some((url) => new URL(url, 'http://localhost').searchParams.get('pageSize') === '50')).toBe(
-        true,
-      ),
+      expect(requests().map((url) => new URL(url, 'http://localhost').searchParams.get('pageSize'))).toContain('50'),
     )
   })
 

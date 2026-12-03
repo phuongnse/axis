@@ -127,7 +127,7 @@ describe('NotificationBell', () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled())
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
-    expect(fetchMock.mock.calls.every(([, init]) => init?.method !== 'POST')).toBe(true)
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toEqual([])
   })
 
   it('asks for the first page of 10 and reloads when the panel opens', async () => {

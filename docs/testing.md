@@ -108,8 +108,11 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
 - **Failure messages.** _(planned, #5477)_ An assertion prints its expected and actual values. In
   every .NET test project, a JSON comparison goes through `JsonAssert.Equal`, and lint refuses
   `Assert.True` or `Assert.False` over a comparison or a compound condition.
-  - **Vitest failures.** _(planned, #5471)_ A failed Vitest query names the focused element and the
-    open dialog or menu, and lint refuses a boolean assertion over a compound condition.
+  - **Vitest failures.** A failed Vitest query or a timed-out `waitFor` shows the focused element and
+    each open dialog, menu or list with its accessible tree, in place of a page dump, through
+    `web/src/test/queryErrors.ts`. The oxlint rule `axis/no-compound-boolean-assertion` refuses
+    `expect` over `&&`, `||`, `.some(`, `.every(`, `.includes(` or `.has(` with a boolean matcher, and
+    `scripts/lint.sh` runs it.
 - **Test levels.** _(planned, #5463)_ Each level proves what it alone can, as
   [D176](decisions/d176-tests-find-what-they-check-by-stable-handles-a-browser-test-runs-once-more-before-it-fails-and-every-failure-shows-its-cause.md)
   says. The design system's previews and contrast run in the `ui` check, with no server.

@@ -175,7 +175,7 @@ describe('CellJobsPage', () => {
     await user.click(await screen.findByTitle('50 / page'))
 
     await waitFor(() => expect(address()).toContain('pageSize=50'))
-    await waitFor(() => expect(urls.some((url) => queryOf(url).get('pageSize') === '50')).toBe(true))
+    await waitFor(() => expect(urls.map((url) => queryOf(url).get('pageSize'))).toContain('50'))
   })
 
   it('sorts by a header and keeps the sort in the address', async () => {
@@ -186,7 +186,7 @@ describe('CellJobsPage', () => {
     await userEvent.click(screen.getByRole('columnheader', { name: 'Kind' }))
 
     await waitFor(() => expect(queryOf(urls.at(-1)!).get('sort')).toBe('kind'))
-    expect(queryOf(urls.at(-1)!).has('page')).toBe(false)
+    expect(queryOf(urls.at(-1)!).get('page')).toBeNull()
     expect(address()).toBe('?sort=kind')
   })
 

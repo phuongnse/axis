@@ -1187,7 +1187,7 @@ describe('FormWidget', () => {
 
     await new Promise((resolve) => setTimeout(resolve, 400))
     expect(requests()).toHaveLength(1)
-    expect(requests().some(({ url }) => url.includes('search='))).toBe(false)
+    expect(requests().filter(({ url }) => url.includes('search='))).toEqual([])
   })
 
   it('shows the lookup error when the target records cannot be loaded', async () => {

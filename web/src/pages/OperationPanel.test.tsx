@@ -721,7 +721,7 @@ describe('An updateRecord step', () => {
 
     const pointers = onChange.mock.calls.map(([pointer]) => pointer as string)
     expect(pointers.length).toBeGreaterThan(0)
-    expect(pointers.every((pointer) => pointer.startsWith('/steps/0/set'))).toBe(true)
+    expect(pointers.filter((pointer) => !pointer.startsWith('/steps/0/set'))).toEqual([])
   })
 
   it('changes the operation and keeps what the new one allows', async () => {
