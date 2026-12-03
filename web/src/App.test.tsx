@@ -1297,7 +1297,7 @@ describe('App', () => {
 
     renderApp('/e2e/notes')
 
-    expect(await screen.findByText('No records yet.', undefined, { timeout: 5000 })).toBeInTheDocument()
+    expect(await screen.findByText('No records yet.')).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'title' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'New' }))
     expect(screen.getByTestId('location')).toHaveTextContent('/e2e/noteform/new')
@@ -1516,7 +1516,7 @@ describe('App', () => {
 
     renderApp('/e2e/notedetail?note=6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7')
 
-    expect(await screen.findByTestId('record-not-found', undefined, { timeout: 5000 })).toBeInTheDocument()
+    expect(await screen.findByTestId('record-not-found')).toBeInTheDocument()
     // Without a `from`, the link opens the site, which opens its first page, so it is named after that page.
     expect(screen.getByRole('link', { name: 'Go to Notes' })).toHaveAttribute('href', '/e2e')
     expect(screen.queryByTestId('not-found')).not.toBeInTheDocument()
@@ -1579,7 +1579,7 @@ describe('App', () => {
 
     renderApp('/e2e/demo/Missing')
 
-    expect(await screen.findByTestId('not-found', undefined, { timeout: 5000 })).toBeInTheDocument()
+    expect(await screen.findByTestId('not-found')).toBeInTheDocument()
     expect(fetch).toHaveBeenCalledWith('/api/sites/e2e/pages/demo/Missing', expect.anything())
   })
 
@@ -1589,7 +1589,7 @@ describe('App', () => {
     for (const path of ['/e2e/no-such-page', '/e2e/noteform', '/e2e/notes/new', '/e2e/notes/42']) {
       const { unmount } = renderApp(path)
 
-      expect(await screen.findByTestId('not-found', undefined, { timeout: 5000 })).toBeInTheDocument()
+      expect(await screen.findByTestId('not-found')).toBeInTheDocument()
       expect(screen.getByRole('menuitem', { name: 'Notes' })).toBeInTheDocument()
       unmount()
     }
