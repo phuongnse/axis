@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Text;
 using System.Text.Json.Nodes;
 using Axis.Configuration.Model;
+using Axis.Configuration.Tests;
 using Axis.Data.Records;
 using Axis.Tenancy.Keys;
 
@@ -45,7 +46,7 @@ public sealed class SensitiveValuesTests
         var stored = await cipher.EncryptAsync(_scope, new RecordValue(field, value), CancellationToken.None);
         var plain = await cipher.DecryptAsync(_scope, field, stored!, CancellationToken.None);
 
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(json), plain), plain.ToJsonString());
+        JsonAssert.Equal(JsonNode.Parse(json), plain);
         Assert.Equal(JsonNode.Parse(json)!.ToJsonString(), plain.ToJsonString());
     }
 

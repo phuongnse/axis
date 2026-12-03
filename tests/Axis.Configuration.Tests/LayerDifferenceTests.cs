@@ -19,9 +19,9 @@ public sealed class LayerDifferenceTests
         var result = Compare(kind, module, edited);
 
         Assert.Null(result.Refusal);
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             JsonNode.Parse($$"""{ "{{property}}": [ { "{{key}}": "a", "x": 9 }, { "{{key}}": "c", "x": 3 }, { "{{key}}": "b", "remove": true } ] }"""),
-            result.Changes));
+            result.Changes);
         Assert.Equal([$"/{property}/1"], result.Added);
         Assert.Equal([$"/{property}/0", $"/{property}/0/x"], result.Changed);
         Assert.Equal([new LayerRemovedElement($"/{property}", "b")], result.Removed);
@@ -72,7 +72,7 @@ public sealed class LayerDifferenceTests
 
         var result = Compare("entity", module, edited);
 
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{ "fields": [ { "name": "c", "after": "a" } ] }"""), result.Changes));
+        JsonAssert.Equal(JsonNode.Parse("""{ "fields": [ { "name": "c", "after": "a" } ] }"""), result.Changes);
         Assert.Equal(["/fields/1"], result.Changed);
         Assert.Empty(result.Added);
         Assert.Empty(result.Removed);
@@ -113,9 +113,9 @@ public sealed class LayerDifferenceTests
 
         var result = Compare("process", module, edited);
 
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             JsonNode.Parse("""{ "start": "b", "deep": { "y": 3, "z": 4 }, "parameters": [ { "name": "q" } ], "extra": [ 1 ] }"""),
-            result.Changes));
+            result.Changes);
         Assert.Equal(["/deep/z", "/extra"], result.Added);
         Assert.Equal(["/start", "/deep/y", "/parameters"], result.Changed);
         AssertRoundTrip("process", module, edited, result);
@@ -129,9 +129,9 @@ public sealed class LayerDifferenceTests
 
         var result = Compare("process", module, edited);
 
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             JsonNode.Parse("""{ "steps": [ { "name": "s", "outcomes": [ { "name": "ok", "to": "c" }, { "name": "no", "remove": true } ] } ] }"""),
-            result.Changes));
+            result.Changes);
         Assert.Equal(["/steps/0", "/steps/0/outcomes/0", "/steps/0/outcomes/0/to"], result.Changed);
         Assert.Equal([new LayerRemovedElement("/steps/0/outcomes", "no")], result.Removed);
         AssertRoundTrip("process", module, edited, result);
@@ -284,8 +284,6 @@ public sealed class LayerDifferenceTests
         var merged = LayerMerger.Merge(kind, moduleDocument.RootElement, layer, diagnostics).Merged;
 
         Assert.Empty(diagnostics);
-        Assert.True(
-            JsonNode.DeepEquals(JsonNode.Parse(edited), merged),
-            $"Merged {merged.ToJsonString()} but expected {edited}.");
+        JsonAssert.Equal(JsonNode.Parse(edited), merged);
     }
 }

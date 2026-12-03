@@ -36,6 +36,8 @@ fi
 # A test reaches MinIO only through the helpers of MinioFixture, so no test makes its own S3 client, see docs/testing.md#rules-for-tests.
 node scripts/check-test-object-store.mjs
 
+# A JSON comparison in a .NET test goes through JsonAssert.Equal, so a failure names the first difference, see docs/testing.md#rules-for-tests.
+node scripts/check-test-assertions.mjs
 # A .NET test takes today from a fixed clock or from the server, see docs/testing.md#rules-for-tests.
 node scripts/check-test-clock.mjs
 

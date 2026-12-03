@@ -126,9 +126,16 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
     or a `yyyy`, `MM` or `dd` format from `DateTime.UtcNow`, `DateTime.Now`, `DateTime.Today`,
     `DateTimeOffset.UtcNow`, `DateTimeOffset.Now` or `TimeProvider.System.GetUtcNow()`. A polling
     deadline, a full timestamp such as `"O"` and a test clock that starts at the real time stay allowed.
-- **Failure messages.** _(planned, #5477)_ An assertion prints its expected and actual values. In
-  every .NET test project, a JSON comparison goes through `JsonAssert.Equal`, and lint refuses
-  `Assert.True` or `Assert.False` over a comparison or a compound condition.
+- **Failure messages.** An assertion prints its expected and actual values.
+  - **JSON comparisons.** In every .NET test project, a JSON comparison goes through `JsonAssert.Equal` in
+    `tests/Axis.Configuration.Tests/JsonAssert.cs`. It passes exactly when `JsonNode.DeepEquals` does, so
+    the order of an object's properties does not count. A failure names the path of the first difference,
+    such as `$.items[1].name`, and prints both documents. `scripts/check-test-assertions.mjs` refuses
+    `Assert.True` and `Assert.False` over `DeepEquals`, with or without a message.
+  - **Exit codes.** _(planned, #5477)_ A test that checks the exit code of a command does it through a
+    helper that prints the command's output when the code differs.
+  - **Compound conditions.** _(planned, #5477)_ Lint refuses `Assert.True` or `Assert.False` with no
+    message over `&&`, `||` or a LINQ call.
   - **Vitest failures.** _(planned, #5471)_ A failed Vitest query names the focused element and the
     open dialog or menu, and lint refuses a boolean assertion over a compound condition.
 - **Test levels.** _(planned, #5463)_ Each level proves what it alone can, as

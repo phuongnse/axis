@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Axis.Configuration.Tests;
 using Axis.Server.Tests;
 using Npgsql;
 
@@ -61,7 +62,7 @@ public sealed class PackageRunnerTakeTests(PostgreSqlFixture database, KeycloakF
                 body.GetProperty("operationId").GetGuid()));
 
             // An integer is a string, exactly as in a run message.
-            Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{ "a": "2", "b": "3" }"""), JsonNode.Parse(body.GetProperty("input").GetRawText())));
+            JsonAssert.Equal(JsonNode.Parse("""{ "a": "2", "b": "3" }"""), JsonNode.Parse(body.GetProperty("input").GetRawText()));
             Assert.True(body.GetProperty("leaseUntil").GetDateTimeOffset() > DateTimeOffset.UtcNow);
             var leaseId = body.GetProperty("leaseId").GetGuid();
             Assert.Equal(7, leaseId.Version);
