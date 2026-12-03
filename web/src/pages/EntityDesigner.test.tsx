@@ -25,7 +25,17 @@ import { ThemeModeProvider } from '../platform/theme'
 import { designTokensFor } from '../platform/designTokens'
 import { useThemeMode } from '../platform/themeMode'
 import { PlatformContext, type Platform } from './context'
-import { chooseOption, clearPicker, clearSelect, openDropdown, optionTexts, removeTag, tabTo } from '../test/antd'
+import {
+  buttonVariant,
+  chooseOption,
+  clearPicker,
+  clearSelect,
+  openDropdown,
+  optionTexts,
+  removeTag,
+  tabTo,
+  tagTexts,
+} from '../test/antd'
 import {
   addEntityField,
   entityFieldAction,
@@ -327,7 +337,7 @@ function fieldCells(index: number): string[] {
 /** The tags in the Properties cell of field `index`'s row, in order. */
 function fieldTags(index: number): string[] {
   const cell = within(screen.getByTestId(`studio-field-/fields/${index}`)).getAllByRole('cell')[5]
-  return Array.from(cell.querySelectorAll('.ant-tag'), (tag) => tag.textContent ?? '')
+  return tagTexts(cell)
 }
 
 /**
@@ -1134,8 +1144,8 @@ describe('EntityDesigner', () => {
       ['validations', 'Add validation'],
     ]) {
       const add = within(screen.getByTestId(`studio-section-${section}`)).getByRole('button', { name })
-      expect(add).toHaveClass('ant-btn-variant-outlined')
-      expect(add).not.toHaveClass('ant-btn-variant-text')
+      expect(buttonVariant(add)).toBe('outlined')
+      expect(buttonVariant(add)).not.toBe('text')
       expect(follows(add, screen.getByTestId(`studio-field-/${section}`))).toBe(true)
       expect(screen.getByTestId(`studio-field-/${section}`)).not.toContainElement(add)
     }
@@ -2138,8 +2148,8 @@ describe('the groups of the field drawer', () => {
       const group = within(drawer).getByRole('group', { name: 'Validation' })
       const add = within(group).getByRole('button', { name: 'Add validation' })
       expect(group.querySelector('legend')).toContainElement(add)
-      expect(add).toHaveClass('ant-btn-variant-outlined')
-      expect(add).not.toHaveClass('ant-btn-variant-text')
+      expect(buttonVariant(add)).toBe('outlined')
+      expect(buttonVariant(add)).not.toBe('text')
 
       // The row has one action, so Remove validation is an icon button with the trash icon, and no Move up.
       const row = within(within(drawer).getByTestId('studio-field-/validations/0'))

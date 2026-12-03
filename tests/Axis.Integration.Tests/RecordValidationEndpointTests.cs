@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net;
 using System.Text.Json;
 using static Axis.Integration.Tests.RecordApiFixture;
@@ -114,9 +113,9 @@ public sealed class RecordValidationEndpointTests(RecordApiFixture fixture) : IC
     public async Task Validation_that_compares_with_now_refuses_a_past_time_and_accepts_a_future_one()
     {
         await fixture.ResetAsync();
-        // A day either side, so clock skew between the test and the database cannot flip the result.
-        var past = DateTimeOffset.UtcNow.AddDays(-1).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
-        var future = DateTimeOffset.UtcNow.AddDays(1).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+        // Both dates are years away from any real day, so the result does not depend on when the test runs.
+        const string past = "2000-01-01T00:00:00Z";
+        const string future = "2999-01-01T00:00:00Z";
 
         using var refused = Request(HttpMethod.Post, Tickets, HostA, $$"""{ "values": { "title": "Late", "dueAt": "{{past}}" } }""");
         using var refusedResponse = await fixture.Client.SendAsync(refused, CancellationToken);

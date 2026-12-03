@@ -37,7 +37,6 @@ describe('svgToPng', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
-    vi.restoreAllMocks()
   })
 
   it('draws at twice the size', async () => {
@@ -63,7 +62,6 @@ describe('svgToPng', () => {
 describe('graphSvg', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
-    vi.restoreAllMocks()
   })
 
   it('inlines the font files of the families it draws in, resolved against their stylesheet, and no others', async () => {

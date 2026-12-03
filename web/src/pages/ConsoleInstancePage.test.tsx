@@ -116,7 +116,6 @@ function renderPage(search = '') {
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('ConsoleInstancePage', () => {

@@ -10,7 +10,7 @@ import { TextProvider } from '../platform/TextProvider'
 import { seedProblems, type SeedField } from '../platform/seedValues'
 import { ThemeModeProvider } from '../platform/theme'
 import { useThemeMode } from '../platform/themeMode'
-import { chooseOption, optionTexts } from '../test/antd'
+import { buttonColor, buttonVariant, chooseOption, optionTexts } from '../test/antd'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { SeedGrid } from './SeedGrid'
 
@@ -214,7 +214,8 @@ describe('SeedGrid', () => {
     const body = screen.getByTestId('studio-field-/records')
     const actions = within(body).getByTestId('axis-table-actions')
     const add = within(actions).getByRole('button', { name: 'Add record' })
-    expect(add).toHaveClass('ant-btn-color-primary', 'ant-btn-variant-outlined')
+    expect(buttonColor(add)).toBe('primary')
+    expect(buttonVariant(add)).toBe('outlined')
     expect(within(part).getAllByRole('button', { name: 'Add record' })).toHaveLength(1)
     expect(within(part).queryByRole('heading', { name: /Add record/ })).toBeNull()
   })

@@ -67,7 +67,6 @@ function renderList(address = '/studio?app=PurchaseRequests&kind=entity', kind =
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('StudioKindList', () => {

@@ -26,7 +26,6 @@ describe('the design-system Studio states that draw changed files', () => {
 
   afterEach(() => {
     window.fetch = originalFetch
-    vi.restoreAllMocks()
   })
 
   it.each([

@@ -511,7 +511,6 @@ describe('an action row that folds', () => {
   }
 
   afterEach(() => {
-    vi.restoreAllMocks()
     vi.unstubAllGlobals()
   })
 

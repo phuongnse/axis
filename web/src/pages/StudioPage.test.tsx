@@ -26,7 +26,17 @@ import { releasePage } from '../designSystem/studioFixtures'
 import { PlatformContext, type Platform } from './context'
 import { StudioPage } from './StudioPage'
 import { editJson, jsonText } from '../test/jsonView'
-import { chooseOption, isRequiredLabel } from '../test/antd'
+import {
+  chooseOption,
+  dialogBox,
+  formItem,
+  isRequiredLabel,
+  isSelectedItem,
+  isVerticalForm,
+  menuItems,
+  optionGroupTitles,
+  optionTexts,
+} from '../test/antd'
 import { openEntityField } from '../test/entityFields'
 
 vi.mock('../platform/navigation', () => ({ assignLocation: vi.fn() }))
@@ -346,9 +356,7 @@ function addShellRegions() {
 
 /** Finds the delete dialog by its title, as an open field drawer is a dialog too. */
 async function deleteDialog() {
-  return (await screen.findByText('Delete this resource?', { selector: '.ant-modal-title' })).closest<HTMLElement>(
-    '.ant-modal',
-  )!
+  return dialogBox(await screen.findByText('Delete this resource?'))
 }
 
 /** Renders the page with a shell sidebar. The sidebar's content goes into `sidebar`, and the returned spy counts its claims. */
@@ -946,7 +954,8 @@ describe('StudioPage', () => {
     await userEvent.click(await screen.findByTestId('studio-application-row'))
     await screen.findByRole('menuitem', { name: 'New application…' })
 
-    const items = [...document.querySelectorAll<HTMLElement>('.ant-dropdown-menu-item')]
+    const menu = screen.getByRole('menuitem', { name: 'New application…' }).closest<HTMLElement>('[role="menu"]')!
+    const items = menuItems(menu)
     expect(items.map((item) => item.textContent)).toEqual([
       'Purchase requests',
       'Leave requests',
@@ -2426,7 +2435,6 @@ describe('StudioPage publishing', () => {
         return onRow(this, 400)
       })
     })
-    afterEach(() => vi.restoreAllMocks())
 
     it.each([
       ['an author who may publish', true, ['New resource…', 'Publish…']],
@@ -2606,7 +2614,7 @@ describe('StudioPage publishing', () => {
       await userEvent.click(await screen.findByRole('menuitem', { name: 'New application…' }))
 
       const dialog = await screen.findByRole('dialog', { name: 'New application' })
-      expect(dialog.querySelector('form')).toHaveClass('ant-form-vertical')
+      expect(isVerticalForm(dialog.querySelector('form')!)).toBe(true)
     })
 
     it.each([
@@ -2701,11 +2709,9 @@ describe('StudioPage publishing', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'New resource…' }))
       await userEvent.click(screen.getByRole('combobox', { name: 'Kind' }))
 
-      const headings = [...document.querySelectorAll('.ant-select-item-group')].map((group) => group.textContent)
+      const headings = optionGroupTitles()
       expect(headings).toEqual(['Data', 'Pages', 'Logic', 'Access', 'Integration', 'Texts', 'Tests'])
-      const data = [...document.querySelectorAll('.ant-select-item-option')].map((option) =>
-        option.getAttribute('title'),
-      )
+      const data = optionTexts()
       expect(data.indexOf('Migration')).toBeGreaterThan(data.indexOf('Entity'))
       expect(data.indexOf('Migration')).toBeLessThan(data.indexOf('Site'))
       await userEvent.click(await screen.findByTitle('Migration'))
@@ -3079,7 +3085,7 @@ describe('StudioPage Packages', () => {
     expect(within(tree).getByText('axis-package.json', { exact: true })).toBeInTheDocument()
     expect(within(tree).getByText('index.js', { exact: true })).toBeInTheDocument()
     expect(screen.getByTestId('studio-package-read-only')).toBeInTheDocument()
-    expect(within(sidebar!).getByRole('link', { name: 'Packages' }).closest('li')).toHaveClass('ant-menu-item-selected')
+    expect(isSelectedItem(within(sidebar!).getByRole('link', { name: 'Packages' }).closest('li')!)).toBe(true)
   })
 
   it.each([
@@ -3101,10 +3107,7 @@ describe('StudioPage Packages', () => {
     expect(screen.queryByTestId('studio-package-new-tools')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'New package…' }))
     await userEvent.type(screen.getByRole('textbox', { name: 'ID' }), 'new-tools')
-    await chooseOption(
-      'TypeScript',
-      screen.getByRole('combobox', { name: 'Language' }).closest('.ant-form-item') as HTMLElement,
-    )
+    await chooseOption('TypeScript', formItem(screen.getByRole('combobox', { name: 'Language' })))
     await userEvent.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(await screen.findByTestId('studio-package-new-tools')).toBeInTheDocument()

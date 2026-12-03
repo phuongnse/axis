@@ -77,7 +77,6 @@ function renderRequests(address = '/studio?app=PurchaseRequests&view=requests') 
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('StudioAuthoringRequests', () => {

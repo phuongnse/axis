@@ -1,9 +1,10 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { identityUpdatePasswordContext } from '../designSystem/fixtures'
 import { designTokensFor } from '../platform/designTokens'
 import { ThemeModeProvider } from '../platform/theme'
+import { formItem, hasFieldError } from '../test/antd'
 import type { TermsContext } from './signInContext'
 import { TermsPage } from './TermsPage'
 
@@ -31,10 +32,6 @@ const context: TermsContext = {
 }
 
 describe('TermsPage', () => {
-  afterEach(() => {
-    vi.restoreAllMocks()
-  })
-
   it('names the Terms of service and the Privacy policy as links that open in a new tab', () => {
     render(<TermsPage context={context} />, { wrapper: ThemeModeProvider })
 
@@ -52,9 +49,9 @@ describe('TermsPage', () => {
   it('spaces the box and the Continue button 24px apart', () => {
     render(<TermsPage context={context} />, { wrapper: ThemeModeProvider })
 
-    const box = screen.getByRole('checkbox').closest<HTMLElement>('.ant-form-item')
+    const box = formItem(screen.getByRole('checkbox'))
     const next = screen.getByRole('button', { name: 'Continue' }).parentElement
-    expect(box?.parentElement).toBe(next)
+    expect(box.parentElement).toBe(next)
     expect(next).toHaveStyle({ gap: `${designTokensFor('light').spacing.lg}px` })
   })
 
@@ -69,12 +66,12 @@ describe('TermsPage', () => {
 
   it('marks the checkbox with the required error and posts nothing when Continue is pressed unticked', async () => {
     const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {})
-    const { container } = render(<TermsPage context={context} />, { wrapper: ThemeModeProvider })
+    render(<TermsPage context={context} />, { wrapper: ThemeModeProvider })
 
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
 
     await waitFor(() => expect(screen.getByText('Accept the terms to continue.')).toBeInTheDocument())
-    expect(container.querySelector('.ant-form-item-has-error')).toBeInTheDocument()
+    expect(hasFieldError(screen.getByRole('checkbox'))).toBe(true)
     expect(submit).not.toHaveBeenCalled()
   })
 

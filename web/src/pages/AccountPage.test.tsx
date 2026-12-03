@@ -9,7 +9,7 @@ import type { OwnNotificationPreferences } from '../platform/ownNotificationPref
 import type { OwnSessions } from '../platform/ownSessions'
 import { designTokensFor } from '../platform/designTokens'
 import { assignLocation } from '../platform/navigation'
-import { chooseOption } from '../test/antd'
+import { buttonColor, buttonVariant, chooseOption, isStartAlignedFlex, selectRoot } from '../test/antd'
 import { expectTitleAloneInBand } from '../test/pageBand'
 import { TextProvider } from '../platform/TextProvider'
 import { AccountPage } from './AccountPage'
@@ -373,14 +373,15 @@ describe('AccountPage', () => {
 
     const authenticators = await screen.findByRole('region', { name: 'Authenticators' })
     const add = within(within(authenticators).getByTestId('axis-table-actions')).getByRole('button', { name: 'Add' })
-    expect(add).toHaveClass('ant-btn-color-primary', 'ant-btn-variant-outlined')
+    expect(buttonColor(add)).toBe('primary')
+    expect(buttonVariant(add)).toBe('outlined')
     expect(within(authenticators).getAllByRole('button', { name: 'Add' })).toHaveLength(1)
 
     const active = screen.getByRole('region', { name: 'Active sessions' })
     const end = within(within(active).getByTestId('axis-table-actions')).getByRole('button', {
       name: 'End all other sessions',
     })
-    expect(end).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(end)).toBe('outlined')
     expect(end).toHaveStyle({ color: designTokensFor('light').colour.dangerText })
     expect(within(active).getAllByRole('button', { name: 'End all other sessions' })).toHaveLength(1)
 
@@ -391,7 +392,7 @@ describe('AccountPage', () => {
       for (let node = table.parentElement; node && node !== part; node = node.parentElement) {
         wrappers.push(node)
       }
-      expect(wrappers.some((node) => node.classList.contains('ant-flex-align-flex-start'))).toBe(false)
+      expect(wrappers.some(isStartAlignedFlex)).toBe(false)
     }
   })
 
@@ -523,9 +524,7 @@ describe('AccountPage', () => {
 
       expect(await screen.findByRole('alert')).toHaveTextContent('it was put back')
       expect(screen.getByRole('combobox', { name: 'Tasks: Email' })).toBeEnabled()
-      expect(screen.getByRole('combobox', { name: 'Tasks: Email' }).closest('.ant-select')).toHaveTextContent(
-        'Right away',
-      )
+      expect(selectRoot(screen.getByRole('combobox', { name: 'Tasks: Email' }))).toHaveTextContent('Right away')
     })
 
     it('disables the other controls while a save runs, and shows only the changed one busy', async () => {
@@ -540,7 +539,7 @@ describe('AccountPage', () => {
 
       await waitFor(() => expect(screen.getByRole('switch', { name: 'Tasks: In the application' })).toBeDisabled())
       expect(screen.getByRole('combobox', { name: 'Mentions: Email' })).toBeDisabled()
-      expect(screen.getByRole('switch', { name: 'Mentions: In the application' })).toHaveClass('ant-switch-loading')
+      expect(screen.getByRole('switch', { name: 'Mentions: In the application' })).toHaveAttribute('aria-busy', 'true')
 
       finish(new Response(null, { status: 204 }))
 

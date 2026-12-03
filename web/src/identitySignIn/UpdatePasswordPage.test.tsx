@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { identityUpdatePasswordContext } from '../designSystem/fixtures'
 import { ThemeModeProvider } from '../platform/theme'
 import type { UpdatePasswordContext } from './signInContext'
@@ -13,10 +13,6 @@ const context: UpdatePasswordContext = {
 }
 
 describe('UpdatePasswordPage', () => {
-  afterEach(() => {
-    vi.restoreAllMocks()
-  })
-
   it('asks for the new password twice under the title and the organization', () => {
     render(<UpdatePasswordPage context={context} />, { wrapper: ThemeModeProvider })
 

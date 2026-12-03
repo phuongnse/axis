@@ -12,7 +12,7 @@ import { StudioNamesContext } from '../platform/studioNames'
 import { loadKindSchema, type JsonSchema } from '../platform/studioSchemas'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
-import { chooseRowAction } from '../test/antd'
+import { buttonVariant, chooseRowAction } from '../test/antd'
 import { stubResizeObserver } from '../test/resizeObserver'
 import { ShellAsideHost } from '../test/shellAsideHost'
 import type { DesignerLayer } from './LayerMarkViews'
@@ -266,7 +266,7 @@ describe('removing a line', () => {
     await userEvent.click(await screen.findByTestId('rf__edge-/steps/2/otherwise'))
     const remove = within(screen.getByTestId('studio-process-transition')).getByRole('button', { name: 'Remove line' })
 
-    expect(remove).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(remove)).toBe('outlined')
     expect(remove).toHaveStyle({ color: colourTokens.dangerText.light, borderColor: colourTokens.dangerText.light })
     await userEvent.click(remove)
 

@@ -69,7 +69,6 @@ describe('the verify page', () => {
   })
 
   afterEach(() => {
-    vi.restoreAllMocks()
     vi.unstubAllGlobals()
     window.history.replaceState(null, '', '/')
   })

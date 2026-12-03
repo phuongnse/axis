@@ -281,9 +281,15 @@ public sealed class StudioRevisionTests(PostgreSqlFixture database) : IClassFixt
         var contains = await ListAsync(client, $"filter={Uri.EscapeDataString("""{"all":[{"field":"summary","op":"contains","value":"second"}]}""")}");
         Assert.Equal(["Create policy Second"], Summaries(contains));
 
-        var today = DateTimeOffset.UtcNow.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        // A time filters by its UTC day. The day is that of the newest create in the answer, so the test never reads the clock.
+        var creates = all.GetProperty("items").EnumerateArray()
+            .Where(item => item.GetProperty("summary").GetString()!.StartsWith("Create policy", StringComparison.Ordinal))
+            .Select(item => item.GetProperty("time").GetDateTimeOffset().UtcDateTime)
+            .ToList();
+        var day = DateOnly.FromDateTime(creates[0]);
+        var today = day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         var onDay = await ListAsync(client, $"filter={Uri.EscapeDataString($$"""{"all":[{"field":"time","op":"eq","value":"{{today}}"},{"field":"client","op":"eq","value":"studio"}]}""")}");
-        Assert.Equal(3, onDay.GetProperty("totalCount").GetInt64());
+        Assert.Equal(creates.Count(time => DateOnly.FromDateTime(time) == day), onDay.GetProperty("totalCount").GetInt64());
 
         using var undeclared = await SendAsync(
             client, HttpMethod.Get, $"{Url}/revisions?filter={Uri.EscapeDataString("""{"all":[{"field":"request","op":"empty"}]}""")}", null);

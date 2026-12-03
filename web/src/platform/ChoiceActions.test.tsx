@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { Select } from 'antd'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
+import { selectOptions, selectRoot } from '../test/antd'
 import { ChoiceActions } from './ChoiceActions'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
@@ -54,7 +55,7 @@ describe('ChoiceActions', () => {
   it('lists the choices, then a separator, then the actions', async () => {
     renderSelect()
 
-    const choices = Array.from(document.querySelectorAll('.ant-select-item-option'))
+    const choices = selectOptions()
     const separator = await screen.findByRole('separator')
     const action = await screen.findByRole('menuitem', { name: 'Manage saved inputs…' })
 
@@ -70,9 +71,7 @@ describe('ChoiceActions', () => {
 
     expect(onAction).toHaveBeenCalledTimes(1)
     expect(onChange).not.toHaveBeenCalled()
-    expect(screen.getByRole('combobox', { name: 'Saved input' }).closest('.ant-select')).toHaveTextContent(
-      'First input',
-    )
+    expect(selectRoot(screen.getByRole('combobox', { name: 'Saved input' }))).toHaveTextContent('First input')
     await waitFor(() =>
       expect(screen.getByRole('combobox', { name: 'Saved input' })).toHaveAttribute('aria-expanded', 'false'),
     )

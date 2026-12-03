@@ -14,6 +14,7 @@ import { StudioNamesContext } from '../platform/studioNames'
 import { ThemeModeProvider } from '../platform/theme'
 import { useThemeMode } from '../platform/themeMode'
 import {
+  buttonVariant,
   chooseOption,
   clearButton,
   clearSelect,
@@ -825,7 +826,7 @@ describe('PageEditor navigate actions', () => {
     for (const name of ['Add navigate action', 'Add delete action']) {
       const add = within(group).getByRole('button', { name })
       expect(add.closest('legend')).not.toBeNull()
-      expect(add).toHaveClass('ant-btn-variant-outlined')
+      expect(buttonVariant(add)).toBe('outlined')
     }
   })
 
@@ -1091,7 +1092,7 @@ describe('PageEditor parameters', () => {
     renderEditor(page(table, { parameters: [{ name: 'request', type: 'text' }] }))
 
     const section = screen.getByTestId('studio-section-parameters')
-    expect(within(section).getByRole('button', { name: 'Add parameter' })).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(within(section).getByRole('button', { name: 'Add parameter' }))).toBe('outlined')
     const remove = within(screen.getByTestId(`${parameters}/0`)).getByRole('button', { name: 'Remove parameter' })
     expect(remove.querySelector('.anticon-delete')).not.toBeNull()
   })
@@ -1698,7 +1699,7 @@ describe('PageEditor kpi and chart panels', () => {
 
     const add = screen.getByRole('button', { name: 'Add measure' })
     expect(add.closest('legend')).not.toBeNull()
-    expect(add).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(add)).toBe('outlined')
     const remove = within(screen.getByTestId('studio-measure-0')).getByRole('button', { name: 'Remove measure' })
     expect(remove.querySelector('.anticon-delete')).not.toBeNull()
   })
@@ -1875,7 +1876,7 @@ describe('PageEditor container panels', () => {
 
     const addColumn = screen.getByRole('button', { name: 'Add column' })
     expect(addColumn.closest('legend')).not.toBeNull()
-    expect(addColumn).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(addColumn)).toBe('outlined')
     const removeColumn = within(screen.getByTestId('studio-column-0')).getByRole('button', { name: 'Remove column' })
     expect(removeColumn.querySelector('.anticon-delete')).not.toBeNull()
     cleanup()
@@ -1883,7 +1884,7 @@ describe('PageEditor container panels', () => {
     await open(tabs)
     const addTab = screen.getByRole('button', { name: 'Add tab' })
     expect(addTab.closest('legend')).not.toBeNull()
-    expect(addTab).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(addTab)).toBe('outlined')
     const removeTab = within(screen.getByTestId('studio-tab-0')).getByRole('button', { name: 'Remove tab' })
     expect(removeTab.querySelector('.anticon-delete')).not.toBeNull()
   })

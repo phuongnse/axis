@@ -10,7 +10,7 @@ import { emptyDescription, isSelectedItem, isSiderLayout } from '../test/antd'
 import { antLocaleFor, dayjsLocaleFor } from './antLocale'
 import { resetCurrentUser, sharedCurrentUser } from './currentUserCache'
 import { ContentInsetContext } from './contentInsetContext'
-import { designTokensFor, sizeTokens, spacingTokens } from './designTokens'
+import { breakpointTokens, designTokensFor, sizeTokens, spacingTokens } from './designTokens'
 import { PreferencesMenu } from './PreferencesMenu'
 import { SaveBar } from './SaveBar'
 import { PartBoundary, SectionPart, SectionParts } from './SectionParts'
@@ -22,7 +22,7 @@ import { useShellSidebar } from './shellSidebarContext'
 import { SidePanel } from './SidePanel'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
-import { narrowWidthQuery } from './useNarrowWidth'
+import { stubWindowWidth } from '../test/windowWidth'
 
 const catalogs = [{ texts: {}, fallbackTexts: {} }]
 
@@ -238,16 +238,7 @@ describe('Shell navigation', () => {
 
 describe('Shell at narrow width', () => {
   beforeEach(() => {
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: query === narrowWidthQuery,
-      media: query,
-      onchange: null,
-      addListener() {},
-      removeListener() {},
-      addEventListener() {},
-      removeEventListener() {},
-      dispatchEvent: () => false,
-    }))
+    stubWindowWidth(breakpointTokens.narrowWidth - 1)
   })
 
   afterEach(() => {

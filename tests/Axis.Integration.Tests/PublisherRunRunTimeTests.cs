@@ -25,22 +25,19 @@ public sealed class PublisherRunRunTimeTests(PostgreSqlFixture database) : IClas
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var tenant = await CreateTenantAsync(scenario);
-        var before = DateOnly.FromDateTime(DateTime.UtcNow);
-
         var (status, run) = await RunSpinAsync(scenario, tenant, cell: true);
 
-        var after = DateOnly.FromDateTime(DateTime.UtcNow);
         Assert.Equal("succeeded", status);
         Assert.Equal(["durationMs", "error", "operation", "outcome", "output"], run.Select(pair => pair.Key).Order(StringComparer.Ordinal));
         Assert.Equal("succeeded", run["outcome"]!.GetValue<string>());
 
-        // 1200 CPU milliseconds are 2 seconds rounded up, and the default quota of a cell is 0.
-        Assert.Equal(
-            2L,
-            await PostgreSqlServer.AdminScalarAsync(
-                scenario.Platform,
-                $"SELECT coalesce(sum(value), 0)::bigint FROM platform.tenant_daily_counters WHERE tenant_id = '{tenant}' AND counter = '{Counter}' AND day IN ('{before:yyyy-MM-dd}', '{after:yyyy-MM-dd}')",
-                CancellationToken));
+        // 1200 CPU milliseconds are 2 seconds rounded up, and the default quota of a cell is 0. The one row of the counter holds the day that the
+        // publisher wrote, so the test reads that day from the row and does not work it out from the clock.
+        var counted = (string?)await PostgreSqlServer.AdminScalarAsync(
+            scenario.Platform,
+            $"SELECT string_agg(day::text || ' ' || value::text, ',') FROM platform.tenant_daily_counters WHERE tenant_id = '{tenant}' AND counter = '{Counter}'",
+            CancellationToken);
+        Assert.Matches("^[0-9]{4}-[0-9]{2}-[0-9]{2} 2$", counted);
     }
 
     [Fact]

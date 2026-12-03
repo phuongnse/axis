@@ -49,19 +49,24 @@ public sealed class AdminCellBackupTests(PostgreSqlFixture database, MinioFixtur
         Assert.Equal(0, (await scenario.RunAsync(["tenant", "suspend", b], extra: cell)).Exit);
         await scenario.SetStatusAsync(provisioning, "provisioning");
 
-        var before = Today();
         var result = await scenario.RunAsync(["cell", "backup"], path: tools.PathSetting, extra: cell);
-        var after = Today();
 
         Assert.Equal(0, result.Exit);
         Assert.Empty(result.Error);
         var keys = await KeysAsync(bucket);
         Assert.Equal(Sorted(a, b), keys.Select(key => key.Split('/')[0]).Order(StringComparer.Ordinal));
+        // The command writes the date of its own clock into each key, so the test reads the date from the key, see docs/testing.md#rules-for-tests.
         foreach (var id in new[] { a, b })
         {
-            Assert.Contains(keys, key => key == $"{id}/{before}.axisbak" || key == $"{id}/{after}.axisbak");
+            var archive = Assert.Single(keys, name => name.StartsWith($"{id}/", StringComparison.Ordinal));
+            Assert.Matches($"^{id}/[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}\\.axisbak$", archive);
+            var date = archive[(id.Length + 1)..^".axisbak".Length];
+            Assert.True(DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _), date);
             Assert.Contains($"{id} upload ok", result.Output);
         }
+
+        // One run uses one date for every archive it uploads.
+        Assert.Single(keys.Select(name => name.Split('/')[1]).Distinct());
 
         Assert.DoesNotContain(result.Output, line => line.StartsWith(provisioning, StringComparison.Ordinal));
 
@@ -264,8 +269,6 @@ public sealed class AdminCellBackupTests(PostgreSqlFixture database, MinioFixtur
     }
 
     private static string[] Sorted(params string[] ids) => [.. ids.Order(StringComparer.Ordinal)];
-
-    private static string Today() => DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private Dictionary<string, string?> CellSettings(string bucket) => new()
     {
