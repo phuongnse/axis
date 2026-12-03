@@ -3,10 +3,9 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Axis.Configuration.Packages;
 using Axis.Configuration.Tests;
-using Axis.PackageHost;
-using Axis.PackageHost.Tests;
+using Axis.Integration.Tests;
 
-namespace Axis.Integration.Tests;
+namespace Axis.PackageHost.Tests;
 
 /// <summary>
 /// What the sample Node.js package <c>payment-terms</c> does when a real Node.js runner of <see cref="TestPackageHost"/> runs

@@ -4,8 +4,9 @@ using System.Security.Cryptography;
 using System.Text;
 using Axis.Configuration.Packages;
 using Axis.Configuration.Tests;
+using Axis.Integration.Tests;
 
-namespace Axis.Integration.Tests;
+namespace Axis.PackageHost.Tests;
 
 /// <summary>
 /// What the package host answers to a <c>build</c> of the sample Python package <c>phone-numbers</c>, see
@@ -14,9 +15,9 @@ namespace Axis.Integration.Tests;
 /// offline. The scan is a stub script that reports what the test says. Each test checks that the extensions folder stays empty
 /// and that the host leaves no <c>axis-package-build-*</c> folder behind. Each wait ends on the host's answer.
 /// The tests run a shell script, so they are skipped on Windows. The class runs one after the other with the classes that build
-/// packages, see <see cref="PackageBuilds"/>.
+/// packages, see <see cref="BuildTest.Collection"/>.
 /// </summary>
-[Collection(PackageBuilds.Name)]
+[Collection(BuildTest.Collection)]
 [UnsupportedOSPlatform("windows")]
 public sealed class ApplicationPackageBuildTests
 {

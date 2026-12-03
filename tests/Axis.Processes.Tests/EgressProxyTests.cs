@@ -1,9 +1,10 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using Axis.Integration.Tests;
 using Axis.Processes.Instances;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Processes.Tests;
 
 /// <summary>
 /// The worker's egress proxy on its own, with two stubs as upstream hosts, see
