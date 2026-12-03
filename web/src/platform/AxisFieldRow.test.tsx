@@ -6,25 +6,10 @@ import { AxisFieldRow } from './AxisFieldRow'
 import { requiredMark } from './requiredMark'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
+import { stubWindowWidth } from '../test/windowWidth'
 
 const texts = {}
 const catalogs = [{ texts, fallbackTexts: texts }]
-
-function stubWindowWidth(width: number) {
-  vi.stubGlobal('matchMedia', (query: string) => {
-    const max = /max-width: ([\d.]+)px/.exec(query)
-    return {
-      matches: max !== null && width <= Number(max[1]),
-      media: query,
-      onchange: null,
-      addListener() {},
-      removeListener() {},
-      addEventListener() {},
-      removeEventListener() {},
-      dispatchEvent: () => false,
-    }
-  })
-}
 
 function renderRow() {
   render(

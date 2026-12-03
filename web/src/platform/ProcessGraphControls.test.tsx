@@ -8,8 +8,8 @@ import { ProcessGraphCanvas } from './ProcessGraph'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
 import { expectNothingHappened } from '../test/nothingHappened'
+import { stubMatchMedia } from '../test/matchMedia'
 import { stubResizeObserver } from '../test/resizeObserver'
-import { reducedMotionQuery } from './useReducedMotion'
 
 const steps = [
   { id: 'a', label: 'Submit request', type: 'task' },
@@ -40,20 +40,6 @@ function scale(container: HTMLElement): number {
   const match = /scale\(([\d.]+)\)/.exec(transform)
   expect(match, `the transform of the viewport: ${transform}`).not.toBeNull()
   return Number(match![1])
-}
-
-/** Stubs matchMedia, so that only the reduced-motion query matches. */
-function stubReducedMotion() {
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: query === reducedMotionQuery,
-    media: query,
-    onchange: null,
-    addListener() {},
-    removeListener() {},
-    addEventListener() {},
-    removeEventListener() {},
-    dispatchEvent: () => false,
-  }))
 }
 
 beforeEach(stubResizeObserver)
@@ -87,6 +73,8 @@ describe('ProcessGraphControls', () => {
   })
 
   it('zooms with + and shows the whole process with 0 while a control has the focus', async () => {
+    // This test covers the animated move, so it asks for motion. The other tests run under reduced motion.
+    stubMatchMedia(() => false, { reducedMotion: false })
     const { container } = render(
       <Providers>
         <ProcessGraphCanvas steps={steps} transitions={transitions} label="Process" />
@@ -106,7 +94,6 @@ describe('ProcessGraphControls', () => {
   })
 
   it('moves the view at once under reduced motion', async () => {
-    stubReducedMotion()
     const { container } = render(
       <Providers>
         <ProcessGraphCanvas steps={steps} transitions={transitions} label="Process" />
@@ -188,7 +175,6 @@ describe('ProcessGraphControls', () => {
   })
 
   it('opens an instance on the current step at zoom 1, and Show the whole process and Go to the current step move between the views', async () => {
-    stubReducedMotion()
     const { container } = render(
       <Providers>
         <ProcessGraphCanvas
