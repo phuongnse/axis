@@ -2266,18 +2266,13 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
             """);
         if (_exportStorage is { } storage)
         {
-            using var s3 = storage.NewClient();
-            await MinioFixture.UploadObjectAsync(s3, storage.Bucket, TenantExports.Key(tenant, id), bytes, CancellationToken);
+            await minio.UploadObjectAsync(storage.Bucket, TenantExports.Key(tenant, id), bytes, CancellationToken);
         }
 
         return (id, bytes);
     }
 
-    private async Task<List<string>> KeysAsync()
-    {
-        using var s3 = _exportStorage!.NewClient();
-        return await MinioFixture.ListKeysAsync(s3, _exportStorage.Bucket, CancellationToken);
-    }
+    private Task<List<string>> KeysAsync() => minio.ListKeysAsync(_exportStorage!.Bucket, CancellationToken);
 
     private async Task<long> DownloadRecordsAsync() =>
         (long)(await ScalarAsync($"SELECT count(*) FROM platform.audit_records WHERE command = '{TenantExports.DownloadCommand}'"))!;
@@ -2563,8 +2558,7 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
             // A bucket of its own, so no test sees another's objects.
             var bucket = $"exports-{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6))}";
             _exportStorage = new CellBackupStorage(minio.ServiceUrl, "us-east-1", bucket, minio.AccessKey, minio.SecretKey);
-            using var s3 = _exportStorage.NewClient();
-            await MinioFixture.CreateBucketAsync(s3, bucket, CancellationToken);
+            await minio.CreateBucketAsync(bucket, CancellationToken);
         }
 
         return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
