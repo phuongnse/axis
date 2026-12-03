@@ -20,8 +20,9 @@ export async function openProblems(page: Page): Promise<Locator> {
 
 /**
  * Like `openProblems`, but without waiting for a problem. It waits for the Studio band, then retries until the Problems
- * panel is open or the band has no problems button, so a problem that is not drawn yet is not missed. Test the returned
- * panel with `filter` and `toHaveCount`, as it is absent when there are no problems. See docs/testing.md#rules-for-tests.
+ * panel is open. When the band has no problems button, the wait ends at once, so a problem that is not drawn yet is
+ * missed. Callers must first wait for the save or the validation that draws the problems. Test the returned panel with
+ * `filter` and `toHaveCount`, as it is absent when there are no problems. See docs/testing.md#rules-for-tests.
  */
 export async function openProblemsIfAny(page: Page): Promise<Locator> {
   await expect(page.getByTestId('studio-band')).toBeVisible()
