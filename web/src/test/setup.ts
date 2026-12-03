@@ -5,6 +5,7 @@ import { resetCurrentUser } from '../platform/currentUserCache'
 import { resetSignInNeeded } from '../platform/signInNeeded'
 import { recordAntdDeprecation, takeAntdDeprecations } from './antdDeprecations'
 import { installStyleSwitch } from './antdStyles'
+import { matchMediaAnswering } from './matchMedia'
 
 // Ant Design 6 keeps deprecated props in its types, so only its runtime warning shows them. Record it to fail the test.
 const consoleError = console.error.bind(console)
@@ -33,19 +34,12 @@ afterAll(() => {
 // Ant Design's styles stay out of jsdom until a test calls withAntdStyles(), see docs/development.md#unit-tests.
 installStyleSwitch()
 
-// jsdom does not implement matchMedia, which Ant Design and the theme provider use.
+// jsdom does not implement matchMedia, which Ant Design and the theme provider use. Every test asks for reduced motion,
+// as Playwright does, so dialogs and menus close at once. A test that proves an animation asks for motion through
+// stubMatchMedia, see docs/testing.md#rules-for-tests and docs/reference/frontend.md#reduced-motion.
 Object.defineProperty(window, 'matchMedia', {
   writable: true,
-  value: (query: string) => ({
-    matches: false,
-    media: query,
-    onchange: null,
-    addListener: () => {},
-    removeListener: () => {},
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    dispatchEvent: () => false,
-  }),
+  value: matchMediaAnswering(() => false),
 })
 
 // CodeMirror measures text with Range methods that jsdom does not implement.

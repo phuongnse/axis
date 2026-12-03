@@ -4,10 +4,10 @@ import { expect } from 'vitest'
 
 // The one place that knows Ant Design's class names. A change in Ant Design's markup should change only this file.
 
-const openDropdownSelector = '.ant-select-dropdown:not(.ant-select-dropdown-hidden):not(.ant-slide-up-leave)'
-const openMenuSelector = '.ant-dropdown:not(.ant-dropdown-hidden):not(.ant-slide-up-leave)'
+const openDropdownSelector = '.ant-select-dropdown:not(.ant-select-dropdown-hidden)'
+const openMenuSelector = '.ant-dropdown:not(.ant-dropdown-hidden)'
 
-/** The first dropdown that is open and not leaving. */
+/** The first dropdown that is open. */
 export function shownDropdown(): HTMLElement | null {
   return document.querySelector<HTMLElement>(openDropdownSelector)
 }
@@ -24,7 +24,7 @@ export function openDropdown(containing?: string): Promise<HTMLElement> {
 }
 
 /**
- * Waits for the menu named `name` that is open and not leaving. A closed menu stays in the page, so the open one is the
+ * Waits for the menu named `name` that is open. A closed menu stays in the page, so the open one is the
  * one to find. The name is the menu's `aria-label`.
  */
 export function shownMenu(name: string): Promise<HTMLElement> {
