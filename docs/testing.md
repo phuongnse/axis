@@ -130,11 +130,17 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
   says. The design system's previews and contrast run in the `ui` check, with no server.
   - **Integration classes.** _(planned, #5479)_ Every class of an integration test project uses a
     test container. A class that needs none lives in the unit test project of the code it tests.
+  - **Vitest motion.** Every Vitest test runs under reduced motion: the default `matchMedia` stub in
+    `web/src/test/setup.ts` answers `(prefers-reduced-motion: reduce)` as matched, so under
+    `ThemeModeProvider` dialogs, menus and dropdowns close at once. Most `matchMedia` stubs go through
+    `stubMatchMedia` in `web/src/test/matchMedia.ts`, and a test that proves an animation asks for
+    motion there with `reducedMotion: false`. The theme test in `web/src/platform/theme.test.tsx` keeps
+    its own stubs as the exception.
   - **Vitest state.** After each Vitest test, `web/src/test/setup.ts` resets keyboard-focus tracking, the host
     site of site links, the API guard and the side panel width kept in memory, and puts back the address the
     file started at. It also restores every function that `vi.spyOn` replaced, so a test creates its spies in
-    the test or in `beforeEach`. `web/src/test/cleanState.test.tsx` shows each one back at its start in the next test.
-  - **Vitest setup.** _(planned, #5469)_ Every Vitest test runs without motion.
+    the test or in `beforeEach`. `web/src/test/cleanState.test.tsx` shows each one back at its start in the
+    next test.
   - **Library parts.** _(planned, #5472)_ A Vitest test finds a part of the UI library only through
     `web/src/test/antd.ts`, and lint refuses an `ant-` class in any other Vitest test file.
 

@@ -12,7 +12,6 @@ import {
   emptyImage,
   emptyState,
   isDangerItem,
-  isDialogLeaving,
   optionTexts,
   pager,
   searchRoot,
@@ -23,11 +22,12 @@ import {
 import { withAntdStyles } from '../test/antdStyles'
 import { dialog, filterTexts } from '../test/tableFilter'
 import { AxisTable, RowActions, type AxisColumn, type AxisTableProps, type AxisTableToolbar } from './AxisTable'
-import { designTokensFor } from './designTokens'
+import { breakpointTokens, designTokensFor } from './designTokens'
 import type { AxisAction } from './menuActions'
 import { TextProvider } from './TextProvider'
 import type { TableQuery } from './tableQuery'
-import { narrowWidthQuery } from './useNarrowWidth'
+import { ThemeModeProvider } from './theme'
+import { stubWindowWidth } from '../test/windowWidth'
 import { useTableView } from './useTableView'
 
 interface Row {
@@ -663,16 +663,7 @@ describe('AxisTable', () => {
 
     describe('at narrow width', () => {
       beforeEach(() => {
-        vi.stubGlobal('matchMedia', (query: string) => ({
-          matches: query === narrowWidthQuery,
-          media: query,
-          onchange: null,
-          addListener() {},
-          removeListener() {},
-          addEventListener() {},
-          removeEventListener() {},
-          dispatchEvent: () => false,
-        }))
+        stubWindowWidth(breakpointTokens.narrowWidth - 1)
       })
 
       it('folds two actions into one Actions menu', () => {
@@ -1021,21 +1012,23 @@ describe('AxisTable', () => {
     function Harness({ initial = first, onQuery }: { initial?: TableQuery; onQuery?: (query: TableQuery) => void }) {
       const [query, setQuery] = useState(initial)
       return (
-        <TextProvider catalogs={catalogs} development={false}>
-          <AxisTable<Row>
-            columns={arranged}
-            rowKey={(row) => row.id}
-            dataSource={noted}
-            view={{
-              query,
-              onChange: (next) => {
-                setQuery(next)
-                onQuery?.(next)
-              },
-              columns: true,
-            }}
-          />
-        </TextProvider>
+        <ThemeModeProvider>
+          <TextProvider catalogs={catalogs} development={false}>
+            <AxisTable<Row>
+              columns={arranged}
+              rowKey={(row) => row.id}
+              dataSource={noted}
+              view={{
+                query,
+                onChange: (next) => {
+                  setQuery(next)
+                  onQuery?.(next)
+                },
+                columns: true,
+              }}
+            />
+          </TextProvider>
+        </ThemeModeProvider>
       )
     }
 
@@ -1108,7 +1101,7 @@ describe('AxisTable', () => {
       expect(headers()).toEqual(['Name', 'Amount', 'Note'])
     })
 
-    it('draws Reset, Cancel and Apply in the footer, and Cancel closes the dialog and keeps the columns', async () => {
+    it('draws Reset, Cancel and Apply in the footer, and Cancel keeps the columns', async () => {
       render(<Harness />)
 
       await userEvent.click(screen.getByRole('button', { name: 'Columns' }))
@@ -1121,8 +1114,7 @@ describe('AxisTable', () => {
       await userEvent.click(within(columnsDialog()).getByRole('checkbox', { name: 'Amount' }))
       await userEvent.click(within(columnsDialog()).getByRole('button', { name: 'Cancel' }))
 
-      // jsdom never ends the leave animation, so the dialog is seen leaving rather than gone.
-      expect(isDialogLeaving(columnsDialog())).toBe(true)
+      expect(screen.queryByRole('dialog')).toBeNull()
       expect(headers()).toEqual(['Name', 'Amount', 'Note'])
     })
 
