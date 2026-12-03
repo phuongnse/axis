@@ -228,7 +228,7 @@ that holds it.
 - **A check skips the suites that a change cannot affect,** so a round after a small change is short.
   A suite runs unless no file changed since the check last passed can affect it, and any doubt runs
   it. In the automatic review that brings a branch up to date, NexKit goes further: the smoke,
-  integration and E2E checks name the paths they never read in NexKit's
+  integration, E2E and UI checks name the paths they never read in NexKit's
   [`unaffected_by`][nexkit-unaffected] setting, and a check whose paths did not change since it passed
   gets no job at all. CI on `main` sets no base and runs every suite, so a slowdown shows at its next
   run. Which suite skips when, and the commit it compares with, are in

@@ -96,6 +96,7 @@ if [ "$run_rest" = 1 ]; then
   node --test scripts/build.test.mjs || status=1
   node --test scripts/e2e.test.mjs || status=1
   node --test scripts/e2e-shard.test.mjs || status=1
+  node --test scripts/ui.test.mjs || status=1
   node --test scripts/integration-shard.test.mjs || status=1
   node --test scripts/test-shard.test.mjs || status=1
   node --test scripts/smoke-shard.test.mjs || status=1
@@ -126,6 +127,7 @@ if [ "$run_rest" = 1 ]; then
   node --test tests/e2e/startup-activation.test.ts || status=1
   node --test tests/e2e/totp.test.ts || status=1
   node --test tests/e2e/contrast.test.ts || status=1
+  node --test tests/e2e/ui-config.test.ts || status=1
   node --test tests/load/objectives.test.mjs || status=1
   node --test tests/load/totp.test.mjs || status=1
   HELM="$helm" node --test scripts/helm.test.mjs || status=1

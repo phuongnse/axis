@@ -98,8 +98,7 @@
 # ~/.cache/axis-docker, so the run pulls none that the cache holds, see docs/development.md#end-to-end-tests.
 # Playwright and the services it starts are skipped when every path changed since NexKit's commit is in the
 # `unaffected_by` lists of .nexkit/config.json, which scripts/lib/affected.mjs reads. The smoke tests run in scripts/smoke.sh.
-# The design-system bundle is built and checked into artifacts/design-system before Playwright runs. Its spec
-# serves the harness page and the bundle from disk and needs no server.
+# The specs that need no server, such as the design system's, run in scripts/ui.sh.
 # Arguments go to Playwright, for example tests/e2e/specs/studio.spec.ts or --grep 'publishes'. A spec path
 # is relative to the repository root. With arguments only the matching specs run, after the setup project.
 # A change is checked in minutes, and the full run stays the check.
@@ -307,8 +306,6 @@ if affected playwright; then
 
   # The type check belongs to the build and lint checks, which run it on every change, so the E2E run bundles without it (D176).
   scripts/build.sh --no-type-check
-  # The design-system spec mounts the bundle, which the server never ships.
-  scripts/design-system.sh
 
   mkdir -p artifacts/logs
   purchasing_log="$root/artifacts/logs/e2e-purchasing.log"

@@ -13,6 +13,7 @@ import {
   serviceDesk,
   subprocessApp,
 } from './server-settings'
+import { sharedConfig } from './playwright.shared.ts'
 
 const port = Number(process.env.AXIS_E2E_PORT ?? 5280)
 const baseURL = `http://127.0.0.1:${port}`
@@ -42,24 +43,13 @@ const command = hyphenated.length
   ? `env ${hyphenated.map(([name, value]) => quote(`${name}=${value}`)).join(' ')} ${serverCommand}`
   : serverCommand
 
+const shared = sharedConfig(process.env.AXIS_E2E_JUNIT)
+
+// The specs that need no server live in ./ui and run in the `ui` check, see scripts/ui.sh.
 export default defineConfig({
+  ...shared,
   testDir: './specs',
-  fullyParallel: true,
-  forbidOnly: !!process.env.CI,
-  reporter: [
-    ['list'],
-    ['html', { open: 'never' }],
-    ['junit', { outputFile: process.env.AXIS_E2E_JUNIT ?? 'test-results/junit.xml' }],
-  ],
-  use: {
-    baseURL,
-    // An action that cannot run fails fast and names its element, instead of waiting for the test timeout.
-    actionTimeout: 15_000,
-    trace: 'retain-on-failure',
-    // The SPA turns its animations off for this preference, so no step clicks during an opening animation or a
-    // fading overlay (D176). Every project inherits it.
-    reducedMotion: 'reduce',
-  },
+  use: { ...shared.use, baseURL },
   projects: [
     // Signs the sample users in and saves their sessions. Journeys load them with useSession.
     { name: 'setup', testMatch: /.*\.setup\.ts/, use: { ...devices['Desktop Chrome'] } },

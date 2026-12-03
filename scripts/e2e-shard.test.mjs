@@ -132,6 +132,21 @@ describe('readSpecs and main', () => {
     }
   })
 
+  test('leaves out the specs under ui, which the ui check runs', () => {
+    const dir = fixture({ 'specs/a.spec.ts': 10, 'specs/b.spec.ts': 30 }, { 'a.spec.ts': '', 'b.spec.ts': '' })
+    try {
+      mkdirSync(path.join(dir, 'ui'))
+      writeFileSync(path.join(dir, 'ui', 'x.spec.ts'), '')
+      assert.deepEqual(
+        readSpecs(dir).map((s) => s.path),
+        ['specs/a.spec.ts', 'specs/b.spec.ts'],
+      )
+      assert.deepEqual(main(['1/1'], dir).split('\n').sort(), ['specs/a.spec.ts', 'specs/b.spec.ts'])
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
   test('--count prints the cap, and warns about each spec over the budget', () => {
     const big = budgetSeconds + 100
     const dir = fixture(

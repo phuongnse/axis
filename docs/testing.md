@@ -42,7 +42,7 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
   `tests/e2e/dialogs.ts`. A dialog zooms in when it opens, and a click during the zoom is lost, so
   `waitForDialog` returns the dialog once it is fully opaque and its opening animation has ended.
   `confirmDialog` waits the same way before it clicks its button, and retries until the dialog
-  closes. The same rule fails when a file under `tests/e2e/specs/` calls `getByRole('dialog')`
+  closes. The same rule fails when a file under `tests/e2e/specs/` or `tests/e2e/ui/` calls `getByRole('dialog')`
   itself.
 - **Elapsed time.** Only `*PerformanceTests` classes may assert on elapsed time, because they run
   alone. Other tests prove a bound with a count, such as the steps used or the nodes inlined, and show
@@ -110,9 +110,10 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
   `Assert.True` or `Assert.False` over a comparison or a compound condition.
   - **Vitest failures.** _(planned, #5471)_ A failed Vitest query names the focused element and the
     open dialog or menu, and lint refuses a boolean assertion over a compound condition.
-- **Test levels.** _(planned, #5463)_ Each level proves what it alone can, as
+- **Test levels.** Each level proves what it alone can, as
   [D176](decisions/d176-tests-find-what-they-check-by-stable-handles-a-browser-test-runs-once-more-before-it-fails-and-every-failure-shows-its-cause.md)
-  says. The design system's previews and contrast run in the `ui` check, with no server.
+  says. The design system's previews and contrast, and the select helper's own test, run in the
+  [`ui` check](development.md#ui-tests), with no server.
   - **Integration classes.** _(planned, #5479)_ Every class of an integration test project uses a
     test container. A class that needs none lives in the unit test project of the code it tests.
   - **Vitest setup.** _(planned, #5469)_ Every Vitest test runs without motion, waits up to one
@@ -153,7 +154,8 @@ The integration tests share their containers, so a run starts each service at mo
 ## The E2E stack
 
 `scripts/e2e.sh` starts the whole stack that the Playwright journeys run against: a main server, a
-journey server, the worker, the publisher, the purchasing system stub and the control plane.
+journey server, the worker, the publisher, the purchasing system stub and the control plane. The specs that
+need no server live in `tests/e2e/ui/` and run in the [`ui` check](development.md#ui-tests).
 
 The main E2E server activates these applications in `ActivateOnStartup`, see
 [startup activation](reference/host-settings.md#startup-activation), so the journeys run against real

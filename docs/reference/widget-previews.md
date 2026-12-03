@@ -95,7 +95,7 @@ state to a widget adds that state to the widget's preview in the same change.
 
 ## The spec
 
-`tests/e2e/specs/design-system.spec.ts` mounts each preview from the bundle in the harness, in both
+`tests/e2e/ui/design-system.spec.ts` mounts each preview from the bundle in the harness, in both
 modes, in a 992 px frame sandboxed without `allow-forms`, as the artifact draws it. It fails on a
 console error, on a request other than the page that holds the frame, the harness and the bundle, and
 on sideways scroll. It also proves that each card's states show, that the cards are named in order,
@@ -112,7 +112,7 @@ A unit test compares the groups, the previews and the state captions of the card
 and `previews.tsx`. The Shell group's rows link to [shell](shell.md#design-system-previews) for their states, which
 that page lists.
 
-`tests/e2e/specs/design-system-contrast.spec.ts` opens every preview in light and in dark mode, and sweeps each of its
+`tests/e2e/ui/design-system-contrast.spec.ts` opens every preview in light and in dark mode, and sweeps each of its
 states. It checks text at 4.5:1, or 3:1 when the text is large: 24 px, or 18.66 px and bold. The background is the
 nearest opaque layer behind the text, with any translucent layer above it blended in. It checks the border of each
 input, select, checkbox and radio, and each icon, at 3:1. It skips disabled controls, `aria-hidden` elements, and text

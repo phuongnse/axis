@@ -11,6 +11,9 @@
   },
   "include": [
     "playwright.config.ts",
+    "playwright.shared.ts",
+    "playwright.ui.config.ts",
+    "ui-config.test.ts",
     "server-settings.ts",
     "activate.ts",
     "csrf.ts",
@@ -32,6 +35,7 @@
     "contrast.test.ts",
     "design-system.ts",
     "folder-comparison.test.ts",
-    "specs"
+    "specs",
+    "ui"
   ]
 }
