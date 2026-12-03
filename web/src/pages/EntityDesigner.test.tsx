@@ -309,9 +309,10 @@ function renderDesigner(
   onChange = vi.fn(),
   loaded: StudioNames | null = names,
   readOnly = false,
+  texts: typeof platformEnglish = platformEnglish,
 ) {
   render(
-    <Providers loaded={loaded}>
+    <Providers loaded={loaded} texts={texts}>
       <EntityDesigner value={value} onChange={onChange} application="Shop" readOnly={readOnly} />
     </Providers>,
   )
@@ -347,10 +348,12 @@ function fieldTags(index: number): string[] {
 function Providers({
   loaded,
   router,
+  texts = platformEnglish,
   children,
 }: {
   loaded: StudioNames | null
   router?: DataRouter
+  texts?: typeof platformEnglish
   children?: ReactNode
 }) {
   const [fallback] = useState(() =>
@@ -359,7 +362,7 @@ function Providers({
   return (
     <ThemeModeProvider>
       <ThemeRoot>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+        <TextProvider catalogs={[{ texts, fallbackTexts: platformEnglish }]} development={false}>
           <StudioNamesContext.Provider value={loaded ?? undefined}>
             <LabelTextsContext.Provider value={labelContext}>
               <RouterProvider router={(router ?? fallback)!} />
@@ -969,6 +972,15 @@ describe('EntityDesigner', () => {
       await waitFor(() => expect(screen.queryByTestId('studio-field-drawer')).toBeNull())
       expect(router.state.location.search).toBe('?app=Shop')
       expect(within(screen.getByTestId('studio-field-/fields/1')).getAllByRole('link')[0]).toHaveFocus()
+    })
+
+    it('names the drawer Close button by the platform text shell.studio.close', async () => {
+      renderDesigner(entity(), vi.fn(), names, false, { ...platformEnglish, 'shell.studio.close': 'Close the field' })
+
+      const drawer = await openEntityField(1)
+
+      expect(within(drawer).getByRole('button', { name: 'Close the field' })).toBeInTheDocument()
+      expect(within(drawer).queryByRole('button', { name: 'Close' })).toBeNull()
     })
 
     it('follows a rename of the open field in the address, and keeps the drawer open', async () => {

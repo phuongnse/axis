@@ -108,7 +108,7 @@ test.beforeAll(async () => {
   await expect.poll(() => studioDeveloper(developerPage), { timeout: 30_000 }).toBe(true)
 
   await newApplication(developerPage, host, application)
-  await newPackage(developerPage, packageId, 'TypeScript')
+  await newPackage(developerPage, packageId, 'shell.studio.packages.language.node')
   const row = developerPage
     .getByTestId('studio-packages')
     .getByRole('row')

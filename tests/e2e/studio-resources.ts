@@ -2,7 +2,7 @@ import { expect, type Locator, type Page } from '@playwright/test'
 import { confirmDialog, waitForDialog } from './dialogs'
 import { pickOption, pickOptions } from './select'
 import { waitForOneOf } from './states'
-import { escapeRegExp, text } from './texts'
+import { escapeRegExp, text, textPattern, type TextKey } from './texts'
 
 /** The keys of the tabs of a Studio editor, as the editor draws them. */
 export type EditorTab = 'shell.studio.design' | 'shell.studio.form' | 'shell.studio.json' | 'shell.studio.usedBy'
@@ -69,7 +69,9 @@ export async function openProblemsIfAny(page: Page): Promise<Locator> {
 
 /** The sidebar entry of a kind. Its address ends in `&kind=<kind>`, so it is found by that and not by its label. */
 function kindEntry(page: Page, kind: string) {
-  return page.getByRole('navigation', { name: 'Menu', exact: true }).locator(`a[href$="&kind=${kind}"]`)
+  return page
+    .getByRole('navigation', { name: text('shell.navigation.menu'), exact: true })
+    .locator(`a[href$="&kind=${kind}"]`)
 }
 
 /** Opens a kind's list from its entry in the sidebar, and waits until the address shows the kind. */
@@ -92,28 +94,28 @@ export async function openModuleResource(page: Page, kind: string, module: strin
     .click()
 }
 
-/** The English singular name of each kind, as the New resource dialog lists it. */
-const kindNames: Record<string, string> = {
-  entity: 'Entity',
-  seed: 'Seed',
-  sequence: 'Sequence',
-  dataSource: 'Data source',
-  migration: 'Migration',
-  site: 'Site',
-  page: 'Page',
-  form: 'Form',
-  process: 'Process',
-  rule: 'Rule',
-  event: 'Event',
-  trigger: 'Trigger',
-  role: 'Role',
-  policy: 'Policy',
-  identityProvider: 'Identity provider',
-  connector: 'Connector',
-  endpoint: 'Endpoint',
-  webhook: 'Webhook',
-  text: 'Language',
-  scenario: 'Test scenario',
+/** The key of the singular name of each kind, as the New resource dialog lists it. */
+const kindKeys: Record<string, TextKey> = {
+  entity: 'shell.studio.nav.kindOne.entity',
+  seed: 'shell.studio.nav.kindOne.seed',
+  sequence: 'shell.studio.nav.kindOne.sequence',
+  dataSource: 'shell.studio.nav.kindOne.dataSource',
+  migration: 'shell.studio.nav.kindOne.migration',
+  site: 'shell.studio.nav.kindOne.site',
+  page: 'shell.studio.nav.kindOne.page',
+  form: 'shell.studio.nav.kindOne.form',
+  process: 'shell.studio.nav.kindOne.process',
+  rule: 'shell.studio.nav.kindOne.rule',
+  event: 'shell.studio.nav.kindOne.event',
+  trigger: 'shell.studio.nav.kindOne.trigger',
+  role: 'shell.studio.nav.kindOne.role',
+  policy: 'shell.studio.nav.kindOne.policy',
+  identityProvider: 'shell.studio.nav.kindOne.identityProvider',
+  connector: 'shell.studio.nav.kindOne.connector',
+  endpoint: 'shell.studio.nav.kindOne.endpoint',
+  webhook: 'shell.studio.nav.kindOne.webhook',
+  text: 'shell.studio.nav.kindOne.text',
+  scenario: 'shell.studio.nav.kindOne.scenario',
 }
 
 /**
@@ -121,11 +123,15 @@ const kindNames: Record<string, string> = {
  * address holds the new resource, and the kind's entry in the sidebar is marked. `value` is typed into the dialog.
  */
 export async function createResource(page: Page, kind: string, value: string) {
-  await page.getByRole('button', { name: 'New resource…', exact: true }).click()
-  const dialog = await waitForDialog(page, 'New resource')
-  await pickOption(dialog.getByRole('combobox', { name: 'Kind', exact: true }), kindNames[kind] ?? kind)
-  await dialog.getByRole('textbox', { name: kind === 'text' ? 'Locale' : 'Name', exact: true }).fill(value)
-  const create = dialog.getByRole('button', { name: 'Create', exact: true })
+  await page.getByRole('button', { name: text('shell.studio.newResource.button'), exact: true }).click()
+  const dialog = await waitForDialog(page, text('shell.studio.newResource.title'))
+  await pickOption(
+    dialog.getByRole('combobox', { name: text('shell.studio.newResource.kind'), exact: true }),
+    kindKeys[kind] ? text(kindKeys[kind]) : kind,
+  )
+  const nameKey = text(kind === 'text' ? 'shell.studio.newResource.locale' : 'shell.studio.newResource.name')
+  await dialog.getByRole('textbox', { name: nameKey, exact: true }).fill(value)
+  const create = dialog.getByRole('button', { name: text('shell.studio.newResource.create'), exact: true })
   await expect(create).toBeEnabled()
   await create.click()
   await expect(dialog).toBeHidden()
@@ -138,8 +144,8 @@ export async function createResource(page: Page, kind: string, value: string) {
  * gone.
  */
 export async function deleteResource(page: Page) {
-  await page.getByRole('button', { name: 'Delete…', exact: true }).click()
-  await confirmDialog(page, 'Delete')
+  await page.getByRole('button', { name: text('shell.studio.delete.button'), exact: true }).click()
+  await confirmDialog(page, text('shell.studio.delete'))
 }
 
 /**
@@ -149,7 +155,7 @@ export async function deleteResource(page: Page) {
 export async function confirmPublish(page: Page, label?: string) {
   await expect(page).toHaveURL(/view=publish/)
   if (label !== undefined) {
-    await page.getByRole('textbox', { name: 'Label', exact: true }).fill(label)
+    await page.getByRole('textbox', { name: text('shell.studio.publish.label'), exact: true }).fill(label)
   }
   const publish = page.getByTestId('studio-publish-confirm')
   await expect(publish).toBeEnabled()
@@ -163,8 +169,8 @@ export async function confirmPublish(page: Page, label?: string) {
  */
 export async function openReleases(page: Page) {
   await page
-    .getByRole('navigation', { name: 'Menu', exact: true })
-    .getByRole('link', { name: 'Releases', exact: true })
+    .getByRole('navigation', { name: text('shell.navigation.menu'), exact: true })
+    .getByRole('link', { name: text('shell.studio.releases'), exact: true })
     .click()
   await expect(page.getByTestId('studio-releases')).toBeVisible()
 }
@@ -172,7 +178,7 @@ export async function openReleases(page: Page) {
 /** Opens the New application… dialog from the application row of the sidebar, on a page that has an application open. */
 export async function openNewApplication(page: Page) {
   await page.getByTestId('studio-application-row').click()
-  await page.getByRole('menuitem', { name: 'New application…', exact: true }).click()
+  await page.getByRole('menuitem', { name: text('shell.studio.newApplication.button'), exact: true }).click()
 }
 
 /**
@@ -239,7 +245,9 @@ export async function closeEntityField(page: Page) {
   const drawer = page.getByTestId('studio-field-drawer')
   await expect(async () => {
     if (await drawer.isVisible()) {
-      await fieldDrawer(page).getByRole('button', { name: 'Close', exact: true }).click({ timeout: 2_000 })
+      await fieldDrawer(page)
+        .getByRole('button', { name: text('shell.studio.close'), exact: true })
+        .click({ timeout: 2_000 })
     }
     await expect(drawer).toBeHidden({ timeout: 2_000 })
   }).toPass({ timeout: 10_000 })
@@ -280,7 +288,7 @@ export async function openEntityFieldByAddress(page: Page, name: string): Promis
 export async function answerLeave(page: Page, kind: string, answer: LeaveAnswer) {
   await closeEntityField(page)
   await kindEntry(page, kind).click()
-  await waitForDialog(page, 'Leave without saving?')
+  await waitForDialog(page, text('shell.studio.leave.title'))
   await confirmDialog(page, text(answer))
   const onKind = new RegExp(`[?&]kind=${kind}(&|$)`)
   if (answer === 'shell.studio.leave.stay') {
@@ -297,9 +305,9 @@ export async function answerLeave(page: Page, kind: string, answer: LeaveAnswer)
  */
 export async function addEntityField(page: Page, index: number): Promise<Locator> {
   await closeEntityField(page)
-  await page.getByRole('button', { name: 'Add field', exact: true }).click()
+  await page.getByRole('button', { name: text('shell.studio.entity.addField'), exact: true }).click()
   await expect(page.getByTestId(`studio-field-/fields/${index}`)).toBeVisible()
-  await waitForDialog(page, 'Unnamed field')
+  await waitForDialog(page, text('shell.studio.entity.unnamedField'))
   return fieldDrawer(page)
 }
 
@@ -364,7 +372,7 @@ export async function widgetRowAction(scope: Locator, pointer: string, action: W
  */
 export async function saveResource(page: Page) {
   await closeEntityField(page)
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
   // A failure is listed before Saved, so it wins when both show.
   const states = {
     error: page.getByTestId('studio-save-error'),
@@ -385,7 +393,7 @@ export async function saveResource(page: Page) {
 export async function addListItem(page: Page, list: string): Promise<Locator> {
   await page
     .getByTestId(`studio-field-${list}`)
-    .getByRole('button', { name: /^Add .+…$/ })
+    .getByRole('button', { name: textPattern('shell.studio.list.add') })
     .click()
   return waitForDialog(page)
 }
@@ -402,18 +410,21 @@ export async function openListItem(page: Page, list: string, index: number): Pro
 
 /** Clicks Done in the open item dialog, which writes the item and closes the dialog. */
 export async function doneListItem(page: Page) {
-  await confirmDialog(page, 'Done')
+  await confirmDialog(page, text('shell.studio.list.done'))
 }
 
 /** Clicks Add row in the open item dialog, for the nested list at `list`, a JSON Pointer. */
 export async function addListRow(page: Page, list: string) {
-  await page.getByTestId(`studio-field-${list}`).getByRole('button', { name: 'Add row', exact: true }).click()
+  await page
+    .getByTestId(`studio-field-${list}`)
+    .getByRole('button', { name: text('shell.studio.list.addRow'), exact: true })
+    .click()
 }
 
 /** Clicks Add row in `scope`, which adds a mapping row, once the expression editors are still. */
 export async function addMapping(scope: Locator) {
   await waitForExpressions(scope.page())
-  await scope.getByRole('button', { name: 'Add row', exact: true }).click()
+  await scope.getByRole('button', { name: text('shell.studio.process.addMapping'), exact: true }).click()
 }
 
 /**
@@ -427,22 +438,22 @@ export async function writeLabel(scope: Page | Locator, field: string, texts: Re
   const languages = new Intl.DisplayNames(['en'], { type: 'language' })
   await expect(async () => {
     // A label can sit in an item dialog, such as a form's section title, so only a leftover Translations is closed.
-    const leftover = page.getByRole('dialog', { name: 'Translations', exact: true })
+    const leftover = page.getByRole('dialog', { name: text('shell.studio.label.translationsTitle'), exact: true })
     if ((await leftover.count()) > 0) {
       await page.keyboard.press('Escape')
       await expect(leftover).toHaveCount(0, { timeout: 2_000 })
     }
-    await label.getByRole('button', { name: 'Translations…', exact: true }).click()
-    const dialog = await waitForDialog(page, 'Translations')
+    await label.getByRole('button', { name: text('shell.studio.label.translations'), exact: true }).click()
+    const dialog = await waitForDialog(page, text('shell.studio.label.translationsTitle'))
     for (const [locale, text] of Object.entries(texts)) {
       const box = dialog.getByRole('textbox', { name: languages.of(locale), exact: true })
       await box.fill(text)
       await expect(box).toHaveValue(text, { timeout: 2_000 })
     }
-    await dialog.getByRole('button', { name: 'Done', exact: true }).click()
+    await dialog.getByRole('button', { name: text('shell.studio.label.done'), exact: true }).click()
     await expect(dialog).toHaveCount(0, { timeout: 2_000 })
     if (texts.en !== undefined) {
-      await expect(label.getByRole('textbox', { name: 'English', exact: true })).toHaveValue(texts.en, {
+      await expect(label.getByRole('textbox', { name: languages.of('en'), exact: true })).toHaveValue(texts.en, {
         timeout: 2_000,
       })
     }
@@ -459,7 +470,7 @@ export async function grantIn(
   const cell = page.getByTestId(`studio-matrix-cell-${role}-${kind}-${target}`)
   await cell.click()
   for (const [index, grant] of grants.entries()) {
-    await page.getByRole('button', { name: 'Add grant', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.matrix.addGrant'), exact: true }).click()
     const own = page.getByTestId('studio-matrix-own-grant').nth(index)
     for (const action of grant.actions) {
       // The matrix ticks the box a moment after the click, which check() would report as no change.
@@ -469,13 +480,17 @@ export async function grantIn(
     }
     if (grant.filter !== undefined) {
       await expect(own.locator('.cm-editor')).toBeVisible()
-      await own.getByRole('textbox', { name: 'Record filter', exact: true }).fill(grant.filter)
+      const filter = own.getByRole('textbox', { name: text('shell.studio.field.policy.grants.filter'), exact: true })
+      await filter.fill(grant.filter)
     }
     if (grant.fields !== undefined) {
       await pickOptions(own.getByRole('combobox'), grant.fields)
     }
   }
-  await page.getByTestId('studio-matrix-own-grants').getByRole('button', { name: 'Save', exact: true }).click()
+  await page
+    .getByTestId('studio-matrix-own-grants')
+    .getByRole('button', { name: text('shell.studio.matrix.save'), exact: true })
+    .click()
   await expect(page.getByTestId('studio-matrix-saved')).toBeVisible()
   // The matrix loads again after a save. A cell clicked before that could lose its new draft.
   for (const action of grants.flatMap((grant) => grant.actions)) {
