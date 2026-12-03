@@ -280,7 +280,6 @@ function renderPage(
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('StudioAuthoringRequestPage', () => {

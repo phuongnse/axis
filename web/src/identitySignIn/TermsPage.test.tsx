@@ -1,6 +1,6 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { identityUpdatePasswordContext } from '../designSystem/fixtures'
 import { designTokensFor } from '../platform/designTokens'
 import { ThemeModeProvider } from '../platform/theme'
@@ -31,10 +31,6 @@ const context: TermsContext = {
 }
 
 describe('TermsPage', () => {
-  afterEach(() => {
-    vi.restoreAllMocks()
-  })
-
   it('names the Terms of service and the Privacy policy as links that open in a new tab', () => {
     render(<TermsPage context={context} />, { wrapper: ThemeModeProvider })
 

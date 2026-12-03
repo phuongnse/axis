@@ -2426,7 +2426,6 @@ describe('StudioPage publishing', () => {
         return onRow(this, 400)
       })
     })
-    afterEach(() => vi.restoreAllMocks())
 
     it.each([
       ['an author who may publish', true, ['New resource…', 'Publish…']],

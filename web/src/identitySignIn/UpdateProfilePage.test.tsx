@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { identityUpdateProfileContext } from '../designSystem/fixtures'
 import { ThemeModeProvider } from '../platform/theme'
 import type { UpdateProfileContext } from './signInContext'
@@ -13,10 +13,6 @@ const context: UpdateProfileContext = {
 }
 
 describe('UpdateProfilePage', () => {
-  afterEach(() => {
-    vi.restoreAllMocks()
-  })
-
   it('shows one field per user profile field with its current value under the title', () => {
     render(<UpdateProfilePage context={context} />, { wrapper: ThemeModeProvider })
 

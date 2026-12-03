@@ -186,7 +186,6 @@ function renderPage(initialEntry = '/users', vietnamese = false) {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('UsersPage', () => {

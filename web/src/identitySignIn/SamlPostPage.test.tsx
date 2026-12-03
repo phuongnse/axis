@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { StrictMode } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { identitySamlPostContext } from '../designSystem/fixtures'
 import { ThemeModeProvider } from '../platform/theme'
 import { SamlPostPage } from './SamlPostPage'
@@ -15,10 +15,6 @@ const context: SamlPostContext = {
 }
 
 describe('SamlPostPage', () => {
-  afterEach(() => {
-    vi.restoreAllMocks()
-  })
-
   it('posts its form once on mount, even in StrictMode', () => {
     const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {})
 

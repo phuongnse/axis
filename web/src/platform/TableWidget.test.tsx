@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation, useNavigate } from 'react-router'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   DataSourceParameter,
   DeleteAction,
@@ -459,10 +459,6 @@ describe('TableWidget', () => {
       vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
         return this.dataset.columnKey === 'done' || this.dataset.columnKey === 'dueAt' ? 100 : 0
       })
-    })
-
-    afterEach(() => {
-      vi.restoreAllMocks()
     })
 
     it('moves the rightmost column first when no column has a priority', async () => {

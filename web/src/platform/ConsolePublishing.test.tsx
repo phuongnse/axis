@@ -123,7 +123,6 @@ function renderView(address = '/console') {
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('ConsolePublishing', () => {

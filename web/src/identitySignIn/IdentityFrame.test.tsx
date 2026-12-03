@@ -1,6 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { identityLegal, identitySignInContext } from '../designSystem/fixtures'
 import { ThemeModeProvider } from '../platform/theme'
 import { IdentityFrame } from './IdentityFrame'
@@ -15,10 +15,6 @@ function renderFrame(frame = identitySignInContext) {
 }
 
 describe('IdentityFrame', () => {
-  afterEach(() => {
-    vi.restoreAllMocks()
-  })
-
   it("lists each language in its own language and System, Light and Dark under the 'Language and theme' gear", async () => {
     renderFrame()
 
