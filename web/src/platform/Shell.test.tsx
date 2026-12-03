@@ -6,11 +6,11 @@ import dayjs from 'dayjs'
 import { useContext, useEffect, type ReactNode } from 'react'
 import { MemoryRouter, type InitialEntry } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { emptyDescription } from '../test/antd'
+import { emptyDescription, isSelectedItem, isSiderLayout } from '../test/antd'
 import { antLocaleFor, dayjsLocaleFor } from './antLocale'
 import { resetCurrentUser, sharedCurrentUser } from './currentUserCache'
 import { ContentInsetContext } from './contentInsetContext'
-import { designTokensFor, sizeTokens, spacingTokens } from './designTokens'
+import { breakpointTokens, designTokensFor, sizeTokens, spacingTokens } from './designTokens'
 import { PreferencesMenu } from './PreferencesMenu'
 import { SaveBar } from './SaveBar'
 import { PartBoundary, SectionPart, SectionParts } from './SectionParts'
@@ -22,7 +22,7 @@ import { useShellSidebar } from './shellSidebarContext'
 import { SidePanel } from './SidePanel'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
-import { narrowWidthQuery } from './useNarrowWidth'
+import { stubWindowWidth } from '../test/windowWidth'
 
 const catalogs = [{ texts: {}, fallbackTexts: {} }]
 
@@ -238,16 +238,7 @@ describe('Shell navigation', () => {
 
 describe('Shell at narrow width', () => {
   beforeEach(() => {
-    vi.stubGlobal('matchMedia', (query: string) => ({
-      matches: query === narrowWidthQuery,
-      media: query,
-      onchange: null,
-      addListener() {},
-      removeListener() {},
-      addEventListener() {},
-      removeEventListener() {},
-      dispatchEvent: () => false,
-    }))
+    stubWindowWidth(breakpointTokens.narrowWidth - 1)
   })
 
   afterEach(() => {
@@ -280,7 +271,7 @@ describe('Shell at narrow width', () => {
     )
 
     const row = (await screen.findByText('Side')).closest('#shell-aside')!.parentElement!
-    expect(row).not.toHaveClass('ant-layout-has-sider')
+    expect(isSiderLayout(row)).toBe(false)
     expect(row.querySelector('main')).not.toHaveStyle({ width: '0px' })
   })
 
@@ -426,12 +417,11 @@ describe('PreferencesMenu', () => {
     renderPreferences()
 
     const menu = within(await openMenu())
-    const selected = 'ant-dropdown-menu-item-selected'
 
-    expect(menu.getByRole('menuitemradio', { name: 'English' })).toHaveClass(selected)
-    expect(menu.getByRole('menuitemradio', { name: 'Light' })).toHaveClass(selected)
-    expect(menu.getByRole('menuitemradio', { name: 'Tiếng Việt' })).not.toHaveClass(selected)
-    expect(menu.getByRole('menuitemradio', { name: 'Dark' })).not.toHaveClass(selected)
+    expect(isSelectedItem(menu.getByRole('menuitemradio', { name: 'English' }))).toBe(true)
+    expect(isSelectedItem(menu.getByRole('menuitemradio', { name: 'Light' }))).toBe(true)
+    expect(isSelectedItem(menu.getByRole('menuitemradio', { name: 'Tiếng Việt' }))).toBe(false)
+    expect(isSelectedItem(menu.getByRole('menuitemradio', { name: 'Dark' }))).toBe(false)
     expect(menu.queryAllByRole('separator')).toHaveLength(0)
   })
 

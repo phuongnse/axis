@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Axis.Configuration.Tests;
 using Axis.Processes.Instances;
 using Axis.Processes.Work;
 
@@ -23,9 +24,9 @@ public sealed class ConnectorNestedInputTests(ConnectorCallFixture fixture) : IC
 
         var request = Assert.Single(fixture.Stub.RequestsWithKey(callId));
         Assert.Equal(("POST", "/tenant-a/line-shipments"), (request.Method, request.Path));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             Body(subjectId, ("A-1", 3), ("B-2", 1), ("C-3", 7)),
-            JsonNode.Parse(request.Body)));
+            JsonNode.Parse(request.Body));
         Assert.Equal(ProcessStarts.Running, (await tenant.InstanceAsync(instanceId)).State);
     }
 
@@ -39,9 +40,9 @@ public sealed class ConnectorNestedInputTests(ConnectorCallFixture fixture) : IC
         Assert.Equal(WorkItemOutcome.Completed, await fixture.RunCallAsync("a", CancellationToken));
 
         var request = Assert.Single(fixture.Stub.RequestsWithKey(callId));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             Body(subjectId),
-            JsonNode.Parse(request.Body)));
+            JsonNode.Parse(request.Body));
         Assert.Empty(JsonNode.Parse(request.Body)!["lines"]!.AsArray());
     }
 
@@ -70,7 +71,7 @@ public sealed class ConnectorNestedInputTests(ConnectorCallFixture fixture) : IC
         Assert.Equal(2, requests.Count);
         Assert.Equal(requests[0].IdempotencyKey, requests[1].IdempotencyKey);
         Assert.Equal(callId.ToString("D"), requests[1].IdempotencyKey);
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(requests[0].Body), JsonNode.Parse(requests[1].Body)));
+        JsonAssert.Equal(JsonNode.Parse(requests[0].Body), JsonNode.Parse(requests[1].Body));
         Assert.Equal(2, JsonNode.Parse(requests[1].Body)!["lines"]!.AsArray().Count);
     }
 

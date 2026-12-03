@@ -1,7 +1,6 @@
 using Axis.ControlPlane.Jobs;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace Axis.ControlPlane.Integration.Tests;
 
@@ -10,20 +9,22 @@ public sealed class JobScheduleTests : IAsyncLifetime
 {
     private const string Kind = "correctDirectory";
 
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    private readonly PostgreSqlFixture _postgreSql = new();
+    private string _connectionString = null!;
     private NpgsqlDataSource _dataSource = null!;
 
     public async ValueTask InitializeAsync()
     {
-        await _container.StartAsync(TestContext.Current.CancellationToken);
-        await ControlPlaneDatabase.MigrateAsync(_container.GetConnectionString(), TestContext.Current.CancellationToken);
-        _dataSource = NpgsqlDataSource.Create(_container.GetConnectionString());
+        await _postgreSql.InitializeAsync();
+        _connectionString = await PostgreSqlServer.SuperuserConnectionStringAsync(_postgreSql.ConnectionString);
+        await ControlPlaneDatabase.MigrateAsync(_connectionString, TestContext.Current.CancellationToken);
+        _dataSource = NpgsqlDataSource.Create(_connectionString);
     }
 
     public async ValueTask DisposeAsync()
     {
         await _dataSource.DisposeAsync();
-        await _container.DisposeAsync();
+        await _postgreSql.DisposeAsync();
     }
 
     [Fact]

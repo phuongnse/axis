@@ -1,5 +1,6 @@
 // Axis's lint rules, run by oxlint through `jsPlugins`. The rules for the SPA's source are on in
-// web/.oxlintrc.json. The rule for the end-to-end tests, exact-locators, is on in tests/e2e/.oxlintrc.json.
+// web/.oxlintrc.json. The rules for the end-to-end tests, exact-locators and wait-for-state, are on in
+// tests/e2e/.oxlintrc.json.
 //
 // They are written against ESLint's rule API only, so ESLint can run them if oxlint's JS plugins change.
 // Each rule reads the syntax tree, so a comment or a string that names a forbidden call is not reported.
@@ -391,6 +392,153 @@ const exactLocators = {
   },
 }
 
+// A test waits for a state, never for a time, see docs/testing.md#rules-for-tests. A sleep is a `setTimeout` inside the
+// executor of a `new Promise(...)`, or a call of `setTimeout` from `node:timers/promises`. A timer that a component under
+// test starts is not a sleep.
+const timerGlobals = new Set(['window', 'globalThis', 'self'])
+const isSetTimeoutCallee = (callee) =>
+  (callee.type === 'Identifier' && callee.name === 'setTimeout') ||
+  (callee.type === 'MemberExpression' &&
+    !callee.computed &&
+    callee.object.type === 'Identifier' &&
+    timerGlobals.has(callee.object.name) &&
+    propertyName(callee.property) === 'setTimeout')
+
+function insidePromiseExecutor(node) {
+  for (let current = node.parent; current; current = current.parent) {
+    const parent = current.parent
+    if (
+      (current.type === 'ArrowFunctionExpression' || current.type === 'FunctionExpression') &&
+      parent?.type === 'NewExpression' &&
+      parent.callee.type === 'Identifier' &&
+      parent.callee.name === 'Promise' &&
+      parent.arguments[0] === current
+    )
+      return true
+  }
+  return false
+}
+
+const noSleep = {
+  meta: {
+    type: 'problem',
+    messages: {
+      sleep:
+        'A test waits for a state, never for a time. Use expectNothingHappened from web/src/test/nothingHappened.ts, or waitFor the state.',
+    },
+    schema: [],
+  },
+  create(context) {
+    const promisesTimers = new Set()
+    return {
+      ImportDeclaration(node) {
+        if (node.source.value !== 'node:timers/promises' && node.source.value !== 'timers/promises') return
+        for (const specifier of node.specifiers) {
+          if (specifier.type === 'ImportSpecifier' && specifier.imported.name === 'setTimeout')
+            promisesTimers.add(specifier.local.name)
+        }
+      },
+      CallExpression(node) {
+        const callee = node.callee
+        if (callee.type === 'Identifier' && promisesTimers.has(callee.name)) {
+          context.report({ node, messageId: 'sleep' })
+          return
+        }
+        if (isSetTimeoutCallee(callee) && insidePromiseExecutor(node)) context.report({ node, messageId: 'sleep' })
+      },
+    }
+  },
+}
+
+// The name a member call calls, as in `page.waitForTimeout` or `page['waitForTimeout']`, or undefined for any other key.
+const calledName = (callee) =>
+  callee.computed ? (isString(callee.property) ? callee.property.value : undefined) : propertyName(callee.property)
+
+const readMethods = new Set(['isVisible', 'isHidden', 'count'])
+const branchTypes = new Set([
+  'IfStatement',
+  'ConditionalExpression',
+  'WhileStatement',
+  'DoWhileStatement',
+  'ForStatement',
+])
+const functionTypes = new Set(['ArrowFunctionExpression', 'FunctionExpression', 'FunctionDeclaration'])
+
+// Whether the read sits in the test of a branch or a loop, and not in a function that the test starts.
+function inBranchTest(node) {
+  for (
+    let child = node, current = node.parent;
+    current && !functionTypes.has(current.type);
+    child = current, current = current.parent
+  ) {
+    if (branchTypes.has(current.type) && current.test === child) return true
+  }
+  return false
+}
+
+const isExpect = (node) => node?.type === 'Identifier' && node.name === 'expect'
+
+// Whether `fn` is the callback of `expect(fn).toPass(...)` or of `expect.poll(fn)`, which retry until they pass.
+function isRetryingCallback(fn) {
+  const call = fn.parent
+  if (call?.type !== 'CallExpression' || call.arguments[0] !== fn) return false
+  const callee = call.callee
+  if (callee.type === 'MemberExpression' && isExpect(callee.object) && propertyName(callee.property) === 'poll')
+    return true
+  const member = call.parent
+  return (
+    isExpect(callee) &&
+    member?.type === 'MemberExpression' &&
+    member.object === call &&
+    propertyName(member.property) === 'toPass' &&
+    member.parent?.type === 'CallExpression' &&
+    member.parent.callee === member
+  )
+}
+
+// Whether any function around the read is a retrying callback, so a read in a callback nested in one is accepted too.
+function insideRetryingBlock(node) {
+  for (let current = node.parent; current; current = current.parent) {
+    if (functionTypes.has(current.type) && isRetryingCallback(current)) return true
+  }
+  return false
+}
+
+// A Playwright test waits for a state, never for a time, see docs/testing.md#rules-for-tests. A call of
+// `waitForTimeout` on a page or a frame is a fixed wait, whichever object it is called on. A string key counts
+// too, as in `page['waitForTimeout']`, so that the spelling does not hide it.
+//
+// A read that decides the next step is refused too: `isVisible()`, `isHidden()` or `count()` written in the test of an
+// `if`, a ternary or a loop. A read inside the callback of `expect(fn).toPass(...)` or `expect.poll(fn)` is accepted,
+// because that block retries. The rule reads only the test itself: a read in a function written inside the test, or a
+// read kept in a variable first, is not reported.
+const waitForState = {
+  meta: {
+    type: 'problem',
+    messages: {
+      fixedWait:
+        'A test waits for a state, never for a time. Wait for the response, event or element that shows the step has run.',
+      readBranch:
+        'A single read cannot decide what a test does next. Wait for the state with a retrying assertion, toPass or waitForOneOf from tests/e2e/states.ts.',
+    },
+    schema: [],
+  },
+  create(context) {
+    return {
+      CallExpression(node) {
+        const callee = node.callee
+        if (callee.type !== 'MemberExpression') return
+        const name = calledName(callee)
+        if (name === 'waitForTimeout') {
+          context.report({ node, messageId: 'fixedWait' })
+        } else if (readMethods.has(name) && inBranchTest(node) && !insideRetryingBlock(node)) {
+          context.report({ node, messageId: 'readBranch' })
+        }
+      },
+    }
+  },
+}
+
 export default {
   meta: { name: 'axis' },
   rules: {
@@ -404,5 +552,7 @@ export default {
     'no-card-panel': noCardPanel,
     'field-label-through-axis-field': fieldLabelThroughAxisField,
     'exact-locators': exactLocators,
+    'no-sleep': noSleep,
+    'wait-for-state': waitForState,
   },
 }

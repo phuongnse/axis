@@ -2,6 +2,7 @@ import { Button, Form } from 'antd'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import { hasFieldWarning } from '../test/antd'
 import { StartFromField } from './StartFromField'
 import { ThemeModeProvider } from './theme'
 
@@ -58,10 +59,10 @@ describe('StartFromField', () => {
   })
 
   it('warns under the choices when the list did not load, and keeps Blank as the only choice, chosen', () => {
-    const { container } = renderField('failed')
+    renderField('failed')
 
     expect(screen.getByText('The templates could not be loaded. You can start from Blank.')).toBeInTheDocument()
-    expect(container.querySelector('.ant-form-item-has-warning')).toBeInTheDocument()
+    expect(hasFieldWarning(screen.getByRole('radio', { name: 'Blank' }))).toBe(true)
     expect(screen.getAllByRole('radio')).toHaveLength(1)
     expect(screen.getByRole('radio', { name: 'Blank' })).toBeChecked()
   })

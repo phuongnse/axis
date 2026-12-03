@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Text.Json.Nodes;
+using Axis.Configuration.Tests;
 using Axis.Data.Audit;
 using Axis.Data.Naming;
 using Axis.Processes.Instances;
@@ -33,21 +34,21 @@ public sealed class ConnectorCallTests(ConnectorCallFixture fixture) : IClassFix
         Assert.Equal((ConnectorCalls.Succeeded, 1, (int?)200, (string?)null), (settled.State, settled.Attempts, settled.LastStatus, settled.LastError));
 
         // The call keeps the input it sent after it settles.
-        Assert.True(JsonNode.DeepEquals(body, JsonNode.Parse(settled.Input!)));
+        JsonAssert.Equal(body, JsonNode.Parse(settled.Input!));
         var attempt = Assert.Single(await AttemptsAsync(tenant, callId));
         Assert.Equal(("attempt", 1, "succeeded", (int?)200, (string?)null), (attempt.Kind, attempt.Number, attempt.Outcome, attempt.HttpStatus, attempt.Error));
         Assert.True(attempt.StartedAt <= attempt.FinishedAt);
 
         var row = (await tenant.HistoryAsync(instanceId))[1];
         Assert.Equal(("createOrder", 2L, (string?)null), (row.Step, row.Revision, row.Error));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             new JsonObject { ["operationId"] = callId, ["outcome"] = "succeeded", ["next"] = "done", ["subjectVersion"] = 2 },
-            JsonNode.Parse(row.Output!)));
+            JsonNode.Parse(row.Output!));
         // The records of one transaction share its time, so their order is not checked.
         Assert.Equal(
             new[] { AuditActions.ConnectorCallStaged, AuditActions.RecordUpdated, AuditActions.ConnectorCalled }.Order(StringComparer.Ordinal),
             (await tenant.SystemAuditActionsAsync(instanceId)).Order(StringComparer.Ordinal));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             new JsonObject
             {
                 ["connector"] = "Purchasing",
@@ -57,7 +58,7 @@ public sealed class ConnectorCallTests(ConnectorCallFixture fixture) : IClassFix
                 ["outcome"] = "succeeded",
                 ["lastStatus"] = 200,
             },
-            JsonNode.Parse(await CalledDetailsAsync(tenant, instanceId))));
+            JsonNode.Parse(await CalledDetailsAsync(tenant, instanceId)));
 
         // The next step's item was queued, and it completes the instance.
         Assert.Equal(WorkItemOutcome.Completed, await fixture.RunStepAsync("a", CancellationToken));
@@ -125,16 +126,16 @@ public sealed class ConnectorCallTests(ConnectorCallFixture fixture) : IClassFix
         Assert.Equal(("createOrder", 2L, call.LastError), (row.Step, row.Revision, row.Error));
 
         // Any other status that is not 2xx is refused, with no values.
-        Assert.True(JsonNode.DeepEquals(Problem("refused"), JsonNode.Parse(row.Problem!)));
-        Assert.True(JsonNode.DeepEquals(Problem("refused"), JsonNode.Parse((await AttemptProblemsAsync(tenant, callId)).Single()!)));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(Problem("refused"), JsonNode.Parse(row.Problem!));
+        JsonAssert.Equal(Problem("refused"), JsonNode.Parse((await AttemptProblemsAsync(tenant, callId)).Single()!));
+        JsonAssert.Equal(
             new JsonObject { ["operationId"] = callId, ["outcome"] = "failed" },
-            JsonNode.Parse(row.Output!)));
+            JsonNode.Parse(row.Output!));
         Assert.Equal(
             new[] { AuditActions.ConnectorCallStaged, AuditActions.ConnectorCalled, AuditActions.ProcessFailed }.Order(StringComparer.Ordinal),
             (await tenant.SystemAuditActionsAsync(instanceId)).Order(StringComparer.Ordinal));
         var details = await CalledDetailsAsync(tenant, instanceId);
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             new JsonObject
             {
                 ["connector"] = "Purchasing",
@@ -144,7 +145,7 @@ public sealed class ConnectorCallTests(ConnectorCallFixture fixture) : IClassFix
                 ["outcome"] = "failed",
                 ["lastStatus"] = 400,
             },
-            JsonNode.Parse(details)));
+            JsonNode.Parse(details));
 
         // Neither the response body nor the request body is kept anywhere.
         var reference = $"Request {subjectId:N}";
@@ -223,7 +224,7 @@ public sealed class ConnectorCallTests(ConnectorCallFixture fixture) : IClassFix
         Assert.Equal((ProcessStarts.Waiting, 2L, "createOrder", false), await tenant.InstanceAsync(instanceId));
 
         // A binding that is not https is unavailable.
-        Assert.True(JsonNode.DeepEquals(Problem("unavailable"), JsonNode.Parse((await AttemptProblemsAsync(tenant, callId)).Single()!)));
+        JsonAssert.Equal(Problem("unavailable"), JsonNode.Parse((await AttemptProblemsAsync(tenant, callId)).Single()!));
 
         // A worker whose host allows the URL sends the retry.
         await fixture.MakeDueAsync("a", callId);
@@ -306,9 +307,9 @@ public sealed class ConnectorCallTests(ConnectorCallFixture fixture) : IClassFix
 
         // A 5xx is serverError, on every attempt row and on the history row, with no values.
         var serverError = Problem("serverError");
-        Assert.True(JsonNode.DeepEquals(serverError, JsonNode.Parse(row.Problem!)));
-        Assert.All(await AttemptProblemsAsync(tenant, callId), problem => Assert.True(JsonNode.DeepEquals(serverError, JsonNode.Parse(problem!))));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(serverError, JsonNode.Parse(row.Problem!));
+        Assert.All(await AttemptProblemsAsync(tenant, callId), problem => JsonAssert.Equal(serverError, JsonNode.Parse(problem!)));
+        JsonAssert.Equal(
             new JsonObject
             {
                 ["connector"] = "Purchasing",
@@ -318,7 +319,7 @@ public sealed class ConnectorCallTests(ConnectorCallFixture fixture) : IClassFix
                 ["outcome"] = "failed",
                 ["lastStatus"] = 503,
             },
-            JsonNode.Parse(await CalledDetailsAsync(tenant, instanceId))));
+            JsonNode.Parse(await CalledDetailsAsync(tenant, instanceId)));
     }
 
     [Fact]
@@ -401,11 +402,11 @@ public sealed class ConnectorCallTests(ConnectorCallFixture fixture) : IClassFix
 
         // The code is the same on the attempt and on the history row. It holds the wait that ran out and no text.
         var timeout = new JsonObject { ["code"] = "timeout", ["values"] = new JsonObject { ["seconds"] = 1 } };
-        Assert.True(JsonNode.DeepEquals(timeout, JsonNode.Parse(row.Problem!)));
-        Assert.True(JsonNode.DeepEquals(timeout, JsonNode.Parse((await AttemptProblemsAsync(tenant, callId)).Single()!)));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(timeout, JsonNode.Parse(row.Problem!));
+        JsonAssert.Equal(timeout, JsonNode.Parse((await AttemptProblemsAsync(tenant, callId)).Single()!));
+        JsonAssert.Equal(
             new JsonObject { ["operationId"] = callId, ["outcome"] = "unknown" },
-            JsonNode.Parse(row.Output!)));
+            JsonNode.Parse(row.Output!));
         Assert.DoesNotContain(reference, row.Input, StringComparison.Ordinal);
         Assert.Equal(AuditActions.ConnectorCallStaged, Assert.Single(await tenant.SystemAuditActionsAsync(instanceId)));
     }
@@ -426,9 +427,9 @@ public sealed class ConnectorCallTests(ConnectorCallFixture fixture) : IClassFix
         Assert.Equal((ConnectorCalls.Unknown, 1, (int?)200), (call.State, call.Attempts, call.LastStatus));
         Assert.Equal("The response did not fit the output of the operation 'createOrder' of the connector 'Purchasing'.", call.LastError);
         Assert.Equal((ProcessStarts.Waiting, 2L, "createOrder", false), await tenant.InstanceAsync(instanceId));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             new JsonObject { ["operationId"] = callId, ["outcome"] = "unknown" },
-            JsonNode.Parse((await tenant.HistoryAsync(instanceId))[1].Output!)));
+            JsonNode.Parse((await tenant.HistoryAsync(instanceId))[1].Output!));
         Assert.Equal(AuditActions.ConnectorCallStaged, Assert.Single(await tenant.SystemAuditActionsAsync(instanceId)));
     }
 
@@ -567,10 +568,10 @@ public sealed class ConnectorCallTests(ConnectorCallFixture fixture) : IClassFix
 
         var row = (await tenant.HistoryAsync(instanceId))[1];
         Assert.Equal(("createOrder", 2L, (string?)null), (row.Step, row.Revision, row.Error));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             new JsonObject { ["operationId"] = callId, ["outcome"] = "succeeded", ["next"] = "done", ["subjectVersion"] = 2 },
-            JsonNode.Parse(row.Output!)));
-        Assert.True(JsonNode.DeepEquals(
+            JsonNode.Parse(row.Output!));
+        JsonAssert.Equal(
             new JsonObject
             {
                 ["connector"] = "TrackedPurchasing",
@@ -580,7 +581,7 @@ public sealed class ConnectorCallTests(ConnectorCallFixture fixture) : IClassFix
                 ["outcome"] = "succeeded",
                 ["lastStatus"] = 200,
             },
-            JsonNode.Parse(await CalledDetailsAsync(tenant, instanceId))));
+            JsonNode.Parse(await CalledDetailsAsync(tenant, instanceId)));
         Assert.Equal(WorkItemOutcome.Completed, await fixture.RunStepAsync("a", CancellationToken));
     }
 
@@ -714,8 +715,8 @@ public sealed class ConnectorCallTests(ConnectorCallFixture fixture) : IClassFix
         var notSent = Problem("notSent");
         var historyProblem = (await tenant.HistoryAsync(instanceId))[1].Problem!;
         var attemptProblem = Assert.Single(await AttemptProblemsAsync(tenant, callId))!;
-        Assert.True(JsonNode.DeepEquals(notSent, JsonNode.Parse(historyProblem)));
-        Assert.True(JsonNode.DeepEquals(notSent, JsonNode.Parse(attemptProblem)));
+        JsonAssert.Equal(notSent, JsonNode.Parse(historyProblem));
+        JsonAssert.Equal(notSent, JsonNode.Parse(attemptProblem));
         Assert.DoesNotContain("amount", historyProblem + attemptProblem, StringComparison.Ordinal);
     }
 
@@ -740,11 +741,11 @@ public sealed class ConnectorCallTests(ConnectorCallFixture fixture) : IClassFix
         Assert.Equal(("createOrder", 2L, call.LastError), (row.Step, row.Revision, row.Error));
 
         // Another send exception is notSent, and its code holds no exception text.
-        Assert.True(JsonNode.DeepEquals(Problem("notSent"), JsonNode.Parse(row.Problem!)));
-        Assert.True(JsonNode.DeepEquals(Problem("notSent"), JsonNode.Parse((await AttemptProblemsAsync(tenant, callId)).Single()!)));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(Problem("notSent"), JsonNode.Parse(row.Problem!));
+        JsonAssert.Equal(Problem("notSent"), JsonNode.Parse((await AttemptProblemsAsync(tenant, callId)).Single()!));
+        JsonAssert.Equal(
             new JsonObject { ["operationId"] = callId, ["outcome"] = "unknown" },
-            JsonNode.Parse(row.Output!)));
+            JsonNode.Parse(row.Output!));
 
         // Neither this worker nor a restarted one finds anything to send.
         Assert.Null(await fixture.RunCallAsync("a", CancellationToken));

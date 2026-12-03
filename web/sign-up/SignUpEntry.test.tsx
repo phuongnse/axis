@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { designTokensFor } from '../src/platform/designTokens'
-import { formItem, isRequiredLabel } from '../src/test/antd'
+import { alertType, buttonColor, buttonVariant, formItem, isRequiredLabel } from '../src/test/antd'
 import { withAntdStyles } from '../src/test/antdStyles'
 import { SignUpEntry } from './SignUpEntry'
 
@@ -155,7 +155,6 @@ describe('SignUpEntry', () => {
   })
 
   afterEach(() => {
-    vi.restoreAllMocks()
     solveChallenge.mockClear()
   })
 
@@ -577,15 +576,16 @@ describe('SignUpEntry', () => {
       screen.getByText('If it is not there, look in the spam folder, wait a minute or send it again.'),
     ).toBeInTheDocument()
     const sendAgain = screen.getByRole('button', { name: 'Send again' })
-    expect(sendAgain).toHaveClass('ant-btn-color-default', 'ant-btn-variant-outlined')
-    expect(screen.getByRole('button', { name: 'Change email' })).toHaveClass('ant-btn-variant-text')
+    expect(buttonColor(sendAgain)).toBe('default')
+    expect(buttonVariant(sendAgain)).toBe('outlined')
+    expect(buttonVariant(screen.getByRole('button', { name: 'Change email' }))).toBe('text')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 
     await user.click(sendAgain)
 
     const sent = await screen.findByRole('alert')
     expect(sent).toHaveTextContent('We sent the email again.')
-    expect(sent).toHaveClass('ant-alert-info')
+    expect(alertType(sent)).toBe('info')
     expect(within(sent).getByRole('img', { name: 'info-circle', hidden: true })).toBeInTheDocument()
     expect(resendCalls(fetchMock)).toHaveLength(1)
     expect(JSON.parse(String(resendCalls(fetchMock)[0][1]?.body))).toEqual({ resend: 'token-1' })
@@ -593,8 +593,8 @@ describe('SignUpEntry', () => {
     await user.click(screen.getByRole('button', { name: /Send again/ }))
 
     const refused = await screen.findByText('The email could not be sent again. Try again.')
-    const refusedAlert = refused.closest('[role="alert"]') as HTMLElement
-    expect(refusedAlert).toHaveClass('ant-alert-error')
+    const refusedAlert = refused.closest<HTMLElement>('[role="alert"]')!
+    expect(alertType(refusedAlert)).toBe('error')
     expect(within(refusedAlert).getByRole('img', { name: 'close-circle', hidden: true })).toBeInTheDocument()
     expect(screen.queryByText('We sent the email again.')).not.toBeInTheDocument()
 
@@ -602,7 +602,7 @@ describe('SignUpEntry', () => {
     await waitFor(() => expect(resendCalls(fetchMock)).toHaveLength(3))
 
     const thrown = await screen.findByText('The email could not be sent again. Try again.')
-    expect(thrown.closest('[role="alert"]')).toHaveClass('ant-alert-error')
+    expect(alertType(thrown.closest<HTMLElement>('[role="alert"]')!)).toBe('error')
     expect(screen.getAllByRole('alert')).toHaveLength(1)
 
     await user.click(screen.getByRole('button', { name: 'Change email' }))

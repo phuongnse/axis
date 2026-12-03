@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Axis.Configuration.Tests;
 using Axis.Processes.Instances;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.Polling;
@@ -143,18 +144,18 @@ public sealed class PurchaseRequestLostResponseTests(SampleAppFixture fixture) :
                 ("instance", instance)));
         Assert.Equal(1L, await SettledRowsAsync(instance));
         // The payment reference and payment due date steps then write the record once each, so the purchase order step settled two versions earlier.
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             new JsonObject { ["operationId"] = call, ["outcome"] = "succeeded", ["next"] = "assignPaymentReference", ["subjectVersion"] = version - 2 },
             JsonNode.Parse((string)(await fixture.ScalarAsync(
                 """
                 SELECT output::text FROM axis.process_step_history
                 WHERE process_instance_id = @instance AND step = 'createPurchaseOrder' AND output->>'outcome' = 'succeeded'
                 """,
-                ("instance", instance)))!)));
+                ("instance", instance)))!));
 
         Assert.Equal(1L, await SystemAuditAsync(instance, "connector.callStaged"));
         Assert.Equal(1L, await SystemAuditAsync(instance, "connector.called"));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             new JsonObject
             {
                 ["connector"] = "PurchasingSystem",
@@ -166,7 +167,7 @@ public sealed class PurchaseRequestLostResponseTests(SampleAppFixture fixture) :
             },
             JsonNode.Parse((string)(await fixture.ScalarAsync(
                 "SELECT details::text FROM axis.audit_records WHERE process_instance_id = @instance AND action = 'connector.called'",
-                ("instance", instance)))!)));
+                ("instance", instance)))!));
         Assert.Equal(0L, await WorkItemsAsync(instance));
         Assert.DoesNotContain(logs.Entries, entry => entry.StartsWith("Error", StringComparison.Ordinal));
     }

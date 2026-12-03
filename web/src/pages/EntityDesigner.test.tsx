@@ -25,7 +25,17 @@ import { ThemeModeProvider } from '../platform/theme'
 import { designTokensFor } from '../platform/designTokens'
 import { useThemeMode } from '../platform/themeMode'
 import { PlatformContext, type Platform } from './context'
-import { chooseOption, clearPicker, clearSelect, openDropdown, optionTexts, removeTag, tabTo } from '../test/antd'
+import {
+  buttonVariant,
+  chooseOption,
+  clearPicker,
+  clearSelect,
+  openDropdown,
+  optionTexts,
+  removeTag,
+  tabTo,
+  tagTexts,
+} from '../test/antd'
 import {
   addEntityField,
   entityFieldAction,
@@ -327,7 +337,7 @@ function fieldCells(index: number): string[] {
 /** The tags in the Properties cell of field `index`'s row, in order. */
 function fieldTags(index: number): string[] {
   const cell = within(screen.getByTestId(`studio-field-/fields/${index}`)).getAllByRole('cell')[5]
-  return Array.from(cell.querySelectorAll('.ant-tag'), (tag) => tag.textContent ?? '')
+  return tagTexts(cell)
 }
 
 /**
@@ -1134,8 +1144,8 @@ describe('EntityDesigner', () => {
       ['validations', 'Add validation'],
     ]) {
       const add = within(screen.getByTestId(`studio-section-${section}`)).getByRole('button', { name })
-      expect(add).toHaveClass('ant-btn-variant-outlined')
-      expect(add).not.toHaveClass('ant-btn-variant-text')
+      expect(buttonVariant(add)).toBe('outlined')
+      expect(buttonVariant(add)).not.toBe('text')
       expect(follows(add, screen.getByTestId(`studio-field-/${section}`))).toBe(true)
       expect(screen.getByTestId(`studio-field-/${section}`)).not.toContainElement(add)
     }
@@ -1692,9 +1702,21 @@ describe('EntityDesigner', () => {
         { name: 'length', parameters: ['text'], result: 'integer', group: 'Text', example: '', description: '' },
       ],
     }
+    // True once the editor has read the scope's answer, which says that the scope reached it.
+    let scopeRead = false
+    const scopeAnswer = () => {
+      const answer = new Response(JSON.stringify(scope), { status: 200 })
+      const read = answer.json.bind(answer)
+      answer.json = async () => {
+        const body = await read()
+        scopeRead = true
+        return body
+      }
+      return answer
+    }
     const fetcher = vi.fn(async (input: string, _init?: RequestInit) =>
       input.endsWith('/expressions/scope')
-        ? new Response(JSON.stringify(scope), { status: 200 })
+        ? scopeAnswer()
         : new Response(
             JSON.stringify({
               type: null,
@@ -1727,8 +1749,7 @@ describe('EntityDesigner', () => {
     )
     const editor = row.getByRole('textbox', { name: 'Default' })
     // The completions are the rules and the functions of the scope: no field of the entity and no aggregate.
-    await waitFor(() => expect(fetcher.mock.calls.some(([input]) => input.endsWith('/expressions/scope'))).toBe(true))
-    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    await waitFor(() => expect(scopeRead).toBe(true))
     await userEvent.click(editor)
     await userEvent.keyboard('{Control>}[Space]{/Control}')
     const completions = (await screen.findAllByRole('option')).map((option) => option.textContent ?? '')
@@ -2127,8 +2148,8 @@ describe('the groups of the field drawer', () => {
       const group = within(drawer).getByRole('group', { name: 'Validation' })
       const add = within(group).getByRole('button', { name: 'Add validation' })
       expect(group.querySelector('legend')).toContainElement(add)
-      expect(add).toHaveClass('ant-btn-variant-outlined')
-      expect(add).not.toHaveClass('ant-btn-variant-text')
+      expect(buttonVariant(add)).toBe('outlined')
+      expect(buttonVariant(add)).not.toBe('text')
 
       // The row has one action, so Remove validation is an icon button with the trash icon, and no Move up.
       const row = within(within(drawer).getByTestId('studio-field-/validations/0'))

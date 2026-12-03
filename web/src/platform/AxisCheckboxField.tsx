@@ -70,7 +70,13 @@ export function AxisCheckboxField(props: FormMode | OwnMode) {
     return (
       <AxisField label={label} help={help} required={required} hideLabel={hideLabel}>
         {kind === 'switch' ? (
-          <Switch checked={checked} disabled={disabled} loading={loading} onChange={(value) => onChange(value)} />
+          <Switch
+            checked={checked}
+            disabled={disabled}
+            loading={loading}
+            aria-busy={loading}
+            onChange={(value) => onChange(value)}
+          />
         ) : (
           <Checkbox checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
         )}

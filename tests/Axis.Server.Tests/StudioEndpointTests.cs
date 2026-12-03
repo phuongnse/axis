@@ -551,7 +551,7 @@ public sealed class StudioEndpointTests : IAsyncLifetime
         Assert.Equal(original.Select(pair => pair.Key), patched.Select(pair => pair.Key));
         Assert.Equal("number", patched["displayField"]!.GetValue<string>());
         original["displayField"] = "number";
-        Assert.True(JsonNode.DeepEquals(original, patched));
+        JsonAssert.Equal(original, patched);
         var text = Encoding.UTF8.GetString(after);
         Assert.DoesNotContain('\r', text);
         Assert.EndsWith("}\n", text, StringComparison.Ordinal);

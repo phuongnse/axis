@@ -18,6 +18,7 @@ import type {
 import { studioResourceAddress } from '../platform/studioAddress'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
+import { alertDescription, typographyOf } from '../test/antd'
 import { StudioAuthoringRequestPage } from './StudioAuthoringRequestPage'
 import { requestName } from './studioAuthoringRequest'
 
@@ -280,7 +281,6 @@ function renderPage(
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('StudioAuthoringRequestPage', () => {
@@ -894,7 +894,7 @@ describe('the feed', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Accept' }))
 
-    const conflict = await screen.findByTestId('studio-ai-request-conflict', undefined, { timeout: 4000 })
+    const conflict = await screen.findByTestId('studio-ai-request-conflict')
     const items = Array.from(screen.getByTestId('steps-bar').children) as HTMLElement[]
     expect(items[2]).toContainElement(conflict)
     const checks = screen.getByTestId('studio-ai-request-checks')
@@ -946,7 +946,7 @@ describe('Preview the draft', () => {
     expect(await screen.findByTestId('studio-request-status')).toHaveAttribute('data-status', 'queued')
     expect(screen.getByTestId('studio-ai-request-preview')).toBeDisabled()
 
-    const link = await screen.findByTestId('studio-preview-link', undefined, { timeout: 4000 })
+    const link = await screen.findByTestId('studio-preview-link')
     expect(link).toHaveTextContent('Open Purchasing')
     expect(link.getAttribute('href')).toContain('//preview.example.test')
     expect(link.getAttribute('href')).toMatch(/\/purchasing$/)
@@ -1016,7 +1016,7 @@ describe('the Work item', () => {
     const item = await work()
     const standing = within(item).getByText('Fix round 2')
     expect(standing).toBeVisible()
-    expect(within(item).getByText('Work').closest('.ant-typography')?.parentElement).toContainElement(standing)
+    expect(typographyOf(within(item).getByText('Work')).parentElement).toContainElement(standing)
   })
 })
 
@@ -1413,7 +1413,7 @@ describe('StudioAuthoringRequestPage Result item', () => {
     expect(alert).toHaveTextContent(
       'AI could not finish this request. The checks still failed after the last fix round.',
     )
-    expect(alert.querySelector('.ant-alert-description')).toBeNull()
+    expect(alertDescription(alert)).toBeNull()
 
     const checks = screen.getByTestId('studio-ai-request-checks')
     expect(within(checks).getByText('Failed')).toBeVisible()
@@ -1533,9 +1533,7 @@ describe('accepting a ready request', () => {
 
     await userEvent.click(await accept())
 
-    const status = await screen.findByText('Not accepted. Nothing in the application changed.', undefined, {
-      timeout: 4000,
-    })
+    const status = await screen.findByText('Not accepted. Nothing in the application changed.')
     expect(status).toBeVisible()
     expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent('Ready')
     expect(await accept()).toBeVisible()
@@ -1551,9 +1549,7 @@ describe('accepting a ready request', () => {
 
     await userEvent.click(await accept())
 
-    expect(
-      await screen.findByText('Not accepted. Nothing in the application changed.', undefined, { timeout: 4000 }),
-    ).toBeVisible()
+    expect(await screen.findByText('Not accepted. Nothing in the application changed.')).toBeVisible()
     const status = screen.getByTestId('studio-request-status')
     expect(status.compareDocumentPosition(screen.getByTestId('studio-ai-request-checks'))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
@@ -1574,7 +1570,7 @@ describe('accepting a ready request', () => {
 
     await userEvent.click(await accept())
 
-    const alert = await screen.findByTestId('studio-ai-request-conflict', undefined, { timeout: 4000 })
+    const alert = await screen.findByTestId('studio-ai-request-conflict')
     expect(alert.compareDocumentPosition(screen.getByTestId('studio-ai-request-checks'))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     )
@@ -1616,7 +1612,7 @@ describe('accepting a ready request', () => {
     vi.stubGlobal('fetch', server.fetch)
     renderPage({ resources: [employee] })
     await userEvent.click(await accept())
-    await screen.findByTestId('studio-ai-request-conflict', undefined, { timeout: 4000 })
+    await screen.findByTestId('studio-ai-request-conflict')
 
     await userEvent.click(screen.getByRole('button', { name: 'Make the change again' }))
 
@@ -1638,8 +1634,6 @@ describe('accepting a ready request', () => {
     expect(
       await screen.findByText(
         'Accepted. The change is in the application and in History. It is not live until someone publishes.',
-        undefined,
-        { timeout: 4000 },
       ),
     ).toBeVisible()
     await waitFor(() => expect(screen.getByTestId('studio-ai-request-state')).toHaveTextContent('Accepted'))

@@ -12,7 +12,7 @@ import type {
   ConsoleWebhookDeliveryPage,
 } from '../platform/console'
 import { TextProvider } from '../platform/TextProvider'
-import { optionTexts } from '../test/antd'
+import { cards, optionTexts, tagOf } from '../test/antd'
 import { expectTitleAloneInBand } from '../test/pageBand'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { PlatformContext, type Platform } from './context'
@@ -168,9 +168,6 @@ function deadLetter(id: string, applicationId: string, kind: string, processId: 
   }
 }
 
-// A console view waits for its fetch and the table, which is slow while other test files run.
-const slow = { timeout: 5000 }
-
 const allLetters: ConsoleDeadLetterPage = {
   items: [
     deadLetter('d1', 'a1', 'event.deliver', 'p1'),
@@ -238,7 +235,6 @@ function renderPage(address = '/console') {
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 function failedWorkRequests(fetchMock: ReturnType<typeof stubServer>) {
@@ -343,7 +339,7 @@ describe('ConsolePage', () => {
     for (const [title, testId] of monitors) {
       expect(await screen.findByRole('region', { name: platformEnglish[title] })).toBe(screen.getByTestId(testId))
     }
-    expect(document.querySelector('.ant-card')).toBeNull()
+    expect(cards()).toEqual([])
   })
 
   it('shows the forbidden page on a 403', async () => {
@@ -486,7 +482,7 @@ describe('ConsolePage', () => {
       expect(await within(view).findByRole('columnheader', { name: title })).toBeVisible()
     }
     const leave = (await within(view).findByText('LeaveHook')).closest('tr')!
-    expect(within(leave).getByText('Delivered', { selector: '.ant-tag' })).toBeVisible()
+    expect(tagOf(within(leave).getByText('Delivered'))).toBeVisible()
     expect(within(leave).getByText('Delivered').closest('[data-tone]')).toHaveAttribute('data-tone', 'success')
     expect(within(leave).getByText('200')).toBeVisible()
     const order = within(view).getByText('OrderHook').closest('tr')!
@@ -598,9 +594,9 @@ describe('ConsolePage', () => {
     const user = userEvent.setup()
     renderPage()
 
-    await user.click(await screen.findByTestId(`console-dead-letter-${command}-d2`, {}, slow))
+    await user.click(await screen.findByTestId(`console-dead-letter-${command}-d2`))
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText(title, { selector: '.ant-modal-title' })).toBeInTheDocument()
+    expect(within(dialog).getByText(title)).toBeInTheDocument()
     expect(server.requests.filter((request) => request.startsWith('POST'))).toEqual([])
 
     await user.click(within(dialog).getByRole('button', { name: 'Send' }))
@@ -622,7 +618,7 @@ describe('ConsolePage', () => {
     stubServer(tenantAndFailedWork, () => new Response(null, { status: 500 }))
     renderPage()
 
-    expect(await screen.findByTestId('console-dead-letters-error', {}, slow)).toBeVisible()
+    expect(await screen.findByTestId('console-dead-letters-error')).toBeVisible()
     expect(screen.getByTestId('console-tenant')).toBeVisible()
   })
 
@@ -705,7 +701,7 @@ describe('ConsolePage', () => {
     stubServer(tenantAndFailedWork, undefined, () => new Response(null, { status: 500 }))
     renderPage()
 
-    expect(await screen.findByTestId('console-schedules-error', {}, slow)).toBeVisible()
+    expect(await screen.findByTestId('console-schedules-error')).toBeVisible()
     expect(screen.getByTestId('console-tenant')).toBeVisible()
   })
 })

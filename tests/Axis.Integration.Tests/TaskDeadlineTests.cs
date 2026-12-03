@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Axis.Configuration.Tests;
 using Axis.Data.Audit;
 using Axis.Processes.Instances;
 using Axis.Server.Tests;
@@ -76,18 +77,18 @@ public sealed class TaskDeadlineTests(TaskApiFixture fixture) : IClassFixture<Ta
         Assert.Equal(waiting.Revision, expired.Revision);
         Assert.Null(expired.Error);
         Assert.True(expired.FinishedAfterStart);
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             JsonNode.Parse($$"""{ "subjectId": "{{subject:D}}", "subjectVersion": null }"""),
-            JsonNode.Parse(expired.Input)));
-        Assert.True(JsonNode.DeepEquals(
+            JsonNode.Parse(expired.Input));
+        JsonAssert.Equal(
             JsonNode.Parse($$"""{ "taskId": "{{task:D}}", "next": "expired" }"""),
-            JsonNode.Parse(expired.Output!)));
+            JsonNode.Parse(expired.Output!));
 
         var (actor, actorName, details) = Assert.Single(await fixture.AuditRecordsAsync(TenantA, instance, AuditActions.TaskExpired));
         Assert.Equal((AuditActors.System, null), (actor, actorName));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             JsonNode.Parse($$"""{ "taskId": "{{task:D}}", "step": "decide", "next": "expired" }"""),
-            JsonNode.Parse(details)));
+            JsonNode.Parse(details));
         Assert.Empty(await fixture.AuditRecordsAsync(TenantA, instance, AuditActions.TaskCompleted));
 
         Assert.DoesNotContain(task, await InboxAsync(maria));

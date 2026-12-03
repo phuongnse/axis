@@ -11,14 +11,13 @@ using Axis.ControlPlane.RegionDirectory;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace Axis.ControlPlane.Integration.Tests;
 
 /// <summary>
 /// The <c>usage.daily</c> event of each tenant's finished day, on a real PostgreSQL against a cell that <see cref="CellStub"/> stands in for and a
 /// receiver that a message handler stands in for, see <c>docs/reference/billing-api.md#daily-usage</c>. The clock is fixed at 03:00 UTC of today, so
-/// yesterday's row is final, and the job runner has no backoff. Each test class instance has a container of its own, with the region <c>vn</c>, the
+/// yesterday's row is final, and the job runner has no backoff. Each test class instance has a database of its own on the run's shared PostgreSQL, with the region <c>vn</c>, the
 /// cell <c>vn-1</c> that the control plane reaches and the cell <c>vn-9</c> that it does not.
 /// </summary>
 public sealed class DailyUsageEventTests : IAsyncLifetime
@@ -29,31 +28,40 @@ public sealed class DailyUsageEventTests : IAsyncLifetime
     private const string TenantB = "usage-5938162047";
     private const string DeletedTenant = "usage-7305182946";
 
-    private static readonly DateOnly _today = DateOnly.FromDateTime(DateTime.UtcNow);
-    private static readonly DateOnly _yesterday = _today.AddDays(-1);
+    private readonly MovedClock _clock = new(DateTimeOffset.UtcNow);
+    private readonly DateOnly _today;
+    private readonly DateOnly _yesterday;
 
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    private readonly PostgreSqlFixture _postgreSql = new();
+    private string _connectionString = null!;
     private readonly CellStub _cell = new();
     private readonly ReceiverStub _receiver = new();
-    private readonly MovedClock _clock = new(new DateTimeOffset(_today.ToDateTime(new TimeOnly(3, 0)), TimeSpan.Zero));
     private readonly ILoggerFactory _loggers = LoggerFactory.Create(_ => { });
     private NpgsqlDataSource _dataSource = null!;
     private CellClients _clients = null!;
 
+    public DailyUsageEventTests()
+    {
+        _today = DateOnly.FromDateTime(_clock.Now.UtcDateTime);
+        _yesterday = _today.AddDays(-1);
+        _clock.Now = new DateTimeOffset(_today.ToDateTime(new TimeOnly(3, 0)), TimeSpan.Zero);
+    }
+
     public async ValueTask InitializeAsync()
     {
         var token = TestContext.Current.CancellationToken;
-        await _container.StartAsync(token);
+        await _postgreSql.InitializeAsync();
+        _connectionString = await PostgreSqlServer.SuperuserConnectionStringAsync(_postgreSql.ConnectionString);
         var options = new DbContextOptionsBuilder<DirectoryDbContext>()
-            .UseNpgsql(new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Pooling = false }.ConnectionString)
+            .UseNpgsql(new NpgsqlConnectionStringBuilder(_connectionString) { Pooling = false }.ConnectionString)
             .Options;
         await using (var context = new DirectoryDbContext(options))
         {
             await context.Database.MigrateAsync(token);
         }
 
-        await ControlPlaneDatabase.MigrateAsync(_container.GetConnectionString(), token);
-        _dataSource = NpgsqlDataSource.Create(_container.GetConnectionString());
+        await ControlPlaneDatabase.MigrateAsync(_connectionString, token);
+        _dataSource = NpgsqlDataSource.Create(_connectionString);
         await Execute("INSERT INTO directory.regions (code, tenant_domain, api_url) VALUES ('vn', 'vn.example.com', 'https://api.vn.example.com')");
         await Execute("INSERT INTO directory.cells (id, region_code, internal_url, cap, tenant_count) VALUES ('vn-1', 'vn', 'https://vn-1.test', 100, 3)");
         await Execute("INSERT INTO directory.cells (id, region_code, internal_url, cap, tenant_count) VALUES ('vn-9', 'vn', 'https://vn-9.test', 100, 0)");
@@ -72,7 +80,7 @@ public sealed class DailyUsageEventTests : IAsyncLifetime
         _cell.Dispose();
         _receiver.Dispose();
         await _dataSource.DisposeAsync();
-        await _container.DisposeAsync();
+        await _postgreSql.DisposeAsync();
     }
 
     [Fact]
@@ -307,13 +315,6 @@ public sealed class DailyUsageEventTests : IAsyncLifetime
         }
 
         return values;
-    }
-
-    private sealed class MovedClock(DateTimeOffset now) : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = now;
-
-        public override DateTimeOffset GetUtcNow() => Now;
     }
 
     private sealed record ReceivedRequest(IReadOnlyDictionary<string, string> Headers, string Body);

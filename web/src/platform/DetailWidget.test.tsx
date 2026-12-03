@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { tagOf } from '../test/antd'
 import { CanvasActionsContext } from './canvasActions'
 import { designTokensFor } from './designTokens'
 import { DetailWidget } from './DetailWidget'
@@ -501,8 +502,8 @@ describe('DetailWidget', () => {
 
     const word = await screen.findByRole('link', { name: 'Word' })
     expect(word).toHaveAttribute('href', '/e2e/software/id-word')
-    expect(word.closest('.ant-tag')).toBeNull()
-    expect(screen.getByText('id-excel').closest('.ant-tag')).toBeNull()
+    expect(tagOf(word)).toBeNull()
+    expect(tagOf(screen.getByText('id-excel'))).toBeNull()
     expect(screen.queryByRole('link', { name: 'id-excel' })).toBeNull()
     unmount()
 

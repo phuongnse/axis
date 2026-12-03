@@ -34,7 +34,7 @@ function Providers({ children }: { children: ReactNode }) {
 
 /** The x of a node, from the translate of its wrapper. The first layout is computed by ELK, so it is awaited. */
 async function nodeX(id: string): Promise<number> {
-  const node = await screen.findByTestId(`rf__node-${id}`, undefined, { timeout: 5000 })
+  const node = await screen.findByTestId(`rf__node-${id}`)
   const match = /translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\)/.exec(node.style.transform)
   expect(match, `the transform of ${id}: ${node.style.transform}`).not.toBeNull()
   return Number(match![1])
@@ -63,7 +63,7 @@ describe('ProcessGraphCanvas', () => {
       </Providers>,
     )
 
-    const card = await screen.findByRole('group', { name: 'Check the amount' }, { timeout: 5000 })
+    const card = await screen.findByRole('group', { name: 'Check the amount' })
     expect(card).toHaveStyle({ width: '200px', height: '64px' })
     expect(within(card).getByRole('img', { name: 'Decision' })).toBeInTheDocument()
   })
@@ -85,7 +85,7 @@ describe('ProcessGraphCanvas', () => {
       </Providers>,
     )
 
-    const a = await screen.findByTestId('rf__node-a', undefined, { timeout: 5000 })
+    const a = await screen.findByTestId('rf__node-a')
     const b = screen.getByTestId('rf__node-b')
     const c = screen.getByTestId('rf__node-c')
 
@@ -107,7 +107,7 @@ describe('ProcessGraphCanvas', () => {
       </Providers>,
     )
 
-    await screen.findByTestId('rf__node-a', undefined, { timeout: 5000 })
+    await screen.findByTestId('rf__node-a')
     const taken = container.querySelector<SVGPathElement>('[data-testid="rf__edge-a-b"] .react-flow__edge-path')!
     const notTaken = container.querySelector<SVGPathElement>('[data-testid="rf__edge-b-c"] .react-flow__edge-path')!
 
@@ -132,7 +132,7 @@ describe('ProcessGraphCanvas', () => {
       </Providers>,
     )
 
-    const b = await screen.findByRole('button', { name: 'Check the amount' }, { timeout: 5000 })
+    const b = await screen.findByRole('button', { name: 'Check the amount' })
     expect(b).toHaveAttribute('aria-current', 'true')
     expect(screen.getByRole('button', { name: 'Done' })).not.toHaveAttribute('aria-current')
     b.click()
@@ -151,7 +151,7 @@ describe('ProcessGraphCanvas', () => {
       </Providers>,
     )
 
-    const card = await screen.findByRole('group', { name: 'Submit request' }, { timeout: 5000 })
+    const card = await screen.findByRole('group', { name: 'Submit request' })
     expect(card).toHaveStyle({ border: `1px solid ${colourTokens.danger.light}` })
   })
 
@@ -162,7 +162,7 @@ describe('ProcessGraphCanvas', () => {
       </Providers>,
     )
 
-    await screen.findByTestId('rf__node-a', undefined, { timeout: 5000 })
+    await screen.findByTestId('rf__node-a')
     expect(container.querySelector('.react-flow__attribution')).toBeNull()
     expect(container.querySelector('.react-flow__controls')).toBeNull()
   })
@@ -181,7 +181,7 @@ describe('ProcessGraphCanvas', () => {
       </Providers>,
     )
 
-    const edge = await screen.findByTestId('rf__edge-a-b', undefined, { timeout: 5000 })
+    const edge = await screen.findByTestId('rf__edge-a-b')
     fireEvent.click(edge)
     act(() => edge.focus())
     fireEvent.keyDown(edge, { key: 'Enter' })
@@ -206,7 +206,7 @@ describe('ProcessGraphCanvas', () => {
       </Providers>,
     )
 
-    await screen.findByTestId('rf__edge-b-c', undefined, { timeout: 5000 })
+    await screen.findByTestId('rf__edge-b-c')
     const path = (id: string) =>
       container.querySelector<SVGPathElement>(`[data-testid="rf__edge-${id}"] .react-flow__edge-path`)!
 
@@ -223,7 +223,7 @@ describe('ProcessGraphCanvas', () => {
       </Providers>,
     )
 
-    const edge = await screen.findByTestId('rf__edge-a-b', undefined, { timeout: 5000 })
+    const edge = await screen.findByTestId('rf__edge-a-b')
     fireEvent.click(edge)
     fireEvent.keyDown(edge, { key: 'Enter' })
 
@@ -240,7 +240,7 @@ describe('ProcessGraphCanvas', () => {
       </Providers>,
     )
 
-    const handle = await screen.findByTestId('process-graph-handle-a', undefined, { timeout: 5000 })
+    const handle = await screen.findByTestId('process-graph-handle-a')
     expect(handle).toHaveClass('react-flow__handle-right')
     expect(handle).toHaveStyle({ width: '10px', height: '10px', background: colourTokens.primary.light })
     expect(screen.queryByTestId('process-graph-handle-b')).toBeNull()
@@ -271,7 +271,7 @@ describe('ProcessGraphCanvas', () => {
       </Providers>,
     )
 
-    expect(await screen.findByTestId('studio-graph-node-a', undefined, { timeout: 5000 })).toBeInTheDocument()
+    expect(await screen.findByTestId('studio-graph-node-a')).toBeInTheDocument()
     expect(screen.getByTestId('studio-graph-handle-a')).toBeInTheDocument()
     expect(screen.queryByTestId('process-graph-node-a')).toBeNull()
   })
@@ -288,7 +288,7 @@ describe('ProcessGraphCanvas', () => {
       </Providers>,
     )
 
-    await screen.findByTestId('rf__edge-a-b', undefined, { timeout: 5000 })
+    await screen.findByTestId('rf__edge-a-b')
     for (const { id } of transitions) {
       const extra = await screen.findAllByTestId(`extra-${id}`)
       expect(extra).toHaveLength(1)
@@ -304,7 +304,7 @@ describe('ProcessGraphCanvas', () => {
       </Providers>,
     )
 
-    await screen.findByRole('button', { name: 'Zoom in' }, { timeout: 5000 })
+    await screen.findByRole('button', { name: 'Zoom in' })
     expect(screen.queryByRole('button', { name: 'Download' })).toBeNull()
 
     rerender(
@@ -330,7 +330,7 @@ describe('ProcessGraphCanvas', () => {
       </Providers>,
     )
 
-    const card = await screen.findByRole('group', { name: 'Submit request, Task' }, { timeout: 5000 })
+    const card = await screen.findByRole('group', { name: 'Submit request, Task' })
     expect(card).toHaveAttribute('data-marked', 'true')
     expect(within(card).getByText('Added')).toBeInTheDocument()
     expect(screen.getByText('Approved')).toBeInTheDocument()

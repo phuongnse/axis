@@ -4,20 +4,24 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace Axis.ControlPlane.Integration.Tests;
 
 /// <summary>
-/// The control plane against a real PostgreSQL. Each test class instance has a container of its own, because a test stops it.
+/// The control plane against a real PostgreSQL. Each test class instance has a database of its own on the run's shared PostgreSQL, because a test drops it.
 /// </summary>
 public sealed class ControlPlaneDatabaseTests(MailpitFixture mailpit) : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    private readonly PostgreSqlFixture _postgreSql = new();
+    private string _connectionString = null!;
 
-    public async ValueTask InitializeAsync() => await _container.StartAsync(TestContext.Current.CancellationToken);
+    public async ValueTask InitializeAsync()
+    {
+        await _postgreSql.InitializeAsync();
+        _connectionString = await PostgreSqlServer.SuperuserConnectionStringAsync(_postgreSql.ConnectionString);
+    }
 
-    public async ValueTask DisposeAsync() => await _container.DisposeAsync();
+    public async ValueTask DisposeAsync() => await _postgreSql.DisposeAsync();
 
     [Fact]
     public async Task The_start_applies_the_migrations_and_ready_answers_healthy()
@@ -34,14 +38,14 @@ public sealed class ControlPlaneDatabaseTests(MailpitFixture mailpit) : IAsyncLi
     }
 
     [Fact]
-    public async Task Ready_answers_unhealthy_when_the_database_is_stopped()
+    public async Task Ready_answers_unhealthy_when_the_database_is_dropped()
     {
         using var factory = CreateFactory();
         using var client = factory.CreateClient();
         var healthy = await client.GetAsync("/health/ready", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, healthy.StatusCode);
 
-        await _container.StopAsync(TestContext.Current.CancellationToken);
+        await PostgreSqlServer.DropDatabaseAsync(new NpgsqlConnectionStringBuilder(_connectionString).Database!, TestContext.Current.CancellationToken);
 
         var response = await client.GetAsync("/health/ready", TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
@@ -65,15 +69,14 @@ public sealed class ControlPlaneDatabaseTests(MailpitFixture mailpit) : IAsyncLi
         Assert.Equal(HttpStatusCode.OK, live.StatusCode);
     }
 
-    private string ConnectionString => $"{_container.GetConnectionString()};Timeout=2;Command Timeout=2";
+    private string ConnectionString => $"{_connectionString};Timeout=2;Command Timeout=2";
 
     private WebApplicationFactory<Program> CreateFactory(int? mailPort = null)
     {
         var host = mailpit.SmtpHostAsync().GetAwaiter().GetResult();
         var port = mailPort ?? mailpit.SmtpPortAsync().GetAwaiter().GetResult();
-        return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        return ControlPlaneHost.Create(builder =>
         {
-            builder.UseEnvironment("Testing");
             builder.UseSetting("ControlPlane:Region", "vn");
             builder.UseSetting("ControlPlane:TenantDomain", "vn.example.com");
             builder.UseSetting("ControlPlane:ConnectionString", ConnectionString);

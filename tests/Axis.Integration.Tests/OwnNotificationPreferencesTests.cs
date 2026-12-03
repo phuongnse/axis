@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Axis.Configuration.Tests;
 using Axis.Server.Tests;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -33,14 +34,14 @@ public sealed class OwnNotificationPreferencesTests(PostgreSqlFixture database) 
     {
         using var anna = CreateClient("anna");
 
-        Assert.True(JsonNode.DeepEquals(Body(), await ReadAsync(anna)));
+        JsonAssert.Equal(Body(), await ReadAsync(anna));
         Assert.Equal(0L, await CountAsync());
 
         var saved = Body(hour: 17, zone: "Europe/Berlin", authoringRequestEmail: false, taskDigest: true, mentionApplication: false);
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(anna, HttpMethod.Put, Path, saved)).StatusCode);
 
         var read = await ReadAsync(anna);
-        Assert.True(JsonNode.DeepEquals(saved, read));
+        JsonAssert.Equal(saved, read);
         Assert.False(read["sources"]!["authoringRequest"]!["channels"]!["email"]!.GetValue<bool>());
         Assert.Equal(17, read["digestHour"]!.GetValue<int>());
         Assert.Equal("Europe/Berlin", read["timeZone"]!.GetValue<string>());
@@ -48,7 +49,7 @@ public sealed class OwnNotificationPreferencesTests(PostgreSqlFixture database) 
         // A second save replaces the first, and the person still has one row.
         var replaced = Body(hour: 0, zone: "Asia/Tokyo");
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(anna, HttpMethod.Put, Path, replaced)).StatusCode);
-        Assert.True(JsonNode.DeepEquals(replaced, await ReadAsync(anna)));
+        JsonAssert.Equal(replaced, await ReadAsync(anna));
         Assert.Equal(1L, await CountAsync());
     }
 
@@ -96,7 +97,7 @@ public sealed class OwnNotificationPreferencesTests(PostgreSqlFixture database) 
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await SendRawAsync(anna, Body().ToJsonString(), "text/plain")).StatusCode);
 
         Assert.Equal(0L, await CountAsync());
-        Assert.True(JsonNode.DeepEquals(Body(), await ReadAsync(anna)));
+        JsonAssert.Equal(Body(), await ReadAsync(anna));
     }
 
     [Fact]
@@ -111,9 +112,9 @@ public sealed class OwnNotificationPreferencesTests(PostgreSqlFixture database) 
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(anna, HttpMethod.Put, Path, annas)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await SendAsync(ben, HttpMethod.Put, Path, bens)).StatusCode);
 
-        Assert.True(JsonNode.DeepEquals(annas, await ReadAsync(anna)));
-        Assert.True(JsonNode.DeepEquals(bens, await ReadAsync(ben)));
-        Assert.True(JsonNode.DeepEquals(Body(), await ReadAsync(carl)));
+        JsonAssert.Equal(annas, await ReadAsync(anna));
+        JsonAssert.Equal(bens, await ReadAsync(ben));
+        JsonAssert.Equal(Body(), await ReadAsync(carl));
         Assert.Equal(2L, await CountAsync());
     }
 

@@ -18,9 +18,11 @@ Every acceptance criterion maps to at least one of these levels. The commands th
 
 These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a machine can check.
 
-- **Locators.** Playwright specs find elements by role, accessible name and ARIA state, and never
-  select a class of the UI library. `scripts/lint.sh` fails when a file under `tests/` names a class
-  that starts with `ant-`.
+- **Locators.** Tests find elements by role, accessible name and ARIA state, and never select a class
+  of the UI library. A Vitest test that needs a part no role tells finds it through a helper of
+  `web/src/test/antd.ts`, the one file that may name a class. `scripts/check-ant-classes.mjs`, which
+  `scripts/lint.sh` runs, refuses a class that starts with `ant-` in any other file under `tests/` and in
+  the code and styles of `web/`, and ignores the package name `@ant-design/`.
 - **Exact names.** A string name or text passed to `getByRole`, `getByLabel`, `getByText` or
   `getByTitle` comes with `exact: true`, and only a pattern matches part of a name: a regular
   expression, `new RegExp(...)`, `fieldLabel(...)` or a `const` that holds one. The oxlint rule
@@ -49,6 +51,9 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
   that nothing waited through an outcome. `scripts/lint.sh` fails when a test file that is not named
   `*PerformanceTests.cs` uses `Stopwatch`, `.Elapsed` or `GetElapsedTime`. A polling deadline built on
   `DateTime.UtcNow` only ends a wait and is allowed.
+- **Object store.** A test reaches MinIO only through the helpers of `MinioFixture`, which wait for
+  the final server and retry a dropped connection. `scripts/lint.sh` fails when a test file other than
+  `MinioFixture.cs` names `IAmazonS3`, `AmazonS3Client` or `AmazonS3Config`, or calls `.NewClient()`.
 - **Absent values.** A test that asserts a value is absent from a log entry or a message uses a
   marker that cannot appear there by chance. Record ids are UUIDv7 hex, so a short number or a hex
   word can match one: use a number of ten or more digits.
@@ -98,16 +103,43 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
 - **Waits.** _(planned, #5475)_ A test waits for a state through the shared helpers of its runner,
   never for a time. In every .NET test project, waits go through `Polling`, and lint refuses
   `Task.Delay` and `Thread.Sleep`.
-  - **Nothing happened.** _(planned, #5464)_ A check that something did not happen first waits for
-    the signal that the step it watches has run. Lint refuses a fixed wait in every Playwright spec
-    and helper.
-  - **Vitest waits.** _(planned, #5470)_ Every Vitest test shows that nothing happened through one
-    shared helper, and lint refuses a fixed sleep.
-  - **Today's date.** _(planned, #5476)_ A .NET test that needs today's date takes it from a fixed
-    clock or from the server, and lint refuses a date of the real clock.
-- **Failure messages.** _(planned, #5477)_ An assertion prints its expected and actual values. In
-  every .NET test project, a JSON comparison goes through `JsonAssert.Equal`, and lint refuses
-  `Assert.True` or `Assert.False` over a comparison or a compound condition.
+  - **Nothing happened.** A check that something did not happen first waits for the signal that the
+    step it watches has run. Oxlint's `axis/wait-for-state` refuses `waitForTimeout` in every
+    Playwright spec and helper under `tests/e2e`.
+  - **Page states.** A Playwright step that picks between page states waits until one of them shows,
+    through `waitForOneOf` in `tests/e2e/states.ts`. It returns the state's key, and an earlier key wins
+    when several show. A step that must reach an end state retries inside `toPass`.
+  - **Reads that decide.** A read that decides what a Playwright step does next is a retrying assertion,
+    a `toPass` block or `waitForOneOf`. Oxlint's `axis/wait-for-state` refuses `isVisible()`, `isHidden()`
+    or `count()` written directly in the condition of an `if`, a ternary or a loop. It accepts such a read
+    in the callback of `toPass` or `expect.poll`, because that block retries.
+  - **Vitest waits.** A Vitest test shows that nothing happened through `expectNothingHappened` in
+    `web/src/test/nothingHappened.ts`. With fake timers it runs the pending timers and the promises
+    they start, and with real timers it waits for the signal that the watched step has run. Then it
+    runs the check. A test that waits for something to happen waits for that state with `waitFor`.
+    Testing Library's `asyncUtilTimeout` is set once in `web/src/test/setup.ts`, below Vitest's `testTimeout`, so a
+    failed wait reports its last state before the test times out. A wait passes no time-out of its own, so every
+    wait uses that one. Only the design system's state previews under `web/src/designSystem/` keep a longer one.
+    `web/src/test/waitTimeouts.test.ts` fails when a Vitest test file or a helper in `web/src/test/` defines a
+    constant that holds a wait time-out, or when a test file outside `web/src/designSystem/` passes one to a wait.
+    Oxlint's `axis/no-sleep` refuses a sleep built on `setTimeout` in every `*.test.ts` and
+    `*.test.tsx` file under `web/`. The shared helpers in `web/src/test/` stay outside the rule.
+  - **Today's date.** A .NET test that needs today's date takes it from a fixed clock or from the
+    server. `scripts/lint.sh` runs `scripts/check-test-clock.mjs`, which fails when a `.cs` file of a
+    `*.Tests` project under `tests/`, `controlplane/tests/` or `samples/packages/` takes a year, a date
+    or a `yyyy`, `MM` or `dd` format from `DateTime.UtcNow`, `DateTime.Now`, `DateTime.Today`,
+    `DateTimeOffset.UtcNow`, `DateTimeOffset.Now` or `TimeProvider.System.GetUtcNow()`. A polling
+    deadline, a full timestamp such as `"O"` and a test clock that starts at the real time stay allowed.
+- **Failure messages.** An assertion prints its expected and actual values.
+  - **JSON comparisons.** In every .NET test project, a JSON comparison goes through `JsonAssert.Equal` in
+    `tests/Axis.Configuration.Tests/JsonAssert.cs`. It passes exactly when `JsonNode.DeepEquals` does, so
+    the order of an object's properties does not count. A failure names the path of the first difference,
+    such as `$.items[1].name`, and prints both documents. `scripts/check-test-assertions.mjs` refuses
+    `Assert.True` and `Assert.False` over `DeepEquals`, with or without a message.
+  - **Exit codes.** _(planned, #5477)_ A test that checks the exit code of a command does it through a
+    helper that prints the command's output when the code differs.
+  - **Compound conditions.** _(planned, #5477)_ Lint refuses `Assert.True` or `Assert.False` with no
+    message over `&&`, `||` or a LINQ call.
   - **Vitest failures.** _(planned, #5471)_ A failed Vitest query names the focused element and the
     open dialog or menu, and lint refuses a boolean assertion over a compound condition.
 - **Test levels.** Each level proves what it alone can, as
@@ -116,10 +148,17 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
   [`ui` check](development.md#ui-tests), with no server.
   - **Integration classes.** _(planned, #5479)_ Every class of an integration test project uses a
     test container. A class that needs none lives in the unit test project of the code it tests.
-  - **Vitest setup.** _(planned, #5469)_ Every Vitest test runs without motion, waits up to one
-    shared time-out and starts from clean module state.
-  - **Library parts.** _(planned, #5472)_ A Vitest test finds a part of the UI library only through
-    `web/src/test/antd.ts`, and lint refuses an `ant-` class in any other Vitest test file.
+  - **Vitest motion.** Every Vitest test runs under reduced motion: the default `matchMedia` stub in
+    `web/src/test/setup.ts` answers `(prefers-reduced-motion: reduce)` as matched, so under
+    `ThemeModeProvider` dialogs, menus and dropdowns close at once. Most `matchMedia` stubs go through
+    `stubMatchMedia` in `web/src/test/matchMedia.ts`, and a test that proves an animation asks for
+    motion there with `reducedMotion: false`. The theme test in `web/src/platform/theme.test.tsx` keeps
+    its own stubs as the exception.
+  - **Vitest state.** After each Vitest test, `web/src/test/setup.ts` resets keyboard-focus tracking, the host
+    site of site links, the API guard and the side panel width kept in memory, and puts back the address the
+    file started at. It also restores every function that `vi.spyOn` replaced, so a test creates its spies in
+    the test or in `beforeEach`. `web/src/test/cleanState.test.tsx` shows each one back at its start in the
+    next test.
 
 ## Shared test services
 
@@ -137,8 +176,11 @@ The integration tests share their containers, so a run starts each service at mo
   `pg_stat_activity` filter on `current_database()`, so they neither see nor end other classes'
   sessions. Tests that count or drop scenario databases use the scenario role `axis_scenario_counted`,
   act only on its databases, and share one collection, so they never drop each other's.
-- **Control plane.** _(planned, #5473)_ The control plane's integration tests follow the PostgreSQL
-  rule above, and their hosts run no recurring job unless a test starts it.
+- **Control plane.** The control plane's integration tests use the same shared PostgreSQL container
+  through the same fixture. Each test gets new databases of its own on it, because those tests expect
+  empty tables. `scripts/lint.sh` fails when a file under `controlplane/tests` builds a PostgreSQL
+  container. Their test hosts come from one builder, which registers no recurring job unless a test
+  passes one in.
 - **Models.** No test calls a paid model. Tests that need a model's answer use the scripted adapter,
   see [model bindings](reference/model-bindings.md#bindings).
 - **Scenarios.** `scripts/integration.sh` runs the scenarios of every application under

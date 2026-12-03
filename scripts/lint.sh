@@ -7,11 +7,8 @@ dotnet format Axis.slnx --verify-no-changes
 npm run lint --prefix web
 npx --prefix tests/e2e tsc -p tests/e2e/tsconfig.json
 
-# Specs find elements by role, accessible name and ARIA state, never by a class of the UI library (D58).
-if git grep -nE --untracked '(^|[^[:alnum:]_-])ant-[[:alnum:]]' -- tests; then
-  echo 'A test selects an Ant Design class. Use a role, an accessible name or an ARIA state.' >&2
-  exit 1
-fi
+# No file but web/src/test/antd.ts names a class of the UI library (D58), see docs/testing.md#rules-for-tests.
+node scripts/check-ant-classes.mjs
 
 # Specs match accessible names and texts exactly, and only a pattern matches part of one. The axis/exact-locators rule checks this.
 npx --prefix web oxlint --deny-warnings --report-unused-disable-directives -c tests/e2e/.oxlintrc.json tests/e2e
@@ -31,8 +28,23 @@ fi
 
 # A test outside a *PerformanceTests class passes or fails the same way on any runner, so it measures
 # no elapsed time. A polling deadline built on DateTime.UtcNow only ends a wait and is allowed.
-if git grep -nE --untracked '(^|[^[:alnum:]_])(Stopwatch|GetElapsedTime)([^[:alnum:]_]|$)|\.Elapsed([^[:alnum:]_]|$)' -- 'tests/*.cs' ':(exclude)tests/*PerformanceTests.cs'; then
+if git grep -nE --untracked '(^|[^[:alnum:]_])(Stopwatch|GetElapsedTime)([^[:alnum:]_]|$)|\.Elapsed([^[:alnum:]_]|$)' -- 'tests/*.cs' 'controlplane/tests/*.cs' ':(exclude)tests/*PerformanceTests.cs' ':(exclude)controlplane/tests/*PerformanceTests.cs'; then
   echo 'A test outside a *PerformanceTests class measures elapsed time. Assert a count or an outcome, or poll with a DateTime.UtcNow deadline.' >&2
+  exit 1
+fi
+
+# A test reaches MinIO only through the helpers of MinioFixture, so no test makes its own S3 client, see docs/testing.md#rules-for-tests.
+node scripts/check-test-object-store.mjs
+
+# A JSON comparison in a .NET test goes through JsonAssert.Equal, so a failure names the first difference, see docs/testing.md#rules-for-tests.
+node scripts/check-test-assertions.mjs
+# A .NET test takes today from a fixed clock or from the server, see docs/testing.md#rules-for-tests.
+node scripts/check-test-clock.mjs
+
+# The control plane's integration tests work in databases of their own on the run's one shared PostgreSQL container, see
+# docs/testing.md#shared-test-services. A test class that built a container would start one for each test.
+if git grep -nE --untracked 'PostgreSqlBuilder|PostgreSqlContainer' -- 'controlplane/tests/*.cs'; then
+  echo "A control plane test starts a PostgreSQL container of its own. Use PostgreSqlFixture on the run's shared container." >&2
   exit 1
 fi
 

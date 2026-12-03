@@ -54,7 +54,6 @@ function fact(name: string) {
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('StudioRevisionPage', () => {

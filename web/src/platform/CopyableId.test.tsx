@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { CopyableId } from './CopyableId'
 import { TextProvider } from './TextProvider'
 
@@ -17,10 +17,6 @@ function renderId() {
   )
   return writeText
 }
-
-afterEach(() => {
-  vi.restoreAllMocks()
-})
 
 describe('CopyableId', () => {
   it('shows the first 8 characters in the code font', () => {

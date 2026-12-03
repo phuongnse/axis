@@ -1,6 +1,7 @@
 import { ConfigProvider, Input } from 'antd'
 import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
+import { buttonVariant } from '../test/antd'
 import { AxisButton } from './AxisButton'
 import { AxisFieldGroup } from './AxisFieldGroup'
 import { TextProvider } from './TextProvider'
@@ -81,8 +82,8 @@ describe('AxisFieldGroup', () => {
 
     const group = screen.getByRole('group', { name: 'Rows' })
     const add = within(group).getByRole('button', { name: 'Add row' })
-    expect(add).toHaveClass('ant-btn-variant-outlined')
-    expect(add).not.toHaveClass('ant-btn-variant-text')
+    expect(buttonVariant(add)).toBe('outlined')
+    expect(buttonVariant(add)).not.toBe('text')
     expect(within(group).getByRole('textbox', { name: 'Row' })).toBeInTheDocument()
   })
 })

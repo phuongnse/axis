@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Axis.Configuration.Model;
+using Axis.Configuration.Tests;
 using Axis.Data.Profiles;
 using Axis.Data.Storage;
 using Axis.Processes.Instances;
@@ -24,9 +25,9 @@ public sealed class ProcessNotifyStepTests(ProcessStepFixture fixture) : IClassF
         Assert.Equal(["tell", "done"], history.Select(row => row.Step));
         var notificationId = Guid.Parse(JsonNode.Parse(history[0].Output!)!["notificationId"]!.GetValue<string>());
         Assert.Equal(7, notificationId.Version);
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             new JsonObject { ["next"] = "done", ["notificationId"] = notificationId },
-            JsonNode.Parse(history[0].Output!)));
+            JsonNode.Parse(history[0].Output!));
 
         // The comment field is null, so its user recipient has no row. The two others share the id.
         var title = $"Request {subjectId:N}";

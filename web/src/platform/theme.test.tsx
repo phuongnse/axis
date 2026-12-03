@@ -1,6 +1,8 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { Modal, theme } from 'antd'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { dialogBody, dialogBox, dialogContainer, isDialogCentered } from '../test/antd'
+import { expectNothingHappened } from '../test/nothingHappened'
 import { sizeTokens } from './designTokens'
 import { ThemeModeProvider } from './theme'
 import { useDesignTokens, useThemeMode } from './themeMode'
@@ -141,6 +143,7 @@ function stubReducedMotion(reduce: boolean) {
 
 describe('ThemeModeProvider and reduced motion', () => {
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllGlobals()
   })
 
@@ -195,6 +198,7 @@ describe('ThemeModeProvider and reduced motion', () => {
   })
 
   it('keeps the motion state on an opened modal without that preference', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     stubReducedMotion(false)
 
     render(
@@ -205,8 +209,8 @@ describe('ThemeModeProvider and reduced motion', () => {
       </ThemeModeProvider>,
     )
 
-    await new Promise((resolve) => setTimeout(resolve, 200))
-    expect(motionClasses()).not.toEqual([])
+    await waitFor(() => expect(motionClasses()).not.toEqual([]))
+    await expectNothingHappened(() => expect(motionClasses()).not.toEqual([]))
   })
 })
 
@@ -227,7 +231,7 @@ describe('a dialog under the theme provider', () => {
       </ThemeModeProvider>,
     )
 
-    expect(document.querySelector<HTMLElement>('.ant-modal')!.style.width).toBe(`${sizeTokens.dialog[name]}px`)
+    expect(dialogBox(screen.getByRole('dialog')).style.width).toBe(`${sizeTokens.dialog[name]}px`)
   })
 
   it('opens centred within the window margins, with its body scrolling and stopping at its end, and its title and buttons outside the body', () => {
@@ -239,15 +243,16 @@ describe('a dialog under the theme provider', () => {
       </ThemeModeProvider>,
     )
 
-    const body = document.querySelector<HTMLElement>('.ant-modal-body')!
-    expect(document.querySelector('.ant-modal-wrap')).toHaveClass('ant-modal-centered')
-    expect(document.querySelector<HTMLElement>('.ant-modal')!.style.maxWidth).toBe('calc(100vw - 64px)')
-    expect(document.querySelector<HTMLElement>('.ant-modal-container')!.style.maxHeight).toBe('calc(100vh - 64px)')
+    const dialog = screen.getByRole('dialog')
+    const body = dialogBody(dialog)
+    expect(isDialogCentered(dialog)).toBe(true)
+    expect(dialogBox(dialog).style.maxWidth).toBe('calc(100vw - 64px)')
+    expect(dialogContainer(dialog).style.maxHeight).toBe('calc(100vh - 64px)')
     expect(body.style.overflowY).toBe('auto')
     expect(body.style.overscrollBehavior).toBe('contain')
     expect(within(body).queryByText('x')).not.toBeNull()
     expect(within(body).queryByRole('button', { name: /ok/i })).toBeNull()
     expect(within(body).queryByRole('button', { name: /cancel/i })).toBeNull()
-    expect(body.querySelector('.ant-modal-title')).toBeNull()
+    expect(within(body).queryByText('Pick')).toBeNull()
   })
 })

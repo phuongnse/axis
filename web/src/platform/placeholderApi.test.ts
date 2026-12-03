@@ -8,7 +8,8 @@ import {
   tableWidget,
   taskInboxWidget,
 } from '../designSystem/fixtures'
-import { apiFetch, setApiGuard } from './api'
+import { apiFetch } from './api'
+import { setApiGuard } from './apiGuard'
 import { fetchFormState } from './formState'
 import { fetchDeadLetters, fetchInstances } from './inspection'
 import { placeholderApi, placeholderPageValues } from './placeholderApi'
@@ -40,7 +41,6 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  setApiGuard(null)
   vi.unstubAllGlobals()
 })
 

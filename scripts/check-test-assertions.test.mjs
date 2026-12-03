@@ -1,0 +1,124 @@
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { describe, test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { findProblems, readAssertions } from "./check-test-assertions.mjs";
+
+const script = fileURLToPath(new URL("./check-test-assertions.mjs", import.meta.url));
+
+const problemsOf = (text) => findProblems([{ path: "tests/A/SomeTests.cs", text }]);
+
+describe("findProblems", () => {
+  test("refuses a one-line Assert.True over JsonNode.DeepEquals with its file and line", () => {
+    const found = problemsOf("var x = 1;\nAssert.True(JsonNode.DeepEquals(a, b));");
+
+    assert.equal(found.length, 1);
+    assert.match(found[0], /^tests\/A\/SomeTests\.cs:2: Assert\.True over DeepEquals\. Use JsonAssert\.Equal\(expected, actual\)/);
+  });
+
+  test("refuses a multi-line Assert.True over JsonNode.DeepEquals at the line of the call", () => {
+    const found = problemsOf(
+      ["var x = 1;", "var y = 2;", "Assert.True(", "    JsonNode.DeepEquals(", "        a,", "        b),", '    "message");'].join("\n"),
+    );
+
+    assert.equal(found.length, 1);
+    assert.match(found[0], /^tests\/A\/SomeTests\.cs:3: /);
+  });
+
+  test("refuses Assert.False over JsonElement.DeepEquals with a message", () => {
+    const found = problemsOf('Assert.False(JsonElement.DeepEquals(a, b), "m");');
+
+    assert.equal(found.length, 1);
+    assert.match(found[0], /:1: Assert\.False over DeepEquals/);
+  });
+
+  test("refuses a call inside a lambda", () => {
+    const found = problemsOf("Assert.All(xs, x => Assert.True(JsonNode.DeepEquals(a, x)));");
+
+    assert.equal(found.length, 1);
+  });
+
+  test("allows DeepEquals in a string literal and in a comment", () => {
+    const text = [
+      'Assert.True(text == "DeepEquals");',
+      "// Assert.True(JsonNode.DeepEquals(a, b));",
+      "/* Assert.True(JsonNode.DeepEquals(a, b)); */",
+      'var s = "Assert.True(JsonNode.DeepEquals(a, b))";',
+      'Assert.True(text.Contains("JsonNode.DeepEquals(a, b)"));',
+    ].join("\n");
+
+    assert.deepEqual(problemsOf(text), []);
+  });
+
+  test("allows JsonAssert.Equal and an assertion with no DeepEquals", () => {
+    assert.deepEqual(problemsOf("JsonAssert.Equal(a, b);\nAssert.True(a == b);\nAssert.False(x is null, \"m\");"), []);
+  });
+
+  test("allows a DeepEquals in a message of another assertion's argument", () => {
+    assert.deepEqual(problemsOf('Assert.True(ok, "see JsonNode.DeepEquals");'), []);
+  });
+});
+
+describe("readAssertions", () => {
+  test("reads the method, the line and the arguments of each call", () => {
+    const found = readAssertions("a();\nAssert.True(x == 1, \"m\");\nAssert.False(y);");
+
+    assert.deepEqual(
+      found.map(({ method, line, args }) => [method, line, args.length]),
+      [
+        ["True", 2, 2],
+        ["False", 3, 1],
+      ],
+    );
+  });
+
+  test("splits at top-level commas only", () => {
+    const [call] = readAssertions("Assert.True(f(a, b) && new[] { 1, 2 }.Any(), \"m\");");
+
+    assert.equal(call.args.length, 2);
+    assert.match(call.args[0], /f\(a, b\)/);
+  });
+
+  test("keeps a raw string with a bracket and a comma in one argument", () => {
+    const [call] = readAssertions('Assert.True(x == """a), b, "c" """, "m");');
+
+    assert.equal(call.args.length, 2);
+  });
+
+  test("keeps an interpolated string with a bracket and a comma in one argument", () => {
+    const [call] = readAssertions('Assert.True(Check($"a), {Pick(x, ")")} b,"), "m");');
+
+    assert.equal(call.args.length, 2);
+  });
+
+  test("keeps an interpolated raw string and its holes in one argument", () => {
+    const [call] = readAssertions('Assert.True(x == $$"""{ "a": "),", "b": {{Pick(y, ")")}} }""", "m");');
+
+    assert.equal(call.args.length, 2);
+  });
+
+  test("keeps a verbatim string with a doubled quote, and a char literal, in one argument", () => {
+    const [call] = readAssertions('Assert.True(x == @"a"")," + c == \')\', "m");');
+
+    assert.equal(call.args.length, 2);
+  });
+
+  test("counts the lines of a raw string before a call", () => {
+    const found = readAssertions('var s = """\none\ntwo\n""";\nAssert.True(a);');
+
+    assert.equal(found[0].line, 5);
+  });
+
+  test("skips a call in a comment", () => {
+    assert.deepEqual(readAssertions("// Assert.True(a)\n/* Assert.False(b) */"), []);
+  });
+});
+
+describe("the script", () => {
+  test("passes on the repository", () => {
+    const run = spawnSync("node", [script], { encoding: "utf8" });
+
+    assert.equal(run.status, 0, run.stderr);
+    assert.equal(run.stderr, "");
+  });
+});

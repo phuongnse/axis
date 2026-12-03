@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Axis.Configuration.Tests;
 using Axis.Data.Audit;
 using Axis.Processes.Instances;
 
@@ -36,7 +37,7 @@ public sealed class SyncEventTriggerTests(EventDeliveryFixture fixture) : IClass
             "SELECT details::text FROM axis.audit_records WHERE process_instance_id = @id AND action = @action AND actor = 'system'",
             ("id", instance.Id),
             ("action", AuditActions.ProcessStarted));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             new JsonObject
             {
                 ["processId"] = process.Id,
@@ -44,7 +45,7 @@ public sealed class SyncEventTriggerTests(EventDeliveryFixture fixture) : IClass
                 ["trigger"] = Sync,
                 ["eventId"] = eventId,
             },
-            JsonNode.Parse(details!)));
+            JsonNode.Parse(details!));
 
         await fixture.RunUntilIdleAsync("a", CancellationToken);
 

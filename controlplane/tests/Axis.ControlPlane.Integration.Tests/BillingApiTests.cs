@@ -24,7 +24,6 @@ using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace Axis.ControlPlane.Integration.Tests;
 
@@ -32,7 +31,7 @@ namespace Axis.ControlPlane.Integration.Tests;
 /// The billing API's paid-through call, plan call, end call and read on a real PostgreSQL, see <c>docs/reference/billing-api.md</c>. The billing client signs in with a token that a stub
 /// identity provider's key signs, and the control plane checks it as it checks the operator's real one. The moves then run end to end: the call, the change
 /// of state, and the jobs that write the plan's quotas to a cell that <see cref="CellStub"/> stands in for, and resume the tenant. The plan call's moves run to the cell the same way. The end call is followed by the clock, and the read gets its usage from the stub cell. Each test class instance has
-/// a container of its own, with the region <c>vn</c> and the cell <c>vn-1</c>. Every tenant holds a marker of ten digits.
+/// a database of its own on the run's shared PostgreSQL, with the region <c>vn</c> and the cell <c>vn-1</c>. Every tenant holds a marker of ten digits.
 /// </summary>
 public sealed class BillingApiTests : IAsyncLifetime
 {
@@ -44,13 +43,16 @@ public sealed class BillingApiTests : IAsyncLifetime
     private const string EventsUrl = "https://billing.example/events";
     private const string EventsKey = "billing-events-key";
 
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    private readonly PostgreSqlFixture _postgreSql = new();
+    private string _connectionString = null!;
     private readonly PlanCatalogue _catalogue = BillingSeed.Catalogue();
     private readonly CellStub _cell = new();
     private readonly RSA _key = RSA.Create(2048);
     private static readonly string _eventsSecret = "whsec_" + Convert.ToBase64String(Encoding.UTF8.GetBytes(EventsKey));
 
-    private readonly DateOnly _paidThrough = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(30);
+    private readonly MovedClock _time = new(DateTimeOffset.UtcNow);
+    private readonly DateOnly _today;
+    private readonly DateOnly _paidThrough;
     private NpgsqlDataSource _dataSource = null!;
     private ILoggerFactory _loggers = null!;
     private ControlPlaneOptions _controlPlane = null!;
@@ -60,20 +62,27 @@ public sealed class BillingApiTests : IAsyncLifetime
     private WebApplicationFactory<Program> _factory = null!;
     private HttpClient _http = null!;
 
+    public BillingApiTests()
+    {
+        _today = DateOnly.FromDateTime(_time.Now.UtcDateTime);
+        _paidThrough = _today.AddDays(30);
+    }
+
     public async ValueTask InitializeAsync()
     {
         var token = TestContext.Current.CancellationToken;
-        await _container.StartAsync(token);
+        await _postgreSql.InitializeAsync();
+        _connectionString = await PostgreSqlServer.SuperuserConnectionStringAsync(_postgreSql.ConnectionString);
         var options = new DbContextOptionsBuilder<DirectoryDbContext>()
-            .UseNpgsql(new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Pooling = false }.ConnectionString)
+            .UseNpgsql(new NpgsqlConnectionStringBuilder(_connectionString) { Pooling = false }.ConnectionString)
             .Options;
         await using (var context = new DirectoryDbContext(options))
         {
             await context.Database.MigrateAsync(token);
         }
 
-        await ControlPlaneDatabase.MigrateAsync(_container.GetConnectionString(), token);
-        _dataSource = NpgsqlDataSource.Create(_container.GetConnectionString());
+        await ControlPlaneDatabase.MigrateAsync(_connectionString, token);
+        _dataSource = NpgsqlDataSource.Create(_connectionString);
         await Execute("INSERT INTO directory.regions (code, tenant_domain, api_url) VALUES ('vn', 'vn.example.com', 'https://api.vn.example.com')");
         await Execute("INSERT INTO directory.cells (id, region_code, internal_url, cap, tenant_count) VALUES ('vn-1', 'vn', 'https://vn-1.test', 100, 2)");
         foreach (var tenant in new[] { Tenant, OtherTenant })
@@ -89,21 +98,20 @@ public sealed class BillingApiTests : IAsyncLifetime
         };
         _controlPlane.Cells.Add(new CellOptions { Id = "vn-1", InternalUrl = "https://vn-1.test", TokenUrl = "https://vn-1.test/token", ClientId = "axis-controlplane" });
         _controlPlane.CellSecrets["vn-1"] = "cell-secret";
-        _clients = new CellClients(_controlPlane, new StubHttpClientFactory(_cell), new CellClientOptions(), TimeProvider.System);
+        _clients = new CellClients(_controlPlane, new StubHttpClientFactory(_cell), new CellClientOptions(), _time);
         _loggers = LoggerFactory.Create(_ => { });
-        var quotas = new SubscriptionQuotas(_dataSource, _dataSource, _clients, _catalogue, TimeProvider.System, _loggers.CreateLogger<SubscriptionQuotas>());
+        var quotas = new SubscriptionQuotas(_dataSource, _dataSource, _clients, _catalogue, _time, _loggers.CreateLogger<SubscriptionQuotas>());
         var copy = new SubscriptionCopy(_dataSource, _dataSource, _clients, _catalogue, _loggers.CreateLogger<SubscriptionCopy>());
         var resume = new SubscriptionResume(_dataSource, _dataSource, _clients, _loggers.CreateLogger<SubscriptionResume>());
-        _clock = new SubscriptionClock(_dataSource, _dataSource, _clients, EmailTemplates.LoadEmbedded(), _controlPlane, TimeProvider.System, _loggers.CreateLogger<SubscriptionClock>());
+        _clock = new SubscriptionClock(_dataSource, _dataSource, _clients, EmailTemplates.LoadEmbedded(), _controlPlane, _time, _loggers.CreateLogger<SubscriptionClock>());
         _runner = new JobRunner(_dataSource, [quotas, copy, resume], new JobRunnerOptions { BaseDelay = TimeSpan.Zero }, _loggers.CreateLogger<JobRunner>());
 
         // No cell is configured for the host, so only the test's runner claims the jobs.
-        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        _factory = ControlPlaneHost.Create(builder =>
         {
-            builder.UseEnvironment("Testing");
             builder.UseSetting("ControlPlane:Region", "vn");
             builder.UseSetting("ControlPlane:TenantDomain", "vn.example.com");
-            builder.UseSetting("ControlPlane:ConnectionString", _container.GetConnectionString());
+            builder.UseSetting("ControlPlane:ConnectionString", _connectionString);
             builder.UseSetting("ControlPlane:MailFrom", "no-reply@vn.example.com");
             builder.UseSetting("ControlPlane:Mail:Host", "127.0.0.1");
             builder.UseSetting("ControlPlane:Mail:Port", "1");
@@ -111,7 +119,6 @@ public sealed class BillingApiTests : IAsyncLifetime
             builder.UseSetting("ControlPlane:Billing:Authority", Authority);
             builder.UseSetting("ControlPlane:Billing:Audience", Audience);
             builder.UseSetting("ControlPlane:Billing:ClientId", BillingClient);
-            builder.ConfigureServices(services => services.RemoveAll<RecurringJob>());
 
             // The read finds a tenant's cell as the jobs do. The host's options list no cell, so it registers no quota or resume handler.
             builder.ConfigureServices(services =>
@@ -121,6 +128,7 @@ public sealed class BillingApiTests : IAsyncLifetime
                 services.AddKeyedSingleton("directory", _dataSource);
             });
             builder.ConfigureServices(services => services.Replace(ServiceDescriptor.Singleton(_catalogue)));
+            builder.ConfigureServices(services => services.Replace(ServiceDescriptor.Singleton<TimeProvider>(_time)));
             builder.ConfigureServices(services => services.Configure<JwtBearerOptions>("Axis.Billing", jwt => jwt.BackchannelHttpHandler = new IdentityProvider(_key)));
         });
         _http = _factory.CreateClient();
@@ -135,7 +143,7 @@ public sealed class BillingApiTests : IAsyncLifetime
         _cell.Dispose();
         _key.Dispose();
         await _dataSource.DisposeAsync();
-        await _container.DisposeAsync();
+        await _postgreSql.DisposeAsync();
     }
 
     [Fact]
@@ -210,7 +218,7 @@ public sealed class BillingApiTests : IAsyncLifetime
     [Fact]
     public async Task The_cell_copy_follows_the_clock_to_past_due_with_the_end_of_the_grace_and_a_paid_through_call_to_active_with_the_paid_through_day()
     {
-        var id = await SeedAsync(Tenant, "active", paidThrough: DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1));
+        var id = await SeedAsync(Tenant, "active", paidThrough: _today.AddDays(-1));
 
         await _clock.RunAsync(new ClaimedJob(Guid.NewGuid(), SubscriptionClock.JobKind, [], 1), TestContext.Current.CancellationToken);
         await DrainAsync();
@@ -234,7 +242,7 @@ public sealed class BillingApiTests : IAsyncLifetime
     [Fact]
     public async Task A_past_due_subscription_that_the_clock_moved_returns_to_active_on_a_new_paid_through_date_and_the_cell_resumes_the_tenant()
     {
-        var id = await SeedAsync(Tenant, "active", paidThrough: DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1));
+        var id = await SeedAsync(Tenant, "active", paidThrough: _today.AddDays(-1));
 
         await _clock.RunAsync(new ClaimedJob(Guid.NewGuid(), SubscriptionClock.JobKind, [], 1), TestContext.Current.CancellationToken);
 
@@ -398,7 +406,7 @@ public sealed class BillingApiTests : IAsyncLifetime
         var id = await SeedAsync(Tenant, "trialing");
         var noPlan = await SeedAsync(OtherTenant, "trialing", pinsPlan: false);
         var body = $$"""{"paidThrough":"{{_paidThrough:yyyy-MM-dd}}"}""";
-        var past = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-2);
+        var past = _today.AddDays(-2);
 
         var missing = await PutAsync(Tenant, null, body, Token());
         var unknown = await PutAsync("bill-0000000000", "paid-through:unknown", body, Token());
@@ -722,7 +730,7 @@ public sealed class BillingApiTests : IAsyncLifetime
     [Fact]
     public async Task Ending_an_active_subscription_makes_it_cancelled_with_one_record_by_the_billing_client_and_the_clock_makes_it_read_only_after_its_paid_through_date()
     {
-        var id = await SeedAsync(Tenant, "active", paidThrough: DateOnly.FromDateTime(DateTime.UtcNow));
+        var id = await SeedAsync(Tenant, "active", paidThrough: _today);
         var before = await StepAsync(id);
         var nextAt = await TextAsync($"SELECT next_at::text FROM control_plane.subscriptions WHERE id = '{id}'");
 
@@ -733,7 +741,7 @@ public sealed class BillingApiTests : IAsyncLifetime
         {
             Assert.Equal(Tenant, answer.RootElement.GetProperty("tenantId").GetString());
             Assert.Equal("cancelled", answer.RootElement.GetProperty("state").GetString());
-            Assert.Equal($"{DateTime.UtcNow:yyyy-MM-dd}", answer.RootElement.GetProperty("paidThrough").GetString());
+            Assert.Equal($"{_today:yyyy-MM-dd}", answer.RootElement.GetProperty("paidThrough").GetString());
             Assert.False(answer.RootElement.TryGetProperty("usage", out _));
         }
 
@@ -975,7 +983,7 @@ public sealed class BillingApiTests : IAsyncLifetime
     {
         var cancellation = TestContext.Current.CancellationToken;
         var receiver = new ReceiverStub(HttpStatusCode.OK);
-        var paidThrough = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(-1);
+        var paidThrough = _today.AddDays(-1);
         var id = await SeedAsync(Tenant, "active", paidThrough: paidThrough);
         var options = new ControlPlaneOptions
         {
@@ -984,8 +992,8 @@ public sealed class BillingApiTests : IAsyncLifetime
             MailFrom = _controlPlane.MailFrom,
             BillingEvents = new ControlPlaneBillingEventsOptions { Url = EventsUrl, Secret = _eventsSecret },
         };
-        var clock = new SubscriptionClock(_dataSource, _dataSource, _clients, EmailTemplates.LoadEmbedded(), options, TimeProvider.System, _loggers.CreateLogger<SubscriptionClock>());
-        var handler = new SendBillingEventJobHandler(_dataSource, options, new StubHttpClientFactory(receiver), TimeProvider.System);
+        var clock = new SubscriptionClock(_dataSource, _dataSource, _clients, EmailTemplates.LoadEmbedded(), options, _time, _loggers.CreateLogger<SubscriptionClock>());
+        var handler = new SendBillingEventJobHandler(_dataSource, options, new StubHttpClientFactory(receiver), _time);
         var runner = new JobRunner(_dataSource, [handler], new JobRunnerOptions { BaseDelay = TimeSpan.Zero }, _loggers.CreateLogger<JobRunner>());
 
         await clock.RunAsync(new ClaimedJob(Guid.NewGuid(), SubscriptionClock.JobKind, [], 1), cancellation);

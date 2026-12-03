@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
-import { emptyDescription, tabTo } from '../test/antd'
+import { buttonVariant, emptyDescription, tabTo } from '../test/antd'
 import { withAntdStyles } from '../test/antdStyles'
 import { designTokensFor } from '../platform/designTokens'
 import { ExpressionCheckContext } from './expressionCheckContext'
@@ -71,7 +71,7 @@ describe('MappingRows', () => {
     const group = within(screen.getByRole('group', { name: title }))
     const add = group.getByRole('button', { name: 'Add row' })
     expect(add.closest('legend')).not.toBeNull()
-    expect(add).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(add)).toBe('outlined')
     expect(group.getAllByRole('button', { name: 'Add row' })).toHaveLength(1)
     expect(within(add.closest('legend') as HTMLElement).queryByRole('button', { name: 'Remove' })).toBeNull()
 

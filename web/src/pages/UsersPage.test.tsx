@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -6,8 +6,18 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import platformVietnamese from '../../../src/Axis.Presentation/Texts/vi.json'
 import type { UserList, UserRoles } from '../platform/users'
 import { TextProvider } from '../platform/TextProvider'
-import { chooseRowAction, isRequiredLabel, openDropdown, optionTexts } from '../test/antd'
+import {
+  chooseRowAction,
+  datePicker,
+  formItems,
+  hasFieldError,
+  isRequiredLabel,
+  isVerticalForm,
+  openDropdown,
+  optionTexts,
+} from '../test/antd'
 import { expectTitleAloneInBand } from '../test/pageBand'
+import { expectNothingHappened } from '../test/nothingHappened'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { PlatformContext, type Platform } from './context'
 import { UsersPage } from './UsersPage'
@@ -183,8 +193,8 @@ function renderPage(initialEntry = '/users', vietnamese = false) {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('UsersPage', () => {
@@ -293,6 +303,7 @@ describe('UsersPage', () => {
   })
 
   it('shows none of the five parts and no rule when their routes refuse', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     const fetchMock = vi.fn(async (input: string) => {
       switch (input) {
         case '/api/me':
@@ -323,10 +334,11 @@ describe('UsersPage', () => {
         expect(fetchMock).toHaveBeenCalledWith(path, expect.anything())
       }
     })
-    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
 
-    expect(screen.queryByRole('region')).toBeNull()
-    expect(screen.queryByRole('separator')).toBeNull()
+    await expectNothingHappened(() => {
+      expect(screen.queryByRole('region')).toBeNull()
+      expect(screen.queryByRole('separator')).toBeNull()
+    })
   })
 
   it('searches from page 1 and pages from the server', async () => {
@@ -410,7 +422,7 @@ describe('UsersPage', () => {
     await pick('Column', 0, 'Status')
     expect(within(dialog()).getByRole('combobox', { name: 'Value' })).toBeInTheDocument()
     await pick('Column', 0, 'Last sign-in')
-    expect(dialog().querySelector('.ant-picker')).not.toBeNull()
+    expect(datePicker(dialog())).not.toBeNull()
   })
 
   it('sends the filter built in Filter to the server as filter, from page 1', async () => {
@@ -586,7 +598,7 @@ describe('UsersPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Invite…' }))
     const form = await confirmation('Invite a person')
 
-    expect(form.querySelector('form')).toHaveClass('ant-form-vertical')
+    expect(isVerticalForm(form.querySelector('form')!)).toBe(true)
   })
 
   it('gives the email and the display name of the invite form their help', async () => {
@@ -624,8 +636,8 @@ describe('UsersPage', () => {
     await userEvent.type(within(form).getByLabelText(/^Email\*?$/), 'not-an-email')
     await userEvent.click(within(form).getByRole('button', { name: 'Invite' }))
 
-    await vi.waitFor(() => expect(form.querySelectorAll('.ant-form-item-explain-error').length).toBe(2))
-    expect(within(form).getByText('Enter a display name.')).toBeInTheDocument()
+    await vi.waitFor(() => expect(formItems(form).filter(hasFieldError)).toHaveLength(2))
+    expect(await within(form).findByText('Enter a display name.')).toBeInTheDocument()
     expect(screen.queryByText('Invite this person?')).toBeNull()
     expect(posts(fetchMock)).toHaveLength(0)
   })

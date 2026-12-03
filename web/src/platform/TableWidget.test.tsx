@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation, useNavigate } from 'react-router'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
   DataSourceParameter,
   DeleteAction,
@@ -13,15 +13,25 @@ import type {
   WidgetAccess,
   WidgetMetadata,
 } from './site'
-import { chooseOption, chooseRowAction, isSortableHeader, optionTexts, shownDropdown, tabTo } from '../test/antd'
+import {
+  buttonVariant,
+  chooseOption,
+  chooseRowAction,
+  isDangerItem,
+  isSortableHeader,
+  openDropdown,
+  optionTexts,
+  shownDropdown,
+  tabTo,
+} from '../test/antd'
 import { hostileMarkup } from '../test/hostile'
 import { clickInDialog, dialog, filterTexts, pick } from '../test/tableFilter'
-import { designTokensFor } from './designTokens'
+import { breakpointTokens, designTokensFor } from './designTokens'
 import { RecordPagesContext } from './recordPages'
 import { TableWidget } from './TableWidget'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
-import { narrowWidthQuery } from './useNarrowWidth'
+import { stubWindowWidth } from '../test/windowWidth'
 import { withAntdStyles } from '../test/antdStyles'
 
 function field(name: string, type: FieldType, labelKey: string | null): FieldMetadata {
@@ -452,10 +462,6 @@ describe('TableWidget', () => {
       })
     })
 
-    afterEach(() => {
-      vi.restoreAllMocks()
-    })
-
     it('moves the rightmost column first when no column has a priority', async () => {
       stubRecords()
 
@@ -659,16 +665,7 @@ describe('TableWidget', () => {
 
     describe('at narrow width', () => {
       beforeEach(() => {
-        vi.stubGlobal('matchMedia', (query: string) => ({
-          matches: query === narrowWidthQuery,
-          media: query,
-          onchange: null,
-          addListener() {},
-          removeListener() {},
-          addEventListener() {},
-          removeEventListener() {},
-          dispatchEvent: () => false,
-        }))
+        stubWindowWidth(breakpointTokens.narrowWidth - 1)
       })
 
       it('folds one row action besides the open link into an Actions menu of one entry', async () => {
@@ -1352,8 +1349,8 @@ describe('TableWidget', () => {
       await userEvent.click(buttons[0])
       const items = await screen.findAllByRole('menuitem')
       expect(items.map((item) => item.textContent)).toEqual(['Close note', 'Edit', 'Delete note'])
-      expect(items[2]).toHaveClass('ant-dropdown-menu-item-danger')
-      expect(items[0]).not.toHaveClass('ant-dropdown-menu-item-danger')
+      expect(isDangerItem(items[2])).toBe(true)
+      expect(isDangerItem(items[0])).toBe(false)
     })
 
     it('folds an author action and the delete into one Actions menu with the delete last after a divider', async () => {
@@ -1444,8 +1441,8 @@ describe('TableWidget', () => {
       renderWidget()
 
       const refresh = await screen.findByRole('button', { name: 'Refresh' })
-      expect(refresh).toHaveClass('ant-btn-variant-text')
-      expect(refresh).not.toHaveClass('ant-btn-variant-outlined')
+      expect(buttonVariant(refresh)).toBe('text')
+      expect(buttonVariant(refresh)).not.toBe('outlined')
     })
 
     it('draws the first toolbar action as the main action and the others as secondary in dark mode', async () => {
@@ -1771,7 +1768,7 @@ describe('TableWidget filter', () => {
 
     await chooseOption('Status')
     await userEvent.click(within(dialog()).getByRole('combobox', { name: 'Value' }))
-    expect(optionTexts(shownDropdown()!)).toEqual(['Open', 'Done'])
+    expect(optionTexts(await openDropdown('Open'))).toEqual(['Open', 'Done'])
   })
 
   it('shows a Filter button on a data source table, with or without parameters', async () => {

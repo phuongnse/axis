@@ -8,6 +8,7 @@ import { setAt } from '../platform/jsonPatch'
 import type { FieldMetadata } from '../platform/site'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
+import { chooseOption } from '../test/antd'
 import { FormProperties } from './FormProperties'
 
 type Content = Record<string, unknown>
@@ -75,7 +76,7 @@ describe('FormProperties section', () => {
     const step = screen.getByRole('combobox', { name: 'Step' })
     expect(step).toHaveAccessibleDescription(english['shell.studio.field.form.sections.step.help'])
     await userEvent.click(step)
-    await userEvent.click(await screen.findByText('steps.two', { selector: '.ant-select-item-option-content' }))
+    await chooseOption('steps.two')
 
     const draft = JSON.parse(screen.getByTestId('draft').textContent ?? '')
     expect(draft.steps[0].sections).toEqual(['b'])

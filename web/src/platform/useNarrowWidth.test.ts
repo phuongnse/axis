@@ -3,22 +3,7 @@ import { createElement, type ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { breakpointTokens } from './designTokens'
 import { NarrowWidthOverride, useNarrowWidth } from './useNarrowWidth'
-
-function stubWindowWidth(width: number) {
-  vi.stubGlobal('matchMedia', (query: string) => {
-    const max = /max-width: ([\d.]+)px/.exec(query)
-    return {
-      matches: max !== null && width <= Number(max[1]),
-      media: query,
-      onchange: null,
-      addListener() {},
-      removeListener() {},
-      addEventListener() {},
-      removeEventListener() {},
-      dispatchEvent: () => false,
-    }
-  })
-}
+import { stubWindowWidth } from '../test/windowWidth'
 
 describe('useNarrowWidth', () => {
   afterEach(() => {

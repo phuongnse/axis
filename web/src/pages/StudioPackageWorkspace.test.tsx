@@ -9,6 +9,8 @@ import type { StudioDiagnostic, StudioRunInput } from '../platform/studio'
 import { TextProvider } from '../platform/TextProvider'
 import { designTokensFor } from '../platform/designTokens'
 import { ThemeModeProvider } from '../platform/theme'
+import { inputRoot } from '../test/antd'
+import { expectNothingHappened } from '../test/nothingHappened'
 import { StudioPackageWorkspace } from './StudioPackageWorkspace'
 
 const files = '/api/studio/apps/Shop/package-files'
@@ -45,7 +47,10 @@ const requestRoute = '/api/studio/apps/Shop/requests/r1'
 let requests: { method: string; url: string; headers: Headers; body: unknown }[] = []
 const callsTo = (method: string, url: string) => requests.filter((call) => call.method === method && call.url === url)
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 const problem = (file: string, extra: Partial<StudioDiagnostic> = {}): StudioDiagnostic => ({
   code: 'AXC0132',
@@ -253,9 +258,9 @@ function renderWorkspace(
 }
 
 const treeNames = () =>
-  [...within(screen.getByTestId('studio-package-tree')).getByRole('tree').querySelectorAll('.ant-tree-title')].map(
-    (title) => title.textContent,
-  )
+  within(screen.getByTestId('studio-package-tree'))
+    .getAllByRole('treeitem')
+    .map((item) => item.textContent)
 
 /** Opens a file from the tree and waits for its editor. */
 async function openFile(name: string, path: string) {
@@ -815,7 +820,7 @@ describe('StudioPackageWorkspace', () => {
     })
 
     describe('dragging', () => {
-      const row = (name: string) => within(tree()).getAllByText(name, { exact: true })[0].closest('.ant-tree-treenode')!
+      const row = (name: string) => within(tree()).getAllByText(name, { exact: true })[0].closest('[role="treeitem"]')!
       const dataTransfer = { setData: vi.fn(), getData: vi.fn(), effectAllowed: 'move', dropEffect: 'move' }
       /** Drags the node `from` and drops it on `onto`, a row of the tree or the tree's free space. */
       function drag(from: string, onto: Element) {
@@ -874,6 +879,7 @@ describe('StudioPackageWorkspace', () => {
       })
 
       it('sends nothing for a node dropped where it already is, or a folder dropped into itself', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true })
         stubPackage()
         renderWorkspace(true)
         await screen.findByTestId('studio-package-tree')
@@ -883,8 +889,7 @@ describe('StudioPackageWorkspace', () => {
         drag('adapter.py', tree())
         drag('adapter.py', row('b.ts'))
 
-        await new Promise((resolve) => setTimeout(resolve, 50))
-        expect(writesSent()).toEqual([])
+        await expectNothingHappened(() => expect(writesSent()).toEqual([]))
       })
 
       it('says above the workspace that a file was not moved on a 409, and reads the list again', async () => {
@@ -918,6 +923,7 @@ describe('StudioPackageWorkspace', () => {
       })
 
       it('cannot drag any node without the developer role, and a drag sends nothing', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true })
         stubPackage()
         renderWorkspace(false)
         await screen.findByTestId('studio-package-tree')
@@ -926,8 +932,7 @@ describe('StudioPackageWorkspace', () => {
         drag('adapter.py', row('src'))
         drag('src', tree())
 
-        await new Promise((resolve) => setTimeout(resolve, 50))
-        expect(writesSent()).toEqual([])
+        await expectNothingHappened(() => expect(writesSent()).toEqual([]))
       })
     })
   })
@@ -1059,9 +1064,7 @@ describe('StudioPackageWorkspace', () => {
       await userEvent.type(within(panel).getByRole('textbox', { name: /^name/ }), 'Ada')
       await userEvent.click(within(panel).getByRole('button', { name: 'Run' }))
 
-      expect(await within(panel).findByTestId('studio-run-outcome', {}, { timeout: 3000 })).toHaveTextContent(
-        'Succeeded',
-      )
+      expect(await within(panel).findByTestId('studio-run-outcome')).toHaveTextContent('Succeeded')
       expect(within(panel).getByTestId('studio-run-duration')).toHaveTextContent('Duration: 1.2 sec')
       expect(within(panel).getByTestId('studio-run-log')).toHaveTextContent('hello from greet')
       const output = EditorView.findFromDOM(await within(panel).findByRole('textbox', { name: 'Output' }))!
@@ -1103,7 +1106,7 @@ describe('StudioPackageWorkspace', () => {
       const panel = await openRun()
 
       const checkbox = within(panel).getByRole('checkbox', { name: /^enabled/ })
-      expect(checkbox.closest('.ant-checkbox-wrapper')).not.toHaveStyle({ width: '100%' })
+      expect(inputRoot(checkbox)).not.toHaveStyle({ width: '100%' })
       expect(within(panel).getByRole('textbox', { name: /^name/ })).toHaveStyle({ width: '100%' })
     })
 
@@ -1132,7 +1135,7 @@ describe('StudioPackageWorkspace', () => {
 
       await userEvent.click(within(runPanel()).getByRole('button', { name: 'Run' }))
 
-      await within(runPanel()).findByTestId('studio-run-outcome', {}, { timeout: 3000 })
+      await within(runPanel()).findByTestId('studio-run-outcome')
       const sent = requests.filter((call) => call.method !== 'GET').map((call) => `${call.method} ${call.url}`)
       expect(sent).toEqual([`PUT ${fileRoute('src/b.ts')}`, `POST ${runRoute}`])
     })
@@ -1301,9 +1304,7 @@ describe('StudioPackageWorkspace', () => {
       await userEvent.click(buildButton())
 
       const panel = within(screen.getByTestId('studio-package-output'))
-      await waitFor(() => expect(panel.getByTestId('studio-package-build-state')).toHaveTextContent('Failed'), {
-        timeout: 3000,
-      })
+      await waitFor(() => expect(panel.getByTestId('studio-package-build-state')).toHaveTextContent('Failed'))
       expect(panel.getByRole('heading', { level: 2, name: 'Build' })).toBeInTheDocument()
       expect(panel.getByTestId('studio-package-build-output')).toHaveTextContent(
         'Compiled 1 Python file. lib/x.py: invalid syntax',
@@ -1327,9 +1328,7 @@ describe('StudioPackageWorkspace', () => {
 
       await userEvent.click(buildButton())
 
-      expect(
-        await screen.findByText('The request could not be sent or checked.', {}, { timeout: 3000 }),
-      ).toBeInTheDocument()
+      expect(await screen.findByText('The request could not be sent or checked.')).toBeInTheDocument()
       await waitFor(() => expect(buildButton()).toBeEnabled())
       expect(buildButton()).not.toHaveAttribute('aria-busy', 'true')
     })
@@ -1427,7 +1426,7 @@ describe('StudioPackageWorkspace', () => {
       await userEvent.click(testButton())
 
       const panel = within(screen.getByTestId('studio-package-output'))
-      await waitFor(() => expect(panel.getAllByTestId('studio-test-result')).toHaveLength(2), { timeout: 3000 })
+      await waitFor(() => expect(panel.getAllByTestId('studio-test-result')).toHaveLength(2))
       const [passed, failed] = panel.getAllByTestId('studio-test-result')
       expect(passed).toHaveAttribute('data-outcome', 'passed')
       expect(passed).toHaveTextContent('Passedtest_adds< 1 sec')
@@ -1457,7 +1456,7 @@ describe('StudioPackageWorkspace', () => {
       expect(buildButton()).toBeDisabled()
       expect(screen.getByText('The results show when the run ends.')).toBeInTheDocument()
       ended = true
-      await waitFor(() => expect(testButton()).toBeEnabled(), { timeout: 3000 })
+      await waitFor(() => expect(testButton()).toBeEnabled())
       expect(buildButton()).toBeEnabled()
     })
 
@@ -1468,7 +1467,7 @@ describe('StudioPackageWorkspace', () => {
 
       await userEvent.click(testButton())
       const panel = within(screen.getByTestId('studio-package-output'))
-      await waitFor(() => expect(panel.getAllByTestId('studio-test-result')).toHaveLength(2), { timeout: 3000 })
+      await waitFor(() => expect(panel.getAllByTestId('studio-test-result')).toHaveLength(2))
       await userEvent.click(panel.getByRole('tab', { name: 'Output' }))
 
       expect(panel.getByRole('heading', { level: 2, name: 'Tests' })).toBeInTheDocument()
@@ -1489,7 +1488,7 @@ describe('StudioPackageWorkspace', () => {
 
       await userEvent.click(testButton())
       const panel = within(screen.getByTestId('studio-package-output'))
-      expect(await panel.findByText('No test ran. See the problems.', {}, { timeout: 3000 })).toBeInTheDocument()
+      expect(await panel.findByText('No test ran. See the problems.')).toBeInTheDocument()
       await userEvent.click(panel.getByRole('tab', { name: 'Problems' }))
 
       expect(await screen.findByRole('link', { name: 'packages/tools/lib/x.py' })).toBeInTheDocument()

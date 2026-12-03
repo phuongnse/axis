@@ -389,7 +389,7 @@ public sealed class StudioPackageFileTests(PostgreSqlFixture database) : IClassF
         Assert.Equal(HttpStatusCode.OK, after.StatusCode);
         Assert.Equal($"\"{version}\"", after.Headers.ETag?.Tag);
         var read = await ReadAsync(after);
-        Assert.True(JsonElement.DeepEquals(JsonDocument.Parse(items).RootElement, read), read.GetRawText());
+        JsonAssert.Equal(JsonDocument.Parse(items).RootElement, read);
 
         using var replace = await SendAsync(client, HttpMethod.Put, RunInputsUrl, """{"items":[]}""", ("If-Match", $"\"{version}\""));
         Assert.Equal(HttpStatusCode.OK, replace.StatusCode);

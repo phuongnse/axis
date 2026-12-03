@@ -1,11 +1,13 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import platformVietnamese from '../../../src/Axis.Presentation/Texts/vi.json'
 import type { CurrentUser } from './currentUser'
 import { assignLocation } from './navigation'
+import { avatarOf } from '../test/antd'
+import { expectNothingHappened } from '../test/nothingHappened'
 import { TextProvider } from './TextProvider'
 import { UserMenu } from './UserMenu'
 
@@ -91,6 +93,10 @@ beforeEach(() => {
   history.pushState(null, '', '/e2e/notes?pageSize=100')
 })
 
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 describe('UserMenu', () => {
   it.each(locales)(
     'shows the sign-in button from the platform $name texts when nobody is signed in',
@@ -109,7 +115,7 @@ describe('UserMenu', () => {
     const button = await screen.findByRole('button', { name: 'Requester User' })
 
     const avatar = within(button).getByText('RU')
-    expect(avatar.closest('.ant-avatar')).toHaveAttribute('aria-hidden', 'true')
+    expect(avatarOf(avatar)).toHaveAttribute('aria-hidden', 'true')
     expect(button.lastElementChild).toHaveClass('anticon-down')
     expect(button.lastElementChild).toHaveAttribute('aria-hidden', 'true')
     expect(button).toHaveAccessibleName('Requester User')
@@ -173,15 +179,13 @@ describe('UserMenu', () => {
   })
 
   it('shows no sign-in button on the home page, which is the sign-in screen, when nobody is signed in', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     const fetchMock = stubServer(null)
     renderMenu(platformEnglish, '/')
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/me', expect.anything()))
     // Let the answer settle, so the absence is not just the loading state.
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20))
-    })
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    await expectNothingHappened(() => expect(screen.queryByRole('button')).not.toBeInTheDocument())
   })
 
   it('shows the name of a signed-in person on the home page', async () => {

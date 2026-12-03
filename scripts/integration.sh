@@ -25,8 +25,8 @@
 # is unset, and AXIS_INTEGRATION_SHARD wins when both are set. scripts/lib/integration-shard.mjs gives each shard its
 # test classes by their durations in tests/Axis.Integration.Tests/class-durations.json. A shard expects
 # the scenario suites only when it holds the class that writes them: ScenarioRunnerTests. Shard 1 also
-# runs the control plane suite, and runs only that suite when the split gives it no class, since that
-# suite alone outweighs a shard's share. The shard cannot be combined with arguments.
+# runs the control plane suite, and runs only that suite when the split gives it no class, which happens
+# when that suite alone outweighs a shard's share. The shard cannot be combined with arguments.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/lib/test-results.sh

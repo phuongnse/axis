@@ -8,6 +8,7 @@ import { studioResourceAddress } from '../platform/studioAddress'
 import { StudioConnectionContext } from '../platform/studioConnection'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
+import { expectNothingHappened } from '../test/nothingHappened'
 import { StudioKindList } from './StudioKindList'
 
 const application = 'PurchaseRequests'
@@ -64,8 +65,8 @@ function renderList(address = '/studio?app=PurchaseRequests&kind=entity', kind =
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('StudioKindList', () => {
@@ -115,15 +116,18 @@ describe('StudioKindList', () => {
   })
 
   it('has no sort on the Description header', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     const requested = stubList(() => answer([row('e1', 'Supplier')]))
     renderList()
     await screen.findByText('Supplier')
 
-    await userEvent.click(screen.getByRole('columnheader', { name: 'Description' }))
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await user.click(screen.getByRole('columnheader', { name: 'Description' }))
 
-    expect(requested()).toEqual([`${path}?locale=en`])
-    expect(screen.getByTestId('location')).not.toHaveTextContent('sort=')
+    await expectNothingHappened(() => {
+      expect(requested()).toEqual([`${path}?locale=en`])
+      expect(screen.getByTestId('location')).not.toHaveTextContent('sort=')
+    })
   })
 
   it('reads the range of the page and keeps a page size in the address', async () => {

@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { cardGroups } from "../../../web/src/designSystem/cardOrder";
 import { openHarness } from "../design-system";
+import { waitForOneOf } from "../states";
 import {
   backgroundOf,
   contrast,
@@ -295,7 +296,17 @@ async function sweepCard(
     findings.push(...findingsOf(preview, state, mode, samples));
   };
 
-  if ((await chooser.count()) > 0) {
+  // A card has either a State chooser or no chooser. The figure state needs a card without one, so one state shows.
+  const layout = await waitForOneOf({
+    chooser,
+    figures: card
+      .filter({
+        hasNot: page.getByRole("radiogroup", { name: "State", exact: true }),
+      })
+      .getByRole("figure")
+      .first(),
+  });
+  if (layout === "chooser") {
     const captions = (await chooser.locator("label").allTextContents()).map(
       (caption) => caption.trim(),
     );

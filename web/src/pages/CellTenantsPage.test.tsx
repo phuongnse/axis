@@ -5,7 +5,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import platformVietnamese from '../../../src/Axis.Presentation/Texts/vi.json'
 import type { CellJob, CellTenant } from '../platform/cell'
-import { chooseOption, formItem, openDropdown, optionTexts } from '../test/antd'
+import {
+  cards,
+  chooseOption,
+  datePicker,
+  dropdownListHolder,
+  formItem,
+  openDropdown,
+  optionTexts,
+  shownDropdown,
+} from '../test/antd'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
@@ -197,10 +206,7 @@ const address = () => screen.getByTestId('address').textContent!
 
 /** Scrolls the open dropdown's list, which antd draws only in part, to `top`. */
 function scrollOpenList(top: number) {
-  const holder = document.querySelector<HTMLElement>(
-    '.ant-select-dropdown:not(.ant-select-dropdown-hidden) .ant-select-dropdown-list-holder',
-  )
-  fireEvent.scroll(holder!, { target: { scrollTop: top } })
+  fireEvent.scroll(dropdownListHolder(shownDropdown()!), { target: { scrollTop: top } })
 }
 
 /** The options of the open list, read at the bottom and then at the top, as antd draws only the options in view. */
@@ -351,7 +357,7 @@ describe('CellTenantsPage', () => {
     await openDropdown()
     scrollOpenList(128)
     await chooseOption('Newest archive')
-    expect(dialog().querySelector('.ant-picker')).not.toBeNull()
+    expect(datePicker(dialog())).not.toBeNull()
     // The list keeps its scroll when it opens again, so it goes back to the top before Status is picked.
     await userEvent.click(column())
     await openDropdown()
@@ -428,7 +434,7 @@ describe('CellTenantsPage', () => {
     const heading = screen.getByRole('heading', { level: 1, name: 'Tenants' })
     const table = await screen.findByTestId('cell-tenants')
     expect(heading.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(document.querySelector('.ant-card')).toBeNull()
+    expect(cards()).toEqual([])
   })
 
   it('loads the tenants again when Refresh is pressed', async () => {
@@ -619,7 +625,7 @@ describe('CellTenantsPage', () => {
     const jobs = await within(dialog).findByTestId('cell-jobs')
     expect(jobs).toHaveTextContent('create')
     expect(counts.lists).toBe(1)
-    await waitFor(() => expect(jobs).toHaveTextContent('Succeeded'), { timeout: 5000 })
+    await waitFor(() => expect(jobs).toHaveTextContent('Succeeded'))
     await waitFor(() => expect(counts.lists).toBe(2))
     expect(within(dialog).queryByRole('button', { name: 'Create' })).not.toBeInTheDocument()
     await user.click(closeButton(dialog))

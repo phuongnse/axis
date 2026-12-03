@@ -22,7 +22,19 @@ import { requiredMark } from './requiredMark'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
 import { withAntdStyles } from '../test/antdStyles'
-import { chooseOption, formItem, formMessages, hasFieldError, hasFieldWarning, isRequiredLabel } from '../test/antd'
+import {
+  chooseOption,
+  compactGroupOf,
+  formItem,
+  formMessages,
+  hasErrorStatus,
+  hasFieldError,
+  hasFieldWarning,
+  inputRoot,
+  isFieldValidating,
+  isRequiredLabel,
+  validatingIcon,
+} from '../test/antd'
 
 const texts = {}
 const catalogs = [{ texts, fallbackTexts: texts }]
@@ -289,8 +301,8 @@ describe('AxisField status', () => {
 
     const input = screen.getByRole('textbox', { name: 'Name' })
     expect(input).toHaveAttribute('aria-busy', 'true')
-    expect(formItem(input)).toHaveClass('ant-form-item-is-validating')
-    expect(formItem(input).querySelector('.ant-form-item-feedback-icon-validating .anticon-loading')).not.toBeNull()
+    expect(isFieldValidating(input)).toBe(true)
+    expect(validatingIcon(input)).not.toBeNull()
   })
 
   it('keeps the same input as its status changes, so typing into it is not interrupted', () => {
@@ -522,7 +534,7 @@ describe('AxisField error outside a form', () => {
     const input = screen.getByRole('textbox', { name: 'Name' })
     expect(screen.getByText('Enter a name.')).toBeVisible()
     expect(input).toHaveAttribute('aria-invalid', 'true')
-    expect(input).toHaveClass('ant-input-status-error')
+    expect(hasErrorStatus(input)).toBe(true)
     expect(input).toHaveAccessibleDescription('Enter a name. Letters and digits.')
   })
 
@@ -535,7 +547,7 @@ describe('AxisField error outside a form', () => {
 
     const input = screen.getByRole('textbox', { name: 'Name' })
     expect(input).not.toHaveAttribute('aria-invalid')
-    expect(input).not.toHaveClass('ant-input-status-error')
+    expect(hasErrorStatus(input)).toBe(false)
     expect(input).toHaveAccessibleDescription('Letters and digits.')
   })
 
@@ -563,22 +575,28 @@ describe('AxisField input width', () => {
       input: <Select options={[{ value: 'open', label: 'Open' }]} onChange={() => {}} />,
       role: 'combobox',
       name: 'Status',
-      root: '.ant-select',
+      root: inputRoot,
     },
     {
       kind: 'a number box',
       input: <InputNumber onChange={() => {}} />,
       role: 'spinbutton',
       name: 'Status',
-      root: '.ant-input-number',
+      root: inputRoot,
     },
-    { kind: 'a text box', input: <Input onChange={() => {}} />, role: 'textbox', name: 'Status', root: 'input' },
+    {
+      kind: 'a text box',
+      input: <Input onChange={() => {}} />,
+      role: 'textbox',
+      name: 'Status',
+      root: (control: HTMLElement) => control,
+    },
     {
       kind: 'a date picker',
       input: <DatePicker onChange={() => {}} />,
       role: 'textbox',
       name: 'Status',
-      root: '.ant-picker',
+      root: inputRoot,
     },
     {
       kind: 'a select joined with its action',
@@ -595,7 +613,7 @@ describe('AxisField input width', () => {
       ),
       role: 'combobox',
       name: 'Status',
-      root: '.ant-space-compact',
+      root: compactGroupOf,
     },
   ]
 
@@ -606,7 +624,7 @@ describe('AxisField input width', () => {
       </AxisField>,
     )
 
-    expect(screen.getByRole(role, { name }).closest(root)).toHaveStyle({ width: '100%' })
+    expect(root(screen.getByRole(role, { name }))).toHaveStyle({ width: '100%' })
   })
 
   it.each(inputs)('makes $kind as wide as the field outside a form', ({ input, role, name, root }) => {
@@ -616,7 +634,7 @@ describe('AxisField input width', () => {
       </AxisField>,
     )
 
-    expect(screen.getByRole(role, { name }).closest(root)).toHaveStyle({ width: '100%' })
+    expect(root(screen.getByRole(role, { name }))).toHaveStyle({ width: '100%' })
   })
 })
 
@@ -628,7 +646,7 @@ describe('AxisField input that keeps its own width', () => {
     input: React.JSX.Element
     role: string
     name: string
-    root: string
+    root: (control: HTMLElement) => HTMLElement
     formProps: Pick<FormItemProps, 'valuePropName' | 'getValueFromEvent'>
   }[] = [
     {
@@ -636,7 +654,7 @@ describe('AxisField input that keeps its own width', () => {
       input: <Checkbox />,
       role: 'checkbox',
       name: 'Status',
-      root: '.ant-checkbox-wrapper',
+      root: inputRoot,
       formProps: { valuePropName: 'checked' },
     },
     {
@@ -648,7 +666,7 @@ describe('AxisField input that keeps its own width', () => {
       ),
       role: 'radiogroup',
       name: 'Status',
-      root: '.ant-radio-group',
+      root: inputRoot,
       formProps: {},
     },
     {
@@ -656,7 +674,7 @@ describe('AxisField input that keeps its own width', () => {
       input: <Switch />,
       role: 'switch',
       name: 'Status',
-      root: '.ant-switch',
+      root: inputRoot,
       formProps: { valuePropName: 'checked' },
     },
     {
@@ -668,7 +686,7 @@ describe('AxisField input that keeps its own width', () => {
       ),
       role: 'button',
       name: 'Choose',
-      root: '.ant-upload-wrapper',
+      root: inputRoot,
       formProps: { valuePropName: 'fileList', getValueFromEvent: (event: { fileList?: unknown }) => event.fileList },
     },
   ]
@@ -680,7 +698,7 @@ describe('AxisField input that keeps its own width', () => {
       </AxisField>,
     )
 
-    expect(screen.getByRole(role, { name }).closest(root)).not.toHaveStyle({ width: '100%' })
+    expect(root(screen.getByRole(role, { name }))).not.toHaveStyle({ width: '100%' })
   })
 
   it.each(boxes)('keeps $kind its own width outside a form', ({ input, role, name, root }) => {
@@ -690,6 +708,6 @@ describe('AxisField input that keeps its own width', () => {
       </AxisField>,
     )
 
-    expect(screen.getByRole(role, { name }).closest(root)).not.toHaveStyle({ width: '100%' })
+    expect(root(screen.getByRole(role, { name }))).not.toHaveStyle({ width: '100%' })
   })
 })

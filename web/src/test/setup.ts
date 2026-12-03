@@ -1,10 +1,15 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { afterAll, afterEach, expect, vi } from 'vitest'
+import { setApiGuard } from '../platform/apiGuard'
 import { resetCurrentUser } from '../platform/currentUserCache'
+import { resetSidePanelWidth } from '../platform/sidePanelWidth'
+import { setHostSite } from '../platform/siteLinks'
 import { resetSignInNeeded } from '../platform/signInNeeded'
+import { resetFocusFollowsTab } from '../platform/tabFocus'
 import { recordAntdDeprecation, takeAntdDeprecations } from './antdDeprecations'
 import { installStyleSwitch } from './antdStyles'
+import { matchMediaAnswering } from './matchMedia'
 
 // Ant Design 6 keeps deprecated props in its types, so only its runtime warning shows them. Record it to fail the test.
 const consoleError = console.error.bind(console)
@@ -13,12 +18,28 @@ console.error = (...args: unknown[]) => {
   consoleError(...args)
 }
 
+// A wait (`findBy…`, `waitFor`) that passes no time-out of its own uses this one. It stays below Vitest's `testTimeout`
+// in web/vite.config.ts, so a failed wait reports its last state before the test times out, see docs/testing.md#rules-for-tests.
+configure({ asyncUtilTimeout: 10_000 })
+
+// The address the file starts at. After each test the setup puts it back, so no test starts where an earlier one left the browser,
+// see docs/testing.md#rules-for-tests.
+const startAddress = window.location.href
+
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  // A function that a test replaced with `vi.spyOn` gets its original back, see docs/testing.md#rules-for-tests.
+  vi.restoreAllMocks()
   localStorage.clear()
   resetSignInNeeded()
   resetCurrentUser()
+  // Module state that a test can change, and the address, go back to their start, see docs/testing.md#rules-for-tests.
+  setHostSite(null)
+  setApiGuard(null)
+  resetFocusFollowsTab()
+  resetSidePanelWidth()
+  window.history.replaceState(null, '', startAddress)
   expect(takeAntdDeprecations(), 'Ant Design deprecation warnings').toEqual([])
 })
 
@@ -33,19 +54,12 @@ afterAll(() => {
 // Ant Design's styles stay out of jsdom until a test calls withAntdStyles(), see docs/development.md#unit-tests.
 installStyleSwitch()
 
-// jsdom does not implement matchMedia, which Ant Design and the theme provider use.
+// jsdom does not implement matchMedia, which Ant Design and the theme provider use. Every test asks for reduced motion,
+// as Playwright does, so dialogs and menus close at once. A test that proves an animation asks for motion through
+// stubMatchMedia, see docs/testing.md#rules-for-tests and docs/reference/frontend.md#reduced-motion.
 Object.defineProperty(window, 'matchMedia', {
   writable: true,
-  value: (query: string) => ({
-    matches: false,
-    media: query,
-    onchange: null,
-    addListener: () => {},
-    removeListener: () => {},
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    dispatchEvent: () => false,
-  }),
+  value: matchMediaAnswering(() => false),
 })
 
 // CodeMirror measures text with Range methods that jsdom does not implement.

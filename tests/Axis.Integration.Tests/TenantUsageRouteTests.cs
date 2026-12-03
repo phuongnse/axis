@@ -3,6 +3,8 @@ using System.Text.Json;
 using Axis.Configuration.Tests;
 using Axis.Server.Tests;
 using Axis.Tenancy;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 
 namespace Axis.Integration.Tests;
@@ -19,6 +21,9 @@ public sealed class TenantUsageRouteTests(KeycloakFixture keycloak) : IAsyncLife
     private const long StorageLimit = 1_000_000;
 
     private readonly PostgreSqlFixture _database = new();
+
+    // The host's clock. It stays at the time the test started, so the route and the test agree on today.
+    private readonly ManualClock _clock = new();
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
@@ -37,7 +42,7 @@ public sealed class TenantUsageRouteTests(KeycloakFixture keycloak) : IAsyncLife
         // Creating the client started the server. Seeding the first sample migrates the platform tables.
         await StorageQuotaHost.SeedUsageAsync(main, "a", 100, 20, CancellationToken);
         await StorageQuotaHost.SeedUsageAsync(main, "b", 1, 1, CancellationToken);
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = DateOnly.FromDateTime(_clock.GetUtcNow().UtcDateTime);
         await InsertDayAsync(main, "a", today, databaseBytes: 100, fileBytes: 20, emailsSent: 7, connectorCalls: 3, workItemsRun: 5);
         await InsertDayAsync(main, "a", today.AddDays(-3), databaseBytes: 90, fileBytes: 10, emailsSent: 2, connectorCalls: 0, workItemsRun: 1);
         await InsertDayAsync(main, "a", today.AddDays(-40), databaseBytes: 1, fileBytes: 1, emailsSent: 0, connectorCalls: 0, workItemsRun: 0);
@@ -120,6 +125,7 @@ public sealed class TenantUsageRouteTests(KeycloakFixture keycloak) : IAsyncLife
         var authority = await keycloak.StartAsync();
         return StudioPublishTests.NewFactory(folder, [("a", HostA, main)]).WithWebHostBuilder(builder =>
         {
+            builder.ConfigureTestServices(services => services.AddSingleton<TimeProvider>(_clock));
             builder.UseSetting("Tenants:a:Oidc:Authority", authority.ToString());
             builder.UseSetting("Tenants:a:Oidc:UsersClientSecret", KeycloakFixture.UsersClientSecret);
             builder.UseSetting("Users:AdministratorRole", "author");

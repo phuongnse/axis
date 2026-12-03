@@ -9,6 +9,7 @@ import { ContentInsetContext } from '../platform/contentInsetContext'
 import { designTokensFor } from '../platform/designTokens'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
+import { buttonColor, buttonVariant, dialogBox } from '../test/antd'
 import { ObjectListTable, type ObjectListColumn } from './ObjectListTable'
 
 const items = [
@@ -224,7 +225,7 @@ describe('the list of objects', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add module…' }))
     const dialog = await screen.findByRole('dialog', { name: 'Add module' })
 
-    expect(dialog.closest('.ant-modal')).toHaveStyle({ width: `${designTokensFor('light').size.dialog.large}px` })
+    expect(dialogBox(dialog)).toHaveStyle({ width: `${designTokensFor('light').size.dialog.large}px` })
   })
 
   it('calls onDone right after Done writes the item, and onCancel on Cancel, not the other', async () => {
@@ -245,7 +246,8 @@ describe('the list of objects', () => {
     const onChange = renderList(vi.fn())
 
     const add = within(screen.getByTestId('axis-table-actions')).getByRole('button', { name: 'Add module…' })
-    expect(add).toHaveClass('ant-btn-color-primary', 'ant-btn-variant-outlined')
+    expect(buttonColor(add)).toBe('primary')
+    expect(buttonVariant(add)).toBe('outlined')
     expect(screen.getAllByRole('button', { name: 'Add module…' })).toHaveLength(1)
     await userEvent.click(add)
     expect(await screen.findByRole('dialog', { name: 'Add module' })).toBeVisible()

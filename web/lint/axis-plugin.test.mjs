@@ -482,6 +482,151 @@ describe('axis/exact-locators', () => {
   })
 })
 
+describe('axis/no-sleep', () => {
+  const rules = { 'axis/no-sleep': 'error' }
+
+  it('reports a sleep built on a promise and setTimeout', () => {
+    const source = [
+      'await new Promise((resolve) => setTimeout(resolve, 50))',
+      "new Promise((r) => setTimeout(() => r('pending'), 0))",
+      'function pause(ms) {',
+      '  return new Promise((r) => window.setTimeout(r, ms))',
+      '}',
+      'await act(() => new Promise(function (r) { globalThis.setTimeout(r, 0) }))',
+      '',
+    ].join('\n')
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([
+      'axis(no-sleep):1',
+      'axis(no-sleep):2',
+      'axis(no-sleep):4',
+      'axis(no-sleep):6',
+    ])
+  })
+
+  it('reports a sleep from node:timers/promises under any local name', () => {
+    const source = "import { setTimeout as sleep } from 'node:timers/promises'\nawait sleep(10)\n"
+    expect(lint(source, { rules, extension: 'ts' })).toEqual(['axis(no-sleep):2'])
+  })
+
+  it('allows a timer that a component starts', () => {
+    const source = 'useEffect(() => {\n  setTimeout(() => setWidth(1), 400)\n}, [])\n'
+    expect(lint(source, { rules })).toEqual([])
+  })
+
+  it('allows fake timers, a comment and a string that name setTimeout', () => {
+    const source =
+      "// await new Promise((r) => setTimeout(r, 5))\nconst a = 'setTimeout'\nawait vi.advanceTimersByTimeAsync(400)\n"
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([])
+  })
+})
+
+describe('axis/wait-for-state', () => {
+  const rules = { 'axis/wait-for-state': 'error' }
+
+  it('reports a fixed wait on a page or a frame, optional or not', () => {
+    const source = [
+      'await page.waitForTimeout(100)',
+      'await frame.waitForTimeout(5)',
+      'await page?.waitForTimeout(1)',
+      '',
+    ].join('\n')
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([
+      'axis(wait-for-state):1',
+      'axis(wait-for-state):2',
+      'axis(wait-for-state):3',
+    ])
+  })
+
+  it('reports a fixed wait written with a string key', () => {
+    expect(lint("await page['waitForTimeout'](100)\n", { rules, extension: 'ts' })).toEqual(['axis(wait-for-state):1'])
+  })
+
+  it('allows a wait for an event, a response or a retrying assertion', () => {
+    const source = [
+      "await page.waitForEvent('download')",
+      'await page.waitForResponse(() => true)',
+      'await expect(x).toBeVisible()',
+      '',
+    ].join('\n')
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([])
+  })
+
+  it('does not report a comment or a string that names waitForTimeout', () => {
+    const source = "// await page.waitForTimeout(100)\nconst a = 'waitForTimeout'\n"
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([])
+  })
+
+  it('reports a fixed wait in a spec and in a helper, with the config of tests/e2e', () => {
+    const source = 'export const pause = (page) => page.waitForTimeout(100)\n'
+    const copy = path.join(folder, 'e2e-wait')
+    mkdirSync(path.join(copy, 'specs'), { recursive: true })
+    const configFile = path.join(copy, '.oxlintrc.json')
+    // The copy sits outside tests/e2e, so the plugin is named by its path.
+    writeFileSync(configFile, JSON.stringify(readConfig(path.join(webRoot, '../tests/e2e/.oxlintrc.json'))))
+    writeFileSync(path.join(copy, 'specs/a.spec.ts'), source)
+    writeFileSync(path.join(copy, 'helper.ts'), source)
+    const run = (file) =>
+      JSON.parse(
+        spawnSync(oxlint, ['-c', configFile, '--format', 'json', file], { cwd: copy, encoding: 'utf8' }).stdout,
+      ).diagnostics.map((diagnostic) => diagnostic.code)
+    expect(run('specs/a.spec.ts')).toEqual(['axis(wait-for-state)'])
+    expect(run('helper.ts')).toEqual(['axis(wait-for-state)'])
+  })
+
+  it('reports a branch on a read in an if, a ternary, a loop and a do-while', () => {
+    const source = [
+      'if (await x.isVisible()) {}',
+      'const a = (await x.count()) > 0 ? 1 : 2',
+      'while (!(await x.isHidden())) {}',
+      'for (let i = 0; (await next.count()) > 0; i++) {}',
+      'do {} while (await x.isVisible())',
+      "test('t', async () => { if (await x.isVisible()) {} })",
+      "if (await x['isHidden']()) {}",
+      '',
+    ].join('\n')
+    expect(lint(source, { rules, extension: 'ts' })).toEqual(
+      [1, 2, 3, 4, 5, 6, 7].map((line) => `axis(wait-for-state):${line}`),
+    )
+  })
+
+  it('allows a retrying assertion, a read inside toPass or expect.poll, and a read that is not a branch', () => {
+    const source = [
+      'await expect(x).toBeVisible()',
+      'await expect(x).toHaveCount(0)',
+      'await expect(async () => {',
+      '  if (await x.isVisible()) await x.click()',
+      '}).toPass()',
+      'await expect.poll(async () => ((await x.count()) > 0 ? 1 : 0)).toBe(1)',
+      'const n = await x.count()',
+      "if (state === 'vietnamese') {}",
+      '',
+    ].join('\n')
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([])
+  })
+
+  it('does not report a comment or a string that names a branch on a read', () => {
+    const source = "// if (await x.isVisible()) {}\nconst s = 'if (await x.count() > 0) {}'\n"
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([])
+  })
+
+  it('reports a branch on a read in a spec and in a helper, with the config of tests/e2e', () => {
+    const source = 'export const pick = async (x) => ((await x.isVisible()) ? 1 : 2)\n'
+    const copy = path.join(folder, 'e2e-read')
+    mkdirSync(path.join(copy, 'specs'), { recursive: true })
+    const configFile = path.join(copy, '.oxlintrc.json')
+    // The copy sits outside tests/e2e, so the plugin is named by its path.
+    writeFileSync(configFile, JSON.stringify(readConfig(path.join(webRoot, '../tests/e2e/.oxlintrc.json'))))
+    writeFileSync(path.join(copy, 'specs/a.spec.ts'), source)
+    writeFileSync(path.join(copy, 'helper.ts'), source)
+    const run = (file) =>
+      JSON.parse(
+        spawnSync(oxlint, ['-c', configFile, '--format', 'json', file], { cwd: copy, encoding: 'utf8' }).stdout,
+      ).diagnostics.map((diagnostic) => diagnostic.code)
+    expect(run('specs/a.spec.ts')).toEqual(['axis(wait-for-state)'])
+    expect(run('helper.ts')).toEqual(['axis(wait-for-state)'])
+  })
+})
+
 describe('the rules of web/.oxlintrc.json', () => {
   const realConfig = readConfig(path.join(webRoot, '.oxlintrc.json'))
 
@@ -577,6 +722,25 @@ describe('the rules of web/.oxlintrc.json', () => {
     expect(run('src/pages/Panel.test.tsx')).toEqual([])
     expect(run('src/platform/ConsoleMonitor.tsx')).toEqual(['axis(no-card-panel)'])
     expect(run('src/platform/Chart.tsx')).toEqual([])
+  })
+
+  it('refuses a sleep in a test file and allows it in a shared test helper', () => {
+    const copy = path.join(folder, 'real-config-sleep')
+    mkdirSync(path.join(copy, 'src/test'), { recursive: true })
+    mkdirSync(path.join(copy, 'src/pages'), { recursive: true })
+    const configFile = path.join(copy, '.oxlintrc.json')
+    const source = 'export const pause = () => new Promise((resolve) => setTimeout(resolve, 5))\n'
+    writeFileSync(configFile, JSON.stringify(realConfig))
+    writeFileSync(path.join(copy, 'src/pages/Page.test.tsx'), source)
+    writeFileSync(path.join(copy, 'src/pages/helper.test.ts'), source)
+    writeFileSync(path.join(copy, 'src/test/setup.ts'), source)
+    const run = (file) =>
+      JSON.parse(
+        spawnSync(oxlint, ['-c', configFile, '--format', 'json', file], { cwd: copy, encoding: 'utf8' }).stdout,
+      ).diagnostics.map((diagnostic) => diagnostic.code)
+    expect(run('src/pages/Page.test.tsx')).toEqual(['axis(no-sleep)'])
+    expect(run('src/pages/helper.test.ts')).toEqual(['axis(no-sleep)'])
+    expect(run('src/test/setup.ts')).toEqual([])
   })
 
   it('reports Object.assign, DOMParser and a Table imported from antd', () => {

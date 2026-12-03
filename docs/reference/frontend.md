@@ -131,7 +131,8 @@ When the browser or the operating system asks for reduced motion (`prefers-reduc
 Ant Design's motion off, so dialogs, drawers, menus, messages and overlays show and hide at once. The SPA follows a
 change of the setting while a page is open, without a reload, and the design-system previews follow it too. Without
 the preference, motion stays on. Playwright asks for reduced motion in every project, so no end-to-end step clicks
-during an opening animation, and a spec that proves a wait asks for motion again.
+during an opening animation, and a spec that proves a wait asks for motion again. Vitest's setup asks for reduced
+motion in every test too, and a test that proves an animation asks for motion again through `stubMatchMedia`.
 
 ## Shown values
 
