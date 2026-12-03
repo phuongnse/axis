@@ -12,7 +12,7 @@ import type {
   ConsoleWebhookDeliveryPage,
 } from '../platform/console'
 import { TextProvider } from '../platform/TextProvider'
-import { optionTexts } from '../test/antd'
+import { cards, optionTexts, tagOf } from '../test/antd'
 import { expectTitleAloneInBand } from '../test/pageBand'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { PlatformContext, type Platform } from './context'
@@ -339,7 +339,7 @@ describe('ConsolePage', () => {
     for (const [title, testId] of monitors) {
       expect(await screen.findByRole('region', { name: platformEnglish[title] })).toBe(screen.getByTestId(testId))
     }
-    expect(document.querySelector('.ant-card')).toBeNull()
+    expect(cards()).toEqual([])
   })
 
   it('shows the forbidden page on a 403', async () => {
@@ -482,7 +482,7 @@ describe('ConsolePage', () => {
       expect(await within(view).findByRole('columnheader', { name: title })).toBeVisible()
     }
     const leave = (await within(view).findByText('LeaveHook')).closest('tr')!
-    expect(within(leave).getByText('Delivered', { selector: '.ant-tag' })).toBeVisible()
+    expect(tagOf(within(leave).getByText('Delivered'))).toBeVisible()
     expect(within(leave).getByText('Delivered').closest('[data-tone]')).toHaveAttribute('data-tone', 'success')
     expect(within(leave).getByText('200')).toBeVisible()
     const order = within(view).getByText('OrderHook').closest('tr')!
@@ -596,7 +596,7 @@ describe('ConsolePage', () => {
 
     await user.click(await screen.findByTestId(`console-dead-letter-${command}-d2`))
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText(title, { selector: '.ant-modal-title' })).toBeInTheDocument()
+    expect(within(dialog).getByText(title)).toBeInTheDocument()
     expect(server.requests.filter((request) => request.startsWith('POST'))).toEqual([])
 
     await user.click(within(dialog).getByRole('button', { name: 'Send' }))

@@ -7,7 +7,7 @@ import platformVietnamese from '../../../src/Axis.Presentation/Texts/vi.json'
 import { TextProvider } from '../platform/TextProvider'
 import { StudioConnectionContext } from '../platform/studioConnection'
 import { ThemeModeProvider } from '../platform/theme'
-import { chooseOption, formItem } from '../test/antd'
+import { buttonColor, buttonVariant, chooseOption, formItem } from '../test/antd'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { followLink, renderGuarded } from '../test/leaveGuard'
 import type { StudioDiagnostic, StudioResource } from '../platform/studio'
@@ -146,7 +146,8 @@ describe('StudioModuleContract', () => {
       [transitions, 'Add transition'],
     ] as const) {
       const add = within(within(table).getByTestId('axis-table-actions')).getByRole('button', { name })
-      expect(add).toHaveClass('ant-btn-color-primary', 'ant-btn-variant-outlined')
+      expect(buttonColor(add)).toBe('primary')
+      expect(buttonVariant(add)).toBe('outlined')
       expect(within(table).getAllByRole('button', { name })).toHaveLength(1)
     }
   })

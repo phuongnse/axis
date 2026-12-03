@@ -10,7 +10,7 @@ import type { StudioNames } from '../platform/studio'
 import { StudioNamesContext } from '../platform/studioNames'
 import { ThemeModeProvider } from '../platform/theme'
 import { useThemeMode } from '../platform/themeMode'
-import { chooseOption, emptyDescription, optionTexts, shownDropdown } from '../test/antd'
+import { buttonVariant, chooseOption, emptyDescription, optionTexts, shownDropdown } from '../test/antd'
 import { FormSteps } from './FormSteps'
 import { LabelTextsContext } from './labelTextsContext'
 
@@ -128,7 +128,7 @@ describe('FormSteps', () => {
     renderSteps(steps)
 
     const part = screen.getByTestId('studio-section-steps')
-    expect(within(part).getByRole('button', { name: 'Add step' })).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(within(part).getByRole('button', { name: 'Add step' }))).toBe('outlined')
   })
 
   it('shows Move up, Move down and Delete step as three icon buttons in that order, with no Actions menu', () => {

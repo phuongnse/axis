@@ -14,7 +14,7 @@ import { newWidget } from '../platform/pageWidgets'
 import { loadKindSchema } from '../platform/studioSchemas'
 import { ThemeModeProvider } from '../platform/theme'
 import { TextProvider } from '../platform/TextProvider'
-import { chooseOption } from '../test/antd'
+import { chooseOption, selectRoot } from '../test/antd'
 import { StudioEditor } from './StudioEditor'
 import { StudioPageCanvas } from './StudioPageCanvas'
 import { editJson, jsonText } from '../test/jsonView'
@@ -292,12 +292,7 @@ describe('the Design tab of a page', () => {
     expect(within(canvas).queryByTestId('chart-widget')).not.toBeInTheDocument()
 
     await openTab('Form')
-    await chooseOption(
-      'chart',
-      await screen
-        .findByRole('combobox', { name: 'Add widget' })
-        .then((box) => box.closest<HTMLElement>('.ant-select')!),
-    )
+    await chooseOption('chart', await screen.findByRole('combobox', { name: 'Add widget' }).then(selectRoot))
     await openTab('Design')
     expect(await screen.findByTestId('chart-widget')).toHaveTextContent('Requests by status')
     expect(posts.at(-1)!.widgets.map((widget) => widget.type)).toEqual(['kpi', 'chart'])
@@ -491,10 +486,7 @@ describe('the Design tab of a page', () => {
       const { design, posts } = await openDesign([{ type: 'kpi' }])
       expect(within(design).queryByTestId('chart-widget')).not.toBeInTheDocument()
 
-      await chooseOption(
-        'chart',
-        within(design).getByRole('combobox', { name: 'Widget type' }).closest<HTMLElement>('.ant-select')!,
-      )
+      await chooseOption('chart', selectRoot(within(design).getByRole('combobox', { name: 'Widget type' })))
 
       expect(await screen.findByTestId('chart-widget')).toBeInTheDocument()
       expect(posts.at(-1)!.widgets[0].type).toBe('chart')
@@ -879,7 +871,7 @@ describe('the Design tab of a page', () => {
       }
 
       expect(screen.getByTestId('location')).toHaveTextContent(before!)
-      expect(document.querySelector('.ant-modal')).toBeNull()
+      expect(screen.queryByRole('dialog', { hidden: true })).toBeNull()
       expect(screen.queryByTestId('table-action-error')).not.toBeInTheDocument()
       expect(appRequests(fetchMock)).toEqual([])
     })

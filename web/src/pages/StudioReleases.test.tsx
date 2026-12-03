@@ -6,6 +6,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { TextProvider } from '../platform/TextProvider'
 import type { StudioRelease, StudioReleaseBlocker, StudioReleaseListRow, StudioReleases } from '../platform/studio'
 import { ThemeModeProvider } from '../platform/theme'
+import { dialogFooter } from '../test/antd'
 import { expectNothingHappened } from '../test/nothingHappened'
 import { StudioReleasesList } from './StudioReleases'
 
@@ -336,7 +337,7 @@ describe.each(['light', 'dark'])('StudioReleasesList in %s mode', (mode) => {
     ])
     expect(within(dialog).queryByRole('button', { name: 'Activate' })).not.toBeInTheDocument()
     expect(within(dialog).queryByTestId('studio-activate-release')).not.toBeInTheDocument()
-    const footer = dialog.querySelector('.ant-modal-footer') as HTMLElement
+    const footer = dialogFooter(dialog)
     expect(
       within(footer)
         .getAllByRole('button')
@@ -357,7 +358,7 @@ describe.each(['light', 'dark'])('StudioReleasesList in %s mode', (mode) => {
 
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByRole('button', { name: 'Activate' })).toBeDisabled()
-    expect(dialog.querySelector('.ant-spin')).not.toBeNull()
+    expect(dialog.querySelector('[aria-busy="true"]')).not.toBeNull()
     expect(within(dialog).queryByTestId('studio-activate-release')).not.toBeInTheDocument()
   })
 

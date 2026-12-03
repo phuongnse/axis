@@ -8,7 +8,7 @@ import { TextProvider } from '../platform/TextProvider'
 import type { StudioMatrixCell, StudioMatrixRole, StudioNames, StudioPolicyMatrix } from '../platform/studio'
 import { studioResourceAddress } from '../platform/studioAddress'
 import { ThemeModeProvider } from '../platform/theme'
-import { chooseOption, emptyDescription, optionTexts, removeTag } from '../test/antd'
+import { buttonVariant, chooseOption, emptyDescription, optionTexts, removeTag } from '../test/antd'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { StudioPolicyMatrixTable } from './StudioPolicyMatrix'
 
@@ -367,8 +367,8 @@ describe.each(['light', 'dark'])('StudioPolicyMatrixTable in %s mode', (mode) =>
     const panel = screen.getByRole('region', { name: 'Grants of employee on PurchaseRequest' })
     const addGrant = await within(panel).findByRole('button', { name: 'Add grant' })
 
-    expect(addGrant).toHaveClass('ant-btn-variant-outlined')
-    expect(addGrant).not.toHaveClass('ant-btn-variant-text')
+    expect(buttonVariant(addGrant)).toBe('outlined')
+    expect(buttonVariant(addGrant)).not.toBe('text')
   })
 
   it('says a cell has no grant', async () => {

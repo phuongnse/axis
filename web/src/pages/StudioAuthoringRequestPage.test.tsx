@@ -18,6 +18,7 @@ import type {
 import { studioResourceAddress } from '../platform/studioAddress'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
+import { alertDescription, typographyOf } from '../test/antd'
 import { StudioAuthoringRequestPage } from './StudioAuthoringRequestPage'
 import { requestName } from './studioAuthoringRequest'
 
@@ -1015,7 +1016,7 @@ describe('the Work item', () => {
     const item = await work()
     const standing = within(item).getByText('Fix round 2')
     expect(standing).toBeVisible()
-    expect(within(item).getByText('Work').closest('.ant-typography')?.parentElement).toContainElement(standing)
+    expect(typographyOf(within(item).getByText('Work')).parentElement).toContainElement(standing)
   })
 })
 
@@ -1412,7 +1413,7 @@ describe('StudioAuthoringRequestPage Result item', () => {
     expect(alert).toHaveTextContent(
       'AI could not finish this request. The checks still failed after the last fix round.',
     )
-    expect(alert.querySelector('.ant-alert-description')).toBeNull()
+    expect(alertDescription(alert)).toBeNull()
 
     const checks = screen.getByTestId('studio-ai-request-checks')
     expect(within(checks).getByText('Failed')).toBeVisible()
