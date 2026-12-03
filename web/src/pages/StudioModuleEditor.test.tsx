@@ -311,12 +311,10 @@ describe('StudioModuleEditor', () => {
       module: 'checklists',
     })
 
-    expect(await screen.findByTestId('studio-process-design', undefined, { timeout: 5000 })).toBeInTheDocument()
+    expect(await screen.findByTestId('studio-process-design')).toBeInTheDocument()
     expect(screen.getByTestId('studio-module-reset-all')).toBeInTheDocument()
     expect(screen.queryByTestId('studio-entity-designer')).toBeNull()
-    expect(
-      await screen.findByRole('button', { name: 'submit, operation, Added' }, { timeout: 5000 }),
-    ).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'submit, operation, Added' })).toBeInTheDocument()
   })
 
   it('opens a module page in the page designer, marking a changed nested widget and a removed one', async () => {
@@ -344,7 +342,7 @@ describe('StudioModuleEditor', () => {
       { id: 'page-id', kind: 'page', name: 'budgets/Budgets', module: 'budgets' },
     )
 
-    expect(await screen.findByTestId('studio-page-design', undefined, { timeout: 5000 })).toBeInTheDocument()
+    expect(await screen.findByTestId('studio-page-design')).toBeInTheDocument()
     expect(screen.getByTestId('studio-module-reset-all')).toBeInTheDocument()
     expect(screen.getByTestId('studio-save')).toBeDisabled()
     expect(screen.getByRole('note', { name: 'list, changed by this application' })).toBeInTheDocument()
@@ -527,7 +525,7 @@ describe('StudioModuleEditor', () => {
         return reset ? read(null, form) : read(layer, form, [{ path: '/sections/0/fields/1', mark: 'changed' }])
       })
 
-      expect(await screen.findByTestId('studio-form-design', undefined, { timeout: 5000 })).toBeInTheDocument()
+      expect(await screen.findByTestId('studio-form-design')).toBeInTheDocument()
       expect(screen.getByTestId('studio-module-layer')).toBeInTheDocument()
       expect(screen.queryByTestId('studio-form-used-on')).toBeNull()
       expect(screen.getByRole('note', { name: 'amount, changed by this application' })).toBeInTheDocument()
@@ -543,7 +541,7 @@ describe('StudioModuleEditor', () => {
     it('draws the draft through the module draft route', async () => {
       const { fetchMock } = renderForm(() => read(null, form))
 
-      await screen.findByTestId('studio-form-design', undefined, { timeout: 5000 })
+      await screen.findByTestId('studio-form-design')
 
       await waitFor(() => expect(calls(fetchMock, 'POST').map(([url]) => url)).toContain(`${formPath}/page-metadata`))
     })
@@ -558,7 +556,7 @@ describe('StudioModuleEditor', () => {
         ),
       )
 
-      expect(await screen.findByTestId('studio-form-design', undefined, { timeout: 5000 })).toBeInTheDocument()
+      expect(await screen.findByTestId('studio-form-design')).toBeInTheDocument()
       expect(screen.getByRole('note', { name: 'main, changed by this application' })).toBeInTheDocument()
       const removed = screen.getByTestId('studio-layer-removed-/sections/0/fields/code')
       expect(within(removed).getByRole('note', { name: 'code, removed by this application' })).toBeInTheDocument()

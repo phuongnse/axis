@@ -68,7 +68,7 @@ describe.each(['light', 'dark'])('EndpointValues in %s mode', (mode) => {
   it('renders inside the theme root with a row per mapping', async () => {
     renderValues()
     // The first check waits for the lazy editor chunk, which can take long on a cold, busy machine.
-    await screen.findAllByTestId('studio-expression-type', undefined, { timeout: 5000 })
+    await screen.findAllByTestId('studio-expression-type')
 
     const root = screen.getByTestId('studio-field-/values')
     expect(root.closest(`[data-theme-mode=${mode}]`)).not.toBeNull()
@@ -150,7 +150,7 @@ describe('EndpointValues', () => {
     it('draws Remove as the trash icon in dangerText and names it on keyboard focus in dark mode', async () => {
       renderValues()
       // The first check waits for the lazy editor chunk, as the theme test does.
-      await screen.findAllByTestId('studio-expression-type', undefined, { timeout: 5000 })
+      await screen.findAllByTestId('studio-expression-type')
 
       const row = screen.getByTestId('studio-field-/values/department')
       const remove = within(row).getByRole('button', { name: 'Remove' })

@@ -28,16 +28,13 @@ export function openDropdown(containing?: string): Promise<HTMLElement> {
  * one to find. The name is the menu's `aria-label`.
  */
 export function shownMenu(name: string): Promise<HTMLElement> {
-  return waitFor(
-    () => {
-      const menus = [...document.querySelectorAll<HTMLElement>(`${openMenuSelector} [role="menu"]`)].filter(
-        (menu) => menu.getAttribute('aria-label') === name,
-      )
-      expect(menus).toHaveLength(1)
-      return menus[0]
-    },
-    { timeout: 5000 },
-  )
+  return waitFor(() => {
+    const menus = [...document.querySelectorAll<HTMLElement>(`${openMenuSelector} [role="menu"]`)].filter(
+      (menu) => menu.getAttribute('aria-label') === name,
+    )
+    expect(menus).toHaveLength(1)
+    return menus[0]
+  })
 }
 
 /** The popup that holds `menu`, which Ant Design gives the menu's minimum width. */

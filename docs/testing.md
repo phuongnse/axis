@@ -112,8 +112,10 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
     they start, and with real timers it waits for the signal that the watched step has run. Then it
     runs the check. A test that waits for something to happen waits for that state with `waitFor`.
     Testing Library's `asyncUtilTimeout` is set once in `web/src/test/setup.ts`, below Vitest's `testTimeout`, so a
-    failed wait reports its last state before the test times out. `web/src/test/waitTimeouts.test.ts` fails when a
-    Vitest test file or a helper in `web/src/test/` defines a constant that holds a wait time-out.
+    failed wait reports its last state before the test times out. A wait passes no time-out of its own, so every
+    wait uses that one. Only the design system's state previews under `web/src/designSystem/` keep a longer one.
+    `web/src/test/waitTimeouts.test.ts` fails when a Vitest test file or a helper in `web/src/test/` defines a
+    constant that holds a wait time-out, or when a test file outside `web/src/designSystem/` passes one to a wait.
     Oxlint's `axis/no-sleep` refuses a sleep built on `setTimeout` in every `*.test.ts` and
     `*.test.tsx` file under `web/`. The shared helpers in `web/src/test/` stay outside the rule.
   - **Today's date.** _(planned, #5476)_ A .NET test that needs today's date takes it from a fixed
@@ -131,8 +133,8 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
   - **Vitest state.** After each Vitest test, `web/src/test/setup.ts` resets keyboard-focus tracking, the host
     site of site links, the API guard and the side panel width kept in memory, and puts back the address the
     file started at. `web/src/test/cleanState.test.tsx` shows each one back at its start in the next test.
-  - **Vitest setup.** _(planned, #5469)_ Every Vitest test runs without motion, passes no time-out to a wait
-    and starts with every spied function restored.
+  - **Vitest setup.** _(planned, #5469)_ Every Vitest test runs without motion and starts with every spied
+    function restored.
   - **Library parts.** _(planned, #5472)_ A Vitest test finds a part of the UI library only through
     `web/src/test/antd.ts`, and lint refuses an `ant-` class in any other Vitest test file.
 
