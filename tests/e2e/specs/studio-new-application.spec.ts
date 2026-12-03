@@ -152,7 +152,7 @@ test.describe('Studio creates an application', () => {
     await page.goto(`${server.url}/studio?app=PurchaseRequests`)
 
     await expectBuiltInTemplateFirst(page)
-    await chooseTheme(page, 'Dark')
+    await chooseTheme(page, 'shell.theme.dark')
     await page.reload()
     await expect(page.locator('[data-theme-mode="dark"]')).toBeVisible()
     await expectBuiltInTemplateFirst(page)

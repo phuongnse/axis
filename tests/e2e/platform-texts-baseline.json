@@ -1,13 +1,4 @@
 {
-  "ai-authoring.ts": [
-    "Your request"
-  ],
-  "application-roles.ts": [
-    "Give",
-    "Give this role?",
-    "Given",
-    "Search"
-  ],
   "approvals.ts": [
     "Create",
     "Name",
@@ -21,9 +12,6 @@
   "department-budgets.ts": [
     "Choose…"
   ],
-  "design-system.ts": [
-    "State"
-  ],
   "dialogs.test.ts": [
     "Open"
   ],
@@ -33,17 +21,6 @@
   ],
   "purchase-requests.ts": [
     "Title"
-  ],
-  "rows.ts": [
-    "Actions"
-  ],
-  "service-desk-studio.ts": [
-    "Convert expression",
-    "Form",
-    "Save"
-  ],
-  "shell.ts": [
-    "More actions"
   ],
   "specs/account-password.spec.ts": [
     "Change password",

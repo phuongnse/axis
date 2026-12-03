@@ -56,7 +56,7 @@ test('a note status shows its label in English and Vietnamese, and the record ke
     },
     { times: 1 },
   )
-  await chooseLanguage(page, 'Tiếng Việt')
+  await chooseLanguage(page, 'shell.locale.vi')
   // The site stores the chosen language only once its texts have loaded, so the page waits for that first.
   await expectChosen(page.getByRole('combobox', { name: 'Trạng thái', exact: true }), 'Đang mở')
 

@@ -24,7 +24,7 @@ test('a person signs in on the Keycloak login page, returns to the home page, an
   await expect(page).toHaveURL(`${baseURL}/`)
   for (const mode of ['light', 'dark']) {
     if (mode === 'dark') {
-      await chooseTheme(page, 'Dark')
+      await chooseTheme(page, 'shell.theme.dark')
     }
     const shell = page.locator(`[data-theme-mode="${mode}"]`)
     await expect(shell.getByRole('banner').getByRole('button', { name: 'Requester User', exact: true })).toBeVisible()

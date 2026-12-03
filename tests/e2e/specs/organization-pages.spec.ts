@@ -88,7 +88,7 @@ test('a manager adds a department and an employee with a manager, and an employe
   const saved = ((await stored.json()) as { items: Employee[] }).items.filter((item) => item.values.fullName === member)
   expect(saved.map((item) => item.values.user)).toEqual(['employee'])
 
-  await chooseTheme(page, 'Dark')
+  await chooseTheme(page, 'shell.theme.dark')
   await page.reload()
   await expect(page.locator('[data-theme-mode="dark"]').first()).toBeVisible()
   await expect(page.getByRole('row', { name: new RegExp(member) })).toContainText(boss)
@@ -99,7 +99,7 @@ test('a manager adds a department and an employee with a manager, and an employe
   await expect(accountSelect(page)).toContainText('Employee User')
   await page.goBack()
   await expect(page).toHaveURL(/\/organization\/organization\/employees$/)
-  await chooseTheme(page, 'Light')
+  await chooseTheme(page, 'shell.theme.light')
 
   await useSession(page, 'employee')
   await page.goto(site)
@@ -128,7 +128,7 @@ test('a manager adds a department and an employee with a manager, and an employe
   expect((await page.request.get('/api/sites/organization/pages/organization/Departments')).status()).toBe(403)
   expect((await page.request.get('/api/sites/organization/pages/organization/Employees')).status()).toBe(403)
 
-  await chooseTheme(page, 'Dark')
+  await chooseTheme(page, 'shell.theme.dark')
   await page.goto('/organization/organization/outofoffice')
   await expect(page.locator('[data-theme-mode="dark"]').first()).toBeVisible()
   await expect(page.locator('tbody tr[data-row-key]')).toHaveCount(1)
