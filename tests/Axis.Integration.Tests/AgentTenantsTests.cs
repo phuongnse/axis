@@ -5,7 +5,7 @@ using Axis.Tenancy;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 

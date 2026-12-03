@@ -2,7 +2,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.Routing.Patterns;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Server.Tests;
 
 /// <summary>Every <c>/api</c> route and method of a test server, read from its endpoint data source.</summary>
 internal static class ApiRoutes

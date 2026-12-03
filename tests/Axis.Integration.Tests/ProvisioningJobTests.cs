@@ -1,6 +1,6 @@
 using Axis.Admin;
 using Npgsql;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 

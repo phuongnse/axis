@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Configuration.Tests;
 
 /// <summary>
 /// Every process file under the fixtures has a <c>title</c> with a text key, as <c>docs/reference/resource-files.md#resource-file-shape</c>
@@ -13,7 +13,7 @@ public sealed class FixtureProcessTitleTests
     [Fact]
     public void Every_process_file_in_the_fixtures_has_a_title()
     {
-        var root = Path.Combine(AppContext.BaseDirectory, "Fixtures");
+        var root = Path.Combine(AppContext.BaseDirectory, "IntegrationFixtures");
         var missing = new List<string>();
         foreach (var file in Directory.EnumerateFiles(root, "*.json", SearchOption.AllDirectories))
         {

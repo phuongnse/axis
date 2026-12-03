@@ -4,8 +4,8 @@ using System.Text.Json.Nodes;
 using Axis.Configuration.Tests;
 using Axis.Processes.Instances;
 using Axis.Server.Tests;
-using static Axis.Integration.Tests.Polling;
 using static Axis.Integration.Tests.SampleAppFixture;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 

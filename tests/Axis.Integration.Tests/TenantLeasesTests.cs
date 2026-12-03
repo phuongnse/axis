@@ -2,7 +2,7 @@ using Axis.Tenancy;
 using Axis.Tenancy.Platform;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 

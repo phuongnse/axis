@@ -5,7 +5,7 @@ using Axis.Configuration.Tests;
 using Axis.Data.Naming;
 using Microsoft.AspNetCore.Hosting;
 using Npgsql;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 

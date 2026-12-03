@@ -1,4 +1,4 @@
-namespace Axis.Integration.Tests;
+namespace Axis.Server.Tests;
 
 /// <summary>Waits for an effect another thread or process writes, such as a worker's row or log entry.</summary>
 internal static class Polling

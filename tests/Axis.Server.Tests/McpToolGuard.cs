@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Server.Tests;
 
 /// <summary>
 /// Holds every MCP tool to the rule in docs/reference/mcp-server.md#tools: a tool's output holds no record value, secret or

@@ -5,7 +5,7 @@ using Axis.Configuration.Tests;
 using Axis.PackageHost;
 using Axis.Worker;
 using Microsoft.Extensions.Logging.Abstractions;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 

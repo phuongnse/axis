@@ -1,7 +1,7 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Server.Tests;
 
 /// <summary>
 /// Runs <see cref="McpToolGuard"/> against fake tools that break the rule on purpose, to show that the guard reports
