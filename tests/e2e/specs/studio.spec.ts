@@ -208,7 +208,7 @@ test.describe('Studio on a copy of its own', () => {
     const entity = items.find((item) => item.file === 'entities/purchase-request.json')!
 
     await page.goto(`${server.url}/studio?app=PurchaseRequests&resource=${supplier.id}`)
-    await openTab(page, 'Used by')
+    await openTab(page, 'shell.studio.usedBy')
     await page
       .getByTestId('studio-used-by')
       .getByRole('link', { name: 'Purchase request', exact: true })
@@ -240,7 +240,7 @@ test.describe('Studio on a copy of its own', () => {
       await expect(page.getByTestId('studio-saved')).toBeVisible()
 
       await page.goto(`${server.url}/studio?app=PurchaseRequests&resource=${dataSource.id}`)
-      await openTab(page, 'Used by')
+      await openTab(page, 'shell.studio.usedBy')
       await expect(
         page
           .getByTestId('studio-used-by')

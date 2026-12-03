@@ -2,6 +2,33 @@ import { expect, type Locator, type Page } from '@playwright/test'
 import { confirmDialog, waitForDialog } from './dialogs'
 import { pickOption, pickOptions } from './select'
 import { waitForOneOf } from './states'
+import { escapeRegExp, text } from './texts'
+
+/** The keys of the tabs of a Studio editor, as the editor draws them. */
+export type EditorTab = 'shell.studio.design' | 'shell.studio.form' | 'shell.studio.json' | 'shell.studio.usedBy'
+
+/** The keys of the row actions of an entity's fields, as the entity editor draws them. */
+export type EntityFieldAction =
+  | 'shell.studio.entity.moveUp'
+  | 'shell.studio.entity.moveDown'
+  | 'shell.studio.entity.removeField'
+
+/** The keys of the row actions of a process's steps, as the process editor draws them. */
+export type ProcessStepAction = 'shell.studio.process.moveUp' | 'shell.studio.process.moveDown' | 'shell.studio.delete'
+
+/** The keys of the row actions of a page's widgets, as the page editor draws them. */
+export type WidgetRowAction = 'shell.studio.page.moveUp' | 'shell.studio.page.moveDown' | 'shell.studio.delete'
+
+/** The keys of the buttons of the "Leave without saving?" dialog. */
+export type LeaveAnswer = 'shell.studio.leave.stay' | 'shell.studio.leave.leave'
+
+/** The keys of the options of a field's "Value comes from" group, as the field drawer draws them. */
+export type ValueSource =
+  | 'shell.studio.field.entity.fields.valueSource.entered'
+  | 'shell.studio.field.entity.fields.valueSource.computed'
+  | 'shell.studio.field.entity.fields.valueSource.sequence'
+  | 'shell.studio.field.entity.fields.valueSource.creator'
+  | 'shell.studio.field.entity.fields.valueSource.matched'
 
 /**
  * Opens the Problems panel from the band's problems button, unless it is open, and returns the panel. The button
@@ -153,8 +180,8 @@ export async function openNewApplication(page: Page) {
  * tab. The layout can shift just before or during the click, as the web font arrives or as the release history above
  * the editor loads, and a click that lands during the shift can miss.
  */
-export async function openTab(page: Page, name: 'Design' | 'Form' | 'JSON' | 'Used by') {
-  const tab = page.getByRole('tab', { name, exact: true })
+export async function openTab(page: Page, key: EditorTab) {
+  const tab = page.getByRole('tab', { name: text(key), exact: true })
   await page.evaluate(() => document.fonts.ready)
   await expect(async () => {
     await tab.click()
@@ -184,7 +211,7 @@ export async function jsonViewText(json: Locator): Promise<string> {
  * selects Form first. It does no harm when Form is selected.
  */
 export async function openFormTab(page: Page) {
-  await openTab(page, 'Form')
+  await openTab(page, 'shell.studio.form')
   await waitForExpressions(page)
 }
 
@@ -245,17 +272,18 @@ export async function openEntityFieldByAddress(page: Page, name: string): Promis
 }
 
 /**
- * Moves from the open entity to the kind `kind` by its sidebar entry and answers "Leave without saving?" with `answer`.
- * The open field's drawer is closed first, because `confirmDialog` needs a single dialog. Stay keeps the address on the
- * entity with its draft, and Leave moves to the kind's list, see docs/reference/studio.md#editor.
+ * Moves from the open entity to the kind `kind` by its sidebar entry and answers "Leave without saving?" with `answer`, the
+ * key of the Stay or Leave button. The open field's drawer is closed first, because `confirmDialog` needs a single dialog.
+ * Stay keeps the address on the entity with its draft, and Leave moves to the kind's list, see
+ * docs/reference/studio.md#editor.
  */
-export async function answerLeave(page: Page, kind: string, answer: 'Stay' | 'Leave') {
+export async function answerLeave(page: Page, kind: string, answer: LeaveAnswer) {
   await closeEntityField(page)
   await kindEntry(page, kind).click()
   await waitForDialog(page, 'Leave without saving?')
-  await confirmDialog(page, answer)
+  await confirmDialog(page, text(answer))
   const onKind = new RegExp(`[?&]kind=${kind}(&|$)`)
-  if (answer === 'Stay') {
+  if (answer === 'shell.studio.leave.stay') {
     await expect(page).not.toHaveURL(onKind)
   } else {
     await expect(page).toHaveURL(onKind)
@@ -276,53 +304,56 @@ export async function addEntityField(page: Page, index: number): Promise<Locator
 }
 
 /**
- * Chooses where the open field's value comes from, such as "Computed", "Sequence" or "Creator", in its drawer's Value
- * group, and waits until the choice shows as made, see docs/reference/entity-designer.md#settings. The field's other ways
- * and the settings of an entered value go with the choice.
+ * Chooses where the open field's value comes from, by the key of its option in the drawer's Value group, such as
+ * `shell.studio.field.entity.fields.valueSource.sequence`, and waits until the choice shows as made, see
+ * docs/reference/entity-designer.md#settings. The field's other ways and the settings of an entered value go with the
+ * choice.
  */
-export async function chooseValueSource(page: Page, way: string) {
-  const radio = fieldDrawer(page).getByRole('radio', { name: new RegExp(`^${way}`) })
+export async function chooseValueSource(page: Page, way: ValueSource) {
+  const radio = fieldDrawer(page).getByRole('radio', { name: new RegExp(`^${escapeRegExp(text(way))}`) })
   await radio.check()
   await expect(radio).toBeChecked()
 }
 
 /**
- * Clicks Move up, Move down or Delete, the icon button of the row of field `index` of the open entity. It closes an open
- * field first. It presses Enter on the button instead of clicking it: the row's expression checks finish after the row
- * draws, add lines and move it, so a click can miss the button. The fields after a removed one move up an index.
+ * Clicks the row action of field `index` of the open entity whose key is `action`, such as Move up, Move down or Delete,
+ * as the entity editor's icon button of that row. It closes an open field first. It presses Enter on the button instead
+ * of clicking it: the row's expression checks finish after the row draws, add lines and move it, so a click can miss the
+ * button. The fields after a removed one move up an index.
  */
-export async function entityFieldAction(page: Page, index: number, action: 'Move up' | 'Move down' | 'Delete') {
+export async function entityFieldAction(page: Page, index: number, action: EntityFieldAction) {
   await closeEntityField(page)
   await page
     .getByTestId(`studio-field-/fields/${index}`)
-    .getByRole('button', { name: action, exact: true })
+    .getByRole('button', { name: text(action), exact: true })
     .press('Enter')
 }
 
 /**
- * Clicks Move up, Move down or Delete, the icon buttons of the process step at `index`, on the Form tab or in the Design
- * tab's step panel. `timeout` limits each wait, for a caller that retries the action inside `toPass`.
+ * Clicks the row action of the process step at `index` whose key is `action`, such as Move up or Delete, as the icon
+ * buttons of that step, on the Form tab or in the Design tab's step panel. `timeout` limits each wait, for a caller that
+ * retries the action inside `toPass`.
  */
 export async function processStepAction(
   page: Page,
   index: number,
-  action: 'Move up' | 'Move down' | 'Delete',
+  action: ProcessStepAction,
   { timeout }: { timeout?: number } = {},
 ) {
   await page
     .getByTestId(`studio-step-actions-${index}`)
-    .getByRole('button', { name: action, exact: true })
+    .getByRole('button', { name: text(action), exact: true })
     .click({ timeout })
 }
 
 /**
- * Clicks Move up, Move down or Delete, the icon buttons of the widget row at `pointer` in `scope`, such as a page's design
- * panel. Each row shows its three buttons, so no menu opens first.
+ * Clicks the row action of the widget row at `pointer` in `scope` whose key is `action`, such as Move up or Delete, as
+ * the icon buttons of that row in a page's design panel. Each row shows its three buttons, so no menu opens first.
  */
-export async function widgetRowAction(scope: Locator, pointer: string, action: 'Move up' | 'Move down' | 'Delete') {
+export async function widgetRowAction(scope: Locator, pointer: string, action: WidgetRowAction) {
   await scope
     .getByTestId(`studio-widget-row-${pointer}`)
-    .getByRole('button', { name: action, exact: true })
+    .getByRole('button', { name: text(action), exact: true })
     .click()
 }
 

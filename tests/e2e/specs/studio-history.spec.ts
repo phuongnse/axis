@@ -57,7 +57,7 @@ test.describe("Studio shows the history of an application and undoes a revision"
     await page.goto(
       `${server.url}/studio?app=PurchaseRequests&resource=${role.id}`,
     );
-    await openTab(page, "JSON");
+    await openTab(page, "shell.studio.json");
     await page
       .getByRole("textbox", { name: "JSON", exact: true })
       .fill(JSON.stringify(role, null, 2));

@@ -268,7 +268,7 @@ test.describe('the tutorial builds a first application in Studio', () => {
     await openFormTab(page)
     await pick(page, 'studio-field-/entity', 'Expense')
     await writeLabel(page, 'studio-field-/title', { en: en['processes.expenseApproval.title'] })
-    await processStepAction(page, 0, 'Delete')
+    await processStepAction(page, 0, 'shell.studio.delete')
 
     const stepCard = (index: number) => page.getByTestId(`studio-step-${index}`)
     const steps: [name: string, type: string][] = [

@@ -80,22 +80,22 @@ test.describe('Settings in Studio', () => {
     )
 
     // JSON that does not parse turns the form read-only. Save stays on, and a click sends nothing and keeps the JSON view.
-    await openTab(page, 'JSON')
+    await openTab(page, 'shell.studio.json')
     const json = page.getByRole('textbox', { name: 'JSON', exact: true })
     await json.fill('{ "name": ')
     const save = page.getByRole('button', { name: 'Save', exact: true })
     await expect(save).toBeEnabled()
     await save.click()
     await expect(json).toBeVisible()
-    await openTab(page, 'Form')
+    await openTab(page, 'shell.studio.form')
     await expect(page.getByTestId('studio-form-read-only')).toBeVisible()
 
     // Repaired JSON brings the form back, and Save writes it.
     const manifest = JSON.parse(await readFile(path.join(copy, 'application.json'), 'utf8'))
-    await openTab(page, 'JSON')
+    await openTab(page, 'shell.studio.json')
     await json.fill(JSON.stringify({ ...manifest, timeZone: 'Asia/Ho_Chi_Minh' }, null, 2))
     await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
-    await openTab(page, 'Form')
+    await openTab(page, 'shell.studio.form')
     await expect(page.getByTestId('studio-form-read-only')).toHaveCount(0)
     await saveResource(page)
     // The saved relax entry is still shown.
