@@ -205,7 +205,11 @@ public sealed class ConnectCommandCallTests
             TimeSpan.FromMilliseconds(50));
         try
         {
-            await Polling.WaitUntilAsync(() => done() || command.IsCompleted, "The command did not reach the expected state.", _deadline);
+            await Polling.WaitForAsync(
+                () => (Done: done(), CommandEnded: command.IsCompleted, Results: tenant.Results.Count, TakeRequests: tenant.TakeRequests),
+                state => state.Done || state.CommandEnded,
+                "The command did not reach the expected state.",
+                _deadline);
         }
         finally
         {

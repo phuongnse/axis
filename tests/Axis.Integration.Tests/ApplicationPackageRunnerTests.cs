@@ -54,8 +54,9 @@ public sealed class ApplicationPackageRunnerTests(ApplicationPackageCallFixture 
         var root = Path.GetDirectoryName(Path.GetDirectoryName(folder))!;
         Assert.StartsWith("axis-runner-", Path.GetFileName(root), StringComparison.Ordinal);
 
-        await Polling.WaitUntilAsync(
-            () => TestPackageHost.HasExited(first) && !Directory.Exists(root),
+        await Polling.WaitForAsync(
+            () => (Exited: TestPackageHost.HasExited(first), FilesLeft: Directory.Exists(root)),
+            state => state.Exited && !state.FilesLeft,
             "The idle runner did not exit and delete its files.");
         var second = await RunPidAsync(ApplicationPackageCallFixture.TenantA, worker);
 
@@ -84,7 +85,7 @@ public sealed class ApplicationPackageRunnerTests(ApplicationPackageCallFixture 
         var applicationPid = Assert.Single(host.TenantRunnerIds(ApplicationPackageCallFixture.TenantA, TestPackages.PythonId, "1.0.0"));
         pools.Application.Return(application);
 
-        await Polling.WaitUntilAsync(() => TestPackageHost.HasExited(applicationPid), "The idle application runner did not exit.");
+        await Polling.WaitForAsync(() => TestPackageHost.HasExited(applicationPid), exited => exited, "The idle application runner did not exit.");
 
         Assert.False(TestPackageHost.HasExited(installedPid));
         Assert.Same(installed, await python.RentAsync(TestPackages.PythonId, "1.0.0", CancellationToken));

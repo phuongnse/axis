@@ -58,7 +58,7 @@ public sealed class WakeSignalTests(AdminBackupFixture fixture) : IClassFixture<
         var worker = await RestoredTenantWorkTests.BuildWorkerAsync(fixture.Scenario.Platform, fixture.NodeRunner);
         try
         {
-            await Polling.WaitUntilAsync(async () => await StateAsync(instance) == "waiting:managerApproval", "The instance did not wait for its manager.");
+            await Polling.WaitForAsync(() => StateAsync(instance), state => state == "waiting:managerApproval", "The instance did not wait for its manager.");
         }
         finally
         {
@@ -108,7 +108,7 @@ public sealed class WakeSignalTests(AdminBackupFixture fixture) : IClassFixture<
 
             var instance = await StartAsync(requester, subject);
 
-            await Polling.WaitUntilAsync(async () => await StateAsync(instance) == Waiting, "The instance did not wait for its manager within a second.", TimeSpan.FromSeconds(1));
+            await Polling.WaitForAsync(() => StateAsync(instance), state => state == Waiting, "The instance did not wait for its manager within a second.", TimeSpan.FromSeconds(1));
         }
         finally
         {
@@ -127,7 +127,7 @@ public sealed class WakeSignalTests(AdminBackupFixture fixture) : IClassFixture<
         {
             var pid = await ListenerPidAsync(_received);
             await PostgreSqlServer.AdminScalarAsync(fixture.Scenario.Platform, $"SELECT pg_terminate_backend({pid})", CancellationToken);
-            await Polling.WaitUntilAsync(async () => await ListenerPidAsync(TimeSpan.Zero) is { } now && now != pid, "The worker did not listen again.", _received);
+            await Polling.WaitForAsync(() => ListenerPidAsync(TimeSpan.Zero), now => now is { } listening && listening != pid, "The worker did not listen again.", _received);
 
             // The poll of every tenant that follows a connect has run.
             await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken);
@@ -135,7 +135,7 @@ public sealed class WakeSignalTests(AdminBackupFixture fixture) : IClassFixture<
 
             var instance = await StartAsync(requester, subject);
 
-            await Polling.WaitUntilAsync(async () => await StateAsync(instance) == Waiting, "The instance did not wait for its manager within a second.", TimeSpan.FromSeconds(1));
+            await Polling.WaitForAsync(() => StateAsync(instance), state => state == Waiting, "The instance did not wait for its manager within a second.", TimeSpan.FromSeconds(1));
         }
         finally
         {
@@ -156,7 +156,7 @@ public sealed class WakeSignalTests(AdminBackupFixture fixture) : IClassFixture<
         {
             var pid = await ListenerPidAsync(_received);
             await PostgreSqlServer.AdminScalarAsync(fixture.Scenario.Platform, $"SELECT pg_terminate_backend({pid})", CancellationToken);
-            await Polling.WaitUntilAsync(async () => await ListenerPidAsync(TimeSpan.Zero) is { } now && now != pid, "The worker did not listen again.", _received);
+            await Polling.WaitForAsync(() => ListenerPidAsync(TimeSpan.Zero), now => now is { } listening && listening != pid, "The worker did not listen again.", _received);
 
             // The idle tenant has backed off by now.
             await Task.Delay(ceiling, CancellationToken);
@@ -166,7 +166,7 @@ public sealed class WakeSignalTests(AdminBackupFixture fixture) : IClassFixture<
             var subject = await AdminBackupFixture.CreateRequestAsync(unsignalled);
             var instance = await StartAsync(unsignalled, subject);
 
-            await Polling.WaitUntilAsync(async () => await StateAsync(instance) == Waiting, "The instance did not wait for its manager within the ceiling.", ceiling + TimeSpan.FromSeconds(1));
+            await Polling.WaitForAsync(() => StateAsync(instance), state => state == Waiting, "The instance did not wait for its manager within the ceiling.", ceiling + TimeSpan.FromSeconds(1));
         }
         finally
         {
@@ -200,7 +200,7 @@ public sealed class WakeSignalTests(AdminBackupFixture fixture) : IClassFixture<
 
             await PostgreSqlServer.AdminScalarAsync(fixture.Scenario.Platform, $"SELECT pg_notify('axis_work', '{fixture.TenantId}')", CancellationToken);
 
-            await Polling.WaitUntilAsync(async () => await StateAsync(instance) == Waiting, "The instance did not wait for its manager within a second.", TimeSpan.FromSeconds(1));
+            await Polling.WaitForAsync(() => StateAsync(instance), state => state == Waiting, "The instance did not wait for its manager within a second.", TimeSpan.FromSeconds(1));
         }
         finally
         {
@@ -225,7 +225,7 @@ public sealed class WakeSignalTests(AdminBackupFixture fixture) : IClassFixture<
         {
             Assert.NotNull(await ListenerPidAsync(_received));
             var instance = await StartAsync(requester, await AdminBackupFixture.CreateRequestAsync(requester));
-            await Polling.WaitUntilAsync(async () => await StateAsync(instance) == Waiting, "The first instance did not wait for its manager.", _received);
+            await Polling.WaitForAsync(() => StateAsync(instance), state => state == Waiting, "The first instance did not wait for its manager.", _received);
 
             // The tenant has left the active list again.
             await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken);
