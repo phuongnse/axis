@@ -15,9 +15,9 @@ let count = 0
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
 
 /** Lints the source as a fixture and returns the reports as `rule:line`. */
-function lint(source, { rules, config, extension = 'tsx', args = [] }) {
+function lint(source, { rules, config, extension = 'tsx', args = [], name }) {
   const id = count++
-  const file = path.join(folder, `fixture-${id}.${extension}`)
+  const file = path.join(folder, name ?? `fixture-${id}.${extension}`)
   const configFile = path.join(folder, `config-${id}.json`)
   writeFileSync(file, source)
   writeFileSync(
@@ -384,9 +384,11 @@ describe('axis/exact-locators', () => {
       "page.getByLabel('x', { exact: false })",
       "page.getByTitle('x')",
       'page.getByText(`Row ${f(a, b)}`)',
+      "page.getByPlaceholder('x')",
+      "page.getByPlaceholder('x', { exact: false })",
       '',
     ].join('\n')
-    expect(reported(source)).toEqual([1, 2, 3, 4, 5].map((line) => `${rule}:${line}`))
+    expect(reported(source)).toEqual([1, 2, 3, 4, 5, 6, 7].map((line) => `${rule}:${line}`))
   })
 
   it('reports a multi-line call on the line of the call', () => {
@@ -413,6 +415,9 @@ describe('axis/exact-locators', () => {
       "page.getByRole('row', { name: new RegExp(title, 'i') })",
       'page.getByLabel(fieldLabel(label))',
       "page.getByRole('row')",
+      "page.getByRole('button', { name: textPattern('k') })",
+      "page.getByPlaceholder('x', { exact: true })",
+      'page.getByPlaceholder(textPattern(k))',
       "page.getByRole('row', { exact: true })",
       "page.getByTitle('x', { exact: true })",
       "page.getByText('x', { 'exact': true })",
@@ -441,7 +446,6 @@ describe('axis/exact-locators', () => {
       'const s = "page.getByText(\'x\')"',
       "const t = `getByLabel('w')`",
       "page.getByRoleX('x')",
-      "page.getByPlaceholder('x')",
       '',
     ].join('\n')
     expect(reported(source)).toEqual([])
@@ -479,6 +483,98 @@ describe('axis/exact-locators', () => {
       ).diagnostics.map((diagnostic) => diagnostic.code)
     expect(run('specs/a.spec.ts')).toEqual([rule])
     expect(run('helper.ts')).toEqual([])
+  })
+})
+
+describe('axis/platform-texts', () => {
+  const english = JSON.parse(readFileSync(path.join(webRoot, '../src/Axis.Presentation/Texts/en.json'), 'utf8'))
+  // Real platform texts, so that rewording one does not break the test.
+  const home = english['shell.nav.home']
+  const goTo = english['shell.record.goToList']
+  const rule = 'axis(platform-texts)'
+  const file = 'a.spec.ts'
+  const baselineFile = path.join(folder, 'platform-texts-baseline.json')
+  const reported = (source, baseline) => {
+    writeFileSync(baselineFile, JSON.stringify(baseline ?? {}))
+    return lint(source, {
+      rules: { 'axis/platform-texts': ['error', { baseline: baselineFile }] },
+      extension: 'ts',
+      name: file,
+    })
+  }
+
+  it('reports a platform text as a getByRole name and in toHaveText', () => {
+    const source = [
+      `page.getByRole('button', { name: '${home}', exact: true })`,
+      `await expect(locator).toHaveText('${home}')`,
+      '',
+    ].join('\n')
+    expect(reported(source)).toEqual([`${rule}:1`, `${rule}:2`])
+  })
+
+  it('reports a platform text in each checked position', () => {
+    const source = [
+      `page.getByText('${home}', { exact: true })`,
+      `page.getByLabel('${home}', { exact: true })`,
+      `page.getByTitle('${home}', { exact: true })`,
+      `page.getByPlaceholder('${home}', { exact: true })`,
+      `page.getByLabel(fieldLabel('${home}'))`,
+      `await expect(locator).toContainText(['x', '${home}'])`,
+      `await expect(locator).toHaveAccessibleName(\`${home}\`)`,
+      `await waitForDialog(page, '${home}')`,
+      `await confirmDialog(page, '${home}')`,
+      `const name = '${home}'\npage.getByRole('button', { name, exact: true })`,
+      '',
+    ].join('\n')
+    expect(reported(source)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 11].map((line) => `${rule}:${line}`))
+  })
+
+  it('accepts text(), textPattern() and a text that is not a platform text', () => {
+    const source = [
+      "page.getByRole('button', { name: text('shell.nav.home'), exact: true })",
+      "page.getByRole('button', { name: textPattern('shell.nav.home') })",
+      "await expect(locator).toHaveText(text('shell.nav.home'))",
+      "await waitForDialog(page, text('shell.nav.home'))",
+      "page.getByText('A text that no screen of the platform shows', { exact: true })",
+      `await waitForDialog(page)`,
+      `await expect(locator).toHaveText(/${home}/)`,
+      `await expect(page).toHaveTitle('${home}')`,
+      '',
+    ].join('\n')
+    expect(reported(source)).toEqual([])
+  })
+
+  it('treats the text of a template with a value as built from parts', () => {
+    expect(reported(`page.getByText(\`${home} \${x}\`, { exact: true })\n`)).toEqual([])
+  })
+
+  it('accepts a listed text, and refuses one the baseline does not list', () => {
+    const source = `page.getByText('${home}', { exact: true })\npage.getByText('${goTo}', { exact: true })\n`
+    expect(reported(source, { [file]: [home, goTo] })).toEqual([])
+    expect(reported(source, { [file]: [home] })).toEqual([`${rule}:2`])
+    expect(reported(source, { 'b.spec.ts': [home, goTo] })).toEqual([`${rule}:1`, `${rule}:2`])
+  })
+
+  it('reports a listed text that the file no longer uses', () => {
+    const source = `page.getByText('${home}', { exact: true })\n`
+    expect(reported(source, { [file]: [home, goTo] })).toEqual([`${rule}:1`])
+    expect(reported("page.getByText(text('shell.nav.home'), { exact: true })\n", { [file]: [home] })).toEqual([
+      `${rule}:1`,
+    ])
+  })
+
+  it('keys a file by its path from the baseline, with / separators', () => {
+    mkdirSync(path.join(folder, 'specs'), { recursive: true })
+    const source = `page.getByText('${home}', { exact: true })\n`
+    writeFileSync(baselineFile, JSON.stringify({ 'specs/b.spec.ts': [home] }))
+    const rules = { 'axis/platform-texts': ['error', { baseline: baselineFile }] }
+    expect(lint(source, { rules, extension: 'ts', name: 'specs/b.spec.ts' })).toEqual([])
+    expect(lint(source, { rules, extension: 'ts', name: 'specs/c.spec.ts' })).toEqual([`${rule}:1`])
+  })
+
+  it('refuses every platform text with no baseline option', () => {
+    const source = `page.getByText('${home}', { exact: true })\n`
+    expect(lint(source, { rules: { 'axis/platform-texts': 'error' }, extension: 'ts' })).toEqual([`${rule}:1`])
   })
 })
 

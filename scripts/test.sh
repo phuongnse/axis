@@ -127,6 +127,7 @@ if [ "$run_rest" = 1 ]; then
   node --test tests/e2e/startup-activation.test.ts || status=1
   node --test tests/e2e/totp.test.ts || status=1
   node --test tests/e2e/contrast.test.ts || status=1
+  node --test tests/e2e/texts.test.ts || status=1
   node --test tests/load/objectives.test.mjs || status=1
   node --test tests/load/totp.test.mjs || status=1
   HELM="$helm" node --test scripts/helm.test.mjs || status=1
