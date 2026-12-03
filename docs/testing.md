@@ -113,6 +113,11 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
 - **Waits.** _(planned, #5475)_ A test waits for a state through the shared helpers of its runner,
   never for a time. In every .NET test project, waits go through `Polling`, and lint refuses
   `Task.Delay` and `Thread.Sleep`.
+  - **.NET waits.** A .NET test waits on a value through `Polling.WaitForAsync` in
+    `tests/Axis.Server.Tests/Polling.cs`. It reads the value every 50 ms, for up to 30 seconds unless the
+    caller gives a time-out, and returns the first value that meets the condition. On a time-out the test
+    fails with one line: the caller's text, then `Last value:` and the last value read. A string prints as
+    it is, a sequence as its items in brackets, such as `[a, b]`, and null as `null`.
   - **Nothing happened.** A check that something did not happen first waits for the signal that the
     step it watches has run. Oxlint's `axis/wait-for-state` refuses `waitForTimeout` in every
     Playwright spec and helper under `tests/e2e`.
