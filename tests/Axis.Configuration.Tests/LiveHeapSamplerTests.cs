@@ -1,6 +1,6 @@
 using System.Runtime.CompilerServices;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Configuration.Tests;
 
 /// <summary>
 /// The live heap sampler ignores garbage that the collector has not freed yet and still reports memory that is held.

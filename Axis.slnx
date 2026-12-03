@@ -45,6 +45,7 @@
     <Project Path="tests/Axis.PackageHost.Tests/Axis.PackageHost.Tests.csproj" />
     <Project Path="tests/Axis.Processes.Tests/Axis.Processes.Tests.csproj" />
     <Project Path="tests/Axis.PurchasingStub/Axis.PurchasingStub.csproj" />
+    <Project Path="tests/Axis.PurchasingStub.Tests/Axis.PurchasingStub.Tests.csproj" />
     <Project Path="tests/Axis.Server.Tests/Axis.Server.Tests.csproj" />
     <Project Path="tests/Axis.Tenancy.Tests/Axis.Tenancy.Tests.csproj" />
     <Project Path="tests/Axis.Worker.Tests/Axis.Worker.Tests.csproj" />

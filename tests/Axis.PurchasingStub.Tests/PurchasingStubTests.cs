@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Axis.Integration.Tests;
+namespace Axis.PurchasingStub.Tests;
 
 /// <summary>
 /// The purchasing system stub over real HTTP: it issues client credentials tokens and refuses an order call without a

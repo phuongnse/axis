@@ -11,7 +11,7 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.Http.Features;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Axis.Integration.Tests;
+namespace Axis.PurchasingStub.Tests;
 
 /// <summary>
 /// The purchasing system stub's webhook receiver over real HTTP: it accepts a delivery signed with the webhook secret,

@@ -10,7 +10,7 @@ using Microsoft.AspNetCore.Server.Kestrel.Https;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
-namespace Axis.ControlPlane.Integration.Tests;
+namespace Axis.ControlPlane.Tests;
 
 /// <summary>
 /// A stand-in for a cell: a Kestrel server on a free local port that requires a client certificate and accepts only the one

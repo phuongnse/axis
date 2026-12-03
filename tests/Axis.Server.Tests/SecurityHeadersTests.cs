@@ -1,10 +1,9 @@
-using Axis.Server.Tests;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Server.Tests;
 
 /// <summary>
 /// The security headers of D85 on the SPA page, a hashed static file, an API answer, a <c>401</c> and the tenant

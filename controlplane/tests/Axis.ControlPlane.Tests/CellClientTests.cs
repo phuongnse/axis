@@ -2,7 +2,7 @@ using System.Security.Cryptography.X509Certificates;
 using Axis.ControlPlane.Cells;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Axis.ControlPlane.Integration.Tests;
+namespace Axis.ControlPlane.Tests;
 
 /// <summary>The cell client against <see cref="CellTestServer"/>, a Kestrel server that requires a client certificate.</summary>
 public sealed class CellClientTests : IAsyncLifetime
