@@ -648,7 +648,7 @@ describe('ProcessInstancePage', () => {
 
     renderPage()
 
-    const approval = await screen.findByTestId('rf__node-managerApproval', undefined, { timeout: 5000 })
+    const approval = await screen.findByTestId('rf__node-managerApproval')
     expect(within(approval).getByRole('img', { name: 'Done' })).toHaveAttribute('data-tone', 'success')
     expect(within(approval).getByText('Manager approval')).toBeInTheDocument()
     const register = screen.getByTestId('rf__node-registerPurchase')
@@ -661,7 +661,7 @@ describe('ProcessInstancePage', () => {
   it('moves the chosen border to the step that is clicked', async () => {
     stubApi()
     renderPage()
-    const approval = await screen.findByTestId('rf__node-managerApproval', undefined, { timeout: 5000 })
+    const approval = await screen.findByTestId('rf__node-managerApproval')
 
     fireEvent.click(within(approval).getByRole('button', { name: 'Manager approval' }))
 
@@ -676,7 +676,7 @@ describe('ProcessInstancePage', () => {
 
     renderPage()
 
-    const again = await screen.findByTestId('rf__node-again', undefined, { timeout: 5000 })
+    const again = await screen.findByTestId('rf__node-again')
     expect(within(again).getByText('2 runs, last 2 sec')).toBeInTheDocument()
     expect(within(again).getByRole('img', { name: 'Done' })).toHaveAttribute('data-tone', 'success')
     expect(within(screen.getByTestId('rf__node-check')).getByText('2 runs, last 2 sec')).toBeInTheDocument()
@@ -689,7 +689,7 @@ describe('ProcessInstancePage', () => {
 
     renderPage()
 
-    await screen.findByTestId('rf__node-again', undefined, { timeout: 5000 })
+    await screen.findByTestId('rf__node-again')
     expect(await screen.findByText('Go again')).toBeInTheDocument()
     expect(screen.getByText('Otherwise')).toBeInTheDocument()
     expect(screen.getByText('After 1 hr')).toBeInTheDocument()
@@ -839,7 +839,7 @@ describe('ProcessInstancePage', () => {
 
     renderPage()
 
-    const approval = await screen.findByTestId('rf__node-managerApproval', undefined, { timeout: 5000 })
+    const approval = await screen.findByTestId('rf__node-managerApproval')
     expect(within(approval).getByText('Approval by the manager')).toBeInTheDocument()
     expect(within(screen.getByTestId('rf__node-done')).getByText('done')).toBeInTheDocument()
   })
@@ -1733,7 +1733,7 @@ describe('ProcessInstancePage step run panel', () => {
   it("opens a step's latest run in the side panel when its card is clicked, with the state as a tag and step in the address", async () => {
     stubApi({ detail: { status: 200, body: detailLooping() } })
     renderPage()
-    const again = await screen.findByTestId('rf__node-again', undefined, { timeout: 5000 })
+    const again = await screen.findByTestId('rf__node-again')
     expect(screen.queryByTestId('inspector-step-run')).not.toBeInTheDocument()
 
     fireEvent.click(within(again).getByRole('button', { name: 'again' }))
@@ -1748,7 +1748,7 @@ describe('ProcessInstancePage step run panel', () => {
   it('keeps run in the address for an earlier run that the run chooser picks', async () => {
     stubApi({ detail: { status: 200, body: detailLooping() } })
     renderPage()
-    const again = await screen.findByTestId('rf__node-again', undefined, { timeout: 5000 })
+    const again = await screen.findByTestId('rf__node-again')
     fireEvent.click(within(again).getByRole('button', { name: 'again' }))
     const panel = await stepPanel()
 
@@ -1779,7 +1779,7 @@ describe('ProcessInstancePage step run panel', () => {
 
     expect(screen.queryByTestId('inspector-step-run')).not.toBeInTheDocument()
     expect(screen.getByTestId('address')).toHaveTextContent(/^$/)
-    const approval = await screen.findByTestId('rf__node-managerApproval', undefined, { timeout: 5000 })
+    const approval = await screen.findByTestId('rf__node-managerApproval')
     expect(within(approval).getByRole('button', { name: 'Manager approval' })).toHaveAttribute('aria-current', 'true')
   })
 
@@ -1791,7 +1791,7 @@ describe('ProcessInstancePage step run panel', () => {
     const panel = await stepPanel()
     expect(panel.getByRole('heading', { name: 'Manager approval' })).toBeVisible()
     expect(panel.getByText('Task')).toBeVisible()
-    const approval = await screen.findByTestId('rf__node-managerApproval', undefined, { timeout: 5000 })
+    const approval = await screen.findByTestId('rf__node-managerApproval')
     expect(within(approval).getByRole('button', { name: 'Manager approval' })).toHaveAttribute('aria-current', 'true')
   })
 
@@ -1892,7 +1892,7 @@ describe('ProcessInstancePage step run panel', () => {
   it('opens a step through Find a step and Go to the current step', async () => {
     stubApi()
     renderPage()
-    const goTo = await screen.findByRole('button', { name: 'Go to the current step' }, { timeout: 5000 })
+    const goTo = await screen.findByRole('button', { name: 'Go to the current step' })
 
     await userEvent.click(goTo)
 

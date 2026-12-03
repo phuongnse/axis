@@ -12,7 +12,15 @@ import { setAt } from '../platform/jsonPatch'
 import { loadKindSchema, type JsonSchema } from '../platform/studioSchemas'
 import { ThemeModeProvider } from '../platform/theme'
 import { useThemeMode } from '../platform/themeMode'
-import { chooseOption, chooseRowAction, emptyDescription, flexOf, optionTexts, selectRoot } from '../test/antd'
+import {
+  chooseOption,
+  chooseRowAction,
+  emptyDescription,
+  flexOf,
+  isVerticalFlex,
+  optionTexts,
+  selectRoot,
+} from '../test/antd'
 import { ExpressionCheckContext } from './expressionCheckContext'
 import { forbiddenOperationKeys, operationJsonOnlyKeys, withOperation } from './operationKeys'
 import { ProcessEditor } from './ProcessEditor'
@@ -313,7 +321,7 @@ describe.each(['light', 'dark'])('The operation panel in %s mode', (mode) => {
   it('renders inside the theme root with its controls visible', async () => {
     renderEditor()
     // The first expression loads its editor lazily, which can take longer than the default wait while other files run.
-    await screen.findAllByTestId('studio-expression-type', undefined, { timeout: 5000 })
+    await screen.findAllByTestId('studio-expression-type')
 
     const root = screen.getByTestId('studio-field-/steps/0/operation')
     expect(root.closest(`[data-theme-mode=${mode}]`)).not.toBeNull()
@@ -1303,7 +1311,7 @@ describe('The fields of a step, one to a row', () => {
 
     const operation = step(3).getByRole('combobox', { name: 'Operation' })
     const row = flexOf(operation)
-    expect(row).toHaveClass('ant-flex-vertical')
+    expect(isVerticalFlex(row)).toBe(true)
     expect(row.children[0]).toContainElement(operation)
     expect(row.children[1]).toContainElement(step(3).getByRole('textbox', { name: 'Package operation' }))
   })
@@ -1313,7 +1321,7 @@ describe('The fields of a step, one to a row', () => {
 
     const attempts = step(1).getByRole('spinbutton', { name: 'Attempts' })
     const row = flexOf(attempts)
-    expect(row).toHaveClass('ant-flex-vertical')
+    expect(isVerticalFlex(row)).toBe(true)
     expect(row.children[0]).toContainElement(attempts)
     expect(row.children[1]).toContainElement(step(1).getByRole('textbox', { name: 'Backoff' }))
   })

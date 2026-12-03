@@ -1,6 +1,7 @@
 import { theme } from 'antd'
 import type { CSSProperties } from 'react'
 import { describe, expect, it } from 'vitest'
+import { buttonAndChoiceClasses, formMessageClasses } from '../test/antd'
 import { antConfigFor, antThemeFor, fieldRules, tableTheme, textButtonClass } from './antTheme'
 import {
   colourTokens,
@@ -222,7 +223,7 @@ describe.each(['light', 'dark'] as const)('the shared field rules in %s mode', (
   })
 
   it('names no Ant Design form message class, so an item grows by its message', () => {
-    expect(fieldRules(mode)).not.toMatch(/\.ant-form-item-(explain|margin-offset)/)
+    expect(fieldRules(mode)).not.toMatch(formMessageClasses)
   })
 
   it('gives a text button of AxisButton the light fill of its hover on keyboard focus', () => {
@@ -231,7 +232,7 @@ describe.each(['light', 'dark'] as const)('the shared field rules in %s mode', (
   })
 
   it('names no Ant Design button, checkbox or radio class', () => {
-    expect(fieldRules(mode)).not.toMatch(/\.ant-(btn|checkbox|radio)/)
+    expect(fieldRules(mode)).not.toMatch(buttonAndChoiceClasses)
   })
 })
 

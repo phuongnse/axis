@@ -1,5 +1,5 @@
 // Axis's lint rules, run by oxlint through `jsPlugins`. The rules for the SPA's source are on in
-// web/.oxlintrc.json. The rules for the end-to-end tests, exact-locators and platform-texts, are on in
+// web/.oxlintrc.json. The rules for the end-to-end tests, exact-locators, platform-texts and wait-for-state, are on in
 // tests/e2e/.oxlintrc.json.
 //
 // They are written against ESLint's rule API only, so ESLint can run them if oxlint's JS plugins change.
@@ -551,6 +551,32 @@ const noSleep = {
   },
 }
 
+// A Playwright test waits for a state, never for a time, see docs/testing.md#rules-for-tests. A call of
+// `waitForTimeout` on a page or a frame is a fixed wait, whichever object it is called on. A string key counts
+// too, as in `page['waitForTimeout']`, so that the spelling does not hide it.
+const waitForState = {
+  meta: {
+    type: 'problem',
+    messages: {
+      fixedWait:
+        'A test waits for a state, never for a time. Wait for the response, event or element that shows the step has run.',
+    },
+    schema: [],
+  },
+  create(context) {
+    return {
+      CallExpression(node) {
+        const callee = node.callee
+        if (callee.type !== 'MemberExpression') return
+        const isFixedWait = callee.computed
+          ? isString(callee.property) && callee.property.value === 'waitForTimeout'
+          : propertyName(callee.property) === 'waitForTimeout'
+        if (isFixedWait) context.report({ node, messageId: 'fixedWait' })
+      },
+    }
+  },
+}
+
 export default {
   meta: { name: 'axis' },
   rules: {
@@ -566,5 +592,6 @@ export default {
     'exact-locators': exactLocators,
     'platform-texts': platformTextsRule,
     'no-sleep': noSleep,
+    'wait-for-state': waitForState,
   },
 }

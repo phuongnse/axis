@@ -619,7 +619,7 @@ describe('CellTenantsPage', () => {
     const jobs = await within(dialog).findByTestId('cell-jobs')
     expect(jobs).toHaveTextContent('create')
     expect(counts.lists).toBe(1)
-    await waitFor(() => expect(jobs).toHaveTextContent('Succeeded'), { timeout: 5000 })
+    await waitFor(() => expect(jobs).toHaveTextContent('Succeeded'))
     await waitFor(() => expect(counts.lists).toBe(2))
     expect(within(dialog).queryByRole('button', { name: 'Create' })).not.toBeInTheDocument()
     await user.click(closeButton(dialog))

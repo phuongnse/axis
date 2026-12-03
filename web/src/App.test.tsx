@@ -1,7 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, Outlet, RouterProvider, useLocation } from 'react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../src/Axis.Presentation/Texts/en.json'
 import platformVietnamese from '../../src/Axis.Presentation/Texts/vi.json'
 import { appRoutes } from './appRoutes'
@@ -19,8 +19,8 @@ import type {
   SiteMetadata,
   WidgetAccess,
 } from './platform/site'
-import { setHostSite } from './platform/siteLinks'
 import { ThemeModeProvider } from './platform/theme'
+import { isBlockButton, isDialogLeaving } from './test/antd'
 import { withAntdStyles } from './test/antdStyles'
 
 vi.mock('./platform/navigation')
@@ -540,8 +540,6 @@ async function findShellRoot(mode: 'light' | 'dark') {
 }
 
 describe('App', () => {
-  afterEach(() => setHostSite(null))
-
   it('scrolls to the top at a new address and back to the saved position on Back', async () => {
     stubServer()
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
@@ -1004,7 +1002,7 @@ describe('App', () => {
     expect(alert).toHaveAttribute('role', 'alert')
     const button = screen.getByRole('button', { name: 'Sign in' })
     expect(screen.getAllByRole('button', { name: 'Sign in' })).toHaveLength(1)
-    expect(button.closest('button')).toHaveClass('ant-btn-block')
+    expect(isBlockButton(button)).toBe(true)
     expect(alert.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Applications' })).not.toBeInTheDocument()
     expect(assignLocation).not.toHaveBeenCalled()
@@ -1046,7 +1044,7 @@ describe('App', () => {
     const message = screen.getByText('You can close this page, or sign in again.')
     const button = screen.getByRole('button', { name: 'Sign in again' })
     expect(screen.getAllByRole('button', { name: 'Sign in again' })).toHaveLength(1)
-    expect(button).toHaveClass('ant-btn-block')
+    expect(isBlockButton(button)).toBe(true)
     expect(message.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.queryByTestId('sign-in-failed')).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Applications' })).not.toBeInTheDocument()
@@ -1149,7 +1147,7 @@ describe('App', () => {
     expect(prompt).toBeInTheDocument()
     const dialog = screen.getByRole('dialog', { name: 'Your session has ended' })
     expect(dialog).toBeInTheDocument()
-    expect(dialog).not.toHaveClass('ant-zoom-leave')
+    expect(isDialogLeaving(dialog)).toBe(false)
     expect(wrap).toBeInTheDocument()
   })
 
@@ -1297,7 +1295,7 @@ describe('App', () => {
 
     renderApp('/e2e/notes')
 
-    expect(await screen.findByText('No records yet.', undefined, { timeout: 5000 })).toBeInTheDocument()
+    expect(await screen.findByText('No records yet.')).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'title' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'New' }))
     expect(screen.getByTestId('location')).toHaveTextContent('/e2e/noteform/new')
@@ -1516,7 +1514,7 @@ describe('App', () => {
 
     renderApp('/e2e/notedetail?note=6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7')
 
-    expect(await screen.findByTestId('record-not-found', undefined, { timeout: 5000 })).toBeInTheDocument()
+    expect(await screen.findByTestId('record-not-found')).toBeInTheDocument()
     // Without a `from`, the link opens the site, which opens its first page, so it is named after that page.
     expect(screen.getByRole('link', { name: 'Go to Notes' })).toHaveAttribute('href', '/e2e')
     expect(screen.queryByTestId('not-found')).not.toBeInTheDocument()
@@ -1579,7 +1577,7 @@ describe('App', () => {
 
     renderApp('/e2e/demo/Missing')
 
-    expect(await screen.findByTestId('not-found', undefined, { timeout: 5000 })).toBeInTheDocument()
+    expect(await screen.findByTestId('not-found')).toBeInTheDocument()
     expect(fetch).toHaveBeenCalledWith('/api/sites/e2e/pages/demo/Missing', expect.anything())
   })
 
@@ -1589,7 +1587,7 @@ describe('App', () => {
     for (const path of ['/e2e/no-such-page', '/e2e/noteform', '/e2e/notes/new', '/e2e/notes/42']) {
       const { unmount } = renderApp(path)
 
-      expect(await screen.findByTestId('not-found', undefined, { timeout: 5000 })).toBeInTheDocument()
+      expect(await screen.findByTestId('not-found')).toBeInTheDocument()
       expect(screen.getByRole('menuitem', { name: 'Notes' })).toBeInTheDocument()
       unmount()
     }

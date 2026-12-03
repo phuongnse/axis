@@ -12,7 +12,7 @@ import {
   type SyntheticEvent,
 } from 'react'
 import { useLocation } from 'react-router'
-import { setApiGuard } from '../platform/api'
+import { setApiGuard } from '../platform/apiGuard'
 import { CanvasActionsContext } from '../platform/canvasActions'
 import { fillText } from '../platform/fillText'
 import { getAt } from '../platform/jsonPatch'

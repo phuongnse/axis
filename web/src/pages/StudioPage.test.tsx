@@ -155,9 +155,6 @@ function json(body: unknown, status = 200) {
 
 const namesPath = `${folder}/names`
 
-// The first lookup waits for the schema chunk and two fetches, which is slow while other test files run.
-const slow = { timeout: 5000 }
-
 const applicationNames = {
   locales: ['en'],
   entities: [{ id: entityId, name: 'PurchaseRequest', module: null, fields: [{ name: 'title', type: 'text' }] }],
@@ -1374,10 +1371,7 @@ describe('StudioPage', () => {
     })
     renderPage(`/studio?app=PurchaseRequests&resource=${textId}&path=%2Ftexts%2Fa.b`)
 
-    await waitFor(
-      () => expect(screen.getByRole('tab', { name: 'JSON' })).toHaveAttribute('aria-selected', 'true'),
-      slow,
-    )
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'JSON' })).toHaveAttribute('aria-selected', 'true'))
     expect(await jsonText()).toBe(JSON.stringify(textContent, null, 2))
   })
 
@@ -1425,22 +1419,16 @@ describe('StudioPage', () => {
     try {
       stubServer()
       renderPage(`/studio?app=PurchaseRequests&resource=${entityId}&path=%2Funknown`)
-      await waitFor(
-        () => expect(screen.getByRole('tab', { name: 'JSON' })).toHaveAttribute('aria-selected', 'true'),
-        slow,
-      )
+      await waitFor(() => expect(screen.getByRole('tab', { name: 'JSON' })).toHaveAttribute('aria-selected', 'true'))
 
       const panel = await openProblems()
-      await userEvent.click(await within(panel).findByRole('link', { name: 'PurchaseRequest' }, slow))
+      await userEvent.click(await within(panel).findByRole('link', { name: 'PurchaseRequest' }))
 
       // The editor scrolls the row of the field, then the designer scrolls the setting inside the field's drawer.
-      const field = await screen.findByTestId('studio-field-/fields/0', {}, slow)
-      const setting = await screen.findByTestId('studio-field-/fields/0/type', {}, slow)
-      await waitFor(() => expect(scrollIntoView.mock.contexts).toEqual([field, setting]), slow)
-      await waitFor(
-        () => expect(screen.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true'),
-        slow,
-      )
+      const field = await screen.findByTestId('studio-field-/fields/0')
+      const setting = await screen.findByTestId('studio-field-/fields/0/type')
+      await waitFor(() => expect(scrollIntoView.mock.contexts).toEqual([field, setting]))
+      await waitFor(() => expect(screen.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true'))
     } finally {
       delete (Element.prototype as Partial<Element>).scrollIntoView
     }
@@ -1473,11 +1461,11 @@ describe('StudioPage', () => {
 
     outage.down = { status: null }
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await screen.findByTestId('studio-reconnecting', {}, { timeout: 3000 })
+    await screen.findByTestId('studio-reconnecting')
     expect(screen.getByRole('button', { name: 'Delete…' })).toBeDisabled()
 
     outage.down = null
-    await waitFor(() => expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument(), { timeout: 3000 })
+    await waitFor(() => expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument())
     expect(screen.getByRole('button', { name: 'Delete…' })).toBeEnabled()
   })
 
@@ -1489,11 +1477,8 @@ describe('StudioPage', () => {
     const dialog = await screen.findByRole('dialog')
     await userEvent.click(within(dialog).getByRole('button', { name: 'See what uses it' }))
 
-    await waitFor(
-      () => expect(screen.getByRole('tab', { name: 'Used by' })).toHaveAttribute('aria-selected', 'true'),
-      slow,
-    )
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), slow)
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Used by' })).toHaveAttribute('aria-selected', 'true'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(screen.getByRole('tab', { name: 'Used by' })).toHaveAttribute('aria-selected', 'true')
   })
 
@@ -1551,13 +1536,13 @@ describe('StudioPage', () => {
     const outage: Outage = { down: { status: 503 } }
     const fetchMock = stubServer(undefined, undefined, outage)
     renderPage(`/studio?app=PurchaseRequests&resource=${entityId}`)
-    await screen.findByTestId('studio-reconnecting', {}, { timeout: 3000 })
+    await screen.findByTestId('studio-reconnecting')
     const loads = () => fetchMock.mock.calls.filter(([input]) => input === namesPath).length
     expect(loads()).toBe(1)
 
     outage.down = null
 
-    await waitFor(() => expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument(), { timeout: 3000 })
+    await waitFor(() => expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument())
     await waitFor(() => expect(loads()).toBe(2))
   })
 
@@ -1578,7 +1563,7 @@ describe('StudioPage', () => {
     stubServer(undefined, undefined, { down })
     renderPage(`/studio?app=PurchaseRequests&resource=${entityId}`)
 
-    expect(await screen.findByTestId('studio-reconnecting', {}, { timeout: 3000 })).toHaveTextContent(
+    expect(await screen.findByTestId('studio-reconnecting')).toHaveTextContent(
       'The server is restarting. Reconnecting…',
     )
     expect(screen.queryByTestId('studio-resource-load-error')).not.toBeInTheDocument()
@@ -1590,7 +1575,7 @@ describe('StudioPage', () => {
     stubServer(undefined, undefined, { down: { status: 500 } })
     renderPage(`/studio?app=PurchaseRequests&resource=${entityId}`)
 
-    expect(await screen.findByTestId('studio-resource-load-error', {}, { timeout: 3000 })).toBeInTheDocument()
+    expect(await screen.findByTestId('studio-resource-load-error')).toBeInTheDocument()
     expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument()
     warn.mockRestore()
   })
@@ -1599,7 +1584,7 @@ describe('StudioPage', () => {
     const outage: Outage = { down: { status: 503 } }
     const fetchMock = stubServer(undefined, undefined, outage)
     renderPage(`/studio?app=PurchaseRequests&resource=${entityId}`)
-    await screen.findByTestId('studio-reconnecting', {}, { timeout: 3000 })
+    await screen.findByTestId('studio-reconnecting')
 
     outage.down = null
 
@@ -1621,11 +1606,11 @@ describe('StudioPage', () => {
 
     outage.down = { status: null }
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await screen.findByTestId('studio-reconnecting', {}, { timeout: 3000 })
+    await screen.findByTestId('studio-reconnecting')
     expect(maxLength).toHaveValue('250')
 
     outage.down = null
-    await waitFor(() => expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument(), { timeout: 3000 })
+    await waitFor(() => expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument())
     expect(maxLength).toHaveValue('250')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
@@ -1649,10 +1634,10 @@ describe('StudioPage', () => {
 
     outage.down = { status: null }
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await screen.findByTestId('studio-reconnecting', {}, { timeout: 3000 })
+    await screen.findByTestId('studio-reconnecting')
     outage.down = { status: 401 }
 
-    await waitFor(() => expect(isSignInNeeded()).toBe(true), { timeout: 3000 })
+    await waitFor(() => expect(isSignInNeeded()).toBe(true))
     expect(assignLocation).not.toHaveBeenCalled()
   })
 })
@@ -2996,7 +2981,7 @@ describe('StudioPage process graph marks', () => {
     ])
     renderPage(`/studio?app=PurchaseRequests&resource=${processItem.id}`)
 
-    const marked = await screen.findByTestId('studio-graph-node-1', {}, slow)
+    const marked = await screen.findByTestId('studio-graph-node-1')
     expect(marked).toHaveAccessibleName(/has problems$/)
     expect(marked).toHaveAttribute('data-marked', 'true')
     const unmarked = screen.getByTestId('studio-graph-node-0')
@@ -3017,7 +3002,7 @@ describe('StudioPage process graph marks', () => {
     ])
     renderPage(`/studio?app=PurchaseRequests&resource=${processItem.id}`)
 
-    await screen.findByTestId('studio-graph-node-0', {}, slow)
+    await screen.findByTestId('studio-graph-node-0')
     expect(screen.getByTestId('studio-process-graph').querySelector('[data-marked]')).toBeNull()
   })
 })

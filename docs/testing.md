@@ -111,13 +111,21 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
 - **Waits.** _(planned, #5475)_ A test waits for a state through the shared helpers of its runner,
   never for a time. In every .NET test project, waits go through `Polling`, and lint refuses
   `Task.Delay` and `Thread.Sleep`.
-  - **Nothing happened.** _(planned, #5464)_ A check that something did not happen first waits for
-    the signal that the step it watches has run. Lint refuses a fixed wait in every Playwright spec
-    and helper.
+  - **Nothing happened.** A check that something did not happen first waits for the signal that the
+    step it watches has run. Oxlint's `axis/wait-for-state` refuses `waitForTimeout` in every
+    Playwright spec and helper under `tests/e2e`.
+  - **Page states.** A Playwright step that picks between page states waits until one of them shows,
+    through `waitForOneOf` in `tests/e2e/states.ts`. It returns the state's key, and an earlier key wins
+    when several show. A step that must reach an end state retries inside `toPass`.
   - **Vitest waits.** A Vitest test shows that nothing happened through `expectNothingHappened` in
     `web/src/test/nothingHappened.ts`. With fake timers it runs the pending timers and the promises
     they start, and with real timers it waits for the signal that the watched step has run. Then it
     runs the check. A test that waits for something to happen waits for that state with `waitFor`.
+    Testing Library's `asyncUtilTimeout` is set once in `web/src/test/setup.ts`, below Vitest's `testTimeout`, so a
+    failed wait reports its last state before the test times out. A wait passes no time-out of its own, so every
+    wait uses that one. Only the design system's state previews under `web/src/designSystem/` keep a longer one.
+    `web/src/test/waitTimeouts.test.ts` fails when a Vitest test file or a helper in `web/src/test/` defines a
+    constant that holds a wait time-out, or when a test file outside `web/src/designSystem/` passes one to a wait.
     Oxlint's `axis/no-sleep` refuses a sleep built on `setTimeout` in every `*.test.ts` and
     `*.test.tsx` file under `web/`. The shared helpers in `web/src/test/` stay outside the rule.
   - **Today's date.** _(planned, #5476)_ A .NET test that needs today's date takes it from a fixed
@@ -132,8 +140,11 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
   says. The design system's previews and contrast run in the `ui` check, with no server.
   - **Integration classes.** _(planned, #5479)_ Every class of an integration test project uses a
     test container. A class that needs none lives in the unit test project of the code it tests.
-  - **Vitest setup.** _(planned, #5469)_ Every Vitest test runs without motion, waits up to one
-    shared time-out and starts from clean module state.
+  - **Vitest state.** After each Vitest test, `web/src/test/setup.ts` resets keyboard-focus tracking, the host
+    site of site links, the API guard and the side panel width kept in memory, and puts back the address the
+    file started at. `web/src/test/cleanState.test.tsx` shows each one back at its start in the next test.
+  - **Vitest setup.** _(planned, #5469)_ Every Vitest test runs without motion and starts with every spied
+    function restored.
   - **Library parts.** _(planned, #5472)_ A Vitest test finds a part of the UI library only through
     `web/src/test/antd.ts`, and lint refuses an `ant-` class in any other Vitest test file.
 

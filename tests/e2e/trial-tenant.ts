@@ -5,6 +5,7 @@ import { fieldLabel } from './fields'
 import { addAuthenticator, signInUsername, submitCode, submitPassword } from './keycloak'
 import { emailTextTo } from './mailpit'
 import { pickOption } from './select'
+import { waitForOneOf } from './states'
 import { expect } from './test'
 import { nextTotp, totp } from './totp'
 
@@ -54,24 +55,24 @@ export async function acceptInvitation(page: Page, origin: string, email: string
   let used: string | undefined
   for (let step = 0; step < 2; step++) {
     const passwordField = page.locator('#root input[name="password-new"]')
-    await expect(passwordField.or(page.getByLabel('Device name', { exact: true }))).toBeVisible()
-    if (await passwordField.isVisible()) {
+    const deviceName = page.getByLabel('Device name', { exact: true })
+    if ((await waitForOneOf({ password: passwordField, authenticator: deviceName })) === 'password') {
       await page.getByLabel('New password', { exact: true }).fill(password)
       await page.getByLabel('Confirm password', { exact: true }).fill(password)
       await page.getByRole('button', { name: 'Set password', exact: true }).click()
+      // The password page can still show after Set password, so the next step waits until it has gone.
+      await expect(passwordField).toBeHidden()
     } else {
       secret = await addAuthenticator(page)
       used = totp(secret)
+      await expect(deviceName).toBeHidden()
     }
   }
   expect(secret, 'the invitation asked for an authenticator').toBeTruthy()
 
   // The identity provider may keep the session of the invitation, so the sign-in form shows only when it does not.
   await page.goto(`${origin}/api/auth/sign-in?returnUrl=/`)
-  await expect(async () => {
-    expect((await signInUsername(page).isVisible()) || (await page.getByRole('banner').isVisible())).toBe(true)
-  }).toPass({ timeout: 60_000 })
-  if (await signInUsername(page).isVisible()) {
+  if ((await waitForOneOf({ signIn: signInUsername(page), shell: page.getByRole('banner') }, { timeout: 60_000 })) === 'signIn') {
     await submitPassword(page, email, password)
     await submitCode(page, await nextTotp(secret!, used!))
   }
