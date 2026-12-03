@@ -22,9 +22,6 @@ const graph = buildProcessGraph(
 )
 const paths = graph.transitions.map((transition) => transition.path)
 
-// The first lookup waits for the graph to lay out, which is slow while other test files run.
-const slow = { timeout: 5000 }
-
 function renderGraph(handlers: Partial<Parameters<typeof StudioProcessGraph>[0]> = {}) {
   const props = {
     graph,
@@ -51,7 +48,7 @@ function renderGraph(handlers: Partial<Parameters<typeof StudioProcessGraph>[0]>
 }
 
 async function nodeX(index: number): Promise<number> {
-  const node = await screen.findByTestId(`rf__node-${index}`, undefined, slow)
+  const node = await screen.findByTestId(`rf__node-${index}`)
   const match = /translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\)/.exec(node.style.transform)
   expect(match, `the transform of ${index}: ${node.style.transform}`).not.toBeNull()
   return Number(match![1])
@@ -73,7 +70,7 @@ describe('StudioProcessGraph', () => {
 
   it('shows no handle and removes nothing with readOnly, and removes without it', async () => {
     const readOnly = renderGraph({ readOnly: true })
-    const node = await screen.findByTestId('studio-graph-node-1', undefined, slow)
+    const node = await screen.findByTestId('studio-graph-node-1')
     expect(document.querySelectorAll('[data-testid^="studio-graph-handle-"]')).toHaveLength(0)
     node.focus()
     fireEvent.keyDown(node, { key: 'Delete' })
@@ -82,7 +79,7 @@ describe('StudioProcessGraph', () => {
 
   it('calls onRemove on Delete', async () => {
     const editable = renderGraph()
-    const node = await screen.findByTestId('studio-graph-node-1', undefined, slow)
+    const node = await screen.findByTestId('studio-graph-node-1')
     node.focus()
     fireEvent.keyDown(node, { key: 'Delete' })
     expect(editable.onRemove).toHaveBeenCalledOnce()
@@ -91,7 +88,7 @@ describe('StudioProcessGraph', () => {
   it('gives each transition its drop target', async () => {
     renderGraph()
 
-    await screen.findByTestId('studio-graph-node-0', undefined, slow)
+    await screen.findByTestId('studio-graph-node-0')
     expect(paths).toHaveLength(3)
     for (const path of paths) {
       expect(screen.getByTestId(`studio-process-edge-drop-${path}`)).toBeInTheDocument()
@@ -101,7 +98,7 @@ describe('StudioProcessGraph', () => {
   it('selects a step by a click and a transition by Enter', async () => {
     const props = renderGraph()
 
-    fireEvent.click(await screen.findByTestId('studio-graph-node-1', undefined, slow))
+    fireEvent.click(await screen.findByTestId('studio-graph-node-1'))
     expect(props.onSelect).toHaveBeenCalledWith(1)
 
     const edge = screen.getByTestId(`rf__edge-${paths[0]}`)
@@ -112,7 +109,7 @@ describe('StudioProcessGraph', () => {
   it('selects a step from Find a step, which lists the steps in the file order', async () => {
     const props = renderGraph()
 
-    await userEvent.click(await screen.findByRole('combobox', { name: 'Find a step' }, slow))
+    await userEvent.click(await screen.findByRole('combobox', { name: 'Find a step' }))
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
       'submit',
       'review',
@@ -127,7 +124,7 @@ describe('StudioProcessGraph', () => {
   it('removes nothing for a Backspace typed into the search of Find a step', async () => {
     const props = renderGraph()
 
-    const search = await screen.findByRole('combobox', { name: 'Find a step' }, slow)
+    const search = await screen.findByRole('combobox', { name: 'Find a step' })
     await userEvent.type(search, 'rev{Backspace}')
 
     expect(props.onRemove).not.toHaveBeenCalled()

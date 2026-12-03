@@ -155,9 +155,6 @@ function json(body: unknown, status = 200) {
 
 const namesPath = `${folder}/names`
 
-// The first lookup waits for the schema chunk and two fetches, which is slow while other test files run.
-const slow = { timeout: 5000 }
-
 const applicationNames = {
   locales: ['en'],
   entities: [{ id: entityId, name: 'PurchaseRequest', module: null, fields: [{ name: 'title', type: 'text' }] }],
@@ -1374,10 +1371,7 @@ describe('StudioPage', () => {
     })
     renderPage(`/studio?app=PurchaseRequests&resource=${textId}&path=%2Ftexts%2Fa.b`)
 
-    await waitFor(
-      () => expect(screen.getByRole('tab', { name: 'JSON' })).toHaveAttribute('aria-selected', 'true'),
-      slow,
-    )
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'JSON' })).toHaveAttribute('aria-selected', 'true'))
     expect(await jsonText()).toBe(JSON.stringify(textContent, null, 2))
   })
 
@@ -1425,22 +1419,16 @@ describe('StudioPage', () => {
     try {
       stubServer()
       renderPage(`/studio?app=PurchaseRequests&resource=${entityId}&path=%2Funknown`)
-      await waitFor(
-        () => expect(screen.getByRole('tab', { name: 'JSON' })).toHaveAttribute('aria-selected', 'true'),
-        slow,
-      )
+      await waitFor(() => expect(screen.getByRole('tab', { name: 'JSON' })).toHaveAttribute('aria-selected', 'true'))
 
       const panel = await openProblems()
-      await userEvent.click(await within(panel).findByRole('link', { name: 'PurchaseRequest' }, slow))
+      await userEvent.click(await within(panel).findByRole('link', { name: 'PurchaseRequest' }))
 
       // The editor scrolls the row of the field, then the designer scrolls the setting inside the field's drawer.
-      const field = await screen.findByTestId('studio-field-/fields/0', {}, slow)
-      const setting = await screen.findByTestId('studio-field-/fields/0/type', {}, slow)
-      await waitFor(() => expect(scrollIntoView.mock.contexts).toEqual([field, setting]), slow)
-      await waitFor(
-        () => expect(screen.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true'),
-        slow,
-      )
+      const field = await screen.findByTestId('studio-field-/fields/0')
+      const setting = await screen.findByTestId('studio-field-/fields/0/type')
+      await waitFor(() => expect(scrollIntoView.mock.contexts).toEqual([field, setting]))
+      await waitFor(() => expect(screen.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true'))
     } finally {
       delete (Element.prototype as Partial<Element>).scrollIntoView
     }
@@ -1489,11 +1477,8 @@ describe('StudioPage', () => {
     const dialog = await screen.findByRole('dialog')
     await userEvent.click(within(dialog).getByRole('button', { name: 'See what uses it' }))
 
-    await waitFor(
-      () => expect(screen.getByRole('tab', { name: 'Used by' })).toHaveAttribute('aria-selected', 'true'),
-      slow,
-    )
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), slow)
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Used by' })).toHaveAttribute('aria-selected', 'true'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(screen.getByRole('tab', { name: 'Used by' })).toHaveAttribute('aria-selected', 'true')
   })
 
@@ -2996,7 +2981,7 @@ describe('StudioPage process graph marks', () => {
     ])
     renderPage(`/studio?app=PurchaseRequests&resource=${processItem.id}`)
 
-    const marked = await screen.findByTestId('studio-graph-node-1', {}, slow)
+    const marked = await screen.findByTestId('studio-graph-node-1')
     expect(marked).toHaveAccessibleName(/has problems$/)
     expect(marked).toHaveAttribute('data-marked', 'true')
     const unmarked = screen.getByTestId('studio-graph-node-0')
@@ -3017,7 +3002,7 @@ describe('StudioPage process graph marks', () => {
     ])
     renderPage(`/studio?app=PurchaseRequests&resource=${processItem.id}`)
 
-    await screen.findByTestId('studio-graph-node-0', {}, slow)
+    await screen.findByTestId('studio-graph-node-0')
     expect(screen.getByTestId('studio-process-graph').querySelector('[data-marked]')).toBeNull()
   })
 })

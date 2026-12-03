@@ -104,10 +104,16 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
   - **Nothing happened.** _(planned, #5464)_ A check that something did not happen first waits for
     the signal that the step it watches has run. Lint refuses a fixed wait in every Playwright spec
     and helper.
+  - **Page states.** A Playwright step that picks between page states waits until one of them shows,
+    through `waitForOneOf` in `tests/e2e/states.ts`. It returns the state's key, and an earlier key wins
+    when several show. A step that must reach an end state retries inside `toPass`.
   - **Vitest waits.** A Vitest test shows that nothing happened through `expectNothingHappened` in
     `web/src/test/nothingHappened.ts`. With fake timers it runs the pending timers and the promises
     they start, and with real timers it waits for the signal that the watched step has run. Then it
     runs the check. A test that waits for something to happen waits for that state with `waitFor`.
+    Testing Library's `asyncUtilTimeout` is set once in `web/src/test/setup.ts`, below Vitest's `testTimeout`, so a
+    failed wait reports its last state before the test times out. `web/src/test/waitTimeouts.test.ts` fails when a
+    Vitest test file or a helper in `web/src/test/` defines a constant that holds a wait time-out.
     Oxlint's `axis/no-sleep` refuses a sleep built on `setTimeout` in every `*.test.ts` and
     `*.test.tsx` file under `web/`. The shared helpers in `web/src/test/` stay outside the rule.
   - **Today's date.** _(planned, #5476)_ A .NET test that needs today's date takes it from a fixed
@@ -128,8 +134,7 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
     `stubMatchMedia` in `web/src/test/matchMedia.ts`, and a test that proves an animation asks for
     motion there with `reducedMotion: false`. The theme test in `web/src/platform/theme.test.tsx` keeps
     its own stubs as the exception.
-  - **Vitest setup.** _(planned, #5469)_ Every Vitest test waits up to one shared time-out and starts
-    from clean module state.
+  - **Vitest setup.** _(planned, #5469)_ Every Vitest test starts from clean module state.
   - **Library parts.** _(planned, #5472)_ A Vitest test finds a part of the UI library only through
     `web/src/test/antd.ts`, and lint refuses an `ant-` class in any other Vitest test file.
 

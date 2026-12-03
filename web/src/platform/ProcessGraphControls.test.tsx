@@ -24,9 +24,6 @@ const transitions = [
   { id: 'c-d', source: 'c', target: 'd', name: 'Pay the supplier to Done' },
 ]
 
-// The first lookup waits for the graph to lay out, which is slow while other test files run.
-const slow = { timeout: 5000 }
-
 function Providers({ children }: { children: ReactNode }) {
   return (
     <ThemeModeProvider>
@@ -67,7 +64,7 @@ describe('ProcessGraphControls', () => {
       ['Full screen', 'F'],
     ] as const
     for (const [name, key] of controls) {
-      const button = await screen.findByRole('button', { name }, slow)
+      const button = await screen.findByRole('button', { name })
       expect(button).toHaveAttribute('aria-keyshortcuts', key)
       await userEvent.hover(button)
       expect(await screen.findByRole('tooltip', { name })).toBeInTheDocument()
@@ -84,8 +81,8 @@ describe('ProcessGraphControls', () => {
       </Providers>,
     )
 
-    const showAll = await screen.findByRole('button', { name: 'Show the whole process' }, slow)
-    await screen.findByTestId('rf__node-a', undefined, slow)
+    const showAll = await screen.findByRole('button', { name: 'Show the whole process' })
+    await screen.findByTestId('rf__node-a')
     const before = scale(container)
     showAll.focus()
 
@@ -103,8 +100,8 @@ describe('ProcessGraphControls', () => {
       </Providers>,
     )
 
-    const showAll = await screen.findByRole('button', { name: 'Show the whole process' }, slow)
-    await screen.findByTestId('rf__node-a', undefined, slow)
+    const showAll = await screen.findByRole('button', { name: 'Show the whole process' })
+    await screen.findByTestId('rf__node-a')
     const fitted = scale(container)
 
     fireEvent.keyDown(showAll, { key: '+' })
@@ -121,8 +118,8 @@ describe('ProcessGraphControls', () => {
       </Providers>,
     )
 
-    const search = await screen.findByRole('combobox', { name: 'Find a step' }, slow)
-    await screen.findByTestId('rf__node-a', undefined, slow)
+    const search = await screen.findByRole('combobox', { name: 'Find a step' })
+    await screen.findByTestId('rf__node-a')
     const fitted = scale(container)
 
     await user.type(search, '+0')
@@ -138,7 +135,7 @@ describe('ProcessGraphControls', () => {
       </Providers>,
     )
 
-    const goTo = await screen.findByRole('button', { name: 'Go to the current step' }, slow)
+    const goTo = await screen.findByRole('button', { name: 'Go to the current step' })
     expect(goTo).not.toHaveAttribute('aria-keyshortcuts')
 
     rerender(
@@ -172,7 +169,7 @@ describe('ProcessGraphControls', () => {
       </Providers>,
     )
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Go to the current step' }, slow))
+    await userEvent.click(await screen.findByRole('button', { name: 'Go to the current step' }))
 
     expect(onChoose).toHaveBeenCalledWith('b')
   })
@@ -190,8 +187,8 @@ describe('ProcessGraphControls', () => {
       </Providers>,
     )
 
-    const goTo = await screen.findByRole('button', { name: 'Go to the current step' }, slow)
-    await screen.findByTestId('rf__node-a', undefined, slow)
+    const goTo = await screen.findByRole('button', { name: 'Go to the current step' })
+    await screen.findByTestId('rf__node-a')
     expect(scale(container)).toBe(1)
 
     fireEvent.click(screen.getByRole('button', { name: 'Show the whole process' }))
@@ -209,7 +206,7 @@ describe('ProcessGraphControls', () => {
       </Providers>,
     )
 
-    await screen.findByTestId('rf__node-a', undefined, slow)
+    await screen.findByTestId('rf__node-a')
 
     expect(scale(container)).toBeLessThan(1)
   })
@@ -227,7 +224,7 @@ describe('ProcessGraphControls', () => {
       </Providers>,
     )
 
-    await userEvent.click(await screen.findByRole('combobox', { name: 'Find a step' }, slow))
+    await userEvent.click(await screen.findByRole('combobox', { name: 'Find a step' }))
     const options = screen.getAllByRole('option').map((option) => option.textContent)
     expect(options).toEqual(['Pay the supplier', 'Submit request', 'Check the amount'])
 
@@ -248,7 +245,7 @@ describe('ProcessGraphControls', () => {
       </Providers>,
     )
 
-    await screen.findByRole('img', { name: 'Overview' }, slow)
+    await screen.findByRole('img', { name: 'Overview' })
     // The overview draws the steps in the order they are given.
     const [a, b] = [...container.querySelectorAll<SVGRectElement>('.react-flow__minimap-node')].map(
       (node) => node.style.fill,
