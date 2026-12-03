@@ -26,16 +26,26 @@ public sealed class FuzzTests
     [Fact]
     public void A_check_that_runs_past_the_per_input_limit_fails_the_run_naming_the_seed_and_the_input()
     {
-        var failure = Assert.ThrowsAny<XunitException>(() => Fuzz.Run(
-            _ => "slow",
-            _ => Thread.Sleep(TimeSpan.FromSeconds(5)),
-            seed: 5,
-            budget: _budget,
-            perInput: TimeSpan.FromMilliseconds(50)));
+        // The check blocks until the gate opens, so it hangs for as long as the run needs. The gate opens in
+        // the finally block, which frees the thread that the hung check holds.
+        using var gate = new ManualResetEventSlim();
+        try
+        {
+            var failure = Assert.ThrowsAny<XunitException>(() => Fuzz.Run(
+                _ => "slow",
+                _ => gate.Wait(),
+                seed: 5,
+                budget: _budget,
+                perInput: TimeSpan.FromMilliseconds(50)));
 
-        Assert.Contains("seed 5", failure.Message, StringComparison.Ordinal);
-        Assert.Contains("\"slow\"", failure.Message, StringComparison.Ordinal);
-        Assert.Contains("time limit of 50 ms", failure.Message, StringComparison.Ordinal);
+            Assert.Contains("seed 5", failure.Message, StringComparison.Ordinal);
+            Assert.Contains("\"slow\"", failure.Message, StringComparison.Ordinal);
+            Assert.Contains("time limit of 50 ms", failure.Message, StringComparison.Ordinal);
+        }
+        finally
+        {
+            gate.Set();
+        }
     }
 
     [Fact]
@@ -64,7 +74,7 @@ public sealed class FuzzTests
     {
         var failure = await Assert.ThrowsAnyAsync<XunitException>(() => Fuzz.RunAsync(
             _ => "slow",
-            _ => Task.Delay(TimeSpan.FromSeconds(5)),
+            _ => new TaskCompletionSource().Task,
             seed: 5,
             budget: _budget,
             perInput: TimeSpan.FromMilliseconds(50)));

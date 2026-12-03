@@ -153,7 +153,7 @@ public sealed class WorkerHealthTests(PostgreSqlFixture database) : IClassFixtur
         public async Task HandleAsync(WorkItemContext context, CancellationToken cancellationToken)
         {
             Started.TrySetResult();
-            await Task.Delay(Timeout.Infinite, cancellationToken);
+            await new TaskCompletionSource().Task.WaitAsync(cancellationToken);
         }
 
         public Task OnFailedAsync(WorkItemContext context, Exception exception, CancellationToken cancellationToken) =>

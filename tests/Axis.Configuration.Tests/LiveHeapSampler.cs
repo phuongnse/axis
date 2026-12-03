@@ -18,6 +18,7 @@ internal sealed class LiveHeapSampler : IDisposable
     private readonly long _baseline;
     private readonly ManualResetEventSlim _stopped = new();
     private long _peak;
+    private int _readings;
 
     public LiveHeapSampler() : this(GC.GetTotalMemory(true), CollectAndMeasure) { }
 
@@ -30,6 +31,9 @@ internal sealed class LiveHeapSampler : IDisposable
         _thread = new Thread(Sample) { IsBackground = true };
         _thread.Start();
     }
+
+    /// <summary>The number of readings taken so far, including the one that <see cref="Stop"/> takes.</summary>
+    internal int Readings => Volatile.Read(ref _readings);
 
     /// <summary>How long the sampler waits before its next reading, given how long the last collection took.</summary>
     internal static TimeSpan NextInterval(TimeSpan lastCollection) =>
@@ -66,6 +70,7 @@ internal sealed class LiveHeapSampler : IDisposable
         var size = _measure();
         var took = DateTime.UtcNow - start;
         _peak = Math.Max(_peak, size);
+        Interlocked.Increment(ref _readings);
         return took;
     }
 

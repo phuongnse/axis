@@ -94,7 +94,7 @@ public sealed class AgentRequestBudgetTests(KeycloakFixture keycloak, PostgreSql
         using var client = await _realm.SignInAsync();
         var id = await SendAsync(client);
         await ApprovedAsync(id, "now()");
-        var running = new TestStep("working", "work", "checking", (_, token) => Task.Delay(Timeout.InfiniteTimeSpan, token));
+        var running = new TestStep("working", "work", "checking", (_, token) => new TaskCompletionSource().Task.WaitAsync(token));
         var script = new ScriptedModelAdapter([]);
         await using var host = BuildAgent(script, new RecordingHandler(_realm.Factory.Server.CreateHandler()), new() { ["Ai:RequestTimeout"] = "00:00:02" }, running);
         await host.StartAsync(CancellationToken);

@@ -31,7 +31,7 @@ public sealed class AgentRequestLeaseTests(PostgreSqlFixture database) : IClassF
         {
             await context.AddTokensAsync(100, token);
             reached.SetResult();
-            await Task.Delay(Timeout.Infinite, token);
+            await new TaskCompletionSource().Task.WaitAsync(token);
         });
         var firstHost = BuildAgent(connectionString, new LogCollector(), working, checkingOfFirstHost);
         await firstHost.StartAsync(CancellationToken);
