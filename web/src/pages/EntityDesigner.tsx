@@ -957,6 +957,8 @@ const FieldDrawer = memo(function FieldDrawer({
       // The save bar shows as soon as there is an edit, so the drawer always leaves its height free.
       rootStyle={{ bottom: size.bar }}
       title={name || t('shell.studio.entity.unnamedField')}
+      // The Close button's name is a platform text, not Ant Design's locale, see docs/testing.md#rules-for-tests.
+      closable={{ 'aria-label': t('shell.studio.close') }}
       onClose={onClose}
     >
       <PartBoundary>
