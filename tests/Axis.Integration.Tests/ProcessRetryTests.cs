@@ -137,8 +137,11 @@ public sealed class ProcessRetryTests(SampleAppFixture fixture) : IClassFixture<
                 using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Conflict);
                 return problem.RootElement.GetProperty("title").GetString();
             }, CancellationToken);
-            await WaitUntilAsync(async () => retry.IsCompleted || await fixture.AdminCountAsync(
-                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") == 1, "The retry did not wait on the lock.");
+            await WaitForAsync(
+                async () => (RetryEnded: retry.IsCompleted, LockWaits: await fixture.AdminCountAsync(
+                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")),
+                state => state.RetryEnded || state.LockWaits == 1,
+                "The retry did not wait on the lock.");
             Assert.False(retry.IsCompleted);
 
             await transaction.CommitAsync(CancellationToken);

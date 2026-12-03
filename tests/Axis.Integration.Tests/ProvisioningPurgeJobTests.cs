@@ -69,8 +69,9 @@ public sealed class ProvisioningPurgeJobTests(KeycloakFixture keycloak, PostgreS
         var run = scenario.RunAsync(["publisher"], stop: stop, extra: Settings(studio), identityProvider: _handler);
         try
         {
-            await WaitUntilAsync(
-                async () => await ScalarAsync(scenario, $"SELECT count(*) FROM platform.jobs WHERE tenant_id = '{id}' AND kind = 'purge' AND state IN ('succeeded', 'failed')") is 1L,
+            await WaitForAsync(
+                async () => await ScalarAsync(scenario, $"SELECT count(*) FROM platform.jobs WHERE tenant_id = '{id}' AND kind = 'purge' AND state IN ('succeeded', 'failed')"),
+                count => count is 1L,
                 "The purge job did not end.",
                 TimeSpan.FromSeconds(180));
 

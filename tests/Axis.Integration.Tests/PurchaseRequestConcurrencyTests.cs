@@ -114,8 +114,11 @@ public sealed class PurchaseRequestConcurrencyTests(SampleAppFixture fixture) : 
         }
 
         var start = PostStartAsync(requester, subject);
-        await WaitUntilAsync(async () => start.IsCompleted || await fixture.AdminCountAsync(
-            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") == 1, "The start did not wait on the lock.");
+        await WaitForAsync(
+            async () => (StartEnded: start.IsCompleted, LockWaits: await fixture.AdminCountAsync(
+                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")),
+            state => state.StartEnded || state.LockWaits == 1,
+            "The start did not wait on the lock.");
         await transaction.CommitAsync(CancellationToken);
 
         using var response = await start;

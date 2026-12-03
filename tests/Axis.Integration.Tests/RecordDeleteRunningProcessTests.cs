@@ -100,8 +100,9 @@ public sealed class RecordDeleteRunningProcessTests(ProcessStartFixture fixture)
             CancellationToken));
 
         var deleting = DeleteAsync(client, subject);
-        await WaitUntilAsync(
-            async () => deleting.IsCompleted || await fixture.CountAsync("SELECT count(*) FROM pg_locks WHERE NOT granted") > 0,
+        await WaitForAsync(
+            async () => (DeleteEnded: deleting.IsCompleted, WaitingLocks: await fixture.CountAsync("SELECT count(*) FROM pg_locks WHERE NOT granted")),
+            state => state.DeleteEnded || state.WaitingLocks > 0,
             "The delete did not finish or wait on a lock.");
         Assert.False(deleting.IsCompleted);
 
