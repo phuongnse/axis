@@ -524,10 +524,10 @@ test.describe('the author builds the asset management application with Studio on
     await addField(page, 1, 'number')
     await page.getByTestId('studio-field-/fields/1/unique').getByRole('checkbox').check()
     await page.getByTestId('studio-field-/fields/1/maxLength').getByRole('spinbutton').fill('20')
-    await chooseValueSource(page, 'Sequence')
+    await chooseValueSource(page, 'shell.studio.field.entity.fields.valueSource.sequence')
     await pick(page, 'studio-field-/fields/1/sequence', 'AssetNumber')
     await pick(page, 'studio-field-/fields/1/label', 'asset.number', 'asset.number')
-    await entityFieldAction(page, 1, 'Move up')
+    await entityFieldAction(page, 1, 'shell.studio.entity.moveUp')
 
     await addField(page, 2, 'category')
     await pick(page, 'studio-field-/fields/2/type', 'reference')
@@ -847,7 +847,7 @@ test.describe('the author builds the asset management application with Studio on
     await dragTo(page, 'studio-page-design', panel.getByTestId('studio-data-entity-Asset'), starter, 0.75)
     await chooseBinding(page, 'detail')
     await expect(frame(page, '/widgets/1')).toBeVisible()
-    await widgetRowAction(panel, '/widgets/0', 'Delete')
+    await widgetRowAction(panel, '/widgets/0', 'shell.studio.delete')
     await expect(panel.getByTestId('studio-widget-/widgets/1')).toHaveCount(0)
     await save(page)
   })
@@ -876,7 +876,7 @@ test.describe('the author builds the asset management application with Studio on
     await expect(frame(page, '/widgets/1')).toBeVisible()
     await dragOnto('studio-palette-columns', frame(page, '/widgets/0'), 0.25)
     await expect(panel.getByTestId('studio-widget-/widgets/2')).toBeVisible()
-    await widgetRowAction(panel, '/widgets/1', 'Delete')
+    await widgetRowAction(panel, '/widgets/1', 'shell.studio.delete')
     await expect(panel.getByTestId('studio-widget-/widgets/2')).toHaveCount(0)
     await panel.getByTestId('studio-widget-/widgets/0').click()
     await panel.getByTestId('studio-field-/widgets/0/columns/0/width').getByRole('spinbutton').fill('4')
@@ -1053,7 +1053,7 @@ test.describe('the author builds the asset management application with Studio on
       await expect(page.getByTestId('studio-resource-details')).toHaveAttribute('data-file', file)
 
       // The scenario editor cannot add a child-collection value, so the sample is pasted into the JSON view.
-      await openTab(page, 'JSON')
+      await openTab(page, 'shell.studio.json')
       const json = page.getByRole('textbox', { name: 'JSON', exact: true })
       const content = await sample<Record<string, unknown>>(file)
       content.id = (JSON.parse(await jsonViewText(json)) as { id: string }).id
@@ -1099,7 +1099,7 @@ test.describe('the author builds the asset management application with Studio on
     // The subject of a new process is an entity, so only the entity is picked.
     await pick(page, 'studio-field-/entity', 'Asset')
     await writeLabel(page, 'studio-field-/title', text('processes.warrantyReminder.title'))
-    await processStepAction(page, 0, 'Delete')
+    await processStepAction(page, 0, 'shell.studio.delete')
     for (const [index, [stepName, type]] of [
       ['remind', 'operation'],
       ['done', 'end'],

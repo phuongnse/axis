@@ -77,7 +77,7 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     await page.goto(
       `${server.url}/studio?app=ServiceDesk&resource=${dashboardId}`,
     );
-    await openTab(page, "JSON");
+    await openTab(page, "shell.studio.json");
     const json = page.getByRole("textbox", { name: "JSON", exact: true });
     const draft = JSON.parse(await jsonViewText(json));
     draft.widgets[0].columns[1].widgets[0].dataSource = "MissingSource";

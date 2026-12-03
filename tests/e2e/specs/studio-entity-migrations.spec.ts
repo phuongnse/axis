@@ -150,7 +150,7 @@ test.describe("Studio adds a migration for a renamed, removed or converted field
       "DropField",
     );
     try {
-      await entityFieldAction(page, 1, "Delete");
+      await entityFieldAction(page, 1, "shell.studio.entity.removeField");
       await closeEntityField(page);
       await page.getByRole("button", { name: "Save", exact: true }).click();
       await expect(page.getByTestId("studio-migration-question")).toContainText(

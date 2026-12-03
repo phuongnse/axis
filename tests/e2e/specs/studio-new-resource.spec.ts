@@ -157,7 +157,7 @@ test.describe('Studio creates a resource from a starter', () => {
     )
 
     await addField(page, 4, 'nameLength', 'integer')
-    await chooseValueSource(page, 'Computed')
+    await chooseValueSource(page, 'shell.studio.field.entity.fields.valueSource.computed')
     const field = page.getByTestId('studio-field-/fields/4/expression')
     // The read-only fallback is replaced once CodeMirror loads, so wait for the editor before typing.
     await expect(field.locator('.cm-editor')).toBeVisible()

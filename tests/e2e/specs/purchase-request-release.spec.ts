@@ -90,7 +90,7 @@ async function editInStudio(
     change(content)
 
     await page.goto(`${serverUrl}/studio?app=PurchaseRequests&resource=${resource.id}`)
-    await openTab(page, 'JSON')
+    await openTab(page, 'shell.studio.json')
     await page.getByRole('textbox', { name: 'JSON', exact: true }).fill(JSON.stringify(content, null, 2))
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByTestId('studio-saved')).toBeVisible()
