@@ -5,24 +5,11 @@ namespace Axis.Server.Tests;
 
 /// <summary>
 /// Waits for an effect another thread or process writes, such as a worker's row or log entry.
-/// <c>WaitForAsync</c> returns the first value that meets its condition. On a time-out it fails
-/// with the caller's text and the last value it read.
+/// A wait reads a value until it meets its condition and returns that value. A wait that times out
+/// fails with the caller's text and the last value it read, see docs/testing.md#rules-for-tests.
 /// </summary>
 internal static class Polling
 {
-    public static Task WaitUntilAsync(Func<bool> condition, string failure, TimeSpan? timeout = null) =>
-        WaitUntilAsync(() => Task.FromResult(condition()), failure, timeout);
-
-    public static async Task WaitUntilAsync(Func<Task<bool>> condition, string failure, TimeSpan? timeout = null)
-    {
-        var deadline = DateTime.UtcNow + (timeout ?? TimeSpan.FromSeconds(30));
-        while (!await condition())
-        {
-            Assert.True(DateTime.UtcNow < deadline, failure);
-            await Task.Delay(TimeSpan.FromMilliseconds(50), TestContext.Current.CancellationToken);
-        }
-    }
-
     public static Task<T> WaitForAsync<T>(Func<T> read, Func<T, bool> until, string failure, TimeSpan? timeout = null) =>
         WaitForAsync(() => Task.FromResult(read()), until, failure, timeout);
 
