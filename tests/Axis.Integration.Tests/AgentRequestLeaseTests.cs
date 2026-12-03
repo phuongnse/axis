@@ -47,7 +47,7 @@ public sealed class AgentRequestLeaseTests(PostgreSqlFixture database) : IClassF
         var checkingOfSecondHost = new TestStep("checking", "check", "reviewing", (context, token) => context.AddTokensAsync(40, token));
         await using var secondHost = BuildAgent(connectionString, new LogCollector(), working, checkingOfSecondHost);
         await secondHost.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(connectionString, requestId) == "reviewing", "The second host did not move the request to reviewing.");
+        await WaitForAsync(() => StateAsync(connectionString, requestId), state => state == "reviewing", "The second host did not move the request to reviewing.");
 
         Assert.Equal(1, working.Runs);
         Assert.Equal(1, checkingOfFirstHost.Runs);
@@ -90,8 +90,9 @@ public sealed class AgentRequestLeaseTests(PostgreSqlFixture database) : IClassF
         await ScalarAsync(connectionString, string.Format(System.Globalization.CultureInfo.InvariantCulture, takeSql, requestId) + " RETURNING 1");
         release.SetResult();
         await ended.Task.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken);
-        await WaitUntilAsync(
-            () => logs.Entries.Any(entry => entry.Contains("no longer holds the claim", StringComparison.Ordinal)),
+        await WaitForAsync(
+            () => logs.Entries.FirstOrDefault(entry => entry.Contains("no longer holds the claim", StringComparison.Ordinal)),
+            entry => entry is not null,
             $"The host did not notice that it lost the request ({reason}).");
         await host.StopAsync(CancellationToken);
 
@@ -121,7 +122,7 @@ public sealed class AgentRequestLeaseTests(PostgreSqlFixture database) : IClassF
         Assert.Equal("working|42|true", await ScalarAsync(connectionString, $"SELECT r.state || '|' || r.tokens || '|' || (s.tokens = 42 AND s.finished_at IS NULL) FROM axis.authoring_requests r JOIN axis.authoring_request_steps s ON s.request_id = r.id WHERE r.id = '{requestId}'"));
 
         release.SetResult();
-        await WaitUntilAsync(async () => await StateAsync(connectionString, requestId) == "checking", "The host did not commit the step.");
+        await WaitForAsync(() => StateAsync(connectionString, requestId), state => state == "checking", "The host did not commit the step.");
 
         Assert.Equal("checking|42|-", await RequestAsync(connectionString, requestId));
         Assert.Equal("1:work:done:42:true", await StepsAsync(connectionString, requestId));
@@ -139,7 +140,7 @@ public sealed class AgentRequestLeaseTests(PostgreSqlFixture database) : IClassF
         await using var host = BuildAgent(connectionString, new LogCollector(), planning, working);
         await host.StartAsync(CancellationToken);
 
-        await WaitUntilAsync(async () => await StateAsync(connectionString, requestId) == "awaitingApproval", "The host did not finish the steps.");
+        await WaitForAsync(() => StateAsync(connectionString, requestId), state => state == "awaitingApproval", "The host did not finish the steps.");
 
         Assert.Equal(2, claims.Count);
         Assert.All(claims, claim => Assert.False(string.IsNullOrEmpty(claim)));
@@ -161,7 +162,7 @@ public sealed class AgentRequestLeaseTests(PostgreSqlFixture database) : IClassF
         await using var host = BuildAgent(connectionString, new LogCollector(), planning);
         await host.StartAsync(CancellationToken);
 
-        await WaitUntilAsync(async () => await StateAsync(connectionString, requestId) == "awaitingApproval", "The host did not commit the step.");
+        await WaitForAsync(() => StateAsync(connectionString, requestId), state => state == "awaitingApproval", "The host did not commit the step.");
 
         Assert.Equal("True", claimed);
         Assert.Equal("1:plan:done:0:true", await StepsAsync(connectionString, requestId));
@@ -183,7 +184,7 @@ public sealed class AgentRequestLeaseTests(PostgreSqlFixture database) : IClassF
         await using var host = BuildAgent([("a", connectionOfA), ("b", connectionOfB)], new LogCollector(), steps);
         await host.StartAsync(CancellationToken);
 
-        await WaitUntilAsync(async () => await StateAsync(connectionOfA, requestOfA) == "awaitingApproval", "The host did not finish the request of tenant a.");
+        await WaitForAsync(() => StateAsync(connectionOfA, requestOfA), state => state == "awaitingApproval", "The host did not finish the request of tenant a.");
 
         Assert.Equal("awaitingApproval", await StateAsync(connectionOfB, requestOfB));
         var finishedB = await ScalarAsync(connectionOfB, $"SELECT to_char(finished_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') FROM axis.authoring_request_steps WHERE request_id = '{requestOfB}' AND ordinal = 1");
