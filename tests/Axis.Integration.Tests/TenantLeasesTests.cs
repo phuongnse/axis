@@ -28,7 +28,7 @@ public sealed class TenantLeasesTests(PostgreSqlFixture database) : IClassFixtur
         Assert.InRange(await SecondsLeftAsync(platform), 0, 60);
 
         // The renewal moves the expiry on, and it never goes past sixty seconds from the database clock.
-        await WaitUntilAsync(async () => await ExpiresAtAsync(platform) > taken, "The lease was not renewed.");
+        await WaitForAsync(() => ExpiresAtAsync(platform), expires => expires > taken, "The lease was not renewed.");
         Assert.InRange(await SecondsLeftAsync(platform), 0, 60);
 
         // The slot is full while the lease is held, and free again after it is released.
@@ -58,18 +58,19 @@ public sealed class TenantLeasesTests(PostgreSqlFixture database) : IClassFixtur
             Assert.NotNull(other);
         }
 
-        await WaitUntilAsync(
+        await WaitForAsync(
             async () =>
             {
+                var left = await DeadSecondsLeftAsync(platform);
                 var lease = await leases.TryTakeAsync("a", QuotaKeys.ConcurrentQueries, 1, CancellationToken);
-                if (lease is null)
+                if (lease is not null)
                 {
-                    return false;
+                    await lease.DisposeAsync();
                 }
 
-                await lease.DisposeAsync();
-                return true;
+                return (Taken: lease is not null, DeadSecondsLeft: left);
             },
+            state => state.Taken,
             "The expired lease still held the slot.");
 
         // The take deleted the expired row.
@@ -89,4 +90,11 @@ public sealed class TenantLeasesTests(PostgreSqlFixture database) : IClassFixtur
     private static async Task<double> SecondsLeftAsync(string platform) =>
         (double)(await PostgreSqlServer.AdminScalarAsync(
             platform, "SELECT extract(epoch FROM expires_at - clock_timestamp())::float8 FROM platform.tenant_leases", CancellationToken))!;
+
+    // How far the dead holder's lease is past the database clock, or null once the take has deleted it.
+    private static async Task<double?> DeadSecondsLeftAsync(string platform) =>
+        (double?)await PostgreSqlServer.AdminScalarAsync(
+            platform,
+            "SELECT extract(epoch FROM expires_at - clock_timestamp())::float8 FROM platform.tenant_leases WHERE holder = 'dead'",
+            CancellationToken);
 }

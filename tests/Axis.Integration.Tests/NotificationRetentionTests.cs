@@ -77,7 +77,7 @@ public sealed class NotificationRetentionTests(PostgreSqlFixture database) : ICl
         using var host = BuildHost(clock, logs, tenant);
 
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => (await IdsAsync(tenant, "notifications", "id")).Count == 1, "The old notification was not deleted.");
+        await WaitForAsync(() => IdsAsync(tenant, "notifications", "id"), ids => ids.Count == 1, "The old notification was not deleted.");
         await host.StopAsync(CancellationToken);
 
         Assert.Equal([young], await IdsAsync(tenant, "notifications", "id"));

@@ -627,7 +627,10 @@ public sealed class MigrationActivationTests(DataDatabaseFixture database) : ICl
         // The newer release must wait for the lock. Without it, it commits the rename now and the older
         // release overwrites it with tables it does not match.
         var newer = ActivateAsync(second);
-        await WaitUntilAsync(async () => newer.IsCompleted || await CountWaitingAdvisoryLocksAsync() > 0, "The activation did not finish or wait on a lock.");
+        await WaitForAsync(
+            async () => (Finished: newer.IsCompleted, WaitingLocks: await CountWaitingAdvisoryLocksAsync()),
+            state => state.Finished || state.WaitingLocks > 0,
+            "The activation did not finish or wait on a lock.");
         release.SetResult();
 
         Assert.Empty((await older).Diagnostics);
@@ -663,7 +666,10 @@ public sealed class MigrationActivationTests(DataDatabaseFixture database) : ICl
         // The third release waits for the lock. It must read the stored entity ids after the wait, or it
         // looks for Client in the first release, finds nothing, skips the table and gives AXC0017.
         var dropping = ActivateAsync(third);
-        await WaitUntilAsync(async () => dropping.IsCompleted || await CountWaitingAdvisoryLocksAsync() > 0, "The drop did not finish or wait on a lock.");
+        await WaitForAsync(
+            async () => (Finished: dropping.IsCompleted, WaitingLocks: await CountWaitingAdvisoryLocksAsync()),
+            state => state.Finished || state.WaitingLocks > 0,
+            "The drop did not finish or wait on a lock.");
         release.SetResult();
 
         Assert.Empty((await renaming).Diagnostics);
@@ -705,7 +711,10 @@ public sealed class MigrationActivationTests(DataDatabaseFixture database) : ICl
 
         await using var start = await OpenStartAsync();
         var activating = ActivateAsync(second);
-        await WaitUntilAsync(async () => activating.IsCompleted || await CountWaitingAdvisoryLocksAsync() > 0, "The activation did not finish or wait on a lock.");
+        await WaitForAsync(
+            async () => (Finished: activating.IsCompleted, WaitingLocks: await CountWaitingAdvisoryLocksAsync()),
+            state => state.Finished || state.WaitingLocks > 0,
+            "The activation did not finish or wait on a lock.");
 
         // The open start has not ended, so the migration cannot have run or the release changed.
         Assert.False(activating.IsCompleted);
