@@ -66,72 +66,22 @@ if [ "$run_vitest" = 1 ]; then
     --reporter=default --reporter=junit --outputFile.junit="$results_dir/$web_suite.xml" "${vitest_files[@]}"
 fi
 
-# The report, smoke test selection, link check, docs structure check and its rules, bundle budget check,
-# the build script's SPA step, font check, test object store check, licence writer, design-system bundle check, authoring eval case check, authoring eval judging, authoring eval stack settings, authoring eval client, Keycloak sign-in, dependency scan, SPA lock file, image scan, the scans' code owners, setup retries, saved container images, image build retries, E2E, integration, smoke and test shard
-# splits, the shard durations refresh, NexKit's sharded checks, the test script's shards, load script, load test workflow, load objectives, cell load scenarios, cell load script, cell load tenants, E2E folder comparison, hang guard, dialog and drag helpers, TOTP function, load test routes and TOTP module, contrast helper, Compose status
-# helper, free port helper, module install script, dev script stop helper, development realm script and Helm chart scripts' own tests,
-# the unit test of the TypeScript sample package and the alert rules.
+# The scripts' own tests, and the helper tests of tests/e2e and tests/load, are found by name, and the smoke tests that
+# scripts/smoke.sh names are left out. See docs/development.md#unit-tests.
 if [ "$run_rest" = 1 ]; then
-  node --test scripts/test-report.test.mjs || status=1
-  node --test scripts/affected.test.mjs || status=1
-  node --test scripts/check-links.test.mjs || status=1
-  node --test scripts/check-docs.test.mjs || status=1
-  node --test scripts/lib/docs/*.test.mjs || status=1
-  node --test scripts/docs-audit.test.mjs || status=1
-  node --test scripts/check-issue-links.test.mjs || status=1
-  node --test scripts/check-bundle.test.mjs || status=1
-  node --test scripts/check-fonts.test.mjs || status=1
-  node --test scripts/check-test-object-store.test.mjs || status=1
-  node --test scripts/write-licences.test.mjs || status=1
-  node --test scripts/check-design-system.test.mjs || status=1
-  node --test scripts/check-ai-eval.test.mjs || status=1
-  node --test scripts/ai-eval.test.mjs || status=1
-  node --test scripts/ai-eval-case.test.mjs || status=1
-  node --test scripts/keycloak-sign-in.test.mjs || status=1
-  node --test scripts/scan.test.mjs || status=1
-  node --test scripts/web-lockfile.test.mjs || status=1
-  node --test scripts/scan-images.test.mjs || status=1
-  node --test scripts/codeowners.test.mjs || status=1
-  node --test scripts/keycloak-image.test.mjs || status=1
-  node --test scripts/setup.test.mjs || status=1
-  node --test scripts/build.test.mjs || status=1
-  node --test scripts/e2e.test.mjs || status=1
-  node --test scripts/e2e-shard.test.mjs || status=1
-  node --test scripts/integration-shard.test.mjs || status=1
-  node --test scripts/test-shard.test.mjs || status=1
-  node --test scripts/smoke-shard.test.mjs || status=1
-  node --test scripts/shard-durations.test.mjs || status=1
-  node --test scripts/nexkit-shards.test.mjs || status=1
-  node --test scripts/test.test.mjs || status=1
-  node --test scripts/load-objectives.test.mjs || status=1
-  node --test scripts/load.test.mjs || status=1
-  node --test scripts/load-cell.test.mjs || status=1
-  node --test scripts/load-cell-tenants.test.mjs || status=1
-  node --test scripts/load-workflow.test.mjs || status=1
-  node --test scripts/ci-workflow.test.mjs || status=1
-  node --test scripts/smoke.test.mjs || status=1
-  node --test scripts/install-modules.test.mjs || status=1
-  node --test scripts/compose-status.test.mjs || status=1
-  node --test scripts/free-ports.test.mjs || status=1
-  node --test scripts/dev-stop.test.mjs || status=1
-  node --test scripts/development-realm.test.mjs || status=1
-  node --test scripts/docker-build.test.mjs || status=1
-  node --test scripts/docker-images.test.mjs || status=1
+  smoke_tests="$(grep -oE 'scripts/[A-Za-z0-9_-]+\.test\.mjs' scripts/smoke.sh | sort -u)"
+  test_files="$(
+    find scripts -name '*.test.mjs' -not -path 'scripts/fixtures/*'
+    if [ -d tests/e2e ]; then find tests/e2e -maxdepth 1 -name '*.test.ts'; fi
+    if [ -d tests/load ]; then find tests/load -maxdepth 1 -name '*.test.mjs'; fi
+  )"
+  # Each file runs in its own call, one after another, and a failed file does not stop the rest.
+  while IFS= read -r file; do
+    grep -qxF "$file" <<<"$smoke_tests" && continue
+    HELM="$helm" node --test "$file" || status=1
+  done < <(sort <<<"$test_files")
   # The sample package payment-terms, installed above with its library.
   node --test artifacts/extensions/payment-terms/1.0.0/index.test.mjs || status=1
-  node --test tests/e2e/folder-comparison.test.ts || status=1
-  node --test tests/e2e/hang-guard.test.ts || status=1
-  node --test tests/e2e/dialogs.test.ts || status=1
-  node --test tests/e2e/design-drag.test.ts || status=1
-  node --test tests/e2e/policy-violations.test.ts || status=1
-  node --test tests/e2e/startup-activation.test.ts || status=1
-  node --test tests/e2e/totp.test.ts || status=1
-  node --test tests/e2e/contrast.test.ts || status=1
-  node --test tests/e2e/texts.test.ts || status=1
-  node --test tests/load/objectives.test.mjs || status=1
-  node --test tests/load/totp.test.mjs || status=1
-  HELM="$helm" node --test scripts/helm.test.mjs || status=1
-  HELM="$helm" node --test scripts/helm-controlplane.test.mjs || status=1
   "$promtool" test rules tests/alerts/axis-alerts.test.yaml || status=1
 fi
 
