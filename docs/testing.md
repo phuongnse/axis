@@ -136,8 +136,10 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
     `stubMatchMedia` in `web/src/test/matchMedia.ts`, and a test that proves an animation asks for
     motion there with `reducedMotion: false`. The theme test in `web/src/platform/theme.test.tsx` keeps
     its own stubs as the exception.
-  - **Vitest setup.** _(planned, #5469)_ Every Vitest test passes no time-out to a wait and starts from
-    clean module state.
+  - **Vitest state.** After each Vitest test, `web/src/test/setup.ts` resets keyboard-focus tracking, the host
+    site of site links, the API guard and the side panel width kept in memory, and puts back the address the
+    file started at. `web/src/test/cleanState.test.tsx` shows each one back at its start in the next test.
+  - **Vitest setup.** _(planned, #5469)_ Every Vitest test starts with every spied function restored.
   - **Library parts.** _(planned, #5472)_ A Vitest test finds a part of the UI library only through
     `web/src/test/antd.ts`, and lint refuses an `ant-` class in any other Vitest test file.
 

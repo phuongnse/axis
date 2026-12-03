@@ -1,4 +1,4 @@
-import type { ApiGuard } from './api'
+import type { ApiGuard } from './apiGuard'
 import { formStatePath, type FieldState, type FormStateAnswer } from './formState'
 import type { DeadLetterPage, InstancePage } from './inspection'
 import type { FieldValue, RecordItem, RecordRow } from './records'
