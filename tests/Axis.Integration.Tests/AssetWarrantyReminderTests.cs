@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Axis.Configuration.Model;
 using Axis.Data.Naming;
@@ -47,7 +48,10 @@ public sealed class AssetWarrantyReminderTests(AssetWarrantyReminderFixture fixt
         var tenant = fixture.Tenant;
         Assert.True(tenant.Model.TryGetEntity("Asset", out var asset));
         Assert.True(tenant.Model.TryGetProcess("WarrantyReminder", out var process));
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, _hoChiMinh).DateTime);
+        // The sample's today() reads the database clock in the zone, so the test takes today from the same clock, see docs/testing.md#rules-for-tests.
+        var today = DateOnly.Parse(
+            (string)(await tenant.ScalarAsync("SELECT to_char(now() AT TIME ZONE 'Asia/Ho_Chi_Minh', 'YYYY-MM-DD')"))!,
+            CultureInfo.InvariantCulture);
         var dueEnd = today.AddDays(10);
         var due = await InsertAssetAsync(tenant, asset, "Laptop due", "in-stock", dueEnd);
         await InsertAssetAsync(tenant, asset, "Laptop later", "in-stock", today.AddDays(40));
