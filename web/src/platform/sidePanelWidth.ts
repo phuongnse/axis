@@ -8,6 +8,11 @@ const listeners = new Set<() => void>()
 /** The width set while storage is unavailable (private mode), so a panel still follows its handle for the session. */
 let unstored: string | null = null
 
+/** Forgets the width set while storage was unavailable: after a test. */
+export function resetSidePanelWidth(): void {
+  unstored = null
+}
+
 function subscribe(listener: () => void): () => void {
   listeners.add(listener)
   window.addEventListener('storage', listener)
