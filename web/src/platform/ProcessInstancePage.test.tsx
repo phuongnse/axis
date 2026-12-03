@@ -4,7 +4,7 @@ import dayjs from 'dayjs'
 import { MemoryRouter, useLocation } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
-import { chooseOption, emptyDescription, formItem, optionTexts } from '../test/antd'
+import { chooseOption, emptyDescription, formItem, optionTexts, selectRoot, tagOf } from '../test/antd'
 import { ShellAsideHost } from '../test/shellAsideHost'
 import { dialog } from '../test/tableFilter'
 import { changeTint } from './changeTint'
@@ -805,10 +805,10 @@ describe('ProcessInstancePage', () => {
 
     await openRun('registerPurchase')
     const hidden = within(screen.getByText('createOrder').closest('tr')!)
-    expect(hidden.getByText('createOrder').closest('.ant-tag')).toBeNull()
+    expect(tagOf(hidden.getByText('createOrder'))).toBeNull()
     expect(hidden.getByText('Pending').closest('[data-tone]')).toHaveAttribute('data-tone', 'neutral')
     const visible = within(screen.getByText('reference').closest('tr')!)
-    expect(visible.getByText('reference').closest('.ant-tag')).toBeNull()
+    expect(tagOf(visible.getByText('reference'))).toBeNull()
     expect(visible.getByText('Succeeded').closest('[data-tone]')).toHaveAttribute('data-tone', 'success')
     expect(visible.getByText('reference (PaymentReferences) succeeded.')).toBeInTheDocument()
   })
@@ -1752,13 +1752,10 @@ describe('ProcessInstancePage step run panel', () => {
     fireEvent.click(within(again).getByRole('button', { name: 'again' }))
     const panel = await stepPanel()
 
-    await chooseOption(
-      'Run 1',
-      panel.getByRole('combobox', { name: 'Choose a run' }).closest('.ant-select') as HTMLElement,
-    )
+    await chooseOption('Run 1', selectRoot(panel.getByRole('combobox', { name: 'Choose a run' })))
 
     expect(screen.getByTestId('address')).toHaveTextContent(/^\?step=again&run=1$/)
-    expect(panel.getByRole('combobox', { name: 'Choose a run' }).closest('.ant-select')).toHaveTextContent('Run 1')
+    expect(selectRoot(panel.getByRole('combobox', { name: 'Choose a run' }))).toHaveTextContent('Run 1')
   })
 
   it('shows no run chooser for a step that ran once', async () => {

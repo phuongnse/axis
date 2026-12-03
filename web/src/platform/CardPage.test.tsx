@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { createRef, type RefObject } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { identityFrameTexts, identityLegal } from '../designSystem/fixtures'
+import { cards } from '../test/antd'
 import { CardPage } from './CardPage'
 import { designTokensFor } from './designTokens'
 import { ThemeModeProvider } from './theme'
@@ -62,7 +63,7 @@ describe('CardPage', () => {
   it('draws the title above the children in the card', () => {
     const { container } = renderPage()
 
-    const card = container.querySelector('.ant-card')
+    const card = cards(container)[0]
     expect(card).toContainElement(screen.getByRole('heading', { name: 'Sign in' }))
     expect(card).toContainElement(screen.getByText('Body'))
   })
@@ -81,7 +82,7 @@ describe('CardPage', () => {
     const { container } = renderPage()
     const width = `${designTokensFor('light').size.dialog.small}px`
 
-    expect(container.querySelector('.ant-card')).toHaveStyle({ maxWidth: width })
+    expect(cards(container)[0]).toHaveStyle({ maxWidth: width })
     expect(screen.getByTestId('card-page-legal')).toHaveStyle({ maxWidth: width })
   })
 
@@ -105,7 +106,7 @@ describe('CardPage', () => {
   it('draws the legal line after the card, with the copyright and the links', () => {
     const { container } = renderPage()
 
-    const card = container.querySelector('.ant-card')!
+    const card = cards(container)[0]
     const legal = screen.getByRole('navigation', { name: 'Legal' })
     expect(card.compareDocumentPosition(legal) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.getByText(`© ${new Date().getFullYear()} Axis`)).toBeInTheDocument()

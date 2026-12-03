@@ -10,6 +10,7 @@ import { RecordPagesContext } from './recordPages'
 import type { FieldMetadata, FieldType, WidgetMetadata } from './site'
 import { TaskPage } from './TaskPage'
 import { followLink, renderGuarded } from '../test/leaveGuard'
+import { formItem } from '../test/antd'
 import { TextProvider } from './TextProvider'
 import type { TextCatalog } from './texts'
 
@@ -1095,7 +1096,7 @@ describe('TaskPage', () => {
           kind === 'user'
             ? within(dialog).getByRole('combobox', { name: 'Person' })
             : within(dialog).getByRole('textbox', { name: 'Reason' })
-        expect(message.closest('.ant-form-item')).toContainElement(field)
+        expect(formItem(message)).toContainElement(field)
         expect(screen.getByRole('dialog')).toBeInTheDocument()
         expect(screen.getByTestId('location')).toHaveTextContent(`/e2e/tasks/${taskId}`)
         expect(api.reassigns()).toHaveLength(1)

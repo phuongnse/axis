@@ -167,7 +167,7 @@ describe('useTableView', () => {
     await userEvent.type(within(dialog()).getByRole('textbox', { name: 'Value' }), 'pa')
     await clickInDialog('Add group')
     // The root group's switch comes first, so the nested group's is the last.
-    await userEvent.click(screen.getAllByText('Any', { selector: '.ant-segmented-item-label' }).at(-1)!)
+    await userEvent.click(within(dialog()).getAllByRole('radio', { name: 'Any' }).at(-1)!)
     await pick('Column', 1, 'Amount')
     await pick('Operator', 1, 'is more than')
     await userEvent.type(within(dialog()).getByRole('spinbutton', { name: 'Value' }), '10')

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { identityFrameTexts, identityLegal } from '../designSystem/fixtures'
 import { designTokensFor } from '../platform/designTokens'
 import { ThemeModeProvider } from '../platform/theme'
-import { formMessages } from '../test/antd'
+import { buttonColor, buttonVariant, cards, formItem, formMessages } from '../test/antd'
 import { withAntdStyles } from '../test/antdStyles'
 import { SignInPage } from './SignInPage'
 import type { SignInContext } from './signInContext'
@@ -49,7 +49,7 @@ const twoProviders: SignInContext = {
 }
 
 function card(container: HTMLElement) {
-  return container.querySelector('.ant-card') as HTMLElement
+  return cards(container)[0]
 }
 
 function form(container: HTMLElement) {
@@ -93,10 +93,10 @@ describe('SignInPage', () => {
   it('spaces the username, the password and the Sign in button 24px apart, the password label with its input', () => {
     render(<SignInPage context={context} />, { wrapper: ThemeModeProvider })
 
-    const username = screen.getByRole('textbox', { name: 'Email or username' }).closest<HTMLElement>('.ant-form-item')
-    const password = screen.getByLabelText('Password', { exact: true }).closest<HTMLElement>('.ant-form-item')
-    const stack = username?.parentElement
-    expect(password?.parentElement?.parentElement).toBe(stack)
+    const username = formItem(screen.getByRole('textbox', { name: 'Email or username' }))
+    const password = formItem(screen.getByLabelText('Password', { exact: true }))
+    const stack = username.parentElement
+    expect(password.parentElement?.parentElement).toBe(stack)
     expect(screen.getByRole('button', { name: 'Sign in' }).parentElement).toBe(stack)
     expect(stack).toHaveStyle({ gap: `${designTokensFor('light').spacing.lg}px` })
   })
@@ -115,19 +115,21 @@ describe('SignInPage', () => {
     const { rerender } = render(<SignInPage context={twoProviders} />, { wrapper: ThemeModeProvider })
 
     for (const button of screen.getAllByRole('button', { name: /^Continue with / })) {
-      expect(button).toHaveClass('ant-btn-default')
+      expect(buttonColor(button)).toBe('default')
+      expect(buttonVariant(button)).toBe('outlined')
     }
     rerender(<SignInPage context={{ ...context, accounts: false }} />)
-    expect(screen.getByRole('button', { name: 'Continue with Contoso ID' })).toHaveClass('ant-btn-default')
+    const lone = screen.getByRole('button', { name: 'Continue with Contoso ID' })
+    expect(buttonColor(lone)).toBe('default')
+    expect(buttonVariant(lone)).toBe('outlined')
   })
 
   it('draws the Sign in button as the finish button, a solid primary fill', () => {
     render(<SignInPage context={context} />, { wrapper: ThemeModeProvider })
 
-    expect(screen.getByRole('button', { name: 'Sign in' })).toHaveClass(
-      'ant-btn-color-primary',
-      'ant-btn-variant-solid',
-    )
+    const signIn = screen.getByRole('button', { name: 'Sign in' })
+    expect(buttonColor(signIn)).toBe('primary')
+    expect(buttonVariant(signIn)).toBe('solid')
   })
 
   it('lists the provider, then "or" and a form that posts to the login address', () => {

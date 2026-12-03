@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { AcceptTermsField, DocumentLink, PrivacyNotice } from './AcceptTermsField'
 import { designTokensFor } from './designTokens'
 import { ThemeModeProvider } from './theme'
-import { formMessages } from '../test/antd'
+import { choiceBox, formMessages, hasFieldError, typographyOf } from '../test/antd'
 import { withAntdStyles } from '../test/antdStyles'
 
 function renderField(documents: Parameters<typeof AcceptTermsField>[0]['documents'], finish = vi.fn()) {
@@ -45,19 +45,19 @@ describe('AcceptTermsField', () => {
   })
 
   it('marks itself with its message and does not finish the form when it is unticked', async () => {
-    const { container, finish } = renderField(both)
+    const { finish } = renderField(both)
 
     await userEvent.click(screen.getByRole('button', { name: 'Send' }))
 
     await waitFor(() => expect(screen.getByText('Accept the terms to continue.')).toBeInTheDocument())
-    expect(container.querySelector('.ant-form-item-has-error')).toBeInTheDocument()
+    expect(hasFieldError(screen.getByRole('checkbox'))).toBe(true)
     expect(finish).not.toHaveBeenCalled()
   })
 
   it('draws the unticked box in dangerText after a refused submit, level with the first line', async () => {
     renderField(both)
-    const box = screen.getByRole('checkbox').closest<HTMLElement>('.ant-checkbox')
-    expect(box?.style.borderColor).toBe('')
+    const box = choiceBox(screen.getByRole('checkbox'))
+    expect(box.style.borderColor).toBe('')
 
     await userEvent.click(screen.getByRole('button', { name: 'Send' }))
 
@@ -66,7 +66,7 @@ describe('AcceptTermsField', () => {
 
     await userEvent.click(screen.getByRole('checkbox'))
 
-    await waitFor(() => expect(box?.style.borderColor).toBe(''))
+    await waitFor(() => expect(box.style.borderColor).toBe(''))
   })
 
   it('finishes the form once ticked', async () => {
@@ -137,12 +137,12 @@ describe('PrivacyNotice', () => {
   const privacy = { label: 'Privacy policy', href: 'https://contoso.test/privacy' }
 
   it('draws the sentence as a muted paragraph with the Privacy policy as a link', () => {
-    const { container } = render(<PrivacyNotice text="Your name is used, as the {privacy} says." privacy={privacy} />, {
+    render(<PrivacyNotice text="Your name is used, as the {privacy} says." privacy={privacy} />, {
       wrapper: ThemeModeProvider,
     })
 
-    // ThemeModeProvider puts a style element first in the container, so the paragraph is found by its class.
-    const paragraph = container.querySelector<HTMLElement>('.ant-typography')
+    // The sentence's own text sits in the paragraph, so the text finds the typography box that holds it.
+    const paragraph = typographyOf(screen.getByText(/Your name is used/))
     expect(paragraph).toHaveStyle({ color: designTokensFor('light').colour.textMuted, margin: '0px' })
     expect(paragraph).toHaveTextContent('Your name is used, as the Privacy policy says.')
     expect(screen.getByRole('link', { name: 'Privacy policy' })).toHaveAttribute('target', '_blank')

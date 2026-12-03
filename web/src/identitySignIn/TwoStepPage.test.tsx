@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { identityTwoStepContext } from '../designSystem/fixtures'
 import { designTokensFor } from '../platform/designTokens'
+import { formItem } from '../test/antd'
 import type { TwoStepContext } from './signInContext'
 import { ThemeModeProvider } from '../platform/theme'
 import { TwoStepPage } from './TwoStepPage'
@@ -33,9 +34,9 @@ describe('TwoStepPage', () => {
   it('spaces the code and the Verify button 24px apart', () => {
     const { container } = render(<TwoStepPage context={context} />, { wrapper: ThemeModeProvider })
 
-    const code = boxes(container)[0].closest<HTMLElement>('.ant-form-item')
+    const code = formItem(boxes(container)[0])
     const verify = screen.getByRole('button', { name: 'Verify' }).parentElement
-    expect(code?.parentElement).toBe(verify)
+    expect(code.parentElement).toBe(verify)
     expect(verify).toHaveStyle({ gap: `${designTokensFor('light').spacing.lg}px` })
   })
 
