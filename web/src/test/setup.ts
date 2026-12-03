@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom/vitest'
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { afterAll, afterEach, expect, vi } from 'vitest'
 import { resetCurrentUser } from '../platform/currentUserCache'
 import { resetSignInNeeded } from '../platform/signInNeeded'
@@ -12,6 +12,10 @@ console.error = (...args: unknown[]) => {
   recordAntdDeprecation(args)
   consoleError(...args)
 }
+
+// A wait (`findBy…`, `waitFor`) that passes no time-out of its own uses this one. It stays below Vitest's `testTimeout`
+// in web/vite.config.ts, so a failed wait reports its last state before the test times out, see docs/testing.md#rules-for-tests.
+configure({ asyncUtilTimeout: 10_000 })
 
 afterEach(() => {
   cleanup()
