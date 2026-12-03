@@ -49,19 +49,23 @@ public sealed class SubscriptionQuotaTests : IAsyncLifetime
         }
         """;
 
-    private static readonly DateTimeOffset _start = DateTimeOffset.UtcNow;
-
     private readonly PostgreSqlFixture _postgreSql = new();
     private string _connectionString = null!;
     private readonly LogCollector _logs = new();
     private readonly CellHandler _cell = new();
-    private readonly MovedClock _clock = new(_start);
+    private readonly MovedClock _clock = new(DateTimeOffset.UtcNow);
+    private readonly DateTimeOffset _start;
     private NpgsqlDataSource _dataSource = null!;
     private ILoggerFactory _loggers = null!;
     private CellClients _clients = null!;
     private SubscriptionQuotas _quotas = null!;
     private QuotaSync _sync = null!;
     private JobRunner _runner = null!;
+
+    public SubscriptionQuotaTests()
+    {
+        _start = _clock.Now;
+    }
 
     public async ValueTask InitializeAsync()
     {
@@ -261,7 +265,7 @@ public sealed class SubscriptionQuotaTests : IAsyncLifetime
     {
         await SeedAsync(Tenant, case_ == "deleting" ? "deleting" : "trialing", pinned: case_ is "past" or "deleting");
         var tenant = case_ == "noSubscription" ? "quota-9104857362" : Tenant;
-        var until = case_ == "past" ? DateTime.UtcNow.AddDays(-1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : Date(10);
+        var until = case_ == "past" ? Date(-1) : Date(10);
 
         var run = await RunAdminAsync(tenant, "users", "100", until, Reason);
 
@@ -349,7 +353,7 @@ public sealed class SubscriptionQuotaTests : IAsyncLifetime
         Assert.All([blank, negative, quantity], exception => Assert.Equal(PostgresErrorCodes.CheckViolation, exception.SqlState));
     }
 
-    private static string Date(int days) => _start.AddDays(days).UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private string Date(int days) => _start.AddDays(days).UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private Task Write(Guid subscriptionId) =>
         _quotas.RunAsync(new ClaimedJob(Guid.NewGuid(), SubscriptionQuotas.JobKind, new() { ["subscriptionId"] = subscriptionId.ToString() }, 1), TestContext.Current.CancellationToken);
@@ -451,13 +455,6 @@ public sealed class SubscriptionQuotaTests : IAsyncLifetime
     private Task<int> Execute(string sql) => ControlPlaneDatabase.ExecuteAsync(_dataSource, sql, TestContext.Current.CancellationToken);
 
     private Task<T> ScalarAsync<T>(string sql) => ControlPlaneDatabase.ScalarAsync<T>(_dataSource, sql, TestContext.Current.CancellationToken);
-
-    private sealed class MovedClock(DateTimeOffset now) : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = now;
-
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
 
     private sealed class HandlerFactory(HttpMessageHandler handler) : IHttpClientFactory
     {
