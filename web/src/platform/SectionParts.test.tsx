@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { describe, expect, it } from 'vitest'
+import { buttonVariant } from '../test/antd'
 import { AxisButton } from './AxisButton'
 import { designTokensFor } from './designTokens'
 import { SectionPart, SectionParts } from './SectionParts'
@@ -183,18 +184,18 @@ describe('SectionPart', () => {
     )
 
     const section = screen.getByRole('region', { name: 'Rows' })
-    expect(within(section).getByRole('button', { name: 'Add field' })).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(within(section).getByRole('button', { name: 'Add field' }))).toBe('outlined')
     expect(within(section).getByRole('button', { name: 'Import' })).toHaveStyle({
       color: colour.primaryText,
       borderColor: colour.primaryText,
     })
-    expect(within(section).getByRole('button', { name: 'Clear' })).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(within(section).getByRole('button', { name: 'Clear' }))).toBe('outlined')
     expect(within(section).getByRole('button', { name: 'Clear' })).toHaveStyle({
       color: colour.dangerText,
       borderColor: colour.dangerText,
     })
     const refresh = within(section).getByRole('button', { name: 'Refresh' })
-    expect(refresh).toHaveClass('ant-btn-variant-text')
+    expect(buttonVariant(refresh)).toBe('text')
     expect(refresh.style.borderColor).toBe('')
   })
 

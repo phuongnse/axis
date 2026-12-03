@@ -6,7 +6,7 @@ import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { withAntdStyles } from '../test/antdStyles'
-import { menuPadding, menuPopup, shownMenu } from '../test/antd'
+import { isSelectedItem, menuPadding, menuPopup, shownMenu } from '../test/antd'
 import { RowActions } from './AxisTable'
 import { AxisSplitButton } from './AxisButton'
 import type { AxisAction } from './menuActions'
@@ -222,7 +222,7 @@ describe('a menu marks its current choice on the selected tint', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Requester User' }))
     const menu = await shownMenu('Account')
     const account = within(menu).getByRole('menuitem', { name: 'Your account' })
-    expect(account).toHaveClass('ant-dropdown-menu-item-selected')
+    expect(isSelectedItem(account)).toBe(true)
     expect(selectedColours(account)).toEqual({ background: tint, color: colour.primaryText })
     expect(within(account).getByRole('link', { name: 'Your account' })).toHaveAttribute('aria-current', 'page')
     const entries = [...menu.querySelectorAll('[role="menuitem"], [role="separator"]')].map((entry) =>
@@ -236,7 +236,7 @@ describe('a menu marks its current choice on the selected tint', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Requester User' }))
     const account = within(await shownMenu('Account')).getByRole('menuitem', { name: 'Your account' })
-    expect(account).not.toHaveClass('ant-dropdown-menu-item-selected')
+    expect(isSelectedItem(account)).toBe(false)
     expect(within(account).getByRole('link', { name: 'Your account' })).not.toHaveAttribute('aria-current')
   })
 
@@ -248,11 +248,11 @@ describe('a menu marks its current choice on the selected tint', () => {
     for (const name of ['English', 'Light']) {
       const entry = within(menu).getByRole('menuitemradio', { name })
       expect(entry).toHaveAttribute('aria-checked', 'true')
-      expect(entry).toHaveClass('ant-dropdown-menu-item-selected')
+      expect(isSelectedItem(entry)).toBe(true)
       expect(selectedColours(entry)).toEqual({ background: tint, color: colour.primaryText })
     }
     const dark = within(menu).getByRole('menuitemradio', { name: 'Dark' })
     expect(dark).toHaveAttribute('aria-checked', 'false')
-    expect(dark).not.toHaveClass('ant-dropdown-menu-item-selected')
+    expect(isSelectedItem(dark)).toBe(false)
   })
 })
