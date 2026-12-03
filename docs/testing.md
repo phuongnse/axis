@@ -104,6 +104,9 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
   - **Nothing happened.** A check that something did not happen first waits for the signal that the
     step it watches has run. Oxlint's `axis/wait-for-state` refuses `waitForTimeout` in every
     Playwright spec and helper under `tests/e2e`.
+  - **Page states.** A Playwright step that picks between page states waits until one of them shows,
+    through `waitForOneOf` in `tests/e2e/states.ts`. It returns the state's key, and an earlier key wins
+    when several show. A step that must reach an end state retries inside `toPass`.
   - **Vitest waits.** A Vitest test shows that nothing happened through `expectNothingHappened` in
     `web/src/test/nothingHappened.ts`. With fake timers it runs the pending timers and the promises
     they start, and with real timers it waits for the signal that the watched step has run. Then it
