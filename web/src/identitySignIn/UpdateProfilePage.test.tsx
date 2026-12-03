@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { identityUpdateProfileContext } from '../designSystem/fixtures'
 import { ThemeModeProvider } from '../platform/theme'
+import { formItem } from '../test/antd'
 import type { UpdateProfileContext } from './signInContext'
 import { UpdateProfilePage } from './UpdateProfilePage'
 
@@ -71,7 +72,7 @@ describe('UpdateProfilePage', () => {
       wrapper: ThemeModeProvider,
     })
 
-    const item = container.querySelector('input[name="email"]')?.closest('.ant-form-item') as HTMLElement
+    const item = formItem(container.querySelector<HTMLElement>('input[name="email"]')!)
     await waitFor(() => expect(within(item).getByText('Invalid email address.')).toBeInTheDocument())
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })

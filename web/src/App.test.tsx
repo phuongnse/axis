@@ -20,7 +20,7 @@ import type {
   WidgetAccess,
 } from './platform/site'
 import { ThemeModeProvider } from './platform/theme'
-import { isBlockButton, isDialogLeaving } from './test/antd'
+import { dialogWrap, isBlockButton, isDialogLeaving, isMultilineEllipsis, typographyOf } from './test/antd'
 import { withAntdStyles } from './test/antdStyles'
 
 vi.mock('./platform/navigation')
@@ -801,10 +801,8 @@ describe('App', () => {
 
     await screen.findByRole('heading', { name: 'Tools' })
     const description = screen.getByText('Build and publish applications.')
-    await waitFor(() =>
-      expect(description.closest('.ant-typography')).toHaveClass('ant-typography-ellipsis-multiple-line'),
-    )
-    expect(description.closest('.ant-typography')).toHaveStyle({ '-webkit-line-clamp': '2' })
+    await waitFor(() => expect(isMultilineEllipsis(description)).toBe(true))
+    expect(typographyOf(description)).toHaveStyle({ '-webkit-line-clamp': '2' })
   })
 
   it('draws the focus ring of a home tile with a 2 px outline offset by 2 px', async () => {
@@ -1141,7 +1139,7 @@ describe('App', () => {
 
     const prompt = await screen.findByTestId('sign-in-prompt')
     await userEvent.keyboard('{Escape}')
-    const wrap = document.querySelector<HTMLElement>('.ant-modal-wrap')!
+    const wrap = dialogWrap(screen.getByRole('dialog', { name: 'Your session has ended' }))
     await userEvent.click(wrap)
 
     expect(prompt).toBeInTheDocument()

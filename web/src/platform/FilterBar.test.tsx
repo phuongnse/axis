@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import { formItem } from '../test/antd'
 import { designTokensFor } from './designTokens'
 import { FilterBar } from './FilterBar'
 import { TextProvider } from './TextProvider'
@@ -18,9 +19,9 @@ describe('the filter bar', () => {
       </TextProvider>,
     )
 
-    const code = screen.getByRole('textbox', { name: 'code' }).closest<HTMLElement>('.ant-form-item')
-    const owner = screen.getByRole('textbox', { name: 'owner' }).closest<HTMLElement>('.ant-form-item')
-    expect(owner?.parentElement).toBe(code?.parentElement)
-    expect(code?.parentElement).toHaveStyle({ gap: `${designTokensFor('light').spacing.lg}px` })
+    const code = formItem(screen.getByRole('textbox', { name: 'code' }))
+    const owner = formItem(screen.getByRole('textbox', { name: 'owner' }))
+    expect(owner.parentElement).toBe(code.parentElement)
+    expect(code.parentElement).toHaveStyle({ gap: `${designTokensFor('light').spacing.lg}px` })
   })
 })

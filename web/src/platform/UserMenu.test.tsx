@@ -6,6 +6,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import platformVietnamese from '../../../src/Axis.Presentation/Texts/vi.json'
 import type { CurrentUser } from './currentUser'
 import { assignLocation } from './navigation'
+import { avatarOf } from '../test/antd'
 import { expectNothingHappened } from '../test/nothingHappened'
 import { TextProvider } from './TextProvider'
 import { UserMenu } from './UserMenu'
@@ -114,7 +115,7 @@ describe('UserMenu', () => {
     const button = await screen.findByRole('button', { name: 'Requester User' })
 
     const avatar = within(button).getByText('RU')
-    expect(avatar.closest('.ant-avatar')).toHaveAttribute('aria-hidden', 'true')
+    expect(avatarOf(avatar)).toHaveAttribute('aria-hidden', 'true')
     expect(button.lastElementChild).toHaveClass('anticon-down')
     expect(button.lastElementChild).toHaveAttribute('aria-hidden', 'true')
     expect(button).toHaveAccessibleName('Requester User')
