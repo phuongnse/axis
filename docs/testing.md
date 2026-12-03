@@ -49,6 +49,9 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
   that nothing waited through an outcome. `scripts/lint.sh` fails when a test file that is not named
   `*PerformanceTests.cs` uses `Stopwatch`, `.Elapsed` or `GetElapsedTime`. A polling deadline built on
   `DateTime.UtcNow` only ends a wait and is allowed.
+- **Object store.** A test reaches MinIO only through the helpers of `MinioFixture`, which wait for
+  the final server and retry a dropped connection. `scripts/lint.sh` fails when a test file other than
+  `MinioFixture.cs` names `IAmazonS3`, `AmazonS3Client` or `AmazonS3Config`, or calls `.NewClient()`.
 - **Absent values.** A test that asserts a value is absent from a log entry or a message uses a
   marker that cannot appear there by chance. Record ids are UUIDv7 hex, so a short number or a hex
   word can match one: use a number of ten or more digits.

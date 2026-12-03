@@ -36,6 +36,9 @@ if git grep -nE --untracked '(^|[^[:alnum:]_])(Stopwatch|GetElapsedTime)([^[:aln
   exit 1
 fi
 
+# A test reaches MinIO only through the helpers of MinioFixture, so no test makes its own S3 client, see docs/testing.md#rules-for-tests.
+node scripts/check-test-object-store.mjs
+
 # Two paths whose names differ only in letter case collide on a case-insensitive file system such as Windows, where an
 # extensionless import then resolves to the wrong file. The extension is left out of the name, so TableFilter.tsx and
 # tableFilter.ts collide too. Two files with the same name and different extensions, such as index.ts and index.js, do not.

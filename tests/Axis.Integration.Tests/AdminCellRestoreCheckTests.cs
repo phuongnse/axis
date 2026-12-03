@@ -77,17 +77,16 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
     public async Task A_good_archive_restores_into_a_scratch_tenant_that_matches_it_records_1_and_leaves_nothing_behind()
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
-        using var s3 = minio.NewClient();
         using var studio = new TemporaryFolder();
         var cellKey = WriteCellKey();
-        var cell = CellSettings(await NewBucketAsync(s3), studio);
+        var cell = CellSettings(await NewBucketAsync(), studio);
         var source = await CreateSourceAsync(scenario, cell);
         await CreateUserAsync(source, Username);
         var backup = new Dictionary<string, string?>(cell) { ["IdentityProvider:DatabaseConnectionString"] = await keycloak.CredentialsConnectionStringAsync() };
         Assert.Equal(0, (await scenario.RunAsync(["cell", "backup"], path: _tools.PathSetting, identityProvider: _handler, extra: backup)).Exit);
         var scratch = ScratchId();
-        var key = (await KeysAsync(s3, cell["Cell:BackupStorage:Bucket"]!)).Single();
-        Assert.Equal([Username], await ArchivedUsernamesAsync(s3, cell["Cell:BackupStorage:Bucket"]!, key, await UnwrapAsync(scenario, source, cellKey)));
+        var key = (await KeysAsync(cell["Cell:BackupStorage:Bucket"]!)).Single();
+        Assert.Equal([Username], await ArchivedUsernamesAsync(cell["Cell:BackupStorage:Bucket"]!, key, await UnwrapAsync(scenario, source, cellKey)));
 
         using var gauge = new GaugeCapture(source);
         var result = await scenario.RunAsync(["cell", "restore-check"], path: _tools.PathSetting, identityProvider: _handler, extra: cell);
@@ -118,10 +117,9 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
     public async Task An_archive_whose_counts_do_not_match_its_data_records_0_exits_1_and_still_removes_the_scratch_tenant()
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
-        using var s3 = minio.NewClient();
         using var studio = new TemporaryFolder();
         var cellKey = WriteCellKey();
-        var bucket = await NewBucketAsync(s3);
+        var bucket = await NewBucketAsync();
         var cell = CellSettings(bucket, studio);
         var source = await CreateSourceAsync(scenario, cell);
         using var folder = new TemporaryFolder();
@@ -129,7 +127,7 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
         Assert.Equal(0, (await scenario.RunAsync(["tenant", "backup", source, "--out", file], path: _tools.PathSetting, identityProvider: _handler, extra: cell)).Exit);
         var bad = Path.Combine(folder.Path, "bad.axisbak");
         var table = RaiseOneCount(file, bad, await UnwrapAsync(scenario, source, cellKey), out var archived);
-        await MinioFixture.UploadObjectAsync(s3, bucket, $"{source}/{Today()}.axisbak", await File.ReadAllBytesAsync(bad, CancellationToken), CancellationToken);
+        await minio.UploadObjectAsync(bucket, $"{source}/{Today()}.axisbak", await File.ReadAllBytesAsync(bad, CancellationToken), CancellationToken);
         var scratch = ScratchId();
 
         using var gauge = new GaugeCapture(source);
@@ -152,16 +150,15 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
     public async Task An_archive_of_a_tenant_with_its_own_realm_without_realm_json_fails_the_users_step_records_0_and_removes_the_scratch_tenant()
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
-        using var s3 = minio.NewClient();
         using var studio = new TemporaryFolder();
         WriteCellKey();
-        var bucket = await NewBucketAsync(s3);
+        var bucket = await NewBucketAsync();
         var cell = CellSettings(bucket, studio);
         var source = await CreateSourceAsync(scenario, cell);
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.axisbak");
         Assert.Equal(0, (await scenario.RunAsync(["tenant", "backup", source, "--out", file], path: _tools.PathSetting, identityProvider: _handler, extra: cell)).Exit);
-        await MinioFixture.UploadObjectAsync(s3, bucket, $"{source}/{Today()}.axisbak", await File.ReadAllBytesAsync(file, CancellationToken), CancellationToken);
+        await minio.UploadObjectAsync(bucket, $"{source}/{Today()}.axisbak", await File.ReadAllBytesAsync(file, CancellationToken), CancellationToken);
         var scratch = ScratchId();
 
         using var gauge = new GaugeCapture(source);
@@ -180,11 +177,10 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
     public async Task Without_the_internal_domain_the_command_exits_2_names_the_setting_and_writes_no_audit_record()
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
-        using var s3 = minio.NewClient();
         using var studio = new TemporaryFolder();
         WriteCellKey();
-        var bucket = await NewBucketAsync(s3);
-        await MinioFixture.UploadObjectAsync(s3, bucket, $"t-0000/{Today()}.axisbak", "archive"u8.ToArray(), CancellationToken);
+        var bucket = await NewBucketAsync();
+        await minio.UploadObjectAsync(bucket, $"t-0000/{Today()}.axisbak", "archive"u8.ToArray(), CancellationToken);
         var cell = new Dictionary<string, string?>(CellSettings(bucket, studio)) { ["Cell:InternalDomain"] = null };
 
         var result = await scenario.RunAsync(["cell", "restore-check"], path: _tools.PathSetting, identityProvider: _handler, extra: cell);
@@ -202,14 +198,13 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
     public async Task A_passing_scenario_of_a_restored_application_is_reported_and_the_check_records_1()
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
-        using var s3 = minio.NewClient();
         using var studio = new TemporaryFolder();
         WriteCellKey();
-        var bucket = await NewBucketAsync(s3);
+        var bucket = await NewBucketAsync();
         var cell = await ScenarioCellSettingsAsync(bucket, studio);
         var source = await CreateSourceAsync(scenario, cell);
         WriteApplication(studio, source, "Creates", quantity: 3, expected: 3);
-        await UploadBackupAsync(scenario, s3, bucket, source, cell);
+        await UploadBackupAsync(scenario, bucket, source, cell);
         var scratch = ScratchId();
 
         using var gauge = new GaugeCapture(source);
@@ -231,14 +226,13 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
     public async Task A_failing_scenario_of_a_restored_application_fails_the_check_exits_1_and_still_removes_the_scratch_tenant()
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
-        using var s3 = minio.NewClient();
         using var studio = new TemporaryFolder();
         WriteCellKey();
-        var bucket = await NewBucketAsync(s3);
+        var bucket = await NewBucketAsync();
         var cell = await ScenarioCellSettingsAsync(bucket, studio);
         var source = await CreateSourceAsync(scenario, cell);
         WriteApplication(studio, source, "Miscounts", quantity: 3, expected: 4);
-        await UploadBackupAsync(scenario, s3, bucket, source, cell);
+        await UploadBackupAsync(scenario, bucket, source, cell);
         var scratch = ScratchId();
 
         using var gauge = new GaugeCapture(source);
@@ -259,14 +253,13 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
     public async Task A_restored_application_without_a_scenario_server_fails_the_check_with_AXC0217()
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
-        using var s3 = minio.NewClient();
         using var studio = new TemporaryFolder();
         WriteCellKey();
-        var bucket = await NewBucketAsync(s3);
+        var bucket = await NewBucketAsync();
         var cell = CellSettings(bucket, studio);
         var source = await CreateSourceAsync(scenario, cell);
         WriteApplication(studio, source, "Creates", quantity: 3, expected: 3);
-        await UploadBackupAsync(scenario, s3, bucket, source, cell);
+        await UploadBackupAsync(scenario, bucket, source, cell);
         var scratch = ScratchId();
 
         using var gauge = new GaugeCapture(source);
@@ -283,10 +276,9 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
     public async Task A_scenario_server_that_is_not_a_connection_string_makes_the_command_exit_2_and_writes_no_audit_record()
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
-        using var s3 = minio.NewClient();
         using var studio = new TemporaryFolder();
         WriteCellKey();
-        var bucket = await NewBucketAsync(s3);
+        var bucket = await NewBucketAsync();
         var cell = new Dictionary<string, string?>(CellSettings(bucket, studio)) { ["Scenarios:ServerConnectionString"] = "not a connection string" };
 
         var result = await scenario.RunAsync(["cell", "restore-check"], path: _tools.PathSetting, identityProvider: _handler, extra: cell);
@@ -353,13 +345,13 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
     }
 
     // Backs the source tenant up, Studio folder included, and uploads the archive as today's archive of the cell.
-    private async Task UploadBackupAsync(AdminScenario scenario, IAmazonS3 s3, string bucket, string source, Dictionary<string, string?> cell)
+    private async Task UploadBackupAsync(AdminScenario scenario, string bucket, string source, Dictionary<string, string?> cell)
     {
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.axisbak");
         var backup = new Dictionary<string, string?>(cell) { ["IdentityProvider:DatabaseConnectionString"] = await keycloak.CredentialsConnectionStringAsync() };
         Assert.Equal(0, (await scenario.RunAsync(["tenant", "backup", source, "--out", file], path: _tools.PathSetting, identityProvider: _handler, extra: backup)).Exit);
-        await MinioFixture.UploadObjectAsync(s3, bucket, $"{source}/{Today()}.axisbak", await File.ReadAllBytesAsync(file, CancellationToken), CancellationToken);
+        await minio.UploadObjectAsync(bucket, $"{source}/{Today()}.axisbak", await File.ReadAllBytesAsync(file, CancellationToken), CancellationToken);
     }
 
     private byte[] WriteCellKey()
@@ -414,9 +406,9 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
     }
 
     // The usernames in the realm.json of an uploaded archive.
-    private static async Task<string[]> ArchivedUsernamesAsync(IAmazonS3 s3, string bucket, string key, byte[] backupKey)
+    private async Task<string[]> ArchivedUsernamesAsync(string bucket, string key, byte[] backupKey)
     {
-        var bytes = await MinioFixture.ReadObjectAsync(s3, bucket, key, CancellationToken);
+        var bytes = await minio.ReadObjectAsync(bucket, key, CancellationToken);
         await using var plain = BackupArchive.Decrypt(new MemoryStream(bytes), backupKey);
         using var reader = new TarReader(plain);
         while (reader.GetNextEntry() is { } entry)
@@ -431,26 +423,15 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
         return [];
     }
 
-    private static async Task<string> NewBucketAsync(IAmazonS3 s3)
+    private async Task<string> NewBucketAsync()
     {
         var bucket = $"backups-{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6))}";
-        await MinioFixture.CreateBucketAsync(s3, bucket, CancellationToken, objectLock: true);
-        await s3.PutObjectLockConfigurationAsync(
-            new PutObjectLockConfigurationRequest
-            {
-                BucketName = bucket,
-                ObjectLockConfiguration = new ObjectLockConfiguration
-                {
-                    ObjectLockEnabled = ObjectLockEnabled.Enabled,
-                    Rule = new ObjectLockRule { DefaultRetention = new DefaultRetention { Mode = ObjectLockRetentionMode.Compliance, Days = 1 } },
-                },
-            },
-            CancellationToken);
+        await minio.CreateBucketAsync(bucket, CancellationToken, retentionDays: 1);
         return bucket;
     }
 
-    private static Task<List<string>> KeysAsync(IAmazonS3 s3, string bucket) =>
-        MinioFixture.ListKeysAsync(s3, bucket, CancellationToken);
+    private Task<List<string>> KeysAsync(string bucket) =>
+        minio.ListKeysAsync(bucket, CancellationToken);
 
     /// <summary>The tenant's backup key, unwrapped with the cell's key.</summary>
     private static async Task<byte[]> UnwrapAsync(AdminScenario scenario, string id, byte[] cellKey)

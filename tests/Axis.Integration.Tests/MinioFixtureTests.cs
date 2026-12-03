@@ -10,6 +10,7 @@ namespace Axis.Integration.Tests;
 /// The helpers that create a bucket, read an object from MinIO, upload one to it and list a bucket's keys try again when MinIO drops a connection or answers that the client
 /// disconnected, and fail when every try does. The waits between tries grow from half a second. A create, an upload or a list that fails with any other S3 error
 /// fails at once. A bucket create that finds the bucket already owned fails on its first try, but counts as created on a retry.
+/// The fixture counts the container as ready only after the image logs the line before its final server starts and that server answers.
 /// </summary>
 public sealed class MinioFixtureTests
 {
@@ -381,6 +382,60 @@ public sealed class MinioFixtureTests
 
         Assert.Equal("NoSuchBucket", exception.ErrorCode);
         Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task Readiness_waits_past_an_answer_of_the_setup_server_and_returns_after_the_final_server_answers()
+    {
+        // The image logs its setup lines, and the setup server answers. Then it stops, the final-start line follows, connections are refused
+        // while the final server starts, and the final server answers at last.
+        string[] logs =
+        [
+            "** Starting MinIO setup **\nStarting MinIO in background...\nStopping MinIO...",
+            "** Starting MinIO setup **\n** MinIO setup finished! **\n** Starting MinIO **",
+            "** Starting MinIO setup **\n** MinIO setup finished! **\n** Starting MinIO **",
+            "** Starting MinIO setup **\n** MinIO setup finished! **\n** Starting MinIO **\nAPI: http://localhost:9000",
+        ];
+        var step = 0;
+        var answers = new List<int>();
+
+        await MinioFixture.WaitUntilReadyAsync(
+            _ => Task.FromResult(logs[step]),
+            _ =>
+            {
+                answers.Add(step);
+                return step < 3 ? throw new HttpRequestException("Connection refused") : Task.CompletedTask;
+            },
+            CancellationToken,
+            (_, _) =>
+            {
+                step++;
+                return Task.CompletedTask;
+            },
+            attempts: 10);
+
+        Assert.Equal(3, step);
+        Assert.Equal([1, 2, 3], answers);
+    }
+
+    [Fact]
+    public async Task Readiness_fails_naming_the_final_start_line_when_the_log_never_holds_it_even_though_the_server_answers()
+    {
+        var answers = 0;
+
+        var exception = await Assert.ThrowsAsync<TimeoutException>(() => MinioFixture.WaitUntilReadyAsync(
+            _ => Task.FromResult("** Starting MinIO setup **\nStarting MinIO in background..."),
+            _ =>
+            {
+                answers++;
+                return Task.CompletedTask;
+            },
+            CancellationToken,
+            _noWait,
+            attempts: 5));
+
+        Assert.Contains("** Starting MinIO **", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(0, answers);
     }
 
     private static Func<TimeSpan, CancellationToken, Task> Recording(List<TimeSpan> waits) =>

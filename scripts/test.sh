@@ -67,7 +67,7 @@ if [ "$run_vitest" = 1 ]; then
 fi
 
 # The report, smoke test selection, link check, docs structure check and its rules, bundle budget check,
-# the build script's SPA step, font check, licence writer, design-system bundle check, authoring eval case check, authoring eval judging, authoring eval stack settings, authoring eval client, Keycloak sign-in, dependency scan, SPA lock file, image scan, the scans' code owners, setup retries, saved container images, image build retries, E2E, integration, smoke and test shard
+# the build script's SPA step, font check, test object store check, licence writer, design-system bundle check, authoring eval case check, authoring eval judging, authoring eval stack settings, authoring eval client, Keycloak sign-in, dependency scan, SPA lock file, image scan, the scans' code owners, setup retries, saved container images, image build retries, E2E, integration, smoke and test shard
 # splits, the shard durations refresh, NexKit's sharded checks, the test script's shards, load script, load test workflow, load objectives, cell load scenarios, cell load script, cell load tenants, E2E folder comparison, hang guard, dialog and drag helpers, TOTP function, load test routes and TOTP module, contrast helper, Compose status
 # helper, free port helper, module install script, dev script stop helper, development realm script and Helm chart scripts' own tests,
 # the unit test of the TypeScript sample package and the alert rules.
@@ -81,6 +81,7 @@ if [ "$run_rest" = 1 ]; then
   node --test scripts/check-issue-links.test.mjs || status=1
   node --test scripts/check-bundle.test.mjs || status=1
   node --test scripts/check-fonts.test.mjs || status=1
+  node --test scripts/check-test-object-store.test.mjs || status=1
   node --test scripts/write-licences.test.mjs || status=1
   node --test scripts/check-design-system.test.mjs || status=1
   node --test scripts/check-ai-eval.test.mjs || status=1
