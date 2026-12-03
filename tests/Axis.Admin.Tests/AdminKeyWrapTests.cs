@@ -6,7 +6,7 @@ using Axis.Admin;
 using Axis.Tenancy.Keys;
 using Microsoft.Extensions.Configuration;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Admin.Tests;
 
 // The AWS settings below are read by the process, so the class runs alone.
 [Collection(AwsEnvironment.Name)]

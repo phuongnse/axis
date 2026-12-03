@@ -24,6 +24,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="Axis.Admin.Tests" />
     <InternalsVisibleTo Include="Axis.Integration.Tests" />
   </ItemGroup>
 

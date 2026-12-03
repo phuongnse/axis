@@ -4,7 +4,7 @@ using Axis.Tenancy.Keys;
 using Axis.Tenancy.Platform;
 using Microsoft.Extensions.Configuration;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Admin.Tests;
 
 /// <summary>
 /// Outside Development and Testing, an admin command that reads the installation key exits with code 2 when <c>KeyService:Kind</c> is not

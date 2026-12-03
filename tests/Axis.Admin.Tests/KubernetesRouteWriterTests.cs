@@ -2,7 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Axis.Admin;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Admin.Tests;
 
 /// <summary>
 /// The Kubernetes route writer posts one <c>networking.k8s.io/v1</c> Ingress for a host to the API server, with the bearer token of the
