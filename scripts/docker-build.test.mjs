@@ -114,6 +114,18 @@ describe('Dockerfile', () => {
     .map((text) => ({ name: text.match(/^FROM\s+\S+\s+AS\s+([\w-]+)\s*$/im)?.[1], lines: text.split('\n') }))
     .filter((stage) => stage.name)
 
+  test('the web stage bundles the SPA without the type check, which the build and lint checks run', () => {
+    const web = stages.find((stage) => stage.name === 'web')
+    assert.ok(web, 'the Dockerfile has a web stage')
+    const runs = web.lines.filter((line) => /^RUN\b/.test(line))
+    assert.ok(
+      runs.some((line) => line.includes('npm run build:bundle')),
+      `the web stage runs npm run build:bundle:\n${runs.join('\n')}`,
+    )
+    const typeChecks = web.lines.filter((line) => /\btsc\b/.test(line) || /npm run build(\s|&|$)/.test(line))
+    assert.deepEqual(typeChecks, [], 'the web stage runs no tsc and no npm run build')
+  })
+
   test('every production stage installs its packages before it declares AXIS_VERSION, so a new version reuses the package layer', () => {
     const tools = stages.find((stage) => stage.name === 'admin-tools')
     assert.ok(tools?.lines.some((line) => /^RUN\b.*apt-get/.test(line)), 'admin-tools installs packages with apt-get')

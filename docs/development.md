@@ -69,8 +69,10 @@ file, the `Dockerfile` or a test script names an image that the list lacks.
 
 `scripts/build.sh` runs these steps in order, and fails at the first that fails:
 
-1. It builds the SPA into the server web root and runs the [bundle check](#bundle-budget) and the
-   [font check](#fonts-and-the-keycloak-theme).
+1. It type-checks the SPA with `tsc -b`, which also checks the test files, and then bundles it with Vite into
+   the server web root. It runs the [bundle check](#bundle-budget) and the
+   [font check](#fonts-and-the-keycloak-theme). With `--no-type-check`, which `scripts/e2e.sh` passes, it bundles
+   without the type check. The `Dockerfile` bundles the same way, so a type error fails only the build and lint checks.
 2. It writes the open source licence lists with `scripts/write-licences.mjs`: the public
    `wwwroot/licences.json` without versions, and the gitignored `src/Axis.Server/licences.json` with
    them. It fails when either list has no npm or no NuGet entries.
@@ -531,8 +533,8 @@ jobs may wait.
   `scripts/performance.sh` runs it. The class joins its project's performance collection, which runs
   alone, one class at a time, and a guard test fails when a `*PerformanceTests` class is outside that
   collection.
-- **Builds.** _(planned, #5462)_ The test checks build what they run without the type check, which
-  belongs to the build and lint checks, so a type error fails only those.
+- **Builds.** The test checks build what they run without the type check, which belongs to the
+  [build](#build) and lint checks, so a type error fails only those.
 - **The `ui` check.** _(planned, #5463)_ The design system's previews, its contrast and the select
   helper's own test run in a check of their own, with no server, only when a change can reach the user
   interface. The E2E shards hold the journeys and the checks of denied access.

@@ -305,7 +305,8 @@ if affected playwright; then
   export AXIS_E2E_TLS_CERT="$tls_dir/tls.crt" AXIS_E2E_TLS_KEY="$tls_dir/tls.key"
   export AXIS_E2E_TENANT_HTTPS_PORT="${AXIS_E2E_TENANT_HTTPS_PORT:-5283}"
 
-  scripts/build.sh
+  # The type check belongs to the build and lint checks, which run it on every change, so the E2E run bundles without it (D176).
+  scripts/build.sh --no-type-check
   # The design-system spec mounts the bundle, which the server never ships.
   scripts/design-system.sh
 

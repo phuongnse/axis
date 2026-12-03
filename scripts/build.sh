@@ -8,10 +8,27 @@
 # TypeScript sample extension packages there with their libraries, the Python one offline from the wheels that scripts/setup.sh
 # keeps and the TypeScript one offline from the tarball in its folder, and checks their files. Then installs the built-in and sample modules in artifacts/modules and the sample templates and the built-in
 # applications in artifacts/templates. Then writes the server's OpenAPI document to artifacts/openapi.
+# With --no-type-check, the SPA is bundled without the tsc -b type check, which the test checks do not need. The build and
+# lint checks keep the type check, see D176 and docs/development.md#build.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-npm run build --prefix web
+type_check=1
+for argument in "$@"; do
+  case "$argument" in
+    --no-type-check) type_check=0 ;;
+    *)
+      echo "Unknown option '$argument'. The only option is --no-type-check." >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [ "$type_check" = 1 ]; then
+  npm run build --prefix web
+else
+  npm run build:bundle --prefix web
+fi
 node scripts/check-bundle.mjs src/Axis.Server/wwwroot
 node scripts/check-fonts.mjs src/Axis.Server/wwwroot
 node scripts/write-licences.mjs
