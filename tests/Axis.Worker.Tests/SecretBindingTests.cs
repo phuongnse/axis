@@ -6,7 +6,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Worker.Tests;
 
 public sealed class SecretBindingTests
 {

@@ -43,9 +43,11 @@
     <Project Path="tests/Axis.LoadData/Axis.LoadData.csproj" />
     <Project Path="tests/Axis.OpenApiDocument/Axis.OpenApiDocument.csproj" />
     <Project Path="tests/Axis.PackageHost.Tests/Axis.PackageHost.Tests.csproj" />
+    <Project Path="tests/Axis.Processes.Tests/Axis.Processes.Tests.csproj" />
     <Project Path="tests/Axis.PurchasingStub/Axis.PurchasingStub.csproj" />
     <Project Path="tests/Axis.Server.Tests/Axis.Server.Tests.csproj" />
     <Project Path="tests/Axis.Tenancy.Tests/Axis.Tenancy.Tests.csproj" />
+    <Project Path="tests/Axis.Worker.Tests/Axis.Worker.Tests.csproj" />
   </Folder>
   <Folder Name="/tests/packages/">
     <Project Path="tests/packages/InitializerPackage/InitializerPackage.csproj" />
