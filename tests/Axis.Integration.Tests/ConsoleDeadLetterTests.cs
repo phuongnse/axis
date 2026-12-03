@@ -106,9 +106,15 @@ public sealed class ConsoleDeadLetterTests(RecordApiFixture fixture) : IClassFix
         Assert.Equal(2, inFirst.RootElement.GetProperty("totalCount").GetInt64());
         Assert.Equal(2, inFirst.RootElement.GetProperty("items")[0].GetProperty("attempts").GetInt32());
 
-        var today = Uri.EscapeDataString($$"""{"all":[{"field":"createdAt","op":"eq","value":"{{DateTime.UtcNow:yyyy-MM-dd}}"}]}""");
-        using var created = await ListOkAsync(client, $"?search={marker}&filter={today}&sort=-createdAt");
+        // The day filter reads the UTC day of created_at. The test dates its three letters itself, so it never reads the clock, see docs/testing.md#rules-for-tests.
+        await fixture.ExecuteAsync(TenantA, $"UPDATE axis.dead_letters SET created_at = '2000-01-02T12:00:00Z' WHERE last_error = 'Failed {marker}'");
+        var onTheDay = Uri.EscapeDataString("""{"all":[{"field":"createdAt","op":"eq","value":"2000-01-02"}]}""");
+        using var created = await ListOkAsync(client, $"?search={marker}&filter={onTheDay}&sort=-createdAt");
         Assert.Equal(3, created.RootElement.GetProperty("totalCount").GetInt64());
+
+        var nextDay = Uri.EscapeDataString("""{"all":[{"field":"createdAt","op":"eq","value":"2000-01-03"}]}""");
+        using var otherDay = await ListOkAsync(client, $"?search={marker}&filter={nextDay}&sort=-createdAt");
+        Assert.Equal(0, otherDay.RootElement.GetProperty("totalCount").GetInt64());
 
         using var none = await ListOkAsync(client, $"?search={Guid.NewGuid():N}");
         Assert.Equal(0, none.RootElement.GetProperty("totalCount").GetInt64());

@@ -118,8 +118,12 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
     constant that holds a wait time-out, or when a test file outside `web/src/designSystem/` passes one to a wait.
     Oxlint's `axis/no-sleep` refuses a sleep built on `setTimeout` in every `*.test.ts` and
     `*.test.tsx` file under `web/`. The shared helpers in `web/src/test/` stay outside the rule.
-  - **Today's date.** _(planned, #5476)_ A .NET test that needs today's date takes it from a fixed
-    clock or from the server, and lint refuses a date of the real clock.
+  - **Today's date.** A .NET test that needs today's date takes it from a fixed clock or from the
+    server. `scripts/lint.sh` runs `scripts/check-test-clock.mjs`, which fails when a `.cs` file of a
+    `*.Tests` project under `tests/`, `controlplane/tests/` or `samples/packages/` takes a year, a date
+    or a `yyyy`, `MM` or `dd` format from `DateTime.UtcNow`, `DateTime.Now`, `DateTime.Today`,
+    `DateTimeOffset.UtcNow`, `DateTimeOffset.Now` or `TimeProvider.System.GetUtcNow()`. A polling
+    deadline, a full timestamp such as `"O"` and a test clock that starts at the real time stay allowed.
 - **Failure messages.** _(planned, #5477)_ An assertion prints its expected and actual values. In
   every .NET test project, a JSON comparison goes through `JsonAssert.Equal`, and lint refuses
   `Assert.True` or `Assert.False` over a comparison or a compound condition.
