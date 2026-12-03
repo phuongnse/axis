@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { Button } from 'antd'
 import { useState, type HTMLAttributes } from 'react'
 import { MemoryRouter, useLocation, useNavigationType } from 'react-router'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { chooseOption, optionTexts, tabTo } from '../test/antd'
 import { withAntdStyles } from '../test/antdStyles'
 import { dialog, filterTexts } from '../test/tableFilter'
@@ -1653,10 +1653,6 @@ describe('AxisTable', () => {
     }
     const headerNames = () => screen.getAllByRole('columnheader').map((header) => header.textContent)
     const movedLines = (container: HTMLElement) => [...container.querySelectorAll('[data-moved-cells]')]
-
-    afterEach(() => {
-      vi.restoreAllMocks()
-    })
 
     it('moves a column under its row as "Title: value" and leaves out a moved cell with no value', () => {
       fakeWidth(450)

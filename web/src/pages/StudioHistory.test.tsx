@@ -64,7 +64,6 @@ function renderHistory(address = '/studio?app=PurchaseRequests&view=history') {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('StudioHistory', () => {

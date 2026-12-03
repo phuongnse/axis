@@ -6,7 +6,6 @@ const releaseId = '0192f4a0-1b2c-7d3e-8f40-5b6c7d8e9f02'
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('useReleaseTexts', () => {

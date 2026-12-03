@@ -289,7 +289,6 @@ beforeAll(() => loadKindSchema('form'))
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('the Design tab of a form', () => {

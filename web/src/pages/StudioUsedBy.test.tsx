@@ -117,7 +117,6 @@ async function loadedTable() {
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('StudioUsedBy', () => {

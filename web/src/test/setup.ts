@@ -28,6 +28,8 @@ const startAddress = window.location.href
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  // A function that a test replaced with `vi.spyOn` gets its original back, see docs/testing.md#rules-for-tests.
+  vi.restoreAllMocks()
   localStorage.clear()
   resetSignInNeeded()
   resetCurrentUser()

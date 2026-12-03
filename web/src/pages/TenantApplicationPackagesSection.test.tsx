@@ -68,7 +68,6 @@ async function expectHidden(fetchMock: ReturnType<typeof stubServer>) {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('TenantApplicationPackagesSection', () => {

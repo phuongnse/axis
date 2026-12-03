@@ -235,7 +235,6 @@ function renderPage(address = '/console') {
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 function failedWorkRequests(fetchMock: ReturnType<typeof stubServer>) {

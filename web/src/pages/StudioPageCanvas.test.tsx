@@ -229,7 +229,6 @@ beforeAll(() => loadKindSchema('page'))
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('a module page', () => {

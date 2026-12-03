@@ -1,6 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import { StrictMode } from 'react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { identityFrontChannelSignOutContext } from '../designSystem/fixtures'
 import { ThemeModeProvider } from '../platform/theme'
 import { FrontChannelSignOutPage } from './FrontChannelSignOutPage'
@@ -23,10 +23,6 @@ function mockReplace() {
 }
 
 describe('FrontChannelSignOutPage', () => {
-  afterEach(() => {
-    vi.restoreAllMocks()
-  })
-
   it('loads one hidden frame per client', () => {
     mockReplace()
 

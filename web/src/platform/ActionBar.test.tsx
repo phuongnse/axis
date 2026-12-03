@@ -45,7 +45,6 @@ function fakeWidths(box: number, content: number) {
 }
 
 afterEach(() => {
-  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
