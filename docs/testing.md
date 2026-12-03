@@ -101,8 +101,12 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
   - **Nothing happened.** _(planned, #5464)_ A check that something did not happen first waits for
     the signal that the step it watches has run. Lint refuses a fixed wait in every Playwright spec
     and helper.
-  - **Vitest waits.** _(planned, #5470)_ Every Vitest test shows that nothing happened through one
-    shared helper, and lint refuses a fixed sleep.
+  - **Vitest waits.** A Vitest test shows that nothing happened through `expectNothingHappened` in
+    `web/src/test/nothingHappened.ts`. With fake timers it runs the pending timers and the promises
+    they start, and with real timers it waits for the signal that the watched step has run. Then it
+    runs the check. A test that waits for something to happen waits for that state with `waitFor`.
+    Oxlint's `axis/no-sleep` refuses a sleep built on `setTimeout` in every `*.test.ts` and
+    `*.test.tsx` file under `web/`. The shared helpers in `web/src/test/` stay outside the rule.
   - **Today's date.** _(planned, #5476)_ A .NET test that needs today's date takes it from a fixed
     clock or from the server, and lint refuses a date of the real clock.
 - **Failure messages.** _(planned, #5477)_ An assertion prints its expected and actual values. In
@@ -139,8 +143,11 @@ The integration tests share their containers, so a run starts each service at mo
   `pg_stat_activity` filter on `current_database()`, so they neither see nor end other classes'
   sessions. Tests that count or drop scenario databases use the scenario role `axis_scenario_counted`,
   act only on its databases, and share one collection, so they never drop each other's.
-- **Control plane.** _(planned, #5473)_ The control plane's integration tests follow the PostgreSQL
-  rule above, and their hosts run no recurring job unless a test starts it.
+- **Control plane.** The control plane's integration tests use the same shared PostgreSQL container
+  through the same fixture. Each test gets new databases of its own on it, because those tests expect
+  empty tables. `scripts/lint.sh` fails when a file under `controlplane/tests` builds a PostgreSQL
+  container. Their test hosts come from one builder, which registers no recurring job unless a test
+  passes one in.
 - **Models.** No test calls a paid model. Tests that need a model's answer use the scripted adapter,
   see [model bindings](reference/model-bindings.md#bindings).
 - **Scenarios.** `scripts/integration.sh` runs the scenarios of every application under

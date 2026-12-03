@@ -24,7 +24,6 @@ using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace Axis.ControlPlane.Integration.Tests;
 
@@ -32,7 +31,7 @@ namespace Axis.ControlPlane.Integration.Tests;
 /// The billing API's paid-through call, plan call, end call and read on a real PostgreSQL, see <c>docs/reference/billing-api.md</c>. The billing client signs in with a token that a stub
 /// identity provider's key signs, and the control plane checks it as it checks the operator's real one. The moves then run end to end: the call, the change
 /// of state, and the jobs that write the plan's quotas to a cell that <see cref="CellStub"/> stands in for, and resume the tenant. The plan call's moves run to the cell the same way. The end call is followed by the clock, and the read gets its usage from the stub cell. Each test class instance has
-/// a container of its own, with the region <c>vn</c> and the cell <c>vn-1</c>. Every tenant holds a marker of ten digits.
+/// a database of its own on the run's shared PostgreSQL, with the region <c>vn</c> and the cell <c>vn-1</c>. Every tenant holds a marker of ten digits.
 /// </summary>
 public sealed class BillingApiTests : IAsyncLifetime
 {
@@ -44,7 +43,8 @@ public sealed class BillingApiTests : IAsyncLifetime
     private const string EventsUrl = "https://billing.example/events";
     private const string EventsKey = "billing-events-key";
 
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    private readonly PostgreSqlFixture _postgreSql = new();
+    private string _connectionString = null!;
     private readonly PlanCatalogue _catalogue = BillingSeed.Catalogue();
     private readonly CellStub _cell = new();
     private readonly RSA _key = RSA.Create(2048);
@@ -63,17 +63,18 @@ public sealed class BillingApiTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         var token = TestContext.Current.CancellationToken;
-        await _container.StartAsync(token);
+        await _postgreSql.InitializeAsync();
+        _connectionString = await PostgreSqlServer.SuperuserConnectionStringAsync(_postgreSql.ConnectionString);
         var options = new DbContextOptionsBuilder<DirectoryDbContext>()
-            .UseNpgsql(new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Pooling = false }.ConnectionString)
+            .UseNpgsql(new NpgsqlConnectionStringBuilder(_connectionString) { Pooling = false }.ConnectionString)
             .Options;
         await using (var context = new DirectoryDbContext(options))
         {
             await context.Database.MigrateAsync(token);
         }
 
-        await ControlPlaneDatabase.MigrateAsync(_container.GetConnectionString(), token);
-        _dataSource = NpgsqlDataSource.Create(_container.GetConnectionString());
+        await ControlPlaneDatabase.MigrateAsync(_connectionString, token);
+        _dataSource = NpgsqlDataSource.Create(_connectionString);
         await Execute("INSERT INTO directory.regions (code, tenant_domain, api_url) VALUES ('vn', 'vn.example.com', 'https://api.vn.example.com')");
         await Execute("INSERT INTO directory.cells (id, region_code, internal_url, cap, tenant_count) VALUES ('vn-1', 'vn', 'https://vn-1.test', 100, 2)");
         foreach (var tenant in new[] { Tenant, OtherTenant })
@@ -98,12 +99,11 @@ public sealed class BillingApiTests : IAsyncLifetime
         _runner = new JobRunner(_dataSource, [quotas, copy, resume], new JobRunnerOptions { BaseDelay = TimeSpan.Zero }, _loggers.CreateLogger<JobRunner>());
 
         // No cell is configured for the host, so only the test's runner claims the jobs.
-        _factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        _factory = ControlPlaneHost.Create(builder =>
         {
-            builder.UseEnvironment("Testing");
             builder.UseSetting("ControlPlane:Region", "vn");
             builder.UseSetting("ControlPlane:TenantDomain", "vn.example.com");
-            builder.UseSetting("ControlPlane:ConnectionString", _container.GetConnectionString());
+            builder.UseSetting("ControlPlane:ConnectionString", _connectionString);
             builder.UseSetting("ControlPlane:MailFrom", "no-reply@vn.example.com");
             builder.UseSetting("ControlPlane:Mail:Host", "127.0.0.1");
             builder.UseSetting("ControlPlane:Mail:Port", "1");
@@ -111,7 +111,6 @@ public sealed class BillingApiTests : IAsyncLifetime
             builder.UseSetting("ControlPlane:Billing:Authority", Authority);
             builder.UseSetting("ControlPlane:Billing:Audience", Audience);
             builder.UseSetting("ControlPlane:Billing:ClientId", BillingClient);
-            builder.ConfigureServices(services => services.RemoveAll<RecurringJob>());
 
             // The read finds a tenant's cell as the jobs do. The host's options list no cell, so it registers no quota or resume handler.
             builder.ConfigureServices(services =>
@@ -135,7 +134,7 @@ public sealed class BillingApiTests : IAsyncLifetime
         _cell.Dispose();
         _key.Dispose();
         await _dataSource.DisposeAsync();
-        await _container.DisposeAsync();
+        await _postgreSql.DisposeAsync();
     }
 
     [Fact]

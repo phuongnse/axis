@@ -462,6 +462,64 @@ const noCompoundBooleanAssertion = {
   },
 }
 
+// A test waits for a state, never for a time, see docs/testing.md#rules-for-tests. A sleep is a `setTimeout` inside the
+// executor of a `new Promise(...)`, or a call of `setTimeout` from `node:timers/promises`. A timer that a component under
+// test starts is not a sleep.
+const timerGlobals = new Set(['window', 'globalThis', 'self'])
+const isSetTimeoutCallee = (callee) =>
+  (callee.type === 'Identifier' && callee.name === 'setTimeout') ||
+  (callee.type === 'MemberExpression' &&
+    !callee.computed &&
+    callee.object.type === 'Identifier' &&
+    timerGlobals.has(callee.object.name) &&
+    propertyName(callee.property) === 'setTimeout')
+
+function insidePromiseExecutor(node) {
+  for (let current = node.parent; current; current = current.parent) {
+    const parent = current.parent
+    if (
+      (current.type === 'ArrowFunctionExpression' || current.type === 'FunctionExpression') &&
+      parent?.type === 'NewExpression' &&
+      parent.callee.type === 'Identifier' &&
+      parent.callee.name === 'Promise' &&
+      parent.arguments[0] === current
+    )
+      return true
+  }
+  return false
+}
+
+const noSleep = {
+  meta: {
+    type: 'problem',
+    messages: {
+      sleep:
+        'A test waits for a state, never for a time. Use expectNothingHappened from web/src/test/nothingHappened.ts, or waitFor the state.',
+    },
+    schema: [],
+  },
+  create(context) {
+    const promisesTimers = new Set()
+    return {
+      ImportDeclaration(node) {
+        if (node.source.value !== 'node:timers/promises' && node.source.value !== 'timers/promises') return
+        for (const specifier of node.specifiers) {
+          if (specifier.type === 'ImportSpecifier' && specifier.imported.name === 'setTimeout')
+            promisesTimers.add(specifier.local.name)
+        }
+      },
+      CallExpression(node) {
+        const callee = node.callee
+        if (callee.type === 'Identifier' && promisesTimers.has(callee.name)) {
+          context.report({ node, messageId: 'sleep' })
+          return
+        }
+        if (isSetTimeoutCallee(callee) && insidePromiseExecutor(node)) context.report({ node, messageId: 'sleep' })
+      },
+    }
+  },
+}
+
 export default {
   meta: { name: 'axis' },
   rules: {
@@ -476,5 +534,6 @@ export default {
     'field-label-through-axis-field': fieldLabelThroughAxisField,
     'exact-locators': exactLocators,
     'no-compound-boolean-assertion': noCompoundBooleanAssertion,
+    'no-sleep': noSleep,
   },
 }

@@ -7,14 +7,13 @@ using Axis.ControlPlane.SignUp;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace Axis.ControlPlane.Integration.Tests;
 
 /// <summary>
 /// The sync of the operator's terms with the cells on a real PostgreSQL against a cell that <see cref="CellStub"/> stands in for, see
 /// <c>docs/reference/sign-up.md#terms-acceptance</c>. The region <c>vn</c> has the terms <c>2026-02</c>, the data processing agreement <c>2026-01</c>
-/// and the Privacy policy <c>2026-01</c>, and each tenant signed up to <c>2026-01</c> of both documents. Each test class instance has a container
+/// and the Privacy policy <c>2026-01</c>, and each tenant signed up to <c>2026-01</c> of both documents. Each test class instance has a database
 /// of its own, with the cell <c>vn-1</c> that the control plane reaches and the cell <c>vn-9</c> that it does not.
 /// </summary>
 public sealed class OperatorTermsSyncTests : IAsyncLifetime
@@ -28,7 +27,8 @@ public sealed class OperatorTermsSyncTests : IAsyncLifetime
     private static readonly DateTimeOffset _acceptedAt = new(2026, 12, 1, 10, 15, 30, TimeSpan.Zero);
     private static readonly Guid _acceptanceId = Guid.Parse("5c1f0a52-3a4e-4a35-9f58-0d3c7c1a9b11");
 
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    private readonly PostgreSqlFixture _postgreSql = new();
+    private string _connectionString = null!;
     private readonly CellStub _cell = new();
     private readonly ILoggerFactory _loggers = LoggerFactory.Create(_ => { });
     private NpgsqlDataSource _dataSource = null!;
@@ -37,17 +37,18 @@ public sealed class OperatorTermsSyncTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         var token = TestContext.Current.CancellationToken;
-        await _container.StartAsync(token);
+        await _postgreSql.InitializeAsync();
+        _connectionString = await PostgreSqlServer.SuperuserConnectionStringAsync(_postgreSql.ConnectionString);
         var options = new DbContextOptionsBuilder<DirectoryDbContext>()
-            .UseNpgsql(new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Pooling = false }.ConnectionString)
+            .UseNpgsql(new NpgsqlConnectionStringBuilder(_connectionString) { Pooling = false }.ConnectionString)
             .Options;
         await using (var context = new DirectoryDbContext(options))
         {
             await context.Database.MigrateAsync(token);
         }
 
-        await ControlPlaneDatabase.MigrateAsync(_container.GetConnectionString(), token);
-        _dataSource = NpgsqlDataSource.Create(_container.GetConnectionString());
+        await ControlPlaneDatabase.MigrateAsync(_connectionString, token);
+        _dataSource = NpgsqlDataSource.Create(_connectionString);
         await Execute("INSERT INTO directory.regions (code, tenant_domain, api_url) VALUES ('vn', 'vn.example.com', 'https://api.vn.example.com')");
         await Execute("INSERT INTO directory.cells (id, region_code, internal_url, cap, tenant_count) VALUES ('vn-1', 'vn', 'https://vn-1.test', 100, 3)");
         await Execute("INSERT INTO directory.cells (id, region_code, internal_url, cap, tenant_count) VALUES ('vn-9', 'vn', 'https://vn-9.test', 100, 0)");
@@ -64,7 +65,7 @@ public sealed class OperatorTermsSyncTests : IAsyncLifetime
         _loggers.Dispose();
         _cell.Dispose();
         await _dataSource.DisposeAsync();
-        await _container.DisposeAsync();
+        await _postgreSql.DisposeAsync();
     }
 
     [Fact]

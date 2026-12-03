@@ -562,6 +562,44 @@ describe('axis/exact-locators', () => {
   })
 })
 
+describe('axis/no-sleep', () => {
+  const rules = { 'axis/no-sleep': 'error' }
+
+  it('reports a sleep built on a promise and setTimeout', () => {
+    const source = [
+      'await new Promise((resolve) => setTimeout(resolve, 50))',
+      "new Promise((r) => setTimeout(() => r('pending'), 0))",
+      'function pause(ms) {',
+      '  return new Promise((r) => window.setTimeout(r, ms))',
+      '}',
+      'await act(() => new Promise(function (r) { globalThis.setTimeout(r, 0) }))',
+      '',
+    ].join('\n')
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([
+      'axis(no-sleep):1',
+      'axis(no-sleep):2',
+      'axis(no-sleep):4',
+      'axis(no-sleep):6',
+    ])
+  })
+
+  it('reports a sleep from node:timers/promises under any local name', () => {
+    const source = "import { setTimeout as sleep } from 'node:timers/promises'\nawait sleep(10)\n"
+    expect(lint(source, { rules, extension: 'ts' })).toEqual(['axis(no-sleep):2'])
+  })
+
+  it('allows a timer that a component starts', () => {
+    const source = 'useEffect(() => {\n  setTimeout(() => setWidth(1), 400)\n}, [])\n'
+    expect(lint(source, { rules })).toEqual([])
+  })
+
+  it('allows fake timers, a comment and a string that name setTimeout', () => {
+    const source =
+      "// await new Promise((r) => setTimeout(r, 5))\nconst a = 'setTimeout'\nawait vi.advanceTimersByTimeAsync(400)\n"
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([])
+  })
+})
+
 describe('the rules of web/.oxlintrc.json', () => {
   const realConfig = readConfig(path.join(webRoot, '.oxlintrc.json'))
 
@@ -664,6 +702,25 @@ describe('the rules of web/.oxlintrc.json', () => {
     expect(lint(source, { config: realConfig, extension: 'test.tsx' })).toEqual([
       'axis(no-compound-boolean-assertion):1',
     ])
+  })
+
+  it('refuses a sleep in a test file and allows it in a shared test helper', () => {
+    const copy = path.join(folder, 'real-config-sleep')
+    mkdirSync(path.join(copy, 'src/test'), { recursive: true })
+    mkdirSync(path.join(copy, 'src/pages'), { recursive: true })
+    const configFile = path.join(copy, '.oxlintrc.json')
+    const source = 'export const pause = () => new Promise((resolve) => setTimeout(resolve, 5))\n'
+    writeFileSync(configFile, JSON.stringify(realConfig))
+    writeFileSync(path.join(copy, 'src/pages/Page.test.tsx'), source)
+    writeFileSync(path.join(copy, 'src/pages/helper.test.ts'), source)
+    writeFileSync(path.join(copy, 'src/test/setup.ts'), source)
+    const run = (file) =>
+      JSON.parse(
+        spawnSync(oxlint, ['-c', configFile, '--format', 'json', file], { cwd: copy, encoding: 'utf8' }).stdout,
+      ).diagnostics.map((diagnostic) => diagnostic.code)
+    expect(run('src/pages/Page.test.tsx')).toEqual(['axis(no-sleep)'])
+    expect(run('src/pages/helper.test.ts')).toEqual(['axis(no-sleep)'])
+    expect(run('src/test/setup.ts')).toEqual([])
   })
 
   it('reports Object.assign, DOMParser and a Table imported from antd', () => {

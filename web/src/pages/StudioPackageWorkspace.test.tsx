@@ -9,6 +9,7 @@ import type { StudioDiagnostic, StudioRunInput } from '../platform/studio'
 import { TextProvider } from '../platform/TextProvider'
 import { designTokensFor } from '../platform/designTokens'
 import { ThemeModeProvider } from '../platform/theme'
+import { expectNothingHappened } from '../test/nothingHappened'
 import { StudioPackageWorkspace } from './StudioPackageWorkspace'
 
 const files = '/api/studio/apps/Shop/package-files'
@@ -45,7 +46,10 @@ const requestRoute = '/api/studio/apps/Shop/requests/r1'
 let requests: { method: string; url: string; headers: Headers; body: unknown }[] = []
 const callsTo = (method: string, url: string) => requests.filter((call) => call.method === method && call.url === url)
 
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+})
 
 const problem = (file: string, extra: Partial<StudioDiagnostic> = {}): StudioDiagnostic => ({
   code: 'AXC0132',
@@ -874,6 +878,7 @@ describe('StudioPackageWorkspace', () => {
       })
 
       it('sends nothing for a node dropped where it already is, or a folder dropped into itself', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true })
         stubPackage()
         renderWorkspace(true)
         await screen.findByTestId('studio-package-tree')
@@ -883,8 +888,7 @@ describe('StudioPackageWorkspace', () => {
         drag('adapter.py', tree())
         drag('adapter.py', row('b.ts'))
 
-        await new Promise((resolve) => setTimeout(resolve, 50))
-        expect(writesSent()).toEqual([])
+        await expectNothingHappened(() => expect(writesSent()).toEqual([]))
       })
 
       it('says above the workspace that a file was not moved on a 409, and reads the list again', async () => {
@@ -918,6 +922,7 @@ describe('StudioPackageWorkspace', () => {
       })
 
       it('cannot drag any node without the developer role, and a drag sends nothing', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true })
         stubPackage()
         renderWorkspace(false)
         await screen.findByTestId('studio-package-tree')
@@ -926,8 +931,7 @@ describe('StudioPackageWorkspace', () => {
         drag('adapter.py', row('src'))
         drag('src', tree())
 
-        await new Promise((resolve) => setTimeout(resolve, 50))
-        expect(writesSent()).toEqual([])
+        await expectNothingHappened(() => expect(writesSent()).toEqual([]))
       })
     })
   })

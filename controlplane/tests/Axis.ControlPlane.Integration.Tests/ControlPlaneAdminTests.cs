@@ -10,12 +10,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace Axis.ControlPlane.Integration.Tests;
 
 /// <summary>
-/// The commands of <c>Axis.ControlPlane.Admin</c> on a real PostgreSQL and a real Mailpit, see <c>docs/reference/control-plane.md#operators</c>. One container holds the
+/// The commands of <c>Axis.ControlPlane.Admin</c> on a real PostgreSQL and a real Mailpit, see <c>docs/reference/control-plane.md#operators</c>. The run's shared PostgreSQL holds the
 /// control plane databases of two regions, <c>vn</c> and <c>th</c>. Every seeded name, business name and email address, and every row of
 /// <c>th</c>, holds a marker of ten digits that cannot appear by chance.
 /// </summary>
@@ -29,7 +28,9 @@ public sealed class ControlPlaneAdminTests(MailpitFixture mailpit) : IAsyncLifet
 
     private static readonly DateTimeOffset _created = new(2026, 3, 1, 10, 0, 0, TimeSpan.Zero);
 
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    private readonly PostgreSqlFixture _postgreSql = new();
+    private readonly Dictionary<string, string> _databases = [];
+    private string _connectionString = null!;
     private readonly Guid _vnPending = Guid.NewGuid();
     private readonly Guid _vnVerified = Guid.NewGuid();
     private readonly Guid _vnTrialing = Guid.NewGuid();
@@ -41,15 +42,13 @@ public sealed class ControlPlaneAdminTests(MailpitFixture mailpit) : IAsyncLifet
     public async ValueTask InitializeAsync()
     {
         var token = TestContext.Current.CancellationToken;
-        await _container.StartAsync(token);
-        await using (var connection = new NpgsqlConnection(_container.GetConnectionString()))
+        await _postgreSql.InitializeAsync();
+        _connectionString = await PostgreSqlServer.SuperuserConnectionStringAsync(_postgreSql.ConnectionString);
+
+        // The keys name the regions' databases in the helpers below. Each database gets a name unique in the run.
+        foreach (var database in new[] { "cp_vn", "cp_th" })
         {
-            await connection.OpenAsync(token);
-            foreach (var database in new[] { "cp_vn", "cp_th" })
-            {
-                await using var command = new NpgsqlCommand($"CREATE DATABASE {database}", connection);
-                await command.ExecuteNonQueryAsync(token);
-            }
+            _databases[database] = new NpgsqlConnectionStringBuilder(await ControlPlaneDatabase.CreateAsync(_postgreSql, database, token)).Database!;
         }
 
         await ControlPlaneDatabase.MigrateAsync(ConnectionString("cp_vn"), token);
@@ -65,7 +64,7 @@ public sealed class ControlPlaneAdminTests(MailpitFixture mailpit) : IAsyncLifet
     public async ValueTask DisposeAsync()
     {
         await _vnDataSource.DisposeAsync();
-        await _container.DisposeAsync();
+        await _postgreSql.DisposeAsync();
     }
 
     [Fact]
@@ -363,7 +362,7 @@ public sealed class ControlPlaneAdminTests(MailpitFixture mailpit) : IAsyncLifet
         await ControlPlaneDatabase.ExecuteAsync(_vnDataSource, sql, cancellationToken);
 
     private string ConnectionString(string database) =>
-        new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Database = database, Pooling = false }.ConnectionString;
+        new NpgsqlConnectionStringBuilder(_connectionString) { Database = _databases[database], Pooling = false }.ConnectionString;
 
     private Dictionary<string, string?> Settings(string database) => new()
     {
