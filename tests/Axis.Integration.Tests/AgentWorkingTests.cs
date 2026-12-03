@@ -50,7 +50,7 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
         var server = new RecordingHandler(_realm.Factory.Server.CreateHandler());
         await using var host = BuildAgent(_realm, script, server, fixing: false);
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "awaitingApproval", "The host did not write the plan.");
+        await WaitForAsync(() => StateAsync(id), state => state == "awaitingApproval", "The host did not write the plan.");
         using var approved = await StudioPublishTests.SendAsync(client, HttpMethod.Post, $"{Url}/{id}/approve", Host);
         Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
         await WorkFinishedAsync(id);
@@ -197,7 +197,7 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
             Enumerable.Range(0, 55).Select(number => ToolUse($"call-{number}", "read_names", """{"application":"PurchaseRequests"}""", 1, 1)));
         await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "failed", "The host did not stop the request as failed.");
+        await WaitForAsync(() => StateAsync(id), state => state == "failed", "The host did not stop the request as failed.");
         await host.StopAsync(CancellationToken);
 
         Assert.Equal(50, script.Calls.Count);
@@ -214,7 +214,7 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
         var script = new ScriptedModelAdapter([new ModelAnswer([new ModelText("A change that stops")], ModelStopReason.MaxTokens, new ModelTokens(7, 3))]);
         await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "failed", "The host did not stop the request as failed.");
+        await WaitForAsync(() => StateAsync(id), state => state == "failed", "The host did not stop the request as failed.");
         await host.StopAsync(CancellationToken);
 
         Assert.Equal("1:work:unfinished:10:true", await StepsAsync(id));
@@ -233,7 +233,7 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
         var server = new RecordingHandler(_realm.Factory.Server.CreateHandler());
         await using var host = BuildAgent(_realm, script, server);
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "failed", "The host did not stop the request as failed.");
+        await WaitForAsync(() => StateAsync(id), state => state == "failed", "The host did not stop the request as failed.");
         await host.StopAsync(CancellationToken);
 
         Assert.Equal("1:work:unfinished:0:true", await StepsAsync(id));
@@ -267,15 +267,17 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
         await ScalarAsync($"UPDATE axis.authoring_requests SET state = 'working', plan = '{PlanJson}' WHERE id = '{id}' RETURNING 1");
 
     // The working step's row is finished when it moved the request on in the same transaction, so the checking step may already run.
-    private Task WorkFinishedAsync(Guid id) =>
-        WaitUntilAsync(
-            async () => await ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'work' AND finished_at IS NOT NULL") == "1",
+    private Task<string> WorkFinishedAsync(Guid id) =>
+        WaitForAsync(
+            () => ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'work' AND finished_at IS NOT NULL"),
+            count => count == "1",
             "The host did not finish the working step.");
 
     // The checking step adds its row when it starts, which shows that the working step moved the request to checking.
-    private Task CheckStartedAsync(Guid id) =>
-        WaitUntilAsync(
-            async () => await ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'check'") == "1",
+    private Task<string> CheckStartedAsync(Guid id) =>
+        WaitForAsync(
+            () => ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'check'"),
+            count => count == "1",
             "The host did not start the checking step.");
 
     // The edited process of the module with one step added, as the layer tool takes it.

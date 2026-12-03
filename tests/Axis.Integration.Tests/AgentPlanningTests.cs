@@ -44,7 +44,7 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
         var server = new RecordingHandler(_realm.Factory.Server.CreateHandler());
         await using var host = BuildAgent(_realm, script, server);
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "awaitingApproval", "The host did not move the request to awaitingApproval.");
+        await WaitForAsync(() => StateAsync(id), state => state == "awaitingApproval", "The host did not move the request to awaitingApproval.");
         await host.StopAsync(CancellationToken);
 
         Assert.Equal("Add a cost centre field to the purchase request entity.", await PlanAsync(id));
@@ -76,7 +76,7 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
         var server = new RecordingHandler(_realm.Factory.Server.CreateHandler());
         await using var host = BuildAgent(_realm, script, server);
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "awaitingApproval", "The host did not move the request to awaitingApproval.");
+        await WaitForAsync(() => StateAsync(id), state => state == "awaitingApproval", "The host did not move the request to awaitingApproval.");
         await host.StopAsync(CancellationToken);
 
         Assert.Equal("Add a cost centre", await ScalarAsync($"SELECT title FROM axis.authoring_requests WHERE id = '{id}'"));
@@ -99,7 +99,7 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
         var script = new ScriptedModelAdapter([Plan("A plan.")]);
         await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "awaitingApproval", "The host did not move the request to awaitingApproval.");
+        await WaitForAsync(() => StateAsync(id), state => state == "awaitingApproval", "The host did not move the request to awaitingApproval.");
         await host.StopAsync(CancellationToken);
 
         Assert.Equal("8", await ScalarAsync($"SELECT count(*) FROM jsonb_object_keys((SELECT plan FROM axis.authoring_requests WHERE id = '{id}'))"));
@@ -116,7 +116,7 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
         var server = new RecordingHandler(_realm.Factory.Server.CreateHandler());
         await using var host = BuildAgent(_realm, script, server);
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "failed", "The host did not stop the request as failed.");
+        await WaitForAsync(() => StateAsync(id), state => state == "failed", "The host did not stop the request as failed.");
         await host.StopAsync(CancellationToken);
 
         Assert.Equal("1:plan:noPlan:10:true", await StepsAsync(id));
@@ -136,7 +136,7 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
         var script = new ScriptedModelAdapter([Plan("A plan.", title: ""), Plan("The corrected plan.", title: "Add a cost centre")]);
         await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "awaitingApproval", "The host did not move the request to awaitingApproval.");
+        await WaitForAsync(() => StateAsync(id), state => state == "awaitingApproval", "The host did not move the request to awaitingApproval.");
         await host.StopAsync(CancellationToken);
 
         Assert.Equal("The corrected plan.", await PlanAsync(id));
@@ -161,7 +161,7 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
         var script = new ScriptedModelAdapter([Plan("Purchases get a cost centre.", title: "Add a cost centre")]);
         await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "awaitingApproval", "The host did not move the request to awaitingApproval.");
+        await WaitForAsync(() => StateAsync(id), state => state == "awaitingApproval", "The host did not move the request to awaitingApproval.");
         await host.StopAsync(CancellationToken);
 
         using var planned = await StudioPublishTests.SendAsync(client, HttpMethod.Get, $"{Url}/{id}", Host);
@@ -187,12 +187,13 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
         var script = new ScriptedModelAdapter([Plan("The first plan."), Plan("The second plan.")]);
         await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "awaitingApproval", "The host did not write the first plan.");
+        await WaitForAsync(() => StateAsync(id), state => state == "awaitingApproval", "The host did not write the first plan.");
         using var changed = await StudioPublishTests.SendAsync(
             client, HttpMethod.Post, $"{Url}/{id}/change-plan", Host, """{ "comment": "Also add it to the form." }""");
         Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
-        await WaitUntilAsync(
-            async () => await StateAsync(id) == "awaitingApproval" && await PlanAsync(id) == "The second plan.",
+        await WaitForAsync(
+            async () => (State: await StateAsync(id), Plan: await PlanAsync(id)),
+            value => value.State == "awaitingApproval" && value.Plan == "The second plan.",
             "The host did not replace the plan.");
         await host.StopAsync(CancellationToken);
 
@@ -227,7 +228,7 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
         var server = new RecordingHandler(_realm.Factory.Server.CreateHandler());
         await using var host = BuildAgent(_realm, script, server);
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "awaitingApproval", "The host did not move the request to awaitingApproval.");
+        await WaitForAsync(() => StateAsync(id), state => state == "awaitingApproval", "The host did not move the request to awaitingApproval.");
         await host.StopAsync(CancellationToken);
 
         var results = script.Calls[1].Messages[^1].Content.OfType<ModelToolResult>().ToList();
@@ -249,7 +250,7 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
             Enumerable.Range(0, 30).Select(number => ToolUse($"call-{number}", "read_names", """{"application":"PurchaseRequests"}""", 1, 1)));
         await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "failed", "The host did not stop the request as failed.");
+        await WaitForAsync(() => StateAsync(id), state => state == "failed", "The host did not stop the request as failed.");
         await host.StopAsync(CancellationToken);
 
         Assert.Equal(25, script.Calls.Count);
@@ -268,7 +269,7 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
         var script = new ScriptedModelAdapter([new ModelAnswer([new ModelText(text)], reason, new ModelTokens(7, 3))]);
         await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "failed", "The host did not stop the request as failed.");
+        await WaitForAsync(() => StateAsync(id), state => state == "failed", "The host did not stop the request as failed.");
         await host.StopAsync(CancellationToken);
 
         Assert.Equal("1:plan:noPlan:10:true", await StepsAsync(id));
@@ -285,7 +286,7 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
         var script = new ScriptedModelAdapter([Plan("A plan.")]);
         await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "failed", "The host did not stop the request as failed.");
+        await WaitForAsync(() => StateAsync(id), state => state == "failed", "The host did not stop the request as failed.");
         await host.StopAsync(CancellationToken);
 
         Assert.Equal("1:plan:noPlan:0:true", await StepsAsync(id));

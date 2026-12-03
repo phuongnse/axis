@@ -34,7 +34,7 @@ public sealed class AgentReviewingTests(KeycloakFixture keycloak, PostgreSqlFixt
         var server = new RecordingHandler(_realm.Factory.Server.CreateHandler());
         await using var host = BuildAgent(_realm, script, server, fixing: false);
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "fixing", "The host did not move the request to fixing.");
+        await WaitForAsync(() => StateAsync(id), state => state == "fixing", "The host did not move the request to fixing.");
         await host.StopAsync(CancellationToken);
 
         Assert.Equal("1:check:passed:0:true,2:review:findings:50:true", await StepsAsync(id));
@@ -74,7 +74,7 @@ public sealed class AgentReviewingTests(KeycloakFixture keycloak, PostgreSqlFixt
         var server = new RecordingHandler(_realm.Factory.Server.CreateHandler());
         await using var host = BuildAgent(_realm, script, server);
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "ready", "The host did not make the request ready.");
+        await WaitForAsync(() => StateAsync(id), state => state == "ready", "The host did not make the request ready.");
         await host.StopAsync(CancellationToken);
 
         var result = Assert.Single(script.Calls[1].Messages[^1].Content.OfType<ModelToolResult>());
