@@ -124,9 +124,10 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
     test container. A class that needs none lives in the unit test project of the code it tests.
   - **Vitest motion.** Every Vitest test runs under reduced motion: the default `matchMedia` stub in
     `web/src/test/setup.ts` answers `(prefers-reduced-motion: reduce)` as matched, so under
-    `ThemeModeProvider` dialogs, menus and dropdowns close at once. Every `matchMedia` stub goes
-    through `stubMatchMedia` in `web/src/test/matchMedia.ts`, and a test that proves an animation asks
-    for motion there with `reducedMotion: false`.
+    `ThemeModeProvider` dialogs, menus and dropdowns close at once. Most `matchMedia` stubs go through
+    `stubMatchMedia` in `web/src/test/matchMedia.ts`, and a test that proves an animation asks for
+    motion there with `reducedMotion: false`. The theme test in `web/src/platform/theme.test.tsx` keeps
+    its own stubs as the exception.
   - **Vitest setup.** _(planned, #5469)_ Every Vitest test waits up to one shared time-out and starts
     from clean module state.
   - **Library parts.** _(planned, #5472)_ A Vitest test finds a part of the UI library only through
