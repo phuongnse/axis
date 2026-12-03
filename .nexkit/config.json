@@ -117,6 +117,7 @@
         "**",
         "!web/**",
         "!src/Axis.Presentation/Texts/**",
+        "!src/Axis.Configuration/Schemas/**",
         "!tests/e2e/**",
         "!scripts/ui.sh",
         "!scripts/design-system.sh",

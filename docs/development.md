@@ -487,7 +487,8 @@ change since NexKit's commit can affect.
   theme and the tests read its sign-in page. Playwright and the smoke tests have the smaller list of
   `docs/`, Markdown files, the GitHub workflows in `.github/` and NexKit's settings in `.nexkit/`. The UI
   tests list every path and take back the ones that reach the user interface: the SPA under `web/`, the
-  platform texts, `tests/e2e/` and the scripts that build and run them.
+  platform texts, the configuration schemas that Studio reads, `tests/e2e/` and the scripts that build and
+  run them.
 - **Doubt runs the suite:** a missing base, a git error or an empty change list.
 - **NexKit's own skip.** NexKit reads the same `unaffected_by` lists, so it can skip a smoke,
   integration, E2E or UI check before it gets a runner.

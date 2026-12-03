@@ -103,10 +103,11 @@ describe("decideSafe", () => {
     }
   });
 
-  test("runs the ui check when a change touches the SPA, the texts, the specs or the scripts that run it", () => {
+  test("runs the ui check when a change touches the SPA, the texts, the configuration schemas, the specs or the scripts that run it", () => {
     for (const filePath of [
       "web/src/App.tsx",
       "src/Axis.Presentation/Texts/en.json",
+      "src/Axis.Configuration/Schemas/entity.schema.json",
       "tests/e2e/ui/select.spec.ts",
       "scripts/ui.sh",
       "scripts/design-system.sh",
