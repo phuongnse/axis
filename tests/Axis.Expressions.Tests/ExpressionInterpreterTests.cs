@@ -417,7 +417,8 @@ public sealed class ExpressionInterpreterTests
         // The check belongs to another expression, so it holds no rule for the call.
         var parsed = ExpressionParser.Parse("departments:abs(i)");
         var other = ExpressionParser.Parse("i");
-        Assert.True(parsed.Succeeded && other.Succeeded);
+        Assert.True(parsed.Succeeded);
+        Assert.True(other.Succeeded);
         var check = ExpressionTypeChecker.Check(other.Expression, new ExpressionScope(_fields), ExpressionType.Null);
 
         Assert.Throws<InvalidOperationException>(() => ExpressionInterpreter.Evaluate(parsed.Expression, check, Values([("i", (object?)-1L)])));
