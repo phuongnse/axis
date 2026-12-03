@@ -427,11 +427,11 @@ public sealed class ProcessInspectionEndpointTests(ProcessStartFixture fixture) 
             await using var command = connection.CreateCommand();
             command.CommandText =
                 """
-                UPDATE axis.process_instances AS i SET step = v.step, created_at = now() - v.age,
+                UPDATE axis.process_instances AS i SET step = v.step, created_at = v.created,
                     state = v.state, ended_at = CASE WHEN v.state = 'completed' THEN now() END
-                FROM (VALUES (@first, @a, interval '3 days', 'failed'),
-                             (@second, @b, interval '2 days', 'cancelled'),
-                             (@third, @c, interval '1 hour', 'completed')) AS v (id, step, age, state)
+                FROM (VALUES (@first, @a, timestamptz '2000-01-01 12:00Z', 'failed'),
+                             (@second, @b, timestamptz '2000-01-03 12:00Z', 'cancelled'),
+                             (@third, @c, timestamptz '2000-01-05 12:00Z', 'completed')) AS v (id, step, created, state)
                 WHERE i.id = v.id
                 """;
             command.Parameters.AddWithValue("first", first);
@@ -444,7 +444,7 @@ public sealed class ProcessInspectionEndpointTests(ProcessStartFixture fixture) 
         }
 
         var notCompleted = Uri.EscapeDataString("""{"all":[{"field":"state","op":"ne","value":"completed"}]}""");
-        var since = Uri.EscapeDataString($$"""{"all":[{"field":"createdAt","op":"gte","value":"{{DateTime.UtcNow.AddDays(-2):yyyy-MM-dd}}"}]}""");
+        var since = Uri.EscapeDataString("""{"all":[{"field":"createdAt","op":"gte","value":"2000-01-03"}]}""");
 
         var byStep = await ListPageAsync($"{JobInstances}?search={marker}&sort=-step&filter={notCompleted}");
         var byDay = await ListPageAsync($"{JobInstances}?search={marker}&sort=step&filter={since}");

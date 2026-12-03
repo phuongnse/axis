@@ -9,7 +9,8 @@ namespace Axis.Integration.Tests;
 /// The built-in <c>approvals</c> process <c>RequestApproval</c> while the approver is away, in ApprovalsApp. The
 /// approval task goes to the approver's delegate, and the <c>Decision</c> that the delegate's approval writes holds
 /// the delegate in <c>decidedBy</c> and the approver in <c>onBehalfOf</c>. The test sets the absence dates around the
-/// real date, so it does not depend on the application's time zone.
+/// database's date, which the rule's <c>today()</c> reads from the transaction time, so the test does not depend on
+/// the application's time zone.
 /// </summary>
 public sealed class ApprovalsDelegationTests(ApprovalsAppFixture fixture) : IClassFixture<ApprovalsAppFixture>
 {
@@ -25,7 +26,7 @@ public sealed class ApprovalsDelegationTests(ApprovalsAppFixture fixture) : ICla
     public async Task A_delegate_decides_while_the_approver_is_away_and_the_decision_records_whom_it_was_made_for()
     {
         using var admin = fixture.CreateClient().SignedInAs("appr-admin");
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var today = await DatabaseTodayAsync();
         var carl = await CreateAsync(admin, Employees, Employee("appr-carl", "Carl"));
         var bob = await CreateAsync(
             admin,
@@ -57,6 +58,13 @@ public sealed class ApprovalsDelegationTests(ApprovalsAppFixture fixture) : ICla
         Assert.Equal("appr-carl", decision.GetProperty("decidedBy").GetString());
         Assert.Equal("appr-bob", decision.GetProperty("onBehalfOf").GetString());
         Assert.Equal("approved", decision.GetProperty("outcome").GetString());
+    }
+
+    // The UTC date of the database, the date that the rule's today() reads from the transaction time.
+    private async Task<DateOnly> DatabaseTodayAsync()
+    {
+        await using var command = fixture.DataSource.CreateCommand("SELECT (now() AT TIME ZONE 'UTC')::date");
+        return (DateOnly)(await command.ExecuteScalarAsync(CancellationToken))!;
     }
 
     private static string Employee(string user, string name, string extra = "") =>
