@@ -329,3 +329,106 @@ export function validatingIcon(element: HTMLElement): HTMLElement | null {
 export function isSiderLayout(element: HTMLElement): boolean {
   return element.classList.contains('ant-layout-has-sider')
 }
+
+/** The time columns of the open time panel: hours, minutes and, when shown, seconds. */
+export function timePanelColumns(): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>('.ant-picker-time-panel-column')]
+}
+
+/** The arrow of a pagination that moves to the previous or the next page. Throws when the pager has none. */
+export function paginationArrow(scope: ParentNode, which: 'prev' | 'next'): HTMLElement {
+  const arrow = scope.querySelector<HTMLElement>(`.ant-pagination-${which}`)
+  if (!arrow) throw new Error(`The pagination has no ${which} arrow`)
+  return arrow
+}
+
+/** The pager of the pagination in `scope`, or null when there is none. */
+export function pager(scope: ParentNode = document): HTMLElement | null {
+  return scope.querySelector<HTMLElement>('.ant-pagination')
+}
+
+/** The wrapper that Ant Design draws around a table in `scope`. Throws when there is none. */
+export function tableWrapper(scope: ParentNode = document): HTMLElement {
+  const wrapper = scope.querySelector<HTMLElement>('.ant-table-wrapper')
+  if (!wrapper) throw new Error('There is no table wrapper')
+  return wrapper
+}
+
+/** The region of a table that scrolls sideways, or null when the table does not scroll. */
+export function tableScroller(scope: ParentNode = document): HTMLElement | null {
+  return scope.querySelector<HTMLElement>('.ant-table-content')
+}
+
+/** The empty state in `scope`, which shows its text and picture, or null when there is none. */
+export function emptyState(scope: ParentNode = document): HTMLElement | null {
+  return scope.querySelector<HTMLElement>('.ant-empty')
+}
+
+/** The picture of the empty state in `scope`, or null when the empty state shows none. */
+export function emptyImage(scope: ParentNode = document): HTMLElement | null {
+  return scope.querySelector<HTMLElement>('.ant-empty-image')
+}
+
+/** The search input that holds `searchbox`, the box that Ant Design sizes for a search field. Throws when there is none. */
+export function searchRoot(searchbox: HTMLElement): HTMLElement {
+  const root = searchbox.closest<HTMLElement>('.ant-input-search')
+  if (!root) throw new Error('The search box is not inside a search input')
+  return root
+}
+
+/** Every compact group in `scope`, each one a row of controls joined into one shape. */
+export function compactGroups(scope: ParentNode = document): HTMLElement[] {
+  return [...scope.querySelectorAll<HTMLElement>('.ant-space-compact')]
+}
+
+/** Whether a control is an item of a compact group, which Ant Design marks with a `-compact-item` class. */
+export function isCompactItem(element: HTMLElement): boolean {
+  return [...element.classList].some((name) => /^ant-[a-z-]+-compact-item$/.test(name))
+}
+
+/** Whether a control is the last item of a compact group, which Ant Design marks with a `-compact-last-item` class. */
+export function isLastCompactItem(element: HTMLElement): boolean {
+  return [...element.classList].some((name) => /^ant-[a-z-]+-compact-last-item$/.test(name))
+}
+
+/** Every form item in `scope`: one for each field, with its label and its messages. */
+export function formItems(scope: ParentNode): HTMLElement[] {
+  return [...scope.querySelectorAll<HTMLElement>('.ant-form-item')]
+}
+
+/** The label of the form item in `scope`, or null when the item shows no label. */
+export function formItemLabel(scope: ParentNode): HTMLElement | null {
+  return scope.querySelector<HTMLElement>('.ant-form-item-label')
+}
+
+/** The flex that holds `element` and lines its children up at the end. Throws when `element` is not in one. */
+export function endFlexOf(element: HTMLElement): HTMLElement {
+  const flex = element.closest<HTMLElement>('.ant-flex-justify-end')
+  if (!flex) throw new Error('The element is not inside a flex that ends its children')
+  return flex
+}
+
+/** The body of the dialog `dialog`, which holds its content and scrolls it. Throws when the dialog has no body. */
+export function dialogBody(dialog: HTMLElement): HTMLElement {
+  const body = dialogBox(dialog).querySelector<HTMLElement>('.ant-modal-body')
+  if (!body) throw new Error('The dialog has no body')
+  return body
+}
+
+/** The container of the dialog `dialog`, which holds its height limit. Throws when the dialog has no container. */
+export function dialogContainer(dialog: HTMLElement): HTMLElement {
+  const container = dialogBox(dialog).querySelector<HTMLElement>('.ant-modal-container')
+  if (!container) throw new Error('The dialog has no container')
+  return container
+}
+
+/** Whether the dialog `dialog` is centred in the window, which Ant Design marks on the wrap around it. */
+export function isDialogCentered(dialog: HTMLElement): boolean {
+  return dialogBox(dialog).closest('.ant-modal-wrap')?.classList.contains('ant-modal-centered') ?? false
+}
+
+/** The class names of Ant Design's form messages, which a field's rules must not restyle. */
+export const formMessageClasses = /\.ant-form-item-(explain|margin-offset)/
+
+/** The class names of Ant Design's buttons, checkboxes and radios, which a field's rules must not name. */
+export const buttonAndChoiceClasses = /\.ant-(btn|checkbox|radio)/
