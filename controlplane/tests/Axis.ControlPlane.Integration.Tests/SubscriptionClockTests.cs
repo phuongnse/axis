@@ -579,13 +579,6 @@ public sealed class SubscriptionClockTests(MailpitFixture mailpit) : IAsyncLifet
         return [.. values];
     }
 
-    private sealed class MovedClock(DateTimeOffset now) : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = now;
-
-        public override DateTimeOffset GetUtcNow() => Now;
-    }
-
     private sealed class HandlerFactory(HttpMessageHandler handler) : IHttpClientFactory
     {
         public HttpClient CreateClient(string name) => new(handler, disposeHandler: false);
