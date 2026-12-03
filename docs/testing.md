@@ -23,12 +23,12 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
   `web/src/test/antd.ts`, the one file that may name a class. `scripts/check-ant-classes.mjs`, which
   `scripts/lint.sh` runs, refuses a class that starts with `ant-` in any other file under `tests/` and in
   the code and styles of `web/`, and ignores the package name `@ant-design/`.
-- **Exact names.** A string name or text passed to `getByRole`, `getByLabel`, `getByText` or
-  `getByTitle` comes with `exact: true`, and only a pattern matches part of a name: a regular
-  expression, `new RegExp(...)`, `fieldLabel(...)` or a `const` that holds one. The oxlint rule
-  `axis/exact-locators` of Axis's plugin enforces this on `tests/e2e`, and `scripts/lint.sh` runs it. A
-  name or options that the rule cannot see, such as a function parameter, need `exact: true` where
-  the call shows it.
+- **Exact names.** A string name or text passed to `getByRole`, `getByLabel`, `getByText`,
+  `getByTitle` or `getByPlaceholder` comes with `exact: true`, and only a pattern matches part of a
+  name: a regular expression, `new RegExp(...)`, `fieldLabel(...)`, `textPattern(...)` or a `const`
+  that holds one. The oxlint rule `axis/exact-locators` of Axis's plugin enforces this on
+  `tests/e2e`, and `scripts/lint.sh` runs it. A name or options that the rule cannot see, such as a
+  function parameter, need `exact: true` where the call shows it.
 - **Selects.** Specs pick select options only through the helpers in `tests/e2e/select.ts`. The
   helpers never click an option, because a click can land without choosing it when the open list is
   placed again between the mouse going down and up. They type the option into an editable select,
@@ -91,12 +91,22 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
      test whose section or decision asks for one whole flow keeps it.
   4. **Otherwise the owner decides.** When none of these fits, the owner decides, and the test keeps what it
      proves rather than being narrowed.
-- **Texts by key.** _(planned, #5456)_ A test of the platform finds and checks each screen text by
+- **Texts by key.** A test of the platform finds and checks each screen text by
   its key in the text resources, through `text()` or `textPattern()` of its runner's helper, so a
   reworded text changes no test and a removed key fails the type check. The texts of an application,
   which a test or a sample writes, stay as written.
-  - **Playwright specs.** _(planned, #5456)_ Lint refuses a platform text written out in a spec or
-    a helper under `tests/e2e`.
+  - **Playwright specs.** `text(key, values?)` and `textPattern(key, values?)` of
+    `tests/e2e/texts.ts` give a platform text by its key in `en.json`, and a wrong key fails the type
+    check of `tests/e2e`. The oxlint rule `axis/platform-texts` of Axis's plugin refuses a string that
+    equals a platform text in a spec or a helper under `tests/e2e`. It checks the `getByRole` name,
+    the first argument of `getByText`, `getByLabel`, `getByTitle`, `getByPlaceholder` and
+    `fieldLabel`, the text of `toHaveText`, `toContainText` and `toHaveAccessibleName`, and the name
+    given to `waitForDialog` and `confirmDialog`. `tests/e2e/platform-texts-baseline.json` lists, per
+    file, the platform texts not moved yet. Lint fails on a text the baseline does not list, and on a
+    listed text the file no longer uses, so the list only shrinks. An application's text that equals a
+    platform text comes through `pickerLabel`.
+    - **Shared helpers.** _(planned, #5456)_ The shared helpers of `tests/e2e`, outside `specs/` and
+      the `*.test.ts` files, hold no platform text written out.
   - **Vitest tests.** _(planned, #5465)_ Lint refuses a platform text written out in a Vitest test.
 - **Errors by type.** _(planned, #5481)_ A .NET test checks a problem answer by its `type`, not its
   title, through a shared assertion that prints the whole answer when it fails.

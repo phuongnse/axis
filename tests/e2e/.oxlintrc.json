@@ -5,6 +5,7 @@
   "ignorePatterns": ["node_modules/**", "playwright-report/**", "test-results/**"],
   "rules": {
     "axis/exact-locators": ["error", { "allowDialogLookup": true }],
+    "axis/platform-texts": ["error", { "baseline": "tests/e2e/platform-texts-baseline.json" }],
     "axis/wait-for-state": "error"
   },
   "overrides": [
