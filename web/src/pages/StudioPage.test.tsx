@@ -1461,11 +1461,11 @@ describe('StudioPage', () => {
 
     outage.down = { status: null }
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await screen.findByTestId('studio-reconnecting', {}, { timeout: 3000 })
+    await screen.findByTestId('studio-reconnecting')
     expect(screen.getByRole('button', { name: 'Delete…' })).toBeDisabled()
 
     outage.down = null
-    await waitFor(() => expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument(), { timeout: 3000 })
+    await waitFor(() => expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument())
     expect(screen.getByRole('button', { name: 'Delete…' })).toBeEnabled()
   })
 
@@ -1536,13 +1536,13 @@ describe('StudioPage', () => {
     const outage: Outage = { down: { status: 503 } }
     const fetchMock = stubServer(undefined, undefined, outage)
     renderPage(`/studio?app=PurchaseRequests&resource=${entityId}`)
-    await screen.findByTestId('studio-reconnecting', {}, { timeout: 3000 })
+    await screen.findByTestId('studio-reconnecting')
     const loads = () => fetchMock.mock.calls.filter(([input]) => input === namesPath).length
     expect(loads()).toBe(1)
 
     outage.down = null
 
-    await waitFor(() => expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument(), { timeout: 3000 })
+    await waitFor(() => expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument())
     await waitFor(() => expect(loads()).toBe(2))
   })
 
@@ -1563,7 +1563,7 @@ describe('StudioPage', () => {
     stubServer(undefined, undefined, { down })
     renderPage(`/studio?app=PurchaseRequests&resource=${entityId}`)
 
-    expect(await screen.findByTestId('studio-reconnecting', {}, { timeout: 3000 })).toHaveTextContent(
+    expect(await screen.findByTestId('studio-reconnecting')).toHaveTextContent(
       'The server is restarting. Reconnecting…',
     )
     expect(screen.queryByTestId('studio-resource-load-error')).not.toBeInTheDocument()
@@ -1575,7 +1575,7 @@ describe('StudioPage', () => {
     stubServer(undefined, undefined, { down: { status: 500 } })
     renderPage(`/studio?app=PurchaseRequests&resource=${entityId}`)
 
-    expect(await screen.findByTestId('studio-resource-load-error', {}, { timeout: 3000 })).toBeInTheDocument()
+    expect(await screen.findByTestId('studio-resource-load-error')).toBeInTheDocument()
     expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument()
     warn.mockRestore()
   })
@@ -1584,7 +1584,7 @@ describe('StudioPage', () => {
     const outage: Outage = { down: { status: 503 } }
     const fetchMock = stubServer(undefined, undefined, outage)
     renderPage(`/studio?app=PurchaseRequests&resource=${entityId}`)
-    await screen.findByTestId('studio-reconnecting', {}, { timeout: 3000 })
+    await screen.findByTestId('studio-reconnecting')
 
     outage.down = null
 
@@ -1606,11 +1606,11 @@ describe('StudioPage', () => {
 
     outage.down = { status: null }
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await screen.findByTestId('studio-reconnecting', {}, { timeout: 3000 })
+    await screen.findByTestId('studio-reconnecting')
     expect(maxLength).toHaveValue('250')
 
     outage.down = null
-    await waitFor(() => expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument(), { timeout: 3000 })
+    await waitFor(() => expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument())
     expect(maxLength).toHaveValue('250')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
@@ -1634,10 +1634,10 @@ describe('StudioPage', () => {
 
     outage.down = { status: null }
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await screen.findByTestId('studio-reconnecting', {}, { timeout: 3000 })
+    await screen.findByTestId('studio-reconnecting')
     outage.down = { status: 401 }
 
-    await waitFor(() => expect(isSignInNeeded()).toBe(true), { timeout: 3000 })
+    await waitFor(() => expect(isSignInNeeded()).toBe(true))
     expect(assignLocation).not.toHaveBeenCalled()
   })
 })
