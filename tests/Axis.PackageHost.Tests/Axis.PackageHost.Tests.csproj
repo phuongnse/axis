@@ -26,6 +26,11 @@
     <Compile Include="..\Axis.Configuration.Tests\TemporaryFolder.cs" Link="TemporaryFolder.cs" />
     <Compile Include="..\Axis.Configuration.Tests\TestPackages.cs" Link="TestPackages.cs" />
     <Compile Include="..\Axis.Server.Tests\Polling.cs" Link="Polling.cs" />
+    <Compile Include="..\Axis.Configuration.Tests\SamplePackages.cs" Link="SamplePackages.cs" />
+    <Compile Include="..\Axis.Integration.Tests\LogCollector.cs" Link="LogCollector.cs" />
+    <Compile Include="..\Axis.Integration.Tests\PhoneNumbersWheel.cs" Link="PhoneNumbersWheel.cs" />
+    <Compile Include="..\Axis.Integration.Tests\StubTrivy.cs" Link="StubTrivy.cs" />
+    <Compile Include="..\Axis.Integration.Tests\TestPackageHost.cs" Link="TestPackageHost.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -33,6 +38,7 @@
     <None Include="..\packages\PythonPackage\**\*" LinkBase="PythonPackage" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\packages\node-probe-package\**\*" LinkBase="NodeProbePackage" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\..\samples\packages\phone-numbers\**\*" LinkBase="SamplePythonPackage" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\..\samples\packages\payment-terms\**\*" Exclude="..\..\samples\packages\payment-terms\node_modules\**" LinkBase="SamplePaymentTerms" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
