@@ -1,6 +1,6 @@
 using System.Runtime;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Configuration.Tests;
 
 /// <summary>
 /// The heap measurement behind the export test ignores garbage that the collector has not freed yet. The class runs

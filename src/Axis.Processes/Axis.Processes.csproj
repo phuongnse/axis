@@ -19,6 +19,7 @@
     <InternalsVisibleTo Include="Axis.Admin" />
     <InternalsVisibleTo Include="Axis.Integration.Tests" />
     <InternalsVisibleTo Include="Axis.Processes.Tests" />
+    <InternalsVisibleTo Include="Axis.PurchasingStub.Tests" />
     <InternalsVisibleTo Include="Axis.Scenarios.Runner" />
   </ItemGroup>
 

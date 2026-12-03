@@ -1,4 +1,4 @@
-namespace Axis.Integration.Tests;
+namespace Axis.Configuration.Tests;
 
 /// <summary>
 /// Measures how far the managed heap grows while it runs, counting only live memory, because a full collection runs
