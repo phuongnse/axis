@@ -94,7 +94,7 @@ test('a purchase request is created with line items, shows the computed total, i
   await expect(edited).toContainText('Finance')
   await expect(edited).toContainText('Acme Supplies')
 
-  await chooseTheme(page, 'Dark')
+  await chooseTheme(page, 'shell.theme.dark')
   await edited.getByRole('link', { name: `${title} edited`, exact: true }).click()
   const dark = page.locator('[data-theme-mode="dark"]')
   await expect(dark.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(`${title} edited`)
@@ -183,7 +183,7 @@ test('the purchase request list reads a data source, shows department names, and
   const first = page.getByRole('row').filter({ has: page.getByRole('cell') }).first()
   for (const mode of ['light', 'dark']) {
     if (mode === 'dark') {
-      await chooseTheme(page, 'Dark')
+      await chooseTheme(page, 'shell.theme.dark')
     }
     await page.reload()
 
@@ -352,7 +352,7 @@ test('line rules show under the Quantity and Unit price of the line, and the tot
   // One save reports both lines, and the lines add up to -5, so the total rule fires as well.
   for (const mode of ['light', 'dark']) {
     if (mode === 'dark') {
-      await chooseTheme(page, 'Dark')
+      await chooseTheme(page, 'shell.theme.dark')
     }
     const theme = page.locator(`[data-theme-mode="${mode}"]`)
     await theme.getByRole('button', { name: /^(loading )?Save$/ }).click()
@@ -405,7 +405,7 @@ test('switching the locale to Vietnamese shows the Vietnamese navigation', async
   await page.goto('/purchasing/purchaserequests')
   await expect(page.getByRole('menuitem', { name: 'Purchase requests', exact: true })).toBeVisible()
 
-  await chooseLanguage(page, 'Tiếng Việt')
+  await chooseLanguage(page, 'shell.locale.vi')
 
   // Exact names, because "Theo phòng ban" also holds "Phòng ban".
   for (const item of ['Yêu cầu mua hàng', 'Theo phòng ban', 'Phòng ban', 'Nhà cung cấp']) {

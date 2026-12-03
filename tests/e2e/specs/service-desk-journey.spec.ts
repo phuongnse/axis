@@ -247,8 +247,8 @@ test.describe('the author builds the service desk with Studio only', () => {
     await closeEntityField(page)
     await pick(page, 'studio-field-/displayField', 'name')
     await save(page, [
-      ['name', 'Skip'],
-      ['name', 'Leave nulls'],
+      ['name', 'shell.studio.entity.migration.skip'],
+      ['name', 'shell.studio.entity.migration.leaveNulls'],
     ])
     await expectForm(page)
   })
@@ -349,8 +349,8 @@ test.describe('the author builds the service desk with Studio only', () => {
     await pick(page, 'studio-field-/displayField', 'title')
     // Drop the starter data on the rename. Leave title null in existing rows, since it is new and required.
     await save(page, [
-      ['name → number', 'Drop data'],
-      ['title', 'Leave nulls'],
+      ['name → number', 'shell.studio.entity.migration.dropData'],
+      ['title', 'shell.studio.entity.migration.leaveNulls'],
     ])
     await expectForm(page)
 
@@ -381,7 +381,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     await closeEntityField(page)
     // Studio names the migration after the UTC time of the save, so a fixed clock gives the committed file name.
     await page.clock.setFixedTime(new Date('2026-10-25T12:00:00Z'))
-    await save(page, [['status', 'Add convert', "'draft'"]])
+    await save(page, [['status', 'shell.studio.entity.migration.addConvert', "'draft'"]])
     await expectForm(page)
     await openKind(page, 'migration')
     await expect(page.getByTestId('studio-group-migration').getByRole('link')).toHaveCount(1)

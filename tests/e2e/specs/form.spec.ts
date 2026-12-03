@@ -79,7 +79,7 @@ test('a note is created and edited in the form, in light and dark mode', async (
   await page.reload()
   await expect(edited).toContainText(`C-${run}`)
 
-  await chooseTheme(page, 'Dark')
+  await chooseTheme(page, 'shell.theme.dark')
   await edited.getByRole('link', { name: `${title} edited`, exact: true }).click()
   const dark = page.locator('[data-theme-mode="dark"]')
   await expect(dark.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(`${title} edited`)
@@ -146,7 +146,7 @@ test('line items are added, edited and removed in the form, in light and dark mo
   await expect(cell('Quantity 2')).toHaveValue('1')
   const id = /\/e2e\/noteform\/([0-9a-f-]+)$/.exec(page.url())![1]
 
-  await chooseTheme(page, 'Dark')
+  await chooseTheme(page, 'shell.theme.dark')
   const dark = page.locator('[data-theme-mode="dark"]')
   await dark.getByLabel(fieldLabel('Quantity 1')).fill('5')
   await dark.getByRole('button', { name: 'Delete row', exact: true }).nth(1).click()
@@ -190,7 +190,7 @@ test('after a signed-in user edits a note, its history shows the update first, i
   const edited = page.getByRole('row', { name: new RegExp(`${title} edited`) })
   for (const mode of ['light', 'dark']) {
     if (mode === 'dark') {
-      await chooseTheme(page, 'Dark')
+      await chooseTheme(page, 'shell.theme.dark')
     }
     await edited.getByRole('link', { name: `${title} edited`, exact: true }).click()
     const history = page.locator(`[data-theme-mode="${mode}"]`).getByTestId('record-history')

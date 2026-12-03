@@ -28,7 +28,7 @@ export const figure = (page: Page | FrameLocator, caption: string) =>
 /** Picks a state in the State control of a preview, and waits until its figure draws. */
 export async function pickState(page: Page | FrameLocator, caption: string) {
   await page
-    .getByRole("radiogroup", { name: "State", exact: true })
+    .getByTestId("design-system-state")
     .getByText(caption, { exact: true })
     .click();
   await expect(figure(page, caption)).toBeVisible();

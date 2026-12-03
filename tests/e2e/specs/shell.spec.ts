@@ -30,14 +30,14 @@ test('each sign-in card has one button, in the page and not in the header', asyn
 
 test('dark mode can be switched on and survives a reload', async ({ page }) => {
   await page.goto('/?signedOut')
-  await expectChosen(page, 'System')
+  await expectChosen(page, 'shell.theme.system')
 
-  await chooseTheme(page, 'Dark')
-  await expectChosen(page, 'Dark')
+  await chooseTheme(page, 'shell.theme.dark')
+  await expectChosen(page, 'shell.theme.dark')
   await page.reload()
 
   await expect(page.locator('[data-theme-mode="dark"]')).toBeVisible()
-  await expectChosen(page, 'Dark')
+  await expectChosen(page, 'shell.theme.dark')
 })
 
 test('the shell renders in light and dark mode', async ({ page }) => {
@@ -45,7 +45,7 @@ test('the shell renders in light and dark mode', async ({ page }) => {
 
   for (const mode of ['light', 'dark']) {
     if (mode === 'dark') {
-      await chooseTheme(page, 'Dark')
+      await chooseTheme(page, 'shell.theme.dark')
     }
     const shell = page.locator(`[data-theme-mode="${mode}"]`)
     await expect(shell.getByRole('banner').getByRole('link', { name: 'Axis', exact: true })).toBeVisible()
@@ -79,7 +79,7 @@ test('the shell keeps its colours in light and dark mode', async ({ page }) => {
 
   for (const mode of ['light', 'dark'] as const) {
     if (mode === 'dark') {
-      await chooseTheme(page, 'Dark')
+      await chooseTheme(page, 'shell.theme.dark')
     }
     const shell = page.locator(`[data-theme-mode="${mode}"]`)
     const banner = shell.getByRole('banner')
@@ -97,7 +97,7 @@ test('the shell keeps its colours in light and dark mode', async ({ page }) => {
 test('the shell fills the window on canvas in light and dark mode', async ({ page }) => {
   for (const mode of ['light', 'dark'] as const) {
     await page.goto('/?signedOut')
-    await chooseTheme(page, mode === 'dark' ? 'Dark' : 'Light')
+    await chooseTheme(page, mode === 'dark' ? 'shell.theme.dark' : 'shell.theme.light')
     await page.goto('/?signedOut')
     await expect(page.locator(`[data-theme-mode="${mode}"]`).getByRole('banner')).toBeVisible()
 
@@ -123,7 +123,7 @@ test('the sidebar draws the current entry in the selected colour in light and da
 
   for (const mode of ['light', 'dark'] as const) {
     if (mode === 'dark') {
-      await chooseTheme(page, 'Dark')
+      await chooseTheme(page, 'shell.theme.dark')
     }
     const selectedItem = page
       .locator(`[data-theme-mode="${mode}"]`)
@@ -139,14 +139,14 @@ test('switching the locale changes the texts and survives a reload', async ({ pa
   await page.goto('/?signedOut')
   await expect(page.getByRole('main').getByText('You have signed out', { exact: true })).toBeVisible()
 
-  await chooseLanguage(page, 'Tiếng Việt')
+  await chooseLanguage(page, 'shell.locale.vi')
 
   await expect(page.getByRole('main').getByText('Bạn đã đăng xuất', { exact: true })).toBeVisible()
   await expect(page.getByRole('contentinfo')).not.toContainText('Trạng thái máy chủ')
   await page.reload()
   await expect(page.getByRole('main').getByText('Bạn đã đăng xuất', { exact: true })).toBeVisible()
   await expect(page.getByRole('contentinfo')).not.toContainText('Trạng thái máy chủ')
-  await expectChosen(page, 'Tiếng Việt', 'Ngôn ngữ và giao diện')
+  await expectChosen(page, 'shell.locale.vi', 'Ngôn ngữ và giao diện')
 })
 
 test('the home page opens a site in its own shell, in light and dark mode', async ({ page }) => {
@@ -160,7 +160,7 @@ test('the home page opens a site in its own shell, in light and dark mode', asyn
   await expect(page.getByRole('main').getByRole('heading', { name: 'Notes', exact: true })).toBeVisible()
   for (const mode of ['light', 'dark']) {
     if (mode === 'dark') {
-      await chooseTheme(page, 'Dark')
+      await chooseTheme(page, 'shell.theme.dark')
     }
     const shell = page.locator(`[data-theme-mode="${mode}"]`)
     await expect(shell.getByRole('menuitem', { name: 'Notes', exact: true })).toBeVisible()

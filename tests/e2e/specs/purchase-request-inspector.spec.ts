@@ -99,7 +99,7 @@ test('the operator opens an instance waiting for the manager and sees the path a
 
   for (const mode of ['light', 'dark']) {
     if (mode === 'dark') {
-      await chooseTheme(page, 'Dark')
+      await chooseTheme(page, 'shell.theme.dark')
     }
     const shell = page.locator(`[data-theme-mode="${mode}"]`)
     await shell.getByRole('tab', { name: 'Diagram', exact: true }).click()
