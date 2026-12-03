@@ -124,16 +124,13 @@ function renderEditor(inset?: number) {
   )
 }
 
-// The first lookup waits for the schema chunk and two fetches, which is slow while other test files run.
-const slow = { timeout: 5000 }
-
 async function openFormTab() {
-  await userEvent.click(await screen.findByRole('tab', { name: 'Form' }, slow))
+  await userEvent.click(await screen.findByRole('tab', { name: 'Form' }))
 }
 
 /** A part of a Studio page: a region named by its heading, with the block inside and a rule right before it. */
 async function expectPart(name: string, testName: string, block: string) {
-  const part = await screen.findByRole('region', { name }, slow)
+  const part = await screen.findByRole('region', { name })
   expect(part).toHaveAttribute('data-testid', `studio-section-${testName}`)
   expect(within(part).getByTestId(block)).toBeInTheDocument()
   expect(part.previousElementSibling).toHaveAttribute('role', 'separator')
@@ -164,7 +161,7 @@ describe('StudioEditor for a seed', () => {
     stub(seedContent('order', []))
     renderEditor()
 
-    await screen.findByTestId('studio-editor', {}, slow)
+    await screen.findByTestId('studio-editor')
     expect(screen.queryByTestId('studio-process-graph')).not.toBeInTheDocument()
   })
 
@@ -174,7 +171,7 @@ describe('StudioEditor for a seed', () => {
   it('keeps Save on while an integer cell holds a wrong value, and a click focuses that cell and sends nothing', async () => {
     const fetchMock = stub(seedContent('order', [{ id: 'a', values: { code: 'X1', size: 3 } }]))
     renderEditor()
-    const size = await screen.findByRole('textbox', { name: 'size' }, slow)
+    const size = await screen.findByRole('textbox', { name: 'size' })
     expect(screen.queryByTestId('studio-save-bar')).not.toBeInTheDocument()
 
     await userEvent.clear(size)
@@ -197,7 +194,7 @@ describe('StudioEditor for a seed', () => {
   it('focuses the first wrong cell of the form when a click on Save finds a wrong seed value on the JSON tab', async () => {
     const fetchMock = stub(seedContent('Order', [{ id: 'a', values: { code: 'X1', size: 3 } }]))
     renderEditor()
-    await screen.findByRole('textbox', { name: 'size' }, slow)
+    await screen.findByRole('textbox', { name: 'size' })
     await userEvent.click(screen.getByRole('tab', { name: 'JSON' }))
     await editJson(JSON.stringify(seedContent('Order', [{ id: 'a', values: { code: 5, size: 3 } }])))
 
@@ -211,7 +208,7 @@ describe('StudioEditor for a seed', () => {
   it('keeps Save on for a loaded string "5" in an integer field, also for a change made elsewhere', async () => {
     const fetchMock = stub(seedContent('Order', [{ id: 'a', values: { code: 'X1', size: '5' } }]))
     renderEditor()
-    const code = await screen.findByRole('textbox', { name: 'code' }, slow)
+    const code = await screen.findByRole('textbox', { name: 'code' })
 
     await userEvent.type(code, '2')
 
@@ -226,7 +223,7 @@ describe('StudioEditor for a seed', () => {
   it('keeps Save on for a wrong value typed in the JSON view, and a click shows the cell in the form', async () => {
     const fetchMock = stub(seedContent('Order', [{ id: 'a', values: { code: 'X1' } }]))
     renderEditor()
-    await screen.findByRole('textbox', { name: 'code' }, slow)
+    await screen.findByRole('textbox', { name: 'code' })
 
     await userEvent.click(screen.getByRole('tab', { name: 'JSON' }))
     const edited = JSON.stringify(seedContent('Order', [{ id: 'a', values: { code: 5 } }]))
@@ -242,7 +239,7 @@ describe('StudioEditor for a seed', () => {
     const fetchMock = stub(seedContent('Order', []))
     renderEditor()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Add record' }, slow))
+    await userEvent.click(await screen.findByRole('button', { name: 'Add record' }))
     const save = screen.getByRole('button', { name: 'Save' })
     expect(save).toBeEnabled()
     await userEvent.click(save)
@@ -260,7 +257,7 @@ describe('StudioEditor for a seed', () => {
     const original = { code: 'X1', size: 3, lines: [{ item: 'pen' }], note: 'kept' }
     const fetchMock = stub(seedContent('Order', [{ id: 'a', values: original }]))
     renderEditor()
-    const size = await screen.findByRole('textbox', { name: 'size' }, slow)
+    const size = await screen.findByRole('textbox', { name: 'size' })
 
     await userEvent.clear(size)
     await userEvent.type(size, '4')
@@ -289,7 +286,7 @@ describe('StudioEditor for a seed', () => {
         ),
     )
     renderEditor()
-    const size = await screen.findByRole('textbox', { name: 'size' }, slow)
+    const size = await screen.findByRole('textbox', { name: 'size' })
 
     await userEvent.clear(size)
     await userEvent.type(size, '4')
@@ -305,7 +302,7 @@ describe('StudioEditor for a seed', () => {
     const fetchMock = stub(seedContent('Order', [original]))
     renderEditor()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Add record' }, slow))
+    await userEvent.click(await screen.findByRole('button', { name: 'Add record' }))
     await userEvent.type(screen.getAllByRole('textbox', { name: 'code' })[1], 'N1')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
@@ -321,7 +318,7 @@ describe('StudioEditor for a seed', () => {
     const fetchMock = stub(seedContent('Order', [{ id: 'a', values: { code: 'X1' } }]))
     renderEditor()
 
-    await userEvent.click(await screen.findByRole('combobox', { name: 'active' }, slow))
+    await userEvent.click(await screen.findByRole('combobox', { name: 'active' }))
     await userEvent.click(await screen.findByTitle('false'))
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
@@ -334,7 +331,7 @@ describe('StudioEditor for a seed', () => {
     stub(seedContent('Missing', [{ id: 'a', values: { code: 'X1' } }]))
     renderEditor()
 
-    expect(await screen.findByTestId('studio-field-/entity', {}, slow)).toBeInTheDocument()
+    expect(await screen.findByTestId('studio-field-/entity')).toBeInTheDocument()
     expect(within(screen.getByTestId('studio-field-/entity')).getByRole('textbox')).toHaveValue('Missing')
     await waitFor(() => expect(screen.queryByTestId('studio-seed-grid')).not.toBeInTheDocument())
   })
@@ -350,7 +347,7 @@ describe('StudioEditor for a seed', () => {
     stub(seedContent('order', []))
     renderEditor(16)
 
-    const tabBar = (await screen.findByRole('tab', { name: 'Form' }, slow)).closest('.ant-tabs-nav')
+    const tabBar = (await screen.findByRole('tab', { name: 'Form' })).closest('.ant-tabs-nav')
     expect(tabBar).toHaveStyle({
       height: '40px',
       borderBottom: `1px solid ${colourTokens.borderSubtle.light}`,
@@ -412,7 +409,7 @@ describe('StudioEditor for a scenario', () => {
       </MemoryRouter>,
     )
 
-    expect(await screen.findByTestId('studio-scenario-step', {}, slow)).toBeInTheDocument()
+    expect(await screen.findByTestId('studio-scenario-step')).toBeInTheDocument()
     await userEvent.type(screen.getByRole('textbox', { name: 'Moves time by' }), '0')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
@@ -620,7 +617,7 @@ const siteNames = {
 } as unknown as StudioNames
 
 async function openNavigationEntry() {
-  await userEvent.click(await screen.findByRole('button', { name: 'PurchaseRequests' }, slow))
+  await userEvent.click(await screen.findByRole('button', { name: 'PurchaseRequests' }))
   return screen.findByRole('dialog', { name: 'Edit navigation entry' })
 }
 
@@ -693,7 +690,7 @@ describe('StudioEditor for a connector', () => {
 
     const baseUrl = platformEnglish['shell.studio.field.connector.baseUrl']
     const token = platformEnglish['shell.studio.field.connector.auth.token']
-    const urlBinding = await screen.findByRole('textbox', { name: baseUrl }, slow)
+    const urlBinding = await screen.findByRole('textbox', { name: baseUrl })
     expect(urlBinding).toHaveValue('PurchasingSystemUrl')
     expect(screen.getByRole('textbox', { name: token })).toHaveValue('PurchasingSystemToken')
 
@@ -726,7 +723,7 @@ describe('StudioEditor for a connector', () => {
     const { fetchMock } = stubResource(connectorItem, content)
     renderResource(connectorItem)
 
-    const timeout = await screen.findByRole('textbox', { name: 'Timeout' }, slow)
+    const timeout = await screen.findByRole('textbox', { name: 'Timeout' })
     await userEvent.clear(timeout)
     await userEvent.type(timeout, 'PT10S')
     await userEvent.click(screen.getByRole('button', { name: 'Add operation' }))
@@ -748,7 +745,7 @@ describe('StudioEditor for a connector', () => {
     const { fetchMock } = stubResource(connectorItem, connectorContent)
     renderResource(connectorItem)
 
-    await userEvent.click(await screen.findByRole('combobox', { name: 'Authentication type' }, slow))
+    await userEvent.click(await screen.findByRole('combobox', { name: 'Authentication type' }))
     await userEvent.click(await screen.findByTitle('header'))
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
@@ -767,13 +764,13 @@ describe('StudioEditor for an endpoint', () => {
     const { fetchMock } = stubResource(endpointItem, { ...endpointContent, 'x-extra': { keep: true } })
     renderResource(endpointItem, namesWithEntity)
 
-    const row = await screen.findByTestId('studio-field-/values/title', {}, slow)
+    const row = await screen.findByTestId('studio-field-/values/title')
     let view: EditorView | null = null
     // The editor chunk loads after the row shows a read-only box.
     await waitFor(() => {
       view = EditorView.findFromDOM(within(row).getByRole('textbox', { name: 'Expression' }))
       expect(view).not.toBeNull()
-    }, slow)
+    })
     const editor = view as unknown as EditorView
     act(() => editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: 'trim(title)' } }))
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -786,7 +783,7 @@ describe('StudioEditor for an endpoint', () => {
     stubResource(endpointItem, endpointContent)
     renderResource(endpointItem, namesWithEntity)
 
-    expect(await screen.findByTestId('studio-field-/entity', {}, slow)).toBeInTheDocument()
+    expect(await screen.findByTestId('studio-field-/entity')).toBeInTheDocument()
     expect(screen.getAllByTestId('studio-field-/values')).toHaveLength(1)
     expect(screen.getByTestId('studio-field-/values/status')).toBeInTheDocument()
   })
@@ -811,7 +808,7 @@ describe('StudioEditor for an endpoint', () => {
     stubResource(endpointItem, { ...endpointContent, event: { name: 'PaymentReceived', fields: { amount: 'amount' } } })
     renderResource(endpointItem, namesWithEvent)
 
-    expect(await screen.findByTestId('studio-field-/entity', {}, slow)).toBeInTheDocument()
+    expect(await screen.findByTestId('studio-field-/entity')).toBeInTheDocument()
     expect(screen.queryByTestId('studio-json-only')).toBeNull()
     expect(screen.getAllByTestId('studio-field-/event/name')).toHaveLength(1)
     expect(screen.getByTestId('studio-field-/event/fields/amount')).toBeInTheDocument()
@@ -821,7 +818,7 @@ describe('StudioEditor for an endpoint', () => {
     const { fetchMock } = stubResource(endpointItem, endpointContent)
     renderResource(endpointItem, namesWithEvent)
 
-    await screen.findByTestId('studio-field-/entity', {}, slow)
+    await screen.findByTestId('studio-field-/entity')
     await userEvent.click(screen.getByRole('combobox', { name: 'Event' }))
     await chooseOption('PaymentReceived')
     await userEvent.click(screen.getByRole('combobox', { name: 'Add Event fields' }))
@@ -842,7 +839,7 @@ describe('StudioEditor for an endpoint', () => {
     await waitFor(() => {
       view = EditorView.findFromDOM(within(row).getByRole('textbox', { name: 'Expression' }))
       expect(view).not.toBeNull()
-    }, slow)
+    })
     const editor = view as unknown as EditorView
     act(() => editor.dispatch({ changes: { from: 0, to: editor.state.doc.length, insert: 'trim(title)' } }))
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -901,7 +898,7 @@ async function expressionView(field: HTMLElement): Promise<EditorView> {
   await waitFor(() => {
     view = EditorView.findFromDOM(within(field).getByRole('textbox', { name: 'When' }))
     expect(view).not.toBeNull()
-  }, slow)
+  })
   return view as unknown as EditorView
 }
 
@@ -915,7 +912,7 @@ describe('StudioEditor for a process', () => {
     renderResource(processItem)
     await openFormTab()
 
-    const when = await screen.findByTestId('studio-field-/steps/2/branches/0/when', {}, slow)
+    const when = await screen.findByTestId('studio-field-/steps/2/branches/0/when')
     const view = await expressionView(when)
     act(() => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: 'totalAmount > 5' } }))
     await chooseOption('markRejected', screen.getByTestId('studio-field-/steps/2/branches/1/next'))
@@ -935,7 +932,7 @@ describe('StudioEditor for a process', () => {
     renderResource(processItem)
     await openFormTab()
 
-    const branches = await screen.findByTestId('studio-field-/steps/2/branches', {}, slow)
+    const branches = await screen.findByTestId('studio-field-/steps/2/branches')
     await userEvent.click(within(branches).getByRole('button', { name: 'Add branch' }))
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
@@ -954,7 +951,7 @@ describe('StudioEditor for a process', () => {
     renderResource(processItem)
     await openFormTab()
 
-    const second = await screen.findByTestId('studio-field-/steps/2/branches/1', {}, slow)
+    const second = await screen.findByTestId('studio-field-/steps/2/branches/1')
     await chooseRowAction(second, 'Remove branch')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
@@ -969,7 +966,7 @@ describe('StudioEditor for a process', () => {
     renderResource(processItem)
     await openFormTab()
 
-    const name = within(await screen.findByTestId('studio-step-11', {}, slow)).getByRole('textbox', {
+    const name = within(await screen.findByTestId('studio-step-11')).getByRole('textbox', {
       name: 'Step name',
     })
     await userEvent.type(name, '2')
@@ -984,7 +981,7 @@ describe('StudioEditor for a process', () => {
     renderResource(processItem)
     await openFormTab()
 
-    await userEvent.click(await screen.findByRole('combobox', { name: 'Add step' }, slow))
+    await userEvent.click(await screen.findByRole('combobox', { name: 'Add step' }))
     await chooseOption('decision')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
@@ -1000,7 +997,7 @@ describe('StudioEditor for a process', () => {
     renderResource(processItem)
     await openFormTab()
 
-    const card = await screen.findByTestId('studio-step-4', {}, slow)
+    const card = await screen.findByTestId('studio-step-4')
     expect(card).toHaveTextContent('markApproved')
     await chooseRowAction(screen.getByTestId('studio-step-actions-4'), 'Delete')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -1017,7 +1014,7 @@ describe('StudioEditor for a process', () => {
     renderResource(processItem)
     await openFormTab()
 
-    await screen.findByTestId('studio-step-0', {}, slow)
+    await screen.findByTestId('studio-step-0')
     const first = screen.getByTestId('studio-step-actions-0')
     expect(within(first).getByRole('button', { name: 'Move up' })).toBeDisabled()
     await userEvent.click(within(first).getByRole('button', { name: 'Move down' }))
@@ -1044,7 +1041,7 @@ describe('StudioEditor for a process', () => {
       stubResource(processItem, processContent)
       renderResource(processItem, undefined, vi.fn(), path)
 
-      await screen.findByTestId('studio-step-1', {}, slow)
+      await screen.findByTestId('studio-step-1')
       await waitFor(() => expect(screen.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true'))
     },
   )
@@ -1053,7 +1050,7 @@ describe('StudioEditor for a process', () => {
     stubResource(processItem, processContent)
     renderResource(processItem, undefined, vi.fn(), '/steps/1/outcomes/0/next')
 
-    await screen.findByTestId('studio-step-1', {}, slow)
+    await screen.findByTestId('studio-step-1')
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true'))
   })
 
@@ -1062,7 +1059,7 @@ describe('StudioEditor for a process', () => {
     renderResource(processItem)
     await openFormTab()
 
-    const card = await screen.findByTestId('studio-step-0', {}, slow)
+    const card = await screen.findByTestId('studio-step-0')
     await chooseOption('decision', within(card).getByTestId('studio-field-/steps/0/type'))
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
@@ -1082,7 +1079,7 @@ describe('StudioEditor for a process', () => {
     renderResource(processItem)
     await openFormTab()
 
-    const card = await screen.findByTestId('studio-step-0', {}, slow)
+    const card = await screen.findByTestId('studio-step-0')
     await chooseOption('task', within(card).getByTestId('studio-field-/steps/0/type'))
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
@@ -1105,7 +1102,7 @@ describe('StudioEditor for a process', () => {
     stubResource(processItem, processContent)
     renderResource(processItem)
 
-    expect(await screen.findByRole('tab', { name: 'Design' }, slow)).toHaveAttribute('aria-selected', 'true')
+    expect(await screen.findByRole('tab', { name: 'Design' })).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'false')
   })
 
@@ -1113,12 +1110,12 @@ describe('StudioEditor for a process', () => {
     const { fetchMock } = stubResource(processItem, processContent)
     renderResource(processItem)
 
-    await userEvent.click(await screen.findByRole('tab', { name: 'JSON' }, slow))
+    await userEvent.click(await screen.findByRole('tab', { name: 'JSON' }))
     const withExtraStep = { ...processContent, steps: [...processContent.steps, { name: 'notify', type: 'end' }] }
     await editJson(JSON.stringify(withExtraStep, null, 2))
     await userEvent.click(screen.getByRole('tab', { name: 'Design' }))
 
-    expect(await screen.findByTestId('studio-graph-node-12', {}, slow)).toHaveAccessibleName('notify, end')
+    expect(await screen.findByTestId('studio-graph-node-12')).toHaveAccessibleName('notify, end')
     expect(requests(fetchMock, 'PATCH')).toBe(0)
   })
 
@@ -1128,7 +1125,7 @@ describe('StudioEditor for a process', () => {
       localStorage.setItem('axis.themeMode', mode)
       stubResource(processItem, processContent)
       renderResource(processItem)
-      await screen.findByTestId('studio-graph-node-0', {}, slow)
+      await screen.findByTestId('studio-graph-node-0')
       expect(document.querySelector('.react-flow')).toHaveClass(mode)
       // The Design tab is focused first, then its panel. React Flow puts the edges before the nodes.
       await userEvent.click(screen.getByRole('tab', { name: 'Design' }))
@@ -1163,7 +1160,7 @@ describe('StudioEditor for a process', () => {
     stubResource(processItem, processContent)
     renderResource(processItem)
 
-    const panel = within(await screen.findByTestId('studio-process-panel', {}, slow))
+    const panel = within(await screen.findByTestId('studio-process-panel'))
     expect(panel.getByText('Select a step on the canvas.')).toBeInTheDocument()
     expect(panel.queryByTestId('studio-step-0')).not.toBeInTheDocument()
   })
@@ -1172,7 +1169,7 @@ describe('StudioEditor for a process', () => {
     stubResource(processItem, processContent)
     renderResource(processItem)
 
-    fireEvent.click(await screen.findByTestId('studio-graph-node-1', {}, slow))
+    fireEvent.click(await screen.findByTestId('studio-graph-node-1'))
     expect(screen.getByTestId('studio-graph-node-1')).toHaveAttribute('aria-current', 'true')
     expect(screen.getByTestId('studio-graph-node-0')).not.toHaveAttribute('aria-current')
   })
@@ -1183,7 +1180,7 @@ describe('StudioEditor for a process', () => {
 
     await waitFor(() => expect(screen.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true'))
     await userEvent.click(screen.getByRole('tab', { name: 'Design' }))
-    expect(await screen.findByTestId('studio-graph-node-1', {}, slow)).toHaveAttribute('aria-current', 'true')
+    expect(await screen.findByTestId('studio-graph-node-1')).toHaveAttribute('aria-current', 'true')
     expect(screen.getByTestId('studio-graph-node-0')).not.toHaveAttribute('aria-current')
   })
 
@@ -1191,7 +1188,7 @@ describe('StudioEditor for a process', () => {
     stubResource(processItem, processContent)
     renderResource(processItem)
 
-    fireEvent.click(await screen.findByTestId('rf__edge-/steps/2/otherwise', {}, slow))
+    fireEvent.click(await screen.findByTestId('rf__edge-/steps/2/otherwise'))
     const panel = screen.getByTestId('studio-process-panel')
     expect(within(panel).getByTestId('studio-step-2')).toBeInTheDocument()
     expect(screen.getByTestId('studio-graph-node-2')).toHaveAttribute('aria-current', 'true')
@@ -1201,7 +1198,7 @@ describe('StudioEditor for a process', () => {
     stubResource(processItem, processContent)
     renderResource(processItem)
 
-    fireEvent.click(await screen.findByTestId('studio-graph-node-0', {}, slow))
+    fireEvent.click(await screen.findByTestId('studio-graph-node-0'))
     const edge = () => screen.getByTestId('rf__edge-/steps/0/next')
     const oldTarget = processContent.steps.findIndex((step) => step.name === processContent.steps[0].next)
     const oldName = `submit to ${processContent.steps[oldTarget].name}, next`
@@ -1219,7 +1216,7 @@ describe('StudioEditor for a process', () => {
     stubResource(processItem, processContent)
     renderResource(processItem)
 
-    const node = await screen.findByTestId('studio-graph-node-11', {}, slow)
+    const node = await screen.findByTestId('studio-graph-node-11')
     expect(node).toHaveAccessibleName('done, end')
     for (const source of [8, 9, 10]) {
       expect(screen.getByTestId(`rf__edge-/steps/${source}/next`)).toBeInTheDocument()
@@ -1251,7 +1248,7 @@ describe('StudioEditor for a process', () => {
     stubResource(processItem, processContent)
     renderResource(processItem)
 
-    const edge = await screen.findByTestId('rf__edge-/steps/2/otherwise', {}, slow)
+    const edge = await screen.findByTestId('rf__edge-/steps/2/otherwise')
     expect(edge).toHaveAttribute('tabindex', '0')
     expect(edge).toHaveAccessibleName('financeCheck to markApproved, otherwise')
     act(() => edge.focus())
@@ -1279,7 +1276,7 @@ describe('StudioEditor for a process', () => {
     stubResource(processItem, processContent)
     renderResource(processItem)
 
-    fireEvent.click(await screen.findByTestId('rf__edge-/steps/1/outcomes/0', {}, slow))
+    fireEvent.click(await screen.findByTestId('rf__edge-/steps/1/outcomes/0'))
     const design = within(screen.getByTestId('studio-process-design'))
     await userEvent.click(
       within(screen.getByTestId('studio-process-panel')).getByRole('button', { name: 'Remove line' }),
@@ -1298,7 +1295,7 @@ describe('StudioEditor for a process', () => {
     stubResource(processItem, processContent)
     renderResource(processItem)
 
-    const node = await screen.findByTestId('studio-graph-node-10', {}, slow)
+    const node = await screen.findByTestId('studio-graph-node-10')
     fireEvent.click(node)
     act(() => node.focus())
     const design = within(screen.getByTestId('studio-process-design'))
@@ -1316,7 +1313,7 @@ describe('StudioEditor for a process', () => {
     stubResource(processItem, processContent)
     renderResource(processItem)
 
-    fireEvent.click(await screen.findByTestId('studio-graph-node-9', {}, slow))
+    fireEvent.click(await screen.findByTestId('studio-graph-node-9'))
     const design = within(screen.getByTestId('studio-process-design'))
     await userEvent.click(
       within(screen.getByTestId('studio-process-panel')).getByRole('textbox', { name: 'Step name' }),
@@ -1331,7 +1328,7 @@ describe('StudioEditor for a process', () => {
     stubResource(processItem, processContent)
     renderResource(processItem, undefined, vi.fn(), null, ['/steps/1/next'])
 
-    const marked = await screen.findByTestId('studio-graph-node-1', {}, slow)
+    const marked = await screen.findByTestId('studio-graph-node-1')
     expect(marked).toHaveAttribute('data-marked', 'true')
     expect(marked).toHaveAccessibleName(
       `${processContent.steps[1].name}, ${processContent.steps[1].type}, has problems`,
@@ -1416,7 +1413,7 @@ describe('StudioEditor for a text resource', () => {
   it('does not mount the text table while the Used by tab is open', async () => {
     stubTexts()
     renderTexts()
-    await screen.findAllByTestId('studio-text-row', undefined, slow)
+    await screen.findAllByTestId('studio-text-row')
 
     await userEvent.click(screen.getByRole('tab', { name: 'Used by' }))
 
@@ -1427,7 +1424,7 @@ describe('StudioEditor for a text resource', () => {
     const fetchMock = stubTexts()
     renderTexts()
 
-    const row = (await screen.findAllByTestId('studio-text-row', undefined, slow))[0]
+    const row = (await screen.findAllByTestId('studio-text-row'))[0]
     expect(within(row).getByText('Xin chào')).toBeVisible()
     await userEvent.clear(within(row).getByRole('textbox', { name: 'en' }))
     await userEvent.type(within(row).getByRole('textbox', { name: 'en' }), 'Hi')
@@ -1447,7 +1444,7 @@ describe('StudioEditor for a text resource', () => {
     const fetchMock = stubTexts()
     renderTexts()
 
-    await screen.findAllByTestId('studio-text-row', undefined, slow)
+    await screen.findAllByTestId('studio-text-row')
     const add = screen.getByTestId('studio-text-add')
     await userEvent.type(within(add).getByRole('textbox', { name: 'New key' }), 'added')
     await userEvent.type(within(add).getByRole('textbox', { name: 'en' }), 'A')
@@ -1507,12 +1504,12 @@ function sentTexts(fetchMock: ReturnType<typeof vi.fn>) {
 
 /** The title of the page, which is one of its two labels. */
 async function titleField() {
-  return within(await screen.findByTestId('studio-field-/title', undefined, slow))
+  return within(await screen.findByTestId('studio-field-/title'))
 }
 
 /** The English box of the title, once the names have loaded. */
 async function titleEnglish() {
-  return (await titleField()).findByRole('textbox', { name: 'English' }, slow)
+  return (await titleField()).findByRole('textbox', { name: 'English' })
 }
 
 /** Opens the Translations… dialog of the title. */
@@ -1656,7 +1653,7 @@ describe('StudioEditor for a page', () => {
     renderResource(pageItem, pageNames)
     await openFormTab()
 
-    expect(await screen.findByTestId('studio-page-editor', {}, slow)).toBeInTheDocument()
+    expect(await screen.findByTestId('studio-page-editor')).toBeInTheDocument()
     expect(screen.getByTestId('studio-widget-/widgets/0')).toHaveTextContent('form, PurchaseRequest')
     expect(screen.getByTestId('studio-field-/widgets/0/actions/0/process')).toBeInTheDocument()
   })
@@ -1665,10 +1662,7 @@ describe('StudioEditor for a page', () => {
     stubResource(pageItem, tablePage)
     renderResource(pageItem, pageNames)
 
-    await waitFor(
-      () => expect(screen.getByRole('tab', { name: 'Design' })).toHaveAttribute('aria-selected', 'true'),
-      slow,
-    )
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Design' })).toHaveAttribute('aria-selected', 'true'))
   })
 
   it('selects the Form tab and scrolls to a field of a widget on a path', async () => {
@@ -1678,11 +1672,8 @@ describe('StudioEditor for a page', () => {
       stubResource(pageItem, tablePage)
       renderResource(pageItem, pageNames, vi.fn(), '/widgets/0/actions/0/process')
 
-      await waitFor(
-        () => expect(screen.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true'),
-        slow,
-      )
-      const field = await screen.findByTestId('studio-field-/widgets/0/actions/0/process', {}, slow)
+      await waitFor(() => expect(screen.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true'))
+      const field = await screen.findByTestId('studio-field-/widgets/0/actions/0/process')
       await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' }))
       expect(scrollIntoView.mock.contexts).toEqual([field])
     } finally {
@@ -1696,18 +1687,12 @@ describe('StudioEditor for a page', () => {
     try {
       stubResource(pageItem, tablePage)
       const { setPath } = renderResource(pageItem, pageNames)
-      await waitFor(
-        () => expect(screen.getByRole('tab', { name: 'Design' })).toHaveAttribute('aria-selected', 'true'),
-        slow,
-      )
+      await waitFor(() => expect(screen.getByRole('tab', { name: 'Design' })).toHaveAttribute('aria-selected', 'true'))
 
       setPath('/widgets/0/actions/0/process')
 
-      await waitFor(
-        () => expect(screen.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true'),
-        slow,
-      )
-      const field = await screen.findByTestId('studio-field-/widgets/0/actions/0/process', {}, slow)
+      await waitFor(() => expect(screen.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true'))
+      const field = await screen.findByTestId('studio-field-/widgets/0/actions/0/process')
       await waitFor(() => expect(scrollIntoView).toHaveBeenCalledWith({ block: 'center' }))
       expect(scrollIntoView.mock.contexts).toEqual([field])
     } finally {
@@ -1719,10 +1704,7 @@ describe('StudioEditor for a page', () => {
     stubResource(pageItem, tablePage)
     renderResource(pageItem, pageNames, vi.fn(), '/x-extra')
 
-    await waitFor(
-      () => expect(screen.getByRole('tab', { name: 'JSON' })).toHaveAttribute('aria-selected', 'true'),
-      slow,
-    )
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'JSON' })).toHaveAttribute('aria-selected', 'true'))
   })
 
   it('patches only the edit and keeps the unknown keys on the file and the widget', async () => {
@@ -1731,7 +1713,7 @@ describe('StudioEditor for a page', () => {
     renderResource(pageItem, pageNames)
     await openFormTab()
 
-    const field = await screen.findByTestId('studio-field-/widgets/0/dataSource', {}, slow)
+    const field = await screen.findByTestId('studio-field-/widgets/0/dataSource')
     await userEvent.click(within(field).getByRole('combobox'))
     await userEvent.click(await screen.findByTitle('SupplierList'))
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -1749,7 +1731,7 @@ describe('StudioEditor for a page', () => {
     renderResource(pageItem, pageNames)
     await openFormTab()
 
-    const field = await screen.findByTestId('studio-field-/widgets/0/type', {}, slow)
+    const field = await screen.findByTestId('studio-field-/widgets/0/type')
     await userEvent.click(within(field).getByRole('combobox'))
     await userEvent.click(await screen.findByTitle('table'))
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -1777,7 +1759,7 @@ describe('StudioEditor for a page', () => {
       renderResource(pageItem, pageNames)
       await openFormTab()
 
-      await screen.findByTestId('studio-page-editor', {}, slow)
+      await screen.findByTestId('studio-page-editor')
       expect(screen.queryByTestId('studio-save-bar')).not.toBeInTheDocument()
     })
 
@@ -1786,7 +1768,7 @@ describe('StudioEditor for a page', () => {
       renderResource(pageItem, pageNames)
       await openFormTab()
 
-      const name = await screen.findByRole('textbox', { name: 'Name' }, slow)
+      const name = await screen.findByRole('textbox', { name: 'Name' })
       await userEvent.type(name, 'abc')
       expect(name).toHaveValue('MyTasksabc')
 
@@ -1805,7 +1787,7 @@ describe('StudioEditor for a page', () => {
       renderResource(pageItem, pageNames)
       await openFormTab()
 
-      const name = await screen.findByRole('textbox', { name: 'Name' }, slow)
+      const name = await screen.findByRole('textbox', { name: 'Name' })
       await userEvent.type(name, 'a')
       await userEvent.click(document.body)
       await userEvent.type(name, 'b')
@@ -1819,7 +1801,7 @@ describe('StudioEditor for a page', () => {
       renderResource(pageItem, pageNames)
       await openFormTab()
 
-      await userEvent.click(await screen.findByTestId('studio-widget-/widgets/1', {}, slow))
+      await userEvent.click(await screen.findByTestId('studio-widget-/widgets/1'))
       await userEvent.click(within(screen.getByTestId('studio-field-/widgets/1/dataSource')).getByRole('combobox'))
       await userEvent.click(await screen.findByTitle('SupplierList'))
       expect(screen.getByTestId('studio-field-/widgets/1/dataSource')).toHaveTextContent('SupplierList')
@@ -1840,7 +1822,7 @@ describe('StudioEditor for a page', () => {
       renderResource(pageItem, pageNames)
       await openFormTab()
 
-      await screen.findByTestId('studio-widget-/widgets/1', {}, slow)
+      await screen.findByTestId('studio-widget-/widgets/1')
       await userEvent.click(
         within(screen.getByTestId('studio-widget-row-/widgets/1')).getByRole('button', { name: 'Delete' }),
       )
@@ -1872,7 +1854,7 @@ describe('StudioEditor for a page', () => {
       renderResource(pageItem, pageNames)
       await openFormTab()
 
-      await screen.findByTestId('studio-widget-/widgets/1', {}, slow)
+      await screen.findByTestId('studio-widget-/widgets/1')
       const picker = within(screen.getByTestId('studio-widget-row-/widgets/1')).getByRole('combobox', {
         name: 'Move to',
       })
@@ -1889,7 +1871,7 @@ describe('StudioEditor for a page', () => {
       renderResource(pageItem, pageNames)
       await openFormTab()
 
-      await screen.findByTestId('studio-widget-/widgets/1', {}, slow)
+      await screen.findByTestId('studio-widget-/widgets/1')
       await userEvent.click(
         within(screen.getByTestId('studio-widget-row-/widgets/1')).getByRole('button', { name: 'Move up' }),
       )
@@ -1911,7 +1893,7 @@ describe('StudioEditor for a page', () => {
       renderResource(pageItem, pageNames)
       await openFormTab()
 
-      await screen.findByTestId('studio-page-editor', {}, slow)
+      await screen.findByTestId('studio-page-editor')
       await userEvent.click(screen.getByRole('tab', { name: 'JSON' }))
       const original = await jsonText()
       await editJson(original.replace('MyTasks', 'Renamed'))
@@ -1931,7 +1913,7 @@ describe('StudioEditor for a page', () => {
       renderResource(pageItem, pageNames)
       await openFormTab()
 
-      await screen.findByTestId('studio-page-editor', {}, slow)
+      await screen.findByTestId('studio-page-editor')
       await userEvent.click(screen.getByRole('tab', { name: 'JSON' }))
       await editJson('{')
       expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
@@ -1947,7 +1929,7 @@ describe('StudioEditor for a page', () => {
       renderResource(pageItem, pageNames)
       await openFormTab()
 
-      const name = await screen.findByRole('textbox', { name: 'Name' }, slow)
+      const name = await screen.findByRole('textbox', { name: 'Name' })
       await userEvent.type(name, 'abc')
       await userEvent.click(screen.getByRole('button', { name: 'Save' }))
       await screen.findByTestId('studio-saved')
@@ -1972,7 +1954,7 @@ describe('StudioEditor for a page', () => {
       renderResource(pageItem, pageNames)
       await openFormTab()
 
-      const name = await screen.findByRole('textbox', { name: 'Name' }, slow)
+      const name = await screen.findByRole('textbox', { name: 'Name' })
       await userEvent.type(name, 'abc')
       await userEvent.click(screen.getByRole('button', { name: 'Save' }))
       await screen.findByTestId('studio-conflict')
@@ -1990,7 +1972,7 @@ describe('StudioEditor for a page', () => {
       renderResource(pageItem, pageNames)
       await openFormTab()
 
-      const name = await screen.findByRole('textbox', { name: 'Name' }, slow)
+      const name = await screen.findByRole('textbox', { name: 'Name' })
       await userEvent.type(name, 'abc')
       const outside = document.createElement('input')
       document.body.append(outside)
@@ -2085,10 +2067,7 @@ describe('StudioEditor for a form', () => {
     stubForm()
     renderForm()
 
-    await waitFor(
-      () => expect(screen.getByRole('tab', { name: 'Design' })).toHaveAttribute('aria-selected', 'true'),
-      slow,
-    )
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Design' })).toHaveAttribute('aria-selected', 'true'))
   })
 
   it('draws the steps as a part headed Steps, with a rule before it', async () => {
@@ -2103,8 +2082,8 @@ describe('StudioEditor for a form', () => {
     stubForm()
     renderForm()
 
-    await userEvent.click(await screen.findByRole('tab', { name: 'Design' }, slow))
-    await userEvent.click(await screen.findByTestId('studio-form-palette-resolution', {}, slow))
+    await userEvent.click(await screen.findByRole('tab', { name: 'Design' }))
+    await userEvent.click(await screen.findByTestId('studio-form-palette-resolution'))
     expect(screen.queryByTestId('studio-form-palette-resolution')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled()
 
@@ -2122,8 +2101,8 @@ describe('StudioEditor for a form', () => {
     stubForm()
     renderForm()
 
-    await userEvent.click(await screen.findByRole('tab', { name: 'Design' }, slow))
-    await userEvent.click(await screen.findByRole('button', { name: 'Add step' }, slow))
+    await userEvent.click(await screen.findByRole('tab', { name: 'Design' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Add step' }))
     expect(screen.getByRole('button', { name: 'Undo' })).toBeEnabled()
 
     await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
@@ -2139,8 +2118,8 @@ describe('StudioEditor for a form', () => {
     stubForm()
     renderForm()
 
-    await userEvent.click(await screen.findByRole('tab', { name: 'Design' }, slow))
-    await userEvent.click(await screen.findByRole('button', { name: 'Add section' }, slow))
+    await userEvent.click(await screen.findByRole('tab', { name: 'Design' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Add section' }))
     expect(screen.getAllByTestId('studio-outline-section')).toHaveLength(2)
 
     await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
@@ -2152,7 +2131,7 @@ describe('StudioEditor for a form', () => {
     stubForm(steppedContent)
     renderForm()
 
-    await userEvent.click(await screen.findByRole('tab', { name: 'Design' }, slow))
+    await userEvent.click(await screen.findByRole('tab', { name: 'Design' }))
     await userEvent.click(screen.getAllByTestId('studio-outline-section')[0])
     await userEvent.click(
       within(screen.getByTestId('studio-design-panel')).getByRole('button', { name: 'Delete section' }),
@@ -2172,7 +2151,7 @@ describe('StudioEditor for a form', () => {
     stubForm(steppedContent)
     renderForm()
 
-    await userEvent.click(await screen.findByRole('tab', { name: 'Design' }, slow))
+    await userEvent.click(await screen.findByRole('tab', { name: 'Design' }))
     await userEvent.click(screen.getAllByTestId('studio-outline-step')[1])
     await userEvent.click(
       within(screen.getByTestId('studio-design-panel')).getByRole('button', { name: 'Delete step' }),
@@ -2215,10 +2194,7 @@ describe('StudioEditor for an entity', () => {
     stubResource(resources[1], entityContent)
     renderResource(resources[1])
 
-    await waitFor(
-      () => expect(screen.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true'),
-      slow,
-    )
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true'))
   })
 
   it('clears the fields search from the address when the author opens Used by, and leaves its search empty', async () => {
@@ -2247,13 +2223,13 @@ describe('StudioEditor for an entity', () => {
         </ThemeModeProvider>
       </MemoryRouter>,
     )
-    await screen.findByTestId('studio-field-/fields/0', {}, slow)
+    await screen.findByTestId('studio-field-/fields/0')
     expect(screen.getByTestId('address')).toHaveTextContent('fields.search=code')
 
     await userEvent.click(screen.getByRole('tab', { name: 'Used by' }))
 
     expect(screen.getByTestId('address').textContent).not.toContain('fields.search')
-    const usedBy = await screen.findByTestId('studio-used-by', {}, slow)
+    const usedBy = await screen.findByTestId('studio-used-by')
     expect(within(usedBy).getByRole('searchbox', { name: 'Search' })).toHaveValue('')
   })
 
@@ -2289,7 +2265,7 @@ describe('StudioEditor for an entity', () => {
       for (const editor of document.querySelectorAll('.cm-editor')) {
         expect(editor.closest('[aria-busy]')).toHaveAttribute('aria-busy', 'false')
       }
-    }, slow)
+    })
     expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
     draws.length = 0
 
@@ -2305,7 +2281,7 @@ describe('StudioEditor for an entity', () => {
     stubResource(designedItem, designed)
     renderResource(designedItem)
 
-    const designer = await screen.findByTestId('studio-entity-designer', {}, slow)
+    const designer = await screen.findByTestId('studio-entity-designer')
     expect(designer).toBeVisible()
     await userEvent.click(screen.getByRole('tab', { name: 'JSON' }))
 
@@ -2580,7 +2556,7 @@ describe.each(['light', 'dark'] as const)('The JSON view in %s mode', (mode) => 
       localStorage.setItem('axis.themeMode', mode)
       stubResource(pageItem, { ...pageContent, count: 5, visible: true, owner: null })
       renderResource(pageItem, pageNames)
-      await userEvent.click(await screen.findByRole('tab', { name: 'JSON' }, slow))
+      await userEvent.click(await screen.findByRole('tab', { name: 'JSON' }))
       const view = await jsonView()
 
       const span = (text: string) =>
@@ -2601,7 +2577,7 @@ describe('StudioEditor JSON view actions', () => {
   const content = seedContent('Order', [{ id: 'a', values: { code: 'X1', size: 3 } }])
 
   async function openJsonTab() {
-    await screen.findByRole('textbox', { name: 'code' }, slow)
+    await screen.findByRole('textbox', { name: 'code' })
     await userEvent.click(screen.getByRole('tab', { name: 'JSON' }))
     await jsonView()
   }
@@ -2609,7 +2585,7 @@ describe('StudioEditor JSON view actions', () => {
   it('shows Find, Format and Copy on the JSON tab only', async () => {
     stub(content)
     renderEditor()
-    await screen.findByRole('textbox', { name: 'code' }, slow)
+    await screen.findByRole('textbox', { name: 'code' })
     const names = ['Find', 'Format', 'Copy']
 
     for (const name of names) {
@@ -2708,7 +2684,7 @@ describe('StudioEditor problems in the JSON view', () => {
   async function openJsonTab() {
     stubResource(roleItem, roleContent)
     renderResource(roleItem)
-    await userEvent.click(await screen.findByRole('tab', { name: 'JSON' }, slow))
+    await userEvent.click(await screen.findByRole('tab', { name: 'JSON' }))
     await jsonView()
   }
 
@@ -2719,7 +2695,7 @@ describe('StudioEditor problems in the JSON view', () => {
     return found.sort((a, b) => a.from - b.from)
   }
 
-  const problemButton = (name: string) => screen.findByRole('button', { name }, slow)
+  const problemButton = (name: string) => screen.findByRole('button', { name })
 
   it('draws the JSON tools all as text, each named by its text', async () => {
     await openJsonTab()
@@ -2748,7 +2724,7 @@ describe('StudioEditor problems in the JSON view', () => {
   it('keeps Save on for JSON that does not parse, and a click opens the JSON tab at the problem and sends nothing', async () => {
     const fetchMock = stubResource(roleItem, roleContent).fetchMock
     renderResource(roleItem)
-    await screen.findByTestId('studio-field-/name', {}, slow)
+    await screen.findByTestId('studio-field-/name')
     await userEvent.click(screen.getByRole('tab', { name: 'JSON' }))
     const view = await jsonView()
     await editJson('{')
@@ -2829,7 +2805,7 @@ describe('StudioEditor problems in the JSON view', () => {
     it('reads "No unsaved changes" after an edit and Undo, with Redo on and no Discard', async () => {
       stubResource(roleItem, roleContent)
       renderResource(roleItem)
-      await screen.findByTestId('studio-field-/name', {}, slow)
+      await screen.findByTestId('studio-field-/name')
       await userEvent.type(nameBox(), 'x')
       expect(bar()).toHaveTextContent('Unsaved changes')
 
@@ -2861,7 +2837,7 @@ describe('StudioEditor problems in the JSON view', () => {
     it('brings the bar for a field edit, Undo restores the field, and a confirmed Discard restores the loaded data', async () => {
       stubResource(roleItem, roleContent)
       renderResource(roleItem)
-      await screen.findByTestId('studio-field-/name', {}, slow)
+      await screen.findByTestId('studio-field-/name')
       const name = nameBox()
 
       await userEvent.type(name, 'x')
@@ -2913,7 +2889,7 @@ describe('StudioEditor for the application settings', () => {
     stubApplication({ modules: [], packages: [], timeZones: [] })
     renderResource(applicationItem)
 
-    const part = await screen.findByTestId('studio-section-autoAccept', undefined, slow)
+    const part = await screen.findByTestId('studio-section-autoAccept')
     expect(within(part).getByRole('switch', { name: 'Let AI accept its own drafts' })).toBeInTheDocument()
     expect(part.previousElementSibling).toHaveAttribute('role', 'separator')
     expect(part.nextElementSibling).toBeNull()
@@ -2934,7 +2910,7 @@ describe('StudioEditor for the application settings', () => {
     })
     renderResource(applicationItem)
 
-    const field = await screen.findByTestId('studio-field-/timeZone', undefined, slow)
+    const field = await screen.findByTestId('studio-field-/timeZone')
     await waitFor(() => expect(within(field).getByRole('combobox')).toBeVisible())
     await chooseOption('(UTC+07:00) Asia/Ho Chi Minh', field)
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
@@ -2948,7 +2924,7 @@ describe('StudioEditor for the application settings', () => {
     stubApplication(null)
     renderResource(applicationItem)
 
-    const field = await screen.findByTestId('studio-field-/timeZone', undefined, slow)
+    const field = await screen.findByTestId('studio-field-/timeZone')
 
     await waitFor(() => expect(warn).toHaveBeenCalled())
     expect(within(field).getByRole('textbox')).toBeVisible()
