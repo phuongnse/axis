@@ -48,10 +48,7 @@ public sealed class TenantAdministratorExportTests(PostgreSqlFixture database, K
 
         var bytes = RandomNumberGenerator.GetBytes(256);
         await ExecuteAsync($"UPDATE platform.jobs SET state = 'succeeded', finished_at = now() WHERE id = '{id:D}'");
-        using (var s3 = _storage.NewClient())
-        {
-            await MinioFixture.UploadObjectAsync(s3, _storage.Bucket, TenantExports.Key("a", id), bytes, CancellationToken);
-        }
+        await minio.UploadObjectAsync(_storage.Bucket, TenantExports.Key("a", id), bytes, CancellationToken);
 
         using var read = await client.GetAsync(new Uri($"/api/tenant/exports/{id:D}", UriKind.Relative), CancellationToken);
         using var download = await DownloadAsync(client, id);
@@ -186,10 +183,7 @@ public sealed class TenantAdministratorExportTests(PostgreSqlFixture database, K
         // A bucket of its own, so no test sees another's objects.
         var bucket = $"exports-{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6))}";
         _storage = new CellBackupStorage(minio.ServiceUrl, "us-east-1", bucket, minio.AccessKey, minio.SecretKey);
-        using (var s3 = _storage.NewClient())
-        {
-            await MinioFixture.CreateBucketAsync(s3, bucket, CancellationToken);
-        }
+        await minio.CreateBucketAsync(bucket, CancellationToken);
 
         var platform = _platform;
         var storage = _storage;

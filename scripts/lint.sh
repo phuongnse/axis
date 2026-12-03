@@ -36,6 +36,9 @@ if git grep -nE --untracked '(^|[^[:alnum:]_])(Stopwatch|GetElapsedTime)([^[:aln
   exit 1
 fi
 
+# A test reaches MinIO only through the helpers of MinioFixture, so no test makes its own S3 client, see docs/testing.md#rules-for-tests.
+node scripts/check-test-object-store.mjs
+
 # The control plane's integration tests work in databases of their own on the run's one shared PostgreSQL container, see
 # docs/testing.md#shared-test-services. A test class that built a container would start one for each test.
 if git grep -nE --untracked 'PostgreSqlBuilder|PostgreSqlContainer' -- 'controlplane/tests/*.cs'; then

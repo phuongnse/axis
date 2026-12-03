@@ -12,7 +12,8 @@ namespace Axis.Integration.Tests;
 /// <summary>
 /// One real MinIO container, an S3-compatible object store, for the tests of a class. It supports object-locked buckets, as the
 /// backup storage of a cell is, and server-side encryption. The fixture starts the container before the class's first test and removes it after the last.
-/// Each test makes a bucket of its own, so no test sees another's objects.
+/// Each test makes a bucket of its own, so no test sees another's objects. A test reaches the store only through the helpers of this class,
+/// which retry a dropped connection, and never makes an S3 client of its own, see docs/testing.md#rules-for-tests.
 /// </summary>
 public sealed class MinioFixture : IAsyncLifetime
 {
@@ -21,9 +22,15 @@ public sealed class MinioFixture : IAsyncLifetime
 
     private const int ApiContainerPort = 9000;
 
+    // The image logs this line once, after its setup server has stopped and just before it starts the final server. Any answer
+    // after the line comes from the final server. If a later image drops the line, count MinIO's own banner line, such as 'API: http', until it appears twice.
+    private const string FinalStartLine = "** Starting MinIO **";
+
     private static readonly TimeSpan[] _waits = [TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(4)];
 
     private readonly IContainer _container;
+
+    private AmazonS3Client? _client;
 
     public MinioFixture()
     {
@@ -47,32 +54,63 @@ public sealed class MinioFixture : IAsyncLifetime
 
     public string SecretKey { get; }
 
+    private AmazonS3Client Client => _client ?? throw new InvalidOperationException("The fixture has not started.");
+
     public async ValueTask InitializeAsync()
     {
         var cancellationToken = TestContext.Current.CancellationToken;
         await _container.StartAsync(cancellationToken);
+        _client = NewClient();
 
-        // The image starts the server once to set it up, so the health check can pass before the final server answers requests.
-        using var client = NewClient();
-        for (var attempt = 1; ; attempt++)
-        {
-            try
+        // The image starts the server once to set it up, stops it, then starts the final server, so the health check and one answer
+        // can come from the setup server. The wait is for the final-start line, then for the final server to answer.
+        await WaitUntilReadyAsync(
+            async token =>
             {
-                await client.ListBucketsAsync(cancellationToken);
-                return;
-            }
-            catch (Exception exception) when (attempt < 30 && exception is AmazonServiceException or HttpRequestException)
-            {
-                await Task.Delay(TimeSpan.FromSeconds(1), cancellationToken);
-            }
-        }
+                var (stdout, stderr) = await _container.GetLogsAsync(ct: token);
+                return stdout + stderr;
+            },
+            token => _client.ListBucketsAsync(token),
+            cancellationToken);
     }
 
-    public ValueTask DisposeAsync() => _container.DisposeAsync();
+    public async ValueTask DisposeAsync()
+    {
+        _client?.Dispose();
+        await _container.DisposeAsync();
+    }
+
+    /// <summary>
+    /// Returns when the image's final server answers. Until the log holds the final-start line, the server that answers is the setup server, so
+    /// <paramref name="answer"/> is not called. After the line, a refused or dropped connection waits one second and tries again. After
+    /// <paramref name="attempts"/> tries, it throws a <see cref="TimeoutException"/> that names the line.
+    /// </summary>
+    internal static async Task WaitUntilReadyAsync(Func<CancellationToken, Task<string>> readLog, Func<CancellationToken, Task> answer, CancellationToken cancellationToken, Func<TimeSpan, CancellationToken, Task>? wait = null, int attempts = 60)
+    {
+        wait ??= Task.Delay;
+        for (var attempt = 0; attempt < attempts; attempt++)
+        {
+            if ((await readLog(cancellationToken)).Contains(FinalStartLine, StringComparison.Ordinal))
+            {
+                try
+                {
+                    await answer(cancellationToken);
+                    return;
+                }
+                catch (Exception exception) when (exception is AmazonServiceException or HttpRequestException)
+                {
+                }
+            }
+
+            await wait(TimeSpan.FromSeconds(1), cancellationToken);
+        }
+
+        throw new TimeoutException($"MinIO did not log '{FinalStartLine}' and answer within the wait");
+    }
 
     /// <summary>The whole object. When MinIO drops a connection, answers that the client disconnected or ends a response early, the read starts again from the start, up to five tries.</summary>
-    public static Task<byte[]> ReadObjectAsync(IAmazonS3 s3, string bucket, string key, CancellationToken cancellationToken) =>
-        ReadWholeAsync(token => s3.GetObjectAsync(bucket, key, token), cancellationToken);
+    public Task<byte[]> ReadObjectAsync(string bucket, string key, CancellationToken cancellationToken) =>
+        ReadWholeAsync(token => Client.GetObjectAsync(bucket, key, token), cancellationToken);
 
     internal static async Task<byte[]> ReadWholeAsync(Func<CancellationToken, Task<GetObjectResponse>> get, CancellationToken cancellationToken, Func<TimeSpan, CancellationToken, Task>? wait = null)
     {
@@ -91,8 +129,8 @@ public sealed class MinioFixture : IAsyncLifetime
     }
 
     /// <summary>Stores the whole object. When MinIO drops a connection or answers that the client disconnected during the upload, the upload starts again from the first byte, up to five tries.</summary>
-    public static Task UploadObjectAsync(IAmazonS3 s3, string bucket, string key, byte[] bytes, CancellationToken cancellationToken) =>
-        UploadWholeAsync((request, token) => s3.PutObjectAsync(request, token), bucket, key, bytes, cancellationToken);
+    public Task UploadObjectAsync(string bucket, string key, byte[] bytes, CancellationToken cancellationToken) =>
+        UploadWholeAsync((request, token) => Client.PutObjectAsync(request, token), bucket, key, bytes, cancellationToken);
 
     internal static Task UploadWholeAsync(Func<PutObjectRequest, CancellationToken, Task> put, string bucket, string key, byte[] bytes, CancellationToken cancellationToken, Func<TimeSpan, CancellationToken, Task>? wait = null) =>
         RetryDroppedAsync(
@@ -104,9 +142,29 @@ public sealed class MinioFixture : IAsyncLifetime
             wait,
             cancellationToken);
 
-    /// <summary>Creates the bucket, with object lock when asked. When MinIO drops a connection or answers that the client disconnected, the create starts again, up to five tries; a create that finds the bucket already owned counts as created, because the SDK may already have sent it once.</summary>
-    public static Task CreateBucketAsync(IAmazonS3 s3, string bucket, CancellationToken cancellationToken, bool objectLock = false) =>
-        CreateBucketAsync((request, token) => s3.PutBucketAsync(request, token), bucket, cancellationToken, objectLock);
+    /// <summary>Creates the bucket. With <c>retentionDays</c> it has object lock and a compliance default retention of that many days. When MinIO drops a connection or answers that the client disconnected, the create starts again, up to five tries; a create that finds the bucket already owned counts as created, because the SDK may already have sent it once.</summary>
+    public async Task CreateBucketAsync(string bucket, CancellationToken cancellationToken, int? retentionDays = null)
+    {
+        await CreateBucketAsync((request, token) => Client.PutBucketAsync(request, token), bucket, cancellationToken, retentionDays is not null);
+        if (retentionDays is not null)
+        {
+            // The same request again sets the same default, so a try after a lost answer is safe.
+            await RetryDroppedAsync(
+                token => Client.PutObjectLockConfigurationAsync(
+                    new PutObjectLockConfigurationRequest
+                    {
+                        BucketName = bucket,
+                        ObjectLockConfiguration = new ObjectLockConfiguration
+                        {
+                            ObjectLockEnabled = ObjectLockEnabled.Enabled,
+                            Rule = new ObjectLockRule { DefaultRetention = new DefaultRetention { Mode = ObjectLockRetentionMode.Compliance, Days = retentionDays.Value } },
+                        },
+                    },
+                    token),
+                null,
+                cancellationToken);
+        }
+    }
 
     internal static Task CreateBucketAsync(Func<PutBucketRequest, CancellationToken, Task> put, string bucket, CancellationToken cancellationToken, bool objectLock = false, Func<TimeSpan, CancellationToken, Task>? wait = null) =>
         RetryDroppedAsync(
@@ -126,8 +184,19 @@ public sealed class MinioFixture : IAsyncLifetime
             cancellationToken);
 
     /// <summary>The keys of the bucket, sorted ordinally. When MinIO drops a connection or answers that the client disconnected, the list is sent again, up to five tries.</summary>
-    public static Task<List<string>> ListKeysAsync(IAmazonS3 s3, string bucket, CancellationToken cancellationToken) =>
-        ListKeysAsync((request, token) => s3.ListObjectsV2Async(request, token), bucket, cancellationToken);
+    public Task<List<string>> ListKeysAsync(string bucket, CancellationToken cancellationToken) =>
+        ListKeysAsync((request, token) => Client.ListObjectsV2Async(request, token), bucket, cancellationToken);
+
+    /// <summary>How the object is encrypted at rest. When MinIO drops a connection or answers that the client disconnected, the read is sent again, up to five tries.</summary>
+    public async Task<ServerSideEncryptionMethod> EncryptionAsync(string bucket, string key, CancellationToken cancellationToken)
+    {
+        ServerSideEncryptionMethod? method = null;
+        await RetryDroppedAsync(
+            async token => method = (await Client.GetObjectMetadataAsync(bucket, key, token)).ServerSideEncryptionMethod,
+            null,
+            cancellationToken);
+        return method!;
+    }
 
     internal static async Task<List<string>> ListKeysAsync(Func<ListObjectsV2Request, CancellationToken, Task<ListObjectsV2Response>> list, string bucket, CancellationToken cancellationToken, Func<TimeSpan, CancellationToken, Task>? wait = null)
     {
@@ -179,8 +248,8 @@ public sealed class MinioFixture : IAsyncLifetime
         return false;
     }
 
-    /// <summary>A client of the service, with path-style addressing.</summary>
-    public IAmazonS3 NewClient() =>
+    /// <summary>The fixture's one client of the service, with path-style addressing. Only the fixture makes a client.</summary>
+    private AmazonS3Client NewClient() =>
         new AmazonS3Client(
             new BasicAWSCredentials(AccessKey, SecretKey),
             new AmazonS3Config { ServiceURL = ServiceUrl, ForcePathStyle = true, AuthenticationRegion = "us-east-1" });
