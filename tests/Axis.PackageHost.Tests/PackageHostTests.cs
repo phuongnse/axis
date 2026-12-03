@@ -666,7 +666,7 @@ public sealed class PackageHostTests : IAsyncLifetime
         Assert.True(Assert.IsType<ResultMessage>(RunnerProtocol.Read(lines[1])).Output["done"]!.GetValue<bool>());
         Assert.DoesNotContain("axis-console-marker-4242424242", lines[1], StringComparison.Ordinal);
         Assert.Contains("axis-console-marker-4242424242", await error, StringComparison.Ordinal);
-        Assert.Equal(0, runner.ExitCode);
+        CommandAssert.Exit(0, runner.ExitCode, await error);
     }
 
     [Fact]
@@ -675,8 +675,8 @@ public sealed class PackageHostTests : IAsyncLifetime
     {
         SkipOnWindows();
         using var test = new BuildTest("""{ "Results": [] }""", node: true);
-        var (exitCode, _) = await test.RunAsync();
-        Assert.Equal(PackageBuildCommand.Built, exitCode);
+        var (exitCode, output) = await test.RunAsync();
+        CommandAssert.Exit(PackageBuildCommand.Built, exitCode, output);
         await using var host = new RunnerHost(test.Extensions.Path, TestRunnerCommand.Create(), _log);
         var endpoint = await host.StartAsync(new IPEndPoint(IPAddress.Loopback, 0), CancellationToken.None);
 

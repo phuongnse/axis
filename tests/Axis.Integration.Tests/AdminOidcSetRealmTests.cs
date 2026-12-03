@@ -59,7 +59,7 @@ public sealed class AdminOidcSetRealmTests(KeycloakFixture keycloak, PostgreSqlF
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = NewTenantId(scenario);
-        Assert.Equal(0, (await CreateAsync(scenario, id)).Exit);
+        (await CreateAsync(scenario, id)).AssertExit(0);
         using var http = new HttpClient(_handler, disposeHandler: false);
         var admin = await MasterTokenAsync(http);
         await SyncAsync(http, scenario, id, ["a"]);
@@ -69,7 +69,7 @@ public sealed class AdminOidcSetRealmTests(KeycloakFixture keycloak, PostgreSqlF
         var secondId = TenantClientKeysId(second);
 
         var added = await SetAsync(scenario, id, first, "--client-key", "--profile", "fapi2");
-        Assert.Equal(0, added.Exit);
+        added.AssertExit(0);
         foreach (var clientId in new[] { "axis", "site-a" })
         {
             var client = await ClientAsync(http, admin, id, clientId);
@@ -81,13 +81,13 @@ public sealed class AdminOidcSetRealmTests(KeycloakFixture keycloak, PostgreSqlF
             Assert.Equal([firstId], Kids(client));
         }
 
-        Assert.Equal(0, (await SetAsync(scenario, id, second, "--client-key")).Exit);
+        (await SetAsync(scenario, id, second, "--client-key")).AssertExit(0);
         foreach (var clientId in new[] { "axis", "site-a" })
         {
             Assert.Equal([secondId, firstId], Kids(await ClientAsync(http, admin, id, clientId)));
         }
 
-        Assert.Equal(0, (await SetAsync(scenario, id, null, "--retire-client-key", firstId)).Exit);
+        (await SetAsync(scenario, id, null, "--retire-client-key", firstId)).AssertExit(0);
         foreach (var clientId in new[] { "axis", "site-a" })
         {
             Assert.Equal([secondId], Kids(await ClientAsync(http, admin, id, clientId)));
@@ -106,7 +106,7 @@ public sealed class AdminOidcSetRealmTests(KeycloakFixture keycloak, PostgreSqlF
         }
 
         var standard = await SetAsync(scenario, id, null, "--profile", "standard", "--retire-client-key", secondId);
-        Assert.Equal(0, standard.Exit);
+        standard.AssertExit(0);
         foreach (var clientId in new[] { "axis", "site-a", "site-b" })
         {
             var client = await ClientAsync(http, admin, id, clientId);
@@ -125,7 +125,7 @@ public sealed class AdminOidcSetRealmTests(KeycloakFixture keycloak, PostgreSqlF
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = NewTenantId(scenario);
-        Assert.Equal(0, (await CreateAsync(scenario, id)).Exit);
+        (await CreateAsync(scenario, id)).AssertExit(0);
         var before = await scenario.RowAsync(id);
 
         var result = await scenario.RunAsync(
@@ -133,7 +133,7 @@ public sealed class AdminOidcSetRealmTests(KeycloakFixture keycloak, PostgreSqlF
             extra: new Dictionary<string, string?> { ["Tenancy:Source"] = "directory", [Axis.Admin.AdminCommands.ClientKeySetting] = NewKeyPem() },
             identityProvider: new FailingHandler());
 
-        Assert.Equal(1, result.Exit);
+        result.AssertExit(1);
         var line = Assert.Single(result.Output);
         Assert.StartsWith($"{id} realm failed: ", line, StringComparison.Ordinal);
         var after = await scenario.RowAsync(id);
@@ -149,7 +149,7 @@ public sealed class AdminOidcSetRealmTests(KeycloakFixture keycloak, PostgreSqlF
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = NewTenantId(scenario);
-        Assert.Equal(0, (await CreateAsync(scenario, id)).Exit);
+        (await CreateAsync(scenario, id)).AssertExit(0);
         var host = $"{id}.example.test";
         using var http = new HttpClient(_handler, disposeHandler: false);
         var admin = await MasterTokenAsync(http);
@@ -192,7 +192,7 @@ public sealed class AdminOidcSetRealmTests(KeycloakFixture keycloak, PostgreSqlF
         var users = await found.Content.ReadFromJsonAsync<JsonElement>(CancellationToken);
         var userId = users[0].GetProperty("id").GetString()!;
 
-        Assert.Equal(0, (await SetAsync(scenario, id, NewKeyPem(), "--profile", "fapi2", "--client-key")).Exit);
+        (await SetAsync(scenario, id, NewKeyPem(), "--profile", "fapi2", "--client-key")).AssertExit(0);
         var recorder = new RecordingHandler();
         await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {

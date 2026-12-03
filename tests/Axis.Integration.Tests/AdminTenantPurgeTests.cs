@@ -287,7 +287,7 @@ public sealed class AdminTenantPurgeTests(KeycloakFixture keycloak, PostgreSqlFi
         _realms.Add(id);
         var created = await scenario.RunAsync(
             AdminScenario.CreateArgs(id, $"{id}.example.test", $"extra-{id}.example.test"), identityProvider: _handler, extra: Settings(studio));
-        Assert.Equal(0, created.Exit);
+        created.AssertExit(0);
         await WriteStudioFileAsync(studio, id);
         return id;
     }
@@ -298,7 +298,7 @@ public sealed class AdminTenantPurgeTests(KeycloakFixture keycloak, PostgreSqlFi
         var preview = scenario.NewTenantId();
         var created = await scenario.RunAsync(
             AdminScenario.PreviewArgs(preview, id, $"{preview}.example.test"), identityProvider: _handler, extra: Settings(studio));
-        Assert.Equal(0, created.Exit);
+        created.AssertExit(0);
         await WriteStudioFileAsync(studio, preview);
         return (id, preview);
     }

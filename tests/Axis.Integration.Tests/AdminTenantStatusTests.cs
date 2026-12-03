@@ -18,7 +18,7 @@ public sealed class AdminTenantStatusTests(PostgreSqlFixture database) : IClassF
     {
         await using var scenario = await NewScenarioAsync();
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, "shop.example.test")).Exit);
+        (await scenario.CreateAsync(id, "shop.example.test")).AssertExit(0);
         await using var factory = AdminScenario.CreateServer(scenario.Platform);
         using var client = factory.CreateClient().SignedInAs("requester");
         Assert.Equal(HttpStatusCode.OK, await StatusAsync(client, "shop.example.test"));
@@ -26,14 +26,14 @@ public sealed class AdminTenantStatusTests(PostgreSqlFixture database) : IClassF
         var suspend = await scenario.RunAsync(["tenant", "suspend", id]);
         await RefreshAsync(factory);
 
-        Assert.Equal(0, suspend.Exit);
+        suspend.AssertExit(0);
         Assert.Equal([$"{id} status ok"], suspend.Output);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, await StatusAsync(client, "shop.example.test"));
 
         var resume = await scenario.RunAsync(["tenant", "resume", id]);
         await RefreshAsync(factory);
 
-        Assert.Equal(0, resume.Exit);
+        resume.AssertExit(0);
         Assert.Equal([$"{id} status ok"], resume.Output);
         Assert.Equal(HttpStatusCode.OK, await StatusAsync(client, "shop.example.test"));
 
@@ -45,28 +45,28 @@ public sealed class AdminTenantStatusTests(PostgreSqlFixture database) : IClassF
     {
         await using var scenario = await NewScenarioAsync();
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, "shop.example.test")).Exit);
+        (await scenario.CreateAsync(id, "shop.example.test")).AssertExit(0);
         var created = await scenario.RowAsync(id);
 
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "suspend", id])).Exit);
+        (await scenario.RunAsync(["tenant", "suspend", id])).AssertExit(0);
         var suspended = await scenario.RowAsync(id);
         var snapshot = await scenario.SnapshotAsync();
         var again = await scenario.RunAsync(["tenant", "suspend", id]);
 
         Assert.Equal("suspended", suspended.Status);
         Assert.Equal(created.Version + 1, suspended.Version);
-        Assert.Equal(0, again.Exit);
+        again.AssertExit(0);
         Assert.Equal([$"{id} status ok"], again.Output);
         Assert.Equal(snapshot, await scenario.SnapshotAsync());
 
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "resume", id])).Exit);
+        (await scenario.RunAsync(["tenant", "resume", id])).AssertExit(0);
         var resumed = await scenario.RowAsync(id);
         snapshot = await scenario.SnapshotAsync();
         var resumeAgain = await scenario.RunAsync(["tenant", "resume", id]);
 
         Assert.Equal("active", resumed.Status);
         Assert.Equal(suspended.Version + 1, resumed.Version);
-        Assert.Equal(0, resumeAgain.Exit);
+        resumeAgain.AssertExit(0);
         Assert.Equal(snapshot, await scenario.SnapshotAsync());
 
         await scenario.AssertNoSecretsAsync();
@@ -77,7 +77,7 @@ public sealed class AdminTenantStatusTests(PostgreSqlFixture database) : IClassF
     {
         await using var scenario = await NewScenarioAsync();
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, "shop.example.test")).Exit);
+        (await scenario.CreateAsync(id, "shop.example.test")).AssertExit(0);
         var created = await scenario.RowAsync(id);
         await using var factory = AdminScenario.CreateServer(scenario.Platform);
         using var client = factory.CreateClient().SignedInAs("requester");
@@ -88,12 +88,12 @@ public sealed class AdminTenantStatusTests(PostgreSqlFixture database) : IClassF
         var snapshot = await scenario.SnapshotAsync();
         var again = await scenario.RunAsync(["tenant", "read-only", id]);
 
-        Assert.Equal(0, readOnly.Exit);
+        readOnly.AssertExit(0);
         Assert.Equal([$"{id} status ok"], readOnly.Output);
         Assert.Equal("readOnly", row.Status);
         Assert.Equal(created.Version + 1, row.Version);
         Assert.Equal(HttpStatusCode.OK, await StatusAsync(client, "shop.example.test"));
-        Assert.Equal(0, again.Exit);
+        again.AssertExit(0);
         Assert.Equal([$"{id} status ok"], again.Output);
         Assert.Equal(snapshot, await scenario.SnapshotAsync());
 
@@ -105,15 +105,15 @@ public sealed class AdminTenantStatusTests(PostgreSqlFixture database) : IClassF
     {
         await using var scenario = await NewScenarioAsync();
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, "shop.example.test")).Exit);
+        (await scenario.CreateAsync(id, "shop.example.test")).AssertExit(0);
 
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "read-only", id])).Exit);
+        (await scenario.RunAsync(["tenant", "read-only", id])).AssertExit(0);
         var readOnly = await scenario.RowAsync(id);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "resume", id])).Exit);
+        (await scenario.RunAsync(["tenant", "resume", id])).AssertExit(0);
         var resumed = await scenario.RowAsync(id);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "read-only", id])).Exit);
+        (await scenario.RunAsync(["tenant", "read-only", id])).AssertExit(0);
         var readOnlyAgain = await scenario.RowAsync(id);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "suspend", id])).Exit);
+        (await scenario.RunAsync(["tenant", "suspend", id])).AssertExit(0);
         var suspended = await scenario.RowAsync(id);
 
         Assert.Equal("active", resumed.Status);
@@ -130,16 +130,16 @@ public sealed class AdminTenantStatusTests(PostgreSqlFixture database) : IClassF
     {
         await using var scenario = await NewScenarioAsync();
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, "shop.example.test")).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "suspend", id])).Exit);
+        (await scenario.CreateAsync(id, "shop.example.test")).AssertExit(0);
+        (await scenario.RunAsync(["tenant", "suspend", id])).AssertExit(0);
         var before = await scenario.SnapshotAsync();
 
         var suspended = await scenario.RunAsync(["tenant", "read-only", id]);
         var unknown = await scenario.RunAsync(["tenant", "read-only", "t-unknown"]);
 
-        Assert.Equal(1, suspended.Exit);
+        suspended.AssertExit(1);
         Assert.Equal([$"{id} status failed: {TenantStatus.SuspendedMessage}"], suspended.Output);
-        Assert.Equal(2, unknown.Exit);
+        unknown.AssertExit(2);
         Assert.Equal(["The tenant does not exist."], unknown.Error);
         Assert.Equal(before, await scenario.SnapshotAsync());
         Assert.Equal("suspended", (await scenario.RowAsync(id)).Status);
@@ -150,12 +150,12 @@ public sealed class AdminTenantStatusTests(PostgreSqlFixture database) : IClassF
     {
         await using var scenario = await NewScenarioAsync();
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, "shop.example.test")).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "read-only", id])).Exit);
+        (await scenario.CreateAsync(id, "shop.example.test")).AssertExit(0);
+        (await scenario.RunAsync(["tenant", "read-only", id])).AssertExit(0);
 
         var result = await scenario.RunAsync(["tenant", "list"]);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal([id, "readOnly"], Cells(result.Output[1]).Take(2));
     }
 
@@ -164,16 +164,16 @@ public sealed class AdminTenantStatusTests(PostgreSqlFixture database) : IClassF
     {
         await using var scenario = await NewScenarioAsync();
         var ids = new[] { scenario.NewTenantId(), scenario.NewTenantId() }.Order(StringComparer.Ordinal).ToArray();
-        Assert.Equal(0, (await scenario.CreateAsync(ids[0], "b.example.test", "a.example.test")).Exit);
-        Assert.Equal(0, (await scenario.CreateAsync(ids[1], "c.example.test")).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "host", "add", ids[1], "d.example.test", "--site", "shop"], extra: AdminScenario.Directory)).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "suspend", ids[1]])).Exit);
+        (await scenario.CreateAsync(ids[0], "b.example.test", "a.example.test")).AssertExit(0);
+        (await scenario.CreateAsync(ids[1], "c.example.test")).AssertExit(0);
+        (await scenario.RunAsync(["tenant", "host", "add", ids[1], "d.example.test", "--site", "shop"], extra: AdminScenario.Directory)).AssertExit(0);
+        (await scenario.RunAsync(["tenant", "suspend", ids[1]])).AssertExit(0);
         var first = await scenario.RowAsync(ids[0]);
         var second = await scenario.RowAsync(ids[1]);
 
         var result = await scenario.RunAsync(["tenant", "list"]);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal(3, result.Output.Length);
         Assert.Equal(["id", "status", "hosts", "schema version", "preview of"], Cells(result.Output[0]));
         Assert.Equal([ids[0], "active", "a.example.test,b.example.test", first.SchemaVersion, "-"], Cells(result.Output[1]));
@@ -189,7 +189,7 @@ public sealed class AdminTenantStatusTests(PostgreSqlFixture database) : IClassF
 
         var result = await scenario.RunAsync(["tenant", "list"]);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal(["id", "status", "hosts", "schema version", "preview of"], Cells(Assert.Single(result.Output)));
     }
 
@@ -207,11 +207,11 @@ public sealed class AdminTenantStatusTests(PostgreSqlFixture database) : IClassF
         var resume = await scenario.RunAsync(["tenant", "resume", id]);
         var suspend = await scenario.RunAsync(["tenant", "suspend", id]);
 
-        Assert.Equal(2, unknown.Exit);
+        unknown.AssertExit(2);
         Assert.Equal(["The tenant does not exist."], unknown.Error);
-        Assert.Equal(1, resume.Exit);
+        resume.AssertExit(1);
         Assert.Contains("tenant create", Assert.Single(resume.Output), StringComparison.Ordinal);
-        Assert.Equal(1, suspend.Exit);
+        suspend.AssertExit(1);
         Assert.Equal(before, await scenario.SnapshotAsync());
 
         await scenario.AssertNoSecretsAsync();
@@ -227,11 +227,11 @@ public sealed class AdminTenantStatusTests(PostgreSqlFixture database) : IClassF
         await using var unmigrated = await AdminScenario.NewAsync(database, migrate: false, CancellationToken);
         var noTables = await unmigrated.RunAsync(["tenant", "list"]);
 
-        Assert.Equal(2, noId.Exit);
+        noId.AssertExit(2);
         Assert.StartsWith("Usage:", noId.Error[0], StringComparison.Ordinal);
-        Assert.Equal(2, extra.Exit);
+        extra.AssertExit(2);
         Assert.StartsWith("Usage:", extra.Error[0], StringComparison.Ordinal);
-        Assert.Equal(2, noTables.Exit);
+        noTables.AssertExit(2);
         Assert.Contains("platform tables do not exist", noTables.Error[0], StringComparison.Ordinal);
 
         var onlyPlatform = new ConfigurationBuilder()

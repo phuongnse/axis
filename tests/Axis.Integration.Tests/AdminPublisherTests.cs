@@ -38,7 +38,7 @@ public sealed class AdminPublisherTests(PostgreSqlFixture database) : IClassFixt
 
         var result = await RunPublisherAsync(scenario, ids[0], request);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Empty(result.Error);
         Assert.Equal($"{ids[0]} claim ok", result.Output[0]);
         Assert.Equal(_steps.Select(step => $"{ids[0]} {step} ok"), WithoutScenarioLines(result.Output, ids[0]).Skip(1));
@@ -70,7 +70,7 @@ public sealed class AdminPublisherTests(PostgreSqlFixture database) : IClassFixt
 
         var result = await RunPublisherAsync(scenario, ids[0], request);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Empty(result.Error);
         Assert.Equal($"{ids[0]} claim ok", result.Output[0]);
         Assert.Equal(_steps.Select(step => $"{ids[0]} {step} ok"), WithoutScenarioLines(result.Output, ids[0]).Skip(1));
@@ -115,14 +115,14 @@ public sealed class AdminPublisherTests(PostgreSqlFixture database) : IClassFixt
 
         // The next occurrence is in the future, so the publish adds nothing that is due.
         var first = await QueueAsync(scenario, ids[0], snapshot);
-        Assert.Equal(0, (await RunPublisherAsync(scenario, ids[0], first)).Exit);
+        (await RunPublisherAsync(scenario, ids[0], first)).AssertExit(0);
         Assert.Equal("succeeded", await ScalarAsync(scenario, ids[0], $"SELECT status FROM axis.publish_requests WHERE id = '{first}'"));
         Assert.False(await listener.ReceivesAsync(ids[0], TimeSpan.FromSeconds(2)));
 
         // A trigger with the same schedule keeps its stored occurrence, which is now past.
         await ScalarAsync(scenario, ids[0], "UPDATE axis.trigger_schedules SET next_occurrence_at = now() - interval '1 hour'");
         var second = await QueueAsync(scenario, ids[0], snapshot);
-        Assert.Equal(0, (await RunPublisherAsync(scenario, ids[0], second)).Exit);
+        (await RunPublisherAsync(scenario, ids[0], second)).AssertExit(0);
         Assert.Equal("succeeded", await ScalarAsync(scenario, ids[0], $"SELECT status FROM axis.publish_requests WHERE id = '{second}'"));
         Assert.True(await listener.ReceivesAsync(ids[0], TimeSpan.FromSeconds(10)));
         Assert.False(await listener.ReceivesAsync(ids[1], TimeSpan.FromSeconds(1)));
@@ -133,14 +133,14 @@ public sealed class AdminPublisherTests(PostgreSqlFixture database) : IClassFixt
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var ids = await CreateTenantsAsync(scenario);
-        Assert.Equal(0, (await scenario.RunAsync(["activate", _sample, "--tenant", ids[0]])).Exit);
+        (await scenario.RunAsync(["activate", _sample, "--tenant", ids[0]])).AssertExit(0);
         var before = await ScalarAsync(scenario, ids[0], "SELECT release_id FROM axis.active_releases");
         Assert.NotNull(before);
         var request = await QueueAsync(scenario, ids[0], await SnapshotAsync("\"name\": \"title\", \"type\": \"nonsense\""));
 
         var result = await RunPublisherAsync(scenario, ids[0], request);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, ids[0], $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         Assert.Contains(result.Output, line => Regex.IsMatch(line, $@"^{ids[0]} compile failed: AXC\d{{4}} entities/purchase-request.json "));
         Assert.DoesNotContain(result.Output, line => line.Contains(" activate ", StringComparison.Ordinal) || line.Contains(" seed ", StringComparison.Ordinal));
@@ -163,7 +163,7 @@ public sealed class AdminPublisherTests(PostgreSqlFixture database) : IClassFixt
         var ids = await CreateTenantsAsync(scenario);
         var request = await QueueAsync(scenario, ids[0], await SnapshotAsync(null));
 
-        Assert.Equal(0, (await RunPublisherAsync(scenario, ids[0], request)).Exit);
+        (await RunPublisherAsync(scenario, ids[0], request)).AssertExit(0);
 
         Assert.Equal(1L, await ScalarAsync(scenario, ids[0], "SELECT count(*) FROM axis.audit_records WHERE action LIKE 'release.%'"));
         Assert.Equal(1L, await ScalarAsync(scenario, ids[0], "SELECT count(*) FROM axis.audit_records WHERE action = 'release.published'"));
@@ -194,7 +194,7 @@ public sealed class AdminPublisherTests(PostgreSqlFixture database) : IClassFixt
 
         var result = await RunPublisherAsync(scenario, ids[0], served);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("succeeded", await ScalarAsync(scenario, ids[0], $"SELECT status FROM axis.publish_requests WHERE id = '{served}'"));
         Assert.Equal("queued", await ScalarAsync(scenario, ids[1], $"SELECT status FROM axis.publish_requests WHERE id = '{suspended}'"));
         Assert.Equal(0, await ScalarAsync(scenario, ids[1], $"SELECT claims FROM axis.publish_requests WHERE id = '{suspended}'"));
@@ -214,7 +214,7 @@ public sealed class AdminPublisherTests(PostgreSqlFixture database) : IClassFixt
 
         var result = await RunPublisherAsync(scenario, ids[0], second);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("succeeded", await ScalarAsync(scenario, ids[0], $"SELECT status FROM axis.publish_requests WHERE id = '{first}'"));
         Assert.True((bool)(await ScalarAsync(
             scenario,
@@ -276,7 +276,7 @@ public sealed class AdminPublisherTests(PostgreSqlFixture database) : IClassFixt
             result = await publisher.StopAsync();
         }
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("succeeded", await ScalarAsync(scenario, ids[0], $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         Assert.Equal(1L, await ScalarAsync(scenario, ids[0], "SELECT count(*) FROM axis.active_releases"));
         Assert.Equal(1L, await ScalarAsync(scenario, ids[0], "SELECT count(*) FROM axis.audit_records WHERE action = 'release.published'"));
@@ -496,7 +496,7 @@ public sealed class AdminPublisherTests(PostgreSqlFixture database) : IClassFixt
 
         var result = await RunPublisherAsync(scenario, ids[0], request);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, ids[0], $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         var diagnostics = JsonNode.Parse((string)(await ScalarAsync(scenario, ids[0], $"SELECT diagnostics::text FROM axis.publish_requests WHERE id = '{request}'"))!)!.AsArray();
         Assert.Contains(diagnostics, item => item!["code"]!.GetValue<string>() == "AXC0100" && item["severity"]!.GetValue<string>() == "error");
@@ -521,7 +521,7 @@ public sealed class AdminPublisherTests(PostgreSqlFixture database) : IClassFixt
 
         var result = await RunPublisherAsync(scenario, ids[0], request);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Empty(result.Error);
         Assert.Equal([$"{ids[0]} claim ok", $"{ids[0]} version ok", $"{ids[0]} contracts ok", $"{ids[0]} validate ok"], WithoutScenarioLines(result.Output, ids[0]));
         Assert.Equal("succeeded", await ScalarAsync(scenario, ids[0], $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
@@ -541,7 +541,7 @@ public sealed class AdminPublisherTests(PostgreSqlFixture database) : IClassFixt
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var ids = await CreateTenantsAsync(scenario);
-        Assert.Equal(0, (await scenario.RunAsync(["activate", _sample, "--tenant", ids[0]])).Exit);
+        (await scenario.RunAsync(["activate", _sample, "--tenant", ids[0]])).AssertExit(0);
         var before = await ScalarAsync(scenario, ids[0], "SELECT release_id FROM axis.active_releases");
         var releases = await ScalarAsync(scenario, ids[0], "SELECT count(*) FROM axis.releases");
         var unreadable = await QueueAsync(scenario, ids[0], "{}", kind: "validate");
@@ -575,11 +575,11 @@ public sealed class AdminPublisherTests(PostgreSqlFixture database) : IClassFixt
         var refresh = await scenario.RunAsync(
             ["publisher"], extra: new Dictionary<string, string?> { ["Tenancy:Source"] = "directory", ["Tenancy:RefreshInterval"] = "0" });
 
-        Assert.Equal(0, stopped.Exit);
+        stopped.AssertExit(0);
         Assert.Empty(stopped.Error);
         Assert.All([extra, unset, configuration, invalid, refresh], result =>
         {
-            Assert.Equal(2, result.Exit);
+            result.AssertExit(2);
             Assert.Empty(result.Output);
         });
         Assert.StartsWith("Usage:", extra.Error[0], StringComparison.Ordinal);
@@ -598,7 +598,7 @@ public sealed class AdminPublisherTests(PostgreSqlFixture database) : IClassFixt
 
         var result = await RunConfiguredPublisherAsync(schema, request);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Empty(result.Error);
         Assert.Equal("default ready", result.Output[0]);
         Assert.Equal("default claim ok", result.Output[1]);
@@ -630,7 +630,7 @@ public sealed class AdminPublisherTests(PostgreSqlFixture database) : IClassFixt
 
         var result = await RunConfiguredPublisherAsync(schema, request, settings, identityProvider);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Empty(result.Error);
         Assert.Equal("succeeded", await ConfiguredScalarAsync(schema, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         Assert.Contains("/realms/default/protocol/openid-connect/token", identityProvider.Paths);
@@ -661,7 +661,7 @@ public sealed class AdminPublisherTests(PostgreSqlFixture database) : IClassFixt
 
         var result = await run;
         var lines = output.Lines();
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal(["default waiting: the database is not migrated yet.", "default ready", "default claim ok"], lines.Take(3));
         Assert.Equal(1, lines.Count(line => line.StartsWith("default waiting", StringComparison.Ordinal)));
         Assert.Equal(1, lines.Count(line => line == "default ready"));
@@ -680,7 +680,7 @@ public sealed class AdminPublisherTests(PostgreSqlFixture database) : IClassFixt
                 ["publisher"],
                 extra: new Dictionary<string, string?> { ["Tenancy:Source"] = "directory", ["Studio:ApplicationsPath"] = path });
 
-            Assert.Equal(2, result.Exit);
+            result.AssertExit(2);
             Assert.Empty(result.Output);
             var message = Assert.Single(result.Error);
             Assert.Contains("Studio:ApplicationsPath", message, StringComparison.Ordinal);
@@ -703,7 +703,7 @@ public sealed class AdminPublisherTests(PostgreSqlFixture database) : IClassFixt
 
         var result = await RunConfiguredAsync(settings, output, CancellationToken);
 
-        Assert.Equal(2, result.Exit);
+        result.AssertExit(2);
         Assert.Empty(output.Lines());
         var message = Assert.Single(result.Error);
         Assert.Contains("Tenants:default:SchemaConnectionString", message, StringComparison.Ordinal);
@@ -1021,7 +1021,7 @@ public sealed class AdminPublisherTests(PostgreSqlFixture database) : IClassFixt
         await using var context = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(scenario.Platform).Options);
         foreach (var id in ids)
         {
-            Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+            (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
             context.TenantBindings.Add(new TenantBindingRow { TenantId = id, Name = UrlBinding, Kind = "url", Url = "https://purchasing.example.test" });
             context.TenantBindings.AddRange(PurchasingBindings.Rows(id));
             context.TenantBindings.AddRange(CompanyBindings.Rows(id));

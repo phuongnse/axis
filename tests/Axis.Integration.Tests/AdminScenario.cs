@@ -11,7 +11,11 @@ using Npgsql;
 
 namespace Axis.Integration.Tests;
 
-internal sealed record AdminResult(int Exit, string[] Output, string[] Error);
+internal sealed record AdminResult(int Exit, string[] Output, string[] Error)
+{
+    /// <summary>Checks the exit code. A failure prints the output and error lines too, see docs/testing.md#rules-for-tests.</summary>
+    public void AssertExit(int expected) => CommandAssert.Exit(expected, Exit, string.Join('\n', Output.Concat(Error)));
+}
 
 /// <summary>One platform database and its admin roles. It drops the databases of the tenants it made.</summary>
 internal sealed class AdminScenario(string platform, bool migrated) : IAsyncDisposable

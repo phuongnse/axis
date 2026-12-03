@@ -58,7 +58,7 @@ public sealed class PublisherRunRunTimeTests(PostgreSqlFixture database) : IClas
     private static async Task<string> CreateTenantAsync(AdminScenario scenario)
     {
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         return id;
     }
 
@@ -103,7 +103,7 @@ public sealed class PublisherRunRunTimeTests(PostgreSqlFixture database) : IClas
         }
 
         var result = await publisher;
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         var status = (await PublisherRunRequestTests.ColumnAsync(tenantDatabase, request, "status"))!;
         var run = JsonNode.Parse((await PublisherRunRequestTests.ColumnAsync(tenantDatabase, request, "run"))!)!.AsObject();
         return (status, run);

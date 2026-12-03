@@ -63,7 +63,7 @@ public sealed class LeaveRequestReasonStorageTests(AdminBackupFixture fixture) :
 
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.tar");
-        Assert.Equal(0, (await fixture.BackupAsync(file)).Exit);
+        (await fixture.BackupAsync(file)).AssertExit(0);
         var wrong = Path.Combine(folder.Path, "wrong.key");
         await File.WriteAllTextAsync(wrong, Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)), CancellationToken);
         var id = scenario.NewTenantId();
@@ -73,15 +73,15 @@ public sealed class LeaveRequestReasonStorageTests(AdminBackupFixture fixture) :
         var withoutKey = await scenario.RunAsync(["tenant", "restore", file, "--tenant", id, "--host", host], path: fixture.Tools.PathSetting);
         var wrongKey = await scenario.RunAsync(["tenant", "restore", file, "--tenant", id, "--host", host, "--backup-key-file", wrong], path: fixture.Tools.PathSetting);
 
-        Assert.Equal(2, withoutKey.Exit);
-        Assert.Equal(2, wrongKey.Exit);
+        withoutKey.AssertExit(2);
+        wrongKey.AssertExit(2);
         Assert.Equal(entries, await scenario.CountEntriesAsync());
         Assert.False(await scenario.DatabaseExistsAsync(id));
         Assert.Equal(0, await scenario.CountRolesAsync(id));
 
         var restore = await scenario.RunAsync(AdminTenantRestoreTests.RestoreArgs(file, id, host), path: fixture.Tools.PathSetting);
 
-        Assert.Equal(0, restore.Exit);
+        restore.AssertExit(0);
         var originalKeys = await KeysAsync(fixture.TenantId);
         var restoredKeys = await KeysAsync(id);
         Assert.Equal(2, originalKeys.Count);

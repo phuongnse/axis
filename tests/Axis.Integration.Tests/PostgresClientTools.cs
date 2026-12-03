@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Axis.Configuration.Tests;
 
 namespace Axis.Integration.Tests;
 
@@ -80,7 +81,7 @@ internal sealed class PostgresClientTools : IDisposable
         process.StandardInput.Close();
         await process.WaitForExitAsync(cancellationToken);
         var text = await output;
-        Assert.True(process.ExitCode == 0, $"pg_restore exited with code {process.ExitCode}: {await error}");
+        CommandAssert.Exit(0, process.ExitCode, await error);
         return text;
     }
 
@@ -106,7 +107,7 @@ internal sealed class PostgresClientTools : IDisposable
         }
 
         await process.WaitForExitAsync(cancellationToken);
-        Assert.True(process.ExitCode == 0, $"pg_dump exited with code {process.ExitCode}: {await error}");
+        CommandAssert.Exit(0, process.ExitCode, await error);
     }
 
     public void Dispose() => Directory.Delete(_folder, recursive: true);

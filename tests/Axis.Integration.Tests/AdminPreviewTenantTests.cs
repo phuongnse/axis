@@ -34,7 +34,7 @@ public sealed class AdminPreviewTenantTests(PostgreSqlFixture database, Keycloak
         var authority = await keycloak.StartAsync();
         var main = scenario.NewTenantId();
         var preview = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(main, "main.example.test")).Exit);
+        (await scenario.CreateAsync(main, "main.example.test")).AssertExit(0);
 
         // The tenant's own realm has no users, so it is pointed at the development realm.
         await scenario.PointSignInAsync(main, authority, KeycloakFixture.ClientId, KeycloakFixture.ClientSecret);
@@ -43,7 +43,7 @@ public sealed class AdminPreviewTenantTests(PostgreSqlFixture database, Keycloak
             AdminScenario.PreviewArgs(preview, main, "localhost", "PurchasingSystemUrl=https://purchasing.example.test"),
             withClientSecret: false);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Empty(result.Error);
         Assert.Equal(_createSteps.Select(step => $"{preview} {step} ok"), result.Output);
         var row = await scenario.RowAsync(preview);
@@ -86,8 +86,8 @@ public sealed class AdminPreviewTenantTests(PostgreSqlFixture database, Keycloak
         await using var scenario = await NewScenarioAsync();
         var main = scenario.NewTenantId();
         var preview = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(main, "main.example.test")).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(AdminScenario.PreviewArgs(preview, main, "preview.example.test"), withClientSecret: false)).Exit);
+        (await scenario.CreateAsync(main, "main.example.test")).AssertExit(0);
+        (await scenario.RunAsync(AdminScenario.PreviewArgs(preview, main, "preview.example.test"), withClientSecret: false)).AssertExit(0);
         await scenario.SetEndpointAudienceAsync(main, "axis-endpoints");
         await scenario.SetServiceAudienceAsync(main, "axis-services");
 
@@ -113,8 +113,8 @@ public sealed class AdminPreviewTenantTests(PostgreSqlFixture database, Keycloak
         await using var scenario = await NewScenarioAsync();
         var main = scenario.NewTenantId();
         var preview = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(main, "main.example.test")).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(AdminScenario.PreviewArgs(preview, main, "preview.example.test"), withClientSecret: false)).Exit);
+        (await scenario.CreateAsync(main, "main.example.test")).AssertExit(0);
+        (await scenario.RunAsync(AdminScenario.PreviewArgs(preview, main, "preview.example.test"), withClientSecret: false)).AssertExit(0);
         var before = await scenario.SnapshotAsync();
         var entries = await scenario.CountEntriesAsync();
 
@@ -125,7 +125,7 @@ public sealed class AdminPreviewTenantTests(PostgreSqlFixture database, Keycloak
 
         Assert.All([ofPreview, second, unknown, itself], result =>
         {
-            Assert.Equal(2, result.Exit);
+            result.AssertExit(2);
             Assert.Empty(result.Output);
             Assert.NotEmpty(result.Error);
         });
@@ -142,7 +142,7 @@ public sealed class AdminPreviewTenantTests(PostgreSqlFixture database, Keycloak
     {
         await using var scenario = await NewScenarioAsync();
         var main = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(main, "main.example.test")).Exit);
+        (await scenario.CreateAsync(main, "main.example.test")).AssertExit(0);
         var before = await scenario.SnapshotAsync();
         var id = scenario.NewTenantId();
 
@@ -159,7 +159,7 @@ public sealed class AdminPreviewTenantTests(PostgreSqlFixture database, Keycloak
         var results = new[] { withoutPreview, withOidcClient, withOidcAuthority, notAUrl, notHttp, noSeparator, repeated };
         Assert.All(results, result =>
         {
-            Assert.Equal(2, result.Exit);
+            result.AssertExit(2);
             Assert.Empty(result.Output);
             Assert.NotEmpty(result.Error);
             Assert.All([.. result.Output, .. result.Error], line => Assert.DoesNotContain("SECRET123", line, StringComparison.Ordinal));
@@ -176,12 +176,12 @@ public sealed class AdminPreviewTenantTests(PostgreSqlFixture database, Keycloak
         var ids = new[] { scenario.NewTenantId(), scenario.NewTenantId() };
         var main = ids[0];
         var preview = ids[1];
-        Assert.Equal(0, (await scenario.CreateAsync(main, "main.example.test")).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(AdminScenario.PreviewArgs(preview, main, "preview.example.test"), withClientSecret: false)).Exit);
+        (await scenario.CreateAsync(main, "main.example.test")).AssertExit(0);
+        (await scenario.RunAsync(AdminScenario.PreviewArgs(preview, main, "preview.example.test"), withClientSecret: false)).AssertExit(0);
 
         var result = await scenario.RunAsync(["tenant", "list"]);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal(["id", "status", "hosts", "schema version", "preview of"], Cells(result.Output[0]));
         Assert.Equal("-", Cells(result.Output.Single(line => line.StartsWith(main, StringComparison.Ordinal)))[^1]);
         Assert.Equal(main, Cells(result.Output.Single(line => line.StartsWith(preview, StringComparison.Ordinal)))[^1]);
@@ -194,12 +194,12 @@ public sealed class AdminPreviewTenantTests(PostgreSqlFixture database, Keycloak
         await using var scenario = await NewScenarioAsync();
         var main = scenario.NewTenantId();
         var preview = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(main, "main.example.test")).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(AdminScenario.PreviewArgs(preview, main, "preview.example.test"), withClientSecret: false)).Exit);
+        (await scenario.CreateAsync(main, "main.example.test")).AssertExit(0);
+        (await scenario.RunAsync(AdminScenario.PreviewArgs(preview, main, "preview.example.test"), withClientSecret: false)).AssertExit(0);
 
         var result = await scenario.RunAsync(["activate", _sample, "--tenant", preview]);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal(_activateSteps.Select(step => $"{preview} {step} ok"), result.Output);
         Assert.Contains(result.Error, line => line.StartsWith($"{preview} warning AXC0100 ", StringComparison.Ordinal));
         foreach (var name in new[] { CompanyBindings.Issuer, CompanyBindings.ClientId, CompanyBindings.ClientSecret })
@@ -211,7 +211,7 @@ public sealed class AdminPreviewTenantTests(PostgreSqlFixture database, Keycloak
 
         // The main tenant has no such mercy: a missing binding fails its activation.
         var onMain = await scenario.RunAsync(["activate", _sample, "--tenant", main]);
-        Assert.Equal(1, onMain.Exit);
+        onMain.AssertExit(1);
         await scenario.AssertNoSecretsAsync();
     }
 

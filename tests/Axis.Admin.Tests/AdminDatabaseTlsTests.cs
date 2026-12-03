@@ -1,4 +1,5 @@
 using Axis.Admin;
+using Axis.Configuration.Tests;
 using Microsoft.Extensions.Configuration;
 
 namespace Axis.Admin.Tests;
@@ -37,7 +38,7 @@ public sealed class AdminDatabaseTlsTests
         {
             var result = await RunAsync(command, new Dictionary<string, string?> { [setting] = value });
 
-            Assert.Equal(2, result.Exit);
+            CommandAssert.Exit(2, result.Exit, result.Error);
             Assert.Contains(setting, result.Error, StringComparison.Ordinal);
             Assert.DoesNotContain(Password, result.Error, StringComparison.Ordinal);
         }
@@ -54,7 +55,7 @@ public sealed class AdminDatabaseTlsTests
                 [AdminCommands.PlatformSetting] = Secure,
             });
 
-        Assert.Equal(2, result.Exit);
+        CommandAssert.Exit(2, result.Exit, result.Error);
         Assert.Contains(AdminCommands.AdminSetting, result.Error, StringComparison.Ordinal);
         Assert.DoesNotContain(AdminCommands.PlatformSetting, result.Error, StringComparison.Ordinal);
     }
@@ -73,7 +74,7 @@ public sealed class AdminDatabaseTlsTests
                 [AdminCommands.PlatformSetting] = NoMode,
             });
 
-        Assert.Equal(0, result.Exit);
+        CommandAssert.Exit(0, result.Exit, result.Error);
         Assert.DoesNotContain("VerifyFull", result.Error, StringComparison.Ordinal);
     }
 
@@ -82,7 +83,7 @@ public sealed class AdminDatabaseTlsTests
     {
         var result = await RunAsync(["version"], new Dictionary<string, string?> { [AdminCommands.PlatformSetting] = Secure });
 
-        Assert.Equal(0, result.Exit);
+        CommandAssert.Exit(0, result.Exit, result.Error);
     }
 
     private static async Task<(int Exit, string Error)> RunAsync(string[] args, Dictionary<string, string?> settings)

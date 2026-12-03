@@ -22,7 +22,7 @@ public sealed class AdminTenantEmailSetTests(PostgreSqlFixture database) : IClas
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         var before = await scenario.RowAsync(id);
         var password = $"smtp-{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16))}";
 
@@ -30,7 +30,7 @@ public sealed class AdminTenantEmailSetTests(PostgreSqlFixture database) : IClas
             ["tenant", "email", "set", id, "--host", "smtp.tenant.test", "--from", "noreply@tenant.test", "--port", "2525", "--tls", "false", "--user-name", "mailer", "--password"],
             extra: Directory(password, development: true));
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal([$"{id} email ok"], result.Output);
         Assert.Empty(result.Error);
         var row = await scenario.RowAsync(id);
@@ -57,7 +57,7 @@ public sealed class AdminTenantEmailSetTests(PostgreSqlFixture database) : IClas
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         var piped = $"piped-{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16))}";
 
         var first = await scenario.RunAsync(
@@ -65,7 +65,7 @@ public sealed class AdminTenantEmailSetTests(PostgreSqlFixture database) : IClas
             extra: _directory,
             input: $"{piped}\r\nignored\n");
 
-        Assert.Equal(0, first.Exit);
+        first.AssertExit(0);
         var row = await scenario.RowAsync(id);
         Assert.Equal(piped, AdminScenario.Cipher.Decrypt(id, TenantSecretFields.SmtpPassword, row.SmtpPassword!).Reveal());
         Assert.Null(row.SmtpPort);
@@ -74,7 +74,7 @@ public sealed class AdminTenantEmailSetTests(PostgreSqlFixture database) : IClas
         // A second set with fewer options resets the options it leaves out, so a new host never inherits the old sign-in.
         var second = await scenario.RunAsync(["tenant", "email", "set", id, "--host", "smtp.two.test", "--from", "two@tenant.test"], extra: _directory);
 
-        Assert.Equal(0, second.Exit);
+        second.AssertExit(0);
         var replaced = await scenario.RowAsync(id);
         Assert.Equal("smtp.two.test", replaced.SmtpHost);
         Assert.Equal("two@tenant.test", replaced.EmailFrom);
@@ -92,8 +92,8 @@ public sealed class AdminTenantEmailSetTests(PostgreSqlFixture database) : IClas
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
         var provisioning = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
-        Assert.Equal(0, (await scenario.CreateAsync(provisioning, $"{provisioning}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
+        (await scenario.CreateAsync(provisioning, $"{provisioning}.example.test")).AssertExit(0);
         await scenario.SetStatusAsync(provisioning, "provisioning");
         var snapshot = await scenario.SnapshotAsync();
         var records = (await scenario.AuditRecordsAsync()).Count;
@@ -117,7 +117,7 @@ public sealed class AdminTenantEmailSetTests(PostgreSqlFixture database) : IClas
 
         Assert.All(refusals, refusal =>
         {
-            Assert.Equal(2, refusal.Exit);
+            refusal.AssertExit(2);
             Assert.Empty(refusal.Output);
             Assert.NotEmpty(refusal.Error);
         });
@@ -132,12 +132,10 @@ public sealed class AdminTenantEmailSetTests(PostgreSqlFixture database) : IClas
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
-        Assert.Equal(
-            0,
-            (await scenario.RunAsync(
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
+        (await scenario.RunAsync(
                 ["tenant", "email", "set", id, "--host", "smtp.tenant.test", "--from", "noreply@tenant.test", "--user-name", "mailer", "--password", "--port", "2525", "--tls", "true"],
-                extra: Directory("a-password"))).Exit);
+                extra: Directory("a-password"))).AssertExit(0);
         var set = await scenario.RowAsync(id);
         var settings = (await DirectoryTenantCatalog.LoadAsync(scenario.Platform, AdminScenario.Cipher, CancellationToken)).Find(id)!.Email!;
         Assert.Equal(("smtp.tenant.test", 2525, true, "mailer", "noreply@tenant.test"), (settings.Host, settings.Port, settings.UseTls, settings.UserName, settings.From));
@@ -145,7 +143,7 @@ public sealed class AdminTenantEmailSetTests(PostgreSqlFixture database) : IClas
 
         var result = await scenario.RunAsync(["tenant", "email", "clear", id], extra: _directory);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal([$"{id} email ok"], result.Output);
         var row = await scenario.RowAsync(id);
         Assert.Null(row.SmtpHost);

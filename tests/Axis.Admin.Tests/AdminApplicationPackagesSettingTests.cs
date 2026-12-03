@@ -1,4 +1,5 @@
 using Axis.Admin;
+using Axis.Configuration.Tests;
 using Microsoft.Extensions.Configuration;
 
 namespace Axis.Admin.Tests;
@@ -60,7 +61,7 @@ public sealed class AdminApplicationPackagesSettingTests
             error,
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(2, exit);
+        CommandAssert.Exit(2, exit, $"{output}{error}");
         Assert.Contains("Extensions:Runners:Application", error.ToString(), StringComparison.Ordinal);
     }
 
@@ -85,7 +86,7 @@ public sealed class AdminApplicationPackagesSettingTests
             error,
             TestContext.Current.CancellationToken);
 
-        Assert.Equal(2, exit);
+        CommandAssert.Exit(2, exit, error.ToString());
         Assert.Contains("Extensions:Runners:ProxyPort", error.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("70000", error.ToString(), StringComparison.Ordinal);
     }

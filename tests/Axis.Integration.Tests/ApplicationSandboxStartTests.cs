@@ -44,7 +44,7 @@ public sealed class ApplicationSandboxStartTests(PostgreSqlFixture database) : I
             stopWhenStarted: false,
             CancellationToken);
 
-        Assert.True(exitCode == 1, $"Exit code {exitCode}. Output:{Environment.NewLine}{text}");
+        CommandAssert.Exit(1, exitCode, text);
         Assert.True(text.Contains("application-package-host", StringComparison.Ordinal), text);
         Assert.True(text.Contains("gVisor", StringComparison.Ordinal), text);
         Assert.Equal([false], host.SandboxAnswers());

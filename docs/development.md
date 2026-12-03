@@ -146,6 +146,8 @@ build also fails when the login theme has no `theme.properties`, `login.ftl` or
 - that no test outside `MinioFixture` makes its own S3 client;
 - that no .NET test asserts `Assert.True` or `Assert.False` over `DeepEquals`, which
   `scripts/check-test-assertions.mjs` checks, see [Testing](testing.md#rules-for-tests);
+- that no .NET test checks an exit code outside `CommandAssert.Exit` or `AdminResult.AssertExit`, which
+  `scripts/check-test-assertions.mjs` checks, see [Testing](testing.md#rules-for-tests);
 - that no .NET test takes a date from the real clock, see [Testing](testing.md#rules-for-tests);
 - that no Vitest test sleeps for a fixed time, which oxlint's `axis/no-sleep` checks, see
   [Testing](testing.md#rules-for-tests);

@@ -75,34 +75,30 @@ public sealed class RestoredTenantWorkTests(AdminBackupFixture fixture) : IClass
 
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.tar");
-        Assert.Equal(0, (await fixture.BackupAsync(file)).Exit);
+        (await fixture.BackupAsync(file)).AssertExit(0);
         var newId = scenario.NewTenantId();
         const string newHost = "restored.example.test";
         var restore = await scenario.RunAsync(RestoreArgs(file, newId, newHost), path: fixture.Tools.PathSetting);
-        Assert.Equal(0, restore.Exit);
+        restore.AssertExit(0);
         var restored = await scenario.RowAsync(newId);
 
         // The operator sets the bindings that the archive cannot carry: the purchasing system stub stands for the real one.
         await using var stub = PurchasingStubApp.Create(["--urls", "http://127.0.0.1:0"]);
         await stub.StartAsync(CancellationToken);
         var stubAddress = stub.Services.GetRequiredService<IServer>().Features.GetRequiredFeature<IServerAddressesFeature>().Addresses.Single();
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "binding", "set", newId, UrlBinding, "--url", stubAddress], extra: AdminScenario.Directory)).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "binding", "set", newId, PurchasingBindings.TokenUrl, "--url", $"{stubAddress}/oauth/token"], extra: AdminScenario.Directory)).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "binding", "set", newId, PurchasingBindings.WebhookUrl, "--url", $"{stubAddress}/webhooks/purchase-request-approved"], extra: AdminScenario.Directory)).Exit);
+        (await scenario.RunAsync(["tenant", "binding", "set", newId, UrlBinding, "--url", stubAddress], extra: AdminScenario.Directory)).AssertExit(0);
+        (await scenario.RunAsync(["tenant", "binding", "set", newId, PurchasingBindings.TokenUrl, "--url", $"{stubAddress}/oauth/token"], extra: AdminScenario.Directory)).AssertExit(0);
+        (await scenario.RunAsync(["tenant", "binding", "set", newId, PurchasingBindings.WebhookUrl, "--url", $"{stubAddress}/webhooks/purchase-request-approved"], extra: AdminScenario.Directory)).AssertExit(0);
         foreach (var (name, value) in new[] { (PurchasingBindings.ClientId, PurchasingStubApp.DefaultClientId), (PurchasingBindings.ClientSecret, PurchasingStubApp.DefaultClientSecret), (PurchasingBindings.WebhookSecret, PurchasingStubApp.DefaultWebhookSecret) })
         {
-            Assert.Equal(
-                0,
-                (await scenario.RunAsync(["tenant", "binding", "set", newId, name, "--secret"], input: value, extra: AdminScenario.Directory)).Exit);
+            (await scenario.RunAsync(["tenant", "binding", "set", newId, name, "--secret"], input: value, extra: AdminScenario.Directory)).AssertExit(0);
         }
         foreach (var name in new[] { CompanyBindings.ClientId, CompanyBindings.ClientSecret })
         {
-            Assert.Equal(
-                0,
-                (await scenario.RunAsync(["tenant", "binding", "set", newId, name, "--secret"], input: $"{name}-restored", extra: AdminScenario.Directory)).Exit);
+            (await scenario.RunAsync(["tenant", "binding", "set", newId, name, "--secret"], input: $"{name}-restored", extra: AdminScenario.Directory)).AssertExit(0);
         }
 
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "resume", newId])).Exit);
+        (await scenario.RunAsync(["tenant", "resume", newId])).AssertExit(0);
 
         await using var server = CreateDirectoryServer(scenario.Platform);
         await RefreshAsync(server);

@@ -70,7 +70,7 @@ public sealed class HostModeTests
             throw;
         }
 
-        Assert.Equal(2, host.Process.ExitCode);
+        CommandAssert.Exit(2, host.Process.ExitCode, await host.Error);
         Assert.Contains(setting, await host.Error, StringComparison.Ordinal);
     }
 

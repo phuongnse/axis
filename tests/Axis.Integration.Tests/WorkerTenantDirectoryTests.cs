@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Axis.Admin;
+using Axis.Configuration.Tests;
 using Axis.Core.Tenancy;
 using Axis.Data.Storage;
 using Axis.Hosting;
@@ -293,7 +294,7 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
         using var output = new StringWriter();
         using var error = new StringWriter();
         var exit = await AdminCommands.RunAsync(["migrate"], new ConfigurationBuilder().AddInMemoryCollection(settings).Build(), output, error, CancellationToken);
-        Assert.True(exit == 0, $"{output}{error}");
+        CommandAssert.Exit(0, exit, $"{output}{error}");
 
         await WaitUntilAsync(async () => await RunsAsync(a) is { Count: 1 }, "The work did not run after migrate.");
         Assert.Equal(item, (await RunsAsync(a)).Single().ItemId);

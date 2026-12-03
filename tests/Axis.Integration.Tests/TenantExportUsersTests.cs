@@ -69,7 +69,7 @@ public sealed class TenantExportUsersTests(KeycloakFixture keycloak, PostgreSqlF
         var app = new AdminActivateRealmTests.Application();
         using var folder = AdminActivateRealmTests.Folder(app, [], provider: false);
         var activated = await scenario.RunAsync(["activate", folder.Path, "--tenant", id], identityProvider: _handler);
-        Assert.Equal(0, activated.Exit);
+        activated.AssertExit(0);
         var userId = await GiveRolesAsync(scenario, id, app.Id);
         var bucket = await NewBucketAsync();
 
@@ -93,7 +93,7 @@ public sealed class TenantExportUsersTests(KeycloakFixture keycloak, PostgreSqlF
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         await scenario.ForgetRealmUsersAsync(id);
         var bucket = await NewBucketAsync();
 
@@ -165,7 +165,7 @@ public sealed class TenantExportUsersTests(KeycloakFixture keycloak, PostgreSqlF
         var id = scenario.NewTenantId();
         _realms.Add(id);
         var created = await scenario.RunAsync(AdminScenario.CreateArgs(id, $"{id}.example.test"), identityProvider: _handler, extra: IdentityProvider);
-        Assert.Equal(0, created.Exit);
+        created.AssertExit(0);
 
         using var http = new HttpClient(_handler, disposeHandler: false);
         using var response = await SendAsync(
