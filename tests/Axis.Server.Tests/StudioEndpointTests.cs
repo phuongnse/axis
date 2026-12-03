@@ -672,7 +672,9 @@ public sealed class StudioEndpointTests : IAsyncLifetime
             ["code", "file", "message", "path", "resourceId", "severity"],
             diagnostic.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
         var resourceId = diagnostic.GetProperty("resourceId");
-        Assert.True(resourceId.ValueKind == JsonValueKind.Null || string.Equals(resourceId.GetString(), resourceId.GetString()!.ToLowerInvariant(), StringComparison.Ordinal));
+        Assert.True(
+            resourceId.ValueKind == JsonValueKind.Null || string.Equals(resourceId.GetString(), resourceId.GetString()!.ToLowerInvariant(), StringComparison.Ordinal),
+            $"resourceId {resourceId} is not null or lower case.");
     }
 
     [Fact]

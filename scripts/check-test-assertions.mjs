@@ -5,6 +5,8 @@
 // See docs/testing.md#rules-for-tests. Reads each Assert.True, Assert.False, Assert.Equal and Assert.NotEqual call in the
 // .NET test projects, across lines, and prints path:line for each one that a rule refuses. Exits 1 when any exists. The rules:
 // - Assert.True or Assert.False over DeepEquals. Use JsonAssert.Equal, which names the first difference.
+// - Assert.True or Assert.False with no message over &&, || or a LINQ call, in the folders of compoundScope. Assert
+//   the values, split the condition, or add a message that prints them.
 // - Assert.Equal or Assert.NotEqual against an exit code, a value named Exit, ExitCode, exit or exitCode. Use
 //   CommandAssert.Exit or AdminResult.AssertExit, which print the command's output.
 // - Assert.True or Assert.False that compares an exit code with == or !=. The same helpers apply.
@@ -15,6 +17,30 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const scriptRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+
+// The folders where a condition with &&, || or a LINQ call and no message is refused. Later parts of the rule add the
+// integration test files, then remove this list, see docs/testing.md#rules-for-tests.
+export const compoundScope = [
+  'controlplane/tests/Axis.ControlPlane.Tests/',
+  'samples/packages/PaymentReferences.Tests/',
+  'tests/Axis.Admin.Tests/',
+  'tests/Axis.Agent.Tests/',
+  'tests/Axis.Configuration.Tests/',
+  'tests/Axis.Data.Tests/',
+  'tests/Axis.Expressions.Tests/',
+  'tests/Axis.Hosting.Tests/',
+  'tests/Axis.LoadData/',
+  'tests/Axis.OpenApiDocument/',
+  'tests/Axis.PackageHost.Tests/',
+  'tests/Axis.PurchasingStub/',
+  'tests/Axis.Server.Tests/',
+  'tests/Axis.Tenancy.Tests/',
+  'tests/packages/',
+]
+
+// A LINQ or collection call on a value. Assert.Single( and the other xUnit calls are not on this list, so they do not match.
+const linqCall =
+  /(?<!\bAssert)\.(Any|All|Contains|SequenceEqual|SetEquals|Count|Where|Select|First|FirstOrDefault|Single|SingleOrDefault|Last|Distinct|StartsWith|EndsWith|IsSubsetOf|IsSupersetOf|Overlaps)\s*[(<]/
 
 // An argument that is an exit code: the expression ends in .Exit, .ExitCode, exit or exitCode.
 const exitName = /(^|[.\s])(Exit|ExitCode|exit|exitCode)$/
@@ -28,6 +54,14 @@ const rules = [
     refuses: (call) => ['True', 'False'].includes(call.method) && /\bDeepEquals\b/.test(call.args[0] ?? ''),
     message: (call) =>
       `Assert.${call.method} over DeepEquals. Use JsonAssert.Equal(expected, actual), which names the first difference.`,
+  },
+  {
+    refuses: (call, filePath) =>
+      call.args.length === 1 &&
+      compoundScope.some((folder) => filePath.startsWith(folder)) &&
+      (/&&|\|\|/.test(call.args[0]) || linqCall.test(call.args[0])),
+    message: (call) =>
+      `Assert.${call.method} with no message over &&, || or a LINQ call. Assert the values with Assert.Contains, Assert.Equal or Assert.Empty, split the condition, or add a message that prints them.`,
   },
   {
     refuses: (call) =>
@@ -240,7 +274,7 @@ export function findProblems(files) {
   for (const file of files) {
     for (const call of readAssertions(file.text)) {
       for (const rule of rules) {
-        if (rule.refuses(call)) {
+        if (rule.refuses(call, file.path)) {
           found.push(`${file.path}:${call.line}: ${rule.message(call)}`)
           break
         }

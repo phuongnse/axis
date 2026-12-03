@@ -28,7 +28,7 @@ public sealed class SignInEndpointTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
         Assert.Null(response.Headers.Location);
-        Assert.False(response.Headers.Contains("Set-Cookie"));
+        Assert.DoesNotContain(response.Headers, header => string.Equals(header.Key, "Set-Cookie", StringComparison.OrdinalIgnoreCase));
         var body = await response.Content.ReadAsStringAsync(CancellationToken);
         Assert.Contains("The return address must be a local path.", body, StringComparison.Ordinal);
         Assert.DoesNotContain("evil.example", body, StringComparison.Ordinal);

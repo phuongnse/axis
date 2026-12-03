@@ -148,7 +148,8 @@ public sealed class ValidationCompilerTests
 
         Assert.Empty(result.Diagnostics);
         Assert.NotNull(result.Model);
-        Assert.True(Assert.Single(result.Model.Entities.Single(entity => entity.Name == "Order").Validations).Check.Succeeded);
+        var order = result.Model.Entities.Single(entity => entity.Name == "Order");
+        Assert.True(Assert.Single(order.Validations).Check.Succeeded);
     }
 
     [Fact]

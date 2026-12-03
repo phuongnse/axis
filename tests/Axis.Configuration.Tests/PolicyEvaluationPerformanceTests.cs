@@ -64,7 +64,10 @@ public sealed class PolicyEvaluationPerformanceTests
         var requestFields = PolicyEvaluator.Fields(model, _roles, request, PolicyAction.Read);
         var departmentFields = PolicyEvaluator.Fields(model, _roles, department, PolicyAction.Read);
         var allowed = PolicyEvaluator.AllowsRead(model, _roles, dataSource);
-        Assert.True(access.Granted && allowed && requestFields is not null && departmentFields is not null);
+        Assert.True(access.Granted);
+        Assert.True(allowed);
+        Assert.NotNull(requestFields);
+        Assert.NotNull(departmentFields);
     }
 
     private static string Role(int index) => $$"""
