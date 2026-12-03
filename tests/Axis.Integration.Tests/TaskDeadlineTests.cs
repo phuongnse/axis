@@ -158,8 +158,9 @@ public sealed class TaskDeadlineTests(TaskApiFixture fixture) : IClassFixture<Ta
 
         // The deadline handler claims the item and waits for the task lock, which the completion holds.
         var run = Task.Run(() => fixture.RunUntilIdleAsync(TenantA, CancellationToken), CancellationToken);
-        await WaitUntilAsync(
-            async () => run.IsCompleted || await WaitingSessionsAsync() == 1,
+        await WaitForAsync(
+            async () => (RunEnded: run.IsCompleted, WaitingSessions: await WaitingSessionsAsync()),
+            state => state.RunEnded || state.WaitingSessions == 1,
             "The deadline handler did not wait on the task lock.");
         Assert.False(run.IsCompleted);
 

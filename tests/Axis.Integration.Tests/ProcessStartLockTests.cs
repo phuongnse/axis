@@ -30,7 +30,10 @@ public sealed class ProcessStartLockTests(ProcessStartFixture fixture) : IClassF
 
         using var request = Request(HttpMethod.Post, "/api/apps/ProcessApp/processes/Submit/instances", ProcessStartFixture.Host, $$"""{ "subjectId": "{{subject:D}}" }""");
         var starting = client.SendAsync(request, CancellationToken);
-        await WaitUntilAsync(async () => starting.IsCompleted || await fixture.CountWaitingAdvisoryLocksAsync() > 0, "The start did not finish or wait on a lock.");
+        await WaitForAsync(
+            async () => (StartEnded: starting.IsCompleted, WaitingLocks: await fixture.CountWaitingAdvisoryLocksAsync()),
+            state => state.StartEnded || state.WaitingLocks > 0,
+            "The start did not finish or wait on a lock.");
 
         // The start has not ended and the old release is still active, so the start is waiting.
         Assert.False(starting.IsCompleted);

@@ -233,8 +233,11 @@ public sealed class ProcessCancelTests(SampleAppFixture fixture) : IClassFixture
         }
 
         var run = Task.Run(() => fixture.RunUntilIdleAsync(CancellationToken), CancellationToken);
-        await WaitUntilAsync(async () => run.IsCompleted || await fixture.AdminCountAsync(
-            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") == 1, "The run did not wait on the lock.");
+        await WaitForAsync(
+            async () => (RunEnded: run.IsCompleted, LockWaits: await fixture.AdminCountAsync(
+                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")),
+            state => state.RunEnded || state.LockWaits == 1,
+            "The run did not wait on the lock.");
         Assert.False(run.IsCompleted);
 
         using (var response = await CancelAsync(financeReviewer, instance, Reason))

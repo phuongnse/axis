@@ -82,7 +82,7 @@ public sealed class ProvisioningCreateJobTests(KeycloakFixture keycloak, Mailpit
         var run = scenario.RunAsync(["publisher"], stop: stop, extra: settings, identityProvider: _handler);
         try
         {
-            await WaitUntilAsync(async () => await ScalarAsync(scenario, $"SELECT state FROM platform.jobs WHERE id = '{job}'") is "succeeded" or "failed", "The job did not end.", TimeSpan.FromSeconds(180));
+            await WaitForAsync(async () => await ScalarAsync(scenario, $"SELECT state FROM platform.jobs WHERE id = '{job}'"), state => state is "succeeded" or "failed", "The job did not end.", TimeSpan.FromSeconds(180));
         }
         finally
         {
@@ -136,7 +136,7 @@ public sealed class ProvisioningCreateJobTests(KeycloakFixture keycloak, Mailpit
         var run = scenario.RunAsync(["publisher"], stop: stop, extra: settings, identityProvider: _handler);
         try
         {
-            await WaitUntilAsync(async () => await ScalarAsync(scenario, $"SELECT state FROM platform.jobs WHERE id = '{job}'") is "succeeded" or "failed", "The job did not end.", TimeSpan.FromSeconds(180));
+            await WaitForAsync(async () => await ScalarAsync(scenario, $"SELECT state FROM platform.jobs WHERE id = '{job}'"), state => state is "succeeded" or "failed", "The job did not end.", TimeSpan.FromSeconds(180));
         }
         finally
         {
@@ -367,7 +367,7 @@ public sealed class ProvisioningCreateJobTests(KeycloakFixture keycloak, Mailpit
         var run = scenario.RunAsync(["publisher"], stop: stop, extra: settings, identityProvider: _handler);
         try
         {
-            await WaitUntilAsync(async () => await ScalarAsync(scenario, $"SELECT state FROM platform.jobs WHERE id = '{job}'") is "succeeded" or "failed", "The job did not end.", TimeSpan.FromSeconds(60));
+            await WaitForAsync(async () => await ScalarAsync(scenario, $"SELECT state FROM platform.jobs WHERE id = '{job}'"), state => state is "succeeded" or "failed", "The job did not end.", TimeSpan.FromSeconds(60));
         }
         finally
         {
