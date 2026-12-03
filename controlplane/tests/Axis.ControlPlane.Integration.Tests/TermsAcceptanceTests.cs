@@ -1,14 +1,13 @@
 using System.Net;
 using Axis.ControlPlane.SignUp;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace Axis.ControlPlane.Integration.Tests;
 
 /// <summary>
-/// The terms acceptances against a real PostgreSQL, see <c>docs/reference/sign-up.md#terms-acceptance</c>. The control plane's role
-/// owns the tables, as in production, and keeps only <c>SELECT</c> and <c>INSERT</c> on them. A superuser skips the grants and meets
-/// the trigger.
+/// The terms acceptances against a real PostgreSQL, see <c>docs/reference/sign-up.md#terms-acceptance</c>. The shared server's
+/// <c>axis_schema</c> role owns the tables, as the control plane's role does in production, and keeps only <c>SELECT</c> and
+/// <c>INSERT</c> on them. A superuser skips the grants and meets the trigger.
 /// </summary>
 public sealed class TermsAcceptanceTests : IAsyncLifetime
 {
@@ -21,22 +20,16 @@ public sealed class TermsAcceptanceTests : IAsyncLifetime
         "TRUNCATE control_plane.terms_acceptances",
     ];
 
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    private readonly PostgreSqlFixture _postgreSql = new();
     private NpgsqlDataSource _role = null!;
     private NpgsqlDataSource _superuser = null!;
 
     public async ValueTask InitializeAsync()
     {
         var token = TestContext.Current.CancellationToken;
-        await _container.StartAsync(token);
-        await using (var admin = NpgsqlDataSource.Create(_container.GetConnectionString()))
-        {
-            await ControlPlaneDatabase.ExecuteAsync(admin, "CREATE ROLE axis_controlplane LOGIN PASSWORD 'terms-test'", token);
-            await ControlPlaneDatabase.ExecuteAsync(admin, "CREATE DATABASE axis_controlplane OWNER axis_controlplane", token);
-        }
-
-        var superuser = new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Database = "axis_controlplane" }.ConnectionString;
-        var role = new NpgsqlConnectionStringBuilder(superuser) { Username = "axis_controlplane", Password = "terms-test" }.ConnectionString;
+        await _postgreSql.InitializeAsync();
+        var role = _postgreSql.ConnectionString;
+        var superuser = await PostgreSqlServer.SuperuserConnectionStringAsync(role);
         await ControlPlaneDatabase.MigrateAsync(role, token);
         _role = NpgsqlDataSource.Create(role);
         _superuser = NpgsqlDataSource.Create(superuser);
@@ -46,7 +39,7 @@ public sealed class TermsAcceptanceTests : IAsyncLifetime
     {
         await _role.DisposeAsync();
         await _superuser.DisposeAsync();
-        await _container.DisposeAsync();
+        await _postgreSql.DisposeAsync();
     }
 
     [Fact]

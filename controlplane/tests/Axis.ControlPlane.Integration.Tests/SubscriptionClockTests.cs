@@ -10,13 +10,12 @@ using Axis.ControlPlane.Subscriptions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace Axis.ControlPlane.Integration.Tests;
 
 /// <summary>
 /// The clock of the subscriptions on a real PostgreSQL, against a cell that a message handler stands in for and a clock that a test
-/// moves, see <c>docs/reference/subscriptions.md#one-clock</c>. Each test class instance has a container of its own, with the region
+/// moves, see <c>docs/reference/subscriptions.md#one-clock</c>. Each test class instance has a database of its own on the run's shared PostgreSQL, with the region
 /// <c>vn</c>, the cell <c>vn-1</c> and the directory tenants <c>acme</c>, <c>beta</c> and <c>gamma</c>. The emails of the timeline are
 /// sent through the shared Mailpit, to addresses of each test's own, see <c>docs/reference/subscriptions.md#emails</c>.
 /// </summary>
@@ -24,7 +23,8 @@ public sealed class SubscriptionClockTests(MailpitFixture mailpit) : IAsyncLifet
 {
     private static readonly DateTimeOffset _start = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    private readonly PostgreSqlFixture _postgreSql = new();
+    private string _connectionString = null!;
     private readonly LogCollector _logs = new();
     private readonly CellHandler _cell = new();
     private readonly MovedClock _clock = new(_start);
@@ -37,17 +37,18 @@ public sealed class SubscriptionClockTests(MailpitFixture mailpit) : IAsyncLifet
     public async ValueTask InitializeAsync()
     {
         var token = TestContext.Current.CancellationToken;
-        await _container.StartAsync(token);
+        await _postgreSql.InitializeAsync();
+        _connectionString = await PostgreSqlServer.SuperuserConnectionStringAsync(_postgreSql.ConnectionString);
         var options = new DbContextOptionsBuilder<DirectoryDbContext>()
-            .UseNpgsql(new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Pooling = false }.ConnectionString)
+            .UseNpgsql(new NpgsqlConnectionStringBuilder(_connectionString) { Pooling = false }.ConnectionString)
             .Options;
         await using (var context = new DirectoryDbContext(options))
         {
             await context.Database.MigrateAsync(token);
         }
 
-        await ControlPlaneDatabase.MigrateAsync(_container.GetConnectionString(), token);
-        _dataSource = NpgsqlDataSource.Create(_container.GetConnectionString());
+        await ControlPlaneDatabase.MigrateAsync(_connectionString, token);
+        _dataSource = NpgsqlDataSource.Create(_connectionString);
         await Execute("INSERT INTO directory.regions (code, tenant_domain, api_url) VALUES ('vn', 'vn.example.com', 'https://api.vn.example.com')");
         await Execute("INSERT INTO directory.cells (id, region_code, internal_url, cap, tenant_count) VALUES ('vn-1', 'vn', 'https://vn-1.test', 100, 3)");
         foreach (var tenant in new[] { "acme", "beta", "gamma" })
@@ -75,7 +76,7 @@ public sealed class SubscriptionClockTests(MailpitFixture mailpit) : IAsyncLifet
         _loggers.Dispose();
         _cell.Dispose();
         await _dataSource.DisposeAsync();
-        await _container.DisposeAsync();
+        await _postgreSql.DisposeAsync();
     }
 
     [Fact]

@@ -139,8 +139,11 @@ The integration tests share their containers, so a run starts each service at mo
   `pg_stat_activity` filter on `current_database()`, so they neither see nor end other classes'
   sessions. Tests that count or drop scenario databases use the scenario role `axis_scenario_counted`,
   act only on its databases, and share one collection, so they never drop each other's.
-- **Control plane.** _(planned, #5473)_ The control plane's integration tests follow the PostgreSQL
-  rule above, and their hosts run no recurring job unless a test starts it.
+- **Control plane.** The control plane's integration tests use the same shared PostgreSQL container
+  through the same fixture. Each test gets new databases of its own on it, because those tests expect
+  empty tables. `scripts/lint.sh` fails when a file under `controlplane/tests` builds a PostgreSQL
+  container. Their test hosts come from one builder, which registers no recurring job unless a test
+  passes one in.
 - **Models.** No test calls a paid model. Tests that need a model's answer use the scripted adapter,
   see [model bindings](reference/model-bindings.md#bindings).
 - **Scenarios.** `scripts/integration.sh` runs the scenarios of every application under

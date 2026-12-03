@@ -16,13 +16,12 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace Axis.ControlPlane.Integration.Tests;
 
 /// <summary>
 /// The write of a subscription's plan quotas to its cell, on a real PostgreSQL against a cell that a message handler stands in for and a clock
-/// that a test moves, see <c>docs/reference/plans.md#from-a-plan-to-the-quotas</c>. Each test class instance has a container of its own, with the
+/// that a test moves, see <c>docs/reference/plans.md#from-a-plan-to-the-quotas</c>. Each test class instance has a database of its own on the run's shared PostgreSQL, with the
 /// region <c>vn</c>, the cell <c>vn-1</c> and the directory tenants of the tests. Every tenant, operator and reason holds a marker of ten digits
 /// that cannot appear by chance. The plan <c>team</c> has the versions 1 and 2, each with the add-on <c>users-10</c>.
 /// </summary>
@@ -52,7 +51,8 @@ public sealed class SubscriptionQuotaTests : IAsyncLifetime
 
     private static readonly DateTimeOffset _start = DateTimeOffset.UtcNow;
 
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    private readonly PostgreSqlFixture _postgreSql = new();
+    private string _connectionString = null!;
     private readonly LogCollector _logs = new();
     private readonly CellHandler _cell = new();
     private readonly MovedClock _clock = new(_start);
@@ -66,17 +66,18 @@ public sealed class SubscriptionQuotaTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         var token = TestContext.Current.CancellationToken;
-        await _container.StartAsync(token);
+        await _postgreSql.InitializeAsync();
+        _connectionString = await PostgreSqlServer.SuperuserConnectionStringAsync(_postgreSql.ConnectionString);
         var options = new DbContextOptionsBuilder<DirectoryDbContext>()
-            .UseNpgsql(new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Pooling = false }.ConnectionString)
+            .UseNpgsql(new NpgsqlConnectionStringBuilder(_connectionString) { Pooling = false }.ConnectionString)
             .Options;
         await using (var context = new DirectoryDbContext(options))
         {
             await context.Database.MigrateAsync(token);
         }
 
-        await ControlPlaneDatabase.MigrateAsync(_container.GetConnectionString(), token);
-        _dataSource = NpgsqlDataSource.Create(_container.GetConnectionString());
+        await ControlPlaneDatabase.MigrateAsync(_connectionString, token);
+        _dataSource = NpgsqlDataSource.Create(_connectionString);
         await Execute("INSERT INTO directory.regions (code, tenant_domain, api_url) VALUES ('vn', 'vn.example.com', 'https://api.vn.example.com')");
         await Execute("INSERT INTO directory.cells (id, region_code, internal_url, cap, tenant_count) VALUES ('vn-1', 'vn', 'https://vn-1.test', 100, 2)");
         foreach (var tenant in new[] { Tenant, OtherTenant })
@@ -105,7 +106,7 @@ public sealed class SubscriptionQuotaTests : IAsyncLifetime
         _loggers.Dispose();
         _cell.Dispose();
         await _dataSource.DisposeAsync();
-        await _container.DisposeAsync();
+        await _postgreSql.DisposeAsync();
     }
 
     [Fact]
@@ -378,7 +379,7 @@ public sealed class SubscriptionQuotaTests : IAsyncLifetime
     {
         using var output = new StringWriter();
         using var error = new StringWriter();
-        var options = new ControlPlaneOptions { ConnectionString = _container.GetConnectionString() };
+        var options = new ControlPlaneOptions { ConnectionString = _connectionString };
         var exitCode = await OperatorCommands.QuotaOverrideAsync(
             options, Tenant, quota, value, until, Reason, Operator, output, error, TestContext.Current.CancellationToken);
         return (exitCode, output.ToString(), error.ToString());
@@ -394,7 +395,7 @@ public sealed class SubscriptionQuotaTests : IAsyncLifetime
             ["DOTNET_ENVIRONMENT"] = "Testing",
             ["ControlPlane:Region"] = "vn",
             ["ControlPlane:TenantDomain"] = "vn.example.com",
-            ["ControlPlane:ConnectionString"] = new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Pooling = false }.ConnectionString,
+            ["ControlPlane:ConnectionString"] = new NpgsqlConnectionStringBuilder(_connectionString) { Pooling = false }.ConnectionString,
             ["ControlPlane:MailFrom"] = "no-reply@vn.example.com",
             ["ControlPlane:Mail:Host"] = "mail.invalid",
         }).Build();

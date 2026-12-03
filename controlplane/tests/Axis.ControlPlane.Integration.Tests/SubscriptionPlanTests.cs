@@ -4,7 +4,6 @@ using Axis.ControlPlane.Storage;
 using Axis.ControlPlane.Subscriptions;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace Axis.ControlPlane.Integration.Tests;
 
@@ -28,21 +27,23 @@ public sealed class SubscriptionPlanTests : IAsyncLifetime
         }
         """;
 
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    private readonly PostgreSqlFixture _postgreSql = new();
+    private string _connectionString = null!;
     private NpgsqlDataSource _dataSource = null!;
 
     public async ValueTask InitializeAsync()
     {
         var token = TestContext.Current.CancellationToken;
-        await _container.StartAsync(token);
-        await ControlPlaneDatabase.MigrateAsync(_container.GetConnectionString(), token);
-        _dataSource = NpgsqlDataSource.Create(_container.GetConnectionString());
+        await _postgreSql.InitializeAsync();
+        _connectionString = await PostgreSqlServer.SuperuserConnectionStringAsync(_postgreSql.ConnectionString);
+        await ControlPlaneDatabase.MigrateAsync(_connectionString, token);
+        _dataSource = NpgsqlDataSource.Create(_connectionString);
     }
 
     public async ValueTask DisposeAsync()
     {
         await _dataSource.DisposeAsync();
-        await _container.DisposeAsync();
+        await _postgreSql.DisposeAsync();
     }
 
     [Fact]
@@ -107,7 +108,7 @@ public sealed class SubscriptionPlanTests : IAsyncLifetime
     {
         var token = TestContext.Current.CancellationToken;
         await SeedAsync("pinned-start", "plan_code, plan_version", "'team', 1");
-        var options = new ControlPlaneOptions { ConnectionString = _container.GetConnectionString() };
+        var options = new ControlPlaneOptions { ConnectionString = _connectionString };
 
         var exception = await Assert.ThrowsAsync<InvalidOperationException>(
             () => new ControlPlaneMigrationStart(options, Catalogue(version1: false)).StartingAsync(token));
