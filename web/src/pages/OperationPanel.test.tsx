@@ -12,7 +12,15 @@ import { setAt } from '../platform/jsonPatch'
 import { loadKindSchema, type JsonSchema } from '../platform/studioSchemas'
 import { ThemeModeProvider } from '../platform/theme'
 import { useThemeMode } from '../platform/themeMode'
-import { chooseOption, chooseRowAction, emptyDescription, flexOf, optionTexts, selectRoot } from '../test/antd'
+import {
+  chooseOption,
+  chooseRowAction,
+  emptyDescription,
+  flexOf,
+  isVerticalFlex,
+  optionTexts,
+  selectRoot,
+} from '../test/antd'
 import { ExpressionCheckContext } from './expressionCheckContext'
 import { forbiddenOperationKeys, operationJsonOnlyKeys, withOperation } from './operationKeys'
 import { ProcessEditor } from './ProcessEditor'
@@ -1303,7 +1311,7 @@ describe('The fields of a step, one to a row', () => {
 
     const operation = step(3).getByRole('combobox', { name: 'Operation' })
     const row = flexOf(operation)
-    expect(row).toHaveClass('ant-flex-vertical')
+    expect(isVerticalFlex(row)).toBe(true)
     expect(row.children[0]).toContainElement(operation)
     expect(row.children[1]).toContainElement(step(3).getByRole('textbox', { name: 'Package operation' }))
   })
@@ -1313,7 +1321,7 @@ describe('The fields of a step, one to a row', () => {
 
     const attempts = step(1).getByRole('spinbutton', { name: 'Attempts' })
     const row = flexOf(attempts)
-    expect(row).toHaveClass('ant-flex-vertical')
+    expect(isVerticalFlex(row)).toBe(true)
     expect(row.children[0]).toContainElement(attempts)
     expect(row.children[1]).toContainElement(step(1).getByRole('textbox', { name: 'Backoff' }))
   })

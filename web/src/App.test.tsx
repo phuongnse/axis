@@ -20,6 +20,7 @@ import type {
   WidgetAccess,
 } from './platform/site'
 import { ThemeModeProvider } from './platform/theme'
+import { isBlockButton, isDialogLeaving } from './test/antd'
 import { withAntdStyles } from './test/antdStyles'
 
 vi.mock('./platform/navigation')
@@ -1001,7 +1002,7 @@ describe('App', () => {
     expect(alert).toHaveAttribute('role', 'alert')
     const button = screen.getByRole('button', { name: 'Sign in' })
     expect(screen.getAllByRole('button', { name: 'Sign in' })).toHaveLength(1)
-    expect(button.closest('button')).toHaveClass('ant-btn-block')
+    expect(isBlockButton(button)).toBe(true)
     expect(alert.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Applications' })).not.toBeInTheDocument()
     expect(assignLocation).not.toHaveBeenCalled()
@@ -1043,7 +1044,7 @@ describe('App', () => {
     const message = screen.getByText('You can close this page, or sign in again.')
     const button = screen.getByRole('button', { name: 'Sign in again' })
     expect(screen.getAllByRole('button', { name: 'Sign in again' })).toHaveLength(1)
-    expect(button).toHaveClass('ant-btn-block')
+    expect(isBlockButton(button)).toBe(true)
     expect(message.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.queryByTestId('sign-in-failed')).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Applications' })).not.toBeInTheDocument()
@@ -1146,7 +1147,7 @@ describe('App', () => {
     expect(prompt).toBeInTheDocument()
     const dialog = screen.getByRole('dialog', { name: 'Your session has ended' })
     expect(dialog).toBeInTheDocument()
-    expect(dialog).not.toHaveClass('ant-zoom-leave')
+    expect(isDialogLeaving(dialog)).toBe(false)
     expect(wrap).toBeInTheDocument()
   })
 
