@@ -47,7 +47,7 @@ public sealed class AdminFleetPerformanceTests(AdminFleetFixture fixture) : ICla
         stopwatch.Stop();
 
         TestContext.Current.TestOutputHelper?.WriteLine($"Migrate with --parallel {parallel} took {stopwatch.Elapsed}.");
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Empty(result.Error);
         Assert.True(stopwatch.Elapsed < _migrateTime, $"Migrate with --parallel {parallel} took {stopwatch.Elapsed}.");
         foreach (var id in fixture.Ids)
@@ -67,7 +67,7 @@ public sealed class AdminFleetPerformanceTests(AdminFleetFixture fixture) : ICla
         stopwatch.Stop();
 
         TestContext.Current.TestOutputHelper?.WriteLine($"Activate over {fixture.Ids.Length} tenants took {stopwatch.Elapsed}.");
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Empty(result.Error);
         Assert.True(stopwatch.Elapsed < _activateTime, $"Activate over {fixture.Ids.Length} tenants took {stopwatch.Elapsed}.");
         Assert.Equal(fixture.Ids.SelectMany(id => _steps.Select(step => $"{id} {step} ok")), result.Output);
@@ -100,7 +100,7 @@ public sealed class AdminFleetFixture : IAsyncLifetime
         await using var context = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(Scenario.Platform).Options);
         foreach (var id in Ids)
         {
-            Assert.Equal(0, (await Scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+            (await Scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
             context.TenantBindings.Add(new TenantBindingRow { TenantId = id, Name = UrlBinding, Kind = "url", Url = "https://purchasing.example.test" });
             context.TenantBindings.AddRange(PurchasingBindings.Rows(id));
             context.TenantBindings.AddRange(CompanyBindings.Rows(id));

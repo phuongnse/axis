@@ -59,6 +59,65 @@ describe("findProblems", () => {
   });
 });
 
+describe("exit codes", () => {
+  const message = /Assert\.(Equal|NotEqual|True|False) over an exit code\. Use CommandAssert\.Exit\(expected, actual, output\) or AdminResult\.AssertExit\(expected\)/;
+
+  test("refuses Assert.Equal of a literal against Exit with its file and line", () => {
+    const found = problemsOf("var x = 1;\nAssert.Equal(0, result.Exit);");
+
+    assert.equal(found.length, 1);
+    assert.match(found[0], /^tests\/A\/SomeTests\.cs:2: Assert\.Equal over an exit code\./);
+    assert.match(found[0], message);
+  });
+
+  test("refuses an Exit read through a call and a named constant against exitCode", () => {
+    const found = problemsOf(
+      "Assert.Equal(2, (await scenario.CreateAsync(id)).Exit);\nAssert.Equal(PackageBuildCommand.Built, exitCode);",
+    );
+
+    assert.deepEqual(found.map((line) => line.split(":")[1]), ["1", "2"]);
+  });
+
+  test("refuses ExitCode of a process, and an exit code on the expected side", () => {
+    assert.equal(problemsOf("Assert.Equal(2, host.Process.ExitCode);").length, 1);
+    assert.equal(problemsOf("Assert.Equal(result.Exit, 0);").length, 1);
+  });
+
+  test("refuses a multi-line Assert.Equal at the line of the call", () => {
+    const found = problemsOf(["var x = 1;", "Assert.Equal(", "    0,", "    (await run()).Exit);"].join("\n"));
+
+    assert.equal(found.length, 1);
+    assert.match(found[0], /^tests\/A\/SomeTests\.cs:2: /);
+  });
+
+  test("refuses == and != on an exit code in Assert.True and Assert.False, with a message", () => {
+    assert.equal(problemsOf("Assert.True(exitCode == 0, output.ToString());").length, 1);
+    assert.equal(problemsOf("Assert.False(result.Exit != 0);").length, 1);
+  });
+
+  test("refuses an exit code inside a lambda", () => {
+    assert.equal(problemsOf("Assert.All(xs, r => Assert.Equal(2, r.Exit));").length, 1);
+  });
+
+  test("allows the exit-code helpers and a count or name that is not an exit code", () => {
+    const text = [
+      "result.AssertExit(0);",
+      "CommandAssert.Exit(0, exitCode, output);",
+      "Assert.Equal(0, count);",
+      "Assert.Equal(0, result.ExitTime);",
+      'Assert.Equal("Exit", name);',
+      "Assert.Equal(0, x); // .Exit",
+      'Assert.True(text.Contains("exitCode == 0"));',
+    ].join("\n");
+
+    assert.deepEqual(problemsOf(text), []);
+  });
+
+  test("allows a DeepEquals passed as an argument of Assert.Equal", () => {
+    assert.deepEqual(problemsOf("Assert.Equal(a, JsonNode.DeepEquals(b, c));"), []);
+  });
+});
+
 describe("readAssertions", () => {
   test("reads the method, the line and the arguments of each call", () => {
     const found = readAssertions("a();\nAssert.True(x == 1, \"m\");\nAssert.False(y);");

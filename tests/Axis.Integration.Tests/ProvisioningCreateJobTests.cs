@@ -90,7 +90,7 @@ public sealed class ProvisioningCreateJobTests(KeycloakFixture keycloak, Mailpit
 
         var result = await run;
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Empty(result.Error);
         Assert.Equal("succeeded", await ScalarAsync(scenario, $"SELECT state FROM platform.jobs WHERE id = '{job}'"));
         Assert.Equal(["tenant", "application", "activate", "invite", "resume"], await StepNamesAsync(scenario, job));
@@ -144,7 +144,7 @@ public sealed class ProvisioningCreateJobTests(KeycloakFixture keycloak, Mailpit
 
         var result = await run;
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Empty(result.Error);
         Assert.Equal("succeeded", await ScalarAsync(scenario, $"SELECT state FROM platform.jobs WHERE id = '{job}'"));
         Assert.Equal("active", (await scenario.RowAsync(id)).Status);
@@ -375,7 +375,7 @@ public sealed class ProvisioningCreateJobTests(KeycloakFixture keycloak, Mailpit
 
         var result = await run;
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, $"SELECT state FROM platform.jobs WHERE id = '{job}'"));
         Assert.Equal("failed", await ScalarAsync(scenario, $"SELECT steps -> 1 ->> 'state' FROM platform.jobs WHERE id = '{job}'"));
         Assert.Contains("Studio:ApplicationsPath", (string)(await ScalarAsync(scenario, $"SELECT error FROM platform.jobs WHERE id = '{job}'"))!, StringComparison.Ordinal);

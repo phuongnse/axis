@@ -327,7 +327,7 @@ public sealed class PublisherContractScenarioTests(PostgreSqlFixture database) :
     private static async Task<string> CreateTenantAsync(AdminScenario scenario)
     {
         var tenant = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(tenant, $"{tenant}.example.test")).Exit);
+        (await scenario.CreateAsync(tenant, $"{tenant}.example.test")).AssertExit(0);
         return tenant;
     }
 

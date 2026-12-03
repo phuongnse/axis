@@ -18,7 +18,7 @@ public sealed class ConnectCommandTests
 
         var exitCode = await Run(extensions, error, development: false, ("Connect:Url", null));
 
-        Assert.Equal(2, exitCode);
+        CommandAssert.Exit(2, exitCode, error.ToString());
         Assert.Contains("Connect:Url", error.ToString(), StringComparison.Ordinal);
     }
 
@@ -30,7 +30,7 @@ public sealed class ConnectCommandTests
 
         var exitCode = await Run(extensions, error, development: false, ("Connect:TokenUrl", "http://login.example.test/token"));
 
-        Assert.Equal(2, exitCode);
+        CommandAssert.Exit(2, exitCode, error.ToString());
         Assert.Contains("Connect:TokenUrl", error.ToString(), StringComparison.Ordinal);
     }
 
@@ -53,7 +53,7 @@ public sealed class ConnectCommandTests
 
         var exitCode = await Run(extensions, error, development: false, (setting, value));
 
-        Assert.Equal(2, exitCode);
+        CommandAssert.Exit(2, exitCode, error.ToString());
         Assert.Contains(named, error.ToString(), StringComparison.Ordinal);
     }
 
@@ -65,7 +65,7 @@ public sealed class ConnectCommandTests
 
         var exitCode = await Run(extensions, error, development: false);
 
-        Assert.Equal(2, exitCode);
+        CommandAssert.Exit(2, exitCode, error.ToString());
         Assert.Contains("Extensions:Path", error.ToString(), StringComparison.Ordinal);
     }
 
@@ -77,7 +77,7 @@ public sealed class ConnectCommandTests
 
         var exitCode = await Run(extensions, error, development: false);
 
-        Assert.Equal(2, exitCode);
+        CommandAssert.Exit(2, exitCode, error.ToString());
         Assert.Contains("Extensions:Path", error.ToString(), StringComparison.Ordinal);
     }
 
@@ -98,7 +98,7 @@ public sealed class ConnectCommandTests
             ("Connect:TokenUrl", "http://login.example.test/token"),
             ("Connect:Urls:TestUrl", "http://service.example.test"));
 
-        Assert.Equal(0, exitCode);
+        CommandAssert.Exit(0, exitCode, error.ToString());
         Assert.Equal(string.Empty, error.ToString());
     }
 

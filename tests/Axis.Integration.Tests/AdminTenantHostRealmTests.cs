@@ -70,10 +70,10 @@ public sealed class AdminTenantHostRealmTests(KeycloakFixture keycloak, PostgreS
         await AssertAudiencesAsync(id, first);
         await AssertAudiencesAsync(other, otherHost, extra);
 
-        Assert.Equal(0, (await HostAsync(scenario, "add", id, third)).Exit);
+        (await HostAsync(scenario, "add", id, third)).AssertExit(0);
         AssertAddresses(await PlatformClientAsync(id), first, third);
         await AssertAudiencesAsync(id, first, third);
-        Assert.Equal(0, (await HostAsync(scenario, "remove", id, third)).Exit);
+        (await HostAsync(scenario, "remove", id, third)).AssertExit(0);
         AssertAddresses(await PlatformClientAsync(id), first);
         await AssertAudiencesAsync(id, first);
 
@@ -89,7 +89,7 @@ public sealed class AdminTenantHostRealmTests(KeycloakFixture keycloak, PostgreS
         var first = $"{id}.example.test";
         await ReplaceAddressesAsync(id, "http://localhost:5206/api/auth/callback");
 
-        Assert.Equal(0, (await HostAsync(scenario, "add", id, $"extra-{id}.example.test")).Exit);
+        (await HostAsync(scenario, "add", id, $"extra-{id}.example.test")).AssertExit(0);
 
         AssertAddresses(await PlatformClientAsync(id), first, $"extra-{id}.example.test");
     }
@@ -99,12 +99,12 @@ public sealed class AdminTenantHostRealmTests(KeycloakFixture keycloak, PostgreS
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = await CreateTenantAsync(scenario);
-        Assert.Equal(0, (await HostAsync(scenario, "add", id, $"extra-{id}.example.test")).Exit);
+        (await HostAsync(scenario, "add", id, $"extra-{id}.example.test")).AssertExit(0);
         using var folder = AdminActivateRealmTests.Folder(new AdminActivateRealmTests.Application(), ["sales"], provider: false);
 
         var activated = await scenario.RunAsync(["activate", folder.Path, "--tenant", id], identityProvider: _handler);
 
-        Assert.Equal(0, activated.Exit);
+        activated.AssertExit(0);
         var platform = await PlatformClientAsync(id);
         var site = await ClientAsync(id, "site-sales");
         AssertAddresses(site, $"{id}.example.test", $"extra-{id}.example.test");
@@ -122,7 +122,7 @@ public sealed class AdminTenantHostRealmTests(KeycloakFixture keycloak, PostgreS
         var main = await CreateTenantAsync(scenario);
         var outside = await CreateTenantAsync(scenario);
         var preview = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.RunAsync(AdminScenario.PreviewArgs(preview, main, $"{preview}.example.test"), identityProvider: _handler, extra: Settings())).Exit);
+        (await scenario.RunAsync(AdminScenario.PreviewArgs(preview, main, $"{preview}.example.test"), identityProvider: _handler, extra: Settings())).AssertExit(0);
         await scenario.PointSignInAsync(outside, new Uri("https://idp.outside.test/realms/x"), "axis");
         var mainBefore = Canonical(await PlatformClientAsync(main));
         var outsideBefore = Canonical(await PlatformClientAsync(outside));
@@ -130,8 +130,8 @@ public sealed class AdminTenantHostRealmTests(KeycloakFixture keycloak, PostgreS
         var onPreview = await HostAsync(scenario, "add", preview, $"p2-{preview}.example.test");
         var onOutside = await HostAsync(scenario, "add", outside, $"p3-{outside}.example.test");
 
-        Assert.Equal(0, onPreview.Exit);
-        Assert.Equal(0, onOutside.Exit);
+        onPreview.AssertExit(0);
+        onOutside.AssertExit(0);
         Assert.Equal(mainBefore, Canonical(await PlatformClientAsync(main)));
         Assert.Equal(outsideBefore, Canonical(await PlatformClientAsync(outside)));
     }
@@ -151,7 +151,7 @@ public sealed class AdminTenantHostRealmTests(KeycloakFixture keycloak, PostgreS
         var id = scenario.NewTenantId();
         _realms.Add(id);
         var created = await scenario.RunAsync(AdminScenario.CreateArgs(id, $"{id}.example.test"), identityProvider: _handler, extra: Settings());
-        Assert.Equal(0, created.Exit);
+        created.AssertExit(0);
         return id;
     }
 

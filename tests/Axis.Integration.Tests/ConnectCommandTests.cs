@@ -76,7 +76,7 @@ public sealed class ConnectCommandTests(PostgreSqlFixture database, KeycloakFixt
                 exitCode = await command;
             }
 
-            Assert.Equal(0, exitCode);
+            CommandAssert.Exit(0, exitCode, error.ToString());
             Assert.Equal(string.Empty, error.ToString());
             Assert.Equal("succeeded", await CallStateAsync(tenantDatabase, callId));
             var request = Assert.Single(stub.Requests);
@@ -123,7 +123,7 @@ public sealed class ConnectCommandTests(PostgreSqlFixture database, KeycloakFixt
                 CancellationToken,
                 server: factory.Server.CreateHandler());
 
-            Assert.Equal(1, exitCode);
+            CommandAssert.Exit(1, exitCode, error.ToString());
             Assert.Contains("test-package", error.ToString(), StringComparison.Ordinal);
             Assert.Contains("1.0.0", error.ToString(), StringComparison.Ordinal);
             Assert.Empty(stub.Requests);
@@ -157,7 +157,7 @@ public sealed class ConnectCommandTests(PostgreSqlFixture database, KeycloakFixt
             }
 
             await two.Cancellation.CancelAsync();
-            Assert.All(await Task.WhenAll(two.CommandA, two.CommandB), exitCode => Assert.Equal(0, exitCode));
+            Assert.All(await Task.WhenAll(two.CommandA, two.CommandB), exitCode => CommandAssert.Exit(0, exitCode, $"{two.ErrorA}{two.ErrorB}"));
             Assert.Equal(string.Empty, two.ErrorA.ToString());
             Assert.Equal(string.Empty, two.ErrorB.ToString());
         });
@@ -179,7 +179,7 @@ public sealed class ConnectCommandTests(PostgreSqlFixture database, KeycloakFixt
                 "The instances did not exit after the revoke.",
                 TimeSpan.FromSeconds(60));
 
-            Assert.All(await Task.WhenAll(two.CommandA, two.CommandB), exitCode => Assert.Equal(1, exitCode));
+            Assert.All(await Task.WhenAll(two.CommandA, two.CommandB), exitCode => CommandAssert.Exit(1, exitCode, $"{two.ErrorA}{two.ErrorB}"));
             Assert.NotEqual(string.Empty, two.ErrorA.ToString());
             Assert.NotEqual(string.Empty, two.ErrorB.ToString());
             Assert.Equal("pending", await CallStateAsync(two.TenantDatabase, lateCallId));

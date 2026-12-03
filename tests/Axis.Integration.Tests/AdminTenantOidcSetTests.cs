@@ -39,14 +39,14 @@ public sealed class AdminTenantOidcSetTests(PostgreSqlFixture database, Keycloak
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         var before = await scenario.RowAsync(id);
 
         var result = await scenario.RunAsync(
             ["tenant", "oidc", "set", id, "--endpoint-audience", "axis-endpoints", "--service-audience", "axis-services"],
             extra: _directory);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal([$"{id} oidc ok"], result.Output);
         Assert.Empty(result.Error);
         var row = await scenario.RowAsync(id);
@@ -70,7 +70,7 @@ public sealed class AdminTenantOidcSetTests(PostgreSqlFixture database, Keycloak
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         var version = (await scenario.RowAsync(id)).Version;
         var snapshot = await scenario.SnapshotAsync();
         var records = (await scenario.AuditRecordsAsync()).Count;
@@ -81,7 +81,7 @@ public sealed class AdminTenantOidcSetTests(PostgreSqlFixture database, Keycloak
         // The client secret variable is set, so the old option would have found its value.
         var result = await scenario.RunAsync(args, extra: _directory);
 
-        Assert.Equal(2, result.Exit);
+        result.AssertExit(2);
         Assert.Empty(result.Output);
         Assert.NotEmpty(result.Error);
         Assert.Equal(version, (await scenario.RowAsync(id)).Version);
@@ -95,8 +95,8 @@ public sealed class AdminTenantOidcSetTests(PostgreSqlFixture database, Keycloak
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var main = scenario.NewTenantId();
         var preview = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(main, $"{main}.example.test")).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(AdminScenario.PreviewArgs(preview, main, $"{preview}.example.test"))).Exit);
+        (await scenario.CreateAsync(main, $"{main}.example.test")).AssertExit(0);
+        (await scenario.RunAsync(AdminScenario.PreviewArgs(preview, main, $"{preview}.example.test"))).AssertExit(0);
         var snapshot = await scenario.SnapshotAsync();
         var records = (await scenario.AuditRecordsAsync()).Count;
 
@@ -111,7 +111,7 @@ public sealed class AdminTenantOidcSetTests(PostgreSqlFixture database, Keycloak
 
         Assert.All(refusals, refusal =>
         {
-            Assert.Equal(2, refusal.Exit);
+            refusal.AssertExit(2);
             Assert.Empty(refusal.Output);
             Assert.NotEmpty(refusal.Error);
         });
@@ -124,7 +124,7 @@ public sealed class AdminTenantOidcSetTests(PostgreSqlFixture database, Keycloak
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         var first = NewKeyPem();
         var second = NewKeyPem();
         var firstId = KeyId(first, out var firstPublic);
@@ -137,7 +137,7 @@ public sealed class AdminTenantOidcSetTests(PostgreSqlFixture database, Keycloak
         // One run turns fapi2 on and adds the first key. The key id and the public key are printed, never the private key.
         var added = await scenario.RunAsync(["tenant", "oidc", "set", id, "--client-key", "--profile", "fapi2"], extra: Key(first));
 
-        Assert.Equal(0, added.Exit);
+        added.AssertExit(0);
         Assert.Empty(added.Error);
         Assert.Equal([$"{id} oidc ok", $"{id} client-key {firstId}", .. Lines(firstPublic)], added.Output);
         var row = await scenario.RowAsync(id);
@@ -156,7 +156,7 @@ public sealed class AdminTenantOidcSetTests(PostgreSqlFixture database, Keycloak
         // Without the variable, the key is all of standard input. The newest key comes first and the older one moves to the previous columns.
         var piped = await scenario.RunAsync(["tenant", "oidc", "set", id, "--client-key"], withClientSecret: false, extra: _directory, input: second);
 
-        Assert.Equal(0, piped.Exit);
+        piped.AssertExit(0);
         Assert.Equal([$"{id} oidc ok", $"{id} client-key {secondId}", .. Lines(secondPublic)], piped.Output);
         var both = await scenario.RowAsync(id);
         Assert.Equal(secondId, both.OidcClientKeyId);
@@ -171,7 +171,7 @@ public sealed class AdminTenantOidcSetTests(PostgreSqlFixture database, Keycloak
         // Retiring the newest key leaves the other one as the key that the server signs with.
         var retired = await scenario.RunAsync(["tenant", "oidc", "set", id, "--retire-client-key", secondId], extra: _directory);
 
-        Assert.Equal(0, retired.Exit);
+        retired.AssertExit(0);
         Assert.Equal([$"{id} oidc ok"], retired.Output);
         var one = await scenario.RowAsync(id);
         Assert.Equal(firstId, one.OidcClientKeyId);
@@ -184,10 +184,10 @@ public sealed class AdminTenantOidcSetTests(PostgreSqlFixture database, Keycloak
         Assert.Equal([$"retireClientKey:{secondId}"], records[^1].Changed);
 
         // Retiring the older of two keys keeps the newest one.
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "oidc", "set", id, "--client-key"], extra: Key(second))).Exit);
+        (await scenario.RunAsync(["tenant", "oidc", "set", id, "--client-key"], extra: Key(second))).AssertExit(0);
         var older = await scenario.RunAsync(["tenant", "oidc", "set", id, "--retire-client-key", firstId], extra: _directory);
 
-        Assert.Equal(0, older.Exit);
+        older.AssertExit(0);
         var rest = await scenario.RowAsync(id);
         Assert.Equal(secondId, rest.OidcClientKeyId);
         Assert.Null(rest.OidcPreviousClientKeyId);
@@ -201,14 +201,14 @@ public sealed class AdminTenantOidcSetTests(PostgreSqlFixture database, Keycloak
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         var pem = NewKeyPem();
         var keyId = KeyId(pem, out _);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "oidc", "set", id, "--client-key", "--profile", "fapi2"], extra: Key(pem))).Exit);
+        (await scenario.RunAsync(["tenant", "oidc", "set", id, "--client-key", "--profile", "fapi2"], extra: Key(pem))).AssertExit(0);
 
         var result = await scenario.RunAsync(["tenant", "oidc", "set", id, "--profile", "standard", "--retire-client-key", keyId], extra: _directory);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         var row = await scenario.RowAsync(id);
         Assert.Equal(TenantSignInProfiles.Standard, row.OidcProfile);
         Assert.Null(row.OidcClientKey);
@@ -222,13 +222,13 @@ public sealed class AdminTenantOidcSetTests(PostgreSqlFixture database, Keycloak
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var two = scenario.NewTenantId();
         var one = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(two, $"{two}.example.test")).Exit);
-        Assert.Equal(0, (await scenario.CreateAsync(one, $"{one}.example.test")).Exit);
+        (await scenario.CreateAsync(two, $"{two}.example.test")).AssertExit(0);
+        (await scenario.CreateAsync(one, $"{one}.example.test")).AssertExit(0);
         var first = NewKeyPem();
         var second = NewKeyPem();
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "oidc", "set", two, "--client-key", "--profile", "fapi2"], extra: Key(first))).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "oidc", "set", two, "--client-key"], extra: Key(second))).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "oidc", "set", one, "--client-key", "--profile", "fapi2"], extra: Key(first))).Exit);
+        (await scenario.RunAsync(["tenant", "oidc", "set", two, "--client-key", "--profile", "fapi2"], extra: Key(first))).AssertExit(0);
+        (await scenario.RunAsync(["tenant", "oidc", "set", two, "--client-key"], extra: Key(second))).AssertExit(0);
+        (await scenario.RunAsync(["tenant", "oidc", "set", one, "--client-key", "--profile", "fapi2"], extra: Key(first))).AssertExit(0);
         var snapshot = await scenario.SnapshotAsync();
         var records = (await scenario.AuditRecordsAsync()).Count;
 
@@ -262,7 +262,7 @@ public sealed class AdminTenantOidcSetTests(PostgreSqlFixture database, Keycloak
         foreach (var (args, extra, input) in refusals)
         {
             var refusal = await scenario.RunAsync(args, withClientSecret: false, extra: extra, input: input);
-            Assert.Equal(2, refusal.Exit);
+            refusal.AssertExit(2);
             Assert.Empty(refusal.Output);
             Assert.NotEmpty(refusal.Error);
         }
@@ -277,7 +277,7 @@ public sealed class AdminTenantOidcSetTests(PostgreSqlFixture database, Keycloak
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
 
         // A key id is base64url text, so about one in 4096 starts with two dashes.
         string dashed;
@@ -290,17 +290,17 @@ public sealed class AdminTenantOidcSetTests(PostgreSqlFixture database, Keycloak
         while (!dashedId.StartsWith("--", StringComparison.Ordinal));
 
         var other = NewKeyPem();
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "oidc", "set", id, "--client-key", "--profile", "fapi2"], extra: Key(dashed))).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "oidc", "set", id, "--client-key"], extra: Key(other))).Exit);
+        (await scenario.RunAsync(["tenant", "oidc", "set", id, "--client-key", "--profile", "fapi2"], extra: Key(dashed))).AssertExit(0);
+        (await scenario.RunAsync(["tenant", "oidc", "set", id, "--client-key"], extra: Key(other))).AssertExit(0);
 
         var retired = await scenario.RunAsync(["tenant", "oidc", "set", id, "--retire-client-key", dashedId], extra: _directory);
 
-        Assert.Equal(0, retired.Exit);
+        retired.AssertExit(0);
         Assert.Equal(KeyId(other, out _), (await scenario.RowAsync(id)).OidcClientKeyId);
 
         // A value that is a known option is still a missing value.
         var missing = await scenario.RunAsync(["tenant", "oidc", "set", id, "--profile", "--client-key"], withClientSecret: false, extra: _directory);
-        Assert.Equal(2, missing.Exit);
+        missing.AssertExit(2);
     }
 
     [Fact]
@@ -315,12 +315,12 @@ public sealed class AdminTenantOidcSetTests(PostgreSqlFixture database, Keycloak
 
         Assert.Equal(HttpStatusCode.Unauthorized, await StatusAsync(client, id, token));
 
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "oidc", "set", id, "--service-audience", "axis-services"], extra: _directory)).Exit);
+        (await scenario.RunAsync(["tenant", "oidc", "set", id, "--service-audience", "axis-services"], extra: _directory)).AssertExit(0);
         await RefreshAsync(factory);
 
         Assert.NotEqual(HttpStatusCode.Unauthorized, await StatusAsync(client, id, token));
 
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "oidc", "set", id, "--service-audience", ""], extra: _directory)).Exit);
+        (await scenario.RunAsync(["tenant", "oidc", "set", id, "--service-audience", ""], extra: _directory)).AssertExit(0);
         await RefreshAsync(factory);
 
         Assert.Equal(HttpStatusCode.Unauthorized, await StatusAsync(client, id, token));
@@ -410,7 +410,7 @@ public sealed class AdminTenantOidcSetTests(PostgreSqlFixture database, Keycloak
     private static async Task<string> CreateServedTenantAsync(AdminScenario scenario, Uri authority)
     {
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await CreateAsync(scenario, id, $"{id}.example.test", authority)).Exit);
+        (await CreateAsync(scenario, id, $"{id}.example.test", authority)).AssertExit(0);
         await using (var context = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(scenario.Platform).Options))
         {
             context.TenantBindings.Add(new TenantBindingRow { TenantId = id, Name = UrlBinding, Kind = "url", Url = "https://purchasing.example.test" });
@@ -419,7 +419,7 @@ public sealed class AdminTenantOidcSetTests(PostgreSqlFixture database, Keycloak
             await context.SaveChangesAsync(CancellationToken);
         }
 
-        Assert.Equal(0, (await scenario.RunAsync(["activate", _sample, "--tenant", id])).Exit);
+        (await scenario.RunAsync(["activate", _sample, "--tenant", id])).AssertExit(0);
         return id;
     }
 }

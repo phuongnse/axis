@@ -58,7 +58,7 @@ public sealed class BackupRestorePerformanceTests(AdminBackupFixture fixture) : 
         var backupElapsed = stopwatch.Elapsed;
 
         TestContext.Current.TestOutputHelper?.WriteLine($"The backup took {backupElapsed}, and the archive is {new FileInfo(file).Length} bytes.");
-        Assert.Equal(0, backup.Exit);
+        backup.AssertExit(0);
         Assert.True(backupElapsed < _backupTime, $"The backup took {backupElapsed}.");
 
         var newId = fixture.Scenario.NewTenantId();
@@ -70,7 +70,7 @@ public sealed class BackupRestorePerformanceTests(AdminBackupFixture fixture) : 
         var restoreElapsed = stopwatch.Elapsed;
 
         TestContext.Current.TestOutputHelper?.WriteLine($"The restore took {restoreElapsed}.");
-        Assert.Equal(0, restore.Exit);
+        restore.AssertExit(0);
         Assert.True(restoreElapsed < _restoreTime, $"The restore took {restoreElapsed}.");
         var original = Database(fixture.TenantId);
         var restored = Database(newId);

@@ -1,4 +1,5 @@
 using Axis.Admin;
+using Axis.Configuration.Tests;
 using Microsoft.Extensions.Configuration;
 
 namespace Axis.Integration.Tests;
@@ -40,7 +41,7 @@ public sealed class AdminCellOperatorUsageTests(PostgreSqlFixture database) : IC
 
         var exit = await AdminCommands.RunAsync(["cell", "operator", "invite", Email], new ConfigurationBuilder().Build(), output, error, CancellationToken);
 
-        Assert.Equal(2, exit);
+        CommandAssert.Exit(2, exit, $"{output}{error}");
         Assert.Equal("", output.ToString());
         Assert.Contains("Cell:Id", error.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("example.test", error.ToString(), StringComparison.Ordinal);
@@ -62,7 +63,7 @@ public sealed class AdminCellOperatorUsageTests(PostgreSqlFixture database) : IC
 
         var exit = await AdminCommands.RunAsync(args, configuration, output, error, CancellationToken);
 
-        Assert.Equal(2, exit);
+        CommandAssert.Exit(2, exit, $"{output}{error}");
         Assert.Equal("", output.ToString());
         Assert.StartsWith("Usage:", error.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("example.test", error.ToString(), StringComparison.Ordinal);
@@ -76,7 +77,7 @@ public sealed class AdminCellOperatorUsageTests(PostgreSqlFixture database) : IC
         var result = await scenario.RunAsync(
             ["cell", "operator", "client", "add", "control-plane"], extra: new Dictionary<string, string?> { ["Tenancy:Source"] = "directory" });
 
-        Assert.Equal(2, result.Exit);
+        result.AssertExit(2);
         Assert.Empty(result.Output);
         Assert.Contains(result.Error, line => line.Contains("Cell:Id", StringComparison.Ordinal));
         Assert.Empty(scenario.IdentityProvider.Paths);
@@ -99,7 +100,7 @@ public sealed class AdminCellOperatorUsageTests(PostgreSqlFixture database) : IC
                 ["Tenancy:Source"] = "directory",
             });
 
-        Assert.Equal(2, result.Exit);
+        result.AssertExit(2);
         Assert.Empty(result.Output);
         Assert.Empty(scenario.IdentityProvider.Paths);
         Assert.Empty(await scenario.AuditRecordsAsync());

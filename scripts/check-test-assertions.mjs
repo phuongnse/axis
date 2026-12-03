@@ -2,9 +2,12 @@
 //
 // Usage: node scripts/check-test-assertions.mjs
 //
-// See docs/testing.md#rules-for-tests. Reads each Assert.True and Assert.False call in the .NET test projects, across
-// lines, and prints path:line for each one that a rule refuses. Exits 1 when any exists. The rules so far:
+// See docs/testing.md#rules-for-tests. Reads each Assert.True, Assert.False, Assert.Equal and Assert.NotEqual call in the
+// .NET test projects, across lines, and prints path:line for each one that a rule refuses. Exits 1 when any exists. The rules:
 // - Assert.True or Assert.False over DeepEquals. Use JsonAssert.Equal, which names the first difference.
+// - Assert.Equal or Assert.NotEqual against an exit code, a value named Exit, ExitCode, exit or exitCode. Use
+//   CommandAssert.Exit or AdminResult.AssertExit, which print the command's output.
+// - Assert.True or Assert.False that compares an exit code with == or !=. The same helpers apply.
 // The files are the .cs files under tests/, controlplane/tests/ and samples/packages/*Tests/.
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
@@ -13,11 +16,29 @@ import { fileURLToPath } from 'node:url'
 
 const scriptRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
+// An argument that is an exit code: the expression ends in .Exit, .ExitCode, exit or exitCode.
+const exitName = /(^|[.\s])(Exit|ExitCode|exit|exitCode)$/
+// A condition that compares an exit code with == or != on either side.
+const exitComparison = /\b(Exit|ExitCode|exit|exitCode)\s*[!=]=|[!=]=\s*[\w.]*\b(Exit|ExitCode|exit|exitCode)\b/
+const exitMessage = (call) =>
+  `Assert.${call.method} over an exit code. Use CommandAssert.Exit(expected, actual, output) or AdminResult.AssertExit(expected), which print the command's output.`
+
 const rules = [
   {
-    refuses: (call) => /\bDeepEquals\b/.test(call.args[0] ?? ''),
+    refuses: (call) => ['True', 'False'].includes(call.method) && /\bDeepEquals\b/.test(call.args[0] ?? ''),
     message: (call) =>
       `Assert.${call.method} over DeepEquals. Use JsonAssert.Equal(expected, actual), which names the first difference.`,
+  },
+  {
+    refuses: (call) =>
+      ['Equal', 'NotEqual'].includes(call.method) &&
+      call.args.length === 2 &&
+      call.args.some((arg) => exitName.test(arg.trim())),
+    message: exitMessage,
+  },
+  {
+    refuses: (call) => ['True', 'False'].includes(call.method) && exitComparison.test(call.args[0] ?? ''),
+    message: exitMessage,
   },
 ]
 
@@ -174,13 +195,14 @@ function readArguments(text, open) {
 }
 
 /**
- * Returns [{ method, line, args }] for each Assert.True( and Assert.False( call in text, outside strings and comments.
+ * Returns [{ method, line, args }] for each Assert.True, Assert.False, Assert.Equal and Assert.NotEqual call in text,
+ * outside strings and comments.
  * line is 1-based and counts from the line of "Assert.", and args are the call's arguments split at top-level commas,
  * with the contents of strings and comments blanked.
  */
 export function readAssertions(text) {
   const found = []
-  const call = /^Assert\.(True|False)\s*\(/
+  const call = /^Assert\.(True|False|Equal|NotEqual)\s*\(/
   let line = 1
   let i = 0
   while (i < text.length) {

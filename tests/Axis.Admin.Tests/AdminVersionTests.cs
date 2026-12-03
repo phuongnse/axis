@@ -1,5 +1,6 @@
 using System.Reflection;
 using Axis.Admin;
+using Axis.Configuration.Tests;
 using Microsoft.Extensions.Configuration;
 
 namespace Axis.Admin.Tests;
@@ -17,7 +18,7 @@ public sealed class AdminVersionTests
         var exit = await AdminCommands.RunAsync(["version"], new ConfigurationBuilder().Build(), output, error, CancellationToken);
 
         var expected = typeof(AdminCommands).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
-        Assert.Equal(0, exit);
+        CommandAssert.Exit(0, exit, $"{output}{error}");
         Assert.Equal(expected + Environment.NewLine, output.ToString());
         Assert.DoesNotContain('+', expected);
         Assert.Equal("", error.ToString());
@@ -31,7 +32,7 @@ public sealed class AdminVersionTests
 
         var exit = await AdminCommands.RunAsync(["version", "--x"], new ConfigurationBuilder().Build(), output, error, CancellationToken);
 
-        Assert.Equal(2, exit);
+        CommandAssert.Exit(2, exit, $"{output}{error}");
         Assert.Equal("", output.ToString());
         Assert.StartsWith("Usage:", error.ToString(), StringComparison.Ordinal);
         Assert.Contains("version", error.ToString(), StringComparison.Ordinal);

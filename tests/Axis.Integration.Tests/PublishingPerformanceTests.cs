@@ -76,7 +76,7 @@ public sealed class PublishingPerformanceTests(PostgreSqlFixture database) : ICl
         string[] ids = [scenario.NewTenantId(), scenario.NewTenantId()];
         foreach (var id in ids)
         {
-            Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+            (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         }
 
         var applicationId = Guid.NewGuid();
@@ -91,7 +91,7 @@ public sealed class PublishingPerformanceTests(PostgreSqlFixture database) : ICl
         stopwatch.Stop();
         var activateElapsed = stopwatch.Elapsed;
         TestContext.Current.TestOutputHelper?.WriteLine($"Activate took {activateElapsed}.");
-        Assert.Equal(0, activate.Exit);
+        activate.AssertExit(0);
         Assert.Empty(activate.Error);
         Assert.Equal(_steps.Select(step => $"{ids[0]} {step} ok"), activate.Output);
 
@@ -126,7 +126,7 @@ public sealed class PublishingPerformanceTests(PostgreSqlFixture database) : ICl
             await stop.CancelAsync();
         }
 
-        Assert.Equal(0, (await publisher).Exit);
+        (await publisher).AssertExit(0);
         TestContext.Current.TestOutputHelper?.WriteLine($"The publish took {publishElapsed}.");
         var release = await ScalarAsync(scenario, ids[1], $"SELECT release_id FROM axis.publish_requests WHERE id = '{request}'");
         Assert.NotNull(release);

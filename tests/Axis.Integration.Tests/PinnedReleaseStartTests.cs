@@ -117,7 +117,7 @@ public sealed class PinnedReleaseStartTests(PostgreSqlFixture database) : IClass
 
         var (exitCode, text) = await RunWorkerAsync(connectionString, newer.Path, stopWhenStarted: false);
 
-        Assert.True(exitCode == 1, $"Exit code {exitCode}. Output:{Environment.NewLine}{text}");
+        CommandAssert.Exit(1, exitCode, text);
         Assert.True(text.Contains(DiagnosticCodes.PinnedPackageVersionMissing, StringComparison.Ordinal), text);
     }
 
@@ -130,7 +130,7 @@ public sealed class PinnedReleaseStartTests(PostgreSqlFixture database) : IClass
 
         var (exitCode, text) = await RunWorkerAsync(connectionString, both.Path, stopWhenStarted: true);
 
-        Assert.True(exitCode == 0, $"Exit code {exitCode}. Output:{Environment.NewLine}{text}");
+        CommandAssert.Exit(0, exitCode, text);
         Assert.DoesNotContain(DiagnosticCodes.PinnedPackageVersionMissing, text, StringComparison.Ordinal);
     }
 

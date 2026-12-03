@@ -52,7 +52,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
         await fixture.ExecuteAsync(
             "INSERT INTO axis.sessions (id_hash, user_id, display_name, roles, signed_in_at, last_request_at) "
             + "VALUES (sha256(gen_random_uuid()::text::bytea), 'requester', 'Requester User', '{employee}', now(), now())");
-        Assert.Equal(0, (await fixture.BackupAsync(file)).Exit);
+        (await fixture.BackupAsync(file)).AssertExit(0);
         var original = await scenario.RowAsync(fixture.TenantId);
         var originalHosts = await scenario.HostsAsync(fixture.TenantId);
         var newId = scenario.NewTenantId();
@@ -60,7 +60,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
 
         var result = await RestoreAsync(file, newId, newHost);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal(_steps.Select(step => $"{newId} {step} ok"), result.Output);
         Assert.Empty(result.Error);
         var row = await scenario.RowAsync(newId);
@@ -88,15 +88,15 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
 
         // The operator sets the secret bindings, which the archive never held, and resumes the tenant.
         var setBinding = await scenario.RunAsync(["tenant", "binding", "set", newId, PurchasingBindings.ClientSecret, "--secret"], input: "restored-token", extra: AdminScenario.Directory);
-        Assert.Equal(0, setBinding.Exit);
+        setBinding.AssertExit(0);
         Assert.Equal([$"{newId} binding ok"], setBinding.Output);
         foreach (var name in new[] { CompanyBindings.ClientId, CompanyBindings.ClientSecret, PurchasingBindings.ClientId, PurchasingBindings.WebhookSecret })
         {
             var setCompany = await scenario.RunAsync(["tenant", "binding", "set", newId, name, "--secret"], input: $"{name}-restored", extra: AdminScenario.Directory);
-            Assert.Equal(0, setCompany.Exit);
+            setCompany.AssertExit(0);
         }
 
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "resume", newId])).Exit);
+        (await scenario.RunAsync(["tenant", "resume", newId])).AssertExit(0);
         await RefreshAsync(server);
 
         using (var served = await restored.SendAsync(Request("/api/me", newHost), CancellationToken))
@@ -140,10 +140,10 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
         var siteHost = $"site-{newId}.example.test";
         var plainHost = $"{newId}.example.test";
 
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "host", "add", fixture.TenantId, siteHost, "--site", "shop"], extra: AdminScenario.Directory)).Exit);
+        (await scenario.RunAsync(["tenant", "host", "add", fixture.TenantId, siteHost, "--site", "shop"], extra: AdminScenario.Directory)).AssertExit(0);
         try
         {
-            Assert.Equal(0, (await fixture.BackupAsync(file)).Exit);
+            (await fixture.BackupAsync(file)).AssertExit(0);
             using var manifest = JsonDocument.Parse(ReadManifest(file));
             var directory = manifest.RootElement.GetProperty("directory");
             var site = Assert.Single(directory.GetProperty("sites").EnumerateArray());
@@ -152,10 +152,10 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
             Assert.Contains(siteHost, directory.GetProperty("hosts").EnumerateArray().Select(host => host.GetString()));
 
             // The host name is free for the restored tenant only once the original tenant gives it up.
-            Assert.Equal(0, (await scenario.RunAsync(["tenant", "host", "remove", fixture.TenantId, siteHost], extra: AdminScenario.Directory)).Exit);
+            (await scenario.RunAsync(["tenant", "host", "remove", fixture.TenantId, siteHost], extra: AdminScenario.Directory)).AssertExit(0);
             var result = await scenario.RunAsync(RestoreArgs(file, newId, plainHost, siteHost.ToUpperInvariant()), path: fixture.Tools.PathSetting);
 
-            Assert.Equal(0, result.Exit);
+            result.AssertExit(0);
             Assert.Equal(new Dictionary<string, string> { [siteHost.ToUpperInvariant()] = "shop" }, await scenario.SitesAsync(newId));
             Assert.Equal(2, (await scenario.HostsAsync(newId)).Length);
         }
@@ -180,12 +180,12 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
             + $"INSERT INTO axis.file_contents (file_id, content) VALUES ('{fileId:D}', decode('{Convert.ToHexStringLower(bytes)}', 'hex'))");
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.tar");
-        Assert.Equal(0, (await fixture.BackupAsync(file)).Exit);
+        (await fixture.BackupAsync(file)).AssertExit(0);
         var newId = fixture.Scenario.NewTenantId();
 
         var result = await RestoreAsync(file, newId, $"{newId}.example.test");
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal(
             Convert.ToHexStringLower(bytes),
             await ScalarInRestoredAsync(newId, $"SELECT encode(content, 'hex') FROM axis.file_contents WHERE file_id = '{fileId:D}'"));
@@ -235,7 +235,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
 
         var result = await RestoreAsync(file, id, host);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         string[] steps = ["check", "entry", "roles", "database", "restore", "grants", "migrations", "grants", "work", "sessions", "role-check", "version"];
         Assert.Equal(steps.Select(step => $"{id} {step} ok"), result.Output);
         var row = await scenario.RowAsync(id);
@@ -244,7 +244,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
 
         await using var server = CreateDirectoryServer(scenario.Platform);
         using var client = server.CreateClient().SignedInAs("requester");
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "resume", id])).Exit);
+        (await scenario.RunAsync(["tenant", "resume", id])).AssertExit(0);
         await RefreshAsync(server);
         using var served = await client.SendAsync(Request("/api/me", host), CancellationToken);
         Assert.Equal(HttpStatusCode.OK, served.StatusCode);
@@ -257,7 +257,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
     {
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.tar");
-        Assert.Equal(0, (await fixture.BackupAsync(file)).Exit);
+        (await fixture.BackupAsync(file)).AssertExit(0);
         var scenario = fixture.Scenario;
         var content = Encoding.UTF8.GetBytes("x");
         var unsafeNames = new[] { "studio/../x", "studio//x", "studio/", "studio/a/./b", "studio//etc/passwd", "studio/a\\b" };
@@ -270,7 +270,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
 
             var result = await scenario.RunAsync(RestoreArgs(archive, id, $"{id}.example.test"), path: fixture.Tools.PathSetting);
 
-            Assert.True(result.Exit == 2, $"{name} exited with {result.Exit}");
+            result.AssertExit(2);
             Assert.Equal([$"{id} check failed: the archive holds an unsafe Studio path: {name}"], result.Output);
             Assert.Empty(result.Error);
             await AssertNothingCreatedAsync(id, entries);
@@ -280,7 +280,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
         var duplicate = Rewrite(file, folder.Path, "duplicate", _ => { }, ("studio/a.json", content), ("studio/a.json", content));
         var duplicateId = scenario.NewTenantId();
         var duplicateResult = await scenario.RunAsync(RestoreArgs(duplicate, duplicateId, $"{duplicateId}.example.test"), path: fixture.Tools.PathSetting);
-        Assert.Equal(2, duplicateResult.Exit);
+        duplicateResult.AssertExit(2);
         Assert.Equal([$"{duplicateId} check failed: the archive holds an unsafe Studio path: studio/a.json"], duplicateResult.Output);
     }
 
@@ -289,7 +289,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
     {
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.tar");
-        Assert.Equal(0, (await fixture.BackupAsync(file)).Exit);
+        (await fixture.BackupAsync(file)).AssertExit(0);
         var archive = Rewrite(file, folder.Path, "studio", _ => { }, ("studio/app/application.json", Encoding.UTF8.GetBytes("{}")));
         using var studio = new TemporaryFolder();
         var scenario = fixture.Scenario;
@@ -300,7 +300,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
             path: fixture.Tools.PathSetting,
             extra: new Dictionary<string, string?> { ["Studio:ApplicationsPath"] = studio.Path });
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal(_steps.Select(step => $"{id} {step} ok"), result.Output);
         Assert.Equal([$"{id} warning the archive holds Studio files, and a restore outside a cell does not write them"], result.Error);
         Assert.Empty(Directory.EnumerateFileSystemEntries(studio.Path));
@@ -311,7 +311,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
     {
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.tar");
-        Assert.Equal(0, (await fixture.BackupAsync(file)).Exit);
+        (await fixture.BackupAsync(file)).AssertExit(0);
         var scenario = fixture.Scenario;
 
         var unreadable = Path.Combine(folder.Path, "unreadable.tar");
@@ -348,7 +348,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
                 RestoreArgs(source, id, host ?? $"{id}.example.test"),
                 path: fixture.Tools.PathSetting);
 
-            Assert.True(result.Exit == 2, $"{name} exited with {result.Exit}");
+            result.AssertExit(2);
             Assert.Single(result.Output);
             Assert.StartsWith($"{id} check failed: ", result.Output[0], StringComparison.Ordinal);
             Assert.Contains(message, result.Output[0], StringComparison.Ordinal);
@@ -359,7 +359,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
         // An existing id is refused whether the tenant is active or suspended, and the tenant stays as it was.
         var before = await scenario.SnapshotAsync();
         var existing = await RestoreAsync(file, fixture.TenantId, "other.example.test");
-        Assert.Equal(2, existing.Exit);
+        existing.AssertExit(2);
         Assert.Contains(fixture.TenantId, existing.Output.Single(), StringComparison.Ordinal);
         Assert.Contains("already exists", existing.Output.Single(), StringComparison.Ordinal);
         Assert.Equal(before, await scenario.SnapshotAsync());
@@ -367,7 +367,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
         var noSecretId = scenario.NewTenantId();
         var entriesBefore = await scenario.CountEntriesAsync();
         var noSecret = await RestoreAsync(file, noSecretId, $"{noSecretId}.example.test", withClientSecret: false);
-        Assert.Equal(2, noSecret.Exit);
+        noSecret.AssertExit(2);
         Assert.Empty(noSecret.Output);
         Assert.Contains("AXIS_OIDC_CLIENT_SECRET", noSecret.Error[0], StringComparison.Ordinal);
         await AssertNothingCreatedAsync(noSecretId, entriesBefore);
@@ -375,7 +375,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
         var noTool = await scenario.RunAsync(
             ["tenant", "restore", file, "--tenant", noSecretId, "--host", $"{noSecretId}.example.test", .. AdminScenario.BackupKeyArgs],
             path: folder.Path);
-        Assert.Equal(2, noTool.Exit);
+        noTool.AssertExit(2);
         Assert.Empty(noTool.Output);
         Assert.Contains("pg_restore", noTool.Error[0], StringComparison.Ordinal);
         await AssertNothingCreatedAsync(noSecretId, entriesBefore);
@@ -384,7 +384,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
             ["tenant", "restore", file, "--tenant", noSecretId, "--host", $"{noSecretId}.example.test", .. AdminScenario.BackupKeyArgs],
             path: fixture.Tools.PathSetting,
             extra: new Dictionary<string, string?> { ["Extensions:Path"] = folder.Path });
-        Assert.Equal(2, noPackages.Exit);
+        noPackages.AssertExit(2);
         Assert.Contains("payment-references", noPackages.Output.Single(), StringComparison.Ordinal);
         Assert.Contains("payment-terms", noPackages.Output.Single(), StringComparison.Ordinal);
         await AssertNothingCreatedAsync(noSecretId, entriesBefore);
@@ -401,7 +401,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
         foreach (var usage in usages)
         {
             var result = await scenario.RunAsync(usage, path: fixture.Tools.PathSetting);
-            Assert.Equal(2, result.Exit);
+            result.AssertExit(2);
             Assert.Empty(result.Output);
             Assert.StartsWith("Usage:", result.Error[0], StringComparison.Ordinal);
         }
@@ -415,7 +415,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
     {
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.tar");
-        Assert.Equal(0, (await fixture.BackupAsync(file)).Exit);
+        (await fixture.BackupAsync(file)).AssertExit(0);
         var scenario = fixture.Scenario;
         var storage = Rewrite(file, folder.Path, "storage", manifest => AddStorageBinding(manifest, "database"));
         var other = Rewrite(file, folder.Path, "storage-other", manifest => AddStorageBinding(manifest, "s3"));
@@ -428,7 +428,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
 
             var check = await scenario.RunAsync(RestoreArgs(refused, refusedId, $"{refusedId}.example.test"), path: fixture.Tools.PathSetting);
 
-            Assert.Equal(2, check.Exit);
+            check.AssertExit(2);
             Assert.Equal([$"{refusedId} check failed: the archive cannot be read"], check.Output.Select(line => line.TrimEnd('.')));
             await AssertNothingCreatedAsync(refusedId, entries);
         }
@@ -436,7 +436,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
         var id = scenario.NewTenantId();
         var result = await RestoreAsync(storage, id, $"{id}.example.test");
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         await using var context = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(scenario.Platform).Options);
         var files = await context.TenantBindings.AsNoTracking().SingleAsync(binding => binding.TenantId == id && binding.Name == "Files", CancellationToken);
         Assert.Equal((DeploymentBindingKinds.Storage, "database"), (files.Kind, files.Url));
@@ -448,14 +448,14 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
     {
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.tar");
-        Assert.Equal(0, (await fixture.BackupAsync(file)).Exit);
+        (await fixture.BackupAsync(file)).AssertExit(0);
         Assert.Contains("\"counts\"", ReadManifest(file), StringComparison.Ordinal);
         var old = Rewrite(file, folder.Path, "no-counts", manifest => manifest.Remove("counts"));
         var id = fixture.Scenario.NewTenantId();
 
         var result = await RestoreAsync(old, id, $"{id}.example.test");
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal(_steps.Select(step => $"{id} {step} ok"), result.Output);
         Assert.Empty(result.Error);
     }
@@ -466,11 +466,11 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
         var scenario = fixture.Scenario;
         var mainId = scenario.NewTenantId();
         var previewId = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(mainId, $"{mainId}.example.test")).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(AdminScenario.PreviewArgs(previewId, mainId, $"{previewId}.example.test"), withClientSecret: false)).Exit);
+        (await scenario.CreateAsync(mainId, $"{mainId}.example.test")).AssertExit(0);
+        (await scenario.RunAsync(AdminScenario.PreviewArgs(previewId, mainId, $"{previewId}.example.test"), withClientSecret: false)).AssertExit(0);
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.tar");
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "backup", previewId, "--out", file, .. AdminScenario.BackupKeyArgs], path: fixture.Tools.PathSetting)).Exit);
+        (await scenario.RunAsync(["tenant", "backup", previewId, "--out", file, .. AdminScenario.BackupKeyArgs], path: fixture.Tools.PathSetting)).AssertExit(0);
 
         // An archive from before previewOf existed has the empty sign-in settings of a preview entry only.
         var old = Rewrite(file, folder.Path, "old-preview", manifest => ((JsonObject)manifest["directory"]!).Remove("previewOf"));
@@ -482,7 +482,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
 
             var result = await RestoreAsync(source, id, $"{id}.example.test");
 
-            Assert.Equal(2, result.Exit);
+            result.AssertExit(2);
             var line = Assert.Single(result.Output);
             Assert.StartsWith($"{id} check failed: ", line, StringComparison.Ordinal);
             Assert.Contains("preview tenant", line, StringComparison.Ordinal);
@@ -495,7 +495,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
         // The other checks are still reported next to the preview refusal.
         var other = scenario.NewTenantId();
         var taken = await RestoreAsync(file, other, AdminBackupFixture.Host);
-        Assert.Equal(2, taken.Exit);
+        taken.AssertExit(2);
         Assert.Equal(2, taken.Output.Length);
         Assert.Single(taken.Output, text => text.Contains("preview tenant", StringComparison.Ordinal));
         Assert.Single(taken.Output, text => text.Contains(AdminBackupFixture.Host, StringComparison.Ordinal));
@@ -506,7 +506,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
     {
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.tar");
-        Assert.Equal(0, (await fixture.BackupAsync(file)).Exit);
+        (await fixture.BackupAsync(file)).AssertExit(0);
         var scenario = fixture.Scenario;
         var several = Rewrite(
             file,
@@ -525,7 +525,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
 
         var result = await RestoreAsync(several, id, AdminBackupFixture.Host);
 
-        Assert.Equal(2, result.Exit);
+        result.AssertExit(2);
         Assert.Equal(3, result.Output.Length);
         Assert.All(result.Output, line => Assert.StartsWith($"{id} check failed: ", line, StringComparison.Ordinal));
         var text = string.Join('\n', result.Output);
@@ -541,7 +541,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
         await WriteEncryptedAsync(unreadable, System.Security.Cryptography.RandomNumberGenerator.GetBytes(4096));
         var before = await scenario.SnapshotAsync();
         var both = await RestoreAsync(unreadable, fixture.TenantId, $"{id}.example.test");
-        Assert.Equal(2, both.Exit);
+        both.AssertExit(2);
         Assert.Equal(2, both.Output.Length);
         Assert.Single(both.Output, line => line.Contains("already exists", StringComparison.Ordinal) && line.Contains(fixture.TenantId, StringComparison.Ordinal));
         Assert.Single(both.Output, line => line.Contains("the archive cannot be read", StringComparison.Ordinal));
@@ -555,14 +555,14 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
     {
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.tar");
-        Assert.Equal(0, (await fixture.BackupAsync(file)).Exit);
+        (await fixture.BackupAsync(file)).AssertExit(0);
         var id = fixture.Scenario.NewTenantId();
 
         var result = await RestoreAsync(file, id, $"{id}.example.test");
         var refused = await RestoreAsync(file, id, $"{id}-again.example.test");
 
-        Assert.Equal(0, result.Exit);
-        Assert.Equal(2, refused.Exit);
+        result.AssertExit(0);
+        refused.AssertExit(2);
         foreach (var line in result.Output.Concat(result.Error).Concat(refused.Output).Concat(refused.Error))
         {
             Assert.DoesNotContain(PurchasingBindings.ClientSecretValue, line, StringComparison.Ordinal);
@@ -576,7 +576,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
     {
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.tar");
-        Assert.Equal(0, (await fixture.BackupAsync(file)).Exit);
+        (await fixture.BackupAsync(file)).AssertExit(0);
         var scenario = fixture.Scenario;
         var id = scenario.NewTenantId();
         var host = $"{id}.example.test";
@@ -588,12 +588,12 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
             stop,
             path: fixture.Tools.PathSetting);
 
-        Assert.Equal(1, stopped.Exit);
+        stopped.AssertExit(1);
         Assert.Equal("provisioning", (await scenario.RowAsync(id)).Status);
 
         var finished = await RestoreAsync(file, id, host);
 
-        Assert.Equal(0, finished.Exit);
+        finished.AssertExit(0);
         Assert.Equal("suspended", (await scenario.RowAsync(id)).Status);
         Assert.Equal(TenantSchemaVersion.Current, (await scenario.RowAsync(id)).SchemaVersion);
 
@@ -602,7 +602,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
         using var tools = new TemporaryFolder();
         PostgresClientTools.WriteScript(Path.Combine(tools.Path, "pg_restore"), "#!/bin/sh\nexit 3");
         var again = await scenario.RunAsync(RestoreArgs(file, id, host), path: tools.Path);
-        Assert.Equal(0, again.Exit);
+        again.AssertExit(0);
         Assert.Equal("suspended", (await scenario.RowAsync(id)).Status);
 
         await scenario.AssertNoSecretsAsync();
@@ -613,7 +613,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
     {
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.tar");
-        Assert.Equal(0, (await fixture.BackupAsync(file)).Exit);
+        (await fixture.BackupAsync(file)).AssertExit(0);
         using var tools = new TemporaryFolder();
         PostgresClientTools.WriteScript(
             Path.Combine(tools.Path, "pg_restore"),
@@ -625,7 +625,7 @@ public sealed class AdminTenantRestoreTests(AdminBackupFixture fixture) : IClass
             RestoreArgs(file, id, $"{id}.example.test"),
             path: tools.Path);
 
-        Assert.Equal(1, result.Exit);
+        result.AssertExit(1);
         Assert.Equal($"{id} restore failed: pg_restore exited with code 3", result.Output[^1]);
         Assert.Empty(result.Error);
         Assert.Equal("provisioning", (await scenario.RowAsync(id)).Status);

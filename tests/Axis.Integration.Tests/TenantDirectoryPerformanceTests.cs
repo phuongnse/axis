@@ -118,7 +118,7 @@ public sealed class TenantDirectoryPerformanceTests(PostgreSqlFixture database) 
     private static async Task<TenantRow> CreateSeedAsync(AdminScenario scenario)
     {
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, Host(id))).Exit);
+        (await scenario.CreateAsync(id, Host(id))).AssertExit(0);
         return await scenario.RowAsync(id);
     }
 

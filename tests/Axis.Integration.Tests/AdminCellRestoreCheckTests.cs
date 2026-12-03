@@ -87,7 +87,7 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
         var source = await CreateSourceAsync(scenario, cell);
         await CreateUserAsync(source, Username);
         var backup = new Dictionary<string, string?>(cell) { ["IdentityProvider:DatabaseConnectionString"] = await keycloak.CredentialsConnectionStringAsync() };
-        Assert.Equal(0, (await scenario.RunAsync(["cell", "backup"], path: _tools.PathSetting, identityProvider: _handler, extra: backup)).Exit);
+        (await scenario.RunAsync(["cell", "backup"], path: _tools.PathSetting, identityProvider: _handler, extra: backup)).AssertExit(0);
         var key = (await KeysAsync(cell["Cell:BackupStorage:Bucket"]!)).Single();
         Assert.Equal([Username], await ArchivedUsernamesAsync(cell["Cell:BackupStorage:Bucket"]!, key, await UnwrapAsync(scenario, source, cellKey)));
 
@@ -95,7 +95,7 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
         var result = await scenario.RunAsync(["cell", "restore-check"], path: _tools.PathSetting, identityProvider: _handler, extra: cell);
         var scratch = ScratchOf(result);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Empty(result.Error);
         Assert.Contains($"{source} download ok", result.Output);
         Assert.Contains($"{scratch} counts ok", result.Output);
@@ -129,7 +129,7 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
         var source = await CreateSourceAsync(scenario, cell);
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.axisbak");
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "backup", source, "--out", file], path: _tools.PathSetting, identityProvider: _handler, extra: cell)).Exit);
+        (await scenario.RunAsync(["tenant", "backup", source, "--out", file], path: _tools.PathSetting, identityProvider: _handler, extra: cell)).AssertExit(0);
         var bad = Path.Combine(folder.Path, "bad.axisbak");
         var table = RaiseOneCount(file, bad, await UnwrapAsync(scenario, source, cellKey), out var archived);
         var today = await ServerTodayAsync();
@@ -138,7 +138,7 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
         var result = await scenario.RunAsync(["cell", "restore-check"], path: _tools.PathSetting, identityProvider: _handler, extra: cell);
         var scratch = ScratchOf(result);
 
-        Assert.Equal(1, result.Exit);
+        result.AssertExit(1);
         Assert.Equal(0, gauge.Points[source]);
         var stored = Assert.Single(await RestoreChecksAsync(scenario));
         Assert.Equal(source, stored.TenantId);
@@ -162,7 +162,7 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
         var source = await CreateSourceAsync(scenario, cell);
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.axisbak");
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "backup", source, "--out", file], path: _tools.PathSetting, identityProvider: _handler, extra: cell)).Exit);
+        (await scenario.RunAsync(["tenant", "backup", source, "--out", file], path: _tools.PathSetting, identityProvider: _handler, extra: cell)).AssertExit(0);
         var today = await ServerTodayAsync();
         await minio.UploadObjectAsync(bucket, $"{source}/{today}.axisbak", await File.ReadAllBytesAsync(file, CancellationToken), CancellationToken);
 
@@ -170,7 +170,7 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
         var result = await scenario.RunAsync(["cell", "restore-check"], path: _tools.PathSetting, identityProvider: _handler, extra: cell);
         var scratch = ScratchOf(result);
 
-        Assert.Equal(1, result.Exit);
+        result.AssertExit(1);
         Assert.Contains($"{scratch} users failed: the archive holds no realm.json", result.Output);
         Assert.Equal(0, gauge.Points[source]);
         Assert.Contains($"{scratch} remove ok", result.Output);
@@ -192,7 +192,7 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
 
         var result = await scenario.RunAsync(["cell", "restore-check"], path: _tools.PathSetting, identityProvider: _handler, extra: cell);
 
-        Assert.Equal(2, result.Exit);
+        result.AssertExit(2);
         Assert.Equal(["The setting Cell:InternalDomain is required."], result.Error);
         Assert.Empty(result.Output);
         Assert.Empty(await scenario.AuditRecordsAsync());
@@ -216,7 +216,7 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
         var result = await scenario.RunAsync(["cell", "restore-check"], path: _tools.PathSetting, identityProvider: _handler, extra: cell);
         var scratch = ScratchOf(result);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Contains($"{scratch} counts ok", result.Output);
         Assert.Contains($"{scratch} users ok", result.Output);
         Assert.Contains($"{scratch} scenario Creates passed", result.Output);
@@ -243,7 +243,7 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
         var result = await scenario.RunAsync(["cell", "restore-check"], path: _tools.PathSetting, identityProvider: _handler, extra: cell);
         var scratch = ScratchOf(result);
 
-        Assert.Equal(1, result.Exit);
+        result.AssertExit(1);
         Assert.Contains(result.Output, line => line.StartsWith($"{scratch} scenario Miscounts failed", StringComparison.Ordinal));
         Assert.Contains($"{scratch} test failed: 1 of 1 scenarios failed.", result.Output);
         Assert.Contains($"{scratch} remove ok", result.Output);
@@ -269,7 +269,7 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
         var result = await scenario.RunAsync(["cell", "restore-check"], path: _tools.PathSetting, identityProvider: _handler, extra: cell);
         var scratch = ScratchOf(result);
 
-        Assert.Equal(1, result.Exit);
+        result.AssertExit(1);
         Assert.Contains(result.Output, line => line.StartsWith($"{scratch} test failed", StringComparison.Ordinal) && line.Contains("AXC0217", StringComparison.Ordinal));
         Assert.Equal(0, gauge.Points[source]);
         await AssertScratchGoneAsync(scenario, scratch);
@@ -287,7 +287,7 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
 
         var result = await scenario.RunAsync(["cell", "restore-check"], path: _tools.PathSetting, identityProvider: _handler, extra: cell);
 
-        Assert.Equal(2, result.Exit);
+        result.AssertExit(2);
         Assert.Equal(["The setting Scenarios:ServerConnectionString is not a valid connection string."], result.Error);
         Assert.Empty(result.Output);
         Assert.Empty(await scenario.AuditRecordsAsync());
@@ -365,7 +365,7 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.axisbak");
         var backup = new Dictionary<string, string?>(cell) { ["IdentityProvider:DatabaseConnectionString"] = await keycloak.CredentialsConnectionStringAsync() };
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "backup", source, "--out", file], path: _tools.PathSetting, identityProvider: _handler, extra: backup)).Exit);
+        (await scenario.RunAsync(["tenant", "backup", source, "--out", file], path: _tools.PathSetting, identityProvider: _handler, extra: backup)).AssertExit(0);
         var today = await ServerTodayAsync();
         await minio.UploadObjectAsync(bucket, $"{source}/{today}.axisbak", await File.ReadAllBytesAsync(file, CancellationToken), CancellationToken);
     }
@@ -382,7 +382,7 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
         var id = scenario.NewTenantId();
         _realms.Add(id);
         var created = await scenario.RunAsync(AdminScenario.CreateArgs(id, $"{id}.example.test"), identityProvider: _handler, extra: cell);
-        Assert.Equal(0, created.Exit);
+        created.AssertExit(0);
         return id;
     }
 

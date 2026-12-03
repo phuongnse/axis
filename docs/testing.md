@@ -146,8 +146,11 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
     the order of an object's properties does not count. A failure names the path of the first difference,
     such as `$.items[1].name`, and prints both documents. `scripts/check-test-assertions.mjs` refuses
     `Assert.True` and `Assert.False` over `DeepEquals`, with or without a message.
-  - **Exit codes.** _(planned, #5477)_ A test that checks the exit code of a command does it through a
-    helper that prints the command's output when the code differs.
+  - **Exit codes.** A .NET test checks the exit code of a command through `CommandAssert.Exit` in
+    `tests/Axis.Configuration.Tests/CommandAssert.cs`, or through `AdminResult.AssertExit`. A failure prints
+    both codes and the command's output and error text. `scripts/check-test-assertions.mjs` refuses
+    `Assert.Equal` or `Assert.NotEqual` against `Exit`, `ExitCode`, `exit` or `exitCode`, and `==` or `!=` on
+    them in `Assert.True` or `Assert.False`.
   - **Compound conditions.** _(planned, #5477)_ Lint refuses `Assert.True` or `Assert.False` with no
     message over `&&`, `||` or a LINQ call.
   - **Vitest failures.** _(planned, #5471)_ A failed Vitest query names the focused element and the

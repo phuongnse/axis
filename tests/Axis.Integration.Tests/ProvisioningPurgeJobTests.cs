@@ -57,7 +57,7 @@ public sealed class ProvisioningPurgeJobTests(KeycloakFixture keycloak, PostgreS
         var preview = scenario.NewTenantId();
         var created = await scenario.RunAsync(
             AdminScenario.PreviewArgs(preview, id, $"{preview}.example.test"), identityProvider: _handler, extra: Settings(studio));
-        Assert.Equal(0, created.Exit);
+        created.AssertExit(0);
         await WriteStudioFileAsync(studio, preview);
         await DeleteAsync(scenario, id);
         await EndWindowAsync(scenario, id);
@@ -83,7 +83,7 @@ public sealed class ProvisioningPurgeJobTests(KeycloakFixture keycloak, PostgreS
 
         var result = await run;
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Empty(result.Error);
         Assert.Equal("succeeded", await ScalarAsync(scenario, $"SELECT state FROM platform.jobs WHERE tenant_id = '{id}' AND kind = 'purge'"));
         Assert.Equal(1L, await ScalarAsync(scenario, $"SELECT count(*) FROM platform.jobs WHERE tenant_id = '{id}' AND kind = 'purge'"));
@@ -249,7 +249,7 @@ public sealed class ProvisioningPurgeJobTests(KeycloakFixture keycloak, PostgreS
         _realms.Add(id);
         var created = await scenario.RunAsync(
             AdminScenario.CreateArgs(id, $"{id}.example.test", $"extra-{id}.example.test"), identityProvider: _handler, extra: Settings(studio));
-        Assert.Equal(0, created.Exit);
+        created.AssertExit(0);
         await WriteStudioFileAsync(studio, id);
         return id;
     }

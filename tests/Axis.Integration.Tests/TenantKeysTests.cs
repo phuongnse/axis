@@ -15,7 +15,7 @@ public sealed class TenantKeysTests(PostgreSqlFixture database) : IClassFixture<
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         var keys = new TenantKeys(new DirectoryTenantKeySource(scenario.Platform, AdminScenario.Cipher));
 
         var first = await keys.NewestAsync(id, TenantKeyKind.Data, CancellationToken);
@@ -52,8 +52,8 @@ public sealed class TenantKeysTests(PostgreSqlFixture database) : IClassFixture<
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
         var other = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
-        Assert.Equal(0, (await scenario.CreateAsync(other, $"{other}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
+        (await scenario.CreateAsync(other, $"{other}.example.test")).AssertExit(0);
         var keys = new TenantKeys(new DirectoryTenantKeySource(scenario.Platform, AdminScenario.Cipher));
 
         Assert.Null(await keys.NewestAsync("unknown", TenantKeyKind.Data, CancellationToken));

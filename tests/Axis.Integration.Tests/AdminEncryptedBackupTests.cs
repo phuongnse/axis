@@ -35,12 +35,12 @@ public sealed class AdminEncryptedBackupTests(AdminBackupFixture fixture) : ICla
         var title = (string)(await PostgreSqlServer.AdminScalarAsync(TenantDatabase(fixture.TenantId), select, CancellationToken))!;
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.tar");
-        Assert.Equal(0, (await fixture.BackupAsync(file)).Exit);
+        (await fixture.BackupAsync(file)).AssertExit(0);
         var newId = scenario.NewTenantId();
 
         var restore = await scenario.RunAsync(AdminTenantRestoreTests.RestoreArgs(file, newId, $"{newId}.example.test"), path: fixture.Tools.PathSetting);
 
-        Assert.Equal(0, restore.Exit);
+        restore.AssertExit(0);
         var original = await KeysAsync(fixture.TenantId);
         var restored = await KeysAsync(newId);
         Assert.Equal(2, original.Count);
@@ -63,7 +63,7 @@ public sealed class AdminEncryptedBackupTests(AdminBackupFixture fixture) : ICla
         var scenario = fixture.Scenario;
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.tar");
-        Assert.Equal(0, (await fixture.BackupAsync(file)).Exit);
+        (await fixture.BackupAsync(file)).AssertExit(0);
 
         var plain = Path.Combine(folder.Path, "plain.tar");
         await using (var source = File.OpenRead(file))
@@ -93,22 +93,22 @@ public sealed class AdminEncryptedBackupTests(AdminBackupFixture fixture) : ICla
         var notEncrypted = await RunAsync(plain, AdminScenario.BackupKeyArgs);
         var cutArchive = await RunAsync(cut, AdminScenario.BackupKeyArgs);
 
-        Assert.Equal(2, noOption.Exit);
+        noOption.AssertExit(2);
         Assert.StartsWith("Usage:", noOption.Error[0], StringComparison.Ordinal);
-        Assert.Equal(2, missingFile.Exit);
+        missingFile.AssertExit(2);
         Assert.Equal(["The --backup-key-file file cannot be read."], missingFile.Error);
-        Assert.Equal(2, malformedKey.Exit);
+        malformedKey.AssertExit(2);
         Assert.Equal(["The --backup-key-file file does not hold a key of 32 bytes in base64."], malformedKey.Error);
         foreach (var result in new[] { noOption, missingFile, malformedKey })
         {
             Assert.Empty(result.Output);
         }
 
-        Assert.Equal(2, wrongKey.Exit);
+        wrongKey.AssertExit(2);
         Assert.Equal([$"{id} check failed: the backup key does not open the archive"], wrongKey.Output);
-        Assert.Equal(2, notEncrypted.Exit);
+        notEncrypted.AssertExit(2);
         Assert.Equal([$"{id} check failed: the archive is not an encrypted backup"], notEncrypted.Output);
-        Assert.Equal(2, cutArchive.Exit);
+        cutArchive.AssertExit(2);
         Assert.Single(cutArchive.Output);
         Assert.StartsWith($"{id} check failed: ", cutArchive.Output[0], StringComparison.Ordinal);
         Assert.Empty(wrongKey.Error.Concat(notEncrypted.Error).Concat(cutArchive.Error));
@@ -126,7 +126,7 @@ public sealed class AdminEncryptedBackupTests(AdminBackupFixture fixture) : ICla
         await AdminBackupFixture.CreateRequestAsync(client);
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.tar");
-        Assert.Equal(0, (await fixture.BackupAsync(file)).Exit);
+        (await fixture.BackupAsync(file)).AssertExit(0);
 
         var bytes = await File.ReadAllBytesAsync(file, CancellationToken);
         var keys = await KeysAsync(fixture.TenantId);
@@ -177,7 +177,7 @@ public sealed class AdminEncryptedBackupTests(AdminBackupFixture fixture) : ICla
         {
             using var folder = new TemporaryFolder();
             var file = Path.Combine(folder.Path, "backup.tar");
-            Assert.Equal(0, (await fixture.BackupAsync(file)).Exit);
+            (await fixture.BackupAsync(file)).AssertExit(0);
             var bytes = await File.ReadAllBytesAsync(file, CancellationToken);
             const int chunk = BackupArchive.ChunkSize + BackupArchive.TagSize;
             Assert.True(bytes.Length > BackupArchive.HeaderSize + (2 * chunk), $"The archive is {bytes.Length} bytes, which is not three chunks.");
@@ -190,14 +190,14 @@ public sealed class AdminEncryptedBackupTests(AdminBackupFixture fixture) : ICla
 
             var failed = await scenario.RunAsync(AdminTenantRestoreTests.RestoreArgs(changed, id, host), path: fixture.Tools.PathSetting);
 
-            Assert.Equal(1, failed.Exit);
+            failed.AssertExit(1);
             Assert.StartsWith($"{id} check ok", failed.Output[0], StringComparison.Ordinal);
             Assert.StartsWith($"{id} restore failed: the archive does not decrypt: ", failed.Output[^1], StringComparison.Ordinal);
             Assert.Equal("provisioning", (await scenario.RowAsync(id)).Status);
 
             var again = await scenario.RunAsync(AdminTenantRestoreTests.RestoreArgs(file, id, host), path: fixture.Tools.PathSetting);
 
-            Assert.Equal(0, again.Exit);
+            again.AssertExit(0);
             Assert.Equal("suspended", (await scenario.RowAsync(id)).Status);
             Assert.Equal(2, (await scenario.KeysAsync(id)).Count);
             var count = (long)(await PostgreSqlServer.AdminScalarAsync(

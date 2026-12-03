@@ -60,7 +60,7 @@ public sealed class PublisherTestRequestTests(PostgreSqlFixture database) : ICla
 
         var result = await RunPublisherAsync(scenario, tenant, request, withScenarioServer: true);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         var status = (string?)await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'");
         Assert.True(status == "succeeded", string.Join('\n', result.Output));
         var results = await ResultsAsync(scenario, tenant, request);
@@ -138,7 +138,7 @@ public sealed class PublisherTestRequestTests(PostgreSqlFixture database) : ICla
 
         var result = await RunPublisherAsync(scenario, tenant, request, withScenarioServer: true);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         var item = Assert.Single(await ResultsAsync(scenario, tenant, request))!;
         Assert.Equal("Failing", item["name"]!.GetValue<string>());
@@ -194,7 +194,7 @@ public sealed class PublisherTestRequestTests(PostgreSqlFixture database) : ICla
 
         var result = await RunPublisherAsync(scenario, tenant, request, withScenarioServer: false);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         var error = Assert.Single(await DiagnosticsAsync(scenario, tenant, request));
         Assert.Equal("AXC0217", error["code"]!.GetValue<string>());
@@ -217,7 +217,7 @@ public sealed class PublisherTestRequestTests(PostgreSqlFixture database) : ICla
 
         var result = await RunPublisherAsync(scenario, tenant, request, withScenarioServer: true);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         var error = Assert.Single(await DiagnosticsAsync(scenario, tenant, request), diagnostic => diagnostic["severity"]!.GetValue<string>() == "error");
         Assert.Equal("AXC0218", error["code"]!.GetValue<string>());
@@ -282,7 +282,7 @@ public sealed class PublisherTestRequestTests(PostgreSqlFixture database) : ICla
 
         var result = await RunPublisherAsync(scenario, tenant, request, withScenarioServer: true, testLimit: TimeSpan.FromSeconds(3));
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         var error = Assert.Single(await DiagnosticsAsync(scenario, tenant, request), diagnostic => diagnostic["severity"]!.GetValue<string>() == "error");
         Assert.Equal("AXC0219", error["code"]!.GetValue<string>());
@@ -329,7 +329,7 @@ public sealed class PublisherTestRequestTests(PostgreSqlFixture database) : ICla
 
         var result = await run;
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         var error = Assert.Single(await DiagnosticsAsync(scenario, tenant, request), diagnostic => diagnostic["severity"]!.GetValue<string>() == "error");
         Assert.Equal("AXC0220", error["code"]!.GetValue<string>());
@@ -341,7 +341,7 @@ public sealed class PublisherTestRequestTests(PostgreSqlFixture database) : ICla
     internal static async Task<string> CreateTenantAsync(AdminScenario scenario)
     {
         var tenant = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(tenant, $"{tenant}.example.test")).Exit);
+        (await scenario.CreateAsync(tenant, $"{tenant}.example.test")).AssertExit(0);
         await using var context = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(scenario.Platform).Options);
         context.TenantBindings.Add(new TenantBindingRow { TenantId = tenant, Name = UrlBinding, Kind = "url", Url = "https://purchasing.example.test" });
         context.TenantBindings.AddRange(PurchasingBindings.Rows(tenant));

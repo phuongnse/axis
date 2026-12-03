@@ -30,7 +30,7 @@ public sealed class AdminActivateTests(PostgreSqlFixture database) : IClassFixtu
 
         var result = await scenario.RunAsync(["activate", _sample]);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Empty(result.Error);
         Assert.Equal(ids.SelectMany(id => _steps.Select(step => $"{id} {step} ok")), result.Output);
         foreach (var id in ids)
@@ -61,7 +61,7 @@ public sealed class AdminActivateTests(PostgreSqlFixture database) : IClassFixtu
         try
         {
             CopyFolder(_sample, folder);
-            Assert.Equal(0, (await scenario.RunAsync(["activate", folder])).Exit);
+            (await scenario.RunAsync(["activate", folder])).AssertExit(0);
             var before = await ActiveReleasesAsync(scenario, ids);
             var file = Path.Combine(folder, "entities", "purchase-request.json");
             var text = await File.ReadAllTextAsync(file, CancellationToken);
@@ -71,7 +71,7 @@ public sealed class AdminActivateTests(PostgreSqlFixture database) : IClassFixtu
 
             var result = await scenario.RunAsync(["activate", folder]);
 
-            Assert.Equal(1, result.Exit);
+            result.AssertExit(1);
             foreach (var id in ids)
             {
                 var lines = result.Output.Where(line => line.StartsWith($"{id} ", StringComparison.Ordinal)).ToArray();
@@ -99,7 +99,7 @@ public sealed class AdminActivateTests(PostgreSqlFixture database) : IClassFixtu
 
         var result = await scenario.RunAsync(["activate", _sample]);
 
-        Assert.Equal(1, result.Exit);
+        result.AssertExit(1);
         var oldLines = result.Output.Where(line => line.StartsWith($"{old} ", StringComparison.Ordinal)).ToArray();
         var line = Assert.Single(oldLines);
         Assert.StartsWith($"{old} version failed: ", line, StringComparison.Ordinal);
@@ -123,7 +123,7 @@ public sealed class AdminActivateTests(PostgreSqlFixture database) : IClassFixtu
         try
         {
             CopyFolder(_sample, folder);
-            Assert.Equal(0, (await scenario.RunAsync(["activate", folder, "--tenant", id])).Exit);
+            (await scenario.RunAsync(["activate", folder, "--tenant", id])).AssertExit(0);
             var table = EntityNaming.Table(Guid.Parse("2deb5acd-dfd8-4c5a-b546-a1aa03df6964"));
             await ScalarAsync(
                 scenario,
@@ -138,7 +138,7 @@ public sealed class AdminActivateTests(PostgreSqlFixture database) : IClassFixtu
             var result = await scenario.RunAsync(
                 ["activate", folder, "--tenant", id], extra: new Dictionary<string, string?> { ["Activation:InlineRecomputeLimit"] = "10" });
 
-            Assert.Equal(0, result.Exit);
+            result.AssertExit(0);
             Assert.Equal(_steps.Select(step => $"{id} {step} ok"), result.Output);
             var index = EntityNaming.Index(table, ["f_name"]);
             Assert.Equal(true, await ScalarAsync(
@@ -157,7 +157,7 @@ public sealed class AdminActivateTests(PostgreSqlFixture database) : IClassFixtu
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var ids = await CreateTenantsAsync(scenario);
-        Assert.Equal(0, (await scenario.RunAsync(["activate", _sample])).Exit);
+        (await scenario.RunAsync(["activate", _sample])).AssertExit(0);
         foreach (var id in ids)
         {
             await PostgreSqlServer.AdminScalarAsync(scenario.Platform, $"ALTER ROLE \"axis_{id}_schema\" NOLOGIN", CancellationToken);
@@ -183,11 +183,11 @@ public sealed class AdminActivateTests(PostgreSqlFixture database) : IClassFixtu
         await scenario.SetStatusAsync(ids[1], "suspended");
 
         var all = await scenario.RunAsync(["activate", _sample]);
-        Assert.Equal(0, all.Exit);
+        all.AssertExit(0);
         Assert.All(all.Output, line => Assert.StartsWith($"{ids[0]} ", line, StringComparison.Ordinal));
 
         var one = await scenario.RunAsync(["activate", _sample, "--tenant", ids[1]]);
-        Assert.Equal(0, one.Exit);
+        one.AssertExit(0);
         Assert.Equal(_steps.Select(step => $"{ids[1]} {step} ok"), one.Output);
         Assert.Equal(1L, await CountAsync(scenario, ids[1], "SELECT count(*) FROM axis.releases"));
 
@@ -200,7 +200,7 @@ public sealed class AdminActivateTests(PostgreSqlFixture database) : IClassFixtu
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var active = scenario.NewTenantId();
         var provisioning = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(active, Host(active))).Exit);
+        (await scenario.CreateAsync(active, Host(active))).AssertExit(0);
         await StopCreateAsync(scenario, provisioning);
         var before = await scenario.SnapshotAsync();
 
@@ -220,7 +220,7 @@ public sealed class AdminActivateTests(PostgreSqlFixture database) : IClassFixtu
 
         Assert.All([missing, unknown, notReady, packages, modules, limit, timeout, none, repeated, two, option], result =>
         {
-            Assert.Equal(2, result.Exit);
+            result.AssertExit(2);
             Assert.Empty(result.Output);
         });
         Assert.Contains("does not exist", missing.Error[0], StringComparison.Ordinal);
@@ -247,7 +247,7 @@ public sealed class AdminActivateTests(PostgreSqlFixture database) : IClassFixtu
         await using var context = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(scenario.Platform).Options);
         foreach (var id in ids)
         {
-            Assert.Equal(0, (await scenario.CreateAsync(id, Host(id))).Exit);
+            (await scenario.CreateAsync(id, Host(id))).AssertExit(0);
             context.TenantBindings.Add(new TenantBindingRow { TenantId = id, Name = UrlBinding, Kind = "url", Url = "https://purchasing.example.test" });
             context.TenantBindings.AddRange(PurchasingBindings.Rows(id));
             context.TenantBindings.AddRange(CompanyBindings.Rows(id));
@@ -292,7 +292,7 @@ public sealed class AdminActivateTests(PostgreSqlFixture database) : IClassFixtu
     {
         using var stop = new CancellationTokenSource();
         var result = await scenario.RunAsync(AdminScenario.CreateArgs(id, Host(id)), new CancelAfterEntryWriter(stop), stop);
-        Assert.Equal(1, result.Exit);
+        result.AssertExit(1);
         Assert.Equal("provisioning", (await scenario.RowAsync(id)).Status);
     }
 

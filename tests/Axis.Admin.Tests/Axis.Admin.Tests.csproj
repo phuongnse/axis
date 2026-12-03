@@ -19,6 +19,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\Axis.Configuration.Tests\CommandAssert.cs" Link="CommandAssert.cs" />
     <Compile Include="..\Axis.Integration.Tests\ContractTestModules.cs" Link="ContractTestModules.cs" />
   </ItemGroup>
 

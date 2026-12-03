@@ -51,7 +51,7 @@ public sealed class AdminTenantRealmMailTests(KeycloakFixture keycloak, MailpitF
             ["tenant", "email", "set", id, "--host", MailpitFixture.NetworkAlias, "--port", $"{MailpitFixture.NetworkSmtpPort}", "--tls", "false", "--from", $"noreply@{id}.test"],
             identityProvider: _handler,
             extra: Settings());
-        Assert.Equal(0, set.Exit);
+        set.AssertExit(0);
         Assert.Equal([$"{id} email ok"], set.Output);
 
         var address = $"{id}-reset@example.test";
@@ -77,7 +77,7 @@ public sealed class AdminTenantRealmMailTests(KeycloakFixture keycloak, MailpitF
 
         var set = await scenario.RunAsync(
             ["tenant", "email", "set", id, "--host", "smtp.tenant.test", "--from", "tenant@example.test"], identityProvider: _handler, extra: host);
-        Assert.Equal(0, set.Exit);
+        set.AssertExit(0);
         var own = await SmtpServerAsync(id);
         Assert.Equal("smtp.tenant.test", own.GetProperty("host").GetString());
         Assert.Equal("tenant@example.test", own.GetProperty("from").GetString());
@@ -85,7 +85,7 @@ public sealed class AdminTenantRealmMailTests(KeycloakFixture keycloak, MailpitF
         Assert.Equal("587", own.GetProperty("port").GetString());
 
         var cleared = await scenario.RunAsync(["tenant", "email", "clear", id], identityProvider: _handler, extra: host);
-        Assert.Equal(0, cleared.Exit);
+        cleared.AssertExit(0);
         Assert.Equal([$"{id} email ok"], cleared.Output);
         var fallback = await SmtpServerAsync(id);
         Assert.Equal(MailpitFixture.NetworkAlias, fallback.GetProperty("host").GetString());
@@ -94,9 +94,9 @@ public sealed class AdminTenantRealmMailTests(KeycloakFixture keycloak, MailpitF
 
         var again = await scenario.RunAsync(
             ["tenant", "email", "set", id, "--host", "smtp.tenant.test", "--from", "tenant@example.test"], identityProvider: _handler, extra: host);
-        Assert.Equal(0, again.Exit);
+        again.AssertExit(0);
         var none = await scenario.RunAsync(["tenant", "email", "clear", id], identityProvider: _handler, extra: Settings());
-        Assert.Equal(0, none.Exit);
+        none.AssertExit(0);
         Assert.False((await SmtpServerAsync(id)).TryGetProperty("host", out _));
         await scenario.AssertNoSecretsAsync();
     }
@@ -117,7 +117,7 @@ public sealed class AdminTenantRealmMailTests(KeycloakFixture keycloak, MailpitF
             input: MailpitFixture.AuthPassword,
             extra: Settings());
 
-        Assert.Equal(0, set.Exit);
+        set.AssertExit(0);
         var server = await SmtpServerAsync(id);
         Assert.Equal("true", server.GetProperty("auth").GetString());
         Assert.Equal(MailpitFixture.AuthUserName, server.GetProperty("user").GetString());
@@ -139,14 +139,14 @@ public sealed class AdminTenantRealmMailTests(KeycloakFixture keycloak, MailpitF
         var id = await CreateTenantAsync(scenario);
         var set = await scenario.RunAsync(
             ["tenant", "email", "set", id, "--host", "smtp.tenant.test", "--from", "tenant@example.test"], identityProvider: _handler, extra: Settings());
-        Assert.Equal(0, set.Exit);
+        set.AssertExit(0);
         await ChangeSmtpServerAsync(id, new JsonObject { ["host"] = "other.test", ["port"] = "25", ["from"] = "other@example.test" });
         Assert.Equal("other.test", (await SmtpServerAsync(id)).GetProperty("host").GetString());
         using var folder = AdminActivateRealmTests.Folder(new AdminActivateRealmTests.Application(), ["sales"], provider: false);
 
         var result = await scenario.RunAsync(["activate", folder.Path, "--tenant", id], identityProvider: _handler);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         var server = await SmtpServerAsync(id);
         Assert.Equal("smtp.tenant.test", server.GetProperty("host").GetString());
         Assert.Equal("tenant@example.test", server.GetProperty("from").GetString());
@@ -178,7 +178,7 @@ public sealed class AdminTenantRealmMailTests(KeycloakFixture keycloak, MailpitF
         var id = scenario.NewTenantId();
         _realms.Add(id);
         var created = await scenario.RunAsync(AdminScenario.CreateArgs(id, $"{id}.example.test"), identityProvider: _handler, extra: Settings());
-        Assert.Equal(0, created.Exit);
+        created.AssertExit(0);
         return id;
     }
 

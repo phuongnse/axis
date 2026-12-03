@@ -439,7 +439,7 @@ public sealed class ScenarioRunnerTests
         var exitCode = await ScenarioCommand.RunAsync(
             [folder.Path, "--server", await PostgreSqlServer.AdminConnectionStringAsync(), "--results", results.Path], output, CancellationToken);
 
-        Assert.Equal(1, exitCode);
+        CommandAssert.Exit(1, exitCode, output.ToString());
         var suite = XDocument.Load(Path.Combine(results.Path, "scenarios-ScenarioApp.xml")).Root!.Element("testsuite")!;
         Assert.Equal("2", suite.Attribute("tests")!.Value);
         Assert.Equal("1", suite.Attribute("failures")!.Value);
@@ -462,10 +462,11 @@ public sealed class ScenarioRunnerTests
             """));
         using var results = new TemporaryFolder();
 
+        using var output = new StringWriter();
         var exitCode = await ScenarioCommand.RunAsync(
-            [folder.Path, "--server", await PostgreSqlServer.AdminConnectionStringAsync(), "--results", results.Path], new StringWriter(), CancellationToken);
+            [folder.Path, "--server", await PostgreSqlServer.AdminConnectionStringAsync(), "--results", results.Path], output, CancellationToken);
 
-        Assert.Equal(0, exitCode);
+        CommandAssert.Exit(0, exitCode, output.ToString());
         Assert.True(File.Exists(Path.Combine(results.Path, "scenarios-ScenarioApp.xml")));
     }
 
@@ -481,7 +482,7 @@ public sealed class ScenarioRunnerTests
         var exitCode = await ScenarioCommand.RunAsync(
             [folder.Path, "--server", await PostgreSqlServer.AdminConnectionStringAsync(), "--results", results.Path], output, CancellationToken);
 
-        Assert.Equal(2, exitCode);
+        CommandAssert.Exit(2, exitCode, output.ToString());
         Assert.Empty(Directory.GetFiles(results.Path));
         Assert.Contains("does not compile", output.ToString());
     }
@@ -500,7 +501,7 @@ public sealed class ScenarioRunnerTests
             output,
             CancellationToken);
 
-        Assert.Equal(ScenarioCommand.SetupError, exitCode);
+        CommandAssert.Exit(ScenarioCommand.SetupError, exitCode, output.ToString());
         Assert.Contains("Modules:Path", output.ToString(), StringComparison.Ordinal);
         Assert.Empty(Directory.GetFiles(results.Path));
     }
@@ -512,7 +513,7 @@ public sealed class ScenarioRunnerTests
 
         var exitCode = await ScenarioCommand.RunAsync(["somewhere"], output, CancellationToken);
 
-        Assert.Equal(2, exitCode);
+        CommandAssert.Exit(2, exitCode, output.ToString());
         Assert.Contains("Usage:", output.ToString());
     }
 
@@ -1303,7 +1304,7 @@ public sealed class ScenarioRunnerTests
             output,
             CancellationToken);
 
-        Assert.True(exitCode == 0, output.ToString());
+        CommandAssert.Exit(0, exitCode, output.ToString());
         var suites = new Dictionary<string, (string Name, string Tests)>
         {
             ["purchase-requests"] = ("PurchaseRequests", "15"),
@@ -1337,7 +1338,7 @@ public sealed class ScenarioRunnerTests
             output,
             CancellationToken);
 
-        Assert.True(exitCode == 0, output.ToString());
+        CommandAssert.Exit(0, exitCode, output.ToString());
         var lines = output.ToString().Split(Environment.NewLine, StringSplitOptions.RemoveEmptyEntries);
         var passed = lines.Where(line => line.StartsWith("PASS ", StringComparison.Ordinal)).ToList();
         Assert.Equal(15, passed.Count);
@@ -1365,7 +1366,7 @@ public sealed class ScenarioRunnerTests
             output,
             CancellationToken);
 
-        Assert.True(exitCode == 0, output.ToString());
+        CommandAssert.Exit(0, exitCode, output.ToString());
         Assert.Contains("PASS approvals/RequestGoesToManagerThenNamedEmployee", output.ToString(), StringComparison.Ordinal);
         Assert.Contains("PASS approvals/DepartmentHeadReturnsAndRejects", output.ToString(), StringComparison.Ordinal);
         Assert.Contains("PASS approvals/DelegateDecidesWhileApproverIsAway", output.ToString(), StringComparison.Ordinal);
@@ -1422,6 +1423,7 @@ public sealed class ScenarioRunnerTests
         modules.With(policy, narrowed);
         using var results = new TemporaryFolder();
 
+        using var output = new StringWriter();
         var exitCode = await ScenarioCommand.RunAsync(
             [
                 Path.Combine(RepositoryRoot(), "samples", "apps", "purchase-requests"),
@@ -1430,10 +1432,10 @@ public sealed class ScenarioRunnerTests
                 "--modules", modules.Path,
                 "--results", results.Path,
             ],
-            new StringWriter(),
+            output,
             CancellationToken);
 
-        Assert.Equal(1, exitCode);
+        CommandAssert.Exit(1, exitCode, output.ToString());
         var cases = XDocument.Load(Path.Combine(results.Path, "scenarios-PurchaseRequests.xml")).Descendants("testcase").ToList();
         var failing = Assert.Single(cases, testCase => testCase.Attribute("name")!.Value == "department-budgets/ApproverCreatesBudget");
         var message = Assert.Single(failing.Elements("failure")).Attribute("message")!.Value;
@@ -1457,12 +1459,13 @@ public sealed class ScenarioRunnerTests
         folder.With(rule, raised);
         using var results = new TemporaryFolder();
 
+        using var output = new StringWriter();
         var exitCode = await ScenarioCommand.RunAsync(
             [folder.Path, "--server", await PostgreSqlServer.AdminConnectionStringAsync(), "--extensions", SamplePackages.Path, "--modules", SampleModules.Path, "--results", results.Path],
-            new StringWriter(),
+            output,
             CancellationToken);
 
-        Assert.Equal(1, exitCode);
+        CommandAssert.Exit(1, exitCode, output.ToString());
         var cases = XDocument.Load(Path.Combine(results.Path, "scenarios-PurchaseRequests.xml")).Descendants("testcase").ToList();
         var failing = Assert.Single(cases, testCase => testCase.Attribute("name")!.Value == "FinanceApprovalAboveThreshold");
         Assert.StartsWith("Step ", Assert.Single(failing.Elements("failure")).Attribute("message")!.Value);
@@ -1485,7 +1488,7 @@ public sealed class ScenarioRunnerTests
             output,
             CancellationToken);
 
-        Assert.Equal(2, exitCode);
+        CommandAssert.Exit(2, exitCode, output.ToString());
         Assert.Empty(Directory.GetFileSystemEntries(results.Path));
         Assert.Contains("does not exist", output.ToString());
     }
