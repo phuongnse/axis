@@ -265,12 +265,28 @@ test('the sidebar navigation stops at its end, so a wheel there does not scroll 
   await nav.evaluate((element) => {
     element.scrollTop = element.scrollHeight
   })
-  // A new gesture starts the next wheel, as a person's does after a pause.
-  await page.waitForTimeout(100)
+  await expect
+    .poll(() => nav.evaluate((element) => element.scrollTop + element.clientHeight >= element.scrollHeight - 1))
+    .toBe(true)
 
+  // A passive listener counts the wheel events that reach the page. It does not change how the browser scrolls.
+  await page.evaluate(() => {
+    const target = window as Window & { wheels?: number }
+    target.addEventListener(
+      'wheel',
+      () => {
+        target.wheels = (target.wheels ?? 0) + 1
+      },
+      { passive: true },
+    )
+  })
   await nav.hover()
   await page.mouse.wheel(0, 400)
-  await page.waitForTimeout(300)
+  await expect.poll(() => page.evaluate(() => (window as Window & { wheels?: number }).wheels)).toBe(1)
+  // A scroll that a wheel causes shows in the next frames, so wait for two frames before the page is read.
+  await page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  )
   expect(await page.evaluate(() => window.scrollY)).toBe(0)
   const atEnd = await nav.evaluate((element) => element.scrollTop + element.clientHeight >= element.scrollHeight - 1)
   expect(atEnd).toBe(true)

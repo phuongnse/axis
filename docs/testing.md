@@ -101,9 +101,9 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
 - **Waits.** _(planned, #5475)_ A test waits for a state through the shared helpers of its runner,
   never for a time. In every .NET test project, waits go through `Polling`, and lint refuses
   `Task.Delay` and `Thread.Sleep`.
-  - **Nothing happened.** _(planned, #5464)_ A check that something did not happen first waits for
-    the signal that the step it watches has run. Lint refuses a fixed wait in every Playwright spec
-    and helper.
+  - **Nothing happened.** A check that something did not happen first waits for the signal that the
+    step it watches has run. Oxlint's `axis/wait-for-state` refuses `waitForTimeout` in every
+    Playwright spec and helper under `tests/e2e`.
   - **Vitest waits.** A Vitest test shows that nothing happened through `expectNothingHappened` in
     `web/src/test/nothingHappened.ts`. With fake timers it runs the pending timers and the promises
     they start, and with real timers it waits for the signal that the watched step has run. Then it

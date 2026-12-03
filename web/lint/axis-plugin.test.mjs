@@ -520,6 +520,60 @@ describe('axis/no-sleep', () => {
   })
 })
 
+describe('axis/wait-for-state', () => {
+  const rules = { 'axis/wait-for-state': 'error' }
+
+  it('reports a fixed wait on a page or a frame, optional or not', () => {
+    const source = [
+      'await page.waitForTimeout(100)',
+      'await frame.waitForTimeout(5)',
+      'await page?.waitForTimeout(1)',
+      '',
+    ].join('\n')
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([
+      'axis(wait-for-state):1',
+      'axis(wait-for-state):2',
+      'axis(wait-for-state):3',
+    ])
+  })
+
+  it('reports a fixed wait written with a string key', () => {
+    expect(lint("await page['waitForTimeout'](100)\n", { rules, extension: 'ts' })).toEqual(['axis(wait-for-state):1'])
+  })
+
+  it('allows a wait for an event, a response or a retrying assertion', () => {
+    const source = [
+      "await page.waitForEvent('download')",
+      'await page.waitForResponse(() => true)',
+      'await expect(x).toBeVisible()',
+      '',
+    ].join('\n')
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([])
+  })
+
+  it('does not report a comment or a string that names waitForTimeout', () => {
+    const source = "// await page.waitForTimeout(100)\nconst a = 'waitForTimeout'\n"
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([])
+  })
+
+  it('reports a fixed wait in a spec and in a helper, with the config of tests/e2e', () => {
+    const source = 'export const pause = (page) => page.waitForTimeout(100)\n'
+    const copy = path.join(folder, 'e2e-wait')
+    mkdirSync(path.join(copy, 'specs'), { recursive: true })
+    const configFile = path.join(copy, '.oxlintrc.json')
+    // The copy sits outside tests/e2e, so the plugin is named by its path.
+    writeFileSync(configFile, JSON.stringify(readConfig(path.join(webRoot, '../tests/e2e/.oxlintrc.json'))))
+    writeFileSync(path.join(copy, 'specs/a.spec.ts'), source)
+    writeFileSync(path.join(copy, 'helper.ts'), source)
+    const run = (file) =>
+      JSON.parse(
+        spawnSync(oxlint, ['-c', configFile, '--format', 'json', file], { cwd: copy, encoding: 'utf8' }).stdout,
+      ).diagnostics.map((diagnostic) => diagnostic.code)
+    expect(run('specs/a.spec.ts')).toEqual(['axis(wait-for-state)'])
+    expect(run('helper.ts')).toEqual(['axis(wait-for-state)'])
+  })
+})
+
 describe('the rules of web/.oxlintrc.json', () => {
   const realConfig = readConfig(path.join(webRoot, '.oxlintrc.json'))
 
