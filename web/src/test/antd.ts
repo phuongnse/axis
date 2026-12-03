@@ -93,6 +93,11 @@ export function optionTexts(scope: ParentNode = document): string[] {
   return [...scope.querySelectorAll('.ant-select-item-option')].map((option) => option.textContent ?? '')
 }
 
+/** The titles of the option groups in `scope`, the whole document by default, in order. */
+export function optionGroupTitles(scope: ParentNode = document): string[] {
+  return [...scope.querySelectorAll('.ant-select-item-group')].map((group) => group.textContent ?? '')
+}
+
 /**
  * Opens the picker in `field` when given, then clicks the option titled `title`. A title also marks
  * a selected value, so only an option of an open dropdown counts. The newest such option wins.
@@ -427,3 +432,8 @@ export const formMessageClasses = /\.ant-form-item-(explain|margin-offset)/
 
 /** The class names of Ant Design's buttons, checkboxes and radios, which a field's rules must not name. */
 export const buttonAndChoiceClasses = /\.ant-(btn|checkbox|radio)/
+
+/** The texts of the tags in `scope`, in order. */
+export function tagTexts(scope: ParentNode): string[] {
+  return [...scope.querySelectorAll('.ant-tag')].map((tag) => tag.textContent ?? '')
+}
