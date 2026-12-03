@@ -128,6 +128,17 @@ describe("the compound-condition rule", () => {
     assert.deepEqual(problemsIn("controlplane/tests/Axis.ControlPlane.Integration.Tests/SomeTests.cs", "Assert.True(xs.Any(p));"), []);
   });
 
+  test("refuses the same || condition in an integration test file whose name starts with A to O", () => {
+    const found = [
+      ...problemsIn("tests/Axis.Integration.Tests/AdminTests.cs", "var x = 1;\nAssert.True(a || b);"),
+      ...problemsIn("tests/Axis.Integration.Tests/OwnTests.cs", "Assert.True(a || b);"),
+    ];
+
+    assert.equal(found.length, 2);
+    assert.match(found[0], /^tests\/Axis\.Integration\.Tests\/AdminTests\.cs:2: /);
+    assert.match(found[1], /^tests\/Axis\.Integration\.Tests\/OwnTests\.cs:1: /);
+  });
+
   test("refuses the same condition in a unit test folder under controlplane/tests", () => {
     const found = problemsIn("controlplane/tests/Axis.ControlPlane.Tests/SomeTests.cs", "Assert.True(xs.Any(p));");
 

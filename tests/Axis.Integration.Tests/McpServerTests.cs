@@ -80,7 +80,7 @@ public sealed class McpServerTests(KeycloakFixture keycloak, PostgreSqlFixture d
         using var response = await PostAsync(Host, token, Initialize("2024-11-05"));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.False(response.Headers.Contains("Mcp-Session-Id"));
+        Assert.DoesNotContain(response.Headers, header => string.Equals(header.Key, "Mcp-Session-Id", StringComparison.OrdinalIgnoreCase));
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(CancellationToken));
         var error = body.RootElement.GetProperty("error");
         Assert.Equal(-32602, error.GetProperty("code").GetInt32());

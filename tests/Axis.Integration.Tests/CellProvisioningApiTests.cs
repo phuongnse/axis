@@ -94,7 +94,8 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
         using var request = new HttpRequestMessage(HttpMethod.Delete, new Uri(_baseAddress, $"admin/realms/{_realm}"));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", admin);
         using var response = await _http.SendAsync(request, CancellationToken);
-        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+            $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
         _http.Dispose();
     }
 

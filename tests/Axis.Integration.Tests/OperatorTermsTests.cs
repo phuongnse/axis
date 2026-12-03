@@ -82,7 +82,8 @@ public sealed class OperatorTermsTests(PostgreSqlFixture database, KeycloakFixtu
         using var request = new HttpRequestMessage(HttpMethod.Delete, new Uri(_baseAddress, $"admin/realms/{_realm}"));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", admin);
         using var response = await _http.SendAsync(request, CancellationToken);
-        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+            $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
         _http.Dispose();
     }
 
@@ -125,7 +126,8 @@ public sealed class OperatorTermsTests(PostgreSqlFixture database, KeycloakFixtu
 
         Assert.Equal(HttpStatusCode.NoContent, accept.StatusCode);
         var item = Assert.Single((await after.Content.ReadFromJsonAsync<JsonElement>(CancellationToken)).GetProperty("items").EnumerateArray());
-        Assert.True(Guid.TryParse(item.GetProperty("id").GetString(), out var id) && id != Guid.Empty);
+        Assert.True(Guid.TryParse(item.GetProperty("id").GetString(), out var id), item.ToString());
+        Assert.NotEqual(Guid.Empty, id);
         Assert.Equal("terms", item.GetProperty("document").GetString());
         Assert.Equal("2", item.GetProperty("version").GetString());
         Assert.Equal("3", item.GetProperty("privacyVersion").GetString());

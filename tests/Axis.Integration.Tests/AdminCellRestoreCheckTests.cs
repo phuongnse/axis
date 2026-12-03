@@ -70,7 +70,8 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
         foreach (var realm in _realms.Concat(_scratches))
         {
             using var response = await SendAsync(http, token, HttpMethod.Delete, $"admin/realms/{realm}", null);
-            Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+            Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+                $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
         }
 
         _handler.Dispose();
@@ -461,7 +462,7 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
     {
         await using (var context = NewContext(scenario))
         {
-            Assert.False(await context.Tenants.AnyAsync(row => row.Id.StartsWith("restore-check-"), CancellationToken));
+            Assert.Empty(await context.Tenants.Where(row => row.Id.StartsWith("restore-check-")).Select(row => row.Id).ToListAsync(CancellationToken));
             Assert.False(await context.TenantHosts.AnyAsync(row => row.TenantId == scratch, CancellationToken));
             Assert.False(await context.TenantDataKeys.AnyAsync(row => row.TenantId == scratch, CancellationToken));
             Assert.False(await context.TenantBackupKeys.AnyAsync(row => row.TenantId == scratch, CancellationToken));

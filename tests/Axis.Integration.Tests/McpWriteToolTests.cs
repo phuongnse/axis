@@ -415,7 +415,7 @@ public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixtur
             var next = await CallAsync("diff_draft", Arguments(("draft", draft), ("cursor", cursor.GetValue<string>())));
             Assert.False(next.IsError, next.Error);
             pages.Add(next.Output!);
-            Assert.True(pages.Count < 10);
+            Assert.True(pages.Count < 10, "The pages do not end.");
         }
 
         Assert.True(pages.Count > 1);

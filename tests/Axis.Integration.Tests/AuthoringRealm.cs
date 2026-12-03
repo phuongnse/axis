@@ -115,7 +115,8 @@ internal sealed class AuthoringRealm(
 
         // A test that runs the checks can outlast the master realm's 60-second token, and SendAsync takes a fresh one.
         using var response = await SendAsync(HttpMethod.Delete, $"admin/realms/{_realm}");
-        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+            $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
         _http.Dispose();
     }
 
