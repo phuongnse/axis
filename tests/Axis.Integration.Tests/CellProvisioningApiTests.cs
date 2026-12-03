@@ -280,7 +280,8 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
         var days = (await tenant.Content.ReadFromJsonAsync<JsonElement>(CancellationToken)).GetProperty("days");
         Assert.Equal([333L, 222L], days.EnumerateArray().Select(day => day.GetProperty("workItemsRun").GetInt64()));
         var newest = days[0];
-        Assert.Equal(DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1)).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), newest.GetProperty("day").GetString());
+        var seeded = (string)(await ScalarAsync("SELECT day::text FROM platform.tenant_usage WHERE tenant_id = 'a' AND work_items_run = 333"))!;
+        Assert.Equal(seeded, newest.GetProperty("day").GetString());
         Assert.Equal((30L, 31L, 3, 2, 32, 33L), (
             newest.GetProperty("databaseBytes").GetInt64(),
             newest.GetProperty("fileBytes").GetInt64(),
