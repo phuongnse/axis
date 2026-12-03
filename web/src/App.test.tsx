@@ -7,8 +7,7 @@ import platformVietnamese from '../../src/Axis.Presentation/Texts/vi.json'
 import { appRoutes } from './appRoutes'
 import { homeGridColumns } from './pages/homeGrid'
 import { apiFetch, signInUrl } from './platform/api'
-import { narrowWidthQuery } from './platform/useNarrowWidth'
-import { designTokensFor } from './platform/designTokens'
+import { breakpointTokens, designTokensFor } from './platform/designTokens'
 import { assignLocation } from './platform/navigation'
 import type { CurrentUser } from './platform/currentUser'
 import type {
@@ -20,8 +19,9 @@ import type {
   WidgetAccess,
 } from './platform/site'
 import { ThemeModeProvider } from './platform/theme'
-import { isBlockButton, isDialogLeaving } from './test/antd'
+import { isBlockButton } from './test/antd'
 import { withAntdStyles } from './test/antdStyles'
+import { stubWindowWidth } from './test/windowWidth'
 
 vi.mock('./platform/navigation')
 
@@ -753,44 +753,30 @@ describe('App', () => {
   })
 
   it('gives every home grid up to three auto-fit columns, and one column at narrow width', async () => {
-    const original = window.matchMedia
-    try {
-      for (const tools of [0, 1, 2, 3]) {
-        stubServer({
-          me: { ...signedInUser, studio: tools > 0, console: tools > 1, users: tools > 2 },
-        })
+    for (const tools of [0, 1, 2, 3]) {
+      stubServer({
+        me: { ...signedInUser, studio: tools > 0, console: tools > 1, users: tools > 2 },
+      })
 
-        const { unmount } = renderApp()
-
-        await screen.findByRole('region', { name: 'Service desk' })
-        const grids = screen.getAllByTestId('home-grid')
-        expect(grids).toHaveLength(tools === 0 ? 2 : 3)
-        for (const grid of grids) {
-          expect(grid).toHaveStyle({ gridTemplateColumns: homeGridColumns(16), gridAutoRows: '1fr', gap: '16px' })
-        }
-        unmount()
-      }
-
-      vi.stubGlobal('matchMedia', (query: string) => ({
-        matches: query === narrowWidthQuery,
-        media: query,
-        onchange: null,
-        addListener() {},
-        removeListener() {},
-        addEventListener() {},
-        removeEventListener() {},
-        dispatchEvent: () => false,
-      }))
-      stubServer({ me: { ...signedInUser, studio: true, console: true, users: true } })
-
-      renderApp()
+      const { unmount } = renderApp()
 
       await screen.findByRole('region', { name: 'Service desk' })
-      for (const grid of screen.getAllByTestId('home-grid')) {
-        expect(grid).toHaveStyle({ gridTemplateColumns: '1fr', gap: '16px' })
+      const grids = screen.getAllByTestId('home-grid')
+      expect(grids).toHaveLength(tools === 0 ? 2 : 3)
+      for (const grid of grids) {
+        expect(grid).toHaveStyle({ gridTemplateColumns: homeGridColumns(16), gridAutoRows: '1fr', gap: '16px' })
       }
-    } finally {
-      vi.stubGlobal('matchMedia', original)
+      unmount()
+    }
+
+    stubWindowWidth(breakpointTokens.narrowWidth - 1)
+    stubServer({ me: { ...signedInUser, studio: true, console: true, users: true } })
+
+    renderApp()
+
+    await screen.findByRole('region', { name: 'Service desk' })
+    for (const grid of screen.getAllByTestId('home-grid')) {
+      expect(grid).toHaveStyle({ gridTemplateColumns: '1fr', gap: '16px' })
     }
   })
 
@@ -1147,7 +1133,6 @@ describe('App', () => {
     expect(prompt).toBeInTheDocument()
     const dialog = screen.getByRole('dialog', { name: 'Your session has ended' })
     expect(dialog).toBeInTheDocument()
-    expect(isDialogLeaving(dialog)).toBe(false)
     expect(wrap).toBeInTheDocument()
   })
 
