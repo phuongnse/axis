@@ -53,6 +53,7 @@ import { join, relative, sep } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { connect as tlsConnect } from 'node:tls'
 import { fileURLToPath } from 'node:url'
+import { runDocker } from './lib/docker-build.mjs'
 import { listedImage } from './lib/docker-images.mjs'
 import { freePort, startOnFreePorts } from './lib/free-ports.mjs'
 import { addAccount, cookieHeader, preparePlatformClient, signIn } from './lib/keycloak-sign-in.mjs'
@@ -641,8 +642,10 @@ describe('the on-premises installation', () => {
 
   const docker = (args, options = {}) => spawnSync('docker', args, { cwd: root, encoding: 'utf8', ...options })
 
+  const composeArgs = (args) => ['compose', '-p', project, '-f', composeFile, '-f', scenariosFile, '-f', overrideFile, ...args]
+
   const compose = (args, options = {}) =>
-    spawnSync('docker', ['compose', '-p', project, '-f', composeFile, '-f', scenariosFile, '-f', overrideFile, ...args], {
+    spawnSync('docker', composeArgs(args), {
       cwd: root,
       env,
       encoding: 'utf8',
@@ -1553,7 +1556,7 @@ RETURNING id;`,
       // The approval journey of the purchase request sample on tenant one. The purchasing system stub serves https only, with
       // a certificate of the test authority, which the worker trusts. A request below the finance threshold needs its manager.
       assert.equal(creditorReference('539007547034'), 'RF18539007547034', 'the ISO 11649 example')
-      run(['build', 'purchasing'])
+      await runDocker(composeArgs(['build', 'purchasing']), { env, label: 'docker compose build purchasing' })
       await up(['purchasing'], async () => {
         purchasingPort = await freePort()
         env.AXIS_PURCHASING_PORT = String(purchasingPort)

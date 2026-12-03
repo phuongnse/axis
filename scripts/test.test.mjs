@@ -18,6 +18,8 @@ import { fileURLToPath } from 'node:url'
 // Runs scripts/test.sh in a temporary copy of the files it needs. dotnet and npm are stubs that write
 // passing JUnit files. node logs `node --test` calls and runs everything else, so no nested suite runs.
 const root = fileURLToPath(new URL('..', import.meta.url))
+// The smoke tests that scripts/smoke.sh names. scripts/test.sh must leave each of them out.
+const smokeTests = [...new Set(readFileSync(join(root, 'scripts/smoke.sh'), 'utf8').match(/scripts\/[\w-]+\.test\.mjs/g))]
 
 const log = (name) => `echo "${name} $*" >> "$STUB_LOG"\n`
 const passing = '<testsuites><testsuite name="s" tests="1"><testcase name="t" time="0"/></testsuite></testsuites>'
@@ -63,12 +65,27 @@ function runTest(extraEnv = {}) {
       'scripts/lib/test-shard.mjs',
       'scripts/lib/shards.mjs',
       'scripts/test-report.mjs',
+      'scripts/smoke.sh',
     ]) {
       mkdirSync(dirname(join(dir, file)), { recursive: true })
       copyFileSync(join(root, file), join(dir, file))
     }
     for (const script of ['install-modules.sh', 'install-sample-templates.sh', 'install-sample-packages.sh']) {
       writeFileSync(join(dir, 'scripts/lib', script), '#!/usr/bin/env bash\nexit 0\n')
+    }
+    // Empty test files that test.sh finds by name: the shard test, a new scripts test, one in lib/docs, the
+    // helper tests of tests/e2e and tests/load, a fixture that must stay out, and each smoke test.
+    for (const file of [
+      'scripts/test-shard.test.mjs',
+      'scripts/brand-new.test.mjs',
+      'scripts/lib/docs/sample.test.mjs',
+      'scripts/fixtures/x/a.test.mjs',
+      'tests/e2e/brand-new.test.ts',
+      'tests/load/brand-new.test.mjs',
+      ...smokeTests,
+    ]) {
+      mkdirSync(dirname(join(dir, file)), { recursive: true })
+      writeFileSync(join(dir, file), '')
     }
     mkdirSync(join(dir, 'web/src'), { recursive: true })
     writeFileSync(join(dir, 'web/src/a.test.ts'), '')
@@ -183,6 +200,29 @@ describe('scripts/test.sh runs the whole suite, or one shard of it with AXIS_TES
     assert.equal(fromNexkit.status, 2)
     assert.match(fromNexkit.stderr, /NEXKIT_SHARD must be a shard such as 1\/3, not '4\/3'/)
     assert.deepEqual(fromNexkit.calls, [])
+  })
+
+  test('without a shard it runs each scripts test and helper test found by name, and no smoke test', () => {
+    const run = runTest()
+    assert.equal(run.status, 0, run.stdout + run.stderr)
+    const files = nodeTestCalls(run).map((call) => call.slice('node --test '.length))
+    assert.ok(files.includes('scripts/brand-new.test.mjs'), 'a new scripts test runs')
+    assert.ok(files.includes('scripts/lib/docs/sample.test.mjs'), 'a test under scripts/lib runs')
+    assert.ok(files.includes('scripts/test-shard.test.mjs'), 'the shard test runs')
+    assert.ok(files.includes('tests/e2e/brand-new.test.ts'), 'a new tests/e2e test runs')
+    assert.ok(files.includes('tests/load/brand-new.test.mjs'), 'a new tests/load test runs')
+    assert.ok(files.includes('artifacts/extensions/payment-terms/1.0.0/index.test.mjs'), 'the payment-terms package test still runs')
+    assert.deepEqual(
+      files.filter((file) => smokeTests.includes(file)),
+      [],
+      'no smoke test that scripts/smoke.sh names runs',
+    )
+    assert.deepEqual(
+      files.filter((file) => file.startsWith('scripts/fixtures/')),
+      [],
+      'no fixture runs',
+    )
+    assert.equal(files.filter((file) => file === 'scripts/brand-new.test.mjs').length, 1, 'each file runs once')
   })
 
   test('a shard past the Vitest files exits with code 2 and names the fault', () => {
