@@ -84,8 +84,8 @@ public sealed class SensitiveFlagActivationTests(DataDatabaseFixture database) :
 
         var noteBytes = (await StoredBytesAsync("f_note", filled))!;
         Assert.False(noteBytes.AsSpan().IndexOf(Encoding.UTF8.GetBytes(Note)) >= 0);
-        Assert.True(JsonNode.DeepEquals(before, await ReadAsync(second, filled, cipher)));
-        Assert.True(JsonNode.DeepEquals(emptyBefore, await ReadAsync(second, partial, cipher)));
+        JsonAssert.Equal(before, await ReadAsync(second, filled, cipher));
+        JsonAssert.Equal(emptyBefore, await ReadAsync(second, partial, cipher));
 
         folder.With("entities/order.json", Order(PlainNote, PlainAmount, PlainDue));
         var third = await CompileAsync(folder);
@@ -95,8 +95,8 @@ public sealed class SensitiveFlagActivationTests(DataDatabaseFixture database) :
         Assert.Equal(third.Release!.Id, await ActiveReleaseIdAsync());
         Assert.Equal([Note, "1250.50", "2026-11-02"], await PlainValuesAsync(filled));
         Assert.Equal([null, null, null], await PlainValuesAsync(partial));
-        Assert.True(JsonNode.DeepEquals(before, await ReadAsync(third, filled, null)));
-        Assert.True(JsonNode.DeepEquals(emptyBefore, await ReadAsync(third, partial, null)));
+        JsonAssert.Equal(before, await ReadAsync(third, filled, null));
+        JsonAssert.Equal(emptyBefore, await ReadAsync(third, partial, null));
     }
 
     [Fact]

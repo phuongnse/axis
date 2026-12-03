@@ -110,7 +110,7 @@ public sealed class ScheduleTriggerTests(ScheduleTriggerFixture fixture) : IClas
             "SELECT details::text FROM axis.audit_records WHERE record_id = @id AND action = @action AND actor = 'system'",
             ("id", large[0]),
             ("action", AuditActions.ProcessStarted));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             new JsonObject
             {
                 ["processId"] = process.Id,
@@ -118,7 +118,7 @@ public sealed class ScheduleTriggerTests(ScheduleTriggerFixture fixture) : IClas
                 ["trigger"] = Trigger,
                 ["occurrenceAt"] = Source(occurrence),
             },
-            JsonNode.Parse(details!)));
+            JsonNode.Parse(details!));
     }
 
     [Fact]

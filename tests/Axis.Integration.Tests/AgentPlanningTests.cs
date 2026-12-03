@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axis.Agent;
 using Axis.Agent.Models;
+using Axis.Configuration.Tests;
 using Axis.Data.Storage;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
@@ -82,7 +83,7 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
         Assert.Equal("object", await ScalarAsync($"SELECT jsonb_typeof(plan) FROM axis.authoring_requests WHERE id = '{id}'"));
         var stored = JsonNode.Parse(await ScalarAsync($"SELECT plan::text FROM axis.authoring_requests WHERE id = '{id}'"));
         var expected = JsonNode.Parse(plan.ToJsonString())!;
-        Assert.True(JsonNode.DeepEquals(expected, stored), stored!.ToJsonString());
+        JsonAssert.Equal(expected, stored);
         Assert.Equal("1:plan:-:10:true", await StepsAsync(id));
         Assert.Single(script.Calls);
         // The host answers the call itself, so the server never sees it.

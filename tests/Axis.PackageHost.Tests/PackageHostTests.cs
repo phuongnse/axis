@@ -188,7 +188,7 @@ public sealed class PackageHostTests : IAsyncLifetime
             ["dateTime"] = "2024-02-29T13:45:10.123456+07:00",
         };
         var echo = await connection.RunAsync("echo", JsonNode.Parse(echoed.ToJsonString())!.AsObject(), withBindings: false);
-        Assert.True(JsonNode.DeepEquals(echoed, Assert.IsType<ResultMessage>(echo.Answer).Output), echo.Line);
+        JsonAssert.Equal(echoed, Assert.IsType<ResultMessage>(echo.Answer).Output);
 
         var greet = await connection.RunAsync("greet", new JsonObject { ["name"] = "Axis" }, withBindings: false);
         Assert.Equal("Hello, Axis", Assert.IsType<ResultMessage>(greet.Answer).Output["greeting"]!.GetValue<string>());

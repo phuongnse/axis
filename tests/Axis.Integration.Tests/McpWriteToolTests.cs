@@ -264,7 +264,7 @@ public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixtur
         Assert.Equal("department-budgets/BudgetApproval", layer["target"]!.GetValue<string>());
         Assert.Equal(written.Output["version"]!.GetValue<string>(), Convert.ToHexStringLower(SHA256.HashData(bytes)));
         var expected = new JsonObject { ["steps"] = new JsonArray(step.DeepClone()) };
-        Assert.True(JsonNode.DeepEquals(expected, layer["changes"]), layer["changes"]!.ToJsonString());
+        JsonAssert.Equal(expected, layer["changes"]);
         Assert.Equal(before, FolderState());
         Assert.False(File.Exists(Path.Combine(Folder, LayerFile)));
         Assert.Equal(1L, await CountAsync(

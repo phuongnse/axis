@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Axis.Configuration.Tests;
 using Axis.Data.Audit;
 using Axis.Processes.Instances;
 
@@ -37,7 +38,7 @@ public sealed class EventDeliveryTests(EventDeliveryFixture fixture) : IClassFix
             "SELECT details::text FROM axis.audit_records WHERE process_instance_id = @id AND action = @action AND actor = 'system'",
             ("id", instance.Id),
             ("action", AuditActions.ProcessStarted));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             new JsonObject
             {
                 ["processId"] = process.Id,
@@ -45,7 +46,7 @@ public sealed class EventDeliveryTests(EventDeliveryFixture fixture) : IClassFix
                 ["trigger"] = Approve,
                 ["eventId"] = eventId,
             },
-            JsonNode.Parse(details!)));
+            JsonNode.Parse(details!));
 
         // The delivery item is gone once every trigger has its receipt.
         Assert.Equal(0L, await tenant.CountAsync("SELECT count(*) FROM axis.process_work_items WHERE event_id = @id", ("id", eventId)));

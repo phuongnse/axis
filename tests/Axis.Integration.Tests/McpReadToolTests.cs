@@ -131,7 +131,7 @@ public sealed class McpReadToolTests(KeycloakFixture keycloak, PostgreSqlFixture
         var whole = await ReadPagesAsync("read_resource", arguments);
 
         Assert.Equal("BigPolicy", whole["name"]!.GetValue<string>());
-        Assert.True(JsonNode.DeepEquals(policy, whole["content"]));
+        JsonAssert.Equal(policy, whole["content"]);
         await AssertForeignCursorAsync("read_resource", arguments);
     }
 

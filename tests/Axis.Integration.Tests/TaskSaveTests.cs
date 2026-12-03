@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Axis.Configuration.Tests;
 using Axis.Data.Audit;
 using Axis.Processes.Instances;
 using Axis.Server.Tests;
@@ -49,8 +50,8 @@ public sealed class TaskSaveTests(TaskApiFixture fixture) : IClassFixture<TaskAp
         Assert.Equal("maria", actor);
         var details = (string)(await fixture.ScalarAsync(
             TenantA, "SELECT details::text FROM axis.audit_records WHERE record_id = @record AND action = @action", ("record", subject), ("action", AuditActions.RecordUpdated)))!;
-        Assert.True(JsonNode.DeepEquals(
-            JsonNode.Parse($$"""{ "version": {{waiting.SubjectVersion + 1}}, "fields": ["comment"] }"""), JsonNode.Parse(details)));
+        JsonAssert.Equal(
+            JsonNode.Parse($$"""{ "version": {{waiting.SubjectVersion + 1}}, "fields": ["comment"] }"""), JsonNode.Parse(details));
         Assert.Empty(await fixture.AuditRecordsAsync(TenantA, instance, AuditActions.TaskCompleted));
     }
 

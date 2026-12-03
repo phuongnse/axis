@@ -117,9 +117,9 @@ public sealed class StudioCreateApplicationTests(PostgreSqlFixture database) : I
         Assert.Equal("leave-requests", site.RootElement.GetProperty("path").GetString());
         using var originalPage = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(templateFolder, "pages/home.json"), CancellationToken));
         using var copiedPage = JsonDocument.Parse(await File.ReadAllTextAsync(Path.Combine(folder, "pages/home.json"), CancellationToken));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             JsonNode.Parse(originalPage.RootElement.GetProperty("widgets").GetRawText()),
-            JsonNode.Parse(copiedPage.RootElement.GetProperty("widgets").GetRawText())));
+            JsonNode.Parse(copiedPage.RootElement.GetProperty("widgets").GetRawText()));
 
         using var templates = await GetAsync(client, "/api/studio/templates");
         var template = Assert.Single(templates.RootElement.GetProperty("items").EnumerateArray());

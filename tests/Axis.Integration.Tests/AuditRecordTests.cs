@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Axis.Configuration.Tests;
 using Axis.Server.Tests;
 using Npgsql;
 using static Axis.Integration.Tests.RecordApiFixture;
@@ -160,7 +161,7 @@ public sealed class AuditRecordTests(RecordApiFixture fixture) : IClassFixture<R
     }
 
     private static void AssertDetails(string expected, string actual) =>
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(expected), JsonNode.Parse(actual)), $"The details are {actual}.");
+        JsonAssert.Equal(JsonNode.Parse(expected), JsonNode.Parse(actual));
 
     private async Task<Guid> CreateDepartmentAsync(string name)
     {

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
+using Axis.Configuration.Tests;
 using Axis.Data.Audit;
 using Axis.Processes.Instances;
 
@@ -55,7 +56,7 @@ public sealed class ScheduledJobTests(ScheduleTriggerFixture fixture) : IClassFi
                 "SELECT details::text FROM axis.audit_records WHERE process_instance_id = @instance AND action = @action AND actor = 'system'",
                 ("instance", instanceId.Value),
                 ("action", AuditActions.ProcessStarted));
-            Assert.True(JsonNode.DeepEquals(
+            JsonAssert.Equal(
                 new JsonObject
                 {
                     ["processId"] = process.Id,
@@ -63,7 +64,7 @@ public sealed class ScheduledJobTests(ScheduleTriggerFixture fixture) : IClassFi
                     ["trigger"] = Trigger,
                     ["occurrenceAt"] = Source(occurrence),
                 },
-                JsonNode.Parse(details!)));
+                JsonNode.Parse(details!));
         }
 
         // A fan-out of the first occurrence again, as after a crash, starts nothing.

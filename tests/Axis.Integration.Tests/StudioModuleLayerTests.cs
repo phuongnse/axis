@@ -84,7 +84,7 @@ public sealed class StudioModuleLayerTests(PostgreSqlFixture database) : IClassF
             }
             """)!;
         ((JsonArray)expected["steps"]!).Add(step.DeepClone());
-        Assert.True(JsonNode.DeepEquals(expected, layer["changes"]), layer["changes"]!.ToJsonString());
+        JsonAssert.Equal(expected, layer["changes"]);
     }
 
     [Fact]
@@ -237,7 +237,7 @@ public sealed class StudioModuleLayerTests(PostgreSqlFixture database) : IClassF
             { "steps": [ { "name": "review", "outcomes": [ { "name": "approve", "next": "financeReview" } ] } ] }
             """)!;
         var layer = JsonNode.Parse(layerBytes)!;
-        Assert.True(JsonNode.DeepEquals(expected, layer["changes"]), layer["changes"]!.ToJsonString());
+        JsonAssert.Equal(expected, layer["changes"]);
     }
 
     [Fact]
@@ -409,7 +409,7 @@ public sealed class StudioModuleLayerTests(PostgreSqlFixture database) : IClassF
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var layer = JsonNode.Parse(File.ReadAllBytes(Path.Combine(folder.Path, TextLayerFile)))!;
         var expected = JsonNode.Parse($$"""{ "texts": { "{{NameKey}}": "Title" } }""")!;
-        Assert.True(JsonNode.DeepEquals(expected, layer["changes"]), layer["changes"]!.ToJsonString());
+        JsonAssert.Equal(expected, layer["changes"]);
         using var read = await client.GetAsync(new Uri($"{Url}/{TextId}", UriKind.Relative), CancellationToken);
         var answer = JsonNode.Parse(await read.Content.ReadAsStringAsync(CancellationToken))!;
         Assert.Equal("Budget", (string?)answer["content"]!["texts"]![LabelKey]);

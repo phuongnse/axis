@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
+using Axis.Configuration.Tests;
 using Axis.Data.Audit;
 using Axis.Processes.Instances;
 using Axis.Processes.Work;
@@ -165,9 +166,9 @@ public sealed class WebhookDeliveryTests(WebhookDeliveryFixture fixture) : IClas
         var parts = ((string)record!).Split('|', 3);
         Assert.Equal(("system", subjectId.ToString()), (parts[0], parts[1]));
         var details = Assert.IsType<JsonObject>(JsonNode.Parse(parts[2]));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             new JsonObject { ["webhookId"] = hookOne.Id, ["webhook"] = "HookOne", ["eventId"] = eventId, ["statusCode"] = 200 },
-            details));
+            details);
 
         // Nothing of the body or of the payload is kept in the delivery's rows, its audit records or its logs.
         var kept = (string)(await fixture.Tenant.ScalarAsync(
