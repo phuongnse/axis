@@ -40,6 +40,7 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
 
     private readonly HttpClientHandler _handler = new();
     private readonly List<string> _realms = [];
+    private readonly List<string> _scratches = [];
     private readonly string _cellKeyFile = Path.Combine(Path.GetTempPath(), $"axis-cell-key-{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6))}.key");
     private Uri _baseAddress = null!;
     private PostgresClientTools _tools = null!;
@@ -54,16 +55,19 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
 
     public async ValueTask DisposeAsync()
     {
-        var scratch = ScratchId();
-        await PostgreSqlServer.DropDatabaseAsync($"axis_{scratch}");
-        foreach (var role in new[] { "runtime", "schema" })
+        // The scratch tenants that the runs named on their output, so a test that failed before its run removes none.
+        foreach (var scratch in _scratches)
         {
-            await PostgreSqlServer.AdminScalarAsync(database.ConnectionString, $"""DROP ROLE IF EXISTS "axis_{scratch}_{role}" """, CancellationToken);
+            await PostgreSqlServer.DropDatabaseAsync($"axis_{scratch}");
+            foreach (var role in new[] { "runtime", "schema" })
+            {
+                await PostgreSqlServer.AdminScalarAsync(database.ConnectionString, $"""DROP ROLE IF EXISTS "axis_{scratch}_{role}" """, CancellationToken);
+            }
         }
 
         using var http = new HttpClient(_handler, disposeHandler: false);
         var token = await TokenAsync(http);
-        foreach (var realm in _realms.Append(scratch))
+        foreach (var realm in _realms.Concat(_scratches))
         {
             using var response = await SendAsync(http, token, HttpMethod.Delete, $"admin/realms/{realm}", null);
             Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
@@ -84,12 +88,12 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
         await CreateUserAsync(source, Username);
         var backup = new Dictionary<string, string?>(cell) { ["IdentityProvider:DatabaseConnectionString"] = await keycloak.CredentialsConnectionStringAsync() };
         Assert.Equal(0, (await scenario.RunAsync(["cell", "backup"], path: _tools.PathSetting, identityProvider: _handler, extra: backup)).Exit);
-        var scratch = ScratchId();
         var key = (await KeysAsync(cell["Cell:BackupStorage:Bucket"]!)).Single();
         Assert.Equal([Username], await ArchivedUsernamesAsync(cell["Cell:BackupStorage:Bucket"]!, key, await UnwrapAsync(scenario, source, cellKey)));
 
         using var gauge = new GaugeCapture(source);
         var result = await scenario.RunAsync(["cell", "restore-check"], path: _tools.PathSetting, identityProvider: _handler, extra: cell);
+        var scratch = ScratchOf(result);
 
         Assert.Equal(0, result.Exit);
         Assert.Empty(result.Error);
@@ -102,6 +106,7 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
         var stored = Assert.Single(await RestoreChecksAsync(scenario));
         Assert.Equal(source, stored.TenantId);
         Assert.True(stored.Passed);
+        Assert.Equal($"restore-check-{stored.RanAt.UtcDateTime.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}", scratch);
         Assert.InRange(DateTimeOffset.UtcNow - stored.RanAt, TimeSpan.Zero, TimeSpan.FromMinutes(30));
         var audited = (await scenario.AuditRecordsAsync()).Where(record => record.Command == Command).ToList();
         var record = Assert.Single(audited);
@@ -127,11 +132,11 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
         Assert.Equal(0, (await scenario.RunAsync(["tenant", "backup", source, "--out", file], path: _tools.PathSetting, identityProvider: _handler, extra: cell)).Exit);
         var bad = Path.Combine(folder.Path, "bad.axisbak");
         var table = RaiseOneCount(file, bad, await UnwrapAsync(scenario, source, cellKey), out var archived);
-        await minio.UploadObjectAsync(bucket, $"{source}/{Today()}.axisbak", await File.ReadAllBytesAsync(bad, CancellationToken), CancellationToken);
-        var scratch = ScratchId();
-
+        var today = await ServerTodayAsync();
+        await minio.UploadObjectAsync(bucket, $"{source}/{today}.axisbak", await File.ReadAllBytesAsync(bad, CancellationToken), CancellationToken);
         using var gauge = new GaugeCapture(source);
         var result = await scenario.RunAsync(["cell", "restore-check"], path: _tools.PathSetting, identityProvider: _handler, extra: cell);
+        var scratch = ScratchOf(result);
 
         Assert.Equal(1, result.Exit);
         Assert.Equal(0, gauge.Points[source]);
@@ -158,11 +163,12 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.axisbak");
         Assert.Equal(0, (await scenario.RunAsync(["tenant", "backup", source, "--out", file], path: _tools.PathSetting, identityProvider: _handler, extra: cell)).Exit);
-        await minio.UploadObjectAsync(bucket, $"{source}/{Today()}.axisbak", await File.ReadAllBytesAsync(file, CancellationToken), CancellationToken);
-        var scratch = ScratchId();
+        var today = await ServerTodayAsync();
+        await minio.UploadObjectAsync(bucket, $"{source}/{today}.axisbak", await File.ReadAllBytesAsync(file, CancellationToken), CancellationToken);
 
         using var gauge = new GaugeCapture(source);
         var result = await scenario.RunAsync(["cell", "restore-check"], path: _tools.PathSetting, identityProvider: _handler, extra: cell);
+        var scratch = ScratchOf(result);
 
         Assert.Equal(1, result.Exit);
         Assert.Contains($"{scratch} users failed: the archive holds no realm.json", result.Output);
@@ -180,7 +186,8 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
         using var studio = new TemporaryFolder();
         WriteCellKey();
         var bucket = await NewBucketAsync();
-        await minio.UploadObjectAsync(bucket, $"t-0000/{Today()}.axisbak", "archive"u8.ToArray(), CancellationToken);
+        var today = await ServerTodayAsync();
+        await minio.UploadObjectAsync(bucket, $"t-0000/{today}.axisbak", "archive"u8.ToArray(), CancellationToken);
         var cell = new Dictionary<string, string?>(CellSettings(bucket, studio)) { ["Cell:InternalDomain"] = null };
 
         var result = await scenario.RunAsync(["cell", "restore-check"], path: _tools.PathSetting, identityProvider: _handler, extra: cell);
@@ -191,7 +198,7 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
         Assert.Empty(await scenario.AuditRecordsAsync());
         Assert.Empty(await RestoreChecksAsync(scenario));
         Assert.Equal(0, await scenario.CountEntriesAsync());
-        Assert.False(await scenario.DatabaseExistsAsync(ScratchId()));
+        Assert.Equal(0L, await PostgreSqlServer.AdminScalarAsync(scenario.Platform, "SELECT count(*) FROM pg_database WHERE starts_with(datname, 'axis_restore-check-')", CancellationToken));
     }
 
     [Fact]
@@ -205,10 +212,9 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
         var source = await CreateSourceAsync(scenario, cell);
         WriteApplication(studio, source, "Creates", quantity: 3, expected: 3);
         await UploadBackupAsync(scenario, bucket, source, cell);
-        var scratch = ScratchId();
-
         using var gauge = new GaugeCapture(source);
         var result = await scenario.RunAsync(["cell", "restore-check"], path: _tools.PathSetting, identityProvider: _handler, extra: cell);
+        var scratch = ScratchOf(result);
 
         Assert.Equal(0, result.Exit);
         Assert.Contains($"{scratch} counts ok", result.Output);
@@ -233,10 +239,9 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
         var source = await CreateSourceAsync(scenario, cell);
         WriteApplication(studio, source, "Miscounts", quantity: 3, expected: 4);
         await UploadBackupAsync(scenario, bucket, source, cell);
-        var scratch = ScratchId();
-
         using var gauge = new GaugeCapture(source);
         var result = await scenario.RunAsync(["cell", "restore-check"], path: _tools.PathSetting, identityProvider: _handler, extra: cell);
+        var scratch = ScratchOf(result);
 
         Assert.Equal(1, result.Exit);
         Assert.Contains(result.Output, line => line.StartsWith($"{scratch} scenario Miscounts failed", StringComparison.Ordinal));
@@ -260,10 +265,9 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
         var source = await CreateSourceAsync(scenario, cell);
         WriteApplication(studio, source, "Creates", quantity: 3, expected: 3);
         await UploadBackupAsync(scenario, bucket, source, cell);
-        var scratch = ScratchId();
-
         using var gauge = new GaugeCapture(source);
         var result = await scenario.RunAsync(["cell", "restore-check"], path: _tools.PathSetting, identityProvider: _handler, extra: cell);
+        var scratch = ScratchOf(result);
 
         Assert.Equal(1, result.Exit);
         Assert.Contains(result.Output, line => line.StartsWith($"{scratch} test failed", StringComparison.Ordinal) && line.Contains("AXC0217", StringComparison.Ordinal));
@@ -289,9 +293,20 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
         Assert.Empty(await scenario.AuditRecordsAsync());
     }
 
-    private static string Today() => DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    // Today's UTC date on the database server, see docs/testing.md#rules-for-tests. The command picks an archive of today or yesterday by its own
+    // clock, so an archive uploaded under this date is still picked when a run crosses midnight.
+    private static async Task<string> ServerTodayAsync() =>
+        (string)(await PostgreSqlServer.AdminScalarAsync(await PostgreSqlServer.AdminConnectionStringAsync(), "SELECT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD')", CancellationToken))!;
 
-    private static string ScratchId() => $"restore-check-{DateTime.UtcNow.ToString("yyyyMMdd", CultureInfo.InvariantCulture)}";
+    // The scratch tenant that the run named on its output, such as restore-check-20261203. DisposeAsync removes it whatever the result.
+    private string ScratchOf(AdminResult result)
+    {
+        var scratch = result.Output.Select(line => line.Split(' ')[0]).FirstOrDefault(word => word.StartsWith("restore-check-", StringComparison.Ordinal));
+        Assert.NotNull(scratch);
+        _scratches.Add(scratch);
+        Assert.Matches("^restore-check-[0-9]{8}$", scratch);
+        return scratch;
+    }
 
     private Dictionary<string, string?> CellSettings(string bucket, TemporaryFolder studio) => new()
     {
@@ -344,14 +359,15 @@ public sealed class AdminCellRestoreCheckTests(KeycloakFixture keycloak, Postgre
             """);
     }
 
-    // Backs the source tenant up, Studio folder included, and uploads the archive as today's archive of the cell.
+    // Backs the source tenant up, Studio folder included, and uploads the archive under the database server's date of today, so the command picks it up.
     private async Task UploadBackupAsync(AdminScenario scenario, string bucket, string source, Dictionary<string, string?> cell)
     {
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.axisbak");
         var backup = new Dictionary<string, string?>(cell) { ["IdentityProvider:DatabaseConnectionString"] = await keycloak.CredentialsConnectionStringAsync() };
         Assert.Equal(0, (await scenario.RunAsync(["tenant", "backup", source, "--out", file], path: _tools.PathSetting, identityProvider: _handler, extra: backup)).Exit);
-        await minio.UploadObjectAsync(bucket, $"{source}/{Today()}.axisbak", await File.ReadAllBytesAsync(file, CancellationToken), CancellationToken);
+        var today = await ServerTodayAsync();
+        await minio.UploadObjectAsync(bucket, $"{source}/{today}.axisbak", await File.ReadAllBytesAsync(file, CancellationToken), CancellationToken);
     }
 
     private byte[] WriteCellKey()
