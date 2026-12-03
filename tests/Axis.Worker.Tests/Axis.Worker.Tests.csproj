@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Axis.Worker\Axis.Worker.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Axis.Configuration.Tests\TemporaryFolder.cs" Link="TemporaryFolder.cs" />
+    <Compile Include="..\Axis.Server.Tests\TestKeyService.cs" Link="TestKeyService.cs" />
+    <Compile Include="..\Axis.Server.Tests\TestPlatform.SecretKey.cs" Link="TestPlatform.SecretKey.cs" />
+  </ItemGroup>
+
+</Project>

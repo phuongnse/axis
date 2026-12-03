@@ -17,6 +17,7 @@
     <Compile Include="..\Axis.Server.Tests\OpenApiHost.cs" Link="OpenApiHost.cs" />
     <Compile Include="..\Axis.Server.Tests\TestOidc.cs" Link="TestOidc.cs" />
     <Compile Include="..\Axis.Server.Tests\TestPlatform.cs" Link="TestPlatform.cs" />
+    <Compile Include="..\Axis.Server.Tests\TestPlatform.SecretKey.cs" Link="TestPlatform.SecretKey.cs" />
     <Compile Include="..\Axis.Server.Tests\TestPlatformMigration.cs" Link="TestPlatformMigration.cs" />
   </ItemGroup>
 

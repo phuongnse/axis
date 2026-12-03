@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 using Axis.Configuration.Model;
 using Axis.Processes.Instances;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Processes.Tests;
 
 public sealed class KeptExchangeTests
 {

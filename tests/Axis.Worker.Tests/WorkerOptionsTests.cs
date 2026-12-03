@@ -8,7 +8,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Worker.Tests;
 
 /// <summary>The worker refuses a setting that cannot work, at startup and with the setting's name.</summary>
 public sealed class WorkerOptionsTests

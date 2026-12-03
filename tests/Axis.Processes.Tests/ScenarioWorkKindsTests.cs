@@ -5,7 +5,7 @@ using Axis.Scenarios.Runner;
 using Axis.Tenancy.Keys;
 using Microsoft.Extensions.Logging.Abstractions;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Processes.Tests;
 
 /// <summary>A test scenario's <c>advanceTime</c> runs every kind of work item that process work queues.</summary>
 public sealed class ScenarioWorkKindsTests
