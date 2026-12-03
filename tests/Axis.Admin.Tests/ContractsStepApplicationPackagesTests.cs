@@ -9,7 +9,7 @@ using Axis.Tenancy.Keys;
 using Microsoft.Extensions.Configuration;
 using static Axis.Integration.Tests.ContractTestModules;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Admin.Tests;
 
 /// <summary>
 /// The <c>contracts</c> step compiles the snapshot with the same <c>Extensions:ApplicationPackages</c> as the compile that stores

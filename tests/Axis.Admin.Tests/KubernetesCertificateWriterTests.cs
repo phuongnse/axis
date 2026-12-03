@@ -2,7 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Axis.Admin;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Admin.Tests;
 
 /// <summary>
 /// The Kubernetes writer posts one cert-manager <c>Certificate</c> for a host to the API server, with the bearer token of the service

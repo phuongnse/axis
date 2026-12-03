@@ -1,7 +1,7 @@
 using Axis.Admin;
 using Microsoft.Extensions.Configuration;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Admin.Tests;
 
 /// <summary>
 /// Outside Development and Testing, every admin command, <c>publisher</c> included, exits with code 2 and names the connection

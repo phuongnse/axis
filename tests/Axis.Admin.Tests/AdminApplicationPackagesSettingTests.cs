@@ -1,7 +1,7 @@
 using Axis.Admin;
 using Microsoft.Extensions.Configuration;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Admin.Tests;
 
 /// <summary>
 /// <c>activate</c> and the publisher read <c>Extensions:ApplicationPackages</c> for the compile that stores a release, see

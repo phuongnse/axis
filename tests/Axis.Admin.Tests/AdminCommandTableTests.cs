@@ -1,6 +1,6 @@
 using Axis.Admin;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Admin.Tests;
 
 public sealed class AdminCommandTableTests
 {

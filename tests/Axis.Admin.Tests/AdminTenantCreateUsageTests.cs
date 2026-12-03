@@ -1,7 +1,7 @@
 using Axis.Admin;
 using Microsoft.Extensions.Configuration;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Admin.Tests;
 
 public sealed class AdminTenantCreateUsageTests
 {
