@@ -9,6 +9,7 @@ import { ContentInsetContext } from '../platform/contentInsetContext'
 import { designTokensFor } from '../platform/designTokens'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
+import { dialogBox } from '../test/antd'
 import { ObjectListTable, type ObjectListColumn } from './ObjectListTable'
 
 const items = [
@@ -224,7 +225,7 @@ describe('the list of objects', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add module…' }))
     const dialog = await screen.findByRole('dialog', { name: 'Add module' })
 
-    expect(dialog.closest('.ant-modal')).toHaveStyle({ width: `${designTokensFor('light').size.dialog.large}px` })
+    expect(dialogBox(dialog)).toHaveStyle({ width: `${designTokensFor('light').size.dialog.large}px` })
   })
 
   it('calls onDone right after Done writes the item, and onCancel on Cancel, not the other', async () => {

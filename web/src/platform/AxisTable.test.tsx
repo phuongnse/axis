@@ -4,7 +4,7 @@ import { Button } from 'antd'
 import { useState, type HTMLAttributes } from 'react'
 import { MemoryRouter, useLocation, useNavigationType } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { chooseOption, optionTexts, tabTo } from '../test/antd'
+import { chooseOption, dialogFooter, isDialogLeaving, optionTexts, tabTo } from '../test/antd'
 import { withAntdStyles } from '../test/antdStyles'
 import { dialog, filterTexts } from '../test/tableFilter'
 import { AxisTable, RowActions, type AxisColumn, type AxisTableProps, type AxisTableToolbar } from './AxisTable'
@@ -1097,7 +1097,7 @@ describe('AxisTable', () => {
       render(<Harness />)
 
       await userEvent.click(screen.getByRole('button', { name: 'Columns' }))
-      const footer = columnsDialog().querySelector('.ant-modal-footer') as HTMLElement
+      const footer = dialogFooter(columnsDialog())
       expect(Array.from(footer.querySelectorAll('button'), (button) => button.textContent)).toEqual([
         'Reset',
         'Cancel',
@@ -1107,7 +1107,7 @@ describe('AxisTable', () => {
       await userEvent.click(within(columnsDialog()).getByRole('button', { name: 'Cancel' }))
 
       // jsdom never ends the leave animation, so the dialog is seen leaving rather than gone.
-      expect(columnsDialog()).toHaveClass('ant-zoom-leave')
+      expect(isDialogLeaving(columnsDialog())).toBe(true)
       expect(headers()).toEqual(['Name', 'Amount', 'Note'])
     })
 

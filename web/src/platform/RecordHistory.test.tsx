@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { ConfigProvider } from 'antd'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { isBlurred } from '../test/antd'
+import { cards, isBlurred } from '../test/antd'
 import { RecordHistory } from './RecordHistory'
 import type { HistoryItem } from './records'
 import type { FieldMetadata, FieldType, PageMetadata } from './site'
@@ -297,7 +297,7 @@ describe('RecordHistory', () => {
     expect(part).toBe(screen.getByTestId('record-history'))
     expect(within(part).getByRole('heading', { level: 2 })).toHaveTextContent('History')
     await screen.findByText('Created')
-    expect(document.querySelector('.ant-card')).toBeNull()
+    expect(cards()).toEqual([])
   })
 
   it('is busy while a page loads, and marks the current page', async () => {

@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import platformVietnamese from '../../../src/Axis.Presentation/Texts/vi.json'
+import { isSelectedItem } from '../test/antd'
 import { AppSwitcher } from './AppSwitcher'
 import type { CurrentUser } from './currentUser'
 import type { SiteListItem } from './site'
@@ -228,10 +229,9 @@ describe('AppSwitcher', () => {
     renderSwitcher('en', platformEnglish, ['/purchasing/requests'])
 
     const menu = await openSwitcher()
-    const selected = 'ant-dropdown-menu-item-selected'
 
-    expect(menu.getByRole('menuitem', { name: 'Purchase requests' })).toHaveClass(selected)
-    expect(menu.getByRole('menuitem', { name: 'E2E notes' })).not.toHaveClass(selected)
+    expect(isSelectedItem(menu.getByRole('menuitem', { name: 'Purchase requests' }))).toBe(true)
+    expect(isSelectedItem(menu.getByRole('menuitem', { name: 'E2E notes' }))).toBe(false)
   })
 
   it('marks Studio on its own page, and no site', async () => {
