@@ -1,10 +1,12 @@
 import { expect, test } from '../test'
 import type { Page } from '@playwright/test'
 import { logInAtKeycloak } from '../keycloak'
+import { text } from '../texts'
 
 // The account menu opens the sessions screen, where a person ends another of their own sessions. The test
 // signs in as the employee in two fresh browser contexts, because the saved sessions of the other specs must stay alive.
-// The sign-in at Keycloak is at most 5 minutes old, so the screen allows ending sessions.
+// The sign-in at Keycloak is at most 5 minutes old, so the screen allows ending sessions. The test waits for the
+// account page to finish drawing before it ends the session.
 
 /** Signs in as the employee on the Keycloak login page at once from the home page. */
 async function signInAsEmployee(page: Page) {
@@ -37,8 +39,14 @@ test('a person ends another session of their own from the sessions screen, and t
 
     const row = pageA.locator(`tr[data-row-key="${idOfB}"]`)
     await expect(row).toBeVisible()
-    await row.getByRole('button', { name: 'End', exact: true }).click()
-    await expect(row).toHaveCount(0)
+    // The Change password part arrives after the sessions table and pushes it down the page.
+    await expect(pageA.getByRole('button', { name: text('shell.account.password.change'), exact: true })).toBeVisible()
+    // The click can be lost while the page still moves, so it is made again until the row is gone.
+    await expect(async () => {
+      if ((await row.count()) === 0) return
+      await row.getByRole('button', { name: 'End', exact: true }).click({ timeout: 2_000 })
+      await expect(row).toHaveCount(0, { timeout: 3_000 })
+    }).toPass({ timeout: 20_000 })
 
     await pageB.goto('/account')
     await expect(pageB.getByTestId('sign-in-prompt')).toBeVisible()
