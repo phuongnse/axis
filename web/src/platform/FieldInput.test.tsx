@@ -2,6 +2,7 @@ import { cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import dayjs from 'dayjs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { clearButton, choiceBox, inputRoot, selectRoot, timePanelColumns } from '../test/antd'
 import { FieldInput } from './FieldInput'
 import type { FieldMetadata, FieldType } from './site'
 import { TextProvider } from './TextProvider'
@@ -131,11 +132,11 @@ describe('FieldInput dates', () => {
   })
 
   it('fills the width of its column with a date picker', () => {
-    expect(show(field('date', {}), null).closest('.ant-picker')).toHaveStyle({ width: '100%' })
+    expect(inputRoot(show(field('date', {}), null))).toHaveStyle({ width: '100%' })
   })
 
   it('fills the width of its column with a date-time picker', () => {
-    expect(show(field('date-time', {}), null).closest('.ant-picker')).toHaveStyle({ width: '100%' })
+    expect(inputRoot(show(field('date-time', {}), null))).toHaveStyle({ width: '100%' })
   })
 
   it('has no seconds column in the time panel', async () => {
@@ -143,7 +144,7 @@ describe('FieldInput dates', () => {
 
     await userEvent.click(input)
 
-    expect(document.querySelectorAll('.ant-picker-time-panel-column')).toHaveLength(3)
+    expect(timePanelColumns()).toHaveLength(3)
   })
 })
 
@@ -299,7 +300,7 @@ describe('FieldInput user picker', () => {
   it('shows the name of the stored id', async () => {
     const picker = renderPicker('u1')
 
-    await waitFor(() => expect(picker.closest('.ant-select')).toHaveTextContent('Ann Lee'))
+    await waitFor(() => expect(selectRoot(picker)).toHaveTextContent('Ann Lee'))
     expect(requested()).toContain('/api/u?id=u1')
   })
 
@@ -307,7 +308,7 @@ describe('FieldInput user picker', () => {
     const picker = renderPicker('gone')
 
     await waitFor(() => expect(requested()).toContain('/api/u?id=gone'))
-    expect(picker.closest('.ant-select')).toHaveTextContent('gone')
+    expect(selectRoot(picker)).toHaveTextContent('gone')
   })
 
   it('searches with the typed text and sends the picked id', async () => {
@@ -324,9 +325,9 @@ describe('FieldInput user picker', () => {
   it('clears a picker that is not required to null', async () => {
     const onChange = vi.fn()
     const picker = renderPicker('u1', onChange)
-    await waitFor(() => expect(picker.closest('.ant-select')).toHaveTextContent('Ann Lee'))
+    await waitFor(() => expect(selectRoot(picker)).toHaveTextContent('Ann Lee'))
 
-    await userEvent.hover(picker.closest('.ant-select')!)
+    await userEvent.hover(selectRoot(picker))
     await userEvent.click(screen.getByRole('button', { name: 'Clear' }))
 
     expect(onChange).toHaveBeenCalledWith(null)
@@ -334,9 +335,9 @@ describe('FieldInput user picker', () => {
 
   it('cannot clear a required picker', async () => {
     const picker = renderPicker('u1', () => undefined, true)
-    await waitFor(() => expect(picker.closest('.ant-select')).toHaveTextContent('Ann Lee'))
+    await waitFor(() => expect(selectRoot(picker)).toHaveTextContent('Ann Lee'))
 
-    expect(picker.closest('.ant-select')!.querySelector('.ant-select-clear')).toBeNull()
+    expect(clearButton(selectRoot(picker))).toBeNull()
     expect(picker).toHaveAttribute('aria-required', 'true')
   })
 })
@@ -357,7 +358,7 @@ describe('FieldInput boolean box in a field with an error', () => {
         </TextProvider>
       </ThemeModeProvider>,
     )
-    return screen.getByRole('checkbox', { name: 'limited' }).closest<HTMLElement>('.ant-checkbox')
+    return choiceBox(screen.getByRole('checkbox', { name: 'limited' }))
   }
 
   it('draws an unticked box in dangerText', () => {

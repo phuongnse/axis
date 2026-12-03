@@ -4,7 +4,22 @@ import { Button } from 'antd'
 import { useState, type HTMLAttributes } from 'react'
 import { MemoryRouter, useLocation, useNavigationType } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { chooseOption, dialogFooter, isDialogLeaving, optionTexts, tabTo } from '../test/antd'
+import {
+  buttonVariant,
+  chooseOption,
+  compactGroups,
+  dialogFooter,
+  emptyImage,
+  emptyState,
+  isDangerItem,
+  isDialogLeaving,
+  optionTexts,
+  pager,
+  searchRoot,
+  tableScroller,
+  tableWrapper,
+  tabTo,
+} from '../test/antd'
 import { withAntdStyles } from '../test/antdStyles'
 import { dialog, filterTexts } from '../test/tableFilter'
 import { AxisTable, RowActions, type AxisColumn, type AxisTableProps, type AxisTableToolbar } from './AxisTable'
@@ -136,7 +151,7 @@ describe('AxisTable', () => {
 
     expect(screen.getByRole('columnheader', { name: 'Name' })).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'Amount' })).toBeInTheDocument()
-    expect(container.querySelector('.ant-table-tbody .ant-empty-image')).not.toBeNull()
+    expect(emptyImage(container.querySelector('tbody')!)).not.toBeNull()
     expect(screen.getByText('Nothing here')).toHaveStyle({ color: designTokensFor('light').colour.textMuted })
   })
 
@@ -357,7 +372,7 @@ describe('AxisTable', () => {
   it('makes the sideways-scrolling region of the table reachable by keyboard', () => {
     const { container } = renderTable()
 
-    expect(container.querySelector('.ant-table-content')).toHaveAttribute('tabindex', '0')
+    expect(tableScroller(container)).toHaveAttribute('tabindex', '0')
   })
 
   it('shows the empty text when there are no rows', () => {
@@ -491,10 +506,10 @@ describe('AxisTable', () => {
 
       const row = screen.getByRole('row', { name: /Buy paper/ })
       const up = within(row).getByRole('button', { name: 'Move up' })
-      expect(up).toHaveClass('ant-btn-variant-text')
+      expect(buttonVariant(up)).toBe('text')
       expect(up.style.color).toBe('')
       const end = within(row).getByRole('button', { name: 'End' })
-      expect(end).toHaveClass('ant-btn-variant-text')
+      expect(buttonVariant(end)).toBe('text')
       expect(end).toHaveStyle({ color: designTokensFor('light').colour.dangerText })
       expect(end.style.borderColor).toBe('')
     })
@@ -714,7 +729,7 @@ describe('AxisTable', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'Actions' }))
       const entry = await screen.findByRole('menuitem', { name: 'Delete' })
-      expect(entry).toHaveClass('ant-dropdown-menu-item-danger')
+      expect(isDangerItem(entry)).toBe(true)
     })
   })
 
@@ -840,7 +855,7 @@ describe('AxisTable', () => {
           pagination: undefined,
         })
 
-        const search = screen.getByRole('searchbox', { name: 'Search' }).closest('.ant-input-search') as HTMLElement
+        const search = searchRoot(screen.getByRole('searchbox', { name: 'Search' }))
         expect(search).toHaveStyle({ width: '320px', maxWidth: '100%' })
         // Filter and Columns sit in the same wrapping container as the search box, so they wrap with it.
         const controls = search.parentElement as HTMLElement
@@ -1388,7 +1403,7 @@ describe('AxisTable', () => {
         const dialog = await openViews()
 
         expect(dialog.querySelector('[data-saved-items]')).not.toBeNull()
-        expect(dialog.querySelectorAll('.ant-space-compact')).toHaveLength(2)
+        expect(compactGroups(dialog)).toHaveLength(2)
         expect(
           within(dialog)
             .getAllByRole('button', { name: /^(Overwrite|More actions) / })
@@ -1400,8 +1415,8 @@ describe('AxisTable', () => {
         const menu = await screen.findByRole('menu', { name: 'More actions' })
         const entries = within(menu).getAllByRole('menuitem')
         expect(entries.map((entry) => entry.textContent)).toEqual(['Rename', 'Delete'])
-        expect(entries[0]).not.toHaveClass('ant-dropdown-menu-item-danger')
-        expect(entries[1]).toHaveClass('ant-dropdown-menu-item-danger')
+        expect(isDangerItem(entries[0])).toBe(false)
+        expect(isDangerItem(entries[1])).toBe(true)
         const divider = within(menu).getByRole('separator')
         expect(divider.compareDocumentPosition(entries[0]) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
         expect(divider.compareDocumentPosition(entries[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -1771,7 +1786,7 @@ describe('AxisTable', () => {
       // Ant Design gives the padding through a CSS variable that a rule names by the classes of the table's wrapper.
       const paddings = (compact: boolean) => {
         const { container, unmount } = renderTable({ compact })
-        const wrapper = container.querySelector('.ant-table-wrapper') as HTMLElement
+        const wrapper = tableWrapper(container)
         const css = [...document.querySelectorAll('style')].map((style) => style.textContent ?? '').join('\n')
         const found = css
           .split('}')
@@ -1804,18 +1819,18 @@ describe('AxisTable', () => {
         pagination: { current: 1, pageSize: 20, total: manyRows.length, pageSizeOptions: [10, 20] },
       })
 
-      const pager = container.querySelector('.ant-pagination') as HTMLElement
-      expect(pager).not.toBeNull()
+      const paginator = pager(container) as HTMLElement
+      expect(paginator).not.toBeNull()
       // Ant Design's pager margin is `var(--ant-margin) 0`, which jsdom does not resolve. Only a bottom margin that the
       // pager's own style sets reads as 0px, so this is strict.
-      expect(getComputedStyle(pager).marginBottom).toBe('0px')
+      expect(getComputedStyle(paginator).marginBottom).toBe('0px')
     })
 
     it('gives the padding around the empty text of an empty table, so the table keeps its height', () => {
       const { spacing } = designTokensFor('light')
       const { container } = renderTable({ dataSource: [], pagination: false })
 
-      const padder = container.querySelector('.ant-empty')?.parentElement as HTMLElement
+      const padder = emptyState(container)?.parentElement as HTMLElement
       expect(padder).toBeTruthy()
       const style = getComputedStyle(padder)
       expect(style.paddingTop).toBe(`${spacing.xl}px`)
