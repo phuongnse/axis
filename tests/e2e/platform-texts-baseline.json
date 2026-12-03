@@ -233,13 +233,13 @@
     "New",
     "Save"
   ],
-  "specs/design-system-contrast.spec.ts": [
+  "ui/design-system-contrast.spec.ts": [
     "State"
   ],
-  "specs/design-system-dev-server.spec.ts": [
+  "ui/design-system-dev-server.spec.ts": [
     "Title"
   ],
-  "specs/design-system.spec.ts": [
+  "ui/design-system.spec.ts": [
     "Actions",
     "Add row",
     "Authenticator app",
