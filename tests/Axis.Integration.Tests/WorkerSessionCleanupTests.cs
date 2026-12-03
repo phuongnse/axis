@@ -28,7 +28,7 @@ public sealed class WorkerSessionCleanupTests(PostgreSqlFixture database) : ICla
 
         // The real time is months after the clock, so a worker that used the database's time would delete the live row too.
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await CountAsync(tenant) == 1, "The expired sessions were not deleted.");
+        await WaitForAsync(async () => await CountAsync(tenant), count => count == 1, "The expired sessions were not deleted.");
         await host.StopAsync(CancellationToken);
 
         Assert.Equal([live], await HashesAsync(tenant));
@@ -43,14 +43,14 @@ public sealed class WorkerSessionCleanupTests(PostgreSqlFixture database) : ICla
         await InsertAsync(tenant, clock.GetUtcNow().AddHours(-2), clock.GetUtcNow().AddMinutes(-61));
         using var host = BuildHost(clock, new LogCollector(), ("a", tenant));
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await CountAsync(tenant) == 0, "The first clean-up did not run.");
+        await WaitForAsync(async () => await CountAsync(tenant), count => count == 0, "The first clean-up did not run.");
 
         await InsertAsync(tenant, clock.GetUtcNow().AddHours(-2), clock.GetUtcNow().AddMinutes(-61));
         await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken);
         Assert.Equal(1, await CountAsync(tenant));
 
         clock.Advance(TimeSpan.FromMinutes(5));
-        await WaitUntilAsync(async () => await CountAsync(tenant) == 0, "The clean-up did not run again after 5 minutes.");
+        await WaitForAsync(async () => await CountAsync(tenant), count => count == 0, "The clean-up did not run again after 5 minutes.");
         await host.StopAsync(CancellationToken);
     }
 
@@ -67,7 +67,7 @@ public sealed class WorkerSessionCleanupTests(PostgreSqlFixture database) : ICla
         using (var hostA = BuildHost(clock, logsA, ("a", tenantA)))
         {
             await hostA.StartAsync(CancellationToken);
-            await WaitUntilAsync(async () => await CountAsync(tenantA) == 0, "The worker of tenant a did not delete its expired session.");
+            await WaitForAsync(async () => await CountAsync(tenantA), count => count == 0, "The worker of tenant a did not delete its expired session.");
 
             // Tenant a was cleaned in the first poll, so the worker had every chance to touch tenant b too.
             await Task.Delay(TimeSpan.FromMilliseconds(500), CancellationToken);
@@ -80,7 +80,7 @@ public sealed class WorkerSessionCleanupTests(PostgreSqlFixture database) : ICla
         using (var hostB = BuildHost(clock, logsB, ("b", tenantB)))
         {
             await hostB.StartAsync(CancellationToken);
-            await WaitUntilAsync(async () => await CountAsync(tenantB) == 0, "The worker of tenant b did not delete its expired session.");
+            await WaitForAsync(async () => await CountAsync(tenantB), count => count == 0, "The worker of tenant b did not delete its expired session.");
             await hostB.StopAsync(CancellationToken);
         }
 
