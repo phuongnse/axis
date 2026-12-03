@@ -13,6 +13,7 @@ import { designTokensFor } from './designTokens'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
 import type { ThemeMode } from './themeMode'
+import { buttonColor, buttonVariant, compactGroupOf, flexWraps, isDangerItem } from '../test/antd'
 import { withAntdStyles } from '../test/antdStyles'
 import { expectNothingHappened } from '../test/nothingHappened'
 
@@ -171,8 +172,9 @@ describe('the icon-only button', () => {
     )
 
     const [plain, joined] = screen.getAllByRole('button', { name: 'Add a row' })
-    expect(plain).toHaveClass('ant-btn-variant-text')
-    expect(joined).toHaveClass('ant-btn-color-default', 'ant-btn-variant-outlined')
+    expect(buttonVariant(plain)).toBe('text')
+    expect(buttonColor(joined)).toBe('default')
+    expect(buttonVariant(joined)).toBe('outlined')
   })
 
   it('draws a destructive icon in dangerText', () => {
@@ -216,7 +218,7 @@ describe.each(['light', 'dark'] as const)('the roles of the button in %s mode', 
     renderRoles()
 
     const main = screen.getByRole('button', { name: 'Main' })
-    expect(main).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(main)).toBe('outlined')
     expect(main).toHaveStyle({ color: colour.primaryText, borderColor: colour.primaryText })
   })
 
@@ -224,13 +226,15 @@ describe.each(['light', 'dark'] as const)('the roles of the button in %s mode', 
     renderRoles()
 
     const finish = screen.getByRole('button', { name: 'Finish' })
-    expect(finish).toHaveClass('ant-btn-color-primary', 'ant-btn-variant-solid')
+    expect(buttonColor(finish)).toBe('primary')
+    expect(buttonVariant(finish)).toBe('solid')
     expect(finish.style.background).toBe('')
     const secondary = screen.getByRole('button', { name: 'Secondary' })
-    expect(secondary).toHaveClass('ant-btn-color-default', 'ant-btn-variant-outlined')
+    expect(buttonColor(secondary)).toBe('default')
+    expect(buttonVariant(secondary)).toBe('outlined')
     expect(secondary.style.color).toBe('')
     const subtle = screen.getByRole('button', { name: 'Subtle' })
-    expect(subtle).toHaveClass('ant-btn-variant-text')
+    expect(buttonVariant(subtle)).toBe('text')
     expect(subtle.style.color).toBe('')
     expect(subtle.style.borderColor).toBe('')
   })
@@ -240,7 +244,7 @@ describe.each(['light', 'dark'] as const)('the roles of the button in %s mode', 
 
     for (const name of ['Main destructive', 'Secondary destructive']) {
       const button = screen.getByRole('button', { name })
-      expect(button).toHaveClass('ant-btn-variant-outlined')
+      expect(buttonVariant(button)).toBe('outlined')
       expect(button).toHaveStyle({ color: colour.dangerText, borderColor: colour.dangerText })
     }
   })
@@ -249,7 +253,7 @@ describe.each(['light', 'dark'] as const)('the roles of the button in %s mode', 
     renderRoles()
 
     const button = screen.getByRole('button', { name: 'Subtle destructive' })
-    expect(button).toHaveClass('ant-btn-variant-text')
+    expect(buttonVariant(button)).toBe('text')
     expect(button).toHaveStyle({ color: colour.dangerText })
     expect(button.style.borderColor).toBe('')
   })
@@ -258,7 +262,7 @@ describe.each(['light', 'dark'] as const)('the roles of the button in %s mode', 
     renderRoles()
 
     const button = screen.getByRole('button', { name: 'Finish destructive' })
-    expect(button).toHaveClass('ant-btn-variant-solid')
+    expect(buttonVariant(button)).toBe('solid')
     expect(button).toHaveStyle({
       background: colour.danger,
       borderColor: colour.danger,
@@ -414,7 +418,7 @@ describe('the text button with a caret', () => {
     const button = screen.getByRole('button', { name: 'Account' })
     expect(button.lastElementChild).toHaveClass('anticon-down')
     expect(button.lastElementChild).toHaveAttribute('aria-hidden', 'true')
-    expect(button).toHaveClass('ant-btn-variant-text')
+    expect(buttonVariant(button)).toBe('text')
     expect(button).not.toHaveAttribute('caret')
   })
 })
@@ -439,10 +443,10 @@ describe.each(['light', 'dark'] as const)('the roles of the button inside an act
   it('keeps finish solid and draws secondary and destructive as text buttons', () => {
     renderRow()
 
-    expect(screen.getByRole('button', { name: 'Finish' })).toHaveClass('ant-btn-variant-solid')
+    expect(buttonVariant(screen.getByRole('button', { name: 'Finish' }))).toBe('solid')
     for (const name of ['Secondary', 'Destructive']) {
       const button = screen.getByRole('button', { name })
-      expect(button).toHaveClass('ant-btn-variant-text')
+      expect(buttonVariant(button)).toBe('text')
       expect(button.style.borderColor).toBe('')
     }
   })
@@ -451,7 +455,7 @@ describe.each(['light', 'dark'] as const)('the roles of the button inside an act
     renderRow()
 
     const main = screen.getByRole('button', { name: 'Main' })
-    expect(main).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(main)).toBe('outlined')
     expect(main).toHaveStyle({ color: colour.primaryText, borderColor: colour.primaryText })
   })
 
@@ -533,7 +537,7 @@ describe('an action row that folds', () => {
     )
 
     const validate = screen.getByRole('button', { name: 'Validate' })
-    expect(validate.parentElement).toHaveClass('ant-flex-wrap-wrap')
+    expect(flexWraps(validate.parentElement as HTMLElement)).toBe(true)
     expect(validate.parentElement).not.toHaveAttribute('data-fold-row')
     expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
   })
@@ -542,9 +546,9 @@ describe('an action row that folds', () => {
     fakeWidths(500, 400)
     const { container } = renderFolding()
 
-    expect(container.querySelector('[data-fold-row]')).not.toHaveClass('ant-flex-wrap-wrap')
+    expect(flexWraps(container.querySelector<HTMLElement>('[data-fold-row]')!)).toBe(false)
     renderIn('light', <AxisActionRow>Row</AxisActionRow>)
-    expect(screen.getByText('Row')).toHaveClass('ant-flex-wrap-wrap')
+    expect(flexWraps(screen.getByText('Row'))).toBe(true)
     expect(screen.getByText('Row')).not.toHaveAttribute('data-fold-row')
   })
 
@@ -603,7 +607,7 @@ describe('an action row that folds', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
     const menu = await screen.findByRole('menu', { name: 'More actions' })
-    expect(within(menu).getByRole('menuitem', { name: 'Discard' })).toHaveClass('ant-dropdown-menu-item-danger')
+    expect(isDangerItem(within(menu).getByRole('menuitem', { name: 'Discard' }))).toBe(true)
     expect(within(menu).getByRole('separator')).toBeInTheDocument()
     await userEvent.keyboard('{Escape}')
 
@@ -748,7 +752,7 @@ describe('the button group', () => {
         .getAllByRole('button')
         .map((button) => button.textContent),
     ).toEqual(['Approve', 'Return', 'Reject'])
-    expect(within(named).getByRole('button', { name: 'Approve' })).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(within(named).getByRole('button', { name: 'Approve' }))).toBe('outlined')
     await userEvent.click(within(named).getByRole('button', { name: 'Return' }))
     expect(onClick).toHaveBeenCalledWith('Return')
   })
@@ -801,11 +805,10 @@ describe('the split button', () => {
   })
 
   it('is one joined shape of the text and the caret', () => {
-    const { container } = renderIn('light', split())
+    renderIn('light', split())
 
-    const compact = container.querySelector('.ant-space-compact')
-    expect(compact).not.toBeNull()
-    expect(within(compact as HTMLElement).getAllByRole('button')).toHaveLength(2)
+    const compact = compactGroupOf(screen.getByRole('button', { name: 'Overwrite Mine' }))
+    expect(within(compact).getAllByRole('button')).toHaveLength(2)
   })
 
   it('draws a destructive action of its menu as a danger entry, which the theme draws in dangerText', async () => {
@@ -814,8 +817,8 @@ describe('the split button', () => {
     await userEvent.click(screen.getByRole('button', { name: 'More actions Mine' }))
 
     const menu = await screen.findByRole('menu', { name: 'More actions' })
-    expect(within(menu).getByRole('menuitem', { name: 'Delete' })).toHaveClass('ant-dropdown-menu-item-danger')
-    expect(within(menu).getByRole('menuitem', { name: 'Rename' })).not.toHaveClass('ant-dropdown-menu-item-danger')
+    expect(isDangerItem(within(menu).getByRole('menuitem', { name: 'Delete' }))).toBe(true)
+    expect(isDangerItem(within(menu).getByRole('menuitem', { name: 'Rename' }))).toBe(false)
   })
 })
 
@@ -856,7 +859,7 @@ describe('the class of a text button', () => {
 
     const buttons = [...container.querySelectorAll('button')]
     expect(buttons).toHaveLength(13)
-    const text = buttons.filter((button) => button.classList.contains('ant-btn-variant-text'))
+    const text = buttons.filter((button) => buttonVariant(button) === 'text')
     expect(text).toHaveLength(7)
     for (const button of buttons) {
       expect(button.classList.contains(textButtonClass)).toBe(text.includes(button))

@@ -6,7 +6,7 @@ import dayjs from 'dayjs'
 import { useContext, useEffect, type ReactNode } from 'react'
 import { MemoryRouter, type InitialEntry } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { emptyDescription } from '../test/antd'
+import { emptyDescription, isSelectedItem, isSiderLayout } from '../test/antd'
 import { antLocaleFor, dayjsLocaleFor } from './antLocale'
 import { resetCurrentUser, sharedCurrentUser } from './currentUserCache'
 import { ContentInsetContext } from './contentInsetContext'
@@ -280,7 +280,7 @@ describe('Shell at narrow width', () => {
     )
 
     const row = (await screen.findByText('Side')).closest('#shell-aside')!.parentElement!
-    expect(row).not.toHaveClass('ant-layout-has-sider')
+    expect(isSiderLayout(row)).toBe(false)
     expect(row.querySelector('main')).not.toHaveStyle({ width: '0px' })
   })
 
@@ -426,12 +426,11 @@ describe('PreferencesMenu', () => {
     renderPreferences()
 
     const menu = within(await openMenu())
-    const selected = 'ant-dropdown-menu-item-selected'
 
-    expect(menu.getByRole('menuitemradio', { name: 'English' })).toHaveClass(selected)
-    expect(menu.getByRole('menuitemradio', { name: 'Light' })).toHaveClass(selected)
-    expect(menu.getByRole('menuitemradio', { name: 'Tiếng Việt' })).not.toHaveClass(selected)
-    expect(menu.getByRole('menuitemradio', { name: 'Dark' })).not.toHaveClass(selected)
+    expect(isSelectedItem(menu.getByRole('menuitemradio', { name: 'English' }))).toBe(true)
+    expect(isSelectedItem(menu.getByRole('menuitemradio', { name: 'Light' }))).toBe(true)
+    expect(isSelectedItem(menu.getByRole('menuitemradio', { name: 'Tiếng Việt' }))).toBe(false)
+    expect(isSelectedItem(menu.getByRole('menuitemradio', { name: 'Dark' }))).toBe(false)
     expect(menu.queryAllByRole('separator')).toHaveLength(0)
   })
 

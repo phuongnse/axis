@@ -13,7 +13,16 @@ import type {
   WidgetAccess,
   WidgetMetadata,
 } from './site'
-import { chooseOption, chooseRowAction, isSortableHeader, optionTexts, shownDropdown, tabTo } from '../test/antd'
+import {
+  buttonVariant,
+  chooseOption,
+  chooseRowAction,
+  isDangerItem,
+  isSortableHeader,
+  optionTexts,
+  shownDropdown,
+  tabTo,
+} from '../test/antd'
 import { hostileMarkup } from '../test/hostile'
 import { clickInDialog, dialog, filterTexts, pick } from '../test/tableFilter'
 import { designTokensFor } from './designTokens'
@@ -1348,8 +1357,8 @@ describe('TableWidget', () => {
       await userEvent.click(buttons[0])
       const items = await screen.findAllByRole('menuitem')
       expect(items.map((item) => item.textContent)).toEqual(['Close note', 'Edit', 'Delete note'])
-      expect(items[2]).toHaveClass('ant-dropdown-menu-item-danger')
-      expect(items[0]).not.toHaveClass('ant-dropdown-menu-item-danger')
+      expect(isDangerItem(items[2])).toBe(true)
+      expect(isDangerItem(items[0])).toBe(false)
     })
 
     it('folds an author action and the delete into one Actions menu with the delete last after a divider', async () => {
@@ -1440,8 +1449,8 @@ describe('TableWidget', () => {
       renderWidget()
 
       const refresh = await screen.findByRole('button', { name: 'Refresh' })
-      expect(refresh).toHaveClass('ant-btn-variant-text')
-      expect(refresh).not.toHaveClass('ant-btn-variant-outlined')
+      expect(buttonVariant(refresh)).toBe('text')
+      expect(buttonVariant(refresh)).not.toBe('outlined')
     })
 
     it('draws the first toolbar action as the main action and the others as secondary in dark mode', async () => {
