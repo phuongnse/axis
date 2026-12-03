@@ -1,8 +1,10 @@
+import path from 'node:path'
 import { runServer, sparePort } from './activate'
 import {
   extensionsPath,
   modulesPath,
   platformSecretKey,
+  repoRoot,
   required,
   templatesPath,
 } from './server-settings'
@@ -21,7 +23,9 @@ export function tenantHttpsPort(portOffset: number): number {
  * `Users:AdministratorRole` to the value of appsettings.Development.json, because Testing has none and nobody could
  * use the users page without it. It reads the tenant
  * directory when it starts, so it serves every tenant that `tenant create` has made by then. It shares the platform
- * database with the other E2E servers. Returns once the server is ready. `stop` ends it, see `runServer`.
+ * database with the other E2E servers. It returns once the server answers ready and its https port accepts a
+ * connection, and it writes its output to `artifacts/logs/e2e-directory-server-<portOffset>.log`. `stop` ends it,
+ * see `runServer`.
  *
  * Playwright runs specs in parallel, so two specs that start this server at once need two ports. Each spec passes its
  * own `portOffset`, which is added to `AXIS_E2E_TENANT_HTTPS_PORT`. The browser maps the host on port 443 to the
@@ -35,6 +39,7 @@ export async function startDirectoryServer(
 ): Promise<{ httpsPort: number; stop(): Promise<void> }> {
   const httpsPort = tenantHttpsPort(portOffset)
   const httpUrl = `http://127.0.0.1:${await sparePort()}`
+  const log = path.join(repoRoot, 'artifacts', 'logs', `e2e-directory-server-${portOffset}.log`)
   const { stop } = await runServer(httpUrl, {
     ASPNETCORE_URLS: `${httpUrl};https://127.0.0.1:${httpsPort}`,
     ASPNETCORE_ENVIRONMENT: 'Testing',
@@ -52,6 +57,6 @@ export async function startDirectoryServer(
     Modules__Path: modulesPath,
     Templates__Path: templatesPath,
     ...env,
-  })
+  }, { ports: [httpsPort], log })
   return { httpsPort, stop }
 }

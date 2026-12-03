@@ -1,5 +1,8 @@
 import { spawn } from 'node:child_process'
+import { createWriteStream, mkdirSync, type WriteStream } from 'node:fs'
 import net from 'node:net'
+import path from 'node:path'
+import { waitUntilServing } from './server-process.ts'
 import { serverDll, serverEnv, serverProject } from './server-settings'
 
 const readyTimeout = 120_000
@@ -26,26 +29,40 @@ async function answersReady(url: string): Promise<boolean> {
 
 /**
  * Starts the built server with exactly `env` added to the environment of this process, and returns once it
- * answers /health/ready at `url`. `stop` ends it with SIGTERM, then SIGKILL after 15 seconds.
- * The server activates before it listens, so the first answer of /health/ready means its releases are active.
+ * answers /health/ready at `url`, and every port of `options.ports` accepts a connection. `stop` ends it with
+ * SIGTERM, then SIGKILL after 15 seconds. The server activates before it listens, so the first answer of
+ * /health/ready means its releases are active.
+ * When `options.log` is set, the output also goes to that file, which is opened for appending. The file ends with
+ * the exit code of the server.
  * Throws an Error with the server output when it exits or does not become ready.
  */
 export async function runServer(
   url: string,
   env: Record<string, string>,
+  options: { ports?: number[]; log?: string } = {},
 ): Promise<{ stop(): Promise<void> }> {
   const child = spawn('dotnet', [serverDll], {
     cwd: serverProject,
     env: { ...process.env, ...env },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
+  let log: WriteStream | undefined
+  if (options.log) {
+    mkdirSync(path.dirname(options.log), { recursive: true })
+    log = createWriteStream(options.log, { flags: 'a' })
+  }
   let output = ''
-  child.stdout.on('data', (chunk) => (output += chunk))
-  child.stderr.on('data', (chunk) => (output += chunk))
+  const collect = (chunk: Buffer | string) => {
+    output += chunk
+    log?.write(chunk)
+  }
+  child.stdout.on('data', collect)
+  child.stderr.on('data', collect)
   let exitCode: number | null | undefined
   const exited = new Promise<void>((resolve) =>
     child.once('close', (code) => {
       exitCode = code ?? -1
+      log?.end(`Exited with code ${exitCode}.\n`)
       resolve()
     }),
   )
@@ -58,20 +75,17 @@ export async function runServer(
       clearTimeout(killer)
     }
   }
-  const failure = (reason: string) => new Error(`${reason} Server output:\n${output}`)
 
   try {
-    const deadline = Date.now() + readyTimeout
-    for (;;) {
-      if (exitCode !== undefined) {
-        throw failure(`The server exited with code ${exitCode} before it became ready.`)
-      }
-      if (await answersReady(url)) return { stop }
-      if (Date.now() > deadline) {
-        throw failure(`The server did not become ready within ${readyTimeout / 1000} seconds.`)
-      }
-      await new Promise((resolve) => setTimeout(resolve, 250))
-    }
+    await waitUntilServing({
+      name: 'The server',
+      ready: () => answersReady(url),
+      ports: options.ports ?? [],
+      exitCode: () => exitCode,
+      output: () => output,
+      timeoutMs: readyTimeout,
+    })
+    return { stop }
   } catch (error) {
     await stop()
     throw error

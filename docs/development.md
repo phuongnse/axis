@@ -581,15 +581,16 @@ jobs may wait.
 Each suite writes a JUnit file to `artifacts/test-results/`, and the E2E run writes its logs to
 `artifacts/logs/`:
 
-| Log                      | Output of                    |
-| ------------------------ | ---------------------------- |
-| `e2e-server.log`         | The E2E server               |
-| `e2e-worker.log`         | The E2E worker               |
-| `e2e-journey-server.log` | The E2E journey server       |
-| `e2e-publisher.log`      | The E2E publisher            |
-| `e2e-package-host.log`   | The E2E Node.js package host |
-| `e2e-purchasing.log`     | The purchasing system stub   |
-| `e2e-controlplane.log`   | The E2E control plane        |
+| Log                                 | Output of                                     |
+| ----------------------------------- | --------------------------------------------- |
+| `e2e-server.log`                    | The E2E server                                |
+| `e2e-worker.log`                    | The E2E worker                                |
+| `e2e-journey-server.log`            | The E2E journey server                        |
+| `e2e-publisher.log`                 | The E2E publisher                             |
+| `e2e-package-host.log`              | The E2E Node.js package host                  |
+| `e2e-purchasing.log`                | The purchasing system stub                    |
+| `e2e-controlplane.log`              | The E2E control plane                         |
+| `e2e-directory-server-<offset>.log` | A spec's directory server, by its port offset |
 
 `scripts/test-report.mjs` then writes the test summary for the job. When every suite passed, the summary
 starts with one line. It gives the tests passed, the total time and the suites skipped as not affected by

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
 
-const repoRoot = path.resolve(import.meta.dirname, '..', '..')
+export const repoRoot = path.resolve(import.meta.dirname, '..', '..')
 
 // The server compiles and activates all nine applications in the tenant when it starts: the generic test
 // application, the purchase request sample, the leave request sample, the service desk sample, the asset management sample,
