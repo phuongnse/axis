@@ -1,4 +1,3 @@
-using Axis.Server.Tests;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -6,7 +5,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Server.Tests;
 
 /// <summary>
 /// Runs <see cref="ConsoleRouteGuard"/> against a small server whose console routes break the rules on purpose, to show that

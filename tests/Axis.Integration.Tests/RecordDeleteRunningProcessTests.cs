@@ -6,8 +6,8 @@ using Axis.Data.Records;
 using Axis.Processes.Instances;
 using Axis.Processes.Storage;
 using Axis.Server.Tests;
-using static Axis.Integration.Tests.Polling;
 using static Axis.Integration.Tests.RecordApiFixture;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 

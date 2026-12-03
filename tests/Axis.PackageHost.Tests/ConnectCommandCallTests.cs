@@ -2,7 +2,7 @@ using System.Net;
 using System.Text.Json.Nodes;
 using Axis.Configuration.Packages;
 using Axis.Configuration.Tests;
-using Axis.Integration.Tests;
+using Axis.Server.Tests;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Axis.PackageHost.Tests;

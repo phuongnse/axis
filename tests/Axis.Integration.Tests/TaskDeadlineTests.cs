@@ -5,8 +5,8 @@ using Axis.Configuration.Tests;
 using Axis.Data.Audit;
 using Axis.Processes.Instances;
 using Axis.Server.Tests;
-using static Axis.Integration.Tests.Polling;
 using static Axis.Integration.Tests.TaskApiFixture;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 

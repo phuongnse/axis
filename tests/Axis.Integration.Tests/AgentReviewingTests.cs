@@ -4,7 +4,7 @@ using Axis.Agent.Models;
 using Axis.Data.Storage;
 using static Axis.Integration.Tests.AgentPlanningTests;
 using static Axis.Integration.Tests.AuthoringRealm;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 

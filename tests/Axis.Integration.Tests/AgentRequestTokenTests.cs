@@ -11,7 +11,7 @@ using Axis.Tenancy.Keys;
 using Axis.Tenancy.Realms;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
