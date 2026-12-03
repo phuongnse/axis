@@ -41,7 +41,7 @@ public sealed class AgentRequestBudgetTests(KeycloakFixture keycloak, PostgreSql
         var server = new RecordingHandler(_realm.Factory.Server.CreateHandler());
         await using var host = BuildAgent(script, server, new() { ["Ai:RequestTokenBudget"] = "20000" });
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "failed", "The host did not stop the request as failed.");
+        await WaitForAsync(() => StateAsync(id), state => state == "failed", "The host did not stop the request as failed.");
         await host.StopAsync(CancellationToken);
 
         Assert.Single(script.Calls);
@@ -60,7 +60,7 @@ public sealed class AgentRequestBudgetTests(KeycloakFixture keycloak, PostgreSql
         var server = new RecordingHandler(_realm.Factory.Server.CreateHandler());
         await using var host = BuildAgent(script, server, new() { ["Ai:RequestTimeout"] = "00:30:00" });
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "failed", "The host did not stop the request as failed.");
+        await WaitForAsync(() => StateAsync(id), state => state == "failed", "The host did not stop the request as failed.");
         await host.StopAsync(CancellationToken);
 
         Assert.Empty(script.Calls);
@@ -82,7 +82,7 @@ public sealed class AgentRequestBudgetTests(KeycloakFixture keycloak, PostgreSql
         var step = new TestStep("working", "work", "checking");
         await using var host = BuildAgent(new ScriptedModelAdapter([]), new RecordingHandler(_realm.Factory.Server.CreateHandler()), new() { ["Ai:RequestTimeout"] = "00:30:00" }, step);
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "checking", "The host did not run the working step.");
+        await WaitForAsync(() => StateAsync(id), state => state == "checking", "The host did not run the working step.");
         await host.StopAsync(CancellationToken);
 
         Assert.Equal($"1:{kind}:-:0:true,2:work:done:0:true", await StepsAsync(id));
@@ -98,7 +98,7 @@ public sealed class AgentRequestBudgetTests(KeycloakFixture keycloak, PostgreSql
         var script = new ScriptedModelAdapter([]);
         await using var host = BuildAgent(script, new RecordingHandler(_realm.Factory.Server.CreateHandler()), new() { ["Ai:RequestTimeout"] = "00:00:02" }, running);
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "failed", "The host did not stop the request as failed.");
+        await WaitForAsync(() => StateAsync(id), state => state == "failed", "The host did not stop the request as failed.");
         await host.StopAsync(CancellationToken);
 
         // A host that started after the limit stops the request before the step, and the row reads the same.

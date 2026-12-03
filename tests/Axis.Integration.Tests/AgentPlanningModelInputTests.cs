@@ -79,7 +79,7 @@ public sealed class AgentPlanningModelInputTests(KeycloakFixture keycloak, Postg
         ]);
         await using var host = AgentPlanningTests.BuildAgent(_realm, script, new AgentPlanningTests.RecordingHandler(_realm.Factory.Server.CreateHandler()));
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "awaitingApproval", "The host did not move the request to awaitingApproval.");
+        await WaitForAsync(() => StateAsync(id), state => state == "awaitingApproval", "The host did not move the request to awaitingApproval.");
         await host.StopAsync(CancellationToken);
 
         // The scripted model read every resource that the server lists, and no tool answered an error.
