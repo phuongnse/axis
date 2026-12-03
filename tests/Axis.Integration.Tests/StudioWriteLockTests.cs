@@ -8,7 +8,7 @@ using Axis.Studio;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Npgsql;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 

@@ -1,8 +1,7 @@
 using System.Net;
 using System.Text;
-using Axis.Server.Tests;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Server.Tests;
 
 /// <summary>
 /// The checks that hold every route under <c>/api/console/</c> to the rules of the operator console: only the operator

@@ -3,6 +3,7 @@ using Axis.Configuration.Packages;
 using Axis.Configuration.Tests;
 using Axis.Processes.Instances;
 using Axis.Processes.Work;
+using Axis.Server.Tests;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Axis.Integration.Tests;

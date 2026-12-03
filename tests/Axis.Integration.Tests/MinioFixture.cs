@@ -97,7 +97,7 @@ public sealed class MinioFixture : IAsyncLifetime
                     await answer(cancellationToken);
                     return;
                 }
-                catch (Exception exception) when (exception is AmazonServiceException or HttpRequestException)
+                catch (Exception exception) when ((exception is AmazonServiceException or HttpRequestException) || IsDroppedConnection(exception))
                 {
                 }
             }

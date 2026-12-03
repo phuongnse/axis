@@ -1,6 +1,6 @@
 using Axis.Worker;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Worker.Tests;
 
 /// <summary>
 /// The next poll time of each tenant, see <c>docs/reference/worker-scheduling.md#waking-a-tenant</c>: the wait of an idle tenant

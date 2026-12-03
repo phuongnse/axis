@@ -8,7 +8,7 @@ namespace Axis.Server.Tests;
 /// platform schema connection string and the secret key. It also removes the platform migration step and keeps the
 /// data protection keys in memory, so a host starts without a database.
 /// </summary>
-internal static class TestPlatform
+internal static partial class TestPlatform
 {
     // Port 1 on loopback refuses connections immediately, so the database is unreachable. The strings set VerifyFull,
     // because a host outside Development and Testing refuses a connection string without it.
@@ -16,9 +16,6 @@ internal static class TestPlatform
 
     /// <summary>The platform schema connection string. Its user differs from the user of the platform connection string.</summary>
     public const string UnreachableSchemaDatabase = "Host=127.0.0.1;Port=1;Database=axis;Username=axis_schema;Password=axis;Timeout=2;SSL Mode=VerifyFull";
-
-    /// <summary>32 zero bytes in base64. It is a test key only.</summary>
-    public const string SecretKey = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 
     /// <summary>
     /// Sets the platform settings. A <see langword="null"/> <paramref name="connectionString"/> leaves out

@@ -1,6 +1,6 @@
 using Axis.Processes.Instances;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Processes.Tests;
 
 /// <summary>The signature of a webhook request, checked against the example of the Standard Webhooks specification.</summary>
 public sealed class WebhookSignatureTests

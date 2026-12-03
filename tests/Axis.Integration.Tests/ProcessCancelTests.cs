@@ -3,8 +3,8 @@ using System.Text.Json;
 using Axis.Data.Naming;
 using Axis.Server.Tests;
 using Npgsql;
-using static Axis.Integration.Tests.Polling;
 using static Axis.Integration.Tests.SampleAppFixture;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 

@@ -8,7 +8,7 @@ using Axis.Data.Records;
 using Axis.Data.Schema;
 using Axis.Processes.Instances;
 using Npgsql;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 

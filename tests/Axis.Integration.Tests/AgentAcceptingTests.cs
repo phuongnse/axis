@@ -13,7 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 using static Axis.Integration.Tests.AgentPlanningTests;
 using static Axis.Integration.Tests.AgentWorkingTests;
 using static Axis.Integration.Tests.AuthoringRealm;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 

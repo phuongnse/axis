@@ -1,6 +1,6 @@
 using Xunit.Sdk;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Server.Tests;
 
 public sealed class PollingTests
 {

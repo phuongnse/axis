@@ -1,6 +1,6 @@
 using Axis.Processes.Instances;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Processes.Tests;
 
 /// <summary>
 /// The next digest time follows the daylight saving rule of schedule triggers, see
