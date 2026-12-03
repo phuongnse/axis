@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -8,6 +8,7 @@ import type { UserList, UserRoles } from '../platform/users'
 import { TextProvider } from '../platform/TextProvider'
 import { chooseRowAction, isRequiredLabel, openDropdown, optionTexts } from '../test/antd'
 import { expectTitleAloneInBand } from '../test/pageBand'
+import { expectNothingHappened } from '../test/nothingHappened'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { PlatformContext, type Platform } from './context'
 import { UsersPage } from './UsersPage'
@@ -183,6 +184,7 @@ function renderPage(initialEntry = '/users', vietnamese = false) {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -293,6 +295,7 @@ describe('UsersPage', () => {
   })
 
   it('shows none of the five parts and no rule when their routes refuse', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     const fetchMock = vi.fn(async (input: string) => {
       switch (input) {
         case '/api/me':
@@ -323,10 +326,11 @@ describe('UsersPage', () => {
         expect(fetchMock).toHaveBeenCalledWith(path, expect.anything())
       }
     })
-    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
 
-    expect(screen.queryByRole('region')).toBeNull()
-    expect(screen.queryByRole('separator')).toBeNull()
+    await expectNothingHappened(() => {
+      expect(screen.queryByRole('region')).toBeNull()
+      expect(screen.queryByRole('separator')).toBeNull()
+    })
   })
 
   it('searches from page 1 and pages from the server', async () => {

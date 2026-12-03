@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { expectNothingHappened } from '../test/nothingHappened'
 import { installFixtureFetch } from './fixtureFetch'
 
 const routes = {
@@ -74,14 +75,14 @@ describe('installFixtureFetch', () => {
 
   test('keeps the fetch pending when the route never settles', async () => {
     installFixtureFetch({ '/api/apps/Sample/loading': () => new Promise<never>(() => {}) }, scopes)
-    const settled = Symbol('settled')
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    let settled = false
 
-    const result = await Promise.race([
-      window.fetch('/api/apps/Sample/loading').then(() => settled),
-      new Promise((resolve) => setTimeout(() => resolve('pending'), 0)),
-    ])
+    void window.fetch('/api/apps/Sample/loading').then(() => {
+      settled = true
+    })
 
-    expect(result).toBe('pending')
+    await expectNothingHappened(() => expect(settled).toBe(false))
   })
 
   test('answers a scoped path with no fixture with 404 and a console error', async () => {

@@ -1692,9 +1692,21 @@ describe('EntityDesigner', () => {
         { name: 'length', parameters: ['text'], result: 'integer', group: 'Text', example: '', description: '' },
       ],
     }
+    // True once the editor has read the scope's answer, which says that the scope reached it.
+    let scopeRead = false
+    const scopeAnswer = () => {
+      const answer = new Response(JSON.stringify(scope), { status: 200 })
+      const read = answer.json.bind(answer)
+      answer.json = async () => {
+        const body = await read()
+        scopeRead = true
+        return body
+      }
+      return answer
+    }
     const fetcher = vi.fn(async (input: string, _init?: RequestInit) =>
       input.endsWith('/expressions/scope')
-        ? new Response(JSON.stringify(scope), { status: 200 })
+        ? scopeAnswer()
         : new Response(
             JSON.stringify({
               type: null,
@@ -1727,8 +1739,7 @@ describe('EntityDesigner', () => {
     )
     const editor = row.getByRole('textbox', { name: 'Default' })
     // The completions are the rules and the functions of the scope: no field of the entity and no aggregate.
-    await waitFor(() => expect(fetcher.mock.calls.some(([input]) => input.endsWith('/expressions/scope'))).toBe(true))
-    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
+    await waitFor(() => expect(scopeRead).toBe(true))
     await userEvent.click(editor)
     await userEvent.keyboard('{Control>}[Space]{/Control}')
     const completions = (await screen.findAllByRole('option')).map((option) => option.textContent ?? '')

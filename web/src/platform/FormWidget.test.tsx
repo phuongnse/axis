@@ -22,6 +22,7 @@ import { NarrowWidthOverride } from './useNarrowWidth'
 import type { ThemeMode } from './themeMode'
 import { hostileMarkup } from '../test/hostile'
 import { withAntdStyles } from '../test/antdStyles'
+import { expectNothingHappened } from '../test/nothingHappened'
 
 function field(name: string, type: FieldType, labelKey: string | null): FieldMetadata {
   return {
@@ -1177,17 +1178,20 @@ describe('FormWidget', () => {
   })
 
   it('does not search the lookup until Enter is pressed', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     const requests = stubFetch({ status: 200, body: categoryPageJson })
     renderForm()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Choose…' }))
+    await user.click(screen.getByRole('button', { name: 'Choose…' }))
     const dialog = await screen.findByRole('dialog')
     await within(dialog).findByText('Office')
-    await userEvent.type(within(dialog).getByRole('searchbox', { name: 'Search' }), 'off')
+    await user.type(within(dialog).getByRole('searchbox', { name: 'Search' }), 'off')
 
-    await new Promise((resolve) => setTimeout(resolve, 400))
-    expect(requests()).toHaveLength(1)
-    expect(requests().some(({ url }) => url.includes('search='))).toBe(false)
+    await expectNothingHappened(() => {
+      expect(requests()).toHaveLength(1)
+      expect(requests().some(({ url }) => url.includes('search='))).toBe(false)
+    })
   })
 
   it('shows the lookup error when the target records cannot be loaded', async () => {
@@ -2263,11 +2267,12 @@ describe('FormWidget', () => {
     })
 
     it('makes no state call for a widget that names an entity, or when the user cannot save', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       stubFetch()
       renderForm(null, noteWidget)
-      await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), 'Pen')
-      await act(() => new Promise((resolve) => setTimeout(resolve, 400)))
-      expect(stateRequests()).toEqual([])
+      await user.type(screen.getByRole('textbox', { name: 'Title' }), 'Pen')
+      await expectNothingHappened(() => expect(stateRequests()).toEqual([]))
       cleanup()
 
       renderForm(null, {
@@ -2275,8 +2280,7 @@ describe('FormWidget', () => {
         access: { actions: ['read', 'update'], createFields: [], updateFields: ['title'] },
       })
       expect(screen.getByTestId('field-value-title')).toHaveTextContent('Not set')
-      await act(() => new Promise((resolve) => setTimeout(resolve, 400)))
-      expect(stateRequests()).toEqual([])
+      await expectNothingHappened(() => expect(stateRequests()).toEqual([]))
     })
 
     it('keeps the last states when a state call fails', async () => {

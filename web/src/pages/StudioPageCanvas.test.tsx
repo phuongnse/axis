@@ -18,6 +18,7 @@ import { chooseOption } from '../test/antd'
 import { StudioEditor } from './StudioEditor'
 import { StudioPageCanvas } from './StudioPageCanvas'
 import { editJson, jsonText } from '../test/jsonView'
+import { expectNothingHappened } from '../test/nothingHappened'
 
 // The drag library draws as it is, and the test calls the drop handler that the page designer gives it, because jsdom
 // has no layout to hit-test.
@@ -228,6 +229,7 @@ function appRequests(fetchMock: ReturnType<typeof vi.fn>) {
 beforeAll(() => loadKindSchema('page'))
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -1096,6 +1098,7 @@ describe('the Design tab of a page', () => {
     })
 
     it('does nothing when the draft has no such target', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
       const { palette, posts } = await openDesign([{ type: 'kpi' }])
       await screen.findByTestId('kpi-tile', {}, slow)
       const before = posts.length
@@ -1104,8 +1107,7 @@ describe('the Design tab of a page', () => {
       dropOn('kpi', { kind: 'list', pointer: '/widgets/0/widgets' })
 
       expect(palette.getByTestId('studio-palette-announcement')).toBeEmptyDOMElement()
-      await new Promise((resolve) => setTimeout(resolve, 500))
-      expect(posts).toHaveLength(before)
+      await expectNothingHappened(() => expect(posts).toHaveLength(before))
     })
   })
 
@@ -1222,6 +1224,7 @@ describe('the Design tab of a page', () => {
     })
 
     it('inserts nothing when the choice is cancelled', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
       const { posts } = await openDesign([{ type: 'kpi' }])
       await screen.findByTestId('kpi-tile', {}, slow)
       const before = posts.length
@@ -1229,9 +1232,10 @@ describe('the Design tab of a page', () => {
       dropBinding({ kind: 'dataSource', name: 'Totals' }, '/widgets/0', 10)
       await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
 
-      await new Promise((resolve) => setTimeout(resolve, 300))
-      expect(posts).toHaveLength(before)
-      expect(screen.getByTestId('studio-palette-announcement')).toBeEmptyDOMElement()
+      await expectNothingHappened(() => {
+        expect(posts).toHaveLength(before)
+        expect(screen.getByTestId('studio-palette-announcement')).toBeEmptyDOMElement()
+      })
     })
 
     it('opens the choice on Enter and inserts the bound widget after the selection', async () => {
@@ -1378,6 +1382,7 @@ describe('the Design tab of a page', () => {
     })
 
     it('says the widget cannot move further at the end of the page and posts no new draft', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
       const { design, palette, posts } = await openDesign([{ type: 'kpi' }, { type: 'chart' }])
       await screen.findByTestId('chart-widget', {}, slow)
       await userEvent.click(within(design).getByTestId('studio-widget-/widgets/1'))
@@ -1387,11 +1392,11 @@ describe('the Design tab of a page', () => {
       await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}')
 
       expect(palette.getByTestId('studio-palette-announcement')).toHaveTextContent('The widget cannot move further.')
-      await new Promise((resolve) => setTimeout(resolve, 500))
-      expect(posts).toHaveLength(before)
+      await expectNothingHappened(() => expect(posts).toHaveLength(before))
     })
 
     it('does not move a widget with Alt+Arrow when another widget is selected', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
       const { design, posts } = await openDesign([{ type: 'kpi' }, { type: 'chart' }])
       await screen.findByTestId('chart-widget', {}, slow)
       const before = posts.length
@@ -1399,9 +1404,10 @@ describe('the Design tab of a page', () => {
       act(() => frame('/widgets/1').focus())
       await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}')
 
-      await new Promise((resolve) => setTimeout(resolve, 500))
-      expect(posts).toHaveLength(before)
-      expect(within(design).getByTestId('studio-widget-/widgets/0')).toHaveAttribute('aria-pressed', 'true')
+      await expectNothingHappened(() => {
+        expect(posts).toHaveLength(before)
+        expect(within(design).getByTestId('studio-widget-/widgets/0')).toHaveAttribute('aria-pressed', 'true')
+      })
     })
 
     it('flags a section dragged over its own list while dragging, and the drop changes nothing', async () => {
@@ -1452,6 +1458,7 @@ describe('the Design tab of a page', () => {
     })
 
     it('changes nothing and says nothing when a widget is dropped on itself', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
       const { palette, posts } = await openDesign([{ type: 'kpi' }, { type: 'chart' }])
       await screen.findByTestId('chart-widget', {}, slow)
       const before = posts.length
@@ -1460,8 +1467,7 @@ describe('the Design tab of a page', () => {
       drag('/widgets/0', { kind: 'widget', pointer: '/widgets/1' }, { clientY: 10 })
 
       expect(palette.getByTestId('studio-palette-announcement')).toBeEmptyDOMElement()
-      await new Promise((resolve) => setTimeout(resolve, 500))
-      expect(posts).toHaveLength(before)
+      await expectNothingHappened(() => expect(posts).toHaveLength(before))
     })
   })
 })

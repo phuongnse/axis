@@ -161,6 +161,12 @@
           }
         ]
       }
+    },
+    {
+      // A test waits for a state, never for a time, see docs/testing.md#rules-for-tests. The shared helpers in
+      // src/test/ stay outside this rule.
+      "files": ["**/*.test.ts", "**/*.test.tsx"],
+      "rules": { "axis/no-sleep": "error" }
     }
   ]
 }
