@@ -484,7 +484,7 @@ public sealed class StudioDraftTests(PostgreSqlFixture database) : IClassFixture
         while (pages[^1].Cursor is { } cursor)
         {
             pages.Add((await author.Drafts.DiffAsync(draft.Id, cursor, CancellationToken)).Value!);
-            Assert.True(pages.Count < 10);
+            Assert.True(pages.Count < 10, "The pages do not end.");
         }
 
         Assert.True(pages.Count > 1);

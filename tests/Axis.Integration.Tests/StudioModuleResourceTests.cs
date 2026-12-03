@@ -80,7 +80,7 @@ public sealed class StudioModuleResourceTests : IAsyncLifetime
         using var response = await client.SendAsync(Request("LeaveRequests", "organization", DepartmentId), CancellationToken);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.False(response.Headers.Contains("ETag"));
+        Assert.DoesNotContain(response.Headers, header => string.Equals(header.Key, "ETag", StringComparison.OrdinalIgnoreCase));
         var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(CancellationToken)).RootElement;
         Assert.Equal(DepartmentId, body.GetProperty("id").GetString());
         Assert.Equal("entity", body.GetProperty("kind").GetString());

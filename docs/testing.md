@@ -156,8 +156,9 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
     both codes and the command's output and error text. `scripts/check-test-assertions.mjs` refuses
     `Assert.Equal` or `Assert.NotEqual` against `Exit`, `ExitCode`, `exit` or `exitCode`, and `==` or `!=` on
     them in `Assert.True` or `Assert.False`.
-  - **Compound conditions.** _(planned, #5477)_ Lint refuses `Assert.True` or `Assert.False` with no
-    message over `&&`, `||` or a LINQ call.
+  - **Compound conditions.** In every .NET test project, `scripts/check-test-assertions.mjs` refuses
+    `Assert.True` or `Assert.False` with no message over `&&`, `||` or a LINQ call. Assert the values with
+    `Assert.Contains`, `Assert.Equal` or `Assert.Empty`, split the condition, or add a message that prints them.
   - **Vitest failures.** _(planned, #5471)_ A failed Vitest query names the focused element and the
     open dialog or menu, and lint refuses a boolean assertion over a compound condition.
 - **Test levels.** Each level proves what it alone can, as

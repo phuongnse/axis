@@ -103,7 +103,7 @@ public sealed class StudioModuleLayerTests(PostgreSqlFixture database) : IClassF
         var body = JsonNode.Parse(await response.Content.ReadAsStringAsync(CancellationToken))!;
         Assert.Null(body["file"]);
         Assert.Null(body["version"]);
-        Assert.False(response.Headers.Contains("ETag"));
+        Assert.DoesNotContain(response.Headers, header => string.Equals(header.Key, "ETag", StringComparison.OrdinalIgnoreCase));
         Assert.False(File.Exists(Path.Combine(folder.Path, LayerFile)));
     }
 
@@ -286,7 +286,7 @@ public sealed class StudioModuleLayerTests(PostgreSqlFixture database) : IClassF
         var body = JsonNode.Parse(await response.Content.ReadAsStringAsync(CancellationToken))!;
         Assert.Null(body["file"]);
         Assert.Null(body["version"]);
-        Assert.False(response.Headers.Contains("ETag"));
+        Assert.DoesNotContain(response.Headers, header => string.Equals(header.Key, "ETag", StringComparison.OrdinalIgnoreCase));
         Assert.False(File.Exists(Path.Combine(folder.Path, LayerFile)));
     }
 
@@ -310,7 +310,7 @@ public sealed class StudioModuleLayerTests(PostgreSqlFixture database) : IClassF
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = JsonNode.Parse(await response.Content.ReadAsStringAsync(CancellationToken))!;
         Assert.Null(body["file"]);
-        Assert.False(response.Headers.Contains("ETag"));
+        Assert.DoesNotContain(response.Headers, header => string.Equals(header.Key, "ETag", StringComparison.OrdinalIgnoreCase));
         Assert.False(File.Exists(path));
     }
 

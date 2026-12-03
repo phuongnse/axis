@@ -59,7 +59,7 @@ public sealed class ScenarioRunnerTests
         var result = await RunAsync(folder, "OidcSignIn");
 
         Assert.True(result.Passed, result.Failure);
-        Assert.True(result.Failure is null || !result.Failure.Contains("AXC0100", StringComparison.Ordinal));
+        Assert.DoesNotContain("AXC0100", result.Failure ?? string.Empty, StringComparison.Ordinal);
         Assert.False(await DatabaseExistsAsync(result.Database));
     }
 
@@ -219,7 +219,7 @@ public sealed class ScenarioRunnerTests
         Assert.Contains("'quantity'", result.Message);
         Assert.Contains("expected 3", result.Message);
         Assert.Contains("but was 4", result.Message);
-        Assert.False(result.Message!.StartsWith("Step ", StringComparison.Ordinal));
+        Assert.False(result.Message!.StartsWith("Step ", StringComparison.Ordinal), result.Message);
         Assert.StartsWith("Step 3 (expectRecord): ", result.Failure);
         Assert.False(await DatabaseExistsAsync(result.Database));
     }

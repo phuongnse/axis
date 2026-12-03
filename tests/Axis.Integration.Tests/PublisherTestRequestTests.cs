@@ -291,7 +291,8 @@ public sealed class PublisherTestRequestTests(PostgreSqlFixture database) : ICla
 
         // The scenarios that finished keep their outcomes. The one that was cut is the last, failed and with no step.
         var results = await ResultsAsync(scenario, tenant, request);
-        Assert.True(results.Count < Directory.EnumerateFiles(Path.Combine(_sample, "scenarios"), "*.json").Count());
+        var scenarios = Directory.EnumerateFiles(Path.Combine(_sample, "scenarios"), "*.json").Count();
+        Assert.True(results.Count < scenarios, $"{results.Count} results for {scenarios} scenarios.");
         var cut = results[^1]!;
         Assert.Equal("failed", cut["outcome"]!.GetValue<string>());
         Assert.Null(cut["step"]);
