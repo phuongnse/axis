@@ -101,9 +101,9 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
 - **Waits.** _(planned, #5475)_ A test waits for a state through the shared helpers of its runner,
   never for a time. In every .NET test project, waits go through `Polling`, and lint refuses
   `Task.Delay` and `Thread.Sleep`.
-  - **Nothing happened.** _(planned, #5464)_ A check that something did not happen first waits for
-    the signal that the step it watches has run. Lint refuses a fixed wait in every Playwright spec
-    and helper.
+  - **Nothing happened.** A check that something did not happen first waits for the signal that the
+    step it watches has run. Oxlint's `axis/wait-for-state` refuses `waitForTimeout` in every
+    Playwright spec and helper under `tests/e2e`.
   - **Page states.** A Playwright step that picks between page states waits until one of them shows,
     through `waitForOneOf` in `tests/e2e/states.ts`. It returns the state's key, and an earlier key wins
     when several show. A step that must reach an end state retries inside `toPass`.
