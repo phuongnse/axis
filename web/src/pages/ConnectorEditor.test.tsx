@@ -13,6 +13,8 @@ import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
 import { useThemeMode } from '../platform/themeMode'
 import {
+  buttonVariant,
+  cards,
   chooseOption,
   clearSelect,
   emptyDescription,
@@ -266,7 +268,7 @@ describe('ConnectorEditor', () => {
     const add = input.getByRole('button', { name: 'Add input' })
 
     expect(add.closest('legend')).not.toBeNull()
-    expect(add).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(add)).toBe('outlined')
     const row = within(screen.getByTestId('studio-field-/operations/0/input/0'))
     const remove = row.getByRole('button', { name: 'Delete' })
     expect(remove).toBeVisible()
@@ -822,7 +824,7 @@ describe('ConnectorEditor blocks', () => {
       operations: [connector.operations[0], { name: '', method: 'GET', path: '/items' }],
     })
 
-    expect(document.querySelector('.ant-card')).toBeNull()
+    expect(cards()).toEqual([])
     const first = screen.getByTestId('studio-operation-0')
     const second = screen.getByTestId('studio-operation-1')
     expect(within(first).getByRole('heading', { level: 3, name: 'createPurchaseOrder' })).toBeInTheDocument()
@@ -842,7 +844,7 @@ describe('ConnectorEditor blocks', () => {
       within(screen.getByTestId('studio-field-/auth/type')).getByRole('combobox'),
     ]
     for (const select of selects) {
-      const root = select.closest('.ant-select') as HTMLElement
+      const root = selectRoot(select)
       expect(root).toHaveStyle({ width: '100%' })
       expect(root.style.minWidth).toBe('')
     }

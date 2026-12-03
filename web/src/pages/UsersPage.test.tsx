@@ -637,7 +637,7 @@ describe('UsersPage', () => {
     await userEvent.click(within(form).getByRole('button', { name: 'Invite' }))
 
     await vi.waitFor(() => expect(formItems(form).filter(hasFieldError)).toHaveLength(2))
-    expect(within(form).getByText('Enter a display name.')).toBeInTheDocument()
+    expect(await within(form).findByText('Enter a display name.')).toBeInTheDocument()
     expect(screen.queryByText('Invite this person?')).toBeNull()
     expect(posts(fetchMock)).toHaveLength(0)
   })
