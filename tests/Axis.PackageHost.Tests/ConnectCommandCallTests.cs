@@ -34,7 +34,7 @@ public sealed class ConnectCommandCallTests
 
         var (exitCode, error) = await RunUntilAsync(extensions, tenant, () => tenant.Results.Count == 1);
 
-        Assert.Equal(0, exitCode);
+        CommandAssert.Exit(0, exitCode, error);
         Assert.Equal(string.Empty, error);
         var posted = Assert.Single(tenant.Results);
         Assert.Equal(lease, posted.Lease);
@@ -95,9 +95,9 @@ public sealed class ConnectCommandCallTests
         tenant.EnqueueCall(Guid.NewGuid(), "sum", new JsonObject { ["a"] = "2", ["b"] = "3" }, TimeSpan.FromSeconds(60));
         tenant.EnqueueCall(Guid.NewGuid(), "sum", new JsonObject { ["a"] = "4", ["b"] = "5" }, TimeSpan.FromSeconds(60));
 
-        var (exitCode, _) = await RunUntilAsync(extensions, tenant, () => tenant.Results.Count == 2);
+        var (exitCode, error) = await RunUntilAsync(extensions, tenant, () => tenant.Results.Count == 2);
 
-        Assert.Equal(0, exitCode);
+        CommandAssert.Exit(0, exitCode, error);
         Assert.Equal(["5", "9"], tenant.Results.Select(result => (string?)result.Body["output"]!["total"]).Order(StringComparer.Ordinal));
     }
 
@@ -126,7 +126,7 @@ public sealed class ConnectCommandCallTests
 
         var (exitCode, error) = await RunUntilAsync(extensions, tenant, () => false);
 
-        Assert.Equal(1, exitCode);
+        CommandAssert.Exit(1, exitCode, error);
         Assert.Contains(title, error, StringComparison.Ordinal);
         Assert.Equal(0, tenant.TakeRequests);
     }
@@ -139,7 +139,7 @@ public sealed class ConnectCommandCallTests
 
         var (exitCode, error) = await RunUntilAsync(extensions, tenant, () => false);
 
-        Assert.Equal(1, exitCode);
+        CommandAssert.Exit(1, exitCode, error);
         Assert.Contains("Connect:TokenUrl", error, StringComparison.Ordinal);
         Assert.DoesNotContain("runner-secret", error, StringComparison.Ordinal);
     }
@@ -152,9 +152,9 @@ public sealed class ConnectCommandCallTests
         tenant.EnqueueTake(() => new HttpResponseMessage(HttpStatusCode.Unauthorized));
         tenant.EnqueueCall(Guid.NewGuid(), "sum", new JsonObject { ["a"] = "2", ["b"] = "3" }, TimeSpan.FromSeconds(60));
 
-        var (exitCode, _) = await RunUntilAsync(extensions, tenant, () => tenant.Results.Count == 1);
+        var (exitCode, error) = await RunUntilAsync(extensions, tenant, () => tenant.Results.Count == 1);
 
-        Assert.Equal(0, exitCode);
+        CommandAssert.Exit(0, exitCode, error);
         Assert.Equal(2, tenant.TokenRequests);
         Assert.Equal(["token-1", "token-2"], tenant.TakeTokens.Take(2));
         Assert.Equal("token-2", Assert.Single(tenant.Results).Token);
@@ -170,7 +170,7 @@ public sealed class ConnectCommandCallTests
 
         var (exitCode, error) = await RunUntilAsync(extensions, tenant, () => false);
 
-        Assert.Equal(1, exitCode);
+        CommandAssert.Exit(1, exitCode, error);
         Assert.Contains("Connect:Url", error, StringComparison.Ordinal);
         Assert.Equal(2, tenant.TokenRequests);
         Assert.Empty(tenant.Results);

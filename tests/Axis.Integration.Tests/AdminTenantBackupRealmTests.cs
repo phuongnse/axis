@@ -70,7 +70,7 @@ public sealed class AdminTenantBackupRealmTests(KeycloakFixture keycloak, Postgr
 
         var result = await BackupAsync(scenario, id, file, await keycloak.CredentialsConnectionStringAsync());
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal([$"{id} dump ok", $"{id} realm ok", $"{id} archive ok"], result.Output);
         Assert.Empty(result.Error);
         var entries = ReadEntries(file);
@@ -113,7 +113,7 @@ public sealed class AdminTenantBackupRealmTests(KeycloakFixture keycloak, Postgr
 
         var result = await BackupAsync(scenario, id, file, await keycloak.CredentialsConnectionStringAsync());
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal([file], Directory.GetFileSystemEntries(folder.Path));
         using var document = JsonDocument.Parse(ReadEntries(file).Single(entry => entry.Name == "realm.json").Text);
         var hash = PasswordHash(document.RootElement);
@@ -137,7 +137,7 @@ public sealed class AdminTenantBackupRealmTests(KeycloakFixture keycloak, Postgr
 
         var result = await BackupAsync(scenario, id, file, credentials: null);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal([$"{id} dump ok", $"{id} archive ok"], result.Output);
         Assert.Empty(result.Error);
         Assert.Equal(["manifest.json", "tenant.dump"], ReadEntries(file).Select(entry => entry.Name));
@@ -154,7 +154,7 @@ public sealed class AdminTenantBackupRealmTests(KeycloakFixture keycloak, Postgr
 
         var result = await BackupAsync(scenario, id, file, wrong);
 
-        Assert.Equal(1, result.Exit);
+        result.AssertExit(1);
         Assert.StartsWith($"{id} realm failed:", result.Output[^1], StringComparison.Ordinal);
         Assert.DoesNotContain("archive", string.Join('\n', result.Output), StringComparison.Ordinal);
         Assert.DoesNotContain("wrong-password", string.Join('\n', result.Output.Concat(result.Error)), StringComparison.Ordinal);
@@ -171,7 +171,7 @@ public sealed class AdminTenantBackupRealmTests(KeycloakFixture keycloak, Postgr
 
         var result = await BackupAsync(scenario, id, file, "not a connection string");
 
-        Assert.Equal(2, result.Exit);
+        result.AssertExit(2);
         Assert.Empty(result.Output);
         Assert.Equal([$"The setting {Setting} is not a valid connection string."], result.Error);
         Assert.Empty(Directory.GetFileSystemEntries(folder.Path));
@@ -195,7 +195,7 @@ public sealed class AdminTenantBackupRealmTests(KeycloakFixture keycloak, Postgr
         var id = scenario.NewTenantId();
         _realms.Add(id);
         var created = await scenario.RunAsync(AdminScenario.CreateArgs(id, $"{id}.example.test"), identityProvider: _handler, extra: IdentityProvider);
-        Assert.Equal(0, created.Exit);
+        created.AssertExit(0);
 
         using var http = new HttpClient(_handler, disposeHandler: false);
         using var response = await SendAsync(

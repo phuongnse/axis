@@ -20,6 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\..\..\tests\Axis.Configuration.Tests\CommandAssert.cs" Link="CommandAssert.cs" />
     <Compile Include="..\..\..\tests\Axis.Integration.Tests\PostgreSqlServer.cs" Link="PostgreSqlServer.cs" />
     <Compile Include="..\..\..\tests\Axis.Integration.Tests\PostgreSqlFixture.cs" Link="PostgreSqlFixture.cs" />
   </ItemGroup>

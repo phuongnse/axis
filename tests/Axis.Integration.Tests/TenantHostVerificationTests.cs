@@ -83,7 +83,7 @@ public sealed class TenantHostVerificationTests(KeycloakFixture keycloak, Postgr
             },
             routes: routes);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Contains($"{id} host verified: {host}", result.Output);
         Assert.Equal([(id, host)], certificates.Writes);
         Assert.Equal([(id, host)], routes.Writes);
@@ -131,7 +131,7 @@ public sealed class TenantHostVerificationTests(KeycloakFixture keycloak, Postgr
         var result = await RunPublisherUntilAsync(
             scenario, resolver, new FakeCertificateWriter(), async () => await StateAsync(scenario, id, host) == "verified");
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Contains(host, await scenario.HostsAsync(id));
         Assert.Equal("admin-1", await TextAsync(scenario, $"SELECT actor FROM platform.tenant_host_requests WHERE tenant_id = '{id}' AND host = '{host}'"));
         var record = Assert.Single(await scenario.AuditRecordsAsync(), record => record.Command == "tenant host verify");
@@ -153,7 +153,7 @@ public sealed class TenantHostVerificationTests(KeycloakFixture keycloak, Postgr
 
         var result = await RunPublisherUntilAsync(scenario, resolver, certificates, async () => await StateAsync(scenario, id, host) == "expired", routes: routes);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Contains($"{id} host expired: {host}", result.Output);
         Assert.Empty(resolver.Names);
         Assert.Empty(certificates.Writes);
@@ -187,7 +187,7 @@ public sealed class TenantHostVerificationTests(KeycloakFixture keycloak, Postgr
             async () => await CheckedAsync(scenario, id, wrong) && await CheckedAsync(scenario, id, none) && await CheckedAsync(scenario, id, broken),
             routes: routes);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         foreach (var host in new[] { wrong, none, broken })
         {
             Assert.Equal("pending", await StateAsync(scenario, id, host));
@@ -224,7 +224,7 @@ public sealed class TenantHostVerificationTests(KeycloakFixture keycloak, Postgr
             certificates,
             async () => await StateAsync(scenario, id, held) == "verified" && await CheckedAsync(scenario, id, taken));
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal([(id, held)], certificates.Writes);
         Assert.Equal(0, before);
         Assert.Equal(0, (await scenario.AuditRecordsAsync()).Count(record => record.Command == "tenant host verify"));
@@ -250,7 +250,7 @@ public sealed class TenantHostVerificationTests(KeycloakFixture keycloak, Postgr
             async () => await StateAsync(scenario, id, host) == "verified",
             issuer: " ");
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Contains($"{id} host verified: {host}", result.Output);
         Assert.Empty(certificates.Writes);
     }
@@ -271,7 +271,7 @@ public sealed class TenantHostVerificationTests(KeycloakFixture keycloak, Postgr
             certificates,
             async () => certificates.Writes.Count > 0 && await CheckedAsync(scenario, id, host));
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("pending", await StateAsync(scenario, id, host));
         Assert.Contains($"{id} certificate failed: HttpRequestException", result.Output);
         Assert.DoesNotContain($"{id} host verified: {host}", result.Output);
@@ -295,7 +295,7 @@ public sealed class TenantHostVerificationTests(KeycloakFixture keycloak, Postgr
             routes: routes,
             routeService: " ");
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Contains($"{id} host verified: {host}", result.Output);
         Assert.Empty(routes.Writes);
     }
@@ -318,7 +318,7 @@ public sealed class TenantHostVerificationTests(KeycloakFixture keycloak, Postgr
             async () => routes.Writes.Count > 0 && await CheckedAsync(scenario, id, host),
             routes: routes);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("pending", await StateAsync(scenario, id, host));
         Assert.Contains($"{id} route failed: HttpRequestException", result.Output);
         Assert.DoesNotContain($"{id} host verified: {host}", result.Output);
@@ -334,7 +334,7 @@ public sealed class TenantHostVerificationTests(KeycloakFixture keycloak, Postgr
 
         var result = await scenario.RunAsync(["publisher"], extra: settings, identityProvider: _handler);
 
-        Assert.Equal(2, result.Exit);
+        result.AssertExit(2);
         Assert.Empty(result.Output);
         var message = Assert.Single(result.Error);
         Assert.Contains("Cell:HostRouteService", message, StringComparison.Ordinal);
@@ -354,7 +354,7 @@ public sealed class TenantHostVerificationTests(KeycloakFixture keycloak, Postgr
         // The fake writer stands in for the cluster, so the annotations are read first.
         var result = await scenario.RunAsync(["publisher"], extra: settings, identityProvider: _handler, routeWriter: new FakeRouteWriter());
 
-        Assert.Equal(2, result.Exit);
+        result.AssertExit(2);
         Assert.Empty(result.Output);
         var message = Assert.Single(result.Error);
         Assert.Contains("Cell:HostRouteAnnotations", message, StringComparison.Ordinal);
@@ -371,7 +371,7 @@ public sealed class TenantHostVerificationTests(KeycloakFixture keycloak, Postgr
 
         var result = await scenario.RunAsync(["publisher"], extra: settings, identityProvider: _handler);
 
-        Assert.Equal(2, result.Exit);
+        result.AssertExit(2);
         Assert.Empty(result.Output);
         var message = Assert.Single(result.Error);
         Assert.Contains("Cell:HostCertificateIssuer", message, StringComparison.Ordinal);
@@ -389,7 +389,7 @@ public sealed class TenantHostVerificationTests(KeycloakFixture keycloak, Postgr
 
         var result = await scenario.RunAsync(["publisher"], extra: settings, identityProvider: _handler);
 
-        Assert.Equal(2, result.Exit);
+        result.AssertExit(2);
         Assert.Empty(result.Output);
         var message = Assert.Single(result.Error);
         Assert.Contains("Cell:HostCheckInterval", message, StringComparison.Ordinal);
@@ -410,7 +410,7 @@ public sealed class TenantHostVerificationTests(KeycloakFixture keycloak, Postgr
         var id = scenario.NewTenantId();
         _realms.Add(id);
         var created = await scenario.RunAsync(AdminScenario.CreateArgs(id, $"{id}.example.test"), identityProvider: _handler, extra: Settings());
-        Assert.Equal(0, created.Exit);
+        created.AssertExit(0);
         return id;
     }
 

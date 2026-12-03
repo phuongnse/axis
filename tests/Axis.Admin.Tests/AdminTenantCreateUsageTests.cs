@@ -1,4 +1,5 @@
 using Axis.Admin;
+using Axis.Configuration.Tests;
 using Microsoft.Extensions.Configuration;
 
 namespace Axis.Admin.Tests;
@@ -24,7 +25,7 @@ public sealed class AdminTenantCreateUsageTests
 
         var exit = await AdminCommands.RunAsync(args, new ConfigurationBuilder().Build(), output, error, CancellationToken);
 
-        Assert.Equal(2, exit);
+        CommandAssert.Exit(2, exit, $"{output}{error}");
         Assert.Equal("", output.ToString());
         Assert.StartsWith("Usage:", error.ToString(), StringComparison.Ordinal);
         Assert.DoesNotContain("example.test", error.ToString(), StringComparison.Ordinal);

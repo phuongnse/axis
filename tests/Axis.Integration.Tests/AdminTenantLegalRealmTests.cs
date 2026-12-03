@@ -55,9 +55,9 @@ public sealed class AdminTenantLegalRealmTests(KeycloakFixture keycloak, Postgre
         var site = await scenario.RunAsync(
             ["tenant", "legal", "set", id, "--site", "sales", "--privacy-url", "https://sales.test/privacy"], identityProvider: _handler, extra: Settings());
 
-        Assert.Equal(0, tenant.Exit);
+        tenant.AssertExit(0);
         Assert.Equal([$"{id} legal ok"], tenant.Output);
-        Assert.Equal(0, site.Exit);
+        site.AssertExit(0);
         Assert.Equal([$"{id} legal ok"], site.Output);
         var platform = await ClientAttributesAsync(id, "axis");
         Assert.Equal("https://tenant.test/privacy", platform["axis.privacyUrl"]);
@@ -95,7 +95,7 @@ public sealed class AdminTenantLegalRealmTests(KeycloakFixture keycloak, Postgre
             ["tenant", "legal", "set", id, "--privacy-url", "https://tenant.test/privacy", "--terms-url", "https://tenant.test/terms", "--terms-version", "1"],
             identityProvider: _handler,
             extra: Settings());
-        Assert.Equal(0, set.Exit);
+        set.AssertExit(0);
         await RemoveRequiredActionsAsync(id, first);
         await RemoveRequiredActionsAsync(id, second);
 
@@ -104,7 +104,7 @@ public sealed class AdminTenantLegalRealmTests(KeycloakFixture keycloak, Postgre
             identityProvider: _handler,
             extra: Settings());
 
-        Assert.Equal(0, addresses.Exit);
+        addresses.AssertExit(0);
         Assert.Equal("https://tenant.test/terms-2", (await ClientAttributesAsync(id, "axis"))["axis.termsUrl"]);
         Assert.Empty(await RequiredActionsAsync(id, first));
         Assert.Empty(await RequiredActionsAsync(id, second));
@@ -114,13 +114,13 @@ public sealed class AdminTenantLegalRealmTests(KeycloakFixture keycloak, Postgre
             identityProvider: _handler,
             extra: Settings());
 
-        Assert.Equal(0, version.Exit);
+        version.AssertExit(0);
         Assert.Contains(TermsAction, await RequiredActionsAsync(id, first));
         Assert.Contains(TermsAction, await RequiredActionsAsync(id, second));
 
         var cleared = await scenario.RunAsync(["tenant", "legal", "clear", id], identityProvider: _handler, extra: Settings());
 
-        Assert.Equal(0, cleared.Exit);
+        cleared.AssertExit(0);
         Assert.Equal([$"{id} legal ok"], cleared.Output);
         var action = await TermsActionAsync(id);
         Assert.False(action.Enabled);
@@ -142,12 +142,12 @@ public sealed class AdminTenantLegalRealmTests(KeycloakFixture keycloak, Postgre
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
 
         var result = await scenario.RunAsync(
             ["tenant", "legal", "set", id, "--privacy-url", "https://tenant.test/privacy"], identityProvider: new RefusingHandler(), extra: Settings());
 
-        Assert.Equal(1, result.Exit);
+        result.AssertExit(1);
         Assert.StartsWith($"{id} realm failed:", Assert.Single(result.Output), StringComparison.Ordinal);
         Assert.Equal("https://tenant.test/privacy", (await scenario.RowAsync(id)).PrivacyUrl);
     }
@@ -167,7 +167,7 @@ public sealed class AdminTenantLegalRealmTests(KeycloakFixture keycloak, Postgre
         var id = scenario.NewTenantId();
         _realms.Add(id);
         var created = await scenario.RunAsync(AdminScenario.CreateArgs(id, $"{id}.example.test"), identityProvider: _handler, extra: Settings());
-        Assert.Equal(0, created.Exit);
+        created.AssertExit(0);
         return id;
     }
 

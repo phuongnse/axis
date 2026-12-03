@@ -28,8 +28,8 @@ public sealed class SiteHostSessionTests(PostgreSqlFixture database) : IClassFix
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, OwnHost(id))).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "host", "add", id, SiteHost(id), "--site", "purchasing"], extra: AdminScenario.Directory)).Exit);
+        (await scenario.CreateAsync(id, OwnHost(id))).AssertExit(0);
+        (await scenario.RunAsync(["tenant", "host", "add", id, SiteHost(id), "--site", "purchasing"], extra: AdminScenario.Directory)).AssertExit(0);
         await using var factory = await CreateServerAsync(scenario);
         using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { HandleCookies = false });
 

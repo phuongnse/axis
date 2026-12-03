@@ -74,25 +74,25 @@ public sealed class AdminTenantRestoreRealmTests(KeycloakFixture keycloak, Postg
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var original = await CreateTenantAsync(scenario);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "binding", "set", original, Issuer, "--url", new Uri(_baseAddress, "realms/master").AbsoluteUri], extra: AdminScenario.Directory)).Exit);
+        (await scenario.RunAsync(["tenant", "binding", "set", original, Issuer, "--url", new Uri(_baseAddress, "realms/master").AbsoluteUri], extra: AdminScenario.Directory)).AssertExit(0);
         foreach (var name in new[] { Client, Secret })
         {
-            Assert.Equal(0, (await scenario.RunAsync(["tenant", "binding", "set", original, name, "--secret"], input: $"{name}-value-{original}", extra: AdminScenario.Directory)).Exit);
+            (await scenario.RunAsync(["tenant", "binding", "set", original, name, "--secret"], input: $"{name}-value-{original}", extra: AdminScenario.Directory)).AssertExit(0);
         }
 
         using var folder = Folder(new Application(), ["sales"], provider: true);
-        Assert.Equal(0, (await scenario.RunAsync(["activate", folder.Path, "--tenant", original], identityProvider: _handler)).Exit);
+        (await scenario.RunAsync(["activate", folder.Path, "--tenant", original], identityProvider: _handler)).AssertExit(0);
         Assert.Equal(["oidc-issuer"], await ProviderAliasesAsync(original));
         using var archive = new TemporaryFolder();
         var file = Path.Combine(archive.Path, "backup.tar");
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "backup", original, "--out", file, .. AdminScenario.BackupKeyArgs], path: _tools.PathSetting)).Exit);
+        (await scenario.RunAsync(["tenant", "backup", original, "--out", file, .. AdminScenario.BackupKeyArgs], path: _tools.PathSetting)).AssertExit(0);
         await DeleteRealmAsync(original);
         var restored = scenario.NewTenantId();
         _realms.Add(restored);
 
         var result = await RestoreAsync(scenario, file, restored, withClientSecret: false);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal(_restoreSteps.Select(step => $"{restored} {step} ok"), result.Output);
         Assert.Equal([$"{restored} warning the identity provider 'oidc-issuer' waits for the binding '{Client}', which has no value"], result.Error);
         Assert.Equal(["axis", "axis-activation", "axis-users", "site-sales"], await ClientIdsAsync(restored));
@@ -105,12 +105,12 @@ public sealed class AdminTenantRestoreRealmTests(KeycloakFixture keycloak, Postg
         // The operator sets the secret bindings, which the archive never held. The next activation adds the provider.
         foreach (var name in new[] { Client, Secret })
         {
-            Assert.Equal(0, (await scenario.RunAsync(["tenant", "binding", "set", restored, name, "--secret"], input: $"{name}-value-{restored}", extra: AdminScenario.Directory)).Exit);
+            (await scenario.RunAsync(["tenant", "binding", "set", restored, name, "--secret"], input: $"{name}-value-{restored}", extra: AdminScenario.Directory)).AssertExit(0);
         }
 
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "resume", restored])).Exit);
+        (await scenario.RunAsync(["tenant", "resume", restored])).AssertExit(0);
         var activated = await scenario.RunAsync(["activate", folder.Path, "--tenant", restored], identityProvider: _handler);
-        Assert.Equal(0, activated.Exit);
+        activated.AssertExit(0);
         Assert.Equal(["oidc-issuer"], await ProviderAliasesAsync(restored));
         await scenario.AssertNoSecretsAsync();
     }
@@ -123,14 +123,14 @@ public sealed class AdminTenantRestoreRealmTests(KeycloakFixture keycloak, Postg
         await CreateUserAsync(original, "kept-user");
         using var archive = new TemporaryFolder();
         var file = Path.Combine(archive.Path, "backup.tar");
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "backup", original, "--out", file, .. AdminScenario.BackupKeyArgs], path: _tools.PathSetting)).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "suspend", original])).Exit);
+        (await scenario.RunAsync(["tenant", "backup", original, "--out", file, .. AdminScenario.BackupKeyArgs], path: _tools.PathSetting)).AssertExit(0);
+        (await scenario.RunAsync(["tenant", "suspend", original])).AssertExit(0);
         var restored = scenario.NewTenantId();
         _realms.Add(restored);
 
         var result = await RestoreAsync(scenario, file, restored, withClientSecret: true);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal(_restoreSteps.Where(step => step != "realm").Select(step => $"{restored} {step} ok"), result.Output);
         Assert.Empty(result.Error);
         Assert.False(await RealmExistsAsync(restored));
@@ -153,14 +153,14 @@ public sealed class AdminTenantRestoreRealmTests(KeycloakFixture keycloak, Postg
         using var archive = new TemporaryFolder();
         var file = Path.Combine(archive.Path, "backup.tar");
         var backup = await BackupAsync(scenario, original, file, await keycloak.CredentialsConnectionStringAsync());
-        Assert.Equal(0, backup.Exit);
+        backup.AssertExit(0);
         await DeleteRealmAsync(original);
         var restored = scenario.NewTenantId();
         _realms.Add(restored);
 
         var result = await RestoreAsync(scenario, file, restored, withClientSecret: false);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal(_restoreSteps.Select(step => $"{restored} {step} ok"), result.Output);
         var user = await GetAsync(restored, $"users/{userId}");
         Assert.Equal(Username, user.GetProperty("username").GetString());
@@ -187,14 +187,14 @@ public sealed class AdminTenantRestoreRealmTests(KeycloakFixture keycloak, Postg
         await CreateUserAsync(original, "left-behind");
         using var archive = new TemporaryFolder();
         var file = Path.Combine(archive.Path, "backup.tar");
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "backup", original, "--out", file, .. AdminScenario.BackupKeyArgs], path: _tools.PathSetting)).Exit);
+        (await scenario.RunAsync(["tenant", "backup", original, "--out", file, .. AdminScenario.BackupKeyArgs], path: _tools.PathSetting)).AssertExit(0);
         await DeleteRealmAsync(original);
         var restored = scenario.NewTenantId();
         _realms.Add(restored);
 
         var result = await RestoreAsync(scenario, file, restored, withClientSecret: false);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal(_restoreSteps.Select(step => $"{restored} {step} ok"), result.Output);
         var usernames = (await GetAsync(restored, "users?briefRepresentation=true&max=1000")).EnumerateArray().Select(user => user.GetProperty("username").GetString()!).ToList();
         Assert.DoesNotContain("left-behind", usernames);
@@ -208,7 +208,7 @@ public sealed class AdminTenantRestoreRealmTests(KeycloakFixture keycloak, Postg
         var original = await CreateTenantAsync(scenario);
         using var archive = new TemporaryFolder();
         var file = Path.Combine(archive.Path, "backup.tar");
-        Assert.Equal(0, (await BackupAsync(scenario, original, file, await keycloak.CredentialsConnectionStringAsync())).Exit);
+        (await BackupAsync(scenario, original, file, await keycloak.CredentialsConnectionStringAsync())).AssertExit(0);
         var broken = Path.Combine(archive.Path, "broken.tar");
         WithRealmJson(file, broken, "not json");
         await DeleteRealmAsync(original);
@@ -217,7 +217,7 @@ public sealed class AdminTenantRestoreRealmTests(KeycloakFixture keycloak, Postg
 
         var result = await RestoreAsync(scenario, broken, restored, withClientSecret: false);
 
-        Assert.Equal(2, result.Exit);
+        result.AssertExit(2);
         Assert.Equal([$"{restored} check failed: the archive's realm.json is not valid"], result.Output);
         Assert.Empty(result.Error);
         Assert.Equal(entries, await scenario.CountEntriesAsync());
@@ -468,7 +468,7 @@ public sealed class AdminTenantRestoreRealmTests(KeycloakFixture keycloak, Postg
         var id = scenario.NewTenantId();
         _realms.Add(id);
         var created = await scenario.RunAsync(AdminScenario.CreateArgs(id, $"{id}.example.test"), identityProvider: _handler, extra: IdentityProvider);
-        Assert.Equal(0, created.Exit);
+        created.AssertExit(0);
         return id;
     }
 

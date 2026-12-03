@@ -2,7 +2,7 @@ import { expect, type FrameLocator, type Page } from "@playwright/test";
 import { spawn } from "node:child_process";
 import path from "node:path";
 
-// The design-system bundle is a separate build, which scripts/e2e.sh makes with scripts/design-system.sh. The page
+// The design-system bundle is a separate build, which scripts/ui.sh makes with scripts/design-system.sh. The page
 // web/design-system.html is its harness. The bundle answers every API call of the fixture application from fixtures,
 // so the specs serve both from disk and need no server.
 export const origin = "http://design-system.test";

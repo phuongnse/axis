@@ -56,7 +56,7 @@ public sealed class PlatformRekeyTests(PostgreSqlFixture database) : IClassFixtu
 
         var result = await scenario.RunAsync(["platform", "rekey"], extra: Rotation);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         var after = await SnapshotAsync(scenario.Platform, columns);
         Assert.Equal(before.Keys.Order(), after.Keys.Order());
         foreach (var (field, stored) in before)
@@ -89,7 +89,7 @@ public sealed class PlatformRekeyTests(PostgreSqlFixture database) : IClassFixtu
 
         var result = await scenario.RunAsync(["platform", "rekey"], extra: Rotation);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         await using var context = NewContext(scenario.Platform);
         var tenant = await context.Tenants.AsNoTracking().SingleAsync(row => row.Id == id, CancellationToken);
         var newCipher = CipherFor(_newKey);
@@ -123,7 +123,7 @@ public sealed class PlatformRekeyTests(PostgreSqlFixture database) : IClassFixtu
 
         var result = await scenario.RunAsync(["platform", "rekey"], extra: Rotation);
 
-        Assert.Equal(2, result.Exit);
+        result.AssertExit(2);
         Assert.Empty(result.Output);
         Assert.Contains($"'{id}'", result.Error[0], StringComparison.Ordinal);
         Assert.Contains(TenantSecretFields.Binding(BindingName), result.Error[0], StringComparison.Ordinal);
@@ -150,7 +150,7 @@ public sealed class PlatformRekeyTests(PostgreSqlFixture database) : IClassFixtu
             ["platform", "rekey"],
             extra: new Dictionary<string, string?> { [TenantSecretCipher.KeySetting] = _newKey, [TenantSecretCipher.PreviousKeySetting] = previous });
 
-        Assert.Equal(2, result.Exit);
+        result.AssertExit(2);
         Assert.Equal(["The setting Platform:PreviousSecretKey is required."], result.Error);
         Assert.Equal(values, await SnapshotAsync(scenario.Platform, columns));
         Assert.Equal(version, await VersionAsync(scenario.Platform, id));
@@ -169,7 +169,7 @@ public sealed class PlatformRekeyTests(PostgreSqlFixture database) : IClassFixtu
             ["platform", "rekey"],
             extra: new Dictionary<string, string?> { [TenantSecretCipher.KeySetting] = _newKey, [TenantSecretCipher.PreviousKeySetting] = "not base64!" });
 
-        Assert.Equal(2, result.Exit);
+        result.AssertExit(2);
         Assert.Contains("Platform:PreviousSecretKey", result.Error[0], StringComparison.Ordinal);
         Assert.DoesNotContain("not base64!", result.Error[0], StringComparison.Ordinal);
         Assert.Equal(values, await SnapshotAsync(scenario.Platform, columns));
@@ -186,9 +186,9 @@ public sealed class PlatformRekeyTests(PostgreSqlFixture database) : IClassFixtu
         var usage = await scenario.RunAsync(["platform", "rekey", "extra"], extra: Rotation);
         var result = await scenario.RunAsync(["platform", "rekey"], extra: Rotation);
 
-        Assert.Equal(2, usage.Exit);
+        usage.AssertExit(2);
         Assert.StartsWith("Usage:", usage.Error[0], StringComparison.Ordinal);
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal(records + 1, await ScalarAsync(scenario.Platform, "SELECT count(*) FROM platform.audit_records"));
         await using var connection = new NpgsqlConnection(scenario.Platform);
         await connection.OpenAsync(CancellationToken);
@@ -211,7 +211,7 @@ public sealed class PlatformRekeyTests(PostgreSqlFixture database) : IClassFixtu
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
         var host = $"{id}.example.test";
-        Assert.Equal(0, (await scenario.CreateAsync(id, host)).Exit);
+        (await scenario.CreateAsync(id, host)).AssertExit(0);
         await AddBindingAsync(scenario, id);
 
         string cookie;
@@ -226,7 +226,7 @@ public sealed class PlatformRekeyTests(PostgreSqlFixture database) : IClassFixtu
             await AssertWorksAsync(both, id, host, cookie);
         }
 
-        Assert.Equal(0, (await scenario.RunAsync(["platform", "rekey"], extra: Rotation)).Exit);
+        (await scenario.RunAsync(["platform", "rekey"], extra: Rotation)).AssertExit(0);
 
         await using (var after = CreateServer(scenario.Platform, _newKey, previous: null, id))
         {
@@ -278,7 +278,7 @@ public sealed class PlatformRekeyTests(PostgreSqlFixture database) : IClassFixtu
     private static async Task<string> SeedAsync(AdminScenario scenario)
     {
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         var cipher = AdminScenario.Cipher;
         await using var context = NewContext(scenario.Platform);
         var tenant = await context.Tenants.SingleAsync(row => row.Id == id, CancellationToken);

@@ -37,7 +37,7 @@ public sealed class PublisherActivateTests(PostgreSqlFixture database) : IClassF
 
         var result = await RunPublisherAsync(scenario, tenant, request);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         Assert.Equal([$"{tenant} claim ok", $"{tenant} version ok", $"{tenant} load ok"], result.Output.Take(3));
         Assert.DoesNotContain(result.Output, line => line.Contains(" rollback ", StringComparison.Ordinal));
@@ -70,7 +70,7 @@ public sealed class PublisherActivateTests(PostgreSqlFixture database) : IClassF
 
         var result = await RunPublisherAsync(scenario, tenant, request, new Dictionary<string, string?> { ["Extensions:Path"] = older.Path });
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         Assert.Contains(result.Output, line => line.StartsWith($"{tenant} load failed: {DiagnosticCodes.PinnedPackageVersionMissing} application.json /packages/0/version: ", StringComparison.Ordinal));
         var diagnostics = JsonNode.Parse((string)(await ScalarAsync(scenario, tenant, $"SELECT diagnostics::text FROM axis.publish_requests WHERE id = '{request}'"))!)!.AsArray();
@@ -94,7 +94,7 @@ public sealed class PublisherActivateTests(PostgreSqlFixture database) : IClassF
 
         var result = await RunPublisherAsync(scenario, tenant, request);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         Assert.Contains(result.Output, line => line == $"{tenant} load failed: The release to activate is not stored for this application.");
         Assert.Equal(active, await ActiveReleaseAsync(scenario, tenant));
@@ -116,12 +116,12 @@ public sealed class PublisherActivateTests(PostgreSqlFixture database) : IClassF
     private static async Task<string> CreateTenantAsync(AdminScenario scenario)
     {
         var tenant = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(tenant, $"{tenant}.example.test")).Exit);
+        (await scenario.CreateAsync(tenant, $"{tenant}.example.test")).AssertExit(0);
         return tenant;
     }
 
     private static async Task ActivateAsync(AdminScenario scenario, string tenant, string folder, IReadOnlyDictionary<string, string?>? extra = null) =>
-        Assert.Equal(0, (await scenario.RunAsync(["activate", folder, "--tenant", tenant], extra: extra)).Exit);
+        (await scenario.RunAsync(["activate", folder, "--tenant", tenant], extra: extra)).AssertExit(0);
 
     private static async Task<Guid> ReleaseOfNumberAsync(AdminScenario scenario, string tenant, int number) =>
         (Guid)(await ScalarAsync(scenario, tenant, $"SELECT release_id FROM axis.release_activations WHERE number = {number} ORDER BY activated_at LIMIT 1"))!;

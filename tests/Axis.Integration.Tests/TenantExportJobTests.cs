@@ -135,7 +135,7 @@ public sealed class TenantExportJobTests(AdminBackupFixture fixture, MinioFixtur
     {
         var scenario = fixture.Scenario;
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         await scenario.SetStatusAsync(id, "provisioning");
         var bucket = await NewBucketAsync();
 
@@ -429,7 +429,7 @@ public sealed class TenantExportJobTests(AdminBackupFixture fixture, MinioFixtur
     {
         var scenario = fixture.Scenario;
         var tenant = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(tenant, $"{tenant}.example.test")).Exit);
+        (await scenario.CreateAsync(tenant, $"{tenant}.example.test")).AssertExit(0);
         await scenario.ForgetRealmUsersAsync(tenant);
         var row = await scenario.RowAsync(tenant);
         var password = AdminScenario.Cipher.Decrypt(tenant, TenantSecretFields.SchemaPassword, row.SchemaPassword).Reveal();

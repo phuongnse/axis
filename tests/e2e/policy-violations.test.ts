@@ -5,7 +5,8 @@ import { after, before, test } from "node:test";
 import { chromium, type Browser, type BrowserContext } from "@playwright/test";
 import { watchPolicyViolations } from "./policy-violations.ts";
 
-const specs = path.join(import.meta.dirname, "specs");
+// The specs that need a server and those that run in the ui check.
+const specFolders = ["specs", "ui"].map((folder) => path.join(import.meta.dirname, folder));
 
 let browser: Browser;
 
@@ -89,10 +90,20 @@ test("a context that is watched twice records a violation once", async () => {
 
 test("no spec imports test from @playwright/test, so every spec runs through the shared fixture", async () => {
   const importsTest = /import\s*\{[^}]*\btest\b[^}]*\}\s*from\s*['"]@playwright\/test['"]/;
-  const files = (await readdir(specs)).filter((file) => file.endsWith(".ts"));
-  assert.ok(files.length > 0);
+  const files = (
+    await Promise.all(
+      specFolders.map(async (folder) =>
+        (await readdir(folder)).filter((file) => file.endsWith(".ts")).map((file) => path.join(folder, file)),
+      ),
+    )
+  ).flat();
+  assert.ok(files.some((file) => file.includes(`${path.sep}ui${path.sep}`)));
   for (const file of files) {
-    const source = await readFile(path.join(specs, file), "utf8");
-    assert.doesNotMatch(source, importsTest, `${file} imports test from @playwright/test. Import it from ../test.`);
+    const source = await readFile(file, "utf8");
+    assert.doesNotMatch(
+      source,
+      importsTest,
+      `${path.relative(import.meta.dirname, file)} imports test from @playwright/test. Import it from ../test.`,
+    );
   }
 });

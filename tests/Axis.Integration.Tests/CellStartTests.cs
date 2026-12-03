@@ -116,9 +116,9 @@ public sealed class CellStartTests(PostgreSqlFixture database) : IClassFixture<P
         var refused = await RunAdminAsync(_cellSettings.Where(setting => setting.Key != "Cell:Region"));
         var accepted = await RunAdminAsync(_cellSettings);
 
-        Assert.Equal(2, refused.Exit);
-        Assert.Contains("Cell:Region", refused.Error, StringComparison.Ordinal);
-        Assert.Equal(0, accepted.Exit);
+        refused.AssertExit(2);
+        Assert.Contains(refused.Error, line => line.Contains("Cell:Region", StringComparison.Ordinal));
+        accepted.AssertExit(0);
     }
 
     [Fact]
@@ -146,7 +146,7 @@ public sealed class CellStartTests(PostgreSqlFixture database) : IClassFixture<P
     {
         var result = await RunAdminAsync(BadRuntimePort);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
     }
 
     private static (string Key, string Value)[] BadRuntimePort =>
@@ -156,7 +156,7 @@ public sealed class CellStartTests(PostgreSqlFixture database) : IClassFixture<P
         ("Cell:RuntimeDatabasePort", "many"),
     ];
 
-    private static async Task<(int Exit, string Error)> RunAdminAsync(IEnumerable<(string Key, string Value)> settings)
+    private static async Task<AdminResult> RunAdminAsync(IEnumerable<(string Key, string Value)> settings)
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(settings.Select(setting => new KeyValuePair<string, string?>(setting.Key, setting.Value)))
@@ -164,7 +164,7 @@ public sealed class CellStartTests(PostgreSqlFixture database) : IClassFixture<P
         using var output = new StringWriter();
         using var error = new StringWriter();
         var exit = await AdminCommands.RunAsync(["version"], configuration, output, error, CancellationToken);
-        return (exit, error.ToString());
+        return new AdminResult(exit, output.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), error.ToString().Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
     }
 
     private static async Task AssertReadyAsync(WebApplicationFactory<Program> factory)

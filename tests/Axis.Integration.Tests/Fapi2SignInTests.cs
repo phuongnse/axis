@@ -228,7 +228,7 @@ public sealed class Fapi2SignInTests(KeycloakFixture keycloak, PostgreSqlFixture
         var authority = await keycloak.StartAsync();
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, "localhost")).Exit);
+        (await scenario.CreateAsync(id, "localhost")).AssertExit(0);
         await scenario.PointSignInAsync(id, authority, KeycloakFixture.FapiClientId);
         var oldKey = KeycloakFixture.FapiClientKey("key-1");
         var newKey = KeycloakFixture.FapiClientKey("key-2");
@@ -255,19 +255,19 @@ public sealed class Fapi2SignInTests(KeycloakFixture keycloak, PostgreSqlFixture
         var refresh = factory.Services.GetRequiredService<TenantDirectoryRefresh>();
 
         // The first key is added before the host reads the tenant, so the server signs with it.
-        Assert.Equal(0, (await SetKeyAsync(scenario, id, oldKey, "--profile", "fapi2")).Exit);
+        (await SetKeyAsync(scenario, id, oldKey, "--profile", "fapi2")).AssertExit(0);
         await refresh.RefreshAsync(CancellationToken);
         await SignInAndAssertKeyAsync(factory, authority, recorder, oldKeyId);
 
         // The second key is the newest, so after the next refresh every assertion carries its key id.
-        Assert.Equal(0, (await SetKeyAsync(scenario, id, newKey)).Exit);
+        (await SetKeyAsync(scenario, id, newKey)).AssertExit(0);
         await refresh.RefreshAsync(CancellationToken);
         await SignInAndAssertKeyAsync(factory, authority, recorder, newKeyId);
 
         var retired = await scenario.RunAsync(
             ["tenant", "oidc", "set", id, "--retire-client-key", oldKeyId],
             extra: new Dictionary<string, string?> { ["Tenancy:Source"] = "directory" });
-        Assert.Equal(0, retired.Exit);
+        retired.AssertExit(0);
         await refresh.RefreshAsync(CancellationToken);
         await SignInAndAssertKeyAsync(factory, authority, recorder, newKeyId);
 

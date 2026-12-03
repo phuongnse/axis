@@ -168,7 +168,7 @@ public sealed class StudioAuthoringPerformanceTests(PostgreSqlFixture database) 
         var result = await publisher;
         TestContext.Current.TestOutputHelper?.WriteLine($"The test request took {elapsed}.");
         Assert.True(status == "succeeded", string.Join('\n', result.Output));
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         var results = JsonNode.Parse((string)(await ScalarAsync(scenario, tenant, $"SELECT scenario_results::text FROM axis.publish_requests WHERE id = '{request}'"))!)!.AsArray();
         Assert.Equal(names.Order(StringComparer.Ordinal), results.Select(item => item!["name"]!.GetValue<string>()).Order(StringComparer.Ordinal));
         Assert.All(results, item => Assert.Equal("passed", item!["outcome"]!.GetValue<string>()));

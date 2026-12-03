@@ -1,6 +1,7 @@
 using System.Runtime.Versioning;
 using System.Text.Json.Nodes;
 using Axis.Configuration.Packages;
+using Axis.Configuration.Tests;
 
 namespace Axis.PackageHost.Tests;
 
@@ -20,7 +21,7 @@ public sealed class NodePackageBuildCommandTests
 
         var (exitCode, output) = await test.RunAsync();
 
-        Assert.Equal(PackageBuildCommand.Built, exitCode);
+        CommandAssert.Exit(PackageBuildCommand.Built, exitCode, output);
         Assert.Contains("Built node-test-package 1.0.0 in node-test-package/1.0.0/.", output);
         Assert.True(test.ScannerRan);
         var written = Path.Combine(test.Extensions.Path, BuildTest.NodeId, "1.0.0");
@@ -44,7 +45,7 @@ public sealed class NodePackageBuildCommandTests
 
         var (exitCode, output) = await test.RunAsync();
 
-        Assert.Equal(PackageBuildCommand.Refused, exitCode);
+        CommandAssert.Exit(PackageBuildCommand.Refused, exitCode, output);
         Assert.Contains("'package-lock.json' does not match package.json: it does not lock left-pad 1.3.0", output);
         Assert.Equal(before, TemporaryBuildFolders());
         test.AssertNothingWrittenAndNoScan();
@@ -58,7 +59,7 @@ public sealed class NodePackageBuildCommandTests
 
         var (exitCode, output) = await test.RunAsync();
 
-        Assert.Equal(PackageBuildCommand.Refused, exitCode);
+        CommandAssert.Exit(PackageBuildCommand.Refused, exitCode, output);
         Assert.Contains("'package-lock.json' is missing", output);
         test.AssertNothingWrittenAndNoScan();
     }
@@ -71,7 +72,7 @@ public sealed class NodePackageBuildCommandTests
 
         var (exitCode, output) = await test.RunAsync();
 
-        Assert.Equal(PackageBuildCommand.Refused, exitCode);
+        CommandAssert.Exit(PackageBuildCommand.Refused, exitCode, output);
         Assert.Contains("'package-lock.json' cannot be checked", output);
         Assert.DoesNotContain(test.Source, output);
         test.AssertNothingWrittenAndNoScan();
@@ -88,7 +89,7 @@ public sealed class NodePackageBuildCommandTests
 
         var (exitCode, output) = await test.RunAsync();
 
-        Assert.Equal(PackageBuildCommand.Refused, exitCode);
+        CommandAssert.Exit(PackageBuildCommand.Refused, exitCode, output);
         Assert.Contains("'package-lock.json' does not match package.json: it locks axis-test-dependency", output);
         test.AssertNothingWrittenAndNoScan();
     }
@@ -98,9 +99,9 @@ public sealed class NodePackageBuildCommandTests
     {
         using var test = new BuildTest(NoFindings, node: true);
 
-        var (exitCode, _) = await test.RunAsync();
+        var (exitCode, output) = await test.RunAsync();
 
-        Assert.Equal(PackageBuildCommand.Built, exitCode);
+        CommandAssert.Exit(PackageBuildCommand.Built, exitCode, output);
         var written = Path.Combine(test.Extensions.Path, BuildTest.NodeId, "1.0.0");
         var dependency = JsonNode.Parse(File.ReadAllText(Path.Combine(written, "node_modules", "axis-test-dependency", "package.json")))!;
         Assert.NotNull(dependency["scripts"]?["postinstall"]);
@@ -121,7 +122,7 @@ public sealed class NodePackageBuildCommandTests
 
         var (exitCode, output) = await test.RunAsync();
 
-        Assert.Equal(PackageBuildCommand.Refused, exitCode);
+        CommandAssert.Exit(PackageBuildCommand.Refused, exitCode, output);
         Assert.Contains("npm ci failed", output);
         Assert.DoesNotContain("axis-package-build-", output);
         Assert.Equal(before, TemporaryBuildFolders());

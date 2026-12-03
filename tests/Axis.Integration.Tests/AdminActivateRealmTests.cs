@@ -57,7 +57,7 @@ public sealed partial class AdminActivateRealmTests(KeycloakFixture keycloak, Po
 
         var result = await ActivateAsync(scenario, folder, id);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal(["version", "compile", "activate", "seed", "indexes"], result.Output.Select(line => line.Split(' ')[1]));
         Assert.Equal(["site-sales", "site-support"], await SiteClientsAsync(id));
         Assert.Equal(["oidc-issuer"], await ProviderAliasesAsync(id));
@@ -76,7 +76,7 @@ public sealed partial class AdminActivateRealmTests(KeycloakFixture keycloak, Po
 
         var result = await ActivateAsync(scenario, folder, id);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal(["saml-metadata"], await ProviderAliasesAsync(id));
         var provider = await GetAsync(id, "identity-provider/instances/saml-metadata");
         Assert.Equal("saml", provider.GetProperty("providerId").GetString());
@@ -96,7 +96,7 @@ public sealed partial class AdminActivateRealmTests(KeycloakFixture keycloak, Po
         var id = await CreateTenantWithBindingsAsync(scenario);
         await SetMetadataBindingAsync(scenario, id);
         using var folder = Folder(new Application(), ["sales"], provider: false, samlMetadataBinding: Metadata);
-        Assert.Equal(0, (await ActivateAsync(scenario, folder, id)).Exit);
+        (await ActivateAsync(scenario, folder, id)).AssertExit(0);
 
         using var http = new HttpClient(_handler, disposeHandler: false);
         using var response = await http.GetAsync(new Uri(_baseAddress, $"realms/{id}/broker/saml-metadata/endpoint/descriptor"), CancellationToken);
@@ -119,7 +119,7 @@ public sealed partial class AdminActivateRealmTests(KeycloakFixture keycloak, Po
 
         var result = await ActivateAsync(scenario, folder, id);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         var provider = (await GetAsync(id, "identity-provider/instances/oidc-issuer"));
         Assert.Equal("${axisProvider.oidc-issuer}", provider.GetProperty("displayName").GetString());
         var context = await SignInContextAsync(id, "site-sales", "vi");
@@ -138,7 +138,7 @@ public sealed partial class AdminActivateRealmTests(KeycloakFixture keycloak, Po
         var application = new Application();
         using (var first = Folder(application, ["sales"], provider: true))
         {
-            Assert.Equal(0, (await ActivateAsync(scenario, first, id)).Exit);
+            (await ActivateAsync(scenario, first, id)).AssertExit(0);
         }
 
         Assert.Equal(["oidc-issuer"], await ProviderAliasesAsync(id));
@@ -146,7 +146,7 @@ public sealed partial class AdminActivateRealmTests(KeycloakFixture keycloak, Po
 
         var result = await ActivateAsync(scenario, second, id);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Empty(await ProviderAliasesAsync(id));
         Assert.Equal(["site-sales"], await SiteClientsAsync(id));
     }
@@ -158,7 +158,7 @@ public sealed partial class AdminActivateRealmTests(KeycloakFixture keycloak, Po
         var id = await CreateTenantWithBindingsAsync(scenario);
         using (var first = Folder(new Application(), ["sales"], provider: true))
         {
-            Assert.Equal(0, (await ActivateAsync(scenario, first, id)).Exit);
+            (await ActivateAsync(scenario, first, id)).AssertExit(0);
         }
 
         var clients = await SiteClientsAsync(id);
@@ -168,7 +168,7 @@ public sealed partial class AdminActivateRealmTests(KeycloakFixture keycloak, Po
 
         var result = await ActivateAsync(scenario, second, id);
 
-        Assert.Equal(1, result.Exit);
+        result.AssertExit(1);
         Assert.Contains(result.Output, line => line.StartsWith($"{id} activate failed: AXC0291 ", StringComparison.Ordinal));
         Assert.Equal(clients, await SiteClientsAsync(id));
         Assert.Equal(providers, await ProviderAliasesAsync(id));
@@ -180,12 +180,12 @@ public sealed partial class AdminActivateRealmTests(KeycloakFixture keycloak, Po
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var main = await CreateTenantWithBindingsAsync(scenario);
         var preview = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.RunAsync(AdminScenario.PreviewArgs(preview, main, $"{preview}.example.test"), identityProvider: _handler)).Exit);
+        (await scenario.RunAsync(AdminScenario.PreviewArgs(preview, main, $"{preview}.example.test"), identityProvider: _handler)).AssertExit(0);
         using var folder = Folder(new Application(), ["sales"], provider: true);
 
         var result = await ActivateAsync(scenario, folder, preview);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Contains(result.Error, line => line.Contains("AXC0100", StringComparison.Ordinal));
         Assert.Empty(await ProviderAliasesAsync(main));
         Assert.Empty(await SiteClientsAsync(main));
@@ -208,7 +208,7 @@ public sealed partial class AdminActivateRealmTests(KeycloakFixture keycloak, Po
 
         var result = await ActivateAsync(scenario, folder, id);
 
-        Assert.Equal(1, result.Exit);
+        result.AssertExit(1);
         Assert.Contains(result.Output, line => line.StartsWith($"{id} activate failed: The identity provider step", StringComparison.Ordinal));
         Assert.DoesNotContain(result.Output, line => line.Contains(" seed ", StringComparison.Ordinal));
         await scenario.AssertNoSecretsAsync();
@@ -221,14 +221,14 @@ public sealed partial class AdminActivateRealmTests(KeycloakFixture keycloak, Po
         var id = await CreateTenantWithBindingsAsync(scenario);
         using (var folder = Folder(new Application(), ["sales"], provider: true))
         {
-            Assert.Equal(0, (await ActivateAsync(scenario, folder, id)).Exit);
+            (await ActivateAsync(scenario, folder, id)).AssertExit(0);
         }
 
         Assert.Equal(["oidc-issuer"], await ProviderAliasesAsync(id));
 
         var result = await SetPlatformProviderAsync(scenario, id, "issuer", "client", "secret");
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal([$"{id} sign-in ok"], result.Output);
         Assert.Equal(["oidc-issuer"], await ProviderAliasesAsync(id));
         Assert.Equal(["site-sales"], await SiteClientsAsync(id));
@@ -242,7 +242,7 @@ public sealed partial class AdminActivateRealmTests(KeycloakFixture keycloak, Po
         var id = await CreateTenantWithBindingsAsync(scenario);
         using (var folder = Folder(new Application(), ["sales"], provider: true))
         {
-            Assert.Equal(0, (await ActivateAsync(scenario, folder, id)).Exit);
+            (await ActivateAsync(scenario, folder, id)).AssertExit(0);
         }
 
         await SetBindingsAsync(scenario, id, "Other");
@@ -252,7 +252,7 @@ public sealed partial class AdminActivateRealmTests(KeycloakFixture keycloak, Po
 
         var result = await SetPlatformProviderAsync(scenario, id, Issuer, "OtherClient", "OtherSecret");
 
-        Assert.Equal(2, result.Exit);
+        result.AssertExit(2);
         Assert.Empty(result.Output);
         Assert.Contains(result.Error, line => line.StartsWith("AXC0291 ", StringComparison.Ordinal));
         Assert.Equal(version, (await scenario.RowAsync(id)).Version);
@@ -268,14 +268,14 @@ public sealed partial class AdminActivateRealmTests(KeycloakFixture keycloak, Po
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = await CreateTenantWithBindingsAsync(scenario);
         var issuer = new Uri(_baseAddress, "realms/master").AbsoluteUri;
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "binding", "set", id, "PlatformIssuer", "--url", issuer], extra: AdminScenario.Directory)).Exit);
-        Assert.Equal(0, (await SetPlatformProviderAsync(scenario, id, "PlatformIssuer", Client, Secret)).Exit);
+        (await scenario.RunAsync(["tenant", "binding", "set", id, "PlatformIssuer", "--url", issuer], extra: AdminScenario.Directory)).AssertExit(0);
+        (await SetPlatformProviderAsync(scenario, id, "PlatformIssuer", Client, Secret)).AssertExit(0);
         Assert.Equal(["oidc-platformissuer"], await ProviderAliasesAsync(id));
 
         using var folder = Folder(new Application(), ["sales"], provider: false);
         var result = await ActivateAsync(scenario, folder, id);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal(["oidc-platformissuer"], await ProviderAliasesAsync(id));
         Assert.Equal(["site-sales"], await SiteClientsAsync(id));
     }
@@ -303,7 +303,7 @@ public sealed partial class AdminActivateRealmTests(KeycloakFixture keycloak, Po
                 ["IdentityProvider:AdminClientId"] = KeycloakFixture.AdminClientId,
                 ["IdentityProvider:AdminClientSecret"] = KeycloakFixture.AdminClientSecret,
             });
-        Assert.Equal(0, created.Exit);
+        created.AssertExit(0);
         await SetBindingsAsync(scenario, id, "");
         return id;
     }
@@ -313,7 +313,7 @@ public sealed partial class AdminActivateRealmTests(KeycloakFixture keycloak, Po
     private async Task SetMetadataBindingAsync(AdminScenario scenario, string id)
     {
         var metadata = new Uri(_baseAddress, "realms/master/protocol/saml/descriptor").AbsoluteUri;
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "binding", "set", id, Metadata, "--url", metadata], extra: AdminScenario.Directory)).Exit);
+        (await scenario.RunAsync(["tenant", "binding", "set", id, Metadata, "--url", metadata], extra: AdminScenario.Directory)).AssertExit(0);
     }
 
     private async Task SetBindingsAsync(AdminScenario scenario, string id, string prefix)
@@ -321,14 +321,14 @@ public sealed partial class AdminActivateRealmTests(KeycloakFixture keycloak, Po
         if (prefix.Length == 0)
         {
             var issuer = new Uri(_baseAddress, "realms/master").AbsoluteUri;
-            Assert.Equal(0, (await scenario.RunAsync(["tenant", "binding", "set", id, Issuer, "--url", issuer], extra: AdminScenario.Directory)).Exit);
+            (await scenario.RunAsync(["tenant", "binding", "set", id, Issuer, "--url", issuer], extra: AdminScenario.Directory)).AssertExit(0);
         }
 
         foreach (var name in new[] { Client, Secret })
         {
             var result = await scenario.RunAsync(
                 ["tenant", "binding", "set", id, prefix + name, "--secret"], input: $"{prefix}{name}-value-{id}", extra: AdminScenario.Directory);
-            Assert.Equal(0, result.Exit);
+            result.AssertExit(0);
         }
     }
 

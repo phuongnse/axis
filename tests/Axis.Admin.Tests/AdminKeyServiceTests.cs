@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Axis.Admin;
+using Axis.Configuration.Tests;
 using Axis.Tenancy.Keys;
 using Axis.Tenancy.Platform;
 using Microsoft.Extensions.Configuration;
@@ -29,7 +30,7 @@ public sealed class AdminKeyServiceTests : IDisposable
 
         var result = await RunAsync(["platform", "rekey"], Settings(plain, environment: null));
 
-        Assert.Equal(2, result.Exit);
+        CommandAssert.Exit(2, result.Exit, result.Error);
         Assert.Equal("The setting KeyService:Kind is required outside Development and Testing." + Environment.NewLine, result.Error);
         Assert.DoesNotContain(plain, result.Error, StringComparison.Ordinal);
     }
@@ -43,7 +44,7 @@ public sealed class AdminKeyServiceTests : IDisposable
 
         var result = await RunAsync(["platform", "rekey"], settings);
 
-        Assert.Equal(2, result.Exit);
+        CommandAssert.Exit(2, result.Exit, result.Error);
         Assert.Contains("Platform:SecretKey", result.Error, StringComparison.Ordinal);
         Assert.DoesNotContain(plain, result.Error, StringComparison.Ordinal);
     }
@@ -57,7 +58,7 @@ public sealed class AdminKeyServiceTests : IDisposable
 
         var result = await RunAsync(["platform", "rekey"], settings);
 
-        Assert.Equal(2, result.Exit);
+        CommandAssert.Exit(2, result.Exit, result.Error);
         Assert.Equal("The setting Platform:PreviousSecretKey is required." + Environment.NewLine, result.Error);
     }
 
@@ -68,7 +69,7 @@ public sealed class AdminKeyServiceTests : IDisposable
     {
         var result = await RunAsync(["platform", "rekey"], Settings(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)), environment));
 
-        Assert.Equal(2, result.Exit);
+        CommandAssert.Exit(2, result.Exit, result.Error);
         Assert.Equal("The setting Platform:PreviousSecretKey is required." + Environment.NewLine, result.Error);
     }
 
@@ -77,7 +78,7 @@ public sealed class AdminKeyServiceTests : IDisposable
     {
         var result = await RunAsync(["version"], Settings(Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)), environment: null));
 
-        Assert.Equal(0, result.Exit);
+        CommandAssert.Exit(0, result.Exit, result.Error);
     }
 
     private static Dictionary<string, string?> Settings(string key, string? environment)

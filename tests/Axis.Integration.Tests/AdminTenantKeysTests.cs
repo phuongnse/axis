@@ -15,7 +15,7 @@ public sealed class AdminTenantKeysTests(PostgreSqlFixture database) : IClassFix
 
         var result = await scenario.CreateAsync(id, $"{id}.example.test");
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         var keys = await scenario.KeysAsync(id);
         Assert.Equal([(TenantKeyKinds.Data, 1), (TenantKeyKinds.Lookup, 1)], keys.Select(key => (key.Kind, key.Number)));
         var data = Convert.FromBase64String(AdminScenario.Cipher.Decrypt(id, TenantSecretFields.DataKey(1), keys[0].Key).Reveal());
@@ -32,8 +32,8 @@ public sealed class AdminTenantKeysTests(PostgreSqlFixture database) : IClassFix
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var first = scenario.NewTenantId();
         var second = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(first, $"{first}.example.test")).Exit);
-        Assert.Equal(0, (await scenario.CreateAsync(second, $"{second}.example.test")).Exit);
+        (await scenario.CreateAsync(first, $"{first}.example.test")).AssertExit(0);
+        (await scenario.CreateAsync(second, $"{second}.example.test")).AssertExit(0);
 
         var one = Plain(first, await scenario.KeysAsync(first));
         var two = Plain(second, await scenario.KeysAsync(second));
@@ -49,7 +49,7 @@ public sealed class AdminTenantKeysTests(PostgreSqlFixture database) : IClassFix
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
         var other = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         var keys = await scenario.KeysAsync(id);
         var data = keys.Single(key => key.Kind == TenantKeyKinds.Data).Key;
 

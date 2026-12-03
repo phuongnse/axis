@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Axis.Configuration.Tests;
 using Axis.ControlPlane.Admin;
 using Axis.ControlPlane.Audit;
 using Axis.ControlPlane.Cells;
@@ -176,7 +177,7 @@ public sealed class SubscriptionQuotaTests : IAsyncLifetime
 
         var run = await OverrideAsync("users", 100, until);
 
-        Assert.Equal(0, run.ExitCode);
+        CommandAssert.Exit(0, run.ExitCode, $"{run.Output}\n{run.Error}");
         Assert.Equal($"{id}  users 100 until {until:yyyy-MM-ddTHH:mm:ssZ}  job {await ScalarAsync<Guid>("SELECT id FROM control_plane.jobs")}", run.Output.Trim());
         await DrainAsync();
         Assert.Equal(100, _cell.Quotas[Tenant][QuotaKeys.Users]);
@@ -199,8 +200,10 @@ public sealed class SubscriptionQuotaTests : IAsyncLifetime
         await SeedAsync(Tenant, "trialing", pinned: true);
         var until = new DateTimeOffset(_start.AddDays(10).UtcDateTime.Date, TimeSpan.Zero);
 
-        Assert.Equal(0, (await OverrideAsync("storage", 100, until)).ExitCode);
-        Assert.Equal(0, (await OverrideAsync("storage", 200, until.AddDays(1))).ExitCode);
+        var first = await OverrideAsync("storage", 100, until);
+        CommandAssert.Exit(0, first.ExitCode, $"{first.Output}\n{first.Error}");
+        var second = await OverrideAsync("storage", 200, until.AddDays(1));
+        CommandAssert.Exit(0, second.ExitCode, $"{second.Output}\n{second.Error}");
 
         Assert.Equal(1L, await ScalarAsync<long>("SELECT count(*) FROM control_plane.quota_overrides"));
         Assert.Equal(200L, await ScalarAsync<long>("SELECT value FROM control_plane.quota_overrides"));
@@ -216,7 +219,7 @@ public sealed class SubscriptionQuotaTests : IAsyncLifetime
 
         var run = await RunAdminAsync(Tenant, "users", "100", Date(10), Reason);
 
-        Assert.Equal(0, run.ExitCode);
+        CommandAssert.Exit(0, run.ExitCode, $"{run.Output}\n{run.Error}");
         Assert.Equal("", run.Error);
         Assert.DoesNotContain(Reason, run.Output, StringComparison.Ordinal);
         Assert.Equal(1L, await ScalarAsync<long>($"SELECT count(*) FROM control_plane.quota_overrides WHERE subscription_id = '{id}' AND quota = 'users' AND value = 100 AND operator = '{Operator}' AND reason = '{Reason}'"));
@@ -249,7 +252,7 @@ public sealed class SubscriptionQuotaTests : IAsyncLifetime
 
         var run = await RunAsync(args);
 
-        Assert.Equal(2, run.ExitCode);
+        CommandAssert.Exit(2, run.ExitCode, $"{run.Output}\n{run.Error}");
         Assert.Equal("", run.Output);
         Assert.StartsWith("Usage:", run.Error, StringComparison.Ordinal);
         Assert.Contains("quota override", run.Error, StringComparison.Ordinal);
@@ -269,7 +272,7 @@ public sealed class SubscriptionQuotaTests : IAsyncLifetime
 
         var run = await RunAdminAsync(tenant, "users", "100", until, Reason);
 
-        Assert.Equal(1, run.ExitCode);
+        CommandAssert.Exit(1, run.ExitCode, $"{run.Output}\n{run.Error}");
         Assert.Equal("", run.Output);
         Assert.DoesNotContain(Reason, run.Error, StringComparison.Ordinal);
         await AssertNothingStoredAsync();

@@ -3,6 +3,7 @@ using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using Axis.Admin;
+using Axis.Configuration.Tests;
 using Axis.Tenancy.Keys;
 using Microsoft.Extensions.Configuration;
 
@@ -31,7 +32,7 @@ public sealed class AdminKeyWrapTests : IDisposable
 
         var exit = await AdminCommands.RunAsync(["platform", "key", "wrap", "--purpose", purpose], configuration, new StringReader(key + "\n"), output, error, CancellationToken);
 
-        Assert.Equal(0, exit);
+        CommandAssert.Exit(0, exit, $"{output}{error}");
         Assert.Equal("", error.ToString());
         var wrapped = output.ToString().TrimEnd('\r', '\n');
         Assert.DoesNotContain(wrapped, "\n", StringComparison.Ordinal);
@@ -52,7 +53,7 @@ public sealed class AdminKeyWrapTests : IDisposable
 
         var exit = await AdminCommands.RunAsync(["platform", "key", "wrap", "--purpose", KeyService.AgentHostKey], configuration, new StringReader(pem + "\n"), output, error, CancellationToken);
 
-        Assert.Equal(0, exit);
+        CommandAssert.Exit(0, exit, $"{output}{error}");
         Assert.Equal(pem, KeyService.Load(configuration)!.Unwrap(KeyService.AgentHostKey, "Ai:HostKeyFile", output.ToString()).Reveal());
     }
 
@@ -108,7 +109,7 @@ public sealed class AdminKeyWrapTests : IDisposable
         }
 
         await served.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken);
-        Assert.Equal(1, exit);
+        CommandAssert.Exit(1, exit, $"{output}{error}");
         Assert.Equal("", output.ToString());
         Assert.Equal("The key does not wrap at the key of KeyService:KeyId (AccessDeniedException)." + Environment.NewLine, error.ToString());
     }
@@ -121,7 +122,7 @@ public sealed class AdminKeyWrapTests : IDisposable
 
         var exit = await AdminCommands.RunAsync(["platform", "key", "wrap", "--purpose", KeyService.InstallationKey], Configure(file: false), new StringReader("key-text"), output, error, CancellationToken);
 
-        Assert.Equal(2, exit);
+        CommandAssert.Exit(2, exit, $"{output}{error}");
         Assert.Equal("", output.ToString());
         Assert.Equal("The setting KeyService:Kind is required." + Environment.NewLine, error.ToString());
     }
@@ -139,7 +140,7 @@ public sealed class AdminKeyWrapTests : IDisposable
 
         var exit = await AdminCommands.RunAsync(["platform", "key", "wrap", "--purpose", KeyService.InstallationKey], configuration, new StringReader("key-text"), output, error, CancellationToken);
 
-        Assert.Equal(2, exit);
+        CommandAssert.Exit(2, exit, $"{output}{error}");
         Assert.Equal("", output.ToString());
         Assert.Equal("The KeyService:KeyFile file cannot be read." + Environment.NewLine, error.ToString());
         Assert.DoesNotContain(_folder, error.ToString(), StringComparison.Ordinal);
@@ -158,7 +159,7 @@ public sealed class AdminKeyWrapTests : IDisposable
 
         var exit = await AdminCommands.RunAsync(args, Configure(file: true), new StringReader("key-text"), output, error, CancellationToken);
 
-        Assert.Equal(2, exit);
+        CommandAssert.Exit(2, exit, $"{output}{error}");
         Assert.Equal("", output.ToString());
         Assert.StartsWith("Usage:", error.ToString(), StringComparison.Ordinal);
         Assert.Contains("platform key wrap --purpose installation-key|agent-host-key", error.ToString(), StringComparison.Ordinal);
@@ -175,7 +176,7 @@ public sealed class AdminKeyWrapTests : IDisposable
 
         var exit = await AdminCommands.RunAsync(["platform", "key", "wrap", "--purpose", KeyService.InstallationKey], Configure(file: true), new StringReader(input), output, error, CancellationToken);
 
-        Assert.Equal(2, exit);
+        CommandAssert.Exit(2, exit, $"{output}{error}");
         Assert.Equal("", output.ToString());
         Assert.Equal("The key is required on standard input." + Environment.NewLine, error.ToString());
     }
