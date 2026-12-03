@@ -6,6 +6,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import type { StudioRevision } from '../platform/studio'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
+import { expectNothingHappened } from '../test/nothingHappened'
 import { StudioHistory } from './StudioHistory'
 
 const application = 'PurchaseRequests'
@@ -61,6 +62,7 @@ function renderHistory(address = '/studio?app=PurchaseRequests&view=history') {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -106,15 +108,18 @@ describe('StudioHistory', () => {
   })
 
   it('has no sort on the Summary header', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     const requested = stubRevisions(() => answer([revision('r7', 'Added a supplier field')], 1, 'r1'))
     renderHistory()
     await screen.findByText('Added a supplier field')
 
-    await userEvent.click(screen.getByRole('columnheader', { name: 'Summary' }))
-    await new Promise((resolve) => setTimeout(resolve, 50))
+    await user.click(screen.getByRole('columnheader', { name: 'Summary' }))
 
-    expect(requested()).toEqual([path])
-    expect(screen.getByTestId('location')).not.toHaveTextContent('sort=')
+    await expectNothingHappened(() => {
+      expect(requested()).toEqual([path])
+      expect(screen.getByTestId('location')).not.toHaveTextContent('sort=')
+    })
   })
 
   it('reads the range of the page and keeps a page size in the address', async () => {

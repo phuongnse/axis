@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import type { ChartDrawingProps } from '../platform/ChartDrawing'
@@ -10,6 +10,7 @@ import {
   type TenantSubscription,
   type TenantUsage,
 } from '../platform/tenantUsage'
+import { expectNothingHappened } from '../test/nothingHappened'
 import { PlatformContext, type Platform } from './context'
 import { TenantUsageSection } from './TenantUsageSection'
 
@@ -141,6 +142,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -259,13 +261,16 @@ describe('TenantUsageSection', () => {
   })
 
   it('renders nothing when the route answers 404', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     const fetchMock = stubServer(() => new Response(null, { status: 404 }))
     renderSection()
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/tenant/usage', expect.anything()))
-    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
-    expect(screen.queryByRole('region', { name: 'Usage' })).toBeNull()
-    expect(screen.queryByText('Usage')).toBeNull()
+
+    await expectNothingHappened(() => {
+      expect(screen.queryByRole('region', { name: 'Usage' })).toBeNull()
+      expect(screen.queryByText('Usage')).toBeNull()
+    })
   })
 
   it('renders nothing and logs a warning when the route answers 503', async () => {
@@ -329,12 +334,12 @@ describe('TenantUsageSection', () => {
   })
 
   it('shows no billing link for a subscription when the user has no billing address', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     stubServer(() => json({ ...usage, subscription: trial }), null)
     renderSection()
 
     await screen.findByTestId('tenant-usage-plan')
     // The current user has loaded, because the page's own request for it has been answered.
-    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
-    expect(screen.queryByRole('link', { name: 'Open billing page' })).toBeNull()
+    await expectNothingHappened(() => expect(screen.queryByRole('link', { name: 'Open billing page' })).toBeNull())
   })
 })

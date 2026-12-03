@@ -1,6 +1,7 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import { Modal, theme } from 'antd'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { expectNothingHappened } from '../test/nothingHappened'
 import { sizeTokens } from './designTokens'
 import { ThemeModeProvider } from './theme'
 import { useDesignTokens, useThemeMode } from './themeMode'
@@ -141,6 +142,7 @@ function stubReducedMotion(reduce: boolean) {
 
 describe('ThemeModeProvider and reduced motion', () => {
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllGlobals()
   })
 
@@ -195,6 +197,7 @@ describe('ThemeModeProvider and reduced motion', () => {
   })
 
   it('keeps the motion state on an opened modal without that preference', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     stubReducedMotion(false)
 
     render(
@@ -205,8 +208,8 @@ describe('ThemeModeProvider and reduced motion', () => {
       </ThemeModeProvider>,
     )
 
-    await new Promise((resolve) => setTimeout(resolve, 200))
-    expect(motionClasses()).not.toEqual([])
+    await waitFor(() => expect(motionClasses()).not.toEqual([]))
+    await expectNothingHappened(() => expect(motionClasses()).not.toEqual([]))
   })
 })
 

@@ -1,9 +1,10 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import type { CellHostRequest, CellHostRequestState } from '../platform/cell'
 import { TextProvider } from '../platform/TextProvider'
+import { expectNothingHappened } from '../test/nothingHappened'
 import { PlatformContext, type Platform } from './context'
 import { TenantHostsSection } from './TenantHostsSection'
 
@@ -60,6 +61,7 @@ function renderSection() {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
@@ -155,24 +157,26 @@ describe('TenantHostsSection', () => {
   })
 
   it('renders nothing when the route answers 404', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     const fetchMock = stubServer(new Response(null, { status: 404 }))
     renderSection()
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/tenant/hosts', expect.anything()))
-    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
 
-    expect(screen.queryByRole('region')).toBeNull()
-    expect(screen.queryByRole('button')).toBeNull()
+    await expectNothingHappened(() => {
+      expect(screen.queryByRole('region')).toBeNull()
+      expect(screen.queryByRole('button')).toBeNull()
+    })
   })
 
   it('renders nothing when the route answers 403', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     const fetchMock = stubServer(new Response(null, { status: 403 }))
     renderSection()
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/tenant/hosts', expect.anything()))
-    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
 
-    expect(screen.queryByRole('region')).toBeNull()
+    await expectNothingHappened(() => expect(screen.queryByRole('region')).toBeNull())
   })
 
   it('opens the dialog, fills the host, adds it and closes the dialog with the keyboard alone', async () => {

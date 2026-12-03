@@ -18,6 +18,7 @@ import ExpressionEditor from './ExpressionEditor'
 import { rankEntries, type PanelEntry } from './expressionPanelEntries'
 import type { ScopeOption } from './expressionScope'
 import { withAntdStyles } from '../test/antdStyles'
+import { expectNothingHappened } from '../test/nothingHappened'
 
 const resourceId = 'd9ccbf89-5004-4d52-8885-2ee377b7caa5'
 const checkPath = `/api/studio/apps/PurchaseRequests/expressions/check`
@@ -35,11 +36,25 @@ function json(body: unknown, status = 200) {
 function routes(check: () => Response | Promise<Response>, scope?: unknown) {
   return vi.fn(async (input: string) => {
     if (input === scopePath) {
-      return scope === undefined ? json({}, 404) : json(scope)
+      if (scope === undefined) return json({}, 404)
+      const answer = json(scope)
+      const read = answer.json.bind(answer)
+      answer.json = async () => {
+        const body = await read()
+        scopeReads++
+        return body
+      }
+      return answer
     }
     return check()
   })
 }
+
+/** CodeMirror's `interactionDelay` for a completion list, 75 ms, and a margin. The list reads it from the clock. */
+const completionInteractionDelay = 100
+
+/** How many scope answers the editor has read, which says that the scope reached it. */
+let scopeReads = 0
 
 /** The expressions sent to the check route, in order. */
 function checkedExpressions(fetchMock: ReturnType<typeof vi.fn>): string[] {
@@ -99,7 +114,11 @@ function underlined() {
   return document.querySelectorAll('.cm-lintRange-error')
 }
 
-afterEach(() => localStorage.clear())
+afterEach(() => {
+  vi.useRealTimers()
+  scopeReads = 0
+  localStorage.clear()
+})
 
 describe('ExpressionEditor checks', () => {
   beforeEach(() => {
@@ -196,6 +215,7 @@ describe('ExpressionEditor checks', () => {
   })
 
   it('keeps the newer answer when an older one arrives after it', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     const answers = holdChecks()
     renderEditor('title > 5')
     await waitFor(() => expect(answers).toHaveLength(1))
@@ -210,11 +230,12 @@ describe('ExpressionEditor checks', () => {
     answers[2](json({ type: 'boolean', diagnostics: [] }))
     await waitFor(() => expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no'))
     answers[1](json({ type: null, diagnostics: [{ code: 'AXC0030', message: 'Old.', start: 0, end: 5 }] }))
-    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
 
-    expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no')
-    expect(screen.queryByTestId('studio-expression-error')).not.toBeInTheDocument()
-    expect(underlined()).toHaveLength(0)
+    await expectNothingHappened(() => {
+      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no')
+      expect(screen.queryByTestId('studio-expression-error')).not.toBeInTheDocument()
+      expect(underlined()).toHaveLength(0)
+    })
   })
 
   it('underlines the range of a diagnostic and shows its message, then its code', async () => {
@@ -233,6 +254,7 @@ describe('ExpressionEditor checks', () => {
   })
 
   it('keeps the last result and reports every edit when a check gets no answer or 400', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     let calls = 0
     vi.stubGlobal(
       'fetch',
@@ -252,19 +274,22 @@ describe('ExpressionEditor checks', () => {
 
     editTo('title > 50')
     await waitFor(() => expect(calls).toBe(2))
-    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
-    expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no')
+    await expectNothingHappened(() =>
+      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no'),
+    )
 
     editTo('title > 500')
     await waitFor(() => expect(calls).toBe(3))
-    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
-    expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no')
+    await expectNothingHappened(() =>
+      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no'),
+    )
     expect(onChange).toHaveBeenLastCalledWith(path, 'title > 500')
   })
 
   it.each([true, false])(
     'does not check an empty text when required is %s, and checks it once it has text',
     async (required) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
       const fetchMock = vi.mocked(fetch)
       renderEditor('', vi.fn(), null, required)
       await waitFor(() =>
@@ -273,8 +298,7 @@ describe('ExpressionEditor checks', () => {
           'false',
         ),
       )
-      await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
-      expect(checkedExpressions(fetchMock)).toEqual([])
+      await expectNothingHappened(() => expect(checkedExpressions(fetchMock)).toEqual([]))
 
       editTo('title')
       await waitFor(() => expect(checkedExpressions(fetchMock)).toEqual(['title']))
@@ -295,12 +319,12 @@ describe('ExpressionEditor checks', () => {
   })
 
   it('shows no Needs line for a place that takes any type', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     const answers = holdChecks({ type: null, fields: [], functions: [] })
     renderEditor('title > 5')
 
     await waitFor(() => expect(answers).toHaveLength(1))
-    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
-    expect(screen.queryByTestId('studio-expression-type')).not.toBeInTheDocument()
+    await expectNothingHappened(() => expect(screen.queryByTestId('studio-expression-type')).not.toBeInTheDocument())
   })
 
   it('loads the scope once, with the draft as it stands, and not again after an edit', async () => {
@@ -355,8 +379,7 @@ describe('ExpressionEditor completion', () => {
 
   /** Waits for the scope of the place to load, so that the functions are in the list. */
   async function scopeLoaded() {
-    await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledWith(scopePath, expect.anything()))
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    await waitFor(() => expect(scopeReads).toBeGreaterThan(0))
   }
 
   function stubScope(scope: unknown) {
@@ -376,7 +399,8 @@ describe('ExpressionEditor completion', () => {
   }
 
   it('opens with Ctrl+Space and inserts the picked option from the keyboard', async () => {
-    const user = userEvent.setup()
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     stubScope({ type: null, fields: [], functions: [length] })
     // Completion keeps the order of its sources, so ArrowUp from the first option wraps to the last, 'length()'.
     renderEditor('', vi.fn(), null, false, [{ label: 'amount', type: 'field', cursorInside: false }])
@@ -385,7 +409,8 @@ describe('ExpressionEditor completion', () => {
     await scopeLoaded()
     await user.keyboard('{Control>}[Space]{/Control}')
     await screen.findByRole('option', { name: /amount/ })
-    await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+    // A list ignores the arrow keys for its first moments, so a key that comes with it does nothing.
+    await act(() => vi.advanceTimersByTimeAsync(completionInteractionDelay))
     await user.keyboard('{ArrowUp}')
     await waitFor(() => expect(screen.getByRole('option', { name: /length/ })).toHaveAttribute('aria-selected', 'true'))
     await user.keyboard('{Enter}')
@@ -516,7 +541,8 @@ describe('ExpressionEditor completion', () => {
   })
 
   it('explains a function with its signature, description and example, and a field with its type', async () => {
-    const user = userEvent.setup()
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     stubScope({ type: null, fields: [], functions: [length] })
     renderEditor('', vi.fn(), null, false, [
       { label: 'amount', type: 'field', cursorInside: false, valueType: 'decimal' },
@@ -528,7 +554,7 @@ describe('ExpressionEditor completion', () => {
     await screen.findByRole('option', { name: /amount/ })
     expect(document.querySelector('.cm-completionDetail')?.textContent).toBe('a decimal number')
 
-    await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+    await act(() => vi.advanceTimersByTimeAsync(completionInteractionDelay))
     await user.keyboard('{ArrowUp}')
 
     await waitFor(() => {
@@ -600,12 +626,12 @@ describe('ExpressionEditor signature', () => {
   })
 
   it('shows no line when the scope is not answered', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     await renderWithScope(undefined, "contains(title, 'x')")
 
     moveTo(16)
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
 
-    expect(screen.queryByTestId('studio-expression-signature')).toBeNull()
+    await expectNothingHappened(() => expect(screen.queryByTestId('studio-expression-signature')).toBeNull())
   })
 })
 

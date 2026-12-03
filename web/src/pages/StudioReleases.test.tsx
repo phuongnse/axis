@@ -6,6 +6,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { TextProvider } from '../platform/TextProvider'
 import type { StudioRelease, StudioReleaseBlocker, StudioReleaseListRow, StudioReleases } from '../platform/studio'
 import { ThemeModeProvider } from '../platform/theme'
+import { expectNothingHappened } from '../test/nothingHappened'
 import { StudioReleasesList } from './StudioReleases'
 
 const listPath = '/api/studio/apps/PurchaseRequests/release-list'
@@ -116,6 +117,7 @@ async function renderList(
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
   localStorage.clear()
@@ -405,15 +407,17 @@ describe.each(['light', 'dark'])('StudioReleasesList in %s mode', (mode) => {
   })
 
   it('does not sort from the Note header', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     const requested = stubServer()
-    const user = userEvent.setup()
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     await renderList()
 
     await user.click(screen.getByRole('columnheader', { name: 'Note' }))
-    await new Promise((resolve) => setTimeout(resolve, 50))
 
-    expect(requested()).toHaveLength(1)
-    expect(screen.getByTestId('location')).not.toHaveTextContent('sort=')
+    await expectNothingHappened(() => {
+      expect(requested()).toHaveLength(1)
+      expect(screen.getByTestId('location')).not.toHaveTextContent('sort=')
+    })
   })
 
   it('shows the pager as 1–20 of 45 and keeps a page size in the address', async () => {

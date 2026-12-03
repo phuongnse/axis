@@ -14,6 +14,7 @@ import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
 import type { ThemeMode } from './themeMode'
 import { withAntdStyles } from '../test/antdStyles'
+import { expectNothingHappened } from '../test/nothingHappened'
 
 const texts = {
   'test.add': 'Add a row',
@@ -27,10 +28,9 @@ const texts = {
 }
 const catalogs = [{ texts, fallbackTexts: texts }]
 
-/** Waits past Ant Design's hover delay, so a tooltip that should open has opened. */
-function pause(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms))
-}
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 function renderIn(mode: ThemeMode, ui: React.ReactNode) {
   return render(
@@ -95,25 +95,26 @@ describe('the icon-only button', () => {
     withAntdStyles()
 
     it('closes its tooltip on click and keeps it closed while the pointer stays on it', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       renderIn('light', <AxisButton role="subtle" icon={<PlusOutlined />} nameKey="test.add" />)
       const button = screen.getByRole('button', { name: 'Add a row' })
-      await userEvent.hover(button)
+      await user.hover(button)
       await screen.findByRole('tooltip')
 
-      await userEvent.click(button)
-      await pause(150)
+      await user.click(button)
 
-      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+      await expectNothingHappened(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument())
     })
   })
 
   it('opens no tooltip on focus that a script gives', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     renderIn('light', <AxisButton role="subtle" icon={<PlusOutlined />} nameKey="test.add" />)
 
     act(() => screen.getByRole('button', { name: 'Add a row' }).focus())
-    await pause(150)
 
-    expect(screen.queryByRole('tooltip')).not.toBeInTheDocument()
+    await expectNothingHappened(() => expect(screen.queryByRole('tooltip')).not.toBeInTheDocument())
   })
 
   it('shows its tooltip again when the pointer leaves after a click and comes back', async () => {
