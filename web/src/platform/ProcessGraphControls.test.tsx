@@ -7,6 +7,7 @@ import type { RunState } from './inspection'
 import { ProcessGraphCanvas } from './ProcessGraph'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
+import { expectNothingHappened } from '../test/nothingHappened'
 import { stubResizeObserver } from '../test/resizeObserver'
 import { reducedMotionQuery } from './useReducedMotion'
 
@@ -61,6 +62,7 @@ function stubReducedMotion() {
 beforeEach(stubResizeObserver)
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
 })
 
@@ -124,6 +126,8 @@ describe('ProcessGraphControls', () => {
   })
 
   it('does nothing to the view for a key typed into Find a step', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     const { container } = render(
       <Providers>
         <ProcessGraphCanvas steps={steps} transitions={transitions} label="Process" />
@@ -134,10 +138,9 @@ describe('ProcessGraphControls', () => {
     await screen.findByTestId('rf__node-a', undefined, slow)
     const fitted = scale(container)
 
-    await userEvent.type(search, '+0')
-    await new Promise((resolve) => setTimeout(resolve, 400))
+    await user.type(search, '+0')
 
-    expect(scale(container)).toBe(fitted)
+    await expectNothingHappened(() => expect(scale(container)).toBe(fitted))
   })
 
   it('shows Go to the current step only on an instance with a current step', async () => {
