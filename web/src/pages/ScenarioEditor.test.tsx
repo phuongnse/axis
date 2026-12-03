@@ -21,7 +21,7 @@ import {
 import { StudioNamesContext } from '../platform/studioNames'
 import { ThemeModeProvider } from '../platform/theme'
 import { useThemeMode } from '../platform/themeMode'
-import { emptyDescription, flexOf } from '../test/antd'
+import { cards, emptyDescription, flexOf, isVerticalFlex, selectRoot } from '../test/antd'
 import { ScenarioEditor } from './ScenarioEditor'
 
 const english: Record<string, string> = platformEnglish
@@ -621,7 +621,7 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
     const row = screen.getByTestId('studio-field-/users/author')
     const id = within(row).getByRole('textbox', { name: labelOf('users.id') })
     const stack = flexOf(id)
-    expect(stack).toHaveClass('ant-flex-vertical')
+    expect(isVerticalFlex(stack)).toBe(true)
     expect(stack.children[0]).toContainElement(id)
     expect(stack.children[1]).toContainElement(within(row).getByRole('combobox', { name: 'Roles' }))
     expect(stack.parentElement).toContainElement(within(row).getByRole('button', { name: 'Delete' }))
@@ -647,7 +647,7 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
     renderEditor(withStub(stubConnector))
 
     const name = screen.getByTestId('studio-field-/stubs/0/connector/name')
-    expect(name.parentElement).toHaveClass('ant-flex-vertical')
+    expect(isVerticalFlex(name.parentElement!)).toBe(true)
     expect(screen.getByTestId('studio-field-/stubs/0/connector/operation').parentElement).toBe(name.parentElement)
   })
 
@@ -1011,7 +1011,7 @@ describe('ScenarioEditor blocks', () => {
   it('draws each step as a block under its title row, parted from the next by a rule, with no card', () => {
     renderEditor(scenario([fixtures.advanceTime, fixtures.advanceTime]))
 
-    expect(document.querySelector('.ant-card')).toBeNull()
+    expect(cards()).toEqual([])
     const steps = screen.getAllByTestId('studio-scenario-step')
     expect(steps).toHaveLength(2)
     for (const step of steps) {
@@ -1030,7 +1030,7 @@ describe('ScenarioEditor blocks', () => {
       within(screen.getByTestId('studio-field-/users/author')).getByRole('combobox'),
     ]
     for (const select of selects) {
-      const root = select.closest('.ant-select') as HTMLElement
+      const root = selectRoot(select)
       expect(root).toHaveStyle({ width: '100%' })
       expect(root.style.minWidth).toBe('')
     }
