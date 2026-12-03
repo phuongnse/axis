@@ -572,6 +572,59 @@ describe('axis/wait-for-state', () => {
     expect(run('specs/a.spec.ts')).toEqual(['axis(wait-for-state)'])
     expect(run('helper.ts')).toEqual(['axis(wait-for-state)'])
   })
+
+  it('reports a branch on a read in an if, a ternary, a loop and a do-while', () => {
+    const source = [
+      'if (await x.isVisible()) {}',
+      'const a = (await x.count()) > 0 ? 1 : 2',
+      'while (!(await x.isHidden())) {}',
+      'for (let i = 0; (await next.count()) > 0; i++) {}',
+      'do {} while (await x.isVisible())',
+      "test('t', async () => { if (await x.isVisible()) {} })",
+      "if (await x['isHidden']()) {}",
+      '',
+    ].join('\n')
+    expect(lint(source, { rules, extension: 'ts' })).toEqual(
+      [1, 2, 3, 4, 5, 6, 7].map((line) => `axis(wait-for-state):${line}`),
+    )
+  })
+
+  it('allows a retrying assertion, a read inside toPass or expect.poll, and a read that is not a branch', () => {
+    const source = [
+      'await expect(x).toBeVisible()',
+      'await expect(x).toHaveCount(0)',
+      'await expect(async () => {',
+      '  if (await x.isVisible()) await x.click()',
+      '}).toPass()',
+      'await expect.poll(async () => ((await x.count()) > 0 ? 1 : 0)).toBe(1)',
+      'const n = await x.count()',
+      "if (state === 'vietnamese') {}",
+      '',
+    ].join('\n')
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([])
+  })
+
+  it('does not report a comment or a string that names a branch on a read', () => {
+    const source = "// if (await x.isVisible()) {}\nconst s = 'if (await x.count() > 0) {}'\n"
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([])
+  })
+
+  it('reports a branch on a read in a spec and in a helper, with the config of tests/e2e', () => {
+    const source = 'export const pick = async (x) => ((await x.isVisible()) ? 1 : 2)\n'
+    const copy = path.join(folder, 'e2e-read')
+    mkdirSync(path.join(copy, 'specs'), { recursive: true })
+    const configFile = path.join(copy, '.oxlintrc.json')
+    // The copy sits outside tests/e2e, so the plugin is named by its path.
+    writeFileSync(configFile, JSON.stringify(readConfig(path.join(webRoot, '../tests/e2e/.oxlintrc.json'))))
+    writeFileSync(path.join(copy, 'specs/a.spec.ts'), source)
+    writeFileSync(path.join(copy, 'helper.ts'), source)
+    const run = (file) =>
+      JSON.parse(
+        spawnSync(oxlint, ['-c', configFile, '--format', 'json', file], { cwd: copy, encoding: 'utf8' }).stdout,
+      ).diagnostics.map((diagnostic) => diagnostic.code)
+    expect(run('specs/a.spec.ts')).toEqual(['axis(wait-for-state)'])
+    expect(run('helper.ts')).toEqual(['axis(wait-for-state)'])
+  })
 })
 
 describe('the rules of web/.oxlintrc.json', () => {
