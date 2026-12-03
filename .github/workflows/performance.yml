@@ -1,7 +1,7 @@
 name: Performance
 
 # The performance tests, whose classes end in PerformanceTests, run here and not in CI's integration
-# job. They depend on the runner's load, so a timing miss marks only this workflow red (D97). NexKit
+# job. They depend on the runner's load, so a timing miss marks only this workflow red (D176). NexKit
 # starts it on main every few merges, by merge.after_workflows (D146), and it also runs on demand.
 on:
   workflow_dispatch:

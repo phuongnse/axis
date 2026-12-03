@@ -13,7 +13,7 @@ import { closeEntityField, confirmPublish, entityFieldAction, openEntityField, o
 test.setTimeout(240_000);
 
 // This spec asks for motion on purpose, so that slowAnimations makes a click that does not wait for the dialog land
-// during its zoom (D97).
+// during its zoom (D176).
 test.use({ reducedMotion: "no-preference" });
 
 /** Slows the page's animations, so a click that does not wait for a dialog to open always lands during its zoom. */

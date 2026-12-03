@@ -526,3 +526,10 @@ Correlated logs, metrics and traces, the OTLP export and what telemetry never ho
 
 The `/health/live` and `/health/ready` answers of the server and the worker are in
 [health checks](reference/health-checks.md).
+
+### Errors
+
+_(planned, #5480)_
+
+Every error answer of every Axis API is problem details, as RFC 9457 defines. Its `type` URI names its
+kind of problem and never changes with its title. One reference page lists the types.

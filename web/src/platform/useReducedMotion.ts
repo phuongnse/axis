@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-/** The browser setting that asks for less motion, see D97. */
+/** The browser setting that asks for less motion, see D176. */
 export const reducedMotionQuery = '(prefers-reduced-motion: reduce)'
 
 function subscribe(onChange: () => void) {
