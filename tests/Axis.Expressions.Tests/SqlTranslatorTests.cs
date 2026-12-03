@@ -440,7 +440,8 @@ public sealed class SqlTranslatorTests
     {
         var parsed = ExpressionParser.Parse("departments:abs(i) == 1");
         var other = ExpressionParser.Parse("i == 1");
-        Assert.True(parsed.Succeeded && other.Succeeded);
+        Assert.True(parsed.Succeeded);
+        Assert.True(other.Succeeded);
         var check = ExpressionTypeChecker.Check(other.Expression, _scope, ExpressionType.Boolean);
 
         var result = SqlTranslator.Translate(parsed.Expression, Column, check);
