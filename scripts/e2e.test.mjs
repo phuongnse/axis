@@ -90,9 +90,11 @@ function runE2e(shard, args = [], extraEnv = {}) {
       join(dir, 'tests/e2e/spec-durations.json'),
       JSON.stringify({ 'specs/journey.spec.ts': 300, 'specs/a.spec.ts': 10, 'specs/b.spec.ts': 10 }),
     )
-    for (const file of ['scripts/build.sh', 'scripts/design-system.sh']) {
-      writeFileSync(join(dir, file), '#!/usr/bin/env bash\nexit 0\n', { mode: 0o755 })
-    }
+    // The build logs its arguments, so a test can see the mode that the E2E run asks for.
+    writeFileSync(join(dir, 'scripts/build.sh'), '#!/usr/bin/env bash\necho "build.sh $*" >> "$STUB_LOG"\nexit 0\n', {
+      mode: 0o755,
+    })
+    writeFileSync(join(dir, 'scripts/design-system.sh'), '#!/usr/bin/env bash\nexit 0\n', { mode: 0o755 })
     for (const suite of ['compose', 'images', 'onprem']) {
       writeFileSync(
         join(dir, `scripts/${suite}.test.mjs`),
@@ -256,6 +258,14 @@ describe('scripts/e2e.sh runs Playwright, or one shard of it with AXIS_E2E_SHARD
     assert.ok(build >= 0, run.calls.join('\n'))
     assert.ok(keycloak > build, run.calls.join('\n'))
     assert.match(run.calls[keycloak], /artifacts\/keycloak-providers:\/opt\/keycloak\/providers:ro/)
+  })
+
+  test('the build bundles the SPA without the type check, which the build and lint checks run', () => {
+    const run = runE2e()
+
+    assert.equal(run.status, 0, run.stdout + run.stderr)
+    const builds = run.calls.filter((call) => call.startsWith('build.sh '))
+    assert.deepEqual(builds, ['build.sh --no-type-check'], run.calls.join('\n'))
   })
 
   test('Keycloak mounts the breached-password list and gets the axis-admin client, and PostgreSQL gets the role axis_admin', () => {
