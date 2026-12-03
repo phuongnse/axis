@@ -32,6 +32,7 @@
     "folder-comparison.ts",
     "hang-guard.ts",
     "hang-guard.test.ts",
+    "server-process.test.ts",
     "policy-violations.ts",
     "policy-violations.test.ts",
     "test.ts",

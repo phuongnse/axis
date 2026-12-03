@@ -492,7 +492,7 @@ subdomain check finds a taken name.
 **Logs.** The worker output goes to `artifacts/logs/e2e-worker.log`, the journey server output to
 `artifacts/logs/e2e-journey-server.log`, the stub output to `artifacts/logs/e2e-purchasing.log` and the control
 plane output to `artifacts/logs/e2e-controlplane.log`. The sign-up journey's control plane writes to
-`artifacts/logs/e2e-controlplane-journey.log`, and the billing journey's to `artifacts/logs/e2e-controlplane-billing.log`.
+`artifacts/logs/e2e-controlplane-journey.log`, and the billing journey's to `artifacts/logs/e2e-controlplane-billing.log`. Each spec's directory server writes to `artifacts/logs/e2e-directory-server-<offset>.log`, by its port offset.
 
 ## Journeys on the journey tenant
 

@@ -1,9 +1,9 @@
 import { spawn, type ChildProcess } from 'node:child_process'
 import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises'
-import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { sparePort } from './activate'
+import { accepts } from './server-process.ts'
 import { extensionsPath } from './server-settings'
 
 /** The built package host, which scripts/build.sh builds in Release. */
@@ -88,19 +88,4 @@ export async function startPackageHost(): Promise<{ address: string; stop(): Pro
     await rm(scripts, { recursive: true, force: true })
     throw error
   }
-}
-
-/** Whether a connection to the loopback `port` succeeds. */
-function accepts(port: number): Promise<boolean> {
-  return new Promise((resolve) => {
-    const socket = net.connect(port, '127.0.0.1')
-    socket.once('connect', () => {
-      socket.destroy()
-      resolve(true)
-    })
-    socket.once('error', () => {
-      socket.destroy()
-      resolve(false)
-    })
-  })
 }
