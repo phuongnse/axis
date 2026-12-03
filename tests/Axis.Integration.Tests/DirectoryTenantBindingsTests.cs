@@ -69,11 +69,15 @@ public sealed class DirectoryTenantBindingsTests(PostgreSqlFixture database) : I
             var address = new Uri(Assert.Single(app.Urls));
             Assert.Equal("127.0.0.1", address.Host);
             Assert.NotEqual(5000, address.Port);
-            await WaitUntilAsync(
-                async () => await fixtureA.ScalarAsync("SELECT id FROM axis.connector_calls WHERE process_instance_id = @id", ("id", instanceA)) is not null
-                    && await fixtureB.ScalarAsync("SELECT id FROM axis.connector_calls WHERE process_instance_id = @id", ("id", instanceB)) is not null
-                    && stub.Requests.Any(request => request.Path == "/tenant-a/orders")
-                    && stub.Requests.Any(request => request.Path == "/tenant-b/orders"),
+            await WaitForAsync(
+                async () => (
+                    CallA: (Guid?)await fixtureA.ScalarAsync("SELECT id FROM axis.connector_calls WHERE process_instance_id = @id", ("id", instanceA)),
+                    CallB: (Guid?)await fixtureB.ScalarAsync("SELECT id FROM axis.connector_calls WHERE process_instance_id = @id", ("id", instanceB)),
+                    Paths: string.Join(", ", stub.Requests.Select(request => request.Path))),
+                state => state.CallA is not null
+                    && state.CallB is not null
+                    && state.Paths.Split(", ").Contains("/tenant-a/orders")
+                    && state.Paths.Split(", ").Contains("/tenant-b/orders"),
                 "The connector calls did not reach the stub.",
                 TimeSpan.FromSeconds(60));
 

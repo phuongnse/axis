@@ -117,8 +117,9 @@ public sealed class ApplicationSandboxStartTests(PostgreSqlFixture database) : I
         await app.StartAsync(CancellationToken);
         using var client = WorkerHealthTests.ClientOf(app);
 
-        await WaitUntilAsync(
-            async () => await WorkerHealthTests.GetAsync(client, "/health/ready") == (HttpStatusCode.OK, "Healthy"),
+        await WaitForAsync(
+            () => WorkerHealthTests.GetAsync(client, "/health/ready"),
+            health => health == (HttpStatusCode.OK, "Healthy"),
             "The worker did not become ready.");
     }
 }

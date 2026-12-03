@@ -24,12 +24,15 @@ public sealed class DatabaseRoleTests(SampleAppFixture fixture) : IClassFixture<
 
         // The check runs as the superuser, which is the only role that sees other roles' sessions.
         // Its own session is left out, and so is the session that ran the sample's activation, which has closed.
-        await WaitUntilAsync(async () => PostgreSqlServer.RuntimeRole == (string?)await PostgreSqlServer.AdminScalarAsync(
-            fixture.ConnectionString,
-            """
-            SELECT string_agg(DISTINCT usename, ',') FROM pg_stat_activity
-            WHERE datname = current_database() AND pid <> pg_backend_pid() AND backend_type = 'client backend'
-            """,
-            CancellationToken), "The client sessions did not all use the runtime role.");
+        await WaitForAsync(
+            async () => (string?)await PostgreSqlServer.AdminScalarAsync(
+                fixture.ConnectionString,
+                """
+                SELECT string_agg(DISTINCT usename, ',') FROM pg_stat_activity
+                WHERE datname = current_database() AND pid <> pg_backend_pid() AND backend_type = 'client backend'
+                """,
+                CancellationToken),
+            roles => roles == PostgreSqlServer.RuntimeRole,
+            "The client sessions did not all use the runtime role.");
     }
 }

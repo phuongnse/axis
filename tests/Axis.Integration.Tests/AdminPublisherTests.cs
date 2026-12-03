@@ -364,7 +364,11 @@ public sealed class AdminPublisherTests(PostgreSqlFixture database) : IClassFixt
                 ids[0],
                 $"UPDATE axis.publish_requests SET claims = 2, lease_until = now() + interval '1 hour' WHERE id = '{request}'");
             await hold.ReleaseAfterAsync(TimeSpan.Zero);
-            await WaitUntilAsync(() => PublisherOutput(output, text).Contains("claim failed", StringComparison.Ordinal), "The publisher did not log the claim failure.", TimeSpan.FromSeconds(180));
+            await WaitForAsync(
+                () => PublisherOutput(output, text).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).FirstOrDefault(line => line.Contains("claim failed", StringComparison.Ordinal)),
+                line => line is not null,
+                "The publisher did not log the claim failure.",
+                TimeSpan.FromSeconds(180));
         }
         finally
         {
@@ -421,8 +425,9 @@ public sealed class AdminPublisherTests(PostgreSqlFixture database) : IClassFixt
         var publisher = await StartPublisherAsync(scenario, Publisher.DefaultLeaseDuration);
         try
         {
-            await WaitUntilAsync(
-                async () => (int)(await ScalarAsync(scenario, ids[0], $"SELECT claims FROM axis.publish_requests WHERE id = '{request}'"))! == 3,
+            await WaitForAsync(
+                async () => (int?)await ScalarAsync(scenario, ids[0], $"SELECT claims FROM axis.publish_requests WHERE id = '{request}'"),
+                claims => claims == 3,
                 "The publisher did not claim the request a third time.",
                 TimeSpan.FromSeconds(180));
             await CutWaitingConnectionAsync(scenario, ids[0]);
@@ -788,11 +793,12 @@ public sealed class AdminPublisherTests(PostgreSqlFixture database) : IClassFixt
 
     // Ends the session of the publisher that waits on the lock of ReleasesHold, as a crash of the database connection does.
     private static async Task CutWaitingConnectionAsync(AdminScenario scenario, string tenant) =>
-        await WaitUntilAsync(
+        await WaitForAsync(
             async () => (long)(await PostgreSqlServer.AdminScalarAsync(
                 new NpgsqlConnectionStringBuilder(scenario.Platform) { Database = "postgres" }.ConnectionString,
                 $"SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = 'axis_{tenant}' AND wait_event_type = 'Lock'",
-                CancellationToken))! >= 1,
+                CancellationToken))!,
+            ended => ended >= 1,
             "No session of the publisher waited on the lock.",
             TimeSpan.FromSeconds(60));
 
@@ -804,12 +810,9 @@ public sealed class AdminPublisherTests(PostgreSqlFixture database) : IClassFixt
             $"UPDATE axis.publish_requests SET status = 'running', claimed_by = 'dead-publisher', claims = {claims}, started_at = now(), lease_until = {leaseSql} WHERE id = '{request}'");
 
     private static async Task WaitForStatusAsync(AdminScenario scenario, string tenant, Guid request, params string[] statuses) =>
-        await WaitUntilAsync(
-            async () =>
-            {
-                var status = (string?)await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'");
-                return Array.IndexOf(statuses, status) >= 0;
-            },
+        await WaitForAsync<string?>(
+            async () => (string?)await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"),
+            status => Array.IndexOf(statuses, status) >= 0,
             $"The request did not reach {string.Join(" or ", statuses)}.",
             TimeSpan.FromSeconds(180));
 
