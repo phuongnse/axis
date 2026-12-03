@@ -146,11 +146,8 @@ build also fails when the login theme has no `theme.properties`, `login.ftl` or
 - that no test outside `MinioFixture` makes its own S3 client;
 - that no .NET test asserts `Assert.True` or `Assert.False` over `DeepEquals`, which
   `scripts/check-test-assertions.mjs` checks, see [Testing](testing.md#rules-for-tests);
-- that no .NET test asserts `Assert.True` or `Assert.False` with no message over `&&`, `||` or a LINQ call.
-  `scripts/check-test-assertions.mjs` checks the .NET test projects in its scope list, and the files of
-  `tests/Axis.Integration.Tests` whose names start with A to O. It does not check the other files in
-  `tests/Axis.Integration.Tests` or in `controlplane/tests/Axis.ControlPlane.Integration.Tests`, see
-  [Testing](testing.md#rules-for-tests);
+- that no .NET test asserts `Assert.True` or `Assert.False` with no message over `&&`, `||` or a LINQ call,
+  which `scripts/check-test-assertions.mjs` checks, see [Testing](testing.md#rules-for-tests);
 - that no .NET test checks an exit code outside `CommandAssert.Exit` or `AdminResult.AssertExit`, which
   `scripts/check-test-assertions.mjs` checks, see [Testing](testing.md#rules-for-tests);
 - that no .NET test takes a date from the real clock, see [Testing](testing.md#rules-for-tests);

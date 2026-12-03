@@ -231,7 +231,7 @@ public sealed class ServiceAccountRecordTests(KeycloakFixture keycloak) : IAsync
             Assert.True(response.StatusCode == HttpStatusCode.Unauthorized, $"{response.StatusCode}: {body}");
             using var problem = JsonDocument.Parse(body);
             Assert.Equal(SignInTitle, problem.RootElement.GetProperty("title").GetString());
-            Assert.False(response.Headers.Contains("WWW-Authenticate"));
+            Assert.DoesNotContain(response.Headers, header => string.Equals(header.Key, "WWW-Authenticate", StringComparison.OrdinalIgnoreCase));
         }
     }
 
@@ -379,15 +379,15 @@ public sealed class ServiceAccountRecordTests(KeycloakFixture keycloak) : IAsync
         using var safeByCookie = await SendAsync(HttpMethod.Get, Restricted, bearer: null, cookie: cookie);
 
         Assert.Equal(HttpStatusCode.Forbidden, byToken.StatusCode);
-        Assert.False(byToken.Headers.Contains("Set-Cookie"));
+        Assert.DoesNotContain(byToken.Headers, header => string.Equals(header.Key, "Set-Cookie", StringComparison.OrdinalIgnoreCase));
         await AssertBearerChallengeAsync(garbled);
-        Assert.False(garbled.Headers.Contains("Set-Cookie"));
+        Assert.DoesNotContain(garbled.Headers, header => string.Equals(header.Key, "Set-Cookie", StringComparison.OrdinalIgnoreCase));
         Assert.Equal(HttpStatusCode.Forbidden, unsafeByCookie.StatusCode);
         using var csrf = JsonDocument.Parse(await unsafeByCookie.Content.ReadAsStringAsync(CancellationToken));
         Assert.Equal("The request must carry the X-Axis-Csrf header.", csrf.RootElement.GetProperty("title").GetString());
         // For contrast, a request without a token reads the session and renews it.
         Assert.Equal(HttpStatusCode.OK, safeByCookie.StatusCode);
-        Assert.True(safeByCookie.Headers.Contains("Set-Cookie"));
+        Assert.Contains(safeByCookie.Headers, header => string.Equals(header.Key, "Set-Cookie", StringComparison.OrdinalIgnoreCase));
     }
 
     public async ValueTask InitializeAsync()

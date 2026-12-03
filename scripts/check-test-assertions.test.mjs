@@ -8,7 +8,6 @@ const script = fileURLToPath(new URL("./check-test-assertions.mjs", import.meta.
 
 const problemsOf = (text) => findProblems([{ path: "tests/A/SomeTests.cs", text }]);
 const problemsIn = (path, text) => findProblems([{ path, text }]);
-const inScope = (text) => problemsIn("tests/Axis.Server.Tests/SomeTests.cs", text);
 const compoundMessage = /Assert\.(True|False) with no message over &&, \|\| or a LINQ call\. Assert the values/;
 
 describe("findProblems", () => {
@@ -47,7 +46,7 @@ describe("findProblems", () => {
       "// Assert.True(JsonNode.DeepEquals(a, b));",
       "/* Assert.True(JsonNode.DeepEquals(a, b)); */",
       'var s = "Assert.True(JsonNode.DeepEquals(a, b))";',
-      'Assert.True(text.Contains("JsonNode.DeepEquals(a, b)"));',
+      'Assert.True(text.Contains("JsonNode.DeepEquals(a, b)"), "m");',
     ].join("\n");
 
     assert.deepEqual(problemsOf(text), []);
@@ -64,7 +63,7 @@ describe("findProblems", () => {
 
 describe("the compound-condition rule", () => {
   test("refuses Assert.True over && with no message, with its file and line", () => {
-    const found = inScope("var x = 1;\nAssert.True(a && b);");
+    const found = problemsIn("tests/Axis.Server.Tests/SomeTests.cs", "var x = 1;\nAssert.True(a && b);");
 
     assert.equal(found.length, 1);
     assert.match(found[0], /^tests\/Axis\.Server\.Tests\/SomeTests\.cs:2: /);
@@ -72,14 +71,14 @@ describe("the compound-condition rule", () => {
   });
 
   test("refuses Assert.True over a LINQ call with no message", () => {
-    const found = inScope("Assert.True(xs.Any(p));");
+    const found = problemsOf("Assert.True(xs.Any(p));");
 
     assert.equal(found.length, 1);
     assert.match(found[0], /:1: Assert\.True with no message/);
   });
 
   test("refuses Assert.False over || with no message", () => {
-    const found = inScope("Assert.False(a || b);");
+    const found = problemsOf("Assert.False(a || b);");
 
     assert.equal(found.length, 1);
     assert.match(found[0], /:1: Assert\.False with no message/);
@@ -93,14 +92,14 @@ describe("the compound-condition rule", () => {
       "Assert.True(xs.All(p));",
     ].join("\n");
 
-    assert.equal(inScope(text).length, 4);
+    assert.equal(problemsOf(text).length, 4);
   });
 
   test("refuses a multi-line call at the line of the call", () => {
-    const found = inScope(["var x = 1;", "Assert.True(", "    xs.All(p));"].join("\n"));
+    const found = problemsOf(["var x = 1;", "Assert.True(", "    xs.All(p));"].join("\n"));
 
     assert.equal(found.length, 1);
-    assert.match(found[0], /^tests\/Axis\.Server\.Tests\/SomeTests\.cs:2: /);
+    assert.match(found[0], /^tests\/A\/SomeTests\.cs:2: /);
   });
 
   test("allows the same conditions when they have a message", () => {
@@ -110,42 +109,47 @@ describe("the compound-condition rule", () => {
       'Assert.False(a || b, "m");',
     ].join("\n");
 
-    assert.deepEqual(inScope(text), []);
+    assert.deepEqual(problemsOf(text), []);
   });
 
   test("allows an xUnit call inside the condition, a plain comparison and a Count property", () => {
     const text = ["Assert.True(Assert.Single(xs).Flag);", "Assert.True(a == b);", "Assert.True(xs.Count > 0);"].join("\n");
 
-    assert.deepEqual(inScope(text), []);
+    assert.deepEqual(problemsOf(text), []);
   });
 
   test("allows && and a LINQ name inside a string literal", () => {
-    assert.deepEqual(inScope('Assert.True(text == "a && b");\nAssert.True(text == "xs.Any(p)");'), []);
+    assert.deepEqual(problemsOf('Assert.True(text == "a && b");\nAssert.True(text == "xs.Any(p)");'), []);
   });
 
-  test("allows the same || condition in a folder outside the scope list", () => {
-    assert.deepEqual(problemsIn("tests/Axis.Integration.Tests/SomeTests.cs", "Assert.True(a || b);"), []);
-    assert.deepEqual(problemsIn("controlplane/tests/Axis.ControlPlane.Integration.Tests/SomeTests.cs", "Assert.True(xs.Any(p));"), []);
-  });
-
-  test("refuses the same || condition in an integration test file whose name starts with A to O", () => {
+  test("refuses the same || condition in an integration test file, with its file and line", () => {
     const found = [
       ...problemsIn("tests/Axis.Integration.Tests/AdminTests.cs", "var x = 1;\nAssert.True(a || b);"),
-      ...problemsIn("tests/Axis.Integration.Tests/OwnTests.cs", "Assert.True(a || b);"),
+      ...problemsIn("tests/Axis.Integration.Tests/SignInTests.cs", "Assert.True(a || b);"),
     ];
 
     assert.equal(found.length, 2);
-    assert.match(found[0], /^tests\/Axis\.Integration\.Tests\/AdminTests\.cs:2: /);
-    assert.match(found[1], /^tests\/Axis\.Integration\.Tests\/OwnTests\.cs:1: /);
+    assert.match(found[0], /^tests\/Axis\.Integration\.Tests\/AdminTests\.cs:2: Assert\.True with no message/);
+    assert.match(found[1], /^tests\/Axis\.Integration\.Tests\/SignInTests\.cs:1: Assert\.True with no message/);
   });
 
-  test("refuses the same condition in a unit test folder under controlplane/tests", () => {
-    const found = problemsIn("controlplane/tests/Axis.ControlPlane.Tests/SomeTests.cs", "Assert.True(xs.Any(p));");
+  test("refuses the same LINQ condition in the control plane's integration tests", () => {
+    const found = problemsIn("controlplane/tests/Axis.ControlPlane.Integration.Tests/SomeTests.cs", "Assert.True(xs.Any(p));");
 
     assert.equal(found.length, 1);
+    assert.match(found[0], /^controlplane\/tests\/Axis\.ControlPlane\.Integration\.Tests\/SomeTests\.cs:1: /);
+    assert.match(found[0], /Assert\.True with no message/);
   });
 
-  test("keeps the DeepEquals rule outside the scope list", () => {
+  test("allows the same conditions with a message in an integration test file and in the control plane's", () => {
+    assert.deepEqual(problemsIn("tests/Axis.Integration.Tests/SignInTests.cs", 'Assert.True(a || b, "m");'), []);
+    assert.deepEqual(
+      problemsIn("controlplane/tests/Axis.ControlPlane.Integration.Tests/SomeTests.cs", 'Assert.True(xs.Any(p), "m");'),
+      [],
+    );
+  });
+
+  test("refuses DeepEquals in an integration test file", () => {
     const found = problemsIn("tests/Axis.Integration.Tests/SomeTests.cs", "Assert.True(JsonNode.DeepEquals(a, b));");
 
     assert.equal(found.length, 1);
@@ -201,7 +205,7 @@ describe("exit codes", () => {
       "Assert.Equal(0, result.ExitTime);",
       'Assert.Equal("Exit", name);',
       "Assert.Equal(0, x); // .Exit",
-      'Assert.True(text.Contains("exitCode == 0"));',
+      'Assert.True(text.Contains("exitCode == 0"), "m");',
     ].join("\n");
 
     assert.deepEqual(problemsOf(text), []);

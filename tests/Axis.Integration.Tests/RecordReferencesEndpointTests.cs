@@ -82,7 +82,7 @@ public sealed class RecordReferencesEndpointTests(RecordApiFixture fixture) : IC
         using var list = await SendAsync(HttpMethod.Get, Bundles, null, HttpStatusCode.OK);
         var item = Assert.Single(list.RootElement.GetProperty("items").EnumerateArray());
         Assert.False(item.GetProperty("values").TryGetProperty("products", out _));
-        Assert.False(item.TryGetProperty("labels", out var labels) && labels.TryGetProperty("products", out _));
+        Assert.False(item.TryGetProperty("labels", out var labels) && labels.TryGetProperty("products", out _), item.GetRawText());
     }
 
     [Fact]

@@ -5,8 +5,8 @@
 // See docs/testing.md#rules-for-tests. Reads each Assert.True, Assert.False, Assert.Equal and Assert.NotEqual call in the
 // .NET test projects, across lines, and prints path:line for each one that a rule refuses. Exits 1 when any exists. The rules:
 // - Assert.True or Assert.False over DeepEquals. Use JsonAssert.Equal, which names the first difference.
-// - Assert.True or Assert.False with no message over &&, || or a LINQ call, in the folders and files of compoundScope. Assert
-//   the values, split the condition, or add a message that prints them.
+// - Assert.True or Assert.False with no message over &&, || or a LINQ call. Assert the values, split the condition, or add a
+//   message that prints them.
 // - Assert.Equal or Assert.NotEqual against an exit code, a value named Exit, ExitCode, exit or exitCode. Use
 //   CommandAssert.Exit or AdminResult.AssertExit, which print the command's output.
 // - Assert.True or Assert.False that compares an exit code with == or !=. The same helpers apply.
@@ -17,42 +17,6 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const scriptRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
-
-// The folders and file name prefixes where a condition with &&, || or a LINQ call and no message is refused. A prefix
-// such as tests/Axis.Integration.Tests/A covers the files whose names start with that letter. The rule does not yet
-// check the other integration test files. It adds them, then removes this list, see docs/testing.md#rules-for-tests.
-export const compoundScope = [
-  'controlplane/tests/Axis.ControlPlane.Tests/',
-  'samples/packages/PaymentReferences.Tests/',
-  'tests/Axis.Admin.Tests/',
-  'tests/Axis.Agent.Tests/',
-  'tests/Axis.Configuration.Tests/',
-  'tests/Axis.Data.Tests/',
-  'tests/Axis.Expressions.Tests/',
-  'tests/Axis.Hosting.Tests/',
-  'tests/Axis.Integration.Tests/A',
-  'tests/Axis.Integration.Tests/B',
-  'tests/Axis.Integration.Tests/C',
-  'tests/Axis.Integration.Tests/D',
-  'tests/Axis.Integration.Tests/E',
-  'tests/Axis.Integration.Tests/F',
-  'tests/Axis.Integration.Tests/G',
-  'tests/Axis.Integration.Tests/H',
-  'tests/Axis.Integration.Tests/I',
-  'tests/Axis.Integration.Tests/J',
-  'tests/Axis.Integration.Tests/K',
-  'tests/Axis.Integration.Tests/L',
-  'tests/Axis.Integration.Tests/M',
-  'tests/Axis.Integration.Tests/N',
-  'tests/Axis.Integration.Tests/O',
-  'tests/Axis.LoadData/',
-  'tests/Axis.OpenApiDocument/',
-  'tests/Axis.PackageHost.Tests/',
-  'tests/Axis.PurchasingStub/',
-  'tests/Axis.Server.Tests/',
-  'tests/Axis.Tenancy.Tests/',
-  'tests/packages/',
-]
 
 // A LINQ or collection call on a value. Assert.Single( and the other xUnit calls are not on this list, so they do not match.
 const linqCall =
@@ -72,9 +36,8 @@ const rules = [
       `Assert.${call.method} over DeepEquals. Use JsonAssert.Equal(expected, actual), which names the first difference.`,
   },
   {
-    refuses: (call, filePath) =>
+    refuses: (call) =>
       call.args.length === 1 &&
-      compoundScope.some((folder) => filePath.startsWith(folder)) &&
       (/&&|\|\|/.test(call.args[0]) || linqCall.test(call.args[0])),
     message: (call) =>
       `Assert.${call.method} with no message over &&, || or a LINQ call. Assert the values with Assert.Contains, Assert.Equal or Assert.Empty, split the condition, or add a message that prints them.`,

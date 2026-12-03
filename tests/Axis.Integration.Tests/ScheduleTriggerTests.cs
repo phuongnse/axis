@@ -71,7 +71,8 @@ public sealed class ScheduleTriggerTests(ScheduleTriggerFixture fixture) : IClas
         // The stored occurrence is months old, so the worker ran only the latest daily one.
         var state = Assert.Single(await tenant.TriggerSchedulesAsync());
         var occurrence = state.LastOccurrenceAt ?? throw new InvalidOperationException("No occurrence ran.");
-        Assert.True(occurrence > _occurrence && occurrence <= DateTimeOffset.UtcNow);
+        Assert.InRange(occurrence, _occurrence, DateTimeOffset.UtcNow);
+        Assert.NotEqual(_occurrence, occurrence);
         AssertBerlinSixOClock(occurrence);
 
         foreach (var id in large)

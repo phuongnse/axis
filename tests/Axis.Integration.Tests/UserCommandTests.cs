@@ -495,7 +495,8 @@ public sealed class UserCommandTests(KeycloakFixture keycloak, PostgreSqlFixture
 
         _rolesApplication?.Dispose();
         using var response = await SendAsync(HttpMethod.Delete, $"admin/realms/{_realm}");
-        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+            $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
         _http.Dispose();
     }
 
