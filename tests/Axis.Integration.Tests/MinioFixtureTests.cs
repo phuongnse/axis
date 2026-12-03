@@ -419,6 +419,28 @@ public sealed class MinioFixtureTests
     }
 
     [Fact]
+    public async Task Readiness_retries_an_answer_whose_connection_the_server_reset_and_returns_once_one_succeeds()
+    {
+        // MinIO's final server can reset the connection while it starts. The raw IOException is not wrapped in an S3 error.
+        var answers = 0;
+
+        await MinioFixture.WaitUntilReadyAsync(
+            _ => Task.FromResult("** Starting MinIO **\nAPI: http://localhost:9000"),
+            _ =>
+            {
+                answers++;
+                return answers < 2
+                    ? throw new IOException("Unable to read data from the transport connection: Connection reset by peer.")
+                    : Task.CompletedTask;
+            },
+            CancellationToken,
+            _noWait,
+            attempts: 5);
+
+        Assert.Equal(2, answers);
+    }
+
+    [Fact]
     public async Task Readiness_fails_naming_the_final_start_line_when_the_log_never_holds_it_even_though_the_server_answers()
     {
         var answers = 0;

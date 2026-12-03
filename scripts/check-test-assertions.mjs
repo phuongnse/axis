@@ -5,7 +5,7 @@
 // See docs/testing.md#rules-for-tests. Reads each Assert.True, Assert.False, Assert.Equal and Assert.NotEqual call in the
 // .NET test projects, across lines, and prints path:line for each one that a rule refuses. Exits 1 when any exists. The rules:
 // - Assert.True or Assert.False over DeepEquals. Use JsonAssert.Equal, which names the first difference.
-// - Assert.True or Assert.False with no message over &&, || or a LINQ call, in the folders of compoundScope. Assert
+// - Assert.True or Assert.False with no message over &&, || or a LINQ call, in the folders and files of compoundScope. Assert
 //   the values, split the condition, or add a message that prints them.
 // - Assert.Equal or Assert.NotEqual against an exit code, a value named Exit, ExitCode, exit or exitCode. Use
 //   CommandAssert.Exit or AdminResult.AssertExit, which print the command's output.
@@ -18,8 +18,9 @@ import { fileURLToPath } from 'node:url'
 
 const scriptRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-// The folders where a condition with &&, || or a LINQ call and no message is refused. Later parts of the rule add the
-// integration test files, then remove this list, see docs/testing.md#rules-for-tests.
+// The folders and file name prefixes where a condition with &&, || or a LINQ call and no message is refused. A prefix
+// such as tests/Axis.Integration.Tests/A covers the files whose names start with that letter. The rule does not yet
+// check the other integration test files. It adds them, then removes this list, see docs/testing.md#rules-for-tests.
 export const compoundScope = [
   'controlplane/tests/Axis.ControlPlane.Tests/',
   'samples/packages/PaymentReferences.Tests/',
@@ -29,6 +30,21 @@ export const compoundScope = [
   'tests/Axis.Data.Tests/',
   'tests/Axis.Expressions.Tests/',
   'tests/Axis.Hosting.Tests/',
+  'tests/Axis.Integration.Tests/A',
+  'tests/Axis.Integration.Tests/B',
+  'tests/Axis.Integration.Tests/C',
+  'tests/Axis.Integration.Tests/D',
+  'tests/Axis.Integration.Tests/E',
+  'tests/Axis.Integration.Tests/F',
+  'tests/Axis.Integration.Tests/G',
+  'tests/Axis.Integration.Tests/H',
+  'tests/Axis.Integration.Tests/I',
+  'tests/Axis.Integration.Tests/J',
+  'tests/Axis.Integration.Tests/K',
+  'tests/Axis.Integration.Tests/L',
+  'tests/Axis.Integration.Tests/M',
+  'tests/Axis.Integration.Tests/N',
+  'tests/Axis.Integration.Tests/O',
   'tests/Axis.LoadData/',
   'tests/Axis.OpenApiDocument/',
   'tests/Axis.PackageHost.Tests/',

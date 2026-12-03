@@ -30,7 +30,8 @@ public sealed class AdminCellOperatorClientTests(KeycloakFixture keycloak, Mailp
     {
         using var http = new HttpClient(_handler, disposeHandler: false);
         using var response = await SendAsync(http, await MasterTokenAsync(http), HttpMethod.Delete, $"admin/realms/{_realm}");
-        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+            $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
         _handler.Dispose();
     }
 

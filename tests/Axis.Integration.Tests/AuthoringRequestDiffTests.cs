@@ -82,7 +82,7 @@ public sealed class AuthoringRequestDiffTests : IAsyncLifetime
         while (pages[^1].GetProperty("cursor") is { ValueKind: JsonValueKind.String } cursor)
         {
             pages.Add(await GetAsync(employee, request, cursor.GetString()));
-            Assert.True(pages.Count < 10);
+            Assert.True(pages.Count < 10, "The pages do not end.");
         }
 
         Assert.True(pages.Count > 1);

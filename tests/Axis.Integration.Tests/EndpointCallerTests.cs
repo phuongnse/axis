@@ -164,7 +164,7 @@ public sealed class EndpointCallerTests(KeycloakFixture keycloak) : IAsyncLifeti
         using var me = await SendAsync(HttpMethod.Get, "/api/me", HostA, bearer: null, sessionCookie);
 
         await AssertUnauthorizedAsync(call);
-        Assert.False(call.Headers.Contains("Set-Cookie"));
+        Assert.DoesNotContain(call.Headers, header => string.Equals(header.Key, "Set-Cookie", StringComparison.OrdinalIgnoreCase));
         Assert.Equal(HttpStatusCode.OK, me.StatusCode);
     }
 
