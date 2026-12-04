@@ -2,6 +2,7 @@ import { cp, mkdtemp, readFile, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test } from '../test'
+import { text } from '../texts'
 import type { Page } from '@playwright/test'
 import { startServer } from '../activate'
 import { pickOption } from '../select'
@@ -42,7 +43,7 @@ test.describe('Studio builds a process without a subject and its triggers in the
   }
 
   async function save(page: Page) {
-    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
     await expect(page.getByTestId('studio-saved')).toBeVisible()
   }
 
@@ -77,8 +78,8 @@ test.describe('Studio builds a process without a subject and its triggers in the
     await writeLabel(page, 'studio-field-/title', { en: 'Daily reminder', vi: 'Nhắc việc hằng ngày' })
     await page.getByRole('radio', { name: /^Parameters/ }).click()
     await expect(page.getByTestId('studio-field-/entity')).toHaveCount(0)
-    await page.getByRole('button', { name: 'Add parameter', exact: true }).click()
-    await page.getByRole('textbox', { name: 'Parameter name', exact: true }).fill('daysOverdue')
+    await page.getByRole('button', { name: text('shell.studio.process.addParameter'), exact: true }).click()
+    await page.getByRole('textbox', { name: text('shell.studio.field.process.parameters.name'), exact: true }).fill('daysOverdue')
     await pick(page, '/parameters/0/type', 'integer')
     await save(page)
 
@@ -90,7 +91,7 @@ test.describe('Studio builds a process without a subject and its triggers in the
     await pick(page, '/timeZone', '(UTC+07:00) Asia/Ho Chi Minh')
     await pick(page, '/process', 'DailyReminder')
     const schedule = page.getByTestId('studio-field-/parameters')
-    await schedule.getByRole('button', { name: 'Add', exact: true }).click()
+    await schedule.getByRole('button', { name: text('shell.studio.addItem'), exact: true }).click()
     await schedule.getByRole('spinbutton', { name: 'daysOverdue', exact: true }).fill('1')
     await save(page)
 
@@ -99,12 +100,12 @@ test.describe('Studio builds a process without a subject and its triggers in the
     await pick(page, '/type', 'dataChange')
     await dropEvent(page)
     await pick(page, '/entity', 'Purchase request', 'PurchaseRequest')
-    await page.getByTestId('studio-field-/on').getByRole('button', { name: 'Add', exact: true }).click()
+    await page.getByTestId('studio-field-/on').getByRole('button', { name: text('shell.studio.addItem'), exact: true }).click()
     await pick(page, '/on/0', 'delete')
     await pick(page, '/process', 'DailyReminder')
     await expect(page.getByTestId('studio-field-/fields')).toHaveCount(0)
     const deleted = page.getByTestId('studio-field-/parameters')
-    await deleted.getByRole('button', { name: 'Add', exact: true }).click()
+    await deleted.getByRole('button', { name: text('shell.studio.addItem'), exact: true }).click()
     const value = page.getByTestId('studio-field-/parameters/daysOverdue')
     await expect(value.locator('.cm-editor')).toBeVisible()
     await value.getByRole('textbox').fill('length(title)')

@@ -621,54 +621,6 @@
     "Step name",
     "Undo"
   ],
-  "specs/studio-process-redraw.spec.ts": [
-    "Step name"
-  ],
-  "specs/studio-save-helper.spec.ts": [
-    "Due in"
-  ],
-  "specs/studio-scenario.spec.ts": [
-    "Add step",
-    "Add value",
-    "Save"
-  ],
-  "specs/studio-settings-journey.spec.ts": [
-    "Cancel",
-    "JSON",
-    "Menu",
-    "Save"
-  ],
-  "specs/studio-subjectless-process.spec.ts": [
-    "Add",
-    "Add parameter",
-    "Parameter name",
-    "Save"
-  ],
-  "specs/studio-tab-helper.spec.ts": [
-    "JSON"
-  ],
-  "specs/studio-tests.spec.ts": [
-    "Validate"
-  ],
-  "specs/studio.spec.ts": [
-    "Add grant",
-    "Add key",
-    "Add operation",
-    "Add record",
-    "Entities",
-    "Get started",
-    "Live",
-    "Menu",
-    "More actions",
-    "New key",
-    "New resource…",
-    "Releases",
-    "Save",
-    "Search",
-    "Studio",
-    "Switch to",
-    "Validate"
-  ],
   "specs/subprocess-inspector.spec.ts": [
     "No subject",
     "Record",
