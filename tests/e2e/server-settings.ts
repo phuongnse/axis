@@ -13,6 +13,8 @@ export const leaveRequests = path.resolve(repoRoot, 'samples', 'apps', 'leave-re
 export const departmentBudgets = path.resolve(repoRoot, 'samples', 'modules', 'department-budgets')
 /** The built-in Approvals module, whose texts label the Approvals application's fields and actions. */
 export const approvalsModule = path.resolve(repoRoot, 'modules', 'approvals')
+/** The built-in Organization module, whose texts label the Departments page and its form. */
+export const organizationModule = path.resolve(repoRoot, 'modules', 'organization')
 /** The built-in Approvals application, which Studio's New application dialog offers as a template. */
 export const approvalsTemplate = path.resolve(repoRoot, 'applications', 'approvals')
 /** A manifest and nothing else. The journey server activates it at start, because only startup activation migrates a tenant database. */

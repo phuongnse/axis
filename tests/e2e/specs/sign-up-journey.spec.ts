@@ -6,6 +6,7 @@ import { startControlPlane, startTokenProxy } from '../control-plane'
 import { tenantHttpsPort } from '../directory-server'
 import { psql } from '../postgres'
 import { expect, test } from '../test'
+import { signUpPageText, text } from '../texts'
 import { acceptInvitation, addRequestType, signUpAndConfirm } from '../trial-tenant'
 
 // The sign-up journey: a person signs up from the approvals application on a control plane that is connected to a real
@@ -59,7 +60,7 @@ test('a person signs up from Approvals, the cell creates the tenant, and its hos
   await signUpAndConfirm(page, controlPlane!.url, email, `E2E Journey ${stamp}`)
 
   // The cell's create job is slow. No SQL moves the sign-up: the control plane provisions it through the cell.
-  await expect(page.getByRole('heading', { name: 'The trial is ready', exact: true })).toBeVisible({ timeout: 300_000 })
+  await expect(page.getByRole('heading', { name: signUpPageText('signUp.progress.ready.title'), exact: true })).toBeVisible({ timeout: 300_000 })
   await expect(page.getByRole('link', { name: `https://${subdomain}.localhost`, exact: true })).toBeVisible()
 
   // The cell reads the tenant directory every 2 seconds, so its host answers 404 until the next read. Node's fetch does
@@ -99,21 +100,22 @@ test('the trial ends, the tenant is read-only, a save is refused and the adminis
   // The server reads the tenant directory every 2 seconds, so the banner shows once its next read sees the state.
   await expect(async () => {
     await page.goto(`${origin}/`)
-    await expect(page.getByRole('alert').filter({ hasText: 'This workspace is read-only.' })).toBeVisible({ timeout: 2_000 })
+    await expect(page.getByRole('alert').filter({ hasText: text('shell.readOnly.title') })).toBeVisible({ timeout: 2_000 })
   }).toPass({ timeout: 60_000 })
 
   // The refused save shows the server's title in the form's error area, not a generic failure.
   await openNewRequest(page, 'approvals', requestType, 'Read-only request', '50', origin)
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(page.getByTestId('form-error')).toHaveText('This workspace is read-only.')
+  await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
+  await expect(page.getByTestId('form-error')).toHaveText(text('shell.readOnly.title'))
   await expect(page).toHaveURL(/\/approvals\/approvals\/requestform\/new$/)
 
   // Exports stay open in a read-only tenant, so the administrator starts one and downloads the ZIP.
   await page.goto(`${origin}/users`)
-  await page.getByRole('region', { name: 'Export data', exact: true }).getByRole('button', { name: 'Start export…', exact: true }).click()
-  await waitForDialog(page, 'Start the export?')
-  await confirmDialog(page, 'Start')
-  const download = page.getByRole('button', { name: 'Download ZIP', exact: true })
+  const exportSection = page.getByRole('region', { name: text('shell.users.export.title'), exact: true })
+  await exportSection.getByRole('button', { name: text('shell.users.export.start'), exact: true }).click()
+  await waitForDialog(page, text('shell.users.export.confirm'))
+  await confirmDialog(page, text('shell.users.export.ok'))
+  const download = page.getByRole('button', { name: text('shell.users.export.download'), exact: true })
   await expect(download).toBeVisible({ timeout: 180_000 })
   const downloading = page.waitForEvent('download')
   await download.click()
