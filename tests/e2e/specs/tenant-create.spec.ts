@@ -6,6 +6,7 @@ import { waitForDialog } from '../dialogs'
 import { addAuthenticator, submitCode, submitPassword } from '../keycloak'
 import { psql } from '../postgres'
 import { addRealmAccount, realmClientIds, setRealmPassword, userCredentialTypes } from '../tenant-realm'
+import { text } from '../texts'
 import { liveTotp, nextTotp } from '../totp'
 
 // tenant create makes a database, two roles and a realm, and the realm step waits on Keycloak.
@@ -115,7 +116,7 @@ test('the administrator disables an account on the users page, its next sign-in 
 
     const main = adminPage.getByRole('main')
     async function findMember() {
-      await main.getByRole('searchbox', { name: 'Search', exact: true }).fill(memberEmail)
+      await main.getByRole('searchbox', { name: text('shell.table.search'), exact: true }).fill(memberEmail)
       await adminPage.keyboard.press('Enter')
       const row = main.getByRole('row').filter({ hasText: memberEmail })
       // The list before the search holds the member too, so wait until the search left only the header and the member.
@@ -123,11 +124,11 @@ test('the administrator disables an account on the users page, its next sign-in 
       await expect(row).toHaveCount(1)
       return row
     }
-    await (await findMember()).getByRole('button', { name: 'Disable', exact: true }).click()
-    const disableDialog = await waitForDialog(adminPage, 'Disable this person?')
-    await disableDialog.getByRole('button', { name: 'Disable', exact: true }).click()
-    await expect(adminPage.getByTestId('users-done')).toHaveText('The person was disabled.')
-    await expect(await findMember()).toContainText('Disabled')
+    await (await findMember()).getByRole('button', { name: text('shell.users.disable'), exact: true }).click()
+    const disableDialog = await waitForDialog(adminPage, text('shell.users.disable.confirm'))
+    await disableDialog.getByRole('button', { name: text('shell.users.disable.ok'), exact: true }).click()
+    await expect(adminPage.getByTestId('users-done')).toHaveText(text('shell.users.disable.done'))
+    await expect(await findMember()).toContainText(text('shell.users.status.disabled'))
     expect(auditActors('user.disabled', member.id)).toEqual([firstAdmin.id])
 
     // The next sign-in of the disabled account stops at the sign-in page with an error.
@@ -136,10 +137,10 @@ test('the administrator disables an account on the users page, its next sign-in 
     await expect(memberPage.getByRole('alert')).toBeVisible()
     expect(new URL(memberPage.url()).origin).toBe(new URL(process.env.AXIS_E2E_KEYCLOAK_URL ?? '').origin)
 
-    await (await findMember()).getByRole('button', { name: 'Enable', exact: true }).click()
-    const enableDialog = await waitForDialog(adminPage, 'Enable this person?')
-    await enableDialog.getByRole('button', { name: 'Enable', exact: true }).click()
-    await expect(adminPage.getByTestId('users-done')).toHaveText('The person was enabled.')
+    await (await findMember()).getByRole('button', { name: text('shell.users.enable'), exact: true }).click()
+    const enableDialog = await waitForDialog(adminPage, text('shell.users.enable.confirm'))
+    await enableDialog.getByRole('button', { name: text('shell.users.enable.ok'), exact: true }).click()
+    await expect(adminPage.getByTestId('users-done')).toHaveText(text('shell.users.enable.done'))
 
     // Keycloak refuses a code that was used in its period, so the second code waits for the next one when needed.
     await memberPage.goto(signIn)
