@@ -1,16 +1,17 @@
 import type { Locator, Page } from "@playwright/test";
+import { signInText } from "./texts";
 import { liveTotp, totpSecret } from "./totp";
 
 /** The field for the username on the Axis sign-in page of the development realm. */
 export function signInUsername(page: Page): Locator {
-  return page.getByLabel("Email or username", { exact: true });
+  return page.getByLabel(signInText("axisUsername"), { exact: true });
 }
 
 /** Submits `user` and `password` on the Axis sign-in page that `page` shows, and stops at what Keycloak answers. */
 export async function submitPassword(page: Page, user: string, password: string) {
   await signInUsername(page).fill(user);
-  await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByLabel(signInText("axisPassword"), { exact: true }).fill(password);
+  await page.getByRole("button", { name: signInText("axisSignIn"), exact: true }).click();
 }
 
 /**
@@ -31,7 +32,7 @@ export async function addAuthenticator(page: Page): Promise<string> {
   const key = await page.locator("#root code").first().innerText();
   const secret = key.replace(/\s+/g, "");
   await page.locator("#root form input").first().pressSequentially(await liveTotp(secret));
-  await page.getByLabel("Device name", { exact: true }).fill("Test");
+  await page.getByLabel(signInText("axisDeviceName"), { exact: true }).fill("Test");
   await page.locator('#root form button[type="submit"]').first().click();
   return secret;
 }

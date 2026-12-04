@@ -9,7 +9,7 @@ import { pickOption } from './select'
 import { approvalsModule } from './server-settings'
 import { waitForOneOf } from './states'
 import { expect } from './test'
-import { text } from './texts'
+import { signInText, signUpPageText, text } from './texts'
 import { nextTotp, totp } from './totp'
 
 // The steps that the sign-up journey and the billing journey share: a person signs up from the Approvals application on a
@@ -22,21 +22,24 @@ import { nextTotp, totp } from './totp'
  */
 export async function signUpAndConfirm(page: Page, controlPlaneUrl: string, address: string, businessName: string) {
   await page.goto(`${controlPlaneUrl}/sign-up`)
-  await page.getByRole('textbox', { name: 'Full name', exact: true }).fill('Ana Nguyen')
-  await page.getByRole('textbox', { name: 'Work email', exact: true }).fill(address)
-  await page.getByRole('textbox', { name: 'Business name', exact: true }).fill(businessName)
+  await page.getByRole('textbox', { name: signUpPageText('signUp.fullName'), exact: true }).fill('Ana Nguyen')
+  await page.getByRole('textbox', { name: signUpPageText('signUp.email'), exact: true }).fill(address)
+  await page.getByRole('textbox', { name: signUpPageText('signUp.businessName'), exact: true }).fill(businessName)
   // The radio's name holds the application's description, so a pattern matches the title.
-  await page.getByRole('radiogroup', { name: 'Start from', exact: true }).getByRole('radio', { name: /^Approvals/ }).check()
+  await page
+    .getByRole('radiogroup', { name: signUpPageText('signUp.startFrom'), exact: true })
+    .getByRole('radio', { name: /^Approvals/ })
+    .check()
   await page.getByRole('checkbox').check()
-  await expect(page.getByText('This subdomain is free.', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Sign up', exact: true }).click()
-  await expect(page.getByRole('heading', { name: 'Check your inbox', exact: true })).toBeVisible()
+  await expect(page.getByText(signUpPageText('signUp.subdomain.free'), { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: signUpPageText('signUp.submit'), exact: true }).click()
+  await expect(page.getByRole('heading', { name: signUpPageText('signUp.inbox.title'), exact: true })).toBeVisible()
 
   const link = /https?:\/\/\S+\/sign-up\/verify#[A-Za-z0-9_-]{43}/.exec(await emailTextTo(address))?.[0]
   expect(link, 'the confirm email holds the link of the verify page').toBeTruthy()
   await page.goto(link!)
-  await expect(page.getByRole('heading', { name: 'Confirm your sign-up', exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Confirm', exact: true }).click()
+  await expect(page.getByRole('heading', { name: signUpPageText('signUp.verify.title'), exact: true })).toBeVisible()
+  await page.getByRole('button', { name: signUpPageText('signUp.verify.confirm'), exact: true }).click()
 }
 
 /**
@@ -50,7 +53,7 @@ export async function acceptInvitation(page: Page, origin: string, email: string
   )?.[0]
   expect(link, 'the invitation holds the action link of the identity provider').toBeTruthy()
   await page.goto(link!)
-  await page.getByRole('link', { name: 'Continue', exact: true }).click()
+  await page.getByRole('link', { name: signInText('axisProceed'), exact: true }).click()
 
   // The identity provider asks for a password and an authenticator, in an order that it picks, so each page is taken when it shows.
   const password = `Journey-${randomBytes(9).toString('base64url')}-9a`
@@ -58,11 +61,11 @@ export async function acceptInvitation(page: Page, origin: string, email: string
   let used: string | undefined
   for (let step = 0; step < 2; step++) {
     const passwordField = page.locator('#root input[name="password-new"]')
-    const deviceName = page.getByLabel('Device name', { exact: true })
+    const deviceName = page.getByLabel(signInText('axisDeviceName'), { exact: true })
     if ((await waitForOneOf({ password: passwordField, authenticator: deviceName })) === 'password') {
-      await page.getByLabel('New password', { exact: true }).fill(password)
-      await page.getByLabel('Confirm password', { exact: true }).fill(password)
-      await page.getByRole('button', { name: 'Set password', exact: true }).click()
+      await page.getByLabel(signInText('axisNewPassword'), { exact: true }).fill(password)
+      await page.getByLabel(signInText('axisConfirmPassword'), { exact: true }).fill(password)
+      await page.getByRole('button', { name: signInText('axisSetPassword'), exact: true }).click()
       // The password page can still show after Set password, so the next step waits until it has gone.
       await expect(passwordField).toBeHidden()
     } else {
