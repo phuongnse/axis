@@ -2,7 +2,10 @@ import { expect, test } from '../test'
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import { csrfHeaders } from '../csrf'
 import { visibleDialog } from '../dialogs'
+import { applicationText } from '../picker-labels'
+import { e2eApp } from '../server-settings'
 import { sessionFile } from '../sessions'
+import { text } from '../texts'
 
 // The SPA turns its animations off when the browser asks for reduced motion, and the config asks for it in every
 // project (D176). requester holds the delete grant on notes.
@@ -21,9 +24,10 @@ async function openDeleteDialog(page: Page, request: APIRequestContext): Promise
   const title = `zzz Motion ${Date.now()}-${test.info().retry}-${test.info().parallelIndex}`
   await createNote(request, title)
   await page.goto(deletesPage)
+  const deleteLabel = await applicationText(e2eApp, 'notes.delete')
   await page
     .getByRole('row', { name: new RegExp(title) })
-    .getByRole('button', { name: 'Delete', exact: true })
+    .getByRole('button', { name: deleteLabel, exact: true })
     .click()
   return visibleDialog(page)
 }
@@ -49,7 +53,7 @@ test('a site dialog is fully shown as soon as it is visible', async ({ page, req
 
   expect(await isFullyShown(dialog)).toBe(true)
 
-  await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await dialog.getByRole('button', { name: text('shell.form.cancel'), exact: true }).click()
   await expect(dialog).toBeHidden()
 })
 
