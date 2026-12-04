@@ -109,7 +109,9 @@ test.describe('Settings in Studio', () => {
     const number = await release.getAttribute('data-number')
     await release.getByRole('link', { name: `${number}`, exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`view=release&release=${number}`))
-    await expect(page.getByRole('heading', { name: `Release ${number}`, exact: true })).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: text('shell.studio.release.title', { release: number! }), exact: true }),
+    ).toBeVisible()
 
     // The relaxed point's link opens its contract's page.
     await openFromMenu(page, text('shell.studio.nav.settings'))

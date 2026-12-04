@@ -26,6 +26,7 @@ import { platformSecretKey, required } from '../server-settings'
 import { chooseTheme } from '../shell'
 import { confirmPublish } from '../studio-resources'
 import { liveTotp } from '../totp'
+import { text } from '../texts'
 import { agentHostSettings, tenantHost } from '../../../scripts/lib/ai-eval-stack.mjs'
 
 // The AI authoring journey: an author asks AI for a director's approval above a threshold, a colleague's change meets the
@@ -102,7 +103,7 @@ test.afterAll(async () => {
  * found in that field's opened diff. `scope` is the page, or the root of the dark theme.
  */
 async function expectReadyDiff(scope: Page | Locator) {
-  await expect(scope.getByTestId('studio-ai-request-checks')).toContainText('Passed')
+  await expect(scope.getByTestId('studio-ai-request-checks')).toContainText(text('shell.studio.aiRequest.checks.passed'))
 
   // A block is found by its fold button, because an open diff puts every file's JSON in the page, and another file's
   // JSON may name ApprovalStep too. The button is found from the page, as a filter's `has` is relative to the block.
@@ -110,11 +111,11 @@ async function expectReadyDiff(scope: Page | Locator) {
   const block = (name: string) =>
     scope
       .getByTestId('studio-changes-file')
-      .filter({ has: page.getByRole('button', { name: `Hide changes to ${name}`, exact: true }) })
+      .filter({ has: page.getByRole('button', { name: text('shell.studio.changes.hideDiffName', { name }), exact: true }) })
   const step = block('ApprovalStep')
   await expect(step).toHaveCount(1)
-  await expect(step.getByRole('note', { name: 'approver, changed by this application', exact: true })).toHaveText(
-    'Changed',
+  await expect(step.getByRole('note', { name: text('shell.studio.module.changedName', { name: 'approver' }), exact: true })).toHaveText(
+    text('shell.studio.module.changed'),
   )
   await expect(step.getByRole('textbox')).toContainText('"director"')
 
@@ -238,14 +239,14 @@ test("an author asks AI for a director's approval above a threshold, and the req
 
     await askAi(page, host, application, request)
     requestId = new URL(page.url()).searchParams.get('request')
-    await expect(page.getByTestId('studio-ai-request-state')).toHaveText('Awaiting approval', { timeout: 120_000 })
+    await expect(page.getByTestId('studio-ai-request-state')).toHaveText(text('shell.studio.aiRequest.state.awaitingApproval'), { timeout: 120_000 })
     await expect(page.getByText(plan, { exact: true })).toBeVisible()
 
     publisher = await startSpecPublisher(applications)
     try {
-      await page.getByRole('button', { name: 'Approve plan', exact: true }).click()
+      await page.getByRole('button', { name: text('shell.studio.aiRequest.approve'), exact: true }).click()
       try {
-        await expect(page.getByTestId('studio-ai-request-state')).toHaveText('Ready', { timeout: 300_000 })
+        await expect(page.getByTestId('studio-ai-request-state')).toHaveText(text('shell.studio.aiRequest.state.ready'), { timeout: 300_000 })
       } catch (error) {
         // The cause is in what the host and the publisher printed and in the request's steps.
         const steps = await readText(page, `${api}/authoring-requests/${requestId}`)
@@ -303,10 +304,10 @@ test("an author's accept after a colleague changed the employee role shows the c
     const page = await authorContext.newPage()
     try {
       await page.goto(readyRequestUrl)
-      await expect(page.getByTestId('studio-ai-request-state')).toHaveText('Ready')
+      await expect(page.getByTestId('studio-ai-request-state')).toHaveText(text('shell.studio.aiRequest.state.ready'))
       publisher = await startSpecPublisher(applications)
       try {
-        await page.getByRole('button', { name: 'Accept', exact: true }).click()
+        await page.getByRole('button', { name: text('shell.studio.aiRequest.accept'), exact: true }).click()
         await expect(page.getByTestId('studio-ai-request-conflict')).toBeVisible({ timeout: 300_000 })
       } catch (error) {
         await test.info().attach('publisher-output', { body: publisher.output(), contentType: 'text/plain' })
@@ -319,7 +320,7 @@ test("an author's accept after a colleague changed the employee role shows the c
       // The conflict writes nothing, so the newest revision is still the colleague's, and the request stays Ready.
       const { items } = await readJson<{ items: { id: string }[] }>(page, `/api/studio/apps/${application}/revisions`)
       expect(items[0].id).toBe(changed.id)
-      await expect(page.getByTestId('studio-ai-request-state')).toHaveText('Ready')
+      await expect(page.getByTestId('studio-ai-request-state')).toHaveText(text('shell.studio.aiRequest.state.ready'))
     } finally {
       await page.close()
     }
@@ -342,8 +343,8 @@ test("after the colleague undoes the change, the author accepts the request and 
   const page = await authorContext.newPage()
   try {
     await page.goto(readyRequestUrl)
-    await expect(page.getByTestId('studio-ai-request-state')).toHaveText('Ready')
-    await expect(page.getByText('Checks and review passed', { exact: true })).toBeVisible()
+    await expect(page.getByTestId('studio-ai-request-state')).toHaveText(text('shell.studio.aiRequest.state.ready'))
+    await expect(page.getByText(text('shell.studio.aiRequest.guide.ready'), { exact: true })).toBeVisible()
 
     // The accept and the publish are the publisher's work, so it runs from just before Accept until the publish ends.
     publisher = await startSpecPublisher(applications)
@@ -351,7 +352,7 @@ test("after the colleague undoes the change, the author accepts the request and 
       const sent = page.waitForResponse(
         (response) => response.request().method() === 'POST' && response.url().endsWith('/accept'),
       )
-      await page.getByRole('button', { name: 'Accept', exact: true }).click()
+      await page.getByRole('button', { name: text('shell.studio.aiRequest.accept'), exact: true }).click()
       const answer = await sent
       expect(answer.status()).toBe(202)
       const acceptId = ((await answer.json()) as { id: string }).id
@@ -367,11 +368,11 @@ test("after the colleague undoes the change, the author accepts the request and 
         await test.info().attach('accept-request', { body: accepted, contentType: 'application/json' })
         throw error
       }
-      await expect(page.getByTestId('studio-ai-request-state')).toHaveText('Accepted')
+      await expect(page.getByTestId('studio-ai-request-state')).toHaveText(text('shell.studio.aiRequest.state.accepted'))
 
       // Publish from the Releases page, which the approvals application journey uses too.
       await page.goto(`https://${host}/studio?app=${application}&view=releases`)
-      await page.getByRole('button', { name: 'Publish…', exact: true }).click()
+      await page.getByRole('button', { name: text('shell.studio.publish'), exact: true }).click()
       await confirmPublish(page)
       await expect(page.getByTestId('studio-request-status')).toHaveAttribute('data-status', 'succeeded', {
         timeout: 300_000,

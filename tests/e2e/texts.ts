@@ -38,11 +38,12 @@ export function text(key: TextKey, values: Record<string, string | number> = {})
 /**
  * The text of a Keycloak sign-in page by its key, such as `axisSignIn`, from the sign-in theme's
  * `web/keycloak-theme/messages/messages_en.properties`, the source that the pages draw from. A key the theme does not have throws.
+ * Its `{0}` placeholders are filled from `values` as `text()` fills its named ones, such as `axisContinueWith`.
  */
-export function signInText(key: string): string {
+export function signInText(key: string, values: Record<string, string | number> = {}): string {
   const value = signInMessages.get(key);
   if (value === undefined) throw new Error(`No sign-in text has the key ${key}`);
-  return value;
+  return fillText(value, values);
 }
 
 /** The key of a sign-up page text in `web/sign-up/texts.ts`. A key that is not there fails the type check. */

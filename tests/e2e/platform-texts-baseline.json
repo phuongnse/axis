@@ -10,17 +10,6 @@
     "End",
     "Your account"
   ],
-  "specs/ai-authoring-journey.spec.ts": [
-    "Accept",
-    "Accepted",
-    "Approve plan",
-    "Awaiting approval",
-    "Changed",
-    "Checks and review passed",
-    "Passed",
-    "Publish…",
-    "Ready"
-  ],
   "specs/ai-authoring-refusals.spec.ts": [
     "Accept",
     "Approve plan",
@@ -128,11 +117,6 @@
     "Delete this record? This cannot be undone.",
     "The record was deleted."
   ],
-  "specs/department-budgets-journey.spec.ts": [
-    "Name",
-    "New",
-    "Save"
-  ],
   "ui/design-system-contrast.spec.ts": [
     "State"
   ],
@@ -233,13 +217,6 @@
     "Status",
     "Title"
   ],
-  "specs/home-journey.spec.ts": [
-    "Applications",
-    "Collapse navigation",
-    "Expand navigation",
-    "Menu",
-    "New"
-  ],
   "specs/identity-sign-in.spec.ts": [
     "Legal",
     "Licences",
@@ -250,19 +227,6 @@
     "Name",
     "New application…",
     "Publish…"
-  ],
-  "specs/module-contract-journey.spec.ts": [
-    "Application",
-    "Create",
-    "JSON",
-    "Name",
-    "New",
-    "New application…",
-    "Off-standard",
-    "Publish…",
-    "Reason",
-    "Relax",
-    "Save"
   ],
   "specs/navigate.spec.ts": [
     "Save",
@@ -356,9 +320,6 @@
     "Start export…",
     "Start the export?",
     "This workspace is read-only."
-  ],
-  "specs/site-sign-in-journey.spec.ts": [
-    "Sign in"
   ],
   "specs/start-process.spec.ts": [
     "Status",
