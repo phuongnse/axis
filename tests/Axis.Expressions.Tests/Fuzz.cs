@@ -102,7 +102,10 @@ internal static class Fuzz
         {
             var input = next(random);
             var task = Task.Run(() => check(input));
-            if (await Task.WhenAny(task, Task.Delay(limit)) != task)
+            var token = TestContext.Current.CancellationToken;
+            await task.WaitAsync(limit, token).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+            token.ThrowIfCancellationRequested();
+            if (!task.IsCompleted)
             {
                 Assert.Fail($"{Describe(actualSeed, index, show(input))} ran past the time limit of {limit.TotalMilliseconds:0} ms.");
                 return;

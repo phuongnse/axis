@@ -182,7 +182,7 @@ public sealed class RuntimeRoleCheckTests(PostgreSqlFixture database) : IClassFi
         using var registration = worker.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.Register(() => stopping.TrySetResult());
 
         await worker.StartAsync(CancellationToken);
-        Assert.Same(stopping.Task, await Task.WhenAny(stopping.Task, Task.Delay(TimeSpan.FromSeconds(30), CancellationToken)));
+        await stopping.Task.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken);
         await worker.StopAsync(CancellationToken);
         return logs;
     }

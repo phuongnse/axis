@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using Axis.Server.Tests;
 
 namespace Axis.Configuration.Tests;
 
@@ -75,17 +76,18 @@ public sealed class LiveHeapSamplerTests
     }
 
     [Fact]
-    public void One_second_of_sampling_forces_only_a_few_collections()
+    public async Task Each_reading_of_the_sampler_forces_at_most_one_full_collection()
     {
         var sampler = new LiveHeapSampler();
 
-        // The constructor's own collections are not counted.
+        // The constructor's own collections are not counted. A reading that starts before this count is still
+        // counted in the readings, so the check allows for it.
         var before = GC.CollectionCount(2);
-        Thread.Sleep(TimeSpan.FromSeconds(1));
+        await Polling.WaitForAsync(() => sampler.Readings, readings => readings >= 3, "The sampler did not take three readings.");
         sampler.Stop();
         var collections = GC.CollectionCount(2) - before;
 
-        Assert.True(collections <= 15, $"One second of sampling forced {collections} full collections.");
+        Assert.True(collections <= sampler.Readings, $"{sampler.Readings} readings forced {collections} full collections.");
     }
 
     /// <summary>Allocates about 80 MB that nothing references afterwards.</summary>
