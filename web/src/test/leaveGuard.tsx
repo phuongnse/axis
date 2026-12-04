@@ -2,10 +2,10 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { Link, createMemoryRouter, RouterProvider } from 'react-router'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
 import { LeaveWithoutSaving, UnsavedChangesGuard } from '../platform/UnsavedChangesGuard'
+import { platformCatalog } from './texts'
 
 /**
  * Renders `ui` under the guard of docs/reference/studio.md#editor, in a data router that starts at `/studio`, with a
@@ -19,7 +19,7 @@ export function renderGuarded(ui: ReactNode) {
         element: (
           <UnsavedChangesGuard>
             {ui}
-            <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+            <TextProvider catalogs={[platformCatalog]} development={false}>
               <Link to="/elsewhere">Elsewhere</Link>
               <LeaveWithoutSaving />
             </TextProvider>

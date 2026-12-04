@@ -5,7 +5,7 @@ import { confirmDialog, waitForDialog } from "./dialogs.ts";
 
 // The dialog is shown at opacity 0 and zooms in for 1.5 seconds, starting 150 ms after it is shown, as Ant Design does.
 const pageHTML = `
-<button type="button" id="open">Open</button>
+<button type="button" id="open">Show the test dialog</button>
 <script>
   document.getElementById("open").addEventListener("click", () => {
     const dialog = document.createElement("div");
@@ -49,7 +49,7 @@ after(async () => {
 async function openPage(): Promise<Page> {
   const page = await browser.newPage();
   await page.setContent(pageHTML);
-  await page.getByRole("button", { name: "Open", exact: true }).click();
+  await page.getByRole("button", { name: "Show the test dialog", exact: true }).click();
   return page;
 }
 

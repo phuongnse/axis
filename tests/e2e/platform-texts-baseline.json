@@ -1,15 +1,4 @@
 {
-  "dialogs.test.ts": [
-    "Open"
-  ],
-  "specs/account-password.spec.ts": [
-    "Change password",
-    "Remove"
-  ],
-  "specs/account-sessions.spec.ts": [
-    "End",
-    "Your account"
-  ],
   "specs/ai-authoring-refusals.spec.ts": [
     "Accept",
     "Approve plan",
@@ -45,34 +34,6 @@
     "Tenant ID",
     "Users"
   ],
-  "specs/chart.spec.ts": [
-    "Category"
-  ],
-  "specs/data-source-policies.spec.ts": [
-    "Choose…",
-    "New"
-  ],
-  "specs/delete-row-action.spec.ts": [
-    "Delete",
-    "Delete this record? This cannot be undone.",
-    "The record was deleted."
-  ],
-  "specs/detail.spec.ts": [
-    "The process has started.",
-    "Title"
-  ],
-  "specs/enum-labels.spec.ts": [
-    "In progress",
-    "New",
-    "Save",
-    "Status",
-    "Title"
-  ],
-  "specs/files.spec.ts": [
-    "Add row",
-    "Name",
-    "Save"
-  ],
   "specs/first-application-tutorial.spec.ts": [
     "Add action",
     "Add navigate action",
@@ -92,45 +53,11 @@
     "The process has started.",
     "Validate"
   ],
-  "specs/fonts.spec.ts": [
-    "You have signed out"
-  ],
-  "specs/form.spec.ts": [
-    "Add row",
-    "Back",
-    "Category",
-    "Choose…",
-    "Created",
-    "Delete row",
-    "Discard",
-    "Done",
-    "History",
-    "New",
-    "Next",
-    "Reload",
-    "Save",
-    "Status",
-    "Title"
-  ],
-  "specs/identity-sign-in.spec.ts": [
-    "Legal",
-    "Licences",
-    "Sign in"
-  ],
   "specs/journey-tenant.spec.ts": [
     "Create",
     "Name",
     "New application…",
     "Publish…"
-  ],
-  "specs/navigate.spec.ts": [
-    "Save",
-    "Title"
-  ],
-  "specs/notifications.spec.ts": [
-    "Emails are held until tomorrow",
-    "Notifications",
-    "Switch to"
   ],
   "specs/operator-console.spec.ts": [
     "Active",
@@ -151,79 +78,6 @@
     "Save",
     "Search"
   ],
-  "specs/page-access.spec.ts": [
-    "Cancel",
-    "New",
-    "Save",
-    "Title"
-  ],
-  "specs/preview-tenant.spec.ts": [
-    "New"
-  ],
-  "specs/reduced-motion.spec.ts": [
-    "Cancel",
-    "Delete"
-  ],
-  "specs/references.spec.ts": [
-    "Name",
-    "Save",
-    "Search"
-  ],
-  "specs/scroll-restoration.spec.ts": [
-    "Menu"
-  ],
-  "specs/select-helpers.spec.ts": [
-    "Add parameter",
-    "Roles"
-  ],
-  "specs/shell.spec.ts": [
-    "Applications",
-    "Axis",
-    "Collapse navigation",
-    "Expand navigation",
-    "Invite people and give them roles.",
-    "Language and theme",
-    "Legal",
-    "Licences",
-    "Menu",
-    "Sign in",
-    "Sign in again",
-    "Studio",
-    "Switch to",
-    "Users",
-    "You have signed out"
-  ],
-  "specs/sign-in.spec.ts": [
-    "Sign in",
-    "Sign in again",
-    "Sign out",
-    "You can close this page, or sign in again.",
-    "You have signed out"
-  ],
-  "specs/start-process.spec.ts": [
-    "Status",
-    "The process has started.",
-    "Title"
-  ],
-  "specs/subprocess-inspector.spec.ts": [
-    "No subject",
-    "Record",
-    "Show the rows in it",
-    "Starts a sub-process"
-  ],
-  "specs/table-phone.spec.ts": [
-    "Actions"
-  ],
-  "specs/table.spec.ts": [
-    "Title"
-  ],
-  "specs/task-inbox.spec.ts": [
-    "No open tasks."
-  ],
-  "specs/task-page.spec.ts": [
-    "This task is already done.",
-    "This task is assigned to someone else."
-  ],
   "specs/tenant-connected-apps.spec.ts": [
     "Allowed client IDs",
     "Connected apps",
@@ -242,12 +96,6 @@
   ],
   "specs/tenant-read-only.spec.ts": [
     "Open billing page"
-  ],
-  "specs/tenant-terms.spec.ts": [
-    "Continue",
-    "Privacy policy",
-    "Sign in",
-    "Terms of service"
   ],
   "specs/tenant-usage.spec.ts": [
     "Open billing page",

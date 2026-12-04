@@ -99,7 +99,7 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
     `tests/e2e/texts.ts` give a platform text by its key in `en.json`, and a wrong key fails the type
     check of `tests/e2e`. The oxlint rule `axis/platform-texts` of Axis's plugin refuses a string that
     equals a platform text in a spec or a helper under `tests/e2e`. It checks the `getByRole` name,
-    the first argument of `getByText`, `getByLabel`, `getByTitle`, `getByPlaceholder` and
+    the first argument of `getByText`, `getByLabel`, `getByTitle`, `getByPlaceholder`, `getByAltText` and
     `fieldLabel`, the text of `toHaveText`, `toContainText` and `toHaveAccessibleName`, and the name
     given to `waitForDialog` and `confirmDialog`. `tests/e2e/platform-texts-baseline.json` lists, per
     file, the platform texts not moved yet. Lint fails on a text the baseline does not list, and on a
@@ -119,7 +119,19 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
       sample application (`approvals-*`, `asset-*`, `leave-request*`, `purchase-request*`,
       `service-desk*`) are not in the baseline. A test in `tests/e2e/texts.test.ts` fails when the
       baseline names one.
-  - **Vitest tests.** _(planned, #5465)_ Lint refuses a platform text written out in a Vitest test.
+  - **Vitest tests.** `text(key, values?)` and `textPattern(key, values?)` of `web/src/test/texts.ts` give a
+    platform text by its key in `en.json`, and a wrong key fails the type check and throws. The pattern
+    builder is shared with `tests/e2e/texts.ts`, through `web/src/test/textPattern.ts`. `platformCatalog` of
+    `web/src/test/texts.ts` is the one catalogue of the platform texts that a render helper gives the SPA.
+    The oxlint rule `axis/platform-texts` also checks the `*.test.ts(x)` files and the shared helpers under
+    `web/src/test/`. It checks the `name` of a Role query, the first argument of the other Testing Library
+    queries such as `getByLabelText`, `findAllByText` and `getByAltText`, and the text of
+    `toHaveTextContent`. `web/platform-texts-baseline.json` lists, per file, the platform texts not moved
+    yet, and it only shrinks, as the Playwright baseline does. A test in `web/src/test/texts.test.ts` fails
+    when the baseline names a file that does not exist, or one that is neither a test file nor under
+    `web/src/test/`.
+    - **Vitest catalogues.** _(planned, #5465)_ The hand-written text catalogues leave the Vitest tests, so
+      each test renders with the real platform texts.
 - **Errors by type.** _(planned, #5481)_ A .NET test checks a problem answer by its `type`, not its
   title, through a shared assertion that prints the whole answer when it fails.
 - **Waits.** A test waits for a state through the shared helpers of its runner,

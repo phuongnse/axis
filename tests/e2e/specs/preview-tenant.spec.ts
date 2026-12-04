@@ -1,8 +1,9 @@
 import { expect, test } from '../test'
 import { createRequest, recordsPath } from '../purchase-requests'
-import { previewURL } from '../server-settings'
+import { previewURL, purchaseRequests } from '../server-settings'
 import { expectSessionUser, sessionFile } from '../sessions'
 import { logInAtKeycloak } from '../keycloak'
+import { applicationText } from '../picker-labels'
 
 // The record API needs a session with a grant, so the journey starts signed in as the employee requester.
 test.use({ storageState: sessionFile('requester') })
@@ -15,6 +16,7 @@ test('requester signs in on the preview host and sees the purchase request site 
   browser,
   page,
 }) => {
+  const newLabel = await applicationText(purchaseRequests, 'actions.new')
   const { title } = await createRequest(page, 'Preview isolation', 10)
 
   // The context would inherit the requester's saved session from test.use, including the requester's Keycloak cookies, so it starts empty.
@@ -30,7 +32,7 @@ test('requester signs in on the preview host and sees the purchase request site 
     await expectSessionUser(preview, 'requester')
 
     await preview.goto('/purchasing/purchaserequests?pageSize=100')
-    await expect(preview.getByRole('button', { name: 'New', exact: true })).toBeVisible()
+    await expect(preview.getByRole('button', { name: newLabel, exact: true })).toBeVisible()
     await expect(preview.getByRole('row', { name: new RegExp(title) })).toHaveCount(0)
 
     const records = await preview.request.get(`${recordsPath}?pageSize=100`)

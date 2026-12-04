@@ -1,6 +1,7 @@
 import { expect, test } from '../test'
 import { totp, totpSecret } from '../totp'
 import { signInUsername, submitCode, submitPassword } from '../keycloak'
+import { signInText } from '../texts'
 
 // The development realm signs people in on the Axis theme. The theme reads prefers-color-scheme, because the origin of
 // Keycloak has no stored mode. The canvas colours are the canvas token of web/src/platform/designTokens.ts.
@@ -27,10 +28,13 @@ for (const { mode, canvas } of [
 
     await page.goto('/')
 
-    await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible()
+    await expect(page.getByRole('heading', { name: signInText('axisSignInTitle'), exact: true })).toBeVisible()
     // Startup activation writes the licences link of the development tenant's host onto the client.
-    const legal = page.getByRole('navigation', { name: 'Legal', exact: true })
-    await expect(legal.getByRole('link', { name: 'Licences', exact: true })).toHaveAttribute('href', /\/licences$/)
+    const legal = page.getByRole('navigation', { name: signInText('axisLegal'), exact: true })
+    await expect(legal.getByRole('link', { name: signInText('axisLicences'), exact: true })).toHaveAttribute(
+      'href',
+      /\/licences$/,
+    )
     await expect(page.getByText(`© ${new Date().getFullYear()} Axis`, { exact: true })).toBeVisible()
     await expect(page.locator('#root > div')).toHaveCSS('background-color', canvas)
 

@@ -2,7 +2,10 @@ import { expect, test } from '../test'
 import type { APIRequestContext, Page } from '@playwright/test'
 import { csrfHeaders } from '../csrf'
 import { waitForDialog } from '../dialogs'
+import { applicationText } from '../picker-labels'
+import { e2eApp } from '../server-settings'
 import { sessionFile } from '../sessions'
+import { text } from '../texts'
 
 // The record API needs a session with a grant, so this journey starts signed in as the employee requester.
 test.use({ storageState: sessionFile('requester') })
@@ -21,7 +24,7 @@ async function createRecord(request: APIRequestContext, entity: string, values: 
 async function addSoftware(page: Page, name: string, run: string) {
   await page.getByRole('button', { name: 'Add Software', exact: true }).click()
   const dialog = await waitForDialog(page)
-  const search = dialog.getByRole('searchbox', { name: 'Search', exact: true })
+  const search = dialog.getByRole('searchbox', { name: text('shell.table.search'), exact: true })
   await search.fill(run)
   await search.press('Enter')
   await dialog.getByRole('row', { name: new RegExp(name) }).click()
@@ -33,7 +36,7 @@ async function saveAsset(page: Page, id: string) {
   const saved = page.waitForResponse(
     (response) => response.url().includes(`/entities/Asset/records/${id}`) && response.request().method() === 'PATCH',
   )
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
   expect((await saved).ok()).toBe(true)
 }
 
@@ -41,6 +44,7 @@ test('two software records are picked on an asset form, shown on its detail, and
   page,
   request,
 }) => {
+  const nameLabel = await applicationText(e2eApp, 'asset.name')
   const run = `${Date.now()}-${test.info().retry}`
   const word = `Word ${run}`
   const excel = `Excel ${run}`
@@ -49,7 +53,7 @@ test('two software records are picked on an asset form, shown on its detail, and
   const asset = await createRecord(request, 'Asset', { name: `Laptop ${run}` })
 
   await page.goto(`/e2e/assetform/${asset.id}`)
-  await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(`Laptop ${run}`)
+  await expect(page.getByRole('textbox', { name: nameLabel, exact: true })).toHaveValue(`Laptop ${run}`)
   await addSoftware(page, word, run)
   await expect(page.getByTestId('references-software-announcement')).toHaveText(`Added ${word}`)
   await addSoftware(page, excel, run)

@@ -8,6 +8,7 @@ import { startServer } from '../activate'
 import { csrfHeaders } from '../csrf'
 import { e2eApp, purchaseRequests } from '../server-settings'
 import { sessionFile, useSession } from '../sessions'
+import { text } from '../texts'
 
 // A server starts in beforeAll, which takes a few seconds.
 test.setTimeout(180_000)
@@ -131,7 +132,7 @@ test.describe('A long table page of a site', () => {
     await page.unroute(rowsPath)
 
     await page
-      .getByRole('navigation', { name: 'Menu', exact: true })
+      .getByRole('navigation', { name: text('shell.navigation.menu'), exact: true })
       .getByRole('link', { name: 'Categories', exact: true })
       .click()
     await expect(page).toHaveURL(/\/e2e\/categories$/)
