@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -19,6 +20,7 @@ import {
   turnOnApplicationPackages,
 } from '../studio-packages'
 import { addRealmAccount, setRealmPassword, type RealmAccount } from '../tenant-realm'
+import { text } from '../texts'
 
 // A developer saves a named run input, reloads and finds it in Saved input. Then the developer runs the TypeScript
 // starter's `echo` and reads Succeeded, the output and the package host's log. The spec starts its own package host and
@@ -35,6 +37,10 @@ const application = 'RunTools'
 const packageId = 'run-tools'
 // What a build of a Node.js package writes once `npm ci` has installed the dependencies of its lock.
 const installedLine = "Installed the dependencies that 'package-lock.json' locks."
+// The Run form labels the input field of the node starter's first operation, which is the echo operation. The field is
+// the first input of that operation in `web/src/platform/packageStarters.json`, so the name is read from there.
+const starters = JSON.parse(readFileSync(new URL('../../../web/src/platform/packageStarters.json', import.meta.url), 'utf8'))
+const inputField: string = JSON.parse(starters.node['axis-package.json']).operations[0].input[0].name
 
 let developer: RealmAccount
 let applications: string | undefined
@@ -136,38 +142,38 @@ test.afterAll(async () => {
 })
 
 test('a developer saves a run input under a name, and Saved input lists it after a reload', async () => {
-  await developerPage.getByRole('button', { name: 'Run…', exact: true }).click()
-  const input = developerPage.getByRole('region', { name: 'Input', exact: true })
-  await input.getByRole('textbox', { name: 'text', exact: true }).fill('hello')
+  await developerPage.getByRole('button', { name: text('shell.studio.packages.run.open'), exact: true }).click()
+  const input = developerPage.getByRole('region', { name: text('shell.studio.packages.run.input'), exact: true })
+  await input.getByRole('textbox', { name: inputField, exact: true }).fill('hello')
 
-  await openSelect(input.getByRole('combobox', { name: 'Saved input', exact: true }))
-  await developerPage.getByRole('menuitem', { name: 'Manage saved inputs…', exact: true }).click()
-  const dialog = await waitForDialog(developerPage, 'Saved inputs')
-  await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('greeting')
-  await dialog.getByRole('button', { name: 'Save input', exact: true }).click()
+  await openSelect(input.getByRole('combobox', { name: text('shell.studio.packages.run.savedInput'), exact: true }))
+  await developerPage.getByRole('menuitem', { name: text('shell.studio.packages.run.manage'), exact: true }).click()
+  const dialog = await waitForDialog(developerPage, text('shell.studio.packages.runInputs.title'))
+  await dialog.getByRole('textbox', { name: text('shell.studio.packages.runInputs.name'), exact: true }).fill('greeting')
+  await dialog.getByRole('button', { name: text('shell.studio.packages.runInputs.save'), exact: true }).click()
   // A save that the server accepts closes the dialog, so the name is looked for in Saved input after the reload.
   await expect(dialog).toBeHidden()
 
   await developerPage.reload()
   await expect(developerPage.getByRole('heading', { name: 'Run tools', exact: true })).toBeVisible()
-  await developerPage.getByRole('button', { name: 'Run…', exact: true }).click()
-  const reopened = developerPage.getByRole('region', { name: 'Input', exact: true })
-  const savedInput = reopened.getByRole('combobox', { name: 'Saved input', exact: true })
+  await developerPage.getByRole('button', { name: text('shell.studio.packages.run.open'), exact: true }).click()
+  const reopened = developerPage.getByRole('region', { name: text('shell.studio.packages.run.input'), exact: true })
+  const savedInput = reopened.getByRole('combobox', { name: text('shell.studio.packages.run.savedInput'), exact: true })
   const choices = await openSelect(savedInput)
   await expect(choices.getByRole('option', { name: 'greeting', exact: true })).toBeVisible()
 
   await pickOption(savedInput, 'greeting')
-  await expect(reopened.getByRole('textbox', { name: 'text', exact: true })).toHaveValue('hello')
+  await expect(reopened.getByRole('textbox', { name: inputField, exact: true })).toHaveValue('hello')
 })
 
 test('Run reads a succeeded outcome, the output JSON and the log of the package host', async () => {
-  const input = developerPage.getByRole('region', { name: 'Input', exact: true })
-  await input.getByRole('button', { name: 'Run', exact: true }).click()
+  const input = developerPage.getByRole('region', { name: text('shell.studio.packages.run.input'), exact: true })
+  await input.getByRole('button', { name: text('shell.studio.packages.run.run'), exact: true }).click()
 
   // The outcome waits for the build, which runs `npm ci` before the operation.
-  await expect(developerPage.getByTestId('studio-run-outcome')).toHaveText('Succeeded', { timeout: 120_000 })
+  await expect(developerPage.getByTestId('studio-run-outcome')).toHaveText(text('shell.studio.packages.run.outcome.succeeded'), { timeout: 120_000 })
   await expect(developerPage.getByTestId('studio-run-duration')).toBeVisible()
-  const output = developerPage.getByRole('region', { name: 'Output', exact: true })
-  await expect(output.getByRole('textbox', { name: 'Output', exact: true })).toContainText('"text": "hello"')
+  const output = developerPage.getByRole('region', { name: text('shell.studio.packages.run.output'), exact: true })
+  await expect(output.getByRole('textbox', { name: text('shell.studio.packages.run.output'), exact: true })).toContainText('"text": "hello"')
   await expect(developerPage.getByTestId('studio-run-log')).toContainText(installedLine)
 })
