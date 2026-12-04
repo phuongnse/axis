@@ -603,18 +603,9 @@ public sealed class UserCommandTests(KeycloakFixture keycloak, PostgreSqlFixture
     // The realm accepts only the code of the current 30 seconds and refuses one it has seen, so a second sign-in waits for the next period.
     private async Task<string> NextAuthenticatorCodeAsync()
     {
-        while (true)
-        {
-            var now = DateTimeOffset.UtcNow;
-            var period = now.ToUnixTimeSeconds() / 30;
-            if (period > _lastCodePeriod && now.ToUnixTimeSeconds() % 30 < 27)
-            {
-                _lastCodePeriod = period;
-                return DevelopmentTotp.CodeFromSecret(AuthenticatorSecret, now);
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(500), CancellationToken);
-        }
+        var at = await DevelopmentTotp.CodeWindowAsync(_lastCodePeriod);
+        _lastCodePeriod = DevelopmentTotp.PeriodOf(at);
+        return DevelopmentTotp.CodeFromSecret(AuthenticatorSecret, at);
     }
 
     /// <summary>Starts sign-in on the server and posts pat's password at the realm's login form. Returns the browser and the response to the password.</summary>

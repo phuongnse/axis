@@ -7,6 +7,7 @@ using Axis.Data.Naming;
 using Axis.Data.Records;
 using Axis.Processes.Instances;
 using Axis.Processes.Work;
+using Axis.Server.Tests;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 
@@ -457,21 +458,17 @@ public sealed class ComputedBackfillTests(DataDatabaseFixture database) : IClass
     private async Task WaitForLockWaitAsync(string statementText)
     {
         await using var dataSource = NpgsqlDataSource.Create(database.ConnectionString);
-        var deadline = DateTime.UtcNow.AddSeconds(10);
-        while (DateTime.UtcNow < deadline)
-        {
-            await using var command = dataSource.CreateCommand(
-                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%' || @text || '%'");
-            command.Parameters.AddWithValue("text", statementText);
-            if ((long)(await command.ExecuteScalarAsync(CancellationToken))! > 0)
+        await Polling.WaitForAsync(
+            async () =>
             {
-                return;
-            }
-
-            await Task.Delay(50, CancellationToken);
-        }
-
-        Assert.Fail($"No backend ever waited on a lock in a statement that mentions '{statementText}'.");
+                await using var command = dataSource.CreateCommand(
+                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock' AND query LIKE '%' || @text || '%'");
+                command.Parameters.AddWithValue("text", statementText);
+                return (long)(await command.ExecuteScalarAsync(CancellationToken))!;
+            },
+            count => count > 0,
+            $"No backend ever waited on a lock in a statement that mentions '{statementText}'.",
+            TimeSpan.FromSeconds(10));
     }
 
     // Runs the statement with the order entity id as @entity.

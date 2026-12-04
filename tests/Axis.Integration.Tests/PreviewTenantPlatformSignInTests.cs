@@ -279,12 +279,8 @@ public sealed class PreviewTenantPlatformSignInTests(KeycloakFixture keycloak, P
     // The realm accepts only the code of the current 30 seconds, so the sign-in waits for a window with time left in it.
     private static async Task<string> NextAuthenticatorCodeAsync()
     {
-        while (DateTimeOffset.UtcNow.ToUnixTimeSeconds() % 30 >= 27)
-        {
-            await Task.Delay(TimeSpan.FromMilliseconds(500), CancellationToken);
-        }
-
-        return DevelopmentTotp.CodeFromSecret(AuthenticatorSecret, DateTimeOffset.UtcNow);
+        var at = await DevelopmentTotp.CodeWindowAsync();
+        return DevelopmentTotp.CodeFromSecret(AuthenticatorSecret, at);
     }
 
     /// <summary>Signs a user in on <paramref name="host"/> through the test-only path, with a last login <paramref name="authenticatedMinutesAgo"/> minutes ago or none, and returns the session cookie's value.</summary>

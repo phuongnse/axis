@@ -172,12 +172,8 @@ internal sealed class AuthoringRealm(
     // The realm accepts only the code of the current 30 seconds, so the sign-in waits for a window with time left in it.
     private static async Task<string> NextAuthenticatorCodeAsync()
     {
-        while (DateTimeOffset.UtcNow.ToUnixTimeSeconds() % 30 >= 27)
-        {
-            await Task.Delay(TimeSpan.FromMilliseconds(500), CancellationToken);
-        }
-
-        return DevelopmentTotp.CodeFromSecret(AuthenticatorSecret, DateTimeOffset.UtcNow);
+        var at = await DevelopmentTotp.CodeWindowAsync();
+        return DevelopmentTotp.CodeFromSecret(AuthenticatorSecret, at);
     }
 
     // The realm role goes into the roles claim of both clients. The agent client's full scope is off, so each client gets a scope mapping for the role.
