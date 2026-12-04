@@ -10,6 +10,7 @@ import { confirmDialog } from '../dialogs'
 import { addAuthenticator, submitCode, submitPassword } from '../keycloak'
 import { addConsentClient, addRealmAccount, setRealmPassword } from '../tenant-realm'
 import { liveTotp, nextTotp, totp } from '../totp'
+import { escapeRegExp, text } from '../texts'
 
 // tenant create makes a database, two roles and a realm, and the realm step waits on Keycloak.
 test.setTimeout(240_000)
@@ -20,6 +21,8 @@ const host = `${tenant}.localhost`
 const signIn = `https://${host}/api/auth/sign-in?returnUrl=/`
 const clientId = 'connected-apps-client'
 const redirectUri = `https://${tenant}.test/callback`
+// The radio of the allow list, which the page names with its own text followed by the list's words.
+const allowList = new RegExp(`^${escapeRegExp(text('shell.users.connectedApps.allowList'))}`)
 
 let applications: string
 let server: Awaited<ReturnType<typeof startDirectoryServer>>
@@ -54,7 +57,7 @@ test.afterAll(async () => {
 /** Opens the Connected apps tab of the users page in `page` and returns the tab. */
 async function openConnectedApps(page: Page) {
   await page.goto(`https://${host}/users`)
-  await page.getByRole('tab', { name: 'Connected apps', exact: true }).click()
+  await page.getByRole('tab', { name: text('shell.users.connectedApps.title'), exact: true }).click()
   return page.getByTestId('connected-apps')
 }
 
@@ -92,7 +95,7 @@ test('an administrator allows one outside client in Connected apps and a reload 
   await memberPage.waitForURL(`https://${host}/`)
   await memberPage.goto(`https://${host}/users`)
   await expect(memberPage.getByTestId('users-forbidden')).toBeVisible()
-  await expect(memberPage.getByRole('tab', { name: 'Connected apps', exact: true })).toHaveCount(0)
+  await expect(memberPage.getByRole('tab', { name: text('shell.users.connectedApps.title'), exact: true })).toHaveCount(0)
   const answer = await memberPage.goto(`https://${host}/api/tenant/outside-clients`)
   expect(answer?.status()).toBe(403)
 
@@ -105,15 +108,15 @@ test('an administrator allows one outside client in Connected apps and a reload 
   await adminPage.waitForURL(`https://${host}/`)
 
   const tab = await openConnectedApps(adminPage)
-  await tab.getByRole('radio', { name: /^Allow list/ }).check()
-  await tab.getByRole('combobox', { name: 'Allowed client IDs', exact: true }).fill('e2e-client')
+  await tab.getByRole('radio', { name: allowList }).check()
+  await tab.getByRole('combobox', { name: text('shell.users.connectedApps.clients'), exact: true }).fill('e2e-client')
   await adminPage.keyboard.press('Enter')
-  await tab.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(adminPage.getByTestId('connected-apps-notice')).toHaveText('The setting was saved.')
+  await tab.getByRole('button', { name: text('shell.users.connectedApps.save'), exact: true }).click()
+  await expect(adminPage.getByTestId('connected-apps-notice')).toHaveText(text('shell.users.connectedApps.saved'))
 
   await adminPage.reload()
-  await adminPage.getByRole('tab', { name: 'Connected apps', exact: true }).click()
-  await expect(tab.getByRole('radio', { name: /^Allow list/ })).toBeChecked()
+  await adminPage.getByRole('tab', { name: text('shell.users.connectedApps.title'), exact: true }).click()
+  await expect(tab.getByRole('radio', { name: allowList })).toBeChecked()
   await expect(tab.getByText('e2e-client', { exact: true })).toBeVisible()
 })
 
@@ -126,11 +129,11 @@ test('a person consents to an allowed client and calls /mcp, then the administra
 
   // The administrator adds the client to the allow list, which already holds e2e-client.
   const tab = await openConnectedApps(adminPage)
-  await tab.getByRole('radio', { name: /^Allow list/ }).check()
-  await tab.getByRole('combobox', { name: 'Allowed client IDs', exact: true }).fill(clientId)
+  await tab.getByRole('radio', { name: allowList }).check()
+  await tab.getByRole('combobox', { name: text('shell.users.connectedApps.clients'), exact: true }).fill(clientId)
   await adminPage.keyboard.press('Enter')
-  await tab.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(adminPage.getByTestId('connected-apps-notice')).toHaveText('The setting was saved.')
+  await tab.getByRole('button', { name: text('shell.users.connectedApps.save'), exact: true }).click()
+  await expect(adminPage.getByTestId('connected-apps-notice')).toHaveText(text('shell.users.connectedApps.saved'))
 
   // A person signs in through the client with PKCE and allows it, and the client gets a code.
   const author = await addRealmAccount(tenant, { email: `author@${tenant}.test` })
@@ -177,8 +180,8 @@ test('a person consents to an allowed client and calls /mcp, then the administra
     .getByRole('row')
     .filter({ has: adminPage.getByText(clientId, { exact: true }) })
   await expect(row).toContainText(author.username)
-  await row.getByRole('button', { name: 'Revoke…', exact: true }).click()
-  await confirmDialog(adminPage, 'Revoke')
+  await row.getByRole('button', { name: text('shell.users.connectedApps.revoke'), exact: true }).click()
+  await confirmDialog(adminPage, text('shell.users.connectedApps.revokeOk'))
   await expect(row).toHaveCount(0)
 
   expect(await mcpStatus(clientPage, token)).toBe(401)

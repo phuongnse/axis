@@ -10,6 +10,7 @@ import { psql } from '../postgres'
 import { chooseMoreAction, openMoreActions } from '../shell'
 import { addRealmAccount, type RealmAccount } from '../tenant-realm'
 import { liveTotp, totpSecret } from '../totp'
+import { escapeRegExp, text } from '../texts'
 
 // tenant create makes a database, two roles and a realm, and the realm step waits on Keycloak.
 test.setTimeout(240_000)
@@ -18,6 +19,8 @@ test.describe.configure({ mode: 'serial' })
 const tenant = 'console-made'
 const tenantHost = `${tenant}.localhost`
 const consoleUrl = 'https://console.localhost/'
+// The radio that sets a quota to a value, which the page names with its own text followed by the value's words.
+const choiceOfQuota = new RegExp(`^${escapeRegExp(text('shell.cell.tenant.quota.choice'))}`)
 
 let cell: Awaited<ReturnType<typeof startCell>>
 let browser: Browser
@@ -76,14 +79,14 @@ test('a platform operator signs in with a password and a code, sees the tenants 
   await expect(page.getByTestId('cell-overview')).toBeVisible()
   await expectNoViolations(page)
 
-  await navigate(page, 'Jobs')
+  await navigate(page, text('shell.cell.nav.jobs'))
   await expect(page.getByTestId('cell-jobs')).toBeVisible()
   await expectNoViolations(page)
 
-  await navigate(page, 'Tenants')
+  await navigate(page, text('shell.cell.nav.tenants'))
   // Every view's table has a Search box, so the search is found in the Tenants table, which also waits for the view.
   const tenants = page.getByTestId('cell-tenants')
-  const search = tenants.getByRole('searchbox', { name: 'Search', exact: true })
+  const search = tenants.getByRole('searchbox', { name: text('shell.table.search'), exact: true })
   await search.fill(tenant)
   await search.press('Enter')
   const link = tenants.getByRole('link', { name: tenant, exact: true })
@@ -123,53 +126,53 @@ test('a user of a tenant is refused on the console host', async () => {
 test('the platform operator suspends a tenant, follows the job and resumes it', async () => {
   const page = operator
   await page.goto(`https://console.localhost/tenants/${tenant}`)
-  await expect(page.getByTestId('page-heading')).toContainText('Active')
+  await expect(page.getByTestId('page-heading')).toContainText(text('shell.cell.tenants.status.active'))
 
   await chooseMoreAction(page, 'cell-tenant-suspend')
   await expect(await waitForDialog(page)).toContainText(tenant)
   await expectNoViolations(page)
-  await confirmDialog(page, 'Suspend')
+  await confirmDialog(page, text('shell.cell.tenant.suspendOk'))
 
   const newestJob = page.getByTestId('cell-jobs').getByRole('row').nth(1)
   await expect(newestJob).toContainText('suspend', { timeout: 60_000 })
-  await expect(newestJob).toContainText('Succeeded', { timeout: 60_000 })
-  await expect(page.getByTestId('page-heading')).toContainText('Suspended', { timeout: 60_000 })
+  await expect(newestJob).toContainText(text('shell.cell.jobs.state.succeeded'), { timeout: 60_000 })
+  await expect(page.getByTestId('page-heading')).toContainText(text('shell.cell.tenants.status.suspended'), { timeout: 60_000 })
 
   await page.getByTestId('cell-tenant-resume').click()
-  await confirmDialog(page, 'Resume')
+  await confirmDialog(page, text('shell.cell.tenant.resumeOk'))
   await expect(page.getByTestId('cell-jobs').getByRole('row').nth(1)).toContainText('resume', { timeout: 60_000 })
-  await expect(page.getByTestId('page-heading')).toContainText('Active', { timeout: 60_000 })
+  await expect(page.getByTestId('page-heading')).toContainText(text('shell.cell.tenants.status.active'), { timeout: 60_000 })
 })
 
 test('the platform operator sets a quota of a tenant', async () => {
   const page = operator
   await page.goto(`https://console.localhost/tenants/${tenant}`)
-  await expect(page.getByTestId('page-heading')).toContainText('Active')
+  await expect(page.getByTestId('page-heading')).toContainText(text('shell.cell.tenants.status.active'))
 
   await chooseMoreAction(page, 'cell-tenant-set-quotas')
   const dialog = await waitForDialog(page)
   await expect(dialog).toContainText(tenant)
-  await dialog.getByRole('radiogroup', { name: 'Users', exact: true }).getByRole('radio', { name: /^A value/ }).check()
-  await dialog.getByRole('spinbutton', { name: 'Users value', exact: true }).fill('25')
+  await dialog.getByRole('radiogroup', { name: text('shell.cell.tenant.quota.users'), exact: true }).getByRole('radio', { name: choiceOfQuota }).check()
+  await dialog.getByRole('spinbutton', { name: text('shell.cell.tenant.quota.valueLabel', { quota: text('shell.cell.tenant.quota.users') }), exact: true }).fill('25')
   await expectNoViolations(page)
-  await confirmDialog(page, 'Save')
+  await confirmDialog(page, text('shell.cell.tenant.setQuotasOk'))
 
-  const users = page.getByTestId('cell-tenant-quotas').getByRole('row').filter({ hasText: 'Users' })
+  const users = page.getByTestId('cell-tenant-quotas').getByRole('row').filter({ hasText: text('shell.cell.tenant.quota.users') })
   await expect(users).toContainText('25')
-  await expect(users).toContainText('Set for this tenant')
+  await expect(users).toContainText(text('shell.cell.tenant.quota.overridden'))
 })
 
 test('the platform operator adds a host to a tenant and sees the records to add', async () => {
   const page = operator
   const host = `portal.${tenant}.test`
   await page.goto(`https://console.localhost/tenants/${tenant}`)
-  await expect(page.getByTestId('page-heading')).toContainText('Active')
+  await expect(page.getByTestId('page-heading')).toContainText(text('shell.cell.tenants.status.active'))
 
   await chooseMoreAction(page, 'cell-tenant-add-host')
   const dialog = await waitForDialog(page)
   await expect(dialog).toContainText(tenant)
-  await dialog.getByRole('textbox', { name: 'Host', exact: true }).fill(host)
-  await dialog.getByRole('button', { name: 'Add', exact: true }).click()
+  await dialog.getByRole('textbox', { name: text('shell.cell.tenant.addHostField'), exact: true }).fill(host)
+  await dialog.getByRole('button', { name: text('shell.cell.tenant.addHostOk'), exact: true }).click()
 
   // The TXT token is random, so the test reads the record names and the CNAME target.
   const records = dialog.getByTestId('cell-tenant-host-records')
@@ -186,18 +189,18 @@ test('the platform operator exports a tenant, follows the job and downloads the 
   await page.getByTestId('cell-tenant-export').click()
   await expect(await waitForDialog(page)).toContainText(tenant)
   await expectNoViolations(page)
-  await confirmDialog(page, 'Export')
+  await confirmDialog(page, text('shell.cell.tenant.exportOk'))
 
   const newestJob = page.getByTestId('cell-jobs').getByRole('row').nth(1)
   await expect(newestJob).toContainText('export', { timeout: 60_000 })
-  await expect(newestJob).toContainText('Succeeded', { timeout: 120_000 })
+  await expect(newestJob).toContainText(text('shell.cell.jobs.state.succeeded'), { timeout: 120_000 })
 
   await chooseMoreAction(page, 'cell-tenant-download')
   const warning = await waitForDialog(page)
-  await expect(warning).toContainText('restricted data')
+  await expect(warning).toContainText(text('shell.cell.tenant.downloadBody'))
   await expectNoViolations(page)
   const download = page.waitForEvent('download')
-  await confirmDialog(page, 'Download')
+  await confirmDialog(page, text('shell.cell.tenant.downloadOk'))
   expect((await download).suggestedFilename()).toMatch(new RegExp(`^${tenant}-[0-9a-f-]{36}\\.zip$`))
 })
 
@@ -218,7 +221,7 @@ test('cancelling the download warning downloads nothing', async () => {
 
   await chooseMoreAction(page, 'cell-tenant-download')
   const warning = await waitForDialog(page)
-  await warning.getByRole('button', { name: 'Cancel', exact: true }).click()
+  await warning.getByRole('button', { name: text('shell.users.roles.cancel'), exact: true }).click()
   await expect(warning).toBeHidden()
 
   // The confirmed download shows that the page handled the cancel before it. A download
@@ -226,7 +229,7 @@ test('cancelling the download warning downloads nothing', async () => {
   await chooseMoreAction(page, 'cell-tenant-download')
   await waitForDialog(page)
   const download = page.waitForEvent('download')
-  await confirmDialog(page, 'Download')
+  await confirmDialog(page, text('shell.cell.tenant.downloadOk'))
   await download
 
   expect(zipRequests).toHaveLength(1)
@@ -241,20 +244,20 @@ test('the platform operator creates a tenant, follows the create job and opens t
   await page.goto('https://console.localhost/tenants')
   await page.getByTestId('cell-tenants-create').click()
   const dialog = await waitForDialog(page)
-  await dialog.getByLabel(fieldLabel('Tenant ID')).fill(created)
-  await dialog.getByLabel(fieldLabel('Application')).fill('approvals')
-  await dialog.getByLabel(fieldLabel("Administrator's email")).fill(`first-admin@${created}.test`)
+  await dialog.getByLabel(fieldLabel(text('shell.cell.create.id'))).fill(created)
+  await dialog.getByLabel(fieldLabel(text('shell.cell.create.application'))).fill('approvals')
+  await dialog.getByLabel(fieldLabel(text('shell.cell.create.administrator'))).fill(`first-admin@${created}.test`)
   await expectNoViolations(page)
-  await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+  await dialog.getByRole('button', { name: text('shell.cell.create.ok'), exact: true }).click()
 
   const jobs = dialog.getByTestId('cell-jobs')
   await expect(jobs).toContainText('create', { timeout: 60_000 })
-  await expect(jobs).toContainText('Succeeded', { timeout: 180_000 })
-  await dialog.getByRole('button', { name: 'Close', exact: true }).last().click()
+  await expect(jobs).toContainText(text('shell.cell.jobs.state.succeeded'), { timeout: 180_000 })
+  await dialog.getByRole('button', { name: text('shell.cell.create.close'), exact: true }).last().click()
   await expect(dialog).toBeHidden()
 
   const tenants = page.getByTestId('cell-tenants')
-  const search = tenants.getByRole('searchbox', { name: 'Search', exact: true })
+  const search = tenants.getByRole('searchbox', { name: text('shell.table.search'), exact: true })
   await search.fill(created)
   await search.press('Enter')
   await tenants.getByRole('link', { name: created, exact: true }).click()
@@ -266,10 +269,10 @@ test("the create dialog shows the title of the cell's refusal when a tenant alre
   await page.goto('https://console.localhost/tenants')
   await page.getByTestId('cell-tenants-create').click()
   const dialog = await waitForDialog(page)
-  await dialog.getByLabel(fieldLabel('Tenant ID')).fill(tenant)
-  await dialog.getByLabel(fieldLabel('Application')).fill('approvals')
-  await dialog.getByLabel(fieldLabel("Administrator's email")).fill(`first-admin@${tenant}.test`)
-  await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+  await dialog.getByLabel(fieldLabel(text('shell.cell.create.id'))).fill(tenant)
+  await dialog.getByLabel(fieldLabel(text('shell.cell.create.application'))).fill('approvals')
+  await dialog.getByLabel(fieldLabel(text('shell.cell.create.administrator'))).fill(`first-admin@${tenant}.test`)
+  await dialog.getByRole('button', { name: text('shell.cell.create.ok'), exact: true }).click()
 
   await expect(dialog.getByTestId('cell-create-error')).toContainText('A tenant of the cell already has this id.')
   await expect(dialog).toBeVisible()
@@ -280,28 +283,28 @@ test("the create dialog shows the title of the cell's refusal when a tenant alre
 test('the platform operator deletes a tenant by typing its id and cancels the deletion', async () => {
   const page = operator
   await page.goto(`https://console.localhost/tenants/${tenant}`)
-  await expect(page.getByTestId('page-heading')).toContainText('Active')
+  await expect(page.getByTestId('page-heading')).toContainText(text('shell.cell.tenants.status.active'))
 
   await chooseMoreAction(page, 'cell-tenant-delete')
   const dialog = await waitForDialog(page)
   await expect(dialog).toContainText(tenant)
-  await expect(dialog.getByRole('button', { name: 'Delete', exact: true })).toBeDisabled()
+  await expect(dialog.getByRole('button', { name: text('shell.cell.tenant.deleteOk'), exact: true })).toBeDisabled()
   await dialog.getByTestId('cell-tenant-delete-id').fill(tenant)
-  await expect(dialog.getByRole('button', { name: 'Delete', exact: true })).toBeEnabled()
+  await expect(dialog.getByRole('button', { name: text('shell.cell.tenant.deleteOk'), exact: true })).toBeEnabled()
   await expectNoViolations(page)
-  await confirmDialog(page, 'Delete')
+  await confirmDialog(page, text('shell.cell.tenant.deleteOk'))
 
   const jobs = page.getByTestId('cell-jobs')
   await expect(jobs.getByRole('row').nth(1)).toContainText('delete', { timeout: 60_000 })
-  await expect(jobs.getByRole('row').nth(1)).toContainText('Succeeded', { timeout: 60_000 })
-  await expect(page.getByTestId('page-heading')).toContainText('Deleting', { timeout: 60_000 })
+  await expect(jobs.getByRole('row').nth(1)).toContainText(text('shell.cell.jobs.state.succeeded'), { timeout: 60_000 })
+  await expect(page.getByTestId('page-heading')).toContainText(text('shell.cell.tenants.status.deleting'), { timeout: 60_000 })
   // A deleting tenant has no Suspend, and its Cancel deletion waits in the More actions menu.
   const more = await openMoreActions(page)
   await expect(more.getByTestId('cell-tenant-suspend')).toHaveCount(0)
   await more.getByTestId('cell-tenant-cancel-deletion').click()
   await expect(more).toHaveCount(0)
-  await confirmDialog(page, 'Cancel deletion')
+  await confirmDialog(page, text('shell.cell.tenant.cancelDeletionOk'))
   await expect(jobs.getByRole('row').nth(1)).toContainText('cancel-deletion', { timeout: 60_000 })
-  await expect(jobs.getByRole('row').nth(1)).toContainText('Succeeded', { timeout: 60_000 })
-  await expect(page.getByTestId('page-heading')).toContainText('Suspended', { timeout: 60_000 })
+  await expect(jobs.getByRole('row').nth(1)).toContainText(text('shell.cell.jobs.state.succeeded'), { timeout: 60_000 })
+  await expect(page.getByTestId('page-heading')).toContainText(text('shell.cell.tenants.status.suspended'), { timeout: 60_000 })
 })

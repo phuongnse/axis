@@ -284,6 +284,8 @@ NexKit's commit can reach the user interface, see [skipped suites](#skipped-suit
 | `ai-eval-pass`    | Carries an authoring request to its plan on the eval stack with scripted answers, and runs `scripts/ai-eval.sh` against a stand-in model that passes every case |
 | `ai-eval-refusal` | Runs `scripts/ai-eval.sh` against a stand-in model that relaxes a refusal case's point, and expects the script to fail that case                                |
 
+When `onprem` fails, it writes the identity provider's log to `artifacts/test-results/onprem-identity.log`. The `test-results-smoke-<n>` artifact keeps that file with the other results.
+
 `dev-script` starts the Compose services of `scripts/dev.sh` once, on ports it picks before its first case, and
 its cases reuse them. Each start of `scripts/dev.sh` gets fresh ports for the server, the SPA, the worker, the
 agent host and the Node.js package host. The test removes the Compose project at the end. `compose` and `onprem` pick each host port right before the start that binds it, and start again on new ports, up to three times, when Docker finds one taken. The smoke tests pick their ports outside the range the system uses for outgoing connections, so no connection can take a server's port while `scripts/dev.sh` restarts the server. They also skip the ports that `fetch` refuses as [bad ports](https://fetch.spec.whatwg.org/#bad-port), such as 10080, so a request to a picked port reaches its server.
