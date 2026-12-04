@@ -232,6 +232,7 @@ public sealed class TenantDirectoryTests(PostgreSqlFixture database, KeycloakFix
         Assert.Equal("active", active.GetProperty("tenantStatus").GetString());
         Assert.Equal(JsonValueKind.Null, active.GetProperty("billingUrl").ValueKind);
         Assert.False(active.GetProperty("tenantExports").GetBoolean());
+        Assert.Equal(JsonValueKind.Null, active.GetProperty("pastDueUntil").ValueKind);
 
         await UpdateTenantAsync(platform, "quiz", row => row.Status = "readOnly");
         await RefreshAsync(factory);
@@ -275,6 +276,56 @@ public sealed class TenantDirectoryTests(PostgreSqlFixture database, KeycloakFix
         Assert.Equal(JsonValueKind.Null, memberMe.GetProperty("billingUrl").ValueKind);
         Assert.True(administratorMe.GetProperty("tenantExports").GetBoolean());
         Assert.False(memberMe.GetProperty("tenantExports").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Me_answers_the_end_of_the_grace_to_an_administrator_of_a_past_due_cell_tenant_only()
+    {
+        var role = NewRole();
+        var quiz = await PrepareTenantAsync("quiz", role);
+        var platform = await PreparePlatformAsync(quiz with { Host = "quiz.example.test" });
+        var until = new DateTimeOffset(2026, 12, 16, 0, 0, 0, TimeSpan.Zero);
+        await using (var context = PlatformContext(platform))
+        {
+            context.TenantSubscriptions.Add(new TenantSubscriptionRow
+            {
+                TenantId = "quiz",
+                PlanNameEn = "Team",
+                PlanNameVi = "Nhóm",
+                State = "pastDue",
+                NextAt = until,
+                UpdatedAt = DateTimeOffset.UtcNow,
+            });
+            await context.SaveChangesAsync(CancellationToken);
+        }
+
+        await using var factory = CreateFactory(
+            platform,
+            new LogCollector(),
+            [.. _cellSettings, ("Cell:BillingPageUrl", "https://billing.example.test/pay?tenant={tenantId}"), ("Users:AdministratorRole", "author")]);
+        using var administrator = factory.CreateClient().SignedInAs("author");
+        using var member = factory.CreateClient().SignedInAs("requester");
+
+        Assert.Equal(until, (await ReadMeAsync(administrator, "quiz.example.test")).GetProperty("pastDueUntil").GetDateTimeOffset());
+        Assert.Equal(JsonValueKind.Null, (await ReadMeAsync(member, "quiz.example.test")).GetProperty("pastDueUntil").ValueKind);
+
+        await SetSubscriptionStateAsync(platform, "active");
+        Assert.Equal(JsonValueKind.Null, (await ReadMeAsync(administrator, "quiz.example.test")).GetProperty("pastDueUntil").ValueKind);
+
+        await SetSubscriptionStateAsync(platform, "pastDue");
+        await UpdateTenantAsync(platform, "quiz", row => row.Status = "readOnly");
+        await RefreshAsync(factory);
+        var readOnly = await ReadMeAsync(administrator, "quiz.example.test");
+        Assert.Equal("readOnly", readOnly.GetProperty("tenantStatus").GetString());
+        Assert.Equal(JsonValueKind.Null, readOnly.GetProperty("pastDueUntil").ValueKind);
+    }
+
+    private static async Task SetSubscriptionStateAsync(string platform, string state)
+    {
+        await using var context = PlatformContext(platform);
+        var row = await context.TenantSubscriptions.SingleAsync(CancellationToken);
+        row.State = state;
+        await context.SaveChangesAsync(CancellationToken);
     }
 
     [Fact]

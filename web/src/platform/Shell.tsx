@@ -311,7 +311,7 @@ export function Shell({
                   collapse the page in a column, see docs/reference/shell.md#layout. */}
           <Layout hasSider={!narrow} style={{ minWidth: 0, flexDirection: narrow ? 'column' : undefined }}>
             <Layout style={{ minWidth: 0 }}>
-              {!hasAccount && <ReadOnlyBanner />}
+              {!hasAccount && <ReadOnlyBanner locale={locale} />}
               <Layout.Content style={{ background: colour.surface, padding: inset }}>
                 <ContentInsetContext.Provider value={inset}>
                   <ShellSidebarContext.Provider value={sidebarContext}>

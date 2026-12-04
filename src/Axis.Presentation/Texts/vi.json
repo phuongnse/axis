@@ -12,6 +12,8 @@
   "shell.readOnly.title": "Không gian làm việc này đang ở chế độ chỉ xem.",
   "shell.readOnly.description": "Thời gian dùng thử hoặc thời hạn đã trả phí đã hết. Bạn vẫn đăng nhập và xem được, nhưng không thay đổi được gì và mọi quy trình tạm dừng cho đến khi thanh toán.",
   "shell.readOnly.billing": "Mở trang thanh toán",
+  "shell.pastDue.title": "Không gian làm việc này đã quá hạn thanh toán.",
+  "shell.pastDue.description": "Hãy thanh toán trước {date} để tiếp tục làm việc. Từ ngày đó, không gian làm việc chuyển sang chế độ chỉ xem.",
   "shell.preferences.label": "Ngôn ngữ và giao diện",
   "shell.theme.label": "Giao diện",
   "shell.theme.system": "Theo hệ thống",
