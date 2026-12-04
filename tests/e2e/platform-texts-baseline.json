@@ -2,10 +2,6 @@
   "dialogs.test.ts": [
     "Open"
   ],
-  "keycloak.ts": [
-    "Password",
-    "Sign in"
-  ],
   "specs/account-password.spec.ts": [
     "Change password",
     "Remove"
@@ -937,9 +933,5 @@
     "The person was enabled.",
     "This page is for administrators.",
     "Users"
-  ],
-  "trial-tenant.ts": [
-    "Continue",
-    "Start from"
   ]
 }

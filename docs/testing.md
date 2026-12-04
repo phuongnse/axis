@@ -106,9 +106,12 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
     listed text the file no longer uses, so the list only shrinks. An application's text that equals a
     platform text comes through `pickerLabel`, or through `applicationText(folder, key)` of
     `tests/e2e/picker-labels.ts`. `applicationText` reads the key from the application's or module's own
-    `texts/en.json`.
-    - **Shared helpers.** _(planned, #5456)_ The shared helpers of `tests/e2e`, outside `specs/` and
-      the `*.test.ts` files, hold no platform text written out.
+    `texts/en.json`. `signInText(key)` gives a text of the Keycloak sign-in pages by its key in
+    `web/keycloak-theme/messages/messages_en.properties`, and `signUpPageText(key)` gives a sign-up page
+    text by its key in `web/sign-up/texts.ts`.
+    - **Shared helpers.** The shared helpers of `tests/e2e`, outside `specs/`, `ui/` and the `*.test.ts`
+      files, hold no platform text written out. A test in `tests/e2e/texts.test.ts` fails when the
+      baseline names any other file.
   - **Vitest tests.** _(planned, #5465)_ Lint refuses a platform text written out in a Vitest test.
 - **Errors by type.** _(planned, #5481)_ A .NET test checks a problem answer by its `type`, not its
   title, through a shared assertion that prints the whole answer when it fails.
