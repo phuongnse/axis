@@ -67,6 +67,7 @@ test("signInText gives the sign-in theme's English text for a key, and throws fo
     "utf8",
   );
   assert.equal(signInText("axisSignIn"), /^axisSignIn=(.*)$/m.exec(messages)?.[1]);
+  assert.equal(signInText("axisContinueWith", { 0: "X" }), "Continue with X");
   assert.throws(() => signInText("no.such.key"), /No sign-in text has the key no\.such\.key/);
 });
 

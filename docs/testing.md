@@ -106,8 +106,8 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
     listed text the file no longer uses, so the list only shrinks. An application's text that equals a
     platform text comes through `pickerLabel`, or through `applicationText(folder, key)` of
     `tests/e2e/picker-labels.ts`. `applicationText` reads the key from the application's or module's own
-    `texts/en.json`. `signInText(key)` gives a text of the Keycloak sign-in pages by its key in
-    `web/keycloak-theme/messages/messages_en.properties`, and `signUpPageText(key)` gives a sign-up page
+    `texts/en.json`. `signInText(key, values?)` gives a text of the Keycloak sign-in pages by its key in
+    `web/keycloak-theme/messages/messages_en.properties`, and fills its `{0}` placeholders from `values` as `text()` does, and `signUpPageText(key)` gives a sign-up page
     text by its key in `web/sign-up/texts.ts`. Application data that is not a text, such as a package input
     field name, is read from the file that defines it.
     - **Shared helpers.** The shared helpers of `tests/e2e`, outside `specs/`, `ui/` and the `*.test.ts`

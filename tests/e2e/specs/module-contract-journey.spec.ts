@@ -5,8 +5,10 @@ import { chooseDepartment } from '../department-budgets'
 import { csrfHeaders } from '../csrf'
 import { confirmDialog, waitForDialog } from '../dialogs'
 import { fieldLabel } from '../fields'
-import { journeyURL } from '../server-settings'
+import { applicationText } from '../picker-labels'
+import { departmentBudgets, journeyURL } from '../server-settings'
 import { useJourneySession } from '../sessions'
+import { text } from '../texts'
 import { confirmPublish, createResource, openKind, openModuleResource, openTab } from '../studio-resources'
 
 // The journey server is the second server of the run, and a publish request waits behind the ones that other
@@ -59,8 +61,8 @@ test.describe('an author publishes a module application on the journey tenant, a
 
   async function publishWithLabel(page: Page, label: string) {
     await page.goto(`${journeyURL}/studio?app=${name}&view=releases`)
-    await expect(page.getByRole('button', { name: 'Publish…', exact: true })).toBeVisible()
-    await page.getByRole('button', { name: 'Publish…', exact: true }).click()
+    await expect(page.getByRole('button', { name: text('shell.studio.publish'), exact: true })).toBeVisible()
+    await page.getByRole('button', { name: text('shell.studio.publish'), exact: true }).click()
     await confirmPublish(page, label)
   }
 
@@ -75,13 +77,16 @@ test.describe('an author publishes a module application on the journey tenant, a
 
   async function createBudget(page: Page): Promise<{ budget: string; id: string }> {
     const budget = `Budget ${Date.now()}-${test.info().retry}`
+    // The module's own labels, which the module's text resource holds.
+    const newLabel = await applicationText(departmentBudgets, 'department-budgets.actions.new')
+    const nameLabel = await applicationText(departmentBudgets, 'department-budgets.budget.name')
     await page.goto(`${journeyURL}/${sitePath}/department-budgets/budgets`)
-    await page.getByRole('button', { name: 'New', exact: true }).click()
-    await page.getByRole('textbox', { name: 'Name', exact: true }).fill(budget)
+    await page.getByRole('button', { name: newLabel, exact: true }).click()
+    await page.getByRole('textbox', { name: nameLabel, exact: true }).fill(budget)
     await page.getByLabel(fieldLabel('Year')).fill('2027')
     await page.getByLabel(fieldLabel('Amount')).fill('1500.00')
     await chooseDepartment(page, 'Engineering')
-    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
 
     await expect(page).toHaveURL(new RegExp(`/${sitePath}/department-budgets/budgets$`))
     const row = page.getByRole('row', { name: new RegExp(budget) })
@@ -97,10 +102,10 @@ test.describe('an author publishes a module application on the journey tenant, a
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio`)
 
-    await page.getByRole('button', { name: 'New application…', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.newApplication.button'), exact: true }).click()
     const dialog = await waitForDialog(page)
-    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
-    await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+    await dialog.getByRole('textbox', { name: text('shell.studio.newApplication.name'), exact: true }).fill(name)
+    await dialog.getByRole('button', { name: text('shell.studio.newApplication.create'), exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`app=${name}$`))
 
     const application = (await resources(page)).find((item) => item.file === 'application.json')!
@@ -192,8 +197,8 @@ test.describe('an author publishes a module application on the journey tenant, a
         { name: 'done', type: 'end' },
       ],
     }
-    await page.getByRole('textbox', { name: 'JSON', exact: true }).fill(JSON.stringify(content, null, 2))
-    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('textbox', { name: text('shell.studio.json'), exact: true }).fill(JSON.stringify(content, null, 2))
+    await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
     await expect(page.getByTestId('studio-saved')).toBeVisible()
 
     const starters = await page.request.post(`${studioApi}/resources`, {
@@ -292,8 +297,8 @@ test.describe('an author publishes a module application on the journey tenant, a
     await openModuleResource(page, 'contract', 'Department budgets', 'BudgetContract')
     await page.getByTestId(`studio-contract-relax-${point}`).click()
     const dialog = await waitForDialog(page)
-    await dialog.getByRole('textbox', { name: 'Reason', exact: true }).fill(reason)
-    await confirmDialog(page, 'Relax')
+    await dialog.getByRole('textbox', { name: text('shell.studio.contract.relaxReason'), exact: true }).fill(reason)
+    await confirmDialog(page, text('shell.studio.contract.relax'))
     await expect(page.getByTestId(`studio-contract-relaxed-${point}`)).toBeVisible()
 
     await publishWithLabel(page, label)
@@ -302,7 +307,7 @@ test.describe('an author publishes a module application on the journey tenant, a
     })
     const row = page.getByTestId('studio-release-row').filter({ hasText: label })
     await expect(row).toHaveAttribute('data-off-standard', 'true')
-    await expect(row.getByTestId('release-off-standard')).toHaveText('Off-standard')
+    await expect(row.getByTestId('release-off-standard')).toHaveText(text('shell.studio.offStandard'))
     await expect(row.getByTestId('release-relaxed-point')).toContainText('department-budgets')
     await expect(row.getByTestId('release-relaxed-point')).toContainText(point)
     await expect(row.getByTestId('release-relaxed-point')).toContainText(reason)
@@ -311,12 +316,12 @@ test.describe('an author publishes a module application on the journey tenant, a
     await useJourneySession(page, 'platform-operator')
     await page.goto(`${journeyURL}/console`)
     const publishing = page.getByTestId('console-publishing')
-    await publishing.getByRole('combobox', { name: 'Application', exact: true }).click()
+    await publishing.getByRole('combobox', { name: text('shell.console.publishing.application'), exact: true }).click()
     // A selected application shares its title with the option, and the dropdown renders last.
     await page.getByTitle(name, { exact: true }).last().click()
     await expect(publishing.getByTestId('console-publishing-releases')).toContainText('#')
     const consoleRow = page.getByTestId('console-publishing-releases').getByRole('row').filter({ hasText: label })
-    await expect(consoleRow.getByTestId('release-off-standard')).toHaveText('Off-standard')
+    await expect(consoleRow.getByTestId('release-off-standard')).toHaveText(text('shell.studio.offStandard'))
     await expect(consoleRow.getByTestId('release-relaxed-point')).toContainText('department-budgets')
     await expect(consoleRow.getByTestId('release-relaxed-point')).toContainText(point)
     await expect(consoleRow.getByTestId('release-relaxed-point')).toContainText(reason)

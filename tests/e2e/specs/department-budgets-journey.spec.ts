@@ -1,9 +1,12 @@
 import { expect, test } from '../test'
 import { chooseDepartment } from '../department-budgets'
 import { fieldLabel } from '../fields'
+import { applicationText } from '../picker-labels'
 import { appPath } from '../purchase-requests'
 import { chooseRowAction } from '../rows'
+import { departmentBudgets } from '../server-settings'
 import { useSession } from '../sessions'
+import { text } from '../texts'
 
 // The purchase request sample declares the department-budgets module and maps its approver slot to
 // department-manager. The budget's department is an organization department, which the manager reads as the
@@ -20,18 +23,21 @@ interface TaskItem {
 
 test('a manager creates and submits a budget of the module, a second manager approves it and an employee is refused', async ({ page }) => {
   const name = `Budget ${Date.now()}-${test.info().retry}`
+  // The module's own labels, which the module's text resource holds.
+  const newLabel = await applicationText(departmentBudgets, 'department-budgets.actions.new')
+  const nameLabel = await applicationText(departmentBudgets, 'department-budgets.budget.name')
 
   await useSession(page, 'manager')
   await page.goto('/purchasing/purchaserequests')
   await page.getByRole('menuitem', { name: 'Budgets', exact: true }).click()
   await expect(page).toHaveURL(/\/purchasing\/department-budgets\/budgets$/)
 
-  await page.getByRole('button', { name: 'New', exact: true }).click()
-  await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
+  await page.getByRole('button', { name: newLabel, exact: true }).click()
+  await page.getByRole('textbox', { name: nameLabel, exact: true }).fill(name)
   await page.getByLabel(fieldLabel('Year')).fill('2027')
   await page.getByLabel(fieldLabel('Amount')).fill('1500.00')
   await chooseDepartment(page, 'Engineering')
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
 
   await expect(page).toHaveURL(/\/purchasing\/department-budgets\/budgets$/)
   const row = page.getByRole('row', { name: new RegExp(name) })
@@ -64,7 +70,7 @@ test('a manager creates and submits a budget of the module, a second manager app
   }).toPass({ timeout: 30_000 })
 
   await taskRow.getByRole('link', { name: 'Review the budget', exact: true }).click()
-  await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(name)
+  await expect(page.getByRole('textbox', { name: nameLabel, exact: true })).toHaveValue(name)
   await page.getByRole('button', { name: 'Approve', exact: true }).click()
   await expect(page).toHaveURL(/\/purchasing\/mytasks$/)
 
