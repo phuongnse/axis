@@ -430,8 +430,8 @@ export const previews: Record<string, readonly PreviewState[]> = {
       draw: () => (
         <ClickOnMount selector='[data-testid="account-secrets-add"]'>
           <ClickOnMount selector='[data-testid="account-secrets-save"]'>
-            <TypedOnMount selector='[role="dialog"] input:not([type="password"])' text="ANTHROPIC_API_KEY">
-              <TypedOnMount selector='[role="dialog"] input[type="password"]' text="sk-ant-api03-new">
+            <TypedOnMount selector='[role="dialog"] input' text="ANTHROPIC_API_KEY">
+              <TypedOnMount selector='[role="dialog"] textarea' text="sk-ant-api03-new">
                 <ShellPreview />
               </TypedOnMount>
             </TypedOnMount>

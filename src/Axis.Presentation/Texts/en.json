@@ -64,7 +64,7 @@
   "shell.account.secrets.nameInvalid": "Use letters, digits and underscores, and start with a letter.",
   "shell.account.secrets.nameTaken": "You already have a secret with this name. Change its value instead.",
   "shell.account.secrets.value": "Value",
-  "shell.account.secrets.valueHelp": "Axis keeps it sealed and shows only its last four characters.",
+  "shell.account.secrets.valueHelp": "Axis keeps it sealed and never shows it again.",
   "shell.account.secrets.valueRequired": "Enter a value.",
   "shell.account.secrets.updatedAt": "Updated",
   "shell.account.secrets.change": "Change value…",

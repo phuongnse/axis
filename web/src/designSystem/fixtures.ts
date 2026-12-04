@@ -1240,8 +1240,8 @@ const ownAuthenticators: OwnAuthenticators = {
  */
 const ownSecrets: OwnSecrets = {
   secrets: [
-    { name: 'ANTHROPIC_API_KEY', ending: 'x7Qa', updatedAt: '2026-11-28T09:14:00Z' },
-    { name: 'OPENAI_API_KEY', ending: 'pL2m', updatedAt: '2026-10-03T16:40:00Z' },
+    { name: 'ANTHROPIC_API_KEY', updatedAt: '2026-11-28T09:14:00Z' },
+    { name: 'OPENAI_API_KEY', updatedAt: '2026-10-03T16:40:00Z' },
   ],
 }
 

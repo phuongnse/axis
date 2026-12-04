@@ -64,7 +64,7 @@
   "shell.account.secrets.nameInvalid": "Chỉ dùng chữ cái, chữ số và dấu gạch dưới, bắt đầu bằng chữ cái.",
   "shell.account.secrets.nameTaken": "Bạn đã có biến bí mật tên này. Hãy đổi giá trị của nó.",
   "shell.account.secrets.value": "Giá trị",
-  "shell.account.secrets.valueHelp": "Axis niêm phong giá trị và chỉ hiện bốn ký tự cuối.",
+  "shell.account.secrets.valueHelp": "Axis niêm phong giá trị và không bao giờ hiện lại.",
   "shell.account.secrets.valueRequired": "Nhập giá trị.",
   "shell.account.secrets.updatedAt": "Cập nhật",
   "shell.account.secrets.change": "Đổi giá trị…",

@@ -64,13 +64,18 @@ export function ClickOnMount({ selector, children }: { selector: string; childre
   return <div ref={wrapper}>{children}</div>
 }
 
-/** Types `text` after the value of the first input matching `selector` once the shell draws it, so a state shows a change. */
+/**
+ * Types `text` after the value of the first input or text area matching `selector` once the shell draws it, so a state
+ * shows a change.
+ */
 export function TypedOnMount({ selector, text, children }: { selector: string; text: string; children: ReactNode }) {
   const type = useCallback(
     (target: HTMLElement) => {
-      const input = target as HTMLInputElement
+      const input = target as HTMLInputElement | HTMLTextAreaElement
+      const prototype =
+        input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype
       // React tracks an input's value, so the native setter lets its input event read the change.
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, input.value + text)
+      Object.getOwnPropertyDescriptor(prototype, 'value')!.set!.call(input, input.value + text)
       input.dispatchEvent(new Event('input', { bubbles: true }))
     },
     [text],

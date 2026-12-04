@@ -7,7 +7,6 @@ import { AxisField, type AxisFieldStatus } from '../platform/AxisField'
 import { AxisForm } from '../platform/AxisForm'
 import { AxisTable } from '../platform/AxisTable'
 import { DialogFooter } from '../platform/DialogFooter'
-import { maskedKey } from '../platform/maskedKey'
 import {
   addOwnSecret,
   changeOwnSecret,
@@ -37,7 +36,7 @@ type Dialog = { kind: 'add' } | { kind: 'change'; name: string } | { kind: 'remo
 /**
  * Proposed (#3926): the account page's Secrets tab, where a person keeps the values that Axis uses on their behalf, such
  * as their AI provider's API key. A setting that needs one, such as a model binding, reads it by its name. The tab lists
- * each secret's name, its value as its last four characters and when it was last changed, and offers Add secret…, and
+ * each secret's name and when its value was last changed, never the value, and offers Add secret…, and
  * Change value… and Remove on each row. After each change the tab reads the secrets again, so it shows what the server
  * stored. See docs/reference/model-bindings.md#a-persons-own-key.
  */
@@ -145,12 +144,6 @@ export function AccountSecrets() {
                 title: t('shell.account.secrets.name'),
                 render: (_value, secret) => secret.name,
                 filter: { kind: 'text', value: (secret) => secret.name },
-              },
-              {
-                key: 'value',
-                kind: 'fixed',
-                title: t('shell.account.secrets.value'),
-                render: (_value, secret) => maskedKey(secret.ending),
               },
               {
                 key: 'updatedAt',
@@ -307,7 +300,7 @@ function SecretDialog({ name, onSaved, onCancel }: { name?: string; onSaved: () 
           help={t('shell.account.secrets.valueHelp')}
           requiredMessage={t('shell.account.secrets.valueRequired')}
         >
-          <Input.Password autoComplete="off" />
+          <Input.TextArea rows={3} autoComplete="off" spellCheck={false} />
         </AxisField>
       </AxisForm>
     </Modal>

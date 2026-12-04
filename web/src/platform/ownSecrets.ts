@@ -1,13 +1,11 @@
 import { apiFetch } from './api'
 
 /**
- * Proposed (#3926): one of the person's secrets. The value itself is never answered, only its last four characters, as
- * D149 agrees. A setting that needs a person's value, such as the API key of a model binding, reads it by `name`.
+ * Proposed (#3926): one of the person's secrets. Its value is never answered, not even in part, as D149 agrees. A setting that needs a person's value, such as the API key of a model binding, reads it by `name`.
  */
 export interface OwnSecret {
   /** Letters, digits and underscores, starting with a letter, kept in upper case, such as `ANTHROPIC_API_KEY`. */
   name: string
-  ending: string
   /** When the value was added or last changed, as an ISO 8601 time. */
   updatedAt: string
 }
