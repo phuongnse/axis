@@ -290,12 +290,13 @@ Startup fails with an `InvalidOperationException` that names every problem when:
 A tenant holds its deployment bindings under `Bindings`, keyed by name and matched ignoring letter
 case. A release names a binding and never holds its value, and the server and the worker must hold
 the same bindings. `IDeploymentBindings` resolves a binding only for the tenant of the current
-request or work item: `Resolve` returns a `url` binding, and `ResolveSecret` returns a `secret`
-binding as a `SecretValue`, which shows `[secret]` as text, as JSON and in logs, gives its plain value
-only through `Reveal` at the moment of a call, and is never read from JSON. Without a tenant context,
-for a name the tenant lacks, or for a binding of the other kind, both throw an
-`InvalidOperationException` that names the binding and no value, so `Resolve` never hands out a plain
-secret. The kinds, where values live and the checks are in
+request or work item. `Resolve` returns a `url` or `storage` binding with its value and throws for a
+`secret` binding, so it never hands out a plain secret. `ResolveSecret` returns a `secret` binding as
+a `SecretValue`, which shows `[secret]` as text, as JSON and in logs, gives its plain value only
+through `Reveal` at the moment of a call, and is never read from JSON. It throws for any binding that
+is not a `secret`. Both also throw without a tenant context or for a name the tenant lacks. Each
+throw is an `InvalidOperationException` that names the binding and no value. The kinds, where values
+live and the checks are in
 [deployment bindings](reference/integration-resources.md#deployment-bindings), and the reasons in
 [D161](decisions/d161-connector-calls-run-on-bindings-and-secrets-and-process-inspection-keeps-what-a-run-sent-and-answered-with-step-errors-as-codes.md).
 
