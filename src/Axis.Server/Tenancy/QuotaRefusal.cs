@@ -1,3 +1,4 @@
+using Axis.Hosting.Problems;
 using Axis.Tenancy;
 
 namespace Axis.Server.Tenancy;
@@ -24,12 +25,12 @@ internal static partial class QuotaRefusal
             QuotaKeys.PackageCpuSecondsPerDay => "package run time",
             _ => throw new ArgumentException($"'{quota}' is not a quota that refuses.", nameof(quota)),
         };
-        return Results.Problem(
-            statusCode: StatusCodes.Status403Forbidden,
-            title: $"This tenant has reached its {words} quota.",
-            extensions: new Dictionary<string, object?>
+        return ProblemAnswer.Of(
+            ProblemTypes.QuotaExceeded,
+            $"This tenant has reached its {words} quota.",
+            new Dictionary<string, object?>
             {
-                ["reason"] = "quota-exceeded",
+                ["reason"] = ProblemTypes.QuotaExceeded.Name,
                 ["quota"] = quota,
                 ["limit"] = limit,
                 ["used"] = used,

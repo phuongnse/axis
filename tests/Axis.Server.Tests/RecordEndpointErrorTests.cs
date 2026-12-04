@@ -1,4 +1,6 @@
 using System.Net;
+using System.Text.Json;
+using Axis.Hosting.Problems;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 
@@ -25,6 +27,8 @@ public sealed class RecordEndpointErrorTests
         var body = await response.Content.ReadAsStringAsync(CancellationToken);
         Assert.DoesNotContain("Exception", body, StringComparison.Ordinal);
         Assert.DoesNotContain("127.0.0.1", body, StringComparison.Ordinal);
+        using var problem = JsonDocument.Parse(body);
+        Assert.Equal(ProblemTypes.UnexpectedError.TypeUri, problem.RootElement.GetProperty("type").GetString());
     }
 
     private static WebApplicationFactory<Program> CreateFactory() =>

@@ -202,7 +202,7 @@ start condition fails. Nothing is written.
 
 ```json
 {
-  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+  "type": "https://github.com/phuongnse/axis/blob/main/docs/reference/problem-types.md#invalid-request",
   "title": "One or more validation errors occurred.",
   "status": 400,
   "errors": {
@@ -225,7 +225,7 @@ WWW-Authenticate: Bearer
 Content-Type: application/problem+json
 
 {
-  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.2",
+  "type": "https://github.com/phuongnse/axis/blob/main/docs/reference/problem-types.md#authentication-required",
   "title": "A valid bearer token is needed to call this endpoint.",
   "status": 401
 }
@@ -236,7 +236,7 @@ name a declared role of the application count. The title is the record API's:
 
 ```json
 {
-  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.4",
+  "type": "https://github.com/phuongnse/axis/blob/main/docs/reference/problem-types.md#no-grant",
   "title": "You have no grant for this action.",
   "status": 403
 }

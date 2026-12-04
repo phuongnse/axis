@@ -25,6 +25,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\Axis.Core\Axis.Core.csproj" />
+    <ProjectReference Include="..\..\..\src\Axis.Hosting\Axis.Hosting.csproj" />
   </ItemGroup>
 
   <!-- The platform's security headers, JSON content type rule and forwarded headers settings, compiled from the platform's own files so they stay exactly the same. -->

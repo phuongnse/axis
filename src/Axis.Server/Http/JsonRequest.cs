@@ -1,3 +1,4 @@
+using Axis.Hosting.Problems;
 using Microsoft.Net.Http.Headers;
 
 namespace Axis.Server.Http;
@@ -17,5 +18,5 @@ internal static class JsonRequest
             && HeaderUtilities.RemoveQuotes(parameter.Value).Equals("utf-8", StringComparison.OrdinalIgnoreCase));
 
     public static IResult UnsupportedMediaType() =>
-        Results.Problem(statusCode: StatusCodes.Status415UnsupportedMediaType, title: "The request body must be application/json.");
+        ProblemAnswer.Of(ProblemTypes.UnsupportedMediaType, "The request body must be application/json.");
 }
