@@ -292,7 +292,7 @@ trusted code, so the platform gives it more limits than an installation's packag
   policies of the other hosts admit worker pods only. The chart does not set `Extensions__ApplicationPackages`.
   gVisor runs on an ordinary Kubernetes node, while a microVM needs nodes that allow nested
   virtualization.
-- **`Extensions:ApplicationPackages`.** A server, worker, `activate` and publisher setting, `false` by default.
+- **`Extensions:ApplicationPackages`.** A server, worker, `activate`, publisher and `cell restore-check` setting, `false` by default.
   With `true`, the worker sends `sandbox` to `application-package-host` at `Extensions:Runners:Application`
   before it reads any tenant or claims any work, and does not start otherwise. The worker exits with code 1 when the
   answer is no, or when none comes within 10 seconds, and a refused connection counts as no answer. An unset or malformed
