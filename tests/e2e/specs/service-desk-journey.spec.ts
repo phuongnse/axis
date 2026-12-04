@@ -9,6 +9,8 @@ import { compareApplicationFolders, textEditorKeys } from '../folder-comparison'
 import { expectChosen, pickAction, pickOption } from '../select'
 import { journeyApplications, journeyURL, serviceDesk } from '../server-settings'
 import { useJourneySession } from '../sessions'
+import { applicationText } from '../picker-labels'
+import { text } from '../texts'
 import { expectForm, pick, pickLabelled, save, sample } from '../service-desk-studio'
 import {
   addEntityField,
@@ -60,7 +62,11 @@ test.describe('the author builds the service desk with Studio only', () => {
   async function createPage(page: Page, name: string) {
     await createResource(page, 'page', name)
     await openFormTab(page)
-    await expect(page.getByTestId('studio-page-editor').getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(name)
+    await expect(
+      page
+        .getByTestId('studio-page-editor')
+        .getByRole('textbox', { name: text('shell.studio.field.page.name'), exact: true }),
+    ).toHaveValue(name)
   }
 
   // The Form tab stays mounted while the Design tab shows, and repeats its test ids. A Design step passes the design
@@ -70,7 +76,11 @@ test.describe('the author builds the service desk with Studio only', () => {
     await openKind(page, 'page')
     await page.getByTestId('studio-group-page').getByRole('link', { name: title, exact: true }).click()
     await openFormTab(page)
-    await expect(page.getByTestId('studio-page-editor').getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(name)
+    await expect(
+      page
+        .getByTestId('studio-page-editor')
+        .getByRole('textbox', { name: text('shell.studio.field.page.name'), exact: true }),
+    ).toHaveValue(name)
   }
 
   // The dialog fades out after a choice, and a drag that starts under it does not reach the canvas. The canvas then
@@ -83,7 +93,7 @@ test.describe('the author builds the service desk with Studio only', () => {
   }
 
   async function openDesign(page: Page) {
-    await page.getByRole('tab', { name: 'Design', exact: true }).click()
+    await page.getByRole('tab', { name: text('shell.studio.design'), exact: true }).click()
   }
 
   /** The canvas frame of the widget at `pointer`. */
@@ -121,10 +131,12 @@ test.describe('the author builds the service desk with Studio only', () => {
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio`)
 
-    await page.getByRole('button', { name: 'New application…', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.newApplication.button'), exact: true }).click()
     const dialog = await waitForDialog(page)
-    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('ServiceDesk')
-    await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+    await dialog
+      .getByRole('textbox', { name: text('shell.studio.newApplication.name'), exact: true })
+      .fill('ServiceDesk')
+    await dialog.getByRole('button', { name: text('shell.studio.newApplication.create'), exact: true }).click()
     await expect(page).toHaveURL(/app=ServiceDesk$/)
   })
 
@@ -133,8 +145,8 @@ test.describe('the author builds the service desk with Studio only', () => {
     await page.goto(`${journeyURL}/studio?app=ServiceDesk`)
 
     await page
-      .getByRole('navigation', { name: 'Menu', exact: true })
-      .getByRole('link', { name: 'Settings', exact: true })
+      .getByRole('navigation', { name: text('shell.navigation.menu'), exact: true })
+      .getByRole('link', { name: text('shell.studio.nav.settings'), exact: true })
       .click()
     await expectForm(page)
     await pick(page, 'studio-field-/timeZone', '(UTC+07:00) Asia/Ho Chi Minh')
@@ -166,14 +178,14 @@ test.describe('the author builds the service desk with Studio only', () => {
     const editorKeys = textEditorKeys(serviceDesk)
 
     const add = page.getByTestId('studio-text-add')
-    for (const [key, text] of Object.entries(english)) {
+    for (const [key, englishText] of Object.entries(english)) {
       if (!editorKeys.has(key)) continue
-      await add.getByRole('textbox', { name: 'New key', exact: true }).fill(key)
-      await add.getByRole('textbox', { name: 'en', exact: true }).fill(text)
+      await add.getByRole('textbox', { name: text('shell.studio.texts.newKey'), exact: true }).fill(key)
+      await add.getByRole('textbox', { name: 'en', exact: true }).fill(englishText)
       await add.getByRole('textbox', { name: 'vi', exact: true }).fill(vietnamese[key])
       // Ant Design adds "loading" to the name while the button is busy.
       await add.getByRole('button', { name: /^(loading )?Add key$/ }).click()
-      await expect(add.getByRole('textbox', { name: 'New key', exact: true })).toHaveValue('')
+      await expect(add.getByRole('textbox', { name: text('shell.studio.texts.newKey'), exact: true })).toHaveValue('')
       await expectForm(page)
     }
   })
@@ -182,14 +194,14 @@ test.describe('the author builds the service desk with Studio only', () => {
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio?app=ServiceDesk`)
 
-    const text = await labelTexts()
+    const labelText = await labelTexts()
     await page
-      .getByRole('navigation', { name: 'Menu', exact: true })
-      .getByRole('link', { name: 'Settings', exact: true })
+      .getByRole('navigation', { name: text('shell.navigation.menu'), exact: true })
+      .getByRole('link', { name: text('shell.studio.nav.settings'), exact: true })
       .click()
     await expectForm(page)
-    await writeLabel(page, 'studio-field-/label', text('application.title'))
-    await writeLabel(page, 'studio-field-/description', text('application.description'))
+    await writeLabel(page, 'studio-field-/label', labelText('application.title'))
+    await writeLabel(page, 'studio-field-/description', labelText('application.description'))
     await save(page)
   })
 
@@ -197,7 +209,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio?app=ServiceDesk`)
 
-    const text = await labelTexts()
+    const labelText = await labelTexts()
     for (const [name, key] of [
       ['requester', 'role.requester'],
       ['agent', 'role.agent'],
@@ -207,7 +219,7 @@ test.describe('the author builds the service desk with Studio only', () => {
       // The editor of the previous role stays on screen until the new role replaces it, so wait for the file.
       await expect(page.getByTestId('studio-resource-details')).toHaveAttribute('data-file', `roles/${name}.json`)
       await expectForm(page)
-      await writeLabel(page, 'studio-field-/label', text(key))
+      await writeLabel(page, 'studio-field-/label', labelText(key))
       await save(page)
       await expectForm(page)
     }
@@ -228,10 +240,10 @@ test.describe('the author builds the service desk with Studio only', () => {
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio?app=ServiceDesk`)
 
-    const text = await labelTexts()
+    const labelText = await labelTexts()
     await createResource(page, 'entity', 'Category')
     await expectForm(page)
-    await writeLabel(page, 'studio-field-/label', text('category.label'))
+    await writeLabel(page, 'studio-field-/label', labelText('category.label'))
 
     await openEntityField(page, 0)
     await page.getByTestId('studio-field-/fields/0/required').getByRole('checkbox').check()
@@ -263,7 +275,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     await page.getByTestId('studio-field-/sync').getByRole('checkbox').check()
     await expect(page.getByTestId('studio-seed-grid')).toBeVisible()
 
-    const addRecord = page.getByRole('button', { name: 'Add record', exact: true })
+    const addRecord = page.getByRole('button', { name: text('shell.studio.seed.addRecord'), exact: true })
     for (let index = 0; index < 3; index++) {
       await addRecord.click()
     }
@@ -287,10 +299,10 @@ test.describe('the author builds the service desk with Studio only', () => {
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio?app=ServiceDesk`)
 
-    const text = await labelTexts()
+    const labelText = await labelTexts()
     await createResource(page, 'entity', 'Ticket')
     await expectForm(page)
-    await writeLabel(page, 'studio-field-/label', text('ticket.label'))
+    await writeLabel(page, 'studio-field-/label', labelText('ticket.label'))
 
     async function addField(index: number, name: string) {
       await addEntityField(page, index)
@@ -377,7 +389,9 @@ test.describe('the author builds the service desk with Studio only', () => {
     await values.getByRole('combobox').press('Backspace')
     await expect(values.getByText('reopened', { exact: true })).toHaveCount(0)
     // Studio's removal message covers the drawer's Close button for 10 seconds, so the drawer closes after it is gone.
-    await expect(page.getByRole('button', { name: 'Undo removal', exact: true })).toBeHidden({ timeout: 15_000 })
+    await expect(page.getByRole('button', { name: text('shell.studio.undoRemoval'), exact: true })).toBeHidden({
+      timeout: 15_000,
+    })
     await closeEntityField(page)
     // Studio names the migration after the UTC time of the save, so a fixed clock gives the committed file name.
     await page.clock.setFixedTime(new Date('2026-10-25T12:00:00Z'))
@@ -417,14 +431,14 @@ test.describe('the author builds the service desk with Studio only', () => {
       if (list.aggregate !== undefined) {
         const groupBy = page.getByTestId('studio-field-/aggregate/groupBy')
         for (const [index, column] of list.aggregate.groupBy.entries()) {
-          await groupBy.getByRole('button', { name: 'Add', exact: true }).click()
+          await groupBy.getByRole('button', { name: text('shell.studio.addItem'), exact: true }).click()
           await page.getByTestId(`studio-field-/aggregate/groupBy/${index}`).getByRole('textbox').fill(column)
         }
         if (list.aggregate.groupBy.length === 0) {
           // The form has no empty array to start from, so the author adds an entry and removes it to write `[]`.
-          await groupBy.getByRole('button', { name: 'Add', exact: true }).click()
+          await groupBy.getByRole('button', { name: text('shell.studio.addItem'), exact: true }).click()
           // A single Remove is the row's trash icon, not an entry of a "…" menu.
-          await groupBy.getByRole('button', { name: 'Remove', exact: true }).click()
+          await groupBy.getByRole('button', { name: text('shell.studio.removeItem'), exact: true }).click()
         }
         for (const [index, measure] of list.aggregate.measures.entries()) {
           const at = `studio-field-/aggregate/measures/${index}`
@@ -448,7 +462,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio?app=ServiceDesk`)
 
-    const text = await labelTexts()
+    const labelText = await labelTexts()
     const form = await sample<SampleForm>('forms/ticket-edit.json')
     await createResource(page, 'form', 'TicketEdit')
     await openFormTab(page)
@@ -473,7 +487,7 @@ test.describe('the author builds the service desk with Studio only', () => {
       await name.press('Enter')
       await expect(sectionTitle(index)).toHaveText(section.name!)
       const titleKey = section.title.textKey
-      await writeLabel(panel, `studio-field-/sections/${index}/title`, text(titleKey))
+      await writeLabel(panel, `studio-field-/sections/${index}/title`, labelText(titleKey))
       for (const [position, field] of section.fields.entries()) {
         const button = panel.getByTestId(`studio-form-palette-${field.field}`)
         if (position === 0) {
@@ -501,7 +515,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     for (const [index, step] of form.steps!.entries()) {
       await panel.getByTestId('studio-form-add-step').click()
       await expect(outlineRow('studio-outline-step', `/steps/${index}`)).toHaveAttribute('aria-current', 'true')
-      await writeLabel(panel, `studio-field-/steps/${index}/title`, text(step.title.textKey))
+      await writeLabel(panel, `studio-field-/steps/${index}/title`, labelText(step.title.textKey))
     }
     await panel.getByTestId('studio-form-add-section').click()
     await expect(sectionTitle(1)).toBeVisible()
@@ -526,7 +540,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio?app=ServiceDesk`)
 
-    const text = await labelTexts()
+    const labelText = await labelTexts()
     for (const [name, file] of [
       ['TicketTriage', 'forms/ticket-triage.json'],
       ['TicketResolution', 'forms/ticket-resolution.json'],
@@ -541,7 +555,7 @@ test.describe('the author builds the service desk with Studio only', () => {
         await (sectionIndex === 0 ? openListItem(page, '/sections', 0) : addListItem(page, '/sections'))
         await page.getByTestId(`studio-field-/sections/${sectionIndex}/name`).getByRole('textbox').fill(section.name!)
         const titleKey = section.title.textKey
-        await writeLabel(page, `studio-field-/sections/${sectionIndex}/title`, text(titleKey))
+        await writeLabel(page, `studio-field-/sections/${sectionIndex}/title`, labelText(titleKey))
         for (const [fieldIndex, field] of section.fields.entries()) {
           // A new section starts with no fields. The starter section has its first field already.
           if (sectionIndex > 0 || fieldIndex > 0) {
@@ -572,11 +586,11 @@ test.describe('the author builds the service desk with Studio only', () => {
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio?app=ServiceDesk`)
 
-    const text = await labelTexts()
+    const labelText = await labelTexts()
     await createResource(page, 'process', 'TicketHandling')
     await openFormTab(page)
     await pick(page, 'studio-field-/entity', 'Ticket')
-    await writeLabel(page, 'studio-field-/title', text('processes.ticketHandling.title'))
+    await writeLabel(page, 'studio-field-/title', labelText('processes.ticketHandling.title'))
     await processStepAction(page, 0, 'shell.studio.delete')
 
     const stepCard = (index: number) => page.getByTestId(`studio-step-${index}`)
@@ -594,8 +608,14 @@ test.describe('the author builds the service desk with Studio only', () => {
     ]
     // Every name exists before any transition is picked, because the pickers offer only named steps.
     for (const [index, [name, type]] of steps.entries()) {
-      await pickAction(page.getByRole('combobox', { name: 'Add step', exact: true }), type, stepCard(index))
-      await stepCard(index).getByRole('textbox', { name: 'Step name', exact: true }).fill(name)
+      await pickAction(
+        page.getByRole('combobox', { name: text('shell.studio.process.addStep'), exact: true }),
+        type,
+        stepCard(index),
+      )
+      await stepCard(index)
+        .getByRole('textbox', { name: text('shell.studio.field.process.steps.name'), exact: true })
+        .fill(name)
     }
 
     // The notify fields of a notify step or of an escalation's notify, at the pointer of the notify. The open page is
@@ -612,7 +632,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     ) {
       await page
         .getByTestId(`studio-field-${pointer}/to`)
-        .getByRole('button', { name: 'Add recipient', exact: true })
+        .getByRole('button', { name: text('shell.studio.process.addRecipient'), exact: true })
         .click()
       const recipient = `studio-field-${pointer}/to/0`
       if ('role' in spec.to) {
@@ -634,15 +654,20 @@ test.describe('the author builds the service desk with Studio only', () => {
           .getByRole('checkbox', { name: channel, exact: true })
           .check()
       }
-      await writeLabel(page, `studio-field-${pointer}/message/subject`, text(spec.subject))
-      await writeLabel(page, `studio-field-${pointer}/message/body`, text(spec.body))
+      await writeLabel(page, `studio-field-${pointer}/message/subject`, labelText(spec.subject))
+      await writeLabel(page, `studio-field-${pointer}/message/body`, labelText(spec.body))
       const values = page.getByTestId(`studio-field-${pointer}/message/values`)
       for (const [placeholder, expression] of spec.values) {
         await addMapping(values)
-        await values.getByRole('textbox', { name: 'Placeholder', exact: true }).last().fill(placeholder)
+        await values
+          .getByRole('textbox', { name: text('shell.studio.process.placeholder'), exact: true })
+          .last()
+          .fill(placeholder)
         const value = page.getByTestId(`studio-field-${pointer}/message/values/${placeholder}`)
         await expect(value.locator('.cm-editor')).toBeVisible()
-        await value.getByRole('textbox', { name: 'Expression', exact: true }).fill(expression)
+        await value
+          .getByRole('textbox', { name: text('shell.studio.process.expression'), exact: true })
+          .fill(expression)
       }
     }
 
@@ -652,7 +677,7 @@ test.describe('the author builds the service desk with Studio only', () => {
         const row = page.getByTestId(`studio-field-/steps/${index}/set/${field}`)
         await pickAction(stepCard(index).getByRole('combobox', { name: 'Add Set', exact: true }), field, row)
         await expect(row.locator('.cm-editor')).toBeVisible()
-        await row.getByRole('textbox', { name: 'Expression', exact: true }).fill(expression)
+        await row.getByRole('textbox', { name: text('shell.studio.process.expression'), exact: true }).fill(expression)
       }
       await pick(page, `studio-field-/steps/${index}/next`, next)
     }
@@ -670,7 +695,10 @@ test.describe('the author builds the service desk with Studio only', () => {
     ) {
       await pick(page, `studio-field-/steps/${index}/label/textKey`, spec.label, spec.label)
       if ('role' in spec.assignee) {
-        await page.getByTestId(`studio-field-/steps/${index}/assignee`).getByText('Role', { exact: true }).click()
+        await page
+          .getByTestId(`studio-field-/steps/${index}/assignee`)
+          .getByText(text('shell.studio.field.process.steps.assignee.mode.role'), { exact: true })
+          .click()
         await pickLabelled(page, `studio-field-/steps/${index}/assignee/role`, 'roles', spec.assignee.role)
       } else {
         const user = page.getByTestId(`studio-field-/steps/${index}/assignee/user`)
@@ -683,23 +711,34 @@ test.describe('the author builds the service desk with Studio only', () => {
         const row = `/steps/${index}/escalations/${position}`
         await page
           .getByTestId(`studio-field-/steps/${index}/escalations`)
-          .getByRole('button', { name: 'Add escalation', exact: true })
+          .getByRole('button', { name: text('shell.studio.process.addEscalation'), exact: true })
           .click()
         const fields = page.getByTestId(`studio-field-${row}`)
-        await fields.getByRole('textbox', { name: 'Escalate after', exact: true }).fill(escalation.after)
+        await fields
+          .getByRole('textbox', { name: text('shell.studio.field.process.steps.escalations.after'), exact: true })
+          .fill(escalation.after)
         if (escalation.notify) {
-          await fields.getByRole('switch', { name: 'Notify', exact: true }).click()
+          await fields
+            .getByRole('switch', { name: text('shell.studio.field.process.steps.escalations.notify'), exact: true })
+            .click()
           await notify(`${row}/notify`, escalation.notify)
         }
         if (escalation.reassign) {
           // A new reassign starts as a user, so the Role radio is picked before the role.
-          await fields.getByRole('switch', { name: 'Reassign', exact: true }).click()
-          await page.getByTestId(`studio-field-${row}/reassign`).getByText('Role', { exact: true }).click()
+          await fields
+            .getByRole('switch', { name: text('shell.studio.field.process.steps.escalations.reassign'), exact: true })
+            .click()
+          await page
+            .getByTestId(`studio-field-${row}/reassign`)
+            .getByText(text('shell.studio.field.process.steps.escalations.reassign.mode.role'), { exact: true })
+            .click()
           await pickLabelled(page, `studio-field-${row}/reassign/role`, 'roles', escalation.reassign.role)
         }
       }
       for (const [position, outcome] of spec.outcomes.entries()) {
-        await stepCard(index).getByRole('button', { name: 'Add outcome', exact: true }).click()
+        await stepCard(index)
+          .getByRole('button', { name: text('shell.studio.process.addOutcome'), exact: true })
+          .click()
         await page
           .getByTestId(`studio-field-/steps/${index}/outcomes/${position}/name`)
           .getByRole('textbox')
@@ -738,7 +777,7 @@ test.describe('the author builds the service desk with Studio only', () => {
           after: 'P3D',
           notify: {
             to: { role: 'service-desk-lead' },
-            channels: ['In-app'],
+            channels: [text('shell.studio.process.channelInApp')],
             subject: 'ticket.late.subject',
             body: 'ticket.late.body',
             values: [['number', 'number']],
@@ -749,7 +788,7 @@ test.describe('the author builds the service desk with Studio only', () => {
           after: 'P3D',
           notify: {
             to: { user: 'assignedAgent' },
-            channels: ['In-app', 'Email'],
+            channels: [text('shell.studio.process.channelInApp'), text('shell.studio.process.channelEmail')],
             subject: 'ticket.late.subject',
             body: 'ticket.late.body',
             values: [['number', 'number']],
@@ -763,7 +802,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     await pick(page, 'studio-field-/steps/5/operation', 'notify')
     await notify('/steps/5', {
       to: { user: 'requester' },
-      channels: ['In-app', 'Email'],
+      channels: [text('shell.studio.process.channelInApp'), text('shell.studio.process.channelEmail')],
       subject: 'ticket.resolved.subject',
       body: 'ticket.resolved.body',
       values: [
@@ -789,7 +828,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     const condition = page.getByTestId('studio-field-/startCondition/expression')
     await expect(condition.locator('.cm-editor')).toBeVisible()
     await condition.getByRole('textbox').fill("status == 'draft'")
-    await writeLabel(page, 'studio-field-/startCondition/message', text('ticket.cannotSubmit'))
+    await writeLabel(page, 'studio-field-/startCondition/message', labelText('ticket.cannotSubmit'))
     await save(page)
     await expectForm(page)
   })
@@ -798,31 +837,33 @@ test.describe('the author builds the service desk with Studio only', () => {
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio?app=ServiceDesk`)
 
-    const text = await labelTexts()
+    const labelText = await labelTexts()
     await createPage(page, 'TicketForm')
-    await writeLabel(page, 'studio-field-/title', text('pages.ticketForm.title'))
+    await writeLabel(page, 'studio-field-/title', labelText('pages.ticketForm.title'))
     await pick(page, 'studio-field-/widgets/0/type', 'form')
     await pick(page, 'studio-field-/widgets/0/form', 'TicketEdit')
-    await page.getByRole('button', { name: 'Add action', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.page.addAction'), exact: true }).click()
     await pick(page, 'studio-field-/widgets/0/actions/0/process', 'TicketHandling')
-    await writeLabel(page, 'studio-field-/widgets/0/actions/0/label', text('ticket.submit'))
+    await writeLabel(page, 'studio-field-/widgets/0/actions/0/label', labelText('ticket.submit'))
     await save(page)
 
     // The starter widget of a new page is the task inbox, which is what MyTasks needs.
     await createPage(page, 'MyTasks')
-    await writeLabel(page, 'studio-field-/title', text('pages.myTasks.title'))
+    await writeLabel(page, 'studio-field-/title', labelText('pages.myTasks.title'))
     await save(page)
 
     // The detail page takes the ticket as a required parameter. Its detail widget is laid out on the Design tab later,
     // because the canvas draws nothing while any file has an error. The starter Home page and its site entry have errors
     // until the author finishes the site.
     await createPage(page, 'TicketDetail')
-    await writeLabel(page, 'studio-field-/title', text('pages.ticketDetail.title'))
-    await page.getByRole('button', { name: 'Add parameter', exact: true }).click()
-    await page.getByRole('textbox', { name: 'Parameter name', exact: true }).fill('ticket')
+    await writeLabel(page, 'studio-field-/title', labelText('pages.ticketDetail.title'))
+    await page.getByRole('button', { name: text('shell.studio.page.addParameter'), exact: true }).click()
+    await page
+      .getByRole('textbox', { name: text('shell.studio.field.page.parameters.name'), exact: true })
+      .fill('ticket')
     await pick(page, 'studio-field-/parameters/0/type', 'reference')
     await pick(page, 'studio-field-/parameters/0/target', 'Ticket')
-    await page.getByRole('switch', { name: 'Required', exact: true }).click()
+    await page.getByRole('switch', { name: text('shell.studio.field.page.parameters.required'), exact: true }).click()
     await save(page)
   })
 
@@ -831,13 +872,13 @@ test.describe('the author builds the service desk with Studio only', () => {
     // The page names load with the application, so TicketForm is offered below.
     await page.goto(`${journeyURL}/studio?app=ServiceDesk`)
 
-    const text = await labelTexts()
+    const labelText = await labelTexts()
     for (const [name, titleKey, list] of [
       ['MyTickets', 'pages.myTickets.title', 'MyTicketList'],
       ['AllTickets', 'pages.allTickets.title', 'AllTicketList'],
     ]) {
       await createPage(page, name)
-      await writeLabel(page, 'studio-field-/title', text(titleKey))
+      await writeLabel(page, 'studio-field-/title', labelText(titleKey))
       await pick(page, 'studio-field-/widgets/0/type', 'table')
       await pick(page, 'studio-field-/widgets/0/dataSource', list)
       // The row actions open the ticket in its form and show it on the detail page, and a toolbar action starts a new
@@ -851,10 +892,10 @@ test.describe('the author builds the service desk with Studio only', () => {
         const action = `studio-field-/widgets/0/${kind}/${index}`
         await page
           .getByTestId(`studio-field-/widgets/0/${kind}`)
-          .getByRole('button', { name: 'Add navigate action', exact: true })
+          .getByRole('button', { name: text('shell.studio.page.addNavigateAction'), exact: true })
           .click()
         await pickLabelled(page, `${action}/page`, 'pages', target)
-        await writeLabel(page, `${action}/label`, text(key))
+        await writeLabel(page, `${action}/label`, labelText(key))
         if (kind === 'rowActions') {
           // The record of the form link and the ticket parameter of the detail link both take the id of the row.
           const input = parameter ? `${action}/parameters/${parameter}` : `${action}/record`
@@ -869,9 +910,9 @@ test.describe('the author builds the service desk with Studio only', () => {
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio?app=ServiceDesk`)
 
-    const text = await labelTexts()
+    const labelText = await labelTexts()
     await createPage(page, 'Dashboard')
-    await writeLabel(page, 'studio-field-/title', text('pages.dashboard.title'))
+    await writeLabel(page, 'studio-field-/title', labelText('pages.dashboard.title'))
     await save(page)
   })
 
@@ -879,16 +920,19 @@ test.describe('the author builds the service desk with Studio only', () => {
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio?app=ServiceDesk`)
 
-    const text = await labelTexts()
+    const labelText = await labelTexts()
     await openKind(page, 'site')
     await page.getByTestId('studio-group-site').getByRole('link').click()
     await expectForm(page)
 
-    await page.getByTestId('studio-field-/locales/available').getByRole('button', { name: 'Add', exact: true }).click()
+    await page
+      .getByTestId('studio-field-/locales/available')
+      .getByRole('button', { name: text('shell.studio.addItem'), exact: true })
+      .click()
     await page.getByTestId('studio-field-/locales/available/1').getByRole('textbox').fill('vi')
     // The starter texts are deleted, so the site's title is typed too. Without it the design canvases stay blank.
-    await writeLabel(page, 'studio-field-/title', text('site.title'))
-    await writeLabel(page, 'studio-field-/description', text('site.description'))
+    await writeLabel(page, 'studio-field-/title', labelText('site.title'))
+    await writeLabel(page, 'studio-field-/description', labelText('site.description'))
 
     // The starter site has the entry for Home, which the author turns into the first entry.
     const navigation: [page: string, key: string, icon: string][] = [
@@ -900,18 +944,19 @@ test.describe('the author builds the service desk with Studio only', () => {
     for (const [index, [target, key, icon]] of navigation.entries()) {
       await (index === 0 ? openListItem(page, '/navigation', 0) : addListItem(page, '/navigation'))
       await pickLabelled(page, `studio-field-/navigation/${index}/page`, 'pages', target)
-      await writeLabel(page, `studio-field-/navigation/${index}/label`, text(key))
+      await writeLabel(page, `studio-field-/navigation/${index}/label`, labelText(key))
       await pick(page, `studio-field-/navigation/${index}/icon`, icon)
       await doneListItem(page)
     }
     // The Service desk allows only accounts, so the site names that provider.
-    await page.getByRole('button', { name: 'Add provider', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.site.addProvider'), exact: true }).click()
     await pickOption(page.getByTestId('studio-field-/signIn/0').getByRole('combobox'), 'accounts')
     await save(page)
     await expectForm(page)
 
     // The sample has no Home page, and nothing points to it now.
-    const home = page.getByTestId('studio-group-page').getByRole('link', { name: 'Home', exact: true })
+    // The blank application template names its starter page Home. That is not a platform text, so the name is a pattern.
+    const home = page.getByTestId('studio-group-page').getByRole('link', { name: /^Home$/ })
     await openKind(page, 'page')
     await home.click()
     await openFormTab(page)
@@ -952,7 +997,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     await expect(page.getByTestId('studio-step-5')).toContainText('tellRequester')
     await page
       .getByTestId('studio-field-/steps/5/open')
-      .getByRole('checkbox', { name: 'Open a page', exact: true })
+      .getByRole('checkbox', { name: text('shell.studio.field.process.steps.open'), exact: true })
       .check()
     await pickLabelled(page, 'studio-field-/steps/5/open/page', 'pages', 'TicketDetail')
     // The page has a ticket parameter, so the mapping key is picked from its parameters.
@@ -963,7 +1008,7 @@ test.describe('the author builds the service desk with Studio only', () => {
       row,
     )
     await expect(row.locator('.cm-editor')).toBeVisible()
-    await row.getByRole('textbox', { name: 'Expression', exact: true }).fill('id')
+    await row.getByRole('textbox', { name: text('shell.studio.process.expression'), exact: true }).fill('id')
     await save(page)
     await expectForm(page)
   })
@@ -976,7 +1021,8 @@ test.describe('the author builds the service desk with Studio only', () => {
     // The names load with the application, so the new data sources and AllTickets are offered below.
     await page.goto(`${journeyURL}/studio?app=ServiceDesk`)
 
-    const text = await labelTexts()
+    const labelText = await labelTexts()
+    const titleLabel = await applicationText(serviceDesk, 'ticket.title')
     await openPage(page, 'Dashboard')
     await openDesign(page)
     const panel = page.getByTestId('studio-design-panel')
@@ -1011,15 +1057,15 @@ test.describe('the author builds the service desk with Studio only', () => {
       await dragOnto(`studio-data-dataSource-${tile.dataSource}`, list(tiles))
       await chooseBinding(page, 'kpi')
       await expect(panel.getByTestId(`studio-widget-${base}`)).toBeVisible()
-      await writeLabel(panel, `studio-field-${base}/label`, text(tile.label))
+      await writeLabel(panel, `studio-field-${base}/label`, labelText(tile.label))
       if (tile.show) {
         // The open tile links to the table of every ticket.
         await panel
           .getByTestId(`studio-field-${base}/navigate`)
-          .getByRole('button', { name: 'Add navigate action', exact: true })
+          .getByRole('button', { name: text('shell.studio.page.addNavigateAction'), exact: true })
           .click()
         await pickLabelled(panel, `studio-field-${base}/navigate/page`, 'pages', 'AllTickets')
-        await writeLabel(panel, `studio-field-${base}/navigate/label`, text(tile.show))
+        await writeLabel(panel, `studio-field-${base}/navigate/label`, labelText(tile.show))
       }
     }
 
@@ -1029,8 +1075,8 @@ test.describe('the author builds the service desk with Studio only', () => {
     await dragOnto('studio-data-dataSource-OpenTicketsByCategory', list('/widgets/0/columns/1/widgets'))
     await chooseBinding(page, 'chart')
     await expect(panel.getByTestId(`studio-widget-${chart}`)).toBeVisible()
-    await writeLabel(panel, `studio-field-${chart}/measures/0/label`, text('dashboard.byCategory.open'))
-    await writeLabel(panel, `studio-field-${chart}/title`, text('dashboard.byCategory.title'))
+    await writeLabel(panel, `studio-field-${chart}/measures/0/label`, labelText('dashboard.byCategory.open'))
+    await writeLabel(panel, `studio-field-${chart}/title`, labelText('dashboard.byCategory.title'))
 
     // Typed labels have no texts on the server until Save, and the canvas draws nothing while a file has an error. So the
     // chart is saved before the table is dragged onto it.
@@ -1041,22 +1087,23 @@ test.describe('the author builds the service desk with Studio only', () => {
     await dragTo(page, 'studio-page-design', frame(page, '/widgets/1'), frame(page, chart), 0.75)
     await expect(page.getByTestId('studio-palette-announcement')).toContainText('Moved table to Page')
     await expect(frame(page, '/widgets/0/columns/1/widgets/1')).toBeVisible()
-    await page.getByRole('button', { name: 'Undo', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.undo'), exact: true }).click()
     await expect(frame(page, '/widgets/0/columns/1/widgets/1')).toHaveCount(0)
-    await expect(frame(page, '/widgets/1').getByRole('columnheader', { name: 'Title', exact: true })).toBeVisible()
+    await expect(frame(page, '/widgets/1').getByRole('columnheader', { name: titleLabel, exact: true })).toBeVisible()
     // Undo brings back the saved state, so there is nothing to save.
-    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled()
+    await expect(page.getByRole('button', { name: text('shell.studio.save'), exact: true })).toBeDisabled()
   })
 
   test('the author builds the two notify processes and the schedule and delete triggers', async ({ page }) => {
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio?app=ServiceDesk`)
 
-    const text = await labelTexts()
+    const labelText = await labelTexts()
     const stepCard = (index: number) => page.getByTestId(`studio-step-${index}`)
 
     // A new trigger starts as an event trigger, and only picking an event and clearing it removes the key. The sample
     // has no event, so one exists until both triggers are built.
+    // The journey names its event Placeholder. That is not a platform text, so the locators below take a pattern for it.
     await createResource(page, 'event', 'Placeholder')
     await openFormTab(page)
     await pick(page, 'studio-field-/entity', 'Ticket')
@@ -1067,7 +1114,7 @@ test.describe('the author builds the service desk with Studio only', () => {
       const field = page.getByTestId('studio-field-/event')
       await field.hover()
       await field.getByRole('img', { name: 'close-circle', exact: true }).click()
-      await expect(field.getByTitle('Placeholder', { exact: true })).toHaveCount(0)
+      await expect(field.getByTitle(/^Placeholder$/)).toHaveCount(0)
     }
 
     async function buildNotifyProcess(
@@ -1084,11 +1131,11 @@ test.describe('the author builds the service desk with Studio only', () => {
       await createResource(page, 'process', name)
       await openFormTab(page)
       const titleKey = `processes.${name.charAt(0).toLowerCase()}${name.slice(1)}.title`
-      await writeLabel(page, 'studio-field-/title', text(titleKey))
+      await writeLabel(page, 'studio-field-/title', labelText(titleKey))
       await page.getByRole('radio', { name: /^Parameters/ }).click()
       await expect(page.getByTestId('studio-field-/entity')).toHaveCount(0)
       for (const [index, [parameter, type]] of parameters.entries()) {
-        await page.getByRole('button', { name: 'Add parameter', exact: true }).click()
+        await page.getByRole('button', { name: text('shell.studio.process.addParameter'), exact: true }).click()
         await page.getByTestId(`studio-field-/parameters/${index}/name`).getByRole('textbox').fill(parameter)
         await pick(page, `studio-field-/parameters/${index}/type`, type)
       }
@@ -1097,14 +1144,20 @@ test.describe('the author builds the service desk with Studio only', () => {
         [step.name, 'operation'],
         ['done', 'end'],
       ].entries()) {
-        await pickAction(page.getByRole('combobox', { name: 'Add step', exact: true }), type, stepCard(index))
-        await stepCard(index).getByRole('textbox', { name: 'Step name', exact: true }).fill(stepName)
+        await pickAction(
+          page.getByRole('combobox', { name: text('shell.studio.process.addStep'), exact: true }),
+          type,
+          stepCard(index),
+        )
+        await stepCard(index)
+          .getByRole('textbox', { name: text('shell.studio.field.process.steps.name'), exact: true })
+          .fill(stepName)
       }
 
       await pick(page, 'studio-field-/steps/0/operation', 'notify')
       await page
         .getByTestId('studio-field-/steps/0/to')
-        .getByRole('button', { name: 'Add recipient', exact: true })
+        .getByRole('button', { name: text('shell.studio.process.addRecipient'), exact: true })
         .click()
       await page
         .getByTestId('studio-field-/steps/0/to/0')
@@ -1114,22 +1167,27 @@ test.describe('the author builds the service desk with Studio only', () => {
       await pickLabelled(page, 'studio-field-/steps/0/to/0/role', 'roles', 'service-desk-lead')
       await page
         .getByTestId('studio-field-/steps/0/channels')
-        .getByRole('checkbox', { name: 'In-app', exact: true })
+        .getByRole('checkbox', { name: text('shell.studio.process.channelInApp'), exact: true })
         .check()
-      await writeLabel(page, 'studio-field-/steps/0/message/subject', text(step.subject))
-      await writeLabel(page, 'studio-field-/steps/0/message/body', text(step.body))
+      await writeLabel(page, 'studio-field-/steps/0/message/subject', labelText(step.subject))
+      await writeLabel(page, 'studio-field-/steps/0/message/body', labelText(step.body))
       const values = page.getByTestId('studio-field-/steps/0/message/values')
       for (const [placeholder, expression] of step.values) {
         await addMapping(values)
-        await values.getByRole('textbox', { name: 'Placeholder', exact: true }).last().fill(placeholder)
+        await values
+          .getByRole('textbox', { name: text('shell.studio.process.placeholder'), exact: true })
+          .last()
+          .fill(placeholder)
         const value = page.getByTestId(`studio-field-/steps/0/message/values/${placeholder}`)
         await expect(value.locator('.cm-editor')).toBeVisible()
-        await value.getByRole('textbox', { name: 'Expression', exact: true }).fill(expression)
+        await value
+          .getByRole('textbox', { name: text('shell.studio.process.expression'), exact: true })
+          .fill(expression)
       }
       if (step.page !== undefined) {
         await page
           .getByTestId('studio-field-/steps/0/open')
-          .getByRole('checkbox', { name: 'Open a page', exact: true })
+          .getByRole('checkbox', { name: text('shell.studio.field.process.steps.open'), exact: true })
           .check()
         await pickLabelled(page, 'studio-field-/steps/0/open/page', 'pages', step.page)
       }
@@ -1171,7 +1229,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     await pick(page, 'studio-field-/timeZone', '(UTC+07:00) Asia/Ho Chi Minh')
     await pick(page, 'studio-field-/process', 'DailyOverdueReminder')
     const schedule = page.getByTestId('studio-field-/parameters')
-    await schedule.getByRole('button', { name: 'Add', exact: true }).click()
+    await schedule.getByRole('button', { name: text('shell.studio.addItem'), exact: true }).click()
     await schedule.getByRole('spinbutton', { name: 'daysOverdue', exact: true }).fill('1')
     await save(page)
 
@@ -1180,12 +1238,15 @@ test.describe('the author builds the service desk with Studio only', () => {
     await pick(page, 'studio-field-/type', 'dataChange')
     await dropEvent()
     await pick(page, 'studio-field-/entity', 'Ticket')
-    await page.getByTestId('studio-field-/on').getByRole('button', { name: 'Add', exact: true }).click()
+    await page
+      .getByTestId('studio-field-/on')
+      .getByRole('button', { name: text('shell.studio.addItem'), exact: true })
+      .click()
     await pick(page, 'studio-field-/on/0', 'delete')
     await pick(page, 'studio-field-/process', 'TellLeadTicketDeleted')
     const deleted = page.getByTestId('studio-field-/parameters')
     for (const parameter of ['number', 'title']) {
-      await deleted.getByRole('button', { name: 'Add', exact: true }).click()
+      await deleted.getByRole('button', { name: text('shell.studio.addItem'), exact: true }).click()
       const value = page.getByTestId(`studio-field-/parameters/${parameter}`)
       await expect(value.locator('.cm-editor')).toBeVisible()
       await value.getByRole('textbox').fill(parameter)
@@ -1193,7 +1254,10 @@ test.describe('the author builds the service desk with Studio only', () => {
     await save(page)
 
     await openKind(page, 'event')
-    await page.getByTestId('studio-group-event').getByRole('link', { name: 'Placeholder', exact: true }).click()
+    await page
+      .getByTestId('studio-group-event')
+      .getByRole('link', { name: /^Placeholder$/ })
+      .click()
     await deleteResource(page)
     await expect(page.getByTestId('studio-group-event').getByRole('link')).toHaveCount(0)
   })
@@ -1201,7 +1265,7 @@ test.describe('the author builds the service desk with Studio only', () => {
   test('the author builds the three access policies in the policy matrix', async ({ page }) => {
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio?app=ServiceDesk`)
-    await page.getByText('Policy matrix', { exact: true }).click()
+    await page.getByText(text('shell.studio.view.policies'), { exact: true }).click()
 
     // The matrix appends each grant to the end of the policy, so the order here is the order of the sample.
     await grantIn(page, 'requester', 'entity', 'Ticket', [
@@ -1241,7 +1305,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio?app=ServiceDesk&view=releases`)
 
-    await page.getByRole('button', { name: 'Publish…', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.publish'), exact: true }).click()
     await confirmPublish(page)
     await expect(page.getByTestId('studio-request-status')).toHaveAttribute('data-status', 'succeeded', {
       timeout: 120_000,
@@ -1269,27 +1333,33 @@ test.describe('the author builds the service desk with Studio only', () => {
     const title = `Zz Journey ${Date.now()}`
     // Shared journey users keep notifications from earlier runs, so the title makes the resolution, and the bell row, this run's.
     const resolution = `Replaced the battery for ${title}.`
+    // The service desk's own texts, which are its field labels and actions, so they come from its text resource.
+    const newAction = await applicationText(serviceDesk, 'actions.new')
+    const titleLabel = await applicationText(serviceDesk, 'ticket.title')
+    const descriptionLabel = await applicationText(serviceDesk, 'ticket.description')
+    const statusLabel = await applicationText(serviceDesk, 'ticket.status')
+    const resolveAction = await applicationText(serviceDesk, 'task.resolve')
     const bell = (page: Page) => page.getByRole('button', { name: /^Notifications(, \d+ unread)?$/ })
     const resolvedRow = (dialog: Locator) => dialog.getByRole('button').filter({ hasText: resolution })
 
     await useJourneySession(page, 'requester')
     await page.goto(`${journeyURL}/service-desk/mytickets`)
-    await page.getByRole('button', { name: 'New', exact: true }).click()
+    await page.getByRole('button', { name: newAction, exact: true }).click()
     await expect(page).toHaveURL(/\/service-desk\/ticketform\/new$/)
-    await page.getByRole('textbox', { name: 'Title', exact: true }).fill(title)
-    await page.getByRole('textbox', { name: 'Description', exact: true }).fill('It shows a black screen.')
-    await page.getByRole('button', { name: 'Next', exact: true }).click()
+    await page.getByRole('textbox', { name: titleLabel, exact: true }).fill(title)
+    await page.getByRole('textbox', { name: descriptionLabel, exact: true }).fill('It shows a black screen.')
+    await page.getByRole('button', { name: text('shell.form.next'), exact: true }).click()
     // The requester's create grant only allows the status draft.
-    await pickOption(page.getByRole('combobox', { name: 'Status', exact: true }), 'draft')
-    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await pickOption(page.getByRole('combobox', { name: statusLabel, exact: true }), 'draft')
+    await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
     await expect(page).toHaveURL(/\/service-desk\/mytickets$/)
 
     await page.getByRole('row', { name: new RegExp(title) }).getByRole('link').click()
     await expect(page).toHaveURL(/\/service-desk\/ticketform\/[^/]+$/)
     const id = page.url().split('/').pop()
-    await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(title)
+    await expect(page.getByRole('textbox', { name: titleLabel, exact: true })).toHaveValue(title)
     // Submit shows on the last step only.
-    await page.getByRole('button', { name: 'Next', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.form.next'), exact: true }).click()
     await page.getByRole('button', { name: 'Submit', exact: true }).click()
     await expect(page.getByTestId('form-started')).toBeVisible()
 
@@ -1303,7 +1373,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     await useJourneySession(page, 'agent')
     await openTask(page, title, 'Resolve ticket')
     await page.getByRole('textbox', { name: fieldLabel('Resolution') }).fill(resolution)
-    await page.getByRole('button', { name: 'Resolve', exact: true }).click()
+    await page.getByRole('button', { name: resolveAction, exact: true }).click()
     await expect(page).toHaveURL(/\/service-desk\/mytasks$/)
 
     // The worker notifies the requester some time after the decision. The bell opens the ticket on its detail page.
@@ -1312,7 +1382,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     await expect(async () => {
       await page.goto(`${journeyURL}/service-desk/mytickets`)
       await bell(page).click({ timeout: 1_000 })
-      dialog = await waitForDialog(page, 'Notifications')
+      dialog = await waitForDialog(page, text('shell.notifications.label'))
       await expect(resolvedRow(dialog)).toBeVisible({ timeout: 1_000 })
     }).toPass({ timeout: 60_000 })
     await resolvedRow(dialog!).click()
@@ -1323,7 +1393,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     await useJourneySession(page, 'lead')
     await page.goto(`${journeyURL}/service-desk/mytasks`)
     await bell(page).click()
-    const leadDialog = await waitForDialog(page, 'Notifications')
+    const leadDialog = await waitForDialog(page, text('shell.notifications.label'))
     await expect(resolvedRow(leadDialog)).toHaveCount(0)
 
     await useJourneySession(page, 'requester')
@@ -1335,8 +1405,8 @@ test.describe('the author builds the service desk with Studio only', () => {
     // The worker ends the process some time after the decision.
     await expect(async () => {
       await page.goto(`${journeyURL}/service-desk/ticketform/${id}`)
-      await page.getByRole('button', { name: 'Next', exact: true }).click()
-      await expectChosen(page.getByRole('combobox', { name: 'Status', exact: true }), 'closed', { timeout: 1_000 })
+      await page.getByRole('button', { name: text('shell.form.next'), exact: true }).click()
+      await expectChosen(page.getByRole('combobox', { name: statusLabel, exact: true }), 'closed', { timeout: 1_000 })
     }).toPass({ timeout: 30_000 })
   })
 })
