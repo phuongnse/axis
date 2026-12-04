@@ -151,6 +151,8 @@ build also fails when the login theme has no `theme.properties`, `login.ftl` or
 - that no .NET test checks an exit code outside `CommandAssert.Exit` or `AdminResult.AssertExit`, which
   `scripts/check-test-assertions.mjs` checks, see [Testing](testing.md#rules-for-tests);
 - that no .NET test takes a date from the real clock, see [Testing](testing.md#rules-for-tests);
+- that no .NET test waits for a time outside `Polling` and `MinioFixture`'s retry pause, which
+  `scripts/check-test-waits.mjs` checks, see [Testing](testing.md#rules-for-tests);
 - that every test class of an integration project reaches a test container, and every performance class there is
   in the performance collection, which `scripts/check-integration-classes.mjs` checks, see
   [Testing](testing.md#rules-for-tests);
