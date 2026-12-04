@@ -45,6 +45,9 @@ public sealed class ScheduleTriggerFixture : IAsyncLifetime
     /// <summary>A copy of the application without <c>ReviewLargeRequests</c>, with the process <c>Tally</c> and the scheduled job <c>TallyDaily</c> that starts it.</summary>
     internal string JobFolder => (_jobFolder ?? throw new InvalidOperationException("The fixture is not initialized.")).Path;
 
+    /// <summary>The wall-clock time before the tenants were activated, so every stored next occurrence is after it.</summary>
+    internal DateTimeOffset ActivatedAfter { get; private set; }
+
     public async ValueTask InitializeAsync()
     {
         _folder = new TemporaryFolder();
@@ -135,6 +138,7 @@ public sealed class ScheduleTriggerFixture : IAsyncLifetime
                 }
                 """);
 
+        ActivatedAfter = DateTimeOffset.UtcNow;
         foreach (var id in new[] { "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l" })
         {
             var tenant = new ProcessStepFixture(id, id switch { "e" or "g" => _hourlyFolder.Path, "l" => _jobFolder.Path, _ => _folder.Path });

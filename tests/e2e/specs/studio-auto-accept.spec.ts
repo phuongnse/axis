@@ -6,11 +6,12 @@ import path from 'node:path'
 import { startServer } from '../activate'
 import { e2eApp, purchaseRequests } from '../server-settings'
 import { useSession } from '../sessions'
+import { text } from '../texts'
 
 // Two servers start in the test, which takes a few seconds each.
 test.setTimeout(240_000)
 
-const switchName = 'Let AI accept its own drafts'
+const switchName = text('shell.studio.autoAccept.label')
 
 // The setting lives in the tenant database, which every E2E server shares, so it is set through the API and left off.
 async function setAutoAccept(page: Page, serverUrl: string, autoAccept: boolean) {
@@ -23,7 +24,7 @@ async function setAutoAccept(page: Page, serverUrl: string, autoAccept: boolean)
 
 async function openSettings(page: Page, serverUrl: string) {
   await page.goto(`${serverUrl}/studio?app=PurchaseRequests`)
-  await page.getByRole('navigation', { name: 'Menu', exact: true }).getByRole('link', { name: 'Settings', exact: true }).click()
+  await page.getByRole('navigation', { name: text('shell.navigation.menu'), exact: true }).getByRole('link', { name: text('shell.studio.nav.settings'), exact: true }).click()
   await expect(page.getByTestId('studio-auto-accept')).toBeVisible()
 }
 
