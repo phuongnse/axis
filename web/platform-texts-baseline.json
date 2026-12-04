@@ -1110,18 +1110,8 @@
   ],
   "src/pages/studioNavigation.test.tsx": ["Entities"],
   "src/pages/triggerSchema.test.tsx": ["Add"],
-  "src/platform/AcceptTermsField.test.tsx": ["Privacy policy", "Send", "Terms of service"],
   "src/platform/ActionBar.test.tsx": ["Discard", "More actions", "Publish…", "Run", "Save", "Start", "Validate"],
   "src/platform/Announcement.test.tsx": ["Saved"],
-  "src/platform/AppSwitcher.test.tsx": [
-    "Billing",
-    "Operator console",
-    "Sites",
-    "Studio",
-    "Switch to",
-    "Tools",
-    "Users"
-  ],
   "src/platform/AxisAlert.test.tsx": ["Saved"],
   "src/platform/AxisButton.test.tsx": [
     "Account",
@@ -1187,17 +1177,6 @@
     "Views"
   ],
   "src/platform/BodyView.test.tsx": ["JSON", "Table"],
-  "src/platform/CardPage.test.tsx": [
-    "Axis",
-    "Body",
-    "Language and theme",
-    "Legal",
-    "Licences",
-    "Privacy",
-    "Sign in",
-    "Terms",
-    "Tiếng Việt"
-  ],
   "src/platform/ChartWidget.test.tsx": [
     "Loading…",
     "No data to show",
@@ -1206,25 +1185,6 @@
   ],
   "src/platform/ChildCollectionTable.test.tsx": ["Add row", "Delete row", "Description"],
   "src/platform/ChoiceActions.test.tsx": ["Manage saved inputs…", "Saved input"],
-  "src/platform/ConsolePublishing.test.tsx": [
-    "Actions",
-    "Application",
-    "Failed",
-    "Initial",
-    "Live",
-    "Nothing to show.",
-    "Off-standard",
-    "Open in Studio",
-    "Queued",
-    "Refresh",
-    "Search",
-    "Someone no longer known",
-    "Succeeded",
-    "System",
-    "The platform operator",
-    "The publishing could not be loaded.",
-    "Undo"
-  ],
   "src/platform/CopyableId.test.tsx": ["Copied", "Copy"],
   "src/platform/DetailWidget.test.tsx": [
     "Add row",
@@ -1246,9 +1206,6 @@
     "This type of file is not accepted."
   ],
   "src/platform/KpiWidget.test.tsx": ["Loading…", "No value", "Open", "The value could not be loaded."],
-  "src/platform/LegalLine.test.tsx": ["Legal", "Licences", "Privacy", "Terms"],
-  "src/platform/NotificationBell.test.tsx": ["Mark all read", "Notifications", "Unread"],
-  "src/platform/PageLayout.test.tsx": ["Activate…", "Live", "More actions", "Note", "Release", "Users"],
   "src/platform/ProcessInspectorWidget.test.tsx": [
     "Apply",
     "Columns",
@@ -1273,53 +1230,8 @@
     "Waiting",
     "You may not inspect this process."
   ],
-  "src/platform/ReadOnlyBanner.test.tsx": ["Open billing page", "Page", "This workspace is read-only."],
   "src/platform/ResizeHandle.test.tsx": ["Resize panel"],
   "src/platform/SectionParts.test.tsx": ["Add", "Add field", "Clear", "Fields", "Live", "Refresh", "Tenant"],
-  "src/platform/Shell.test.tsx": [
-    "AI requests",
-    "All",
-    "All requests",
-    "Collapse navigation",
-    "Dark",
-    "English",
-    "Entities",
-    "Expand navigation",
-    "Home",
-    "Language",
-    "Language and theme",
-    "Light",
-    "Menu",
-    "Needs action",
-    "Problems",
-    "Releases",
-    "Step",
-    "Switch to",
-    "System",
-    "Theme",
-    "Tiếng Việt"
-  ],
-  "src/platform/ShellFooter.test.tsx": ["Legal"],
-  "src/platform/ShellOperatorTerms.test.tsx": [
-    "Accept the new terms",
-    "Accept the new terms to go on.",
-    "Continue",
-    "Data processing agreement",
-    "Language and theme",
-    "Legal",
-    "Licences",
-    "Menu",
-    "Privacy policy",
-    "Sign out",
-    "Switch to",
-    "Terms of service",
-    "Your acceptance could not be saved. Try again."
-  ],
-  "src/platform/StartFromField.test.tsx": [
-    "Blank",
-    "Send",
-    "The templates could not be loaded. You can start from Blank."
-  ],
   "src/platform/StateBadge.test.tsx": ["Done"],
   "src/platform/StatusTag.test.tsx": ["Added"],
   "src/platform/TableWidget.test.tsx": [
@@ -1369,7 +1281,6 @@
     "The tasks could not be loaded."
   ],
   "src/platform/TermList.test.tsx": ["End", "Start"],
-  "src/platform/UserMenu.test.tsx": ["Sign in", "Sign out", "Studio"],
   "src/platform/ValueTable.test.tsx": ["1 field", "1 item", "Empty", "Hidden"],
   "src/platform/WidgetTree.test.tsx": [
     "No open tasks.",
@@ -1377,10 +1288,6 @@
     "Tasks",
     "The records could not be loaded."
   ],
-  "src/platform/browserStorage.test.tsx": ["Dark"],
-  "src/platform/links.test.tsx": ["Open", "Save"],
-  "src/platform/menuActions.test.tsx": ["Other"],
-  "src/platform/menus.test.tsx": ["Dark", "Language and theme", "Open", "Your account"],
   "src/platform/useTableView.test.tsx": ["Any", "Apply", "Clear all", "Filter", "Name", "Remove", "Search", "Value"],
   "src/test/antd.ts": ["Actions"],
   "src/test/antdStyles.test.tsx": ["Delete"],

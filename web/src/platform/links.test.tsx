@@ -62,22 +62,22 @@ describe('a button with an address', () => {
       <ThemeModeProvider initialMode="light">
         <MemoryRouter>
           <AxisButton role="secondary" href="/x">
-            Open
+            Visit
           </AxisButton>
         </MemoryRouter>
       </ThemeModeProvider>,
     )
 
-    expect(screen.getByRole('link', { name: 'Open' }).style.textDecoration).toBe('none')
+    expect(screen.getByRole('link', { name: 'Visit' }).style.textDecoration).toBe('none')
   })
 
   it('sets no text decoration on a button with no address', () => {
     render(
       <ThemeModeProvider initialMode="light">
-        <AxisButton role="secondary">Save</AxisButton>
+        <AxisButton role="secondary">Keep</AxisButton>
       </ThemeModeProvider>,
     )
 
-    expect(screen.getByRole('button', { name: 'Save' }).style.textDecoration).toBe('')
+    expect(screen.getByRole('button', { name: 'Keep' }).style.textDecoration).toBe('')
   })
 })
