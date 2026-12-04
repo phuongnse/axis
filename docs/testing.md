@@ -104,7 +104,9 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
     given to `waitForDialog` and `confirmDialog`. `tests/e2e/platform-texts-baseline.json` lists, per
     file, the platform texts not moved yet. Lint fails on a text the baseline does not list, and on a
     listed text the file no longer uses, so the list only shrinks. An application's text that equals a
-    platform text comes through `pickerLabel`.
+    platform text comes through `pickerLabel`, or through `applicationText(folder, key)` of
+    `tests/e2e/picker-labels.ts`. `applicationText` reads the key from the application's or module's own
+    `texts/en.json`.
     - **Shared helpers.** _(planned, #5456)_ The shared helpers of `tests/e2e`, outside `specs/` and
       the `*.test.ts` files, hold no platform text written out.
   - **Vitest tests.** _(planned, #5465)_ Lint refuses a platform text written out in a Vitest test.

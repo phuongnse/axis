@@ -4,9 +4,12 @@ import { giveApplicationRole } from './application-roles'
 import { fieldLabel } from './fields'
 import { addAuthenticator, signInUsername, submitCode, submitPassword } from './keycloak'
 import { emailTextTo } from './mailpit'
+import { applicationText } from './picker-labels'
 import { pickOption } from './select'
+import { approvalsModule } from './server-settings'
 import { waitForOneOf } from './states'
 import { expect } from './test'
+import { text } from './texts'
 import { nextTotp, totp } from './totp'
 
 // The steps that the sign-up journey and the billing journey share: a person signs up from the Approvals application on a
@@ -89,15 +92,19 @@ export async function addRequestType(page: Page, origin: string, email: string, 
   await giveApplicationRole(page, origin, email, 'Approvals', 'employee')
 
   await page.goto(`${origin}/approvals/approvals/requesttypes`)
-  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await page
+    .getByRole('button', { name: await applicationText(approvalsModule, 'approvals.actions.new'), exact: true })
+    .click()
   await expect(page).toHaveURL(/\/approvals\/approvals\/requesttypeform\/new$/)
-  await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
+  await page
+    .getByRole('textbox', { name: await applicationText(approvalsModule, 'approvals.requestType.name'), exact: true })
+    .fill(name)
   await page.getByRole('textbox', { name: 'Code', exact: true }).fill(code)
-  await page.getByRole('button', { name: 'Add row', exact: true }).click()
+  await page.getByRole('button', { name: text('shell.form.addRow'), exact: true }).click()
   await page.getByLabel(fieldLabel('Sequence 1')).fill('1')
   // A new tenant has no employee record, so the department head step routes the request to an administrator.
   await pickOption(page.getByRole('combobox', { name: 'Approver 1', exact: true }), 'Department head')
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
   await expect(page).toHaveURL(/\/approvals\/approvals\/requesttypes$/)
   await expect(page.getByRole('row', { name: new RegExp(name) })).toBeVisible()
 }

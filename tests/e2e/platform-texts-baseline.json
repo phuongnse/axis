@@ -1,26 +1,10 @@
 {
-  "approvals.ts": [
-    "Create",
-    "Name",
-    "New application…",
-    "Publish…",
-    "Save",
-    "Search",
-    "The process has started.",
-    "Title"
-  ],
-  "department-budgets.ts": [
-    "Choose…"
-  ],
   "dialogs.test.ts": [
     "Open"
   ],
   "keycloak.ts": [
     "Password",
     "Sign in"
-  ],
-  "purchase-requests.ts": [
-    "Title"
   ],
   "specs/account-password.spec.ts": [
     "Change password",
@@ -955,11 +939,7 @@
     "Users"
   ],
   "trial-tenant.ts": [
-    "Add row",
     "Continue",
-    "Name",
-    "New",
-    "Save",
     "Start from"
   ]
 }
