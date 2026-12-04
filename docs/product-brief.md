@@ -77,7 +77,7 @@ application up in Studio. They need:
 - **Vietnamese and English.**
 - **Axis as a service that an operator runs**, with nothing to install.
 - **Sign-up and a trial**, so they try Axis before they pay.
-- **A plan from the operator's billing system** _(planned for M34)_. The operator's own system takes
+- **A plan from the operator's billing system.** The operator's own system takes
   the payments, and Axis keeps the plans as sets of quotas and the subscription's clock.
 - **Their data kept safe** as Vietnam's personal data rules ask.
 
@@ -108,7 +108,7 @@ that runs Axis as a SaaS for its own customers.
 - **Self-hosted.** The customer installs Axis on premises or in its own cloud, see
   [installation](reference/installation.md). This serves large organizations, banks and government.
 
-**The operator's billing system** _(planned for M34)_. The operator's own billing system holds its
+**The operator's billing system.** The operator's own billing system holds its
 prices, invoices and payments, and Axis keeps the plans as sets of quotas, the subscription's clock and
 a billing API for that system.
 

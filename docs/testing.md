@@ -113,6 +113,10 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
     - **Shared helpers.** The shared helpers of `tests/e2e`, outside `specs/`, `ui/` and the `*.test.ts`
       files, hold no platform text written out. A test in `tests/e2e/texts.test.ts` fails when the
       baseline names any other file.
+    - **Journeys and sample applications.** A journey spec, whose name ends in `-journey`, and a spec of a
+      sample application (`approvals-*`, `asset-*`, `leave-request*`, `purchase-request*`,
+      `service-desk*`) are not in the baseline. A test in `tests/e2e/texts.test.ts` fails when the
+      baseline names one.
   - **Vitest tests.** `text(key, values?)` and `textPattern(key, values?)` of `web/src/test/texts.ts` give a
     platform text by its key in `en.json`, and a wrong key fails the type check and throws. The pattern
     builder is shared with `tests/e2e/texts.ts`, through `web/src/test/textPattern.ts`. `platformCatalog` of
