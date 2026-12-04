@@ -7,6 +7,7 @@ import type { PageWidgetMetadata, SectionWidgetMetadata, WidgetMetadata } from '
 import { TableWidget } from './TableWidget'
 import { TaskInboxWidget } from './TaskInboxWidget'
 import { TextProvider } from './TextProvider'
+import { platformCatalog } from '../test/texts'
 import { NarrowWidthOverride } from './useNarrowWidth'
 import { WidgetTree } from './WidgetTree'
 
@@ -68,26 +69,15 @@ const noteTable = leaf('table', {
 })
 const inbox = leaf('taskInbox', { tasksPath })
 
-const texts = {
-  'shell.table.empty': 'No records yet.',
-  'shell.table.loadFailed': 'The records could not be loaded.',
-  'shell.tasks.task': 'Task',
-  'shell.tasks.subject': 'Record',
-  'shell.tasks.dueAt': 'Due',
-  'shell.tasks.overdue': 'Overdue',
-  'shell.tasks.claimedBy': 'Claimed by {name}',
-  'shell.tasks.empty': 'No open tasks.',
-  'shell.tasks.loadFailed': 'The tasks could not be loaded.',
+const site = {
   'note.title': 'Title',
   'tab.requests': 'Requests',
   'tab.tasks': 'Tasks',
   'tab.more': 'More',
   'section.totals': 'Totals',
   'section.inner': 'Inner',
-  'shell.section.show': 'Show section {title}',
-  'shell.section.hide': 'Hide section {title}',
 }
-const catalogs = [{ texts, fallbackTexts: texts }]
+const catalogs = [{ texts: site, fallbackTexts: site }, platformCatalog]
 
 // A stand-in leaf that names its widget by `process`, which the tests set to tell the widgets apart.
 function Probe({ widget }: { widget: WidgetMetadata }) {

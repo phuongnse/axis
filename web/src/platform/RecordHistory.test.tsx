@@ -8,6 +8,7 @@ import { RecordHistory } from './RecordHistory'
 import type { HistoryItem } from './records'
 import type { FieldMetadata, FieldType, PageMetadata } from './site'
 import { TextProvider } from './TextProvider'
+import { platformCatalog } from '../test/texts'
 
 function field(name: string, type: FieldType, labelKey: string | null): FieldMetadata {
   return {
@@ -35,26 +36,11 @@ const recordsPath = '/api/apps/StepApp/entities/Request/records'
 const recordId = '6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7'
 const fields = [field('title', 'text', 'request.title'), field('comment', 'text', 'request.comment')]
 
-const texts: Record<string, string> = {
-  'shell.history.title': 'History',
-  'shell.history.empty': 'No history yet.',
-  'shell.history.loadFailed': 'The history could not be loaded.',
-  'shell.history.system': 'System',
-  'shell.history.anonymous': 'Anonymous',
-  'shell.history.fields': 'Changed: {fields}',
-  'shell.history.outcome': 'Outcome: {outcome}',
-  'shell.history.step': 'Step: {step}',
-  'shell.history.openInstance': 'Open process',
-  'shell.person.you': '(you)',
-  'shell.history.action.record.created': 'Created',
-  'shell.history.action.record.updated': 'Updated',
-  'shell.history.action.process.started': 'Process started',
-  'shell.history.action.task.created': 'Task created',
-  'shell.history.action.task.completed': 'Task decided',
+const site: Record<string, string> = {
   'request.title': 'Title',
   'request.comment': 'Comment',
 }
-const catalogs = [{ texts, fallbackTexts: texts }]
+const catalogs = [{ texts: site, fallbackTexts: site }, platformCatalog]
 
 let nextId = 0
 

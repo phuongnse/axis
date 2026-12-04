@@ -3,20 +3,18 @@ import { Pagination } from 'antd'
 import { describe, expect, it } from 'vitest'
 import { designTokensFor } from './designTokens'
 import { paginationArrow } from '../test/antd'
+import { platformCatalog } from '../test/texts'
 import { paginationItems } from './pagination'
 import { ThemeModeProvider } from './theme'
 import type { ThemeMode } from './themeMode'
+import { resolveText } from './texts'
 
-const names: Record<string, string> = {
-  'shell.pagination.previous': 'Previous page',
-  'shell.pagination.next': 'Next page',
-}
-const text = (key: string) => names[key] ?? key
+const textOf = (key: string) => resolveText(key, [platformCatalog], false)
 
 function renderIn(mode: ThemeMode) {
   return render(
     <ThemeModeProvider initialMode={mode}>
-      <Pagination total={50} current={2} itemRender={paginationItems(2, text)} />
+      <Pagination total={50} current={2} itemRender={paginationItems(2, textOf)} />
     </ThemeModeProvider>,
   )
 }

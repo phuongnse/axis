@@ -9,14 +9,13 @@ import { AxisButton } from './AxisButton'
 import { designTokensFor } from './designTokens'
 import { SectionPart, SectionParts } from './SectionParts'
 import { TextProvider } from './TextProvider'
+import { platformCatalog } from '../test/texts'
 import { ThemeModeProvider } from './theme'
 
-const texts = {
-  'shell.section.show': 'Show section {title}',
-  'shell.section.hide': 'Hide section {title}',
+const site = {
   'test.refresh': 'Refresh',
 }
-const catalogs = [{ texts, fallbackTexts: texts }]
+const catalogs = [{ texts: site, fallbackTexts: site }, platformCatalog]
 
 function renderSections(sections: React.ReactNode) {
   return render(

@@ -20,11 +20,12 @@ import {
   tabTo,
 } from '../test/antd'
 import { withAntdStyles } from '../test/antdStyles'
-import { dialog, filterTexts } from '../test/tableFilter'
+import { dialog } from '../test/tableFilter'
 import { AxisTable, RowActions, type AxisColumn, type AxisTableProps, type AxisTableToolbar } from './AxisTable'
 import { breakpointTokens, designTokensFor } from './designTokens'
 import type { AxisAction } from './menuActions'
 import { TextProvider } from './TextProvider'
+import { platformCatalog, text } from '../test/texts'
 import type { TableQuery } from './tableQuery'
 import { ThemeModeProvider } from './theme'
 import { stubWindowWidth } from '../test/windowWidth'
@@ -38,41 +39,7 @@ interface Row {
   note?: string
 }
 
-const texts = {
-  'shell.table.refresh': 'Refresh',
-  'shell.table.rowActions': 'Actions',
-  'shell.actionRow.more': 'More actions',
-  'shell.table.selected': '{count} selected',
-  'shell.table.range': '{from}–{to} of {total}',
-  'shell.table.search': 'Search',
-  'shell.table.columns': 'Columns',
-  'shell.table.columnsApply': 'Apply',
-  'shell.table.columnsReset': 'Reset',
-  'shell.table.columnsMoveUp': 'Move up',
-  'shell.table.columnsMoveDown': 'Move down',
-  'shell.form.cancel': 'Cancel',
-  'shell.form.save': 'Save',
-  'shell.table.views': 'Views',
-  'shell.table.viewsEmpty': 'No views yet.',
-  'shell.table.viewsName': 'Name',
-  'shell.table.viewsName.help': 'The name the view is listed under.',
-  'shell.table.viewsNameRequired': 'Enter a name.',
-  'shell.table.viewsNameTaken': 'Another view has this name.',
-  'shell.table.viewsSave': 'Save view',
-  'shell.table.viewsSaveFailed': 'The view could not be saved.',
-  'shell.table.viewsRename': 'Rename',
-  'shell.table.viewsRenameFailed': 'The view could not be renamed.',
-  'shell.table.viewsOverwrite': 'Overwrite',
-  'shell.table.viewsOverwriteConfirm': 'Overwrite the view {name} with the current search, filter and sort?',
-  'shell.table.viewsOverwriteFailed': 'The view could not be overwritten.',
-  'shell.table.viewsDelete': 'Delete',
-  'shell.table.viewsDeleteConfirm': 'Delete the view {name}?',
-  'shell.table.viewsDeleteFailed': 'The view could not be deleted.',
-  'shell.table.selectRow': 'Select row',
-  'shell.table.showDetails': 'Show the details',
-  'shell.table.hideDetails': 'Hide the details',
-  'shell.table.showRows': 'Show the rows in it',
-  'shell.table.hideRows': 'Hide the rows in it',
+const site = {
   'row.archive': 'Archive',
   'row.delete': 'Delete',
   'row.open': 'Open',
@@ -81,11 +48,8 @@ const texts = {
   'row.up': 'Move up',
   'row.down': 'Move down',
   'row.end': 'End',
-  'shell.studio.openInStudio': 'Open in Studio',
-  'shell.empty.noData': 'No data yet.',
-  ...filterTexts,
 }
-const catalogs = [{ texts, fallbackTexts: texts }]
+const catalogs = [{ texts: site, fallbackTexts: site }, platformCatalog]
 
 const rows: Row[] = [
   { id: '1', name: 'Buy paper', amount: 12 },
@@ -1498,7 +1462,7 @@ describe('AxisTable', () => {
 
         await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), ' old ')
         await userEvent.click(within(dialog).getByRole('button', { name: 'Save view' }))
-        expect(await within(dialog).findByText('Another view has this name.')).toBeInTheDocument()
+        expect(await within(dialog).findByText(text('shell.table.viewsNameTaken'))).toBeInTheDocument()
         expect(mutations(fetchMock)).toHaveLength(0)
       })
 

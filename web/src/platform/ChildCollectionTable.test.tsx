@@ -10,25 +10,19 @@ import { RecordPagesContext } from './recordPages'
 import type { RecordRow, RowLabels } from './records'
 import type { FieldMetadata, FieldType } from './site'
 import { TextProvider } from './TextProvider'
+import { platformCatalog } from '../test/texts'
 import { ThemeModeProvider } from './theme'
 import type { ThemeMode } from './themeMode'
 import { formItem, formMessages } from '../test/antd'
 import { withAntdStyles } from '../test/antdStyles'
 
-const texts = {
+const site = {
   'test.lines': 'Lines',
   'test.description': 'Description',
   'test.quantity': 'Quantity',
-  'shell.form.addRow': 'Add row',
-  'shell.form.choose': 'Choose…',
-  'shell.form.clear': 'Clear',
-  'shell.form.openRecord': 'Open',
   'test.category': 'Category',
-  'shell.form.removeRow': 'Delete row',
-  'shell.table.empty': 'No records yet.',
-  'shell.table.rowActions': 'Actions',
 }
-const catalogs = [{ texts, fallbackTexts: texts }]
+const catalogs = [{ texts: site, fallbackTexts: site }, platformCatalog]
 
 function field(
   name: string,

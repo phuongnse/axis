@@ -11,6 +11,7 @@ import { RecordList, type RecordListValue } from './recordList'
 import { RecordPagesContext } from './recordPages'
 import type { EntityWidgetMetadata, FieldMetadata, FieldType } from './site'
 import { TextProvider } from './TextProvider'
+import { platformCatalog } from '../test/texts'
 import { hostileMarkup } from '../test/hostile'
 import { NarrowWidthOverride } from './useNarrowWidth'
 
@@ -134,19 +135,8 @@ function noteJson(title: string, version = 1) {
 
 const instanceJson = `{"id":"01926b3e-5f40-7c8a-9b1d-2e3f4a5b6c7e","process":"NoteClose","subjectId":"${noteId}","releaseId":"01926b3e-5f40-7c8a-9b1d-2e3f4a5b6c7f","state":"running"}`
 
-const texts = {
-  'shell.table.yes': 'Yes',
-  'shell.table.no': 'No',
-  'shell.value.notSet': 'Not set',
-  'shell.notFound.title': 'Page not found',
-  'shell.record.notFound': 'This record does not exist, or you cannot open it.',
-  'shell.record.goToList': 'Go to {page}',
+const site = {
   'notes.nav': 'Notes',
-  'shell.form.loadFailed': 'The record could not be loaded.',
-  'shell.form.processStarted': 'The process has started.',
-  'shell.form.processRunning': 'This record is already in a running process.',
-  'shell.form.startFailed': 'The process could not be started.',
-  'shell.navigate.failed': 'The page could not be opened.',
   'note.label': 'Note',
   'note.title': 'Title',
   'note.done': 'Done',
@@ -163,7 +153,7 @@ const texts = {
   'noteClose.cannotClose': 'Only an open note can be closed.',
   'note.open': 'Open notes',
 }
-const catalogs = [{ texts, fallbackTexts: texts }]
+const catalogs = [{ texts: site, fallbackTexts: site }, platformCatalog]
 
 type Answer = { status: number; body: string }
 
