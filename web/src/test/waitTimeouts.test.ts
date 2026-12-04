@@ -17,7 +17,7 @@ describe('wait time-outs', () => {
 
   it('finds the test files and the helpers', () => {
     expect(Object.keys(sources).length).toBeGreaterThan(100)
-    expect(Object.keys(sources).some((file) => file.endsWith('entityFields.ts'))).toBe(true)
+    expect(Object.keys(sources).filter((file) => file.endsWith('entityFields.ts'))).not.toEqual([])
   })
 
   it('catches a constant that holds a time-out, and not an inline one', () => {

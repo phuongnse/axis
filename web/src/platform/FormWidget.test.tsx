@@ -1209,7 +1209,7 @@ describe('FormWidget', () => {
 
     await expectNothingHappened(() => {
       expect(requests()).toHaveLength(1)
-      expect(requests().some(({ url }) => url.includes('search='))).toBe(false)
+      expect(requests().filter(({ url }) => url.includes('search='))).toEqual([])
     })
   })
 

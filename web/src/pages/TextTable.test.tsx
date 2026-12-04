@@ -261,6 +261,6 @@ describe('TextTable', () => {
       expect(wrapper.style.flex).toBe(wrappers[0].style.flex)
     }
     const button = within(add).getByRole('button', { name: 'Add key' })
-    expect(wrappers.some((wrapper) => wrapper.parentElement?.contains(button))).toBe(false)
+    expect(wrappers.filter((wrapper) => wrapper.parentElement?.contains(button))).toEqual([])
   })
 })

@@ -392,7 +392,7 @@ describe('AccountPage', () => {
       for (let node = table.parentElement; node && node !== part; node = node.parentElement) {
         wrappers.push(node)
       }
-      expect(wrappers.some(isStartAlignedFlex)).toBe(false)
+      expect(wrappers.filter(isStartAlignedFlex)).toEqual([])
     }
   })
 

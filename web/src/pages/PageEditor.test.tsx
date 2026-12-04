@@ -1979,7 +1979,7 @@ describe('PageEditor container panels', () => {
     await userEvent.click(await itemAction(screen.getByTestId('studio-column-0'), 'Remove column'))
 
     const pointers = onChange.mock.calls.map(([pointer]) => pointer)
-    expect(pointers.every((pointer) => pointer.startsWith('/widgets/0/columns'))).toBe(true)
+    expect(pointers.filter((pointer) => !pointer.startsWith('/widgets/0/columns'))).toEqual([])
     const lists = onChange.mock.calls.filter(([pointer]) => pointer === '/widgets/0/columns')
     expect(lists).toHaveLength(2)
     for (const [, list] of lists) {
@@ -2003,7 +2003,7 @@ describe('PageEditor container panels', () => {
       within(screen.getByTestId('studio-field-/widgets/0/collapsed')).getByRole('switch', { name: 'Collapsed' }),
     )
     const pointers = sectionChange.mock.calls.map(([pointer]) => pointer)
-    expect(pointers.every((pointer) => pointer.startsWith('/widgets/0/') && pointer !== '/widgets/0')).toBe(true)
+    expect(pointers.filter((pointer) => !pointer.startsWith('/widgets/0/'))).toEqual([])
     expect(pointers).toContain('/widgets/0/collapsed')
   })
 

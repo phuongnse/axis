@@ -523,7 +523,7 @@ describe('ConsolePage', () => {
     await user.click(await screen.findByTitle('50 / page'))
 
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('webhookDeliveries.pageSize=50'))
-    await waitFor(() => expect(requested(deliveriesPath).some((request) => request.includes('pageSize=50'))).toBe(true))
+    await waitFor(() => expect(requested(deliveriesPath)).toContainEqual(expect.stringContaining('pageSize=50')))
     expect(screen.getByTestId('location')).toHaveTextContent('webhookDeliveries.sort=-attempts')
     expect(requested(schedulesPath)).toHaveLength(1)
   })
@@ -579,9 +579,7 @@ describe('ConsolePage', () => {
     await user.click(await screen.findByTitle('50 / page'))
 
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('deadLetters.pageSize=50'))
-    await waitFor(() =>
-      expect(requested(deadLettersPath).some((request) => request.includes('pageSize=50'))).toBe(true),
-    )
+    await waitFor(() => expect(requested(deadLettersPath)).toContainEqual(expect.stringContaining('pageSize=50')))
     expect(screen.getByTestId('location')).toHaveTextContent('deadLetters.sort=-attempts')
     expect(requested(schedulesPath)).toHaveLength(1)
   })
@@ -693,7 +691,7 @@ describe('ConsolePage', () => {
     await user.click(await screen.findByTitle('50 / page'))
 
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('pageSize=50'))
-    await waitFor(() => expect(requested().some((request) => request.includes('pageSize=50'))).toBe(true))
+    await waitFor(() => expect(requested()).toContainEqual(expect.stringContaining('pageSize=50')))
   })
 
   it('shows an error in the card when the schedules cannot be loaded', async () => {

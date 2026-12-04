@@ -359,6 +359,86 @@ describe('axis/field-label-through-axis-field', () => {
   })
 })
 
+describe('axis/no-compound-boolean-assertion', () => {
+  const rules = { 'axis/no-compound-boolean-assertion': 'error' }
+  const report = 'axis(no-compound-boolean-assertion)'
+
+  it('reports a boolean matcher over && and ||', () => {
+    const source = 'expect(a && b).toBe(true)\nexpect(a || b).toBe(false)\n'
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([`${report}:1`, `${report}:2`])
+  })
+
+  it('reports a boolean matcher over some, every, includes and has', () => {
+    const source = [
+      'expect(list.some(f)).toBe(true)',
+      'expect(list.every(f)).toBe(true)',
+      'expect(list.includes(x)).toBe(false)',
+      'expect(set.has(x)).toBe(true)',
+      '',
+    ].join('\n')
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([
+      `${report}:1`,
+      `${report}:2`,
+      `${report}:3`,
+      `${report}:4`,
+    ])
+  })
+
+  it('reports the other matchers that a swap would use, and .not', () => {
+    const source = [
+      'expect(set.has(x)).not.toBe(false)',
+      'expect(set.has(x)).toEqual(true)',
+      'expect(set.has(x)).toStrictEqual(false)',
+      'expect(set.has(x)).toBeTruthy()',
+      'expect(set.has(x)).toBeFalsy()',
+      'expect.soft(set.has(x)).toBe(true)',
+      '',
+    ].join('\n')
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([
+      `${report}:1`,
+      `${report}:2`,
+      `${report}:3`,
+      `${report}:4`,
+      `${report}:5`,
+      `${report}:6`,
+    ])
+  })
+
+  it('reports a condition inside a cast, a negation or a waitFor', () => {
+    const source = [
+      'expect(!set.has(x)).toBe(true)',
+      'expect((a && b) as boolean).toBe(true)',
+      'await waitFor(() => expect(calls.some(f)).toBe(true))',
+      '',
+    ].join('\n')
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([`${report}:1`, `${report}:2`, `${report}:3`])
+  })
+
+  it('reports a call that spans lines on the line of the matcher call', () => {
+    const source = 'expect(\n  list.some((item) => item.id === 1),\n)\n  .toBe(true)\n'
+    expect(lint(source, { rules, extension: 'ts' })).toHaveLength(1)
+  })
+
+  it('allows a matcher that prints values and a plain function result', () => {
+    const source = [
+      'expect(list).toContain(x)',
+      'expect(list).not.toContain(x)',
+      'expect(list.filter(f)).toEqual([])',
+      'expect(isValid(x)).toBe(true)',
+      'expect(set.has(x)).toBe(value)',
+      'expect(a && b).toBe(value)',
+      'expect(list.some(f)).toBeDefined()',
+      '',
+    ].join('\n')
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([])
+  })
+
+  it('does not report a comment or a string that names the pattern', () => {
+    const source = '// expect(list.some(f)).toBe(true)\nconst a = "expect(a && b).toBe(true)"\n'
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([])
+  })
+})
+
 describe('axis/exact-locators', () => {
   const rules = { 'axis/exact-locators': 'error' }
   const reported = (source, options = rules) => lint(source, { rules: options, extension: 'ts' })
@@ -818,6 +898,13 @@ describe('the rules of web/.oxlintrc.json', () => {
     expect(run('src/pages/Panel.test.tsx')).toEqual([])
     expect(run('src/platform/ConsoleMonitor.tsx')).toEqual(['axis(no-card-panel)'])
     expect(run('src/platform/Chart.tsx')).toEqual([])
+  })
+
+  it('refuses a compound boolean assertion in a test file', () => {
+    const source = 'expect(list.some(f)).toBe(true)\n'
+    expect(lint(source, { config: realConfig, extension: 'test.tsx' })).toEqual([
+      'axis(no-compound-boolean-assertion):1',
+    ])
   })
 
   it('refuses a sleep in a test file and allows it in a shared test helper', () => {

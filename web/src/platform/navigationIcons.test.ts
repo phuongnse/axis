@@ -12,7 +12,7 @@ describe('navigationIcon', () => {
   it('maps every name to its own icon, not the page icon', () => {
     const icons = names.map((name) => navigationIcon(name))
 
-    expect(icons.every((icon) => icon !== undefined && icon !== pageIcon)).toBe(true)
+    expect(icons.filter((icon) => icon === undefined || icon === pageIcon)).toEqual([])
     expect(new Set(icons).size).toBe(names.length)
   })
 

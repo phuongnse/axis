@@ -263,7 +263,7 @@ describe('a module page', () => {
 
     expect(await screen.findByTestId('kpi-tile')).toBeInTheDocument()
     expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([moduleRoute])
-    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toEqual([])
   })
 })
 

@@ -481,7 +481,7 @@ describe('StudioPage', () => {
 
     expect(await screen.findByText('Not published yet')).toBeInTheDocument()
     await waitFor(() =>
-      expect(fetchMock.mock.calls.some(([input]) => input === `${folder}/resources/${manifestId}`)).toBe(true),
+      expect(fetchMock.mock.calls.map(([input]) => input)).toContain(`${folder}/resources/${manifestId}`),
     )
     expect(screen.getByTestId('studio-band')).not.toHaveTextContent(/off-standard/i)
   })
@@ -1277,7 +1277,7 @@ describe('StudioPage', () => {
     renderPage(`/studio?app=PurchaseRequests&resource=${entityId}`)
     await screen.findByRole('tab', { name: 'Used by' })
 
-    expect(fetchMock.mock.calls.some(([input]) => String(input).endsWith('/references'))).toBe(false)
+    expect(fetchMock.mock.calls.filter(([input]) => String(input).endsWith('/references'))).toEqual([])
 
     await userEvent.click(screen.getByRole('tab', { name: 'Used by' }))
 
@@ -2118,7 +2118,7 @@ describe('StudioPage publishing', () => {
       const release = screen.getByTestId('studio-section-publish-release')
       expect(within(release).getByRole('group', { name: 'The release' })).toBeVisible()
       expect(release.previousElementSibling).toBeNull()
-      expect(fetchMock.mock.calls.some(([input]) => String(input).includes('/releases/live/diff'))).toBe(false)
+      expect(fetchMock.mock.calls.filter(([input]) => String(input).includes('/releases/live/diff'))).toEqual([])
     })
 
     it('shows no list when the server has no revision history', async () => {
@@ -2187,7 +2187,7 @@ describe('StudioPage publishing', () => {
     const fetchMock = stubPublishing(publisher, [], { folderContentHash: 'hash-3', active: true })
     renderPage('/studio?app=PurchaseRequests&view=releases')
     const publish = await screen.findByRole('button', { name: 'Publish…' })
-    await waitFor(() => expect(fetchMock.mock.calls.some(([input]) => input === `${folder}/releases`)).toBe(true))
+    await waitFor(() => expect(fetchMock.mock.calls.map(([input]) => input)).toContain(`${folder}/releases`))
 
     const loaded = fetchMock.getMockImplementation()!
     fetchMock.mockImplementation(async (input: string, init?: RequestInit) => {
@@ -2211,9 +2211,9 @@ describe('StudioPage publishing', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/studio\?app=PurchaseRequests&view=releases$/)
-    expect(fetchMock.mock.calls.some(([input, init]) => input === `${folder}/publish` && init?.method === 'POST')).toBe(
-      false,
-    )
+    expect(
+      fetchMock.mock.calls.filter(([input, init]) => input === `${folder}/publish` && init?.method === 'POST'),
+    ).toEqual([])
   })
 
   it('goes to the Overview from Cancel on a publish page opened from a link', async () => {
@@ -2390,11 +2390,9 @@ describe('StudioPage publishing', () => {
     await vi.advanceTimersByTimeAsync(1000)
     await waitFor(() => expect(screen.getByTestId('studio-request-status')).toHaveAttribute('data-status', 'succeeded'))
     await waitFor(async () => expect(await olderRow()).toHaveAttribute('data-active', 'true'))
-    expect(
-      fetchMock.mock.calls.some(
-        ([input, init]) => input === `${folder}/releases/older/activate` && init?.method === 'POST',
-      ),
-    ).toBe(true)
+    expect(fetchMock.mock.calls.map(([input, init]) => `${init?.method} ${input}`)).toContain(
+      `POST ${folder}/releases/older/activate`,
+    )
   })
 
   it('shows the quota title when a publish is refused past the storage quota', async () => {
@@ -2735,7 +2733,7 @@ describe('StudioPage publishing', () => {
 
       expect(await screen.findByText('Choose a kind.')).toBeInTheDocument()
       expect(screen.getByRole('combobox', { name: 'Kind' })).toHaveFocus()
-      expect(fetchMock.mock.calls.some(([, call]) => call?.method === 'POST')).toBe(false)
+      expect(fetchMock.mock.calls.filter(([, call]) => call?.method === 'POST')).toEqual([])
 
       await userEvent.click(screen.getByRole('combobox', { name: 'Kind' }))
       await userEvent.click(await screen.findByTitle('Entity'))
@@ -2744,7 +2742,7 @@ describe('StudioPage publishing', () => {
 
       expect(await screen.findByText('Enter a name.')).toBeInTheDocument()
       expect(screen.getByRole('textbox', { name: 'Name' })).toHaveFocus()
-      expect(fetchMock.mock.calls.some(([, call]) => call?.method === 'POST')).toBe(false)
+      expect(fetchMock.mock.calls.filter(([, call]) => call?.method === 'POST')).toEqual([])
 
       await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'CostCentre')
 
@@ -2885,7 +2883,7 @@ describe('StudioPage publishing', () => {
 
       await fillDialog('Webhook', 'NoteClosedChat', 'Name')
 
-      await waitFor(() => expect(fetchMock.mock.calls.some(([, call]) => call?.method === 'POST')).toBe(true))
+      await waitFor(() => expect(fetchMock.mock.calls.map(([, call]) => call?.method)).toContain('POST'))
       const [, init] = fetchMock.mock.calls.find(([, call]) => call?.method === 'POST')!
       const body = JSON.parse(init!.body as string) as Record<string, unknown>
       expect(body).toMatchObject({
@@ -3112,7 +3110,7 @@ describe('StudioPage Packages', () => {
 
     expect(await screen.findByTestId('studio-package-new-tools')).toBeInTheDocument()
     expect(written[0].path).toBe('new-tools/axis-package.json')
-    expect(written.every((write) => write.ifNoneMatch === '*')).toBe(true)
+    expect(written.filter((write) => write.ifNoneMatch !== '*')).toEqual([])
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 })

@@ -62,7 +62,10 @@
     "no-restricted-imports": [
       "error",
       { "paths": [{ "name": "antd", "importNames": ["Table"], "message": "Use AxisTable." }] }
-    ]
+    ],
+
+    // Failure messages print their values (D176), see docs/testing.md#rules-for-tests.
+    "axis/no-compound-boolean-assertion": "error"
   },
   "overrides": [
     {

@@ -403,7 +403,7 @@ describe.each(['light', 'dark'])('StudioReleasesList in %s mode', (mode) => {
     await user.click(screen.getByRole('columnheader', { name: 'Label' }))
 
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('sort=label'))
-    await waitFor(() => expect(requested().some((url) => url.includes('sort=label'))).toBe(true))
+    await waitFor(() => expect(requested()).toContainEqual(expect.stringContaining('sort=label')))
   })
 
   it('does not sort from the Note header', async () => {

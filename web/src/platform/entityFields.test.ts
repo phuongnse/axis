@@ -76,9 +76,9 @@ describe('entity.schema.json', () => {
     const known = new Set<string>([...fieldSettingNames, ...Object.keys(fieldKeysEditedElsewhere)])
     for (const key of Object.keys(schemaField)) {
       expect(
-        known.has(key),
+        [...known],
         `The field property "${key}" is not in fieldSettingNames or fieldKeysEditedElsewhere`,
-      ).toBe(true)
+      ).toContain(key)
     }
   })
 

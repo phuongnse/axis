@@ -1754,7 +1754,7 @@ describe('TableWidget filter', () => {
     const filter = JSON.stringify({ all: [{ field: 'title', op: 'contains', value: 'paper' }] })
     await waitFor(() => expect(filterOfLastRequest(urls)).toBe(filter))
     expect(new URLSearchParams(search()!).get('filter')).toBe(filter)
-    expect(new URLSearchParams(search()!).has('page')).toBe(false)
+    expect(new URLSearchParams(search()!).get('page')).toBeNull()
   })
 
   it('offers only the text, enum, number and date columns, and an enum column by its labels', async () => {
@@ -1798,7 +1798,7 @@ describe('TableWidget filter', () => {
     await waitFor(() => expect(filterOfLastRequest(urls)).toBe(filter))
     expect(urls().at(-1)!.startsWith(`${rowsPath}?`)).toBe(true)
     expect(new URLSearchParams(search()!).get('filter')).toBe(filter)
-    expect(new URLSearchParams(search()!).has('page')).toBe(false)
+    expect(new URLSearchParams(search()!).get('page')).toBeNull()
   })
 
   it('offers the group columns of a grouped data source in the Filter builder, and no measure', async () => {
@@ -1913,7 +1913,7 @@ describe('TableWidget search', () => {
     await screen.findByRole('row', { name: /Buy paper/ })
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
     await waitFor(() => expect(search()).toBe(''))
-    expect(urls().every((url) => !url.includes('search='))).toBe(true)
+    expect(urls().filter((url) => url.includes('search='))).toEqual([])
   })
 
   it('shows no search box on an entity without a display field', async () => {

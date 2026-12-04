@@ -1191,7 +1191,7 @@ describe('ProcessInstancePage', () => {
     await userEvent.click(within(dialog).getByRole('button', { name: 'Send' }))
 
     expect(await within(dialog).findByText('Enter a reason.')).toBeInTheDocument()
-    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toEqual([])
   })
 
   it('puts the focus on the empty reason and sends nothing', async () => {
@@ -1206,7 +1206,7 @@ describe('ProcessInstancePage', () => {
 
     expect(await within(dialog).findByText('Enter a reason.')).toBeInTheDocument()
     expect(within(dialog).getByRole('textbox', { name: 'Reason' })).toHaveFocus()
-    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toEqual([])
   })
 
   it('shows the problem title of a refused command in the dialog', async () => {
@@ -1319,7 +1319,7 @@ describe('ProcessInstancePage', () => {
     await userEvent.click(within(dialog).getByLabelText('Succeeded'))
     await userEvent.click(within(dialog).getByRole('button', { name: 'Send' }))
     expect(await within(dialog).findByText('Enter a value.')).toBeInTheDocument()
-    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toEqual([])
 
     await userEvent.click(within(dialog).getByLabelText('Failed'))
     await userEvent.click(within(dialog).getByRole('button', { name: 'Send' }))
@@ -1341,7 +1341,7 @@ describe('ProcessInstancePage', () => {
 
     expect(await within(dialog).findByText('Enter a reason.')).toBeInTheDocument()
     expect(within(dialog).getByRole('textbox', { name: 'Reason' })).toHaveFocus()
-    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toEqual([])
   })
 
   it('shows the message of a 400 under the output field it names, and keeps the dialog open', async () => {

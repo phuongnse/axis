@@ -419,9 +419,9 @@ describe('the Design tab of a form', () => {
     act(() => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: "status != 'open'" } }))
 
     await waitFor(() =>
-      expect(
-        metadataPosts(fetchMock).some((body) => body.sections[1].fields[1].visibleWhen === "status != 'open'"),
-      ).toBe(true),
+      expect(metadataPosts(fetchMock).map((body) => body.sections[1].fields[1].visibleWhen)).toContain(
+        "status != 'open'",
+      ),
     )
   })
 
@@ -444,9 +444,9 @@ describe('the Design tab of a form', () => {
     const view = await expressionView(screen.getByTestId('studio-design-panel'), 'Visible when')
     act(() => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: "status != 'open'" } }))
     await waitFor(() =>
-      expect(
-        metadataPosts(fetchMock).some((body) => body.sections[1].fields[1].visibleWhen === "status != 'open'"),
-      ).toBe(true),
+      expect(metadataPosts(fetchMock).map((body) => body.sections[1].fields[1].visibleWhen)).toContain(
+        "status != 'open'",
+      ),
     )
     const before = metadataPosts(fetchMock)
 
@@ -495,9 +495,7 @@ describe('the Design tab of a form', () => {
     })
     await userEvent.type(width, '8')
 
-    await waitFor(() =>
-      expect(metadataPosts(fetchMock).some((body) => body.sections[0].fields[0].width === 8)).toBe(true),
-    )
+    await waitFor(() => expect(metadataPosts(fetchMock).map((body) => body.sections[0].fields[0].width)).toContain(8))
   })
 
   it('warns above the canvas when the draft has seven steps and still lets the form be saved', async () => {

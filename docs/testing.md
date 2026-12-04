@@ -174,8 +174,11 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
   - **Compound conditions.** In every .NET test project, `scripts/check-test-assertions.mjs` refuses
     `Assert.True` or `Assert.False` with no message over `&&`, `||` or a LINQ call. Assert the values with
     `Assert.Contains`, `Assert.Equal` or `Assert.Empty`, split the condition, or add a message that prints them.
-  - **Vitest failures.** _(planned, #5471)_ A failed Vitest query names the focused element and the
-    open dialog or menu, and lint refuses a boolean assertion over a compound condition.
+  - **Vitest failures.** A failed Vitest query or a timed-out `waitFor` shows the focused element and
+    each open dialog, menu or list with its accessible tree, in place of a page dump, through
+    `web/src/test/queryErrors.ts`. The oxlint rule `axis/no-compound-boolean-assertion` refuses
+    `expect` over `&&`, `||`, `.some(`, `.every(`, `.includes(` or `.has(` with a boolean matcher, and
+    `scripts/lint.sh` runs it.
 - **Test levels.** Each level proves what it alone can, as
   [D176](decisions/d176-tests-find-what-they-check-by-stable-handles-a-browser-test-runs-once-more-before-it-fails-and-every-failure-shows-its-cause.md)
   says. The design system's previews and contrast, and the select helper's own test, run in the

@@ -486,9 +486,9 @@ describe.each(['light', 'dark'])('EntityDesigner in %s mode', (mode) => {
     }
     for (const type of ['reference', 'references', 'file']) {
       expect(
-        plain.some((field) => field.type === type),
+        plain.map((field) => field.type),
         type,
-      ).toBe(true)
+      ).toContain(type)
       expect(offeredOn.get(type) ?? [], type).toEqual([])
     }
     expect((offeredOn.get('text') ?? []).length).toBeGreaterThan(0)
@@ -1765,12 +1765,12 @@ describe('EntityDesigner', () => {
     await userEvent.click(editor)
     await userEvent.keyboard('{Control>}[Space]{/Control}')
     const completions = (await screen.findAllByRole('option')).map((option) => option.textContent ?? '')
-    expect(completions.some((text) => text.includes('length()'))).toBe(true)
+    expect(completions).toContainEqual(expect.stringContaining('length()'))
     for (const name of ['total', 'tax', 'count()', 'sum()', 'now()']) {
       expect(
-        completions.some((text) => text.startsWith(name)),
+        completions.filter((text) => text.startsWith(name)),
         name,
-      ).toBe(false)
+      ).toEqual([])
     }
     // Escape would close the field drawer too, so the editor loses focus to close its list instead.
     act(() => editor.blur())
@@ -1782,7 +1782,7 @@ describe('EntityDesigner', () => {
       .filter(([input]) => input.endsWith('/expressions/check'))
       .map(([, init]) => JSON.parse(init!.body as string))
     expect(bodies.at(-1)).toMatchObject({ path: '/fields/1/default', expression: 'total' })
-    expect(bodies.every((body) => body.path === '/fields/1/default')).toBe(true)
+    expect(bodies.filter((body) => body.path !== '/fields/1/default')).toEqual([])
   })
 
   it('moves, removes and adds a field by replacing the whole array', async () => {

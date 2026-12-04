@@ -235,7 +235,7 @@ describe('ChartWidget', () => {
     await screen.findByRole('img', { name: 'Notes by category' })
     const tile = screen.getByTestId('chart-widget')
     expect(within(tile).getByRole('heading', { level: 2, name: 'Notes by category' })).toBeInTheDocument()
-    expect(cards().some((card) => card.contains(tile))).toBe(false)
+    expect(cards().filter((card) => card.contains(tile))).toEqual([])
     expect(cards(tile)).toEqual([])
     expect(within(tile).queryByRole('separator')).toBeNull()
   })

@@ -194,7 +194,7 @@ describe('studioNavigation', () => {
     expect(needsParams.get('app')).toBe(application)
     expect(needsParams.get('view')).toBe('requests')
     expect(needsParams.get('filter')).toBe(JSON.stringify(needsActionFilter(reader)))
-    expect(allParams.has('filter')).toBe(false)
+    expect(allParams.get('filter')).toBeNull()
   })
 
   it('shows no AI requests entry without a reader, so a person without studioAi sees none', () => {
