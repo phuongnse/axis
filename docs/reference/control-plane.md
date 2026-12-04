@@ -22,7 +22,7 @@ through a cell's API.
 - **Its own Helm chart and image.** `deploy/helm/axis-controlplane` and the image
   `axis-controlplane`, built, scanned and versioned with the platform's images, see
   [image and chart](#image-and-chart).
-- **The operator's billing system** _(planned for M34)_. The operator's own billing system holds the
+- **The operator's billing system.** The operator's own billing system holds the
   prices, invoices and payments, and calls the control plane's billing API.
 - **A billing API.** The operator's billing system sets a tenant's
   [paid-through date](billing-api.md#setting-the-paid-through-date) and its
@@ -102,7 +102,7 @@ over a private network with mutual TLS.
   an unknown tenant. Each acceptance needs the cell's `id`, a `document` of `terms` or `dpa`, a version, a Privacy
   policy version, a user id and a time, and an address that parses or none. Any other body fails the read, with a
   fixed text that holds none of it. The [operator's terms sync](sign-up.md#terms-acceptance) uses both calls.
-- **The subscription** _(planned for M34)_. The client also sends each tenant's plan, state and next date, see
+- **The subscription.** The client also sends each tenant's plan, state and next date, see
   [what a tenant administrator sees](subscriptions.md#what-a-tenant-administrator-sees).
 
 ## Its own work
