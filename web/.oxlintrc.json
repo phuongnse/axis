@@ -170,6 +170,12 @@
       // src/test/ stay outside this rule.
       "files": ["**/*.test.ts", "**/*.test.tsx"],
       "rules": { "axis/no-sleep": "error" }
+    },
+    {
+      // A platform text comes by its key, through text() or textPattern() of src/test/texts.ts. The baseline lists the
+      // texts that a file still writes out, and it only shrinks, see docs/testing.md#rules-for-tests.
+      "files": ["**/*.test.ts", "**/*.test.tsx", "src/test/**"],
+      "rules": { "axis/platform-texts": ["error", { "baseline": "web/platform-texts-baseline.json" }] }
     }
   ]
 }
