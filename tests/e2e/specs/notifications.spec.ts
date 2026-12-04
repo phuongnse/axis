@@ -5,6 +5,7 @@ import { expect, test } from '../test'
 import { csrfHeaders } from '../csrf'
 import { waitForDialog } from '../dialogs'
 import { sessionFile, useSession } from '../sessions'
+import { text } from '../texts'
 
 // The record and process APIs need a session with a grant, so this journey starts signed in as the employee requester.
 test.use({ storageState: sessionFile('requester') })
@@ -51,7 +52,7 @@ test('a user opens a notification from the bell with the keyboard, and another u
 
   await bell.focus()
   await page.keyboard.press('Enter')
-  const dialog = await waitForDialog(page, 'Notifications')
+  const dialog = await waitForDialog(page, text('shell.notifications.label'))
   // The texts follow the user's profile locale, so the row is found by the title in its values.
   const row = dialog.getByRole('button').filter({ hasText: `Notify ${run}` })
   await expect(row).toBeVisible()
@@ -59,11 +60,11 @@ test('a user opens a notification from the bell with the keyboard, and another u
   await page.keyboard.press('Enter')
 
   await expect(page).toHaveURL(new RegExp(`/e2e/notedetail\\?note=${note.id}$`))
-  await expect(page.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: text('shell.notifications.label'), exact: true })).toBeVisible()
 
   await useSession(page, 'employee')
   await page.goto('/e2e/notes')
-  await expect(page.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: text('shell.notifications.label'), exact: true })).toBeVisible()
 })
 
 test('an administrator reads a tenant notice in the bell of the platform site, and an author has no bell', async ({
@@ -82,18 +83,18 @@ test('an administrator reads a tenant notice in the bell of the platform site, a
 
   await page.goto('/')
   await page.getByRole('button', { name: 'Notifications, 1 unread', exact: true }).click()
-  const dialog = await waitForDialog(page, 'Notifications')
+  const dialog = await waitForDialog(page, text('shell.notifications.label'))
   const row = dialog.getByRole('button').filter({ hasText: limit.toLocaleString('en-US') })
-  await expect(row).toContainText('Emails are held until tomorrow')
+  await expect(row).toContainText(text('notices.emailsHeld.subject'))
   await row.click()
 
   // A notice has no page, so the row only marks it read.
-  await expect(page.getByRole('button', { name: 'Notifications', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: text('shell.notifications.label'), exact: true })).toBeVisible()
   await expect(page).toHaveURL(/\/$/)
 
   await useSession(page, 'author')
   await page.goto('/')
   const banner = page.getByRole('banner')
-  await expect(banner.getByRole('button', { name: 'Switch to', exact: true })).toBeVisible()
+  await expect(banner.getByRole('button', { name: text('shell.appSwitcher.label'), exact: true })).toBeVisible()
   await expect(banner.getByRole('button', { name: /^Notifications/ })).toHaveCount(0)
 })

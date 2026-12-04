@@ -2,29 +2,36 @@ import { expect, test } from '../test'
 import type { Locator } from '@playwright/test'
 import { useSession } from '../sessions'
 import { chooseLanguage, chooseTheme, expectChosen } from '../shell'
+import { text } from '../texts'
 
 test('the home page loads', async ({ page }) => {
   await page.goto('/?signedOut')
 
   await expect(page).toHaveTitle('Axis')
   // Nobody is signed in, so the page is the signed-out card.
-  await expect(page.getByRole('main').getByText('You have signed out', { exact: true })).toBeVisible()
-  await expect(page.getByRole('main').getByRole('button', { name: 'Sign in again', exact: true })).toBeVisible()
+  await expect(page.getByRole('main').getByText(text('shell.home.signedOut.title'), { exact: true })).toBeVisible()
+  await expect(
+    page.getByRole('main').getByRole('button', { name: text('shell.home.signedOut.signIn'), exact: true }),
+  ).toBeVisible()
 })
 
 test('each sign-in card has one button, in the page and not in the header', async ({ page }) => {
   await page.goto('/?signedOut')
 
-  await expect(page.getByRole('main').getByRole('button', { name: 'Sign in again', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Sign in again', exact: true })).toHaveCount(1)
+  await expect(
+    page.getByRole('main').getByRole('button', { name: text('shell.home.signedOut.signIn'), exact: true }),
+  ).toBeVisible()
+  await expect(page.getByRole('button', { name: text('shell.home.signedOut.signIn'), exact: true })).toHaveCount(1)
   const banner = page.getByRole('banner')
   await expect(banner.getByRole('button', { name: /^Sign in/ })).toHaveCount(0)
   await expect(banner.getByRole('button', { name: /Test user/i })).toHaveCount(0)
 
   await page.goto('/?signIn=failed')
 
-  await expect(page.getByRole('main').getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Sign in', exact: true })).toHaveCount(1)
+  await expect(
+    page.getByRole('main').getByRole('button', { name: text('shell.account.signIn'), exact: true }),
+  ).toBeVisible()
+  await expect(page.getByRole('button', { name: text('shell.account.signIn'), exact: true })).toHaveCount(1)
   await expect(banner.getByRole('button', { name: /^Sign in/ })).toHaveCount(0)
 })
 
@@ -48,8 +55,8 @@ test('the shell renders in light and dark mode', async ({ page }) => {
       await chooseTheme(page, 'shell.theme.dark')
     }
     const shell = page.locator(`[data-theme-mode="${mode}"]`)
-    await expect(shell.getByRole('banner').getByRole('link', { name: 'Axis', exact: true })).toBeVisible()
-    await expect(shell.getByRole('main').getByText('You have signed out', { exact: true })).toBeVisible()
+    await expect(shell.getByRole('banner').getByRole('link', { name: text('shell.title'), exact: true })).toBeVisible()
+    await expect(shell.getByRole('main').getByText(text('shell.home.signedOut.title'), { exact: true })).toBeVisible()
   }
 })
 
@@ -83,14 +90,14 @@ test('the shell keeps its colours in light and dark mode', async ({ page }) => {
     }
     const shell = page.locator(`[data-theme-mode="${mode}"]`)
     const banner = shell.getByRole('banner')
-    await expect(banner.getByText('Axis', { exact: true })).toBeVisible()
+    await expect(banner.getByText(text('shell.title'), { exact: true })).toBeVisible()
 
     const expected = shellColours[mode]
     expect(await style(banner, 'background-color')).toBe(expected.header)
     expect(await shell.getByRole('main').evaluate((main) => getComputedStyle(main.parentElement!).backgroundColor)).toBe(
       expected.page,
     )
-    expect(await style(banner.getByText('Axis', { exact: true }), 'color')).toBe(expected.title)
+    expect(await style(banner.getByText(text('shell.title'), { exact: true }), 'color')).toBe(expected.title)
   }
 })
 
@@ -106,8 +113,11 @@ test('the shell fills the window on canvas in light and dark mode', async ({ pag
     expect(await style(body, 'background-color')).toBe(shellColours[mode].page)
     expect(await page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight)).toBe(true)
 
-    await page.getByRole('banner').getByRole('button', { name: 'Language and theme', exact: true }).click()
-    const menu = page.getByRole('menu', { name: 'Language and theme', exact: true })
+    await page
+      .getByRole('banner')
+      .getByRole('button', { name: text('shell.preferences.label'), exact: true })
+      .click()
+    const menu = page.getByRole('menu', { name: text('shell.preferences.label'), exact: true })
     await expect(menu).toBeVisible()
     // Ant Design's own inset, with no spacing-xs padding of Axis's round it, see
     // docs/reference/shell.md#app-switcher-and-preferences.
@@ -127,7 +137,7 @@ test('the sidebar draws the current entry in the selected colour in light and da
     }
     const selectedItem = page
       .locator(`[data-theme-mode="${mode}"]`)
-      .getByRole('navigation', { name: 'Menu', exact: true })
+      .getByRole('navigation', { name: text('shell.navigation.menu'), exact: true })
       .getByRole('menuitem', { name: 'Notes', exact: true })
     await expect(selectedItem).toBeVisible()
 
@@ -137,7 +147,7 @@ test('the sidebar draws the current entry in the selected colour in light and da
 
 test('switching the locale changes the texts and survives a reload', async ({ page }) => {
   await page.goto('/?signedOut')
-  await expect(page.getByRole('main').getByText('You have signed out', { exact: true })).toBeVisible()
+  await expect(page.getByRole('main').getByText(text('shell.home.signedOut.title'), { exact: true })).toBeVisible()
 
   await chooseLanguage(page, 'shell.locale.vi')
 
@@ -175,18 +185,24 @@ test('Users is in the app switcher and among the tools on the home page of an ad
   const main = page.getByRole('main')
   const tile = main.getByRole('link', { name: /^Users/ })
   await expect(tile).toHaveAttribute('href', '/users')
-  await expect(tile).toContainText('Invite people and give them roles.')
-  await page.getByRole('banner').getByRole('button', { name: 'Switch to', exact: true }).click()
-  await expect(page.getByRole('menuitem', { name: 'Users', exact: true })).toBeVisible()
+  await expect(tile).toContainText(text('shell.home.users.description'))
+  await page
+    .getByRole('banner')
+    .getByRole('button', { name: text('shell.appSwitcher.label'), exact: true })
+    .click()
+  await expect(page.getByRole('menuitem', { name: text('shell.appSwitcher.users'), exact: true })).toBeVisible()
 
   await useSession(page, 'author')
   await page.goto('/')
 
-  await expect(main.getByRole('heading', { name: 'Applications', exact: true })).toBeVisible()
+  await expect(main.getByRole('heading', { name: text('shell.home.applications.title'), exact: true })).toBeVisible()
   await expect(main.getByRole('link', { name: /^Users/ })).toHaveCount(0)
-  await page.getByRole('banner').getByRole('button', { name: 'Switch to', exact: true }).click()
-  await expect(page.getByRole('menuitem', { name: 'Studio', exact: true })).toBeVisible()
-  await expect(page.getByRole('menuitem', { name: 'Users', exact: true })).toHaveCount(0)
+  await page
+    .getByRole('banner')
+    .getByRole('button', { name: text('shell.appSwitcher.label'), exact: true })
+    .click()
+  await expect(page.getByRole('menuitem', { name: text('shell.appSwitcher.studio'), exact: true })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: text('shell.appSwitcher.users'), exact: true })).toHaveCount(0)
 })
 
 test('an unknown site is not found inside the platform shell', async ({ page }) => {
@@ -196,7 +212,7 @@ test('an unknown site is not found inside the platform shell', async ({ page }) 
 
   expect(response?.status()).toBe(200)
   await expect(page.getByTestId('not-found')).toBeVisible()
-  await expect(page.getByRole('banner').getByRole('link', { name: 'Axis', exact: true })).toBeVisible()
+  await expect(page.getByRole('banner').getByRole('link', { name: text('shell.title'), exact: true })).toBeVisible()
 })
 
 test('an unknown page is not found inside the site shell', async ({ page }) => {
@@ -215,16 +231,16 @@ test('a site collapses its sidebar to icons and keeps it collapsed on the next p
   await expect(sidebar).toBeVisible()
   expect((await sidebar.boundingBox())?.width).toBe(224)
 
-  await page.getByRole('button', { name: 'Collapse navigation', exact: true }).click()
+  await page.getByRole('button', { name: text('shell.navigation.collapse'), exact: true }).click()
 
-  await expect(page.getByRole('button', { name: 'Expand navigation', exact: true })).toHaveAttribute(
+  await expect(page.getByRole('button', { name: text('shell.navigation.expand'), exact: true })).toHaveAttribute(
     'aria-expanded',
     'false',
   )
   await expect.poll(async () => (await sidebar.boundingBox())?.width).toBe(64)
   await page.getByRole('menuitem', { name: 'Categories', exact: true }).click()
   await expect(page).toHaveURL(/\/e2e\/categories$/)
-  await expect(page.getByRole('button', { name: 'Expand navigation', exact: true })).toBeVisible()
+  await expect(page.getByRole('button', { name: text('shell.navigation.expand'), exact: true })).toBeVisible()
   expect((await sidebar.boundingBox())?.width).toBe(64)
 })
 
@@ -320,8 +336,11 @@ test('the footer ends with the Legal landmark that holds a Licences link', async
 
   const footer = page.getByRole('contentinfo')
   await expect(footer).toContainText(`© ${new Date().getFullYear()} Axis`)
-  const legal = footer.getByRole('navigation', { name: 'Legal', exact: true })
-  await expect(legal.getByRole('link', { name: 'Licences', exact: true })).toHaveAttribute('href', '/licences')
+  const legal = footer.getByRole('navigation', { name: text('shell.legal.label'), exact: true })
+  await expect(legal.getByRole('link', { name: text('shell.legal.licences'), exact: true })).toHaveAttribute(
+    'href',
+    '/licences',
+  )
 })
 
 test('the readiness endpoint reports healthy', async ({ request }) => {
