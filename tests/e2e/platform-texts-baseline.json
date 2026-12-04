@@ -277,16 +277,6 @@
     "Save",
     "The setting was saved."
   ],
-  "specs/tenant-create.spec.ts": [
-    "Disable",
-    "Disable this person?",
-    "Disabled",
-    "Enable",
-    "Enable this person?",
-    "Search",
-    "The person was disabled.",
-    "The person was enabled."
-  ],
   "specs/tenant-model-key.spec.ts": [
     "Key",
     "Model key",
@@ -312,41 +302,5 @@
     "Trial",
     "Trial ends",
     "Usage"
-  ],
-  "specs/users-page.spec.ts": [
-    "Disable",
-    "Disable this person?",
-    "Disabled",
-    "Display name",
-    "Download ZIP",
-    "Email",
-    "Enable",
-    "Enable this person?",
-    "Export data",
-    "Give",
-    "Give this role?",
-    "Given",
-    "Invite",
-    "Invite a person",
-    "Invite this person?",
-    "Invited",
-    "Invite…",
-    "Remove",
-    "Remove this role?",
-    "Resend",
-    "Resend invitation",
-    "Resend the invitation?",
-    "Search",
-    "Start",
-    "Start export…",
-    "Start the export?",
-    "Switch to",
-    "The file holds every value in clear, sensitive ones included. Keep it somewhere safe.",
-    "The invitation was sent again.",
-    "The invitation was sent.",
-    "The person was disabled.",
-    "The person was enabled.",
-    "This page is for administrators.",
-    "Users"
   ]
 }

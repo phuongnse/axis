@@ -5,6 +5,7 @@ import { waitForDialog } from "../dialogs";
 import { fieldLabel } from "../fields";
 import { logInAtKeycloak } from "../keycloak";
 import { useSession } from "../sessions";
+import { text } from "../texts";
 
 // The leave requests sample, which no journey of the auditor touches. The dev realm gives the user the id `auditor`.
 const leaveRequestsId = "6613186d-8c6f-4e98-b911-6acc1104a5a2";
@@ -18,21 +19,29 @@ test("an administrator opens Users from the app switcher and finds a user by ema
 
   await page
     .getByRole("banner")
-    .getByRole("button", { name: "Switch to", exact: true })
+    .getByRole("button", { name: text("shell.appSwitcher.label"), exact: true })
     .click();
-  await page.getByRole("menuitem", { name: "Users", exact: true }).click();
+  await page
+    .getByRole("menuitem", {
+      name: text("shell.appSwitcher.users"),
+      exact: true,
+    })
+    .click();
 
   await expect(page).toHaveURL(/\/users$/);
   const main = page.getByRole("main");
   await expect(
-    main.getByRole("cell", { name: "Administrator User (you)", exact: true }),
+    main.getByRole("cell", {
+      name: `Administrator User ${text("shell.person.you")}`,
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(
     main.getByRole("cell", { name: "auditor@axis.local", exact: true }),
   ).toBeVisible();
 
   await main
-    .getByRole("searchbox", { name: "Search", exact: true })
+    .getByRole("searchbox", { name: text("shell.table.search"), exact: true })
     .fill("auditor@axis.local");
   await page.keyboard.press("Enter");
 
@@ -40,7 +49,10 @@ test("an administrator opens Users from the app switcher and finds a user by ema
     main.getByRole("row").filter({ hasText: "Auditor User" }),
   ).toHaveCount(1);
   await expect(
-    main.getByRole("cell", { name: "Administrator User (you)", exact: true }),
+    main.getByRole("cell", {
+      name: `Administrator User ${text("shell.person.you")}`,
+      exact: true,
+    }),
   ).toHaveCount(0);
 });
 
@@ -51,7 +63,7 @@ test("a person without the administrator role is told the page is for administra
   await page.goto("/users");
 
   await expect(
-    page.getByText("This page is for administrators.", { exact: true }),
+    page.getByText(text("shell.users.forbidden"), { exact: true }),
   ).toBeVisible();
 });
 
@@ -102,27 +114,35 @@ test("an administrator reads the warning, confirms the start of an export and do
   await useSession(page, "administrator");
   await page.goto("/users");
 
-  const section = page.getByRole("region", { name: "Export data", exact: true });
+  const section = page.getByRole("region", {
+    name: text("shell.users.export.title"),
+    exact: true,
+  });
   await expect(
-    section.getByRole("heading", { name: "Export data", exact: true }),
+    section.getByRole("heading", {
+      name: text("shell.users.export.title"),
+      exact: true,
+    }),
   ).toBeVisible();
   await expect(
-    section.getByText(
-      "The file holds every value in clear, sensitive ones included. Keep it somewhere safe.",
-      { exact: true },
-    ),
+    section.getByText(text("shell.users.export.warning"), { exact: true }),
   ).toBeVisible();
 
   await section
-    .getByRole("button", { name: "Start export…", exact: true })
+    .getByRole("button", {
+      name: text("shell.users.export.start"),
+      exact: true,
+    })
     .click();
-  const dialog = await waitForDialog(page, "Start the export?");
+  const dialog = await waitForDialog(page, text("shell.users.export.confirm"));
   expect(started).toEqual([]);
-  await dialog.getByRole("button", { name: "Start", exact: true }).click();
+  await dialog
+    .getByRole("button", { name: text("shell.users.export.ok"), exact: true })
+    .click();
   await expect.poll(() => started).toEqual(["POST"]);
 
   const download = section.getByRole("button", {
-    name: "Download ZIP",
+    name: text("shell.users.export.download"),
     exact: true,
   });
   await expect(download).toBeVisible();
@@ -148,7 +168,7 @@ test.describe("roles of a user", () => {
     await page.goto("/users");
     const main = page.getByRole("main");
     await main
-      .getByRole("searchbox", { name: "Search", exact: true })
+      .getByRole("searchbox", { name: text("shell.table.search"), exact: true })
       .fill("auditor@axis.local");
     await page.keyboard.press("Enter");
     // The list is replaced by the search result, so wait for the header and the one row.
@@ -169,25 +189,64 @@ test.describe("roles of a user", () => {
       .getByTestId("user-role")
       .filter({ hasText: "employee" });
     await expect(role).toBeVisible();
-    await expect(role.getByText("Given", { exact: true })).toHaveCount(0);
-
-    await role.getByRole("button", { name: "Give", exact: true }).click();
-    const giveDialog = await waitForDialog(page, "Give this role?");
-    await expect(giveDialog).toContainText("Role: employee");
-    await expect(giveDialog).toContainText("In: LeaveRequests");
-    await giveDialog.getByRole("button", { name: "Give", exact: true }).click();
-    await expect(role.getByText("Given", { exact: true })).toBeVisible();
-    await page.reload();
-    await expect(role.getByText("Given", { exact: true })).toBeVisible();
-
-    await role.getByRole("button", { name: "Remove", exact: true }).click();
-    const removeDialog = await waitForDialog(page, "Remove this role?");
-    await removeDialog
-      .getByRole("button", { name: "Remove", exact: true })
-      .click();
-    await expect(role.getByText("Given", { exact: true })).toHaveCount(0);
     await expect(
-      role.getByRole("button", { name: "Give", exact: true }),
+      role.getByText(text("shell.users.roles.given"), { exact: true }),
+    ).toHaveCount(0);
+
+    await role
+      .getByRole("button", {
+        name: text("shell.users.roles.give"),
+        exact: true,
+      })
+      .click();
+    const giveDialog = await waitForDialog(
+      page,
+      text("shell.users.roles.confirmGive"),
+    );
+    await expect(giveDialog).toContainText(
+      `${text("shell.users.roles.role")}: employee`,
+    );
+    await expect(giveDialog).toContainText(
+      `${text("shell.users.roles.place")}: LeaveRequests`,
+    );
+    await giveDialog
+      .getByRole("button", {
+        name: text("shell.users.roles.give"),
+        exact: true,
+      })
+      .click();
+    await expect(
+      role.getByText(text("shell.users.roles.given"), { exact: true }),
+    ).toBeVisible();
+    await page.reload();
+    await expect(
+      role.getByText(text("shell.users.roles.given"), { exact: true }),
+    ).toBeVisible();
+
+    await role
+      .getByRole("button", {
+        name: text("shell.users.roles.remove"),
+        exact: true,
+      })
+      .click();
+    const removeDialog = await waitForDialog(
+      page,
+      text("shell.users.roles.confirmRemove"),
+    );
+    await removeDialog
+      .getByRole("button", {
+        name: text("shell.users.roles.remove"),
+        exact: true,
+      })
+      .click();
+    await expect(
+      role.getByText(text("shell.users.roles.given"), { exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      role.getByRole("button", {
+        name: text("shell.users.roles.give"),
+        exact: true,
+      }),
     ).toBeVisible();
   });
 });
@@ -199,7 +258,7 @@ test("a person without user administration is refused at the page of a user", as
   await page.goto("/users/auditor");
 
   await expect(
-    page.getByText("This page is for administrators.", { exact: true }),
+    page.getByText(text("shell.users.forbidden"), { exact: true }),
   ).toBeVisible();
   await expect(page.getByTestId("user-roles")).toHaveCount(0);
 });
@@ -213,7 +272,7 @@ test.describe("invitations", () => {
   async function findRow(page: Page, email: string) {
     const main = page.getByRole("main");
     await main
-      .getByRole("searchbox", { name: "Search", exact: true })
+      .getByRole("searchbox", { name: text("shell.table.search"), exact: true })
       .fill(email);
     await page.keyboard.press("Enter");
     // The unfiltered rows still hold the person until the search answers, so wait for the header and one row alone.
@@ -231,27 +290,42 @@ test.describe("invitations", () => {
     await page.goto("/users");
     await page
       .getByRole("main")
-      .getByRole("button", { name: "Invite…", exact: true })
+      .getByRole("button", { name: text("shell.users.invite"), exact: true })
       .click();
 
-    const form = await waitForDialog(page, "Invite a person");
-    await form.getByLabel(fieldLabel("Email")).fill(email);
+    const form = await waitForDialog(page, text("shell.users.invite.title"));
     await form
-      .getByLabel(fieldLabel("Display name"))
+      .getByLabel(fieldLabel(text("shell.users.invite.email")))
+      .fill(email);
+    await form
+      .getByLabel(fieldLabel(text("shell.users.invite.displayName")))
       .fill("Invited Person");
-    await form.getByRole("button", { name: "Invite", exact: true }).click();
-    const confirmation = await waitForDialog(page, "Invite this person?");
-    await expect(confirmation).toContainText(`Email: ${email}`);
+    await form
+      .getByRole("button", {
+        name: text("shell.users.invite.send"),
+        exact: true,
+      })
+      .click();
+    const confirmation = await waitForDialog(
+      page,
+      text("shell.users.invite.confirm"),
+    );
+    await expect(confirmation).toContainText(
+      `${text("shell.users.invite.email")}: ${email}`,
+    );
     await confirmation
-      .getByRole("button", { name: "Invite", exact: true })
+      .getByRole("button", {
+        name: text("shell.users.invite.send"),
+        exact: true,
+      })
       .click();
 
     await expect(page.getByTestId("users-done")).toHaveText(
-      "The invitation was sent.",
+      text("shell.users.invite.done"),
     );
     const row = await findRow(page, email);
     await expect(row).toContainText("Invited Person");
-    await expect(row).toContainText("Invited");
+    await expect(row).toContainText(text("shell.users.status.invited"));
   });
 
   test("an administrator resends an invitation from an invited row after a confirmation", async ({
@@ -268,19 +342,24 @@ test.describe("invitations", () => {
 
     const row = await findRow(page, email);
     await row
-      .getByRole("button", { name: "Resend invitation", exact: true })
+      .getByRole("button", { name: text("shell.users.resend"), exact: true })
       .click();
-    const confirmation = await waitForDialog(page, "Resend the invitation?");
+    const confirmation = await waitForDialog(
+      page,
+      text("shell.users.resend.confirm"),
+    );
     await expect(confirmation).toContainText(email);
     await confirmation
-      .getByRole("button", { name: "Resend", exact: true })
+      .getByRole("button", { name: text("shell.users.resend.ok"), exact: true })
       .click();
 
     await expect(page.getByTestId("users-done")).toHaveText(
-      "The invitation was sent again.",
+      text("shell.users.resend.done"),
     );
     await expect(page.getByTestId("user-roles")).toHaveCount(0);
-    await expect(await findRow(page, email)).toContainText("Invited");
+    await expect(await findRow(page, email)).toContainText(
+      text("shell.users.status.invited"),
+    );
   });
 
   test("an administrator disables an invited person after a confirmation and enables them again", async ({
@@ -307,31 +386,49 @@ test.describe("invitations", () => {
       await page.goto("/users");
 
       const row = await findRow(page, email);
-      await row.getByRole("button", { name: "Disable", exact: true }).click();
-      const disableDialog = await waitForDialog(page, "Disable this person?");
+      await row
+        .getByRole("button", { name: text("shell.users.disable"), exact: true })
+        .click();
+      const disableDialog = await waitForDialog(
+        page,
+        text("shell.users.disable.confirm"),
+      );
       await expect(disableDialog).toContainText(email);
       await disableDialog
-        .getByRole("button", { name: "Disable", exact: true })
+        .getByRole("button", {
+          name: text("shell.users.disable.ok"),
+          exact: true,
+        })
         .click();
       await expect(page.getByTestId("users-done")).toHaveText(
-        "The person was disabled.",
+        text("shell.users.disable.done"),
       );
-      await expect(await findRow(page, email)).toContainText("Disabled");
+      await expect(await findRow(page, email)).toContainText(
+        text("shell.users.status.disabled"),
+      );
 
       await (
         await findRow(page, email)
       )
-        .getByRole("button", { name: "Enable", exact: true })
+        .getByRole("button", { name: text("shell.users.enable"), exact: true })
         .click();
-      const enableDialog = await waitForDialog(page, "Enable this person?");
+      const enableDialog = await waitForDialog(
+        page,
+        text("shell.users.enable.confirm"),
+      );
       await expect(enableDialog).toContainText(email);
       await enableDialog
-        .getByRole("button", { name: "Enable", exact: true })
+        .getByRole("button", {
+          name: text("shell.users.enable.ok"),
+          exact: true,
+        })
         .click();
       await expect(page.getByTestId("users-done")).toHaveText(
-        "The person was enabled.",
+        text("shell.users.enable.done"),
       );
-      await expect(await findRow(page, email)).toContainText("Invited");
+      await expect(await findRow(page, email)).toContainText(
+        text("shell.users.status.invited"),
+      );
     } finally {
       await context.close();
     }
