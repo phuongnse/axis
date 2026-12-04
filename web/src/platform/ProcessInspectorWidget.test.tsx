@@ -5,6 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { tabTo, tagOf } from '../test/antd'
 import { clickInDialog, pick } from '../test/tableFilter'
+import { text } from '../test/texts'
 import { designTokensFor } from './designTokens'
 import { isSignInNeeded } from './signInNeeded'
 import { assignLocation } from './navigation'
@@ -178,12 +179,19 @@ describe('ProcessInspectorWidget', () => {
     renderWidget()
 
     await screen.findByRole('row', { name: /managerApproval/ })
-    for (const title of ['Record', 'State', 'Step', 'Release', 'Started', 'Ended']) {
+    for (const title of [
+      text('shell.inspector.subject'),
+      text('shell.inspector.state'),
+      text('shell.inspector.step'),
+      text('shell.inspector.release'),
+      text('shell.inspector.createdAt'),
+      text('shell.inspector.endedAt'),
+    ]) {
       expect(screen.getByRole('columnheader', { name: title })).toBeInTheDocument()
     }
-    expect(screen.queryByRole('columnheader', { name: 'Open' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: text('shell.inspector.open') })).not.toBeInTheDocument()
     const [waiting, completed] = screen.getAllByRole('row').slice(1)
-    expect(within(waiting).getByText('Waiting')).toBeInTheDocument()
+    expect(within(waiting).getByText(text('shell.inspector.states.waiting'))).toBeInTheDocument()
     expect(within(waiting).getByRole('link', { name: 'Replace the worn carpet tiles' })).toHaveAttribute(
       'href',
       `/e2e/inspector/${waitingId}`,
@@ -195,9 +203,9 @@ describe('ProcessInspectorWidget', () => {
     expect(within(within(waiting).getAllByRole('cell')[5]).getByText('—')).toHaveStyle({
       color: designTokensFor('light').colour.textMuted,
     })
-    expect(within(completed).getByText('Completed')).toBeInTheDocument()
+    expect(within(completed).getByText(text('shell.inspector.states.completed'))).toBeInTheDocument()
     expect(within(completed).getByText('done')).toBeInTheDocument()
-    expect(within(completed).getByRole('link', { name: 'Open' })).toHaveAttribute(
+    expect(within(completed).getByRole('link', { name: text('shell.inspector.open') })).toHaveAttribute(
       'href',
       `/e2e/inspector/${completedId}`,
     )
@@ -207,11 +215,11 @@ describe('ProcessInspectorWidget', () => {
 
   it('shows each instance state as a status tag in its tone', async () => {
     const states = [
-      ['running', 'neutral', 'Running'],
-      ['waiting', 'neutral', 'Waiting'],
-      ['completed', 'success', 'Completed'],
-      ['failed', 'danger', 'Failed'],
-      ['cancelled', 'muted', 'Cancelled'],
+      ['running', 'neutral', text('shell.inspector.states.running')],
+      ['waiting', 'neutral', text('shell.inspector.states.waiting')],
+      ['completed', 'success', text('shell.inspector.states.completed')],
+      ['failed', 'danger', text('shell.inspector.states.failed')],
+      ['cancelled', 'muted', text('shell.inspector.states.cancelled')],
     ]
     const template = JSON.parse(instancePage).items[0]
     stubInstances(
@@ -251,7 +259,10 @@ describe('ProcessInspectorWidget', () => {
     renderWidget()
 
     const row = await screen.findByRole('row', { name: /managerApproval/ })
-    expect(within(row).getByRole('link', { name: 'No subject' })).toHaveAttribute('href', `/e2e/inspector/${waitingId}`)
+    expect(within(row).getByRole('link', { name: text('shell.inspector.noSubject') })).toHaveAttribute(
+      'href',
+      `/e2e/inspector/${waitingId}`,
+    )
   })
 
   it('shows a dash in the release cell when the release has no number', async () => {
@@ -279,10 +290,10 @@ describe('ProcessInspectorWidget', () => {
 
     await screen.findByRole('row', { name: /managerApproval/ })
     // The instance list's Filter comes first, the Dead letters section has its own below it.
-    await user.click(screen.getAllByRole('button', { name: 'Filter' })[0])
-    await pick('Column', 0, 'State')
-    await pick('Value', 0, 'Failed')
-    await clickInDialog('Apply')
+    await user.click(screen.getAllByRole('button', { name: text('shell.table.filter') })[0])
+    await pick(text('shell.table.filterColumn'), 0, text('shell.inspector.state'))
+    await pick(text('shell.table.filterValue'), 0, text('shell.inspector.states.failed'))
+    await clickInDialog(text('shell.table.filterApply'))
 
     const filter = JSON.stringify({ all: [{ field: 'state', op: 'eq', value: 'failed' }] })
     await waitFor(() =>
@@ -301,13 +312,16 @@ describe('ProcessInspectorWidget', () => {
     renderWidget()
 
     await screen.findByRole('row', { name: /managerApproval/ })
-    await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'carpet{Enter}')
-    await user.click(screen.getAllByRole('button', { name: 'Filter' })[0])
-    await pick('Column', 0, 'Step')
-    await pick('Operator', 0, 'contains')
-    await user.type(within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Value' }), 'manager')
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Apply' }))
-    await user.click(screen.getByRole('columnheader', { name: 'Release' }))
+    await user.type(screen.getByRole('searchbox', { name: text('shell.table.search') }), 'carpet{Enter}')
+    await user.click(screen.getAllByRole('button', { name: text('shell.table.filter') })[0])
+    await pick(text('shell.table.filterColumn'), 0, text('shell.inspector.step'))
+    await pick(text('shell.table.filterOperator'), 0, text('shell.table.filterOp.contains'))
+    await user.type(
+      within(screen.getByRole('dialog')).getByRole('textbox', { name: text('shell.table.filterValue') }),
+      'manager',
+    )
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: text('shell.table.filterApply') }))
+    await user.click(screen.getByRole('columnheader', { name: text('shell.inspector.release') }))
 
     const filter = JSON.stringify({ all: [{ field: 'step', op: 'contains', value: 'manager' }] })
     await waitFor(() =>
@@ -329,12 +343,12 @@ describe('ProcessInspectorWidget', () => {
     renderWidget()
 
     await screen.findByRole('row', { name: /managerApproval/ })
-    await user.click(screen.getByRole('button', { name: 'Columns' }))
+    await user.click(screen.getByRole('button', { name: text('shell.table.columns') }))
     const dialog = screen.getByRole('dialog')
-    await user.click(within(dialog).getByRole('checkbox', { name: 'Step' }))
-    await user.click(within(dialog).getByRole('button', { name: 'Apply' }))
+    await user.click(within(dialog).getByRole('checkbox', { name: text('shell.inspector.step') }))
+    await user.click(within(dialog).getByRole('button', { name: text('shell.table.columnsApply') }))
 
-    expect(screen.queryByRole('columnheader', { name: 'Step' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: text('shell.inspector.step') })).not.toBeInTheDocument()
     const address = new URLSearchParams(screen.getByTestId('search').textContent ?? '')
     expect(address.get('columns')).toBe('subjectLabel,state,releaseNumber,createdAt,endedAt')
   })
@@ -346,7 +360,7 @@ describe('ProcessInspectorWidget', () => {
     renderWidget()
 
     await screen.findByRole('row', { name: /managerApproval/ })
-    await user.click(screen.getByRole('button', { name: 'Refresh' }))
+    await user.click(screen.getByRole('button', { name: text('shell.table.refresh') }))
 
     await waitFor(() => expect(requests()).toEqual([instancesPath, instancesPath]))
     expect(await screen.findByRole('row', { name: /managerApproval/ })).toBeInTheDocument()
@@ -366,7 +380,7 @@ describe('ProcessInspectorWidget', () => {
 
     renderWidget()
 
-    expect(await screen.findByTestId('inspector-forbidden')).toHaveTextContent('You may not inspect this process.')
+    expect(await screen.findByTestId('inspector-forbidden')).toHaveTextContent(text('shell.inspector.forbidden'))
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })
 
@@ -376,9 +390,9 @@ describe('ProcessInspectorWidget', () => {
 
     renderWidget()
 
-    expect(await screen.findByTestId('inspector-error')).toHaveTextContent('The instances could not be loaded.')
+    expect(await screen.findByTestId('inspector-error')).toHaveTextContent(text('shell.inspector.loadFailed'))
     expect(screen.queryByRole('row', { name: /managerApproval/ })).not.toBeInTheDocument()
-    expect(screen.getAllByRole('button', { name: 'Filter' })).toHaveLength(2)
+    expect(screen.getAllByRole('button', { name: text('shell.table.filter') })).toHaveLength(2)
   })
 
   it('asks to sign in when nobody is signed in', async () => {
@@ -398,7 +412,7 @@ describe('ProcessInspectorWidget', () => {
 
     renderWidget()
 
-    expect(await screen.findByText('No instances.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.inspector.empty'))).toBeInTheDocument()
   })
 
   it('lists the open dead letters and shows the buttons only on rows whose commands hold them', async () => {
@@ -408,13 +422,18 @@ describe('ProcessInspectorWidget', () => {
 
     const row = await screen.findByRole('row', { name: /event\.deliver/ })
     expect(requests.deadLetterRequests()[0]).toEqual({ url: `${deadLettersPath}?state=open`, method: 'GET' })
-    expect(screen.getByRole('heading', { name: 'Dead letters' })).toBeInTheDocument()
-    for (const title of ['Kind', 'Attempts', 'Last error', 'Dead-lettered']) {
+    expect(screen.getByRole('heading', { name: text('shell.inspector.deadLetters.title') })).toBeInTheDocument()
+    for (const title of [
+      text('shell.inspector.deadLetters.kind'),
+      text('shell.inspector.deadLetters.attempts'),
+      text('shell.inspector.deadLetters.lastError'),
+      text('shell.inspector.deadLetters.createdAt'),
+    ]) {
       expect(screen.getByRole('columnheader', { name: title })).toBeInTheDocument()
     }
     expect(within(row).getByText('System.InvalidOperationException')).toBeInTheDocument()
-    expect(within(row).getByRole('button', { name: 'Redeliver' })).toBeInTheDocument()
-    expect(within(row).getByRole('button', { name: 'Discard' })).toBeInTheDocument()
+    expect(within(row).getByRole('button', { name: text('shell.inspector.commands.redeliver') })).toBeInTheDocument()
+    expect(within(row).getByRole('button', { name: text('shell.inspector.commands.discard') })).toBeInTheDocument()
     const other = screen.getByRole('row', { name: /trigger\.fanOut/ })
     expect(within(other).queryByRole('button')).not.toBeInTheDocument()
     expect(screen.getAllByTestId(/^inspector-dead-letter-/)).toHaveLength(2)
@@ -425,8 +444,10 @@ describe('ProcessInspectorWidget', () => {
 
     renderWidget()
 
-    const part = await screen.findByRole('region', { name: 'Dead letters' })
-    expect(within(part).getByRole('heading', { level: 2, name: 'Dead letters' })).toBeInTheDocument()
+    const part = await screen.findByRole('region', { name: text('shell.inspector.deadLetters.title') })
+    expect(
+      within(part).getByRole('heading', { level: 2, name: text('shell.inspector.deadLetters.title') }),
+    ).toBeInTheDocument()
     expect(part.previousElementSibling).toHaveAttribute('role', 'separator')
   })
 
@@ -437,15 +458,15 @@ describe('ProcessInspectorWidget', () => {
     renderWidget()
 
     const row = await screen.findByRole('row', { name: /event\.deliver/ })
-    const redeliver = within(row).getByRole('button', { name: 'Redeliver' })
+    const redeliver = within(row).getByRole('button', { name: text('shell.inspector.commands.redeliver') })
     expect(redeliver.querySelector('.anticon-send')).not.toBeNull()
-    const discard = within(row).getByRole('button', { name: 'Discard' })
+    const discard = within(row).getByRole('button', { name: text('shell.inspector.commands.discard') })
     expect(discard.querySelector('.anticon-delete')).not.toBeNull()
     await user.hover(redeliver)
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Redeliver')
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(text('shell.inspector.commands.redeliver'))
     await user.click(discard)
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText('Discard')).toBeInTheDocument()
+    expect(within(dialog).getByText(text('shell.inspector.commands.discard'))).toBeInTheDocument()
   })
 
   it('draws Discard in dangerText and names it on keyboard focus in dark mode', async () => {
@@ -453,11 +474,13 @@ describe('ProcessInspectorWidget', () => {
     renderWidgetInDark()
 
     const row = await screen.findByRole('row', { name: /event\.deliver/ })
-    const discard = within(row).getByRole('button', { name: 'Discard' })
+    const discard = within(row).getByRole('button', { name: text('shell.inspector.commands.discard') })
     expect(discard).toHaveStyle({ color: designTokensFor('dark').colour.dangerText })
     await tabTo(discard)
 
-    expect(await screen.findByText('Discard', { selector: '[role="tooltip"]' })).toBeInTheDocument()
+    expect(
+      await screen.findByText(text('shell.inspector.commands.discard'), { selector: '[role="tooltip"]' }),
+    ).toBeInTheDocument()
   })
 
   it('shows the empty text when no dead letter is open', async () => {
@@ -465,7 +488,7 @@ describe('ProcessInspectorWidget', () => {
 
     renderWidget()
 
-    expect(await screen.findByText('No open dead letters.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.inspector.deadLetters.empty'))).toBeInTheDocument()
   })
 
   it('shows an error in the dead letter section only, and keeps the instance list', async () => {
@@ -478,7 +501,7 @@ describe('ProcessInspectorWidget', () => {
     renderWidget()
 
     expect(await screen.findByTestId('inspector-dead-letters-error')).toHaveTextContent(
-      'The dead letters could not be loaded.',
+      text('shell.inspector.deadLetters.loadFailed'),
     )
     expect(screen.getByRole('row', { name: /managerApproval/ })).toBeInTheDocument()
   })
@@ -491,9 +514,12 @@ describe('ProcessInspectorWidget', () => {
 
     await user.click(await screen.findByTestId(`inspector-dead-letter-redeliver-${retryableId}`))
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText('Redeliver')).toBeInTheDocument()
-    await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'The trigger is back')
-    await user.click(within(dialog).getByRole('button', { name: 'Send' }))
+    expect(within(dialog).getByText(text('shell.inspector.commands.redeliver'))).toBeInTheDocument()
+    await user.type(
+      within(dialog).getByRole('textbox', { name: text('shell.inspector.commands.reason') }),
+      'The trigger is back',
+    )
+    await user.click(within(dialog).getByRole('button', { name: text('shell.inspector.commands.send') }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     await waitFor(() =>
@@ -562,12 +588,15 @@ describe('ProcessInspectorWidget', () => {
     )
     await user.click(await screen.findByTestId(`inspector-dead-letter-discard-${settledId}`))
     const dialog = await screen.findByRole('dialog')
-    await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Not needed')
-    await user.click(within(dialog).getByRole('button', { name: 'Send' }))
+    await user.type(
+      within(dialog).getByRole('textbox', { name: text('shell.inspector.commands.reason') }),
+      'Not needed',
+    )
+    await user.click(within(dialog).getByRole('button', { name: text('shell.inspector.commands.send') }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(await screen.findByRole('row', { name: /event\.deliver/ })).toBeInTheDocument()
-    expect(screen.queryByText('No open dead letters.')).not.toBeInTheDocument()
+    expect(screen.queryByText(text('shell.inspector.deadLetters.empty'))).not.toBeInTheDocument()
     expect(deadLetterGets).toEqual([
       `${deadLettersPath}?state=open&pageSize=10`,
       `${deadLettersPath}?state=open&page=2&pageSize=10`,
@@ -590,9 +619,12 @@ describe('ProcessInspectorWidget', () => {
 
     await user.click(await screen.findByTestId(`inspector-dead-letter-discard-${retryableId}`))
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText('Discard')).toBeInTheDocument()
-    await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Not needed')
-    await user.click(within(dialog).getByRole('button', { name: 'Send' }))
+    expect(within(dialog).getByText(text('shell.inspector.commands.discard'))).toBeInTheDocument()
+    await user.type(
+      within(dialog).getByRole('textbox', { name: text('shell.inspector.commands.reason') }),
+      'Not needed',
+    )
+    await user.click(within(dialog).getByRole('button', { name: text('shell.inspector.commands.send') }))
 
     expect(await within(dialog).findByTestId('inspector-command-error')).toHaveTextContent(
       'The dead letter is not open.',
