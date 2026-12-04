@@ -2,6 +2,7 @@ import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test } from '../test'
+import { text } from '../texts'
 import { startServer } from '../activate'
 import { e2eApp, purchaseRequests } from '../server-settings'
 import { useSession } from '../sessions'
@@ -61,7 +62,7 @@ test.describe('Studio redraws a large process after a panel edit', () => {
     await page.getByTestId(`studio-graph-node-${index}`).click()
     const name = page
       .getByTestId('studio-process-panel')
-      .getByRole('textbox', { name: 'Step name', exact: true })
+      .getByRole('textbox', { name: text('shell.studio.field.process.steps.name'), exact: true })
     await expect(name).toHaveValue('filler15')
 
     const node = page.getByTestId(`studio-graph-node-${index}`)

@@ -1,4 +1,5 @@
 import { expect, test } from '../test'
+import { text } from '../texts'
 import { useSession } from '../sessions'
 import { openFormTab, saveResource } from '../studio-resources'
 
@@ -31,7 +32,7 @@ test.describe('the save helper waits for a save that is still running', () => {
     await openFormTab(page)
     await page
       .getByTestId('studio-step-1')
-      .getByRole('textbox', { name: 'Due in', exact: true })
+      .getByRole('textbox', { name: text('shell.studio.field.process.steps.dueIn'), exact: true })
       .fill('P4D')
     await saveResource(page)
 

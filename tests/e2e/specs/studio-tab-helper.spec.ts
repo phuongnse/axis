@@ -1,4 +1,5 @@
 import { expect, test } from '../test'
+import { text } from '../texts'
 import { useSession } from '../sessions'
 import { openFormTab, openTab } from '../studio-resources'
 
@@ -10,24 +11,25 @@ test.describe('the tab helper selects a tab when a click is lost', () => {
   test('the JSON tab opens although its first click is dropped', async ({ page }) => {
     await useSession(page, 'author')
     await page.goto(`/studio?app=PurchaseRequests&resource=${pageId}`)
-    await expect(page.getByRole('tab', { name: 'JSON', exact: true })).toBeVisible()
-    await page.evaluate(() => {
+    await expect(page.getByRole('tab', { name: text('shell.studio.json'), exact: true })).toBeVisible()
+    // The JSON text is passed in, because text() reads en.json in Node and the page cannot run it.
+    await page.evaluate((json) => {
       window.addEventListener(
         'click',
         (event) => {
           const tab = (event.target as Element).closest('[role="tab"]')
-          if (tab?.textContent === 'JSON' && !document.body.dataset.dropped) {
+          if (tab?.textContent === json && !document.body.dataset.dropped) {
             document.body.dataset.dropped = '1'
             event.stopImmediatePropagation()
           }
         },
         { capture: true },
       )
-    })
+    }, text('shell.studio.json'))
 
     await openTab(page, 'shell.studio.json')
 
-    await expect(page.getByRole('textbox', { name: 'JSON', exact: true })).toBeVisible()
+    await expect(page.getByRole('textbox', { name: text('shell.studio.json'), exact: true })).toBeVisible()
     expect(await page.evaluate(() => document.body.dataset.dropped)).toBe('1')
   })
 })

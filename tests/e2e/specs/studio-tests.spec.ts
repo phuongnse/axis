@@ -3,6 +3,7 @@ import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test } from '../test'
+import { text } from '../texts'
 import { startServer } from '../activate'
 import { e2eApp, purchaseRequests } from '../server-settings'
 import { useSession } from '../sessions'
@@ -91,7 +92,7 @@ test('the test controls do not show when the server has Studio:Tests off', async
     await page.goto(`${off.url}/studio?app=PurchaseRequests`)
     // Publish shows only once GET /api/me has answered, so the test controls have been decided too.
     await expect(page.getByTestId('studio-publish')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'Validate', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: text('shell.studio.validate'), exact: true })).toBeVisible()
     await expect(page.getByTestId('studio-run-tests')).toHaveCount(0)
 
     await openKind(page, 'scenario')
