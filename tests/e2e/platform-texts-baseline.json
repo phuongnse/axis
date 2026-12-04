@@ -569,58 +569,6 @@
     "The process has started.",
     "Title"
   ],
-  "specs/studio-page-design.spec.ts": [
-    "Add navigate action",
-    "Design",
-    "JSON",
-    "Remove field",
-    "Save",
-    "This widget has errors",
-    "Title",
-    "Undo"
-  ],
-  "specs/studio-page-editor.spec.ts": [
-    "Add action",
-    "Add navigate action",
-    "Name",
-    "Save"
-  ],
-  "specs/studio-page-parameters.spec.ts": [
-    "Add navigate action",
-    "Add parameter",
-    "Create",
-    "Expression",
-    "Name",
-    "Parameter name",
-    "Publish…",
-    "Required",
-    "Save"
-  ],
-  "specs/studio-process-editor.spec.ts": [
-    "Add branch",
-    "Add deadline",
-    "Add escalation",
-    "Add recipient",
-    "Add step",
-    "Add timeout",
-    "After",
-    "Deadline after",
-    "Design",
-    "Download",
-    "Duration",
-    "Escalate after",
-    "Expression",
-    "In-app",
-    "JSON",
-    "Name",
-    "Notify",
-    "PNG",
-    "Placeholder",
-    "Redo",
-    "Save",
-    "Step name",
-    "Undo"
-  ],
   "specs/subprocess-inspector.spec.ts": [
     "No subject",
     "Record",
