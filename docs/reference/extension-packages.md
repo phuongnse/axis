@@ -243,28 +243,27 @@ folder that the developer published in locked mode. For `node` it holds the comp
 that `Extensions:Path` names and compiles nothing, except that it checks that each `.py` file of a Python package compiles.
 A [`build` message](package-runners.md#the-runner-protocol) runs the same checks in a package host, on files that a caller sends. A `test` message runs them too, before the tests.
 
-- **In the host image.** The build runs in the package's own host image,
-  `axis-package-host-<language>`, because dependencies, native modules included, install with the runtime
-  and system libraries that run them, and install-time code never runs in the admin host.
+- **In `axis-package-host`.** The operator builds every package of an installation, whatever its language, in
+  `axis-package-host`, because dependencies, native modules included, install with the runtime and system libraries that run
+  them, and install-time code never runs in the admin host. A customer who runs a runner image with `connect` builds the same way.
 
   ```sh
   docker run --rm -v <source>:/source:ro -v <extensions>:/extensions \
-    axis-package-host-<language> build /source
+    axis-package-host build /source
   ```
 
-  Each image holds `Axis.PackageHost`, Trivy at the version that `scripts/lib/trivy.sh` pins, and one runtime:
-  .NET for `dotnet`, Node.js 24 with npm for `node`, and Python 3 with pip for `python`. The image sets
-  `Extensions__Path=/extensions`, so the command needs no other setting, and runs as UID 1654, so the
-  `<extensions>` folder must be writable by that user. The build needs a writable root file system, see
+  The image holds `Axis.PackageHost`, Trivy at the version that `scripts/lib/trivy.sh` pins, and every runtime: .NET, Node.js 24
+  with npm, and Python 3 with pip. The image sets `Extensions__Path=/extensions`, so the command needs no other setting, and runs
+  as UID 1654, so the `<extensions>` folder must be writable by that user. The build needs a writable root file system, see
   [images](installation.md#images).
 
-- **In `axis-package-host`.** The `build` or `test` message that a caller sends to `application-package-host` runs in
+- **For an application's packages.** The `build` or `test` message that a caller sends to `application-package-host` runs in
   `axis-package-host`, because that host builds, tests and runs an application's packages of every language, see
   [an application's packages](package-runners.md#an-applications-packages). The image holds Node.js 24 with npm, Python 3
   with pip, Trivy and the runners of every language, so one image serves a package of any language.
-- **The operator's build** _(planned, #5447)_. The operator builds every package of an installation, whatever its language,
-  with `docker run ... axis-package-host build /source`. A `build` in `axis-package-host-dotnet`, `axis-package-host-node` or
-  `axis-package-host-python` fails at once with an error that names `axis-package-host`.
+- **No build in a runner image.** `build` in `axis-package-host-dotnet`, `axis-package-host-node` or
+  `axis-package-host-python` fails at once with a setup error that names `axis-package-host`, because those images hold no npm,
+  no pip and no Trivy and only run packages. Their image sets `PackageBuild__Enabled=false`, and the command writes nothing and runs no scan.
 
 - **Checks, in this order.** The first refusal stops the build, so a later step never runs after it.
   1. The manifest, as [Loading](#loading) checks it, with `AXC0132` to `AXC0138`. Each problem is printed
@@ -309,8 +308,8 @@ A [`build` message](package-runners.md#the-runner-protocol) runs the same checks
   It never overwrites an existing folder. Then it loads the extensions folder as the hosts do, and if
   that load rejects the new version it deletes the version again and refuses.
 - **Exit code.** `0` when the package is built, `1` when it is refused and `2` for a setup error: a wrong
-  argument, a missing source or extensions folder, a Python or an install that cannot start, or a scan that did not
-  complete.
+  argument, a missing source or extensions folder, a Python or an install that cannot start, a scan that did not
+  complete, or `build` in a runner image, which only runs packages.
 - **Python hashes.** Every requirement line of `requirements.txt` must carry a `--hash`, and a line without
   one is refused before anything is installed, with the line number and the dependency. The file is read as
   pip reads it: a comment and a blank line are skipped and a line that ends in a backslash continues on the
@@ -319,13 +318,14 @@ A [`build` message](package-runners.md#the-runner-protocol) runs the same checks
 - **Registry credentials** _(planned for M37)_. They are mounted for the build alone, and the runners
   never see them.
 
-The build reads these settings, and a package host reads `PackageBuild:Trivy` and `PackageBuild:Python` too, for a `build` or `test` message:
+The build reads these settings, and a package host reads `PackageBuild:Trivy` and `PackageBuild:Python` too, for a `build` or `test` message. The runner images set `PackageBuild:Enabled` to `false`:
 
 | Setting | Environment variable | Default | Meaning |
 | --- | --- | --- | --- |
 | `Extensions:Path` | `Extensions__Path` | none | The existing folder that the build writes the package to |
 | `PackageBuild:Trivy` | `PackageBuild__Trivy` | `trivy` | The Trivy command that scans the dependencies |
 | `PackageBuild:Python` | `PackageBuild__Python` | `python3` | The Python command that checks the syntax of a Python package, runs pip for it, and runs its tests |
+| `PackageBuild:Enabled` | `PackageBuild__Enabled` | on | `false` makes the `build` command refuse at once, as the runner images set it |
 
 ## Versions and pinning
 
@@ -492,7 +492,7 @@ installation, loading, the capability limits, the server's metadata-only load an
   test package. The package project copies each build to `artifacts/extensions/payment-references/1.0.0/`.
   `scripts/build.sh` and `scripts/dev.sh` install it there, and the Compose image holds it in
   `/extensions`. In every run mode `Extensions:Path` names that folder. The on-premises smoke test builds the
-  package with the `build` command of its package host image. It also runs the operation in a runner of the C# package host
+  package with the `build` command of `axis-package-host`. It also runs the operation in a runner of the C# package host
   when tenant one's manager approves a request, see [tests of the example](installation-on-premises.md#tests-of-the-example).
 - **Python sample package.** `samples/packages/phone-numbers/` holds `phone-numbers` 1.0.0 as plain
   files. Its adapter wraps the PyPI library `phonenumbers` and leaves it unchanged. Its one
@@ -529,7 +529,7 @@ installation, loading, the capability limits, the server's metadata-only load an
   that step through a Node.js runner of a package host over an installed copy of the sample packages.
   `scripts/dev.sh`, `scripts/e2e.sh` and the root `compose.yaml` each run a Node.js package
   host that holds it, and point their worker at it, see [development](../development.md). The on-premises smoke test
-  builds the package with the `build` command of its package host image. It also runs the operation in a runner of the
+  builds the package with the `build` command of `axis-package-host`. It also runs the operation in a runner of the
   Node.js package host when tenant one's manager approves a request, see
   [tests of the example](installation-on-premises.md#tests-of-the-example).
 - **Test package.** A test-only package, `test-package`, lives under

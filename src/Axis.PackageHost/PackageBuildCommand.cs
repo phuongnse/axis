@@ -12,6 +12,8 @@ namespace Axis.PackageHost;
 /// The write reads the installed copy, which is deleted afterwards. The exit code is 0 when the package
 /// is built, 1 when it is refused, including an install that fails, and 2 for a setup error: a wrong argument, a
 /// missing extensions folder, an install that cannot start or a scan that did not complete.
+/// A runner image holds no build tool, so its Dockerfile stages set <c>PackageBuild:Enabled</c> to <c>false</c>, and the
+/// command then refuses at once with a setup error that names the <c>axis-package-host</c> image, see D177.
 /// </summary>
 public static class PackageBuildCommand
 {
@@ -19,10 +21,19 @@ public static class PackageBuildCommand
     public const int Refused = 1;
     public const int SetupError = 2;
 
+    /// <summary>The setting that is <c>false</c> in a runner image, which only runs packages and never builds one.</summary>
+    public const string EnabledSetting = "PackageBuild:Enabled";
+
     private const string Usage = "Usage: Axis.PackageHost build <source>";
 
     public static async Task<int> RunAsync(string[] args, IConfiguration configuration, TextWriter output, CancellationToken cancellationToken)
     {
+        if (configuration.GetValue<bool?>(EnabledSetting) == false)
+        {
+            await output.WriteLineAsync("This image only runs packages. Build a package with the axis-package-host image, see docs/reference/extension-packages.md#building-a-package.");
+            return SetupError;
+        }
+
         if (args is not ["build", var source])
         {
             await output.WriteLineAsync(Usage);

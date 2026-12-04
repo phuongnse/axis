@@ -2,6 +2,7 @@
 // web/.oxlintrc.json, which includes no-compound-boolean-assertion for the Vitest files. The rules for the end-to-end
 // tests, exact-locators, platform-texts and wait-for-state, are on in tests/e2e/.oxlintrc.json. platform-texts is also
 // on for the Vitest files and src/test/ in web/.oxlintrc.json, with a baseline of the texts those tests still write out.
+// no-platform-text-catalogue is on for the same files, with no baseline.
 //
 // They are written against ESLint's rule API only, so ESLint can run them if oxlint's JS plugins change.
 // Each rule reads the syntax tree, so a comment or a string that names a forbidden call is not reported.
@@ -472,13 +473,13 @@ const noCompoundBooleanAssertion = {
 
 const repoRoot = fileURLToPath(new URL('../../', import.meta.url))
 
-// The platform texts of the SPA, each value with its first key, see docs/testing.md#rules-for-tests.
+// The platform texts of the SPA, read once from en.json: each value with its first key, and the set of keys.
+const platformEnglish = JSON.parse(readFileSync(path.join(repoRoot, 'src/Axis.Presentation/Texts/en.json'), 'utf8'))
 const platformTexts = new Map()
-for (const [key, value] of Object.entries(
-  JSON.parse(readFileSync(path.join(repoRoot, 'src/Axis.Presentation/Texts/en.json'), 'utf8')),
-)) {
+for (const [key, value] of Object.entries(platformEnglish)) {
   if (typeof value === 'string' && !platformTexts.has(value)) platformTexts.set(value, key)
 }
+const platformKeys = new Set(Object.keys(platformEnglish))
 
 const baselines = new Map()
 // The texts that each file may still write out, by the file's path from the baseline's folder.
@@ -563,6 +564,29 @@ const platformTextsRule = {
         for (const value of listed) {
           if (!used.has(value)) context.report({ node, messageId: 'staleBaseline', data: { text: value } })
         }
+      },
+    }
+  },
+}
+
+// A Vitest test or shared helper maps no platform text key to a written-out text, see docs/testing.md#rules-for-tests.
+// A key held in a variable is the way to write a deliberate override, so only a literal key is checked. The rule has
+// no baseline.
+const noPlatformTextCatalogue = {
+  meta: {
+    type: 'problem',
+    messages: {
+      catalogue:
+        '"{{key}}" is a platform text key. Render with platformCatalog, or take the text by text() from web/src/test/texts.ts.',
+    },
+    schema: [],
+  },
+  create(context) {
+    return {
+      Property(node) {
+        if (!isString(node.key) || !platformKeys.has(node.key.value)) return
+        if (stringValue(node.value) === undefined) return
+        context.report({ node, messageId: 'catalogue', data: { key: node.key.value } })
       },
     }
   },
@@ -730,6 +754,7 @@ export default {
     'exact-locators': exactLocators,
     'no-compound-boolean-assertion': noCompoundBooleanAssertion,
     'platform-texts': platformTextsRule,
+    'no-platform-text-catalogue': noPlatformTextCatalogue,
     'no-sleep': noSleep,
     'wait-for-state': waitForState,
   },

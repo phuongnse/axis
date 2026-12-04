@@ -29,6 +29,7 @@ const requester: CurrentUser = {
   tenantStatus: 'active',
   billingUrl: null,
   tenantExports: false,
+  pastDueUntil: null,
   operatorTerms: null,
 }
 const author: CurrentUser = {
@@ -47,6 +48,7 @@ const author: CurrentUser = {
   tenantStatus: 'active',
   billingUrl: null,
   tenantExports: false,
+  pastDueUntil: null,
   operatorTerms: null,
 }
 const signOutUrl = 'http://127.0.0.1:8080/realms/axis/protocol/openid-connect/logout?client_id=axis'

@@ -13,6 +13,8 @@ using Axis.Server.Tenancy;
 using Axis.Studio;
 using Axis.Tenancy;
 using Axis.Tenancy.Realms;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 namespace Axis.Server.Users;
 
@@ -209,7 +211,9 @@ internal static partial class UserEndpoints
         ITenantCatalog catalog,
         ITenantContextAccessor tenants,
         OperatorTermsHere here,
-        ITextResourceProvider texts)
+        ITextResourceProvider texts,
+        NpgsqlDataSource dataSource,
+        ILogger<UserLog> logger)
     {
         if (await CurrentUsers.FindAsync(request.HttpContext) is not { } user)
         {
@@ -221,6 +225,10 @@ internal static partial class UserEndpoints
         var operatorTerms = cellTenant is null
             ? null
             : CellOperatorTerms.ToMe(here.Waiting(catalog, cellTenant), RequestLocale.Choose(request, texts).Locale == "vi");
+
+        var pastDueUntil = cellTenant is not null && tenants.Current is not { ReadOnly: true }
+            ? await PastDueUntilAsync(dataSource, cellTenant, logger, request.HttpContext.RequestAborted)
+            : null;
 
         return Results.Ok(new CurrentUserMeResponse(
             user.Id,
@@ -238,8 +246,30 @@ internal static partial class UserEndpoints
             tenants.Current is { ReadOnly: true } ? "readOnly" : "active",
             BillingUrl(administrator, cell, catalog, tenants),
             cellTenant is not null,
-            operatorTerms));
+            operatorTerms,
+            pastDueUntil));
     }
+
+    // The banner only advises, so an unreadable platform database leaves the date out and never fails the route.
+    private static async Task<DateTimeOffset?> PastDueUntilAsync(NpgsqlDataSource dataSource, string tenantId, ILogger logger, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using var platform = CellEndpoints.Open(dataSource);
+            return await platform.TenantSubscriptions.AsNoTracking()
+                .Where(row => row.TenantId == tenantId && row.State == "pastDue")
+                .Select(row => (DateTimeOffset?)row.NextAt)
+                .FirstOrDefaultAsync(cancellationToken);
+        }
+        catch (NpgsqlException exception)
+        {
+            LogPastDueUnreadable(logger, tenantId, exception.Message);
+            return null;
+        }
+    }
+
+    [LoggerMessage(LogLevel.Warning, "The subscription of tenant {TenantId} could not be read for the past-due banner. {Reason}")]
+    private static partial void LogPastDueUnreadable(ILogger logger, string tenantId, string reason);
 
     private static string? BillingUrl(bool administrator, CellOptions cell, ITenantCatalog catalog, ITenantContextAccessor tenants) =>
         cell.IsCell && administrator && !IsPreview(catalog, tenants) && tenants.Current is { } tenant
@@ -319,8 +349,9 @@ internal sealed record CurrentUserResponse(string Id, string DisplayName, IReadO
 /// <c>OperatorTerms</c> is <c>null</c> unless <c>TenantExports</c> is true, and also when the control plane has set no terms for the tenant or
 /// nothing waits. Otherwise it names the documents of the operator that wait for the administrator's acceptance, see
 /// <see cref="CellOperatorTerms.ToMe"/>, which reads the tenant catalogue, and <c>docs/reference/security.md#roles-and-the-current-user</c>. Its <c>url</c> follows the
-/// request's <c>Accept-Language</c>.
+/// request's <c>Accept-Language</c>. <c>PastDueUntil</c> is the end of the 14 days of grace, the cell's copy of the subscription's date, for an administrator of a cell
+/// tenant whose copy says <c>pastDue</c> and whose tenant is not read-only, otherwise <c>null</c>, see <c>docs/reference/subscriptions.md#states</c>.
 /// </summary>
 internal sealed record CurrentUserMeResponse(
     string Id, string DisplayName, IReadOnlyList<string> Roles, bool Studio, bool StudioPublisher, bool StudioTest, bool StudioCreate, bool StudioAi, bool StudioDeveloper, string? StudioPreviewHost, bool Console, bool Users,
-    string TenantStatus, string? BillingUrl, bool TenantExports, OperatorTermsMe? OperatorTerms);
+    string TenantStatus, string? BillingUrl, bool TenantExports, OperatorTermsMe? OperatorTerms, DateTimeOffset? PastDueUntil);

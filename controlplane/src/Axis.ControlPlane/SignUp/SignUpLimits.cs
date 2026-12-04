@@ -1,7 +1,4 @@
-using System.Diagnostics.Metrics;
-using System.Globalization;
 using System.Threading.RateLimiting;
-using Axis.Core.Telemetry;
 
 namespace Axis.ControlPlane.SignUp;
 
@@ -10,7 +7,7 @@ namespace Axis.ControlPlane.SignUp;
 /// email domain, except the <c>ControlPlane:SignUp:PublicMailboxDomains</c>, whose addresses count one by one, see
 /// <c>docs/reference/sign-up.md#bots-and-abuse</c>. As the platform's limits are by decision D85, each replica counts in memory, and a
 /// restart starts the counts again. A refusal counts in <c>axis.rate_limits.refused</c>, with the partition <c>sign_up</c> and never
-/// an address or a domain. The meter belongs to the host's meter factory.
+/// an address or a domain. The answer is by <see cref="RateLimitRefusals"/>.
 /// </summary>
 internal sealed class SignUpLimits : IDisposable
 {
@@ -18,14 +15,13 @@ internal sealed class SignUpLimits : IDisposable
 
     private readonly PartitionedRateLimiter<string> _addresses = Limiter(permitLimit: 5, TimeSpan.FromHours(1));
     private readonly PartitionedRateLimiter<string> _domains = Limiter(permitLimit: 20, TimeSpan.FromDays(1));
-    private readonly Counter<long> _refused;
+    private readonly RateLimitRefusals _refusals;
     private readonly HashSet<string> _publicMailboxDomains;
 
-    public SignUpLimits(ControlPlaneOptions options, IMeterFactory meterFactory)
+    public SignUpLimits(ControlPlaneOptions options, RateLimitRefusals refusals)
     {
+        _refusals = refusals;
         _publicMailboxDomains = new HashSet<string>(options.SignUp.PublicMailboxDomains, StringComparer.OrdinalIgnoreCase);
-        var meter = meterFactory.Create(AxisMetrics.MeterName);
-        _refused = meter.CreateCounter<long>(AxisMetrics.RateLimitRefusals, "{request}", "Requests refused by a rate limit.");
     }
 
     /// <summary>Counts a try from the client address of the request. The answer is the <c>429</c> past the limit, or null.</summary>
@@ -76,13 +72,6 @@ internal sealed class SignUpLimits : IDisposable
             return null;
         }
 
-        // The limiter reports the window, not the time left in it, so the wait is never understated.
-        var seconds = lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter) ? (long)Math.Ceiling(retryAfter.TotalSeconds) : 1;
-        context.Response.Headers.RetryAfter = Math.Max(1, seconds).ToString(CultureInfo.InvariantCulture);
-        _refused.Add(1, new KeyValuePair<string, object?>(AxisTelemetry.PartitionTag, Partition));
-        return Results.Problem(
-            statusCode: StatusCodes.Status429TooManyRequests,
-            title: "Too many requests.",
-            extensions: new Dictionary<string, object?> { ["limit"] = limit });
+        return _refusals.Refuse(lease, context, Partition, new Dictionary<string, object?> { ["limit"] = limit });
     }
 }

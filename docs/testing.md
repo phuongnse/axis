@@ -123,8 +123,14 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
     the list only shrinks. A test in `web/src/test/texts.test.ts` fails
     when the baseline names a file that does not exist, or one that is neither a test file nor under
     `web/src/test/`.
-    - **Vitest catalogues.** _(planned, #5465)_ The hand-written text catalogues leave the Vitest tests, so
-      each test renders with the real platform texts.
+    - **Vitest catalogues.** The Vitest tests render with the real platform texts, not hand-written copies.
+      The oxlint rule `axis/no-platform-text-catalogue` refuses an object entry in a
+      `*.test.ts(x)` file or under `web/src/test/`. The entry's key is a key of `en.json`, quoted or in
+      brackets, and its value is a written-out text. The rule has no baseline. A test that overrides a
+      platform text on purpose, such as a site's text that wins, names the key in a typed constant:
+      `const key: TextKey = '…'`, then `[key]: '…'`, as `web/src/App.test.tsx` does. The rule does not
+      check a key held in a variable. That constant is the documented way to write an override, not an
+      exception to the rule.
 - **Errors by type.** _(planned, #5481)_ A .NET test checks a problem answer by its `type`, not its
   title, through a shared assertion that prints the whole answer when it fails.
 - **Waits.** A test waits for a state through the shared helpers of its runner,

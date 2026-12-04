@@ -54,6 +54,11 @@ export interface CurrentUser {
    * administrator in a cell, see docs/reference/security.md#roles-and-the-current-user.
    */
   operatorTerms: OperatorTerms | null
+  /**
+   * The end of the 14 days of grace, an instant, for an administrator of a cell tenant whose subscription is past due and
+   * that is not read-only, otherwise `null`, see docs/reference/security.md#roles-and-the-current-user.
+   */
+  pastDueUntil: string | null
 }
 
 /**

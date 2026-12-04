@@ -44,6 +44,7 @@ import {
   openEntityField,
 } from '../test/entityFields'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
+import type { TextKey } from '../test/texts'
 import { EntityDesigner } from './EntityDesigner'
 import { ExpressionCheckContext } from './expressionCheckContext'
 import { LabelTextsContext } from './labelTextsContext'
@@ -975,7 +976,9 @@ describe('EntityDesigner', () => {
     })
 
     it('names the drawer Close button by the platform text shell.studio.close', async () => {
-      renderDesigner(entity(), vi.fn(), names, false, { ...platformEnglish, 'shell.studio.close': 'Close the field' })
+      // The test overrides this platform text on purpose, so it proves the drawer button reads this exact key.
+      const closeKey: TextKey = 'shell.studio.close'
+      renderDesigner(entity(), vi.fn(), names, false, { ...platformEnglish, [closeKey]: 'Close the field' })
 
       const drawer = await openEntityField(1)
 

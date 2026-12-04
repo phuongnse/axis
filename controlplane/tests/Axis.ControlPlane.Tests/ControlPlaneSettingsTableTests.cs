@@ -16,7 +16,7 @@ public sealed partial class ControlPlaneSettingsTableTests
 
     private static HashSet<string> DocumentedSettings()
     {
-        var path = Path.Combine(RepositoryRoot(), "docs", "reference", "control-plane.md");
+        var path = Path.Combine(Repository.Root(), "docs", "reference", "control-plane.md");
         var settings = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var line in File.ReadLines(path))
         {
@@ -68,17 +68,6 @@ public sealed partial class ControlPlaneSettingsTableTests
                 }
             }
         }
-    }
-
-    private static string RepositoryRoot()
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Axis.slnx")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName ?? throw new InvalidOperationException("Axis.slnx was not found above the test output folder.");
     }
 
     [GeneratedRegex("<[^>]*>")]
