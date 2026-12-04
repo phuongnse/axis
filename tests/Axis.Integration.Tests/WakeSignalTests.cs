@@ -168,9 +168,11 @@ public sealed class WakeSignalTests(AdminBackupFixture fixture) : IClassFixture<
         Assert.Equal(pid, await ReadListenerPidAsync(fixture));
         Assert.False(listening.Worker.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.IsCancellationRequested);
 
+        var pollsBeforeWake = listening.Polls.Count;
         await PostgreSqlServer.AdminScalarAsync(fixture.Scenario.Platform, $"SELECT pg_notify('axis_work', '{fixture.TenantId}')", CancellationToken);
 
         await Polling.WaitForAsync(() => StateAsync(fixture, instance), state => state == Waiting, "The instance did not wait for its manager.", ReceivedWithin);
+        Assert.Equal(pollsBeforeWake, listening.Polls.Count);
     }
 
     internal static async Task<Guid> StartAsync(HttpClient client, Guid subject)
