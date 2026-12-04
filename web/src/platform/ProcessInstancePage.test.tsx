@@ -3,11 +3,11 @@ import userEvent from '@testing-library/user-event'
 import dayjs from 'dayjs'
 import { MemoryRouter, useLocation } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { chooseOption, emptyDescription, formItem, optionTexts, selectRoot, tagOf } from '../test/antd'
 import { ShellAsideHost } from '../test/shellAsideHost'
 import { dialog } from '../test/tableFilter'
-import { platformCatalog } from '../test/texts'
+import { platformCatalog, text } from '../test/texts'
+import { escapeRegExp } from '../test/textPattern'
 import { changeTint } from './changeTint'
 import { designTokensFor } from './designTokens'
 import { isSignInNeeded } from './signInNeeded'
@@ -537,7 +537,7 @@ function historyFilter(...nodes: Record<string, unknown>[]) {
 /** Opens the rows of the run of `step` numbered `number`, from the fold on its History row. */
 async function openRun(step: string, number = 1) {
   const link = await screen.findByTestId(`inspector-history-step-${step}-${number}`)
-  await userEvent.click(within(link.closest('tr')!).getByRole('button', { name: 'Show the rows in it' }))
+  await userEvent.click(within(link.closest('tr')!).getByRole('button', { name: text('shell.table.showRows') }))
 }
 
 /** The runs on the History table's page, as `step-number`, in the order they show. */
@@ -554,7 +554,7 @@ describe('ProcessInstancePage', () => {
     renderHistory()
 
     const facts = await screen.findByTestId('studio-section-inspector-facts')
-    expect(within(facts).queryByText('Record')).not.toBeInTheDocument()
+    expect(within(facts).queryByText(text('shell.inspector.subject'))).not.toBeInTheDocument()
     const parentLink = within(facts).getByTestId('inspector-parent-link')
     expect(parentLink).toHaveTextContent('Purchase request approval')
     expect(parentLink).toHaveAttribute('href', `/e2e/inspector/${parentId}`)
@@ -564,8 +564,13 @@ describe('ProcessInstancePage', () => {
     expect(childLink).toHaveAttribute('href', `/e2e/children/${childId}`)
     expect(childLink).toHaveTextContent('ChildJob')
     const childRow = childLink.closest('tr')!
-    expect(within(childRow).getByText('Started ChildJob.')).toBeInTheDocument()
-    expect(within(childRow).getByText('Running').closest('[data-tone]')).toHaveAttribute('data-tone', 'neutral')
+    expect(
+      within(childRow).getByText(text('shell.inspector.happened.subProcess', { process: 'ChildJob' })),
+    ).toBeInTheDocument()
+    expect(within(childRow).getByText(text('shell.inspector.states.running')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'neutral',
+    )
   })
 
   it('shows no parent and no sub-process link for an instance without relatives', async () => {
@@ -585,11 +590,20 @@ describe('ProcessInstancePage', () => {
 
     await screen.findByTestId('inspector-instance')
     const runRow = screen.getByTestId('inspector-history-step-managerApproval-1').closest('tr')!
-    expect(screen.getAllByRole('row', { name: /Waits for manager\./ })).toEqual([runRow])
+    expect(
+      screen.getAllByRole('row', {
+        name: new RegExp(escapeRegExp(text('shell.inspector.happened.taskOpen', { assignee: 'manager' }))),
+      }),
+    ).toEqual([runRow])
     await openRun('managerApproval')
-    const [, taskRow] = screen.getAllByRole('row', { name: /Waits for manager\./ })
-    expect(within(taskRow).getByText('Task')).toBeInTheDocument()
-    expect(within(taskRow).getByText('Open').closest('[data-tone]')).toHaveAttribute('data-tone', 'attention')
+    const [, taskRow] = screen.getAllByRole('row', {
+      name: new RegExp(escapeRegExp(text('shell.inspector.happened.taskOpen', { assignee: 'manager' }))),
+    })
+    expect(within(taskRow).getByText(text('shell.inspector.stepTypes.task'))).toBeInTheDocument()
+    expect(within(taskRow).getByText(text('shell.inspector.taskStates.open')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'attention',
+    )
   })
 
   it('has the tabs Diagram, History and Data, Diagram first and open, with no count', async () => {
@@ -599,10 +613,16 @@ describe('ProcessInstancePage', () => {
 
     await screen.findByTestId('inspector-instance')
     const tabs = screen.getAllByRole('tab')
-    expect(tabs.map((tab) => tab.textContent)).toEqual(['Diagram', 'History', 'Data'])
+    expect(tabs.map((tab) => tab.textContent)).toEqual([
+      text('shell.inspector.tabs.diagram'),
+      text('shell.inspector.tabs.history'),
+      text('shell.inspector.tabs.data'),
+    ])
     expect(tabs[0]).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByTestId('address')).toHaveTextContent('')
-    expect(screen.queryByRole('region', { name: 'Tasks' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('region', { name: text('shell.account.notifications.task.title') }),
+    ).not.toBeInTheDocument()
   })
 
   it('keeps tab=history in the address when History is chosen, and leaves it out for Diagram', async () => {
@@ -610,15 +630,15 @@ describe('ProcessInstancePage', () => {
     renderPage()
     await screen.findByTestId('inspector-instance')
 
-    await userEvent.click(screen.getByRole('tab', { name: 'History' }))
+    await userEvent.click(screen.getByRole('tab', { name: text('shell.inspector.tabs.history') }))
 
     expect(screen.getByTestId('address')).toHaveTextContent('?tab=history')
     expect(screen.getByTestId('inspector-history')).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('tab', { name: 'Data' }))
+    await userEvent.click(screen.getByRole('tab', { name: text('shell.inspector.tabs.data') }))
     expect(screen.getByTestId('address')).toHaveTextContent('?tab=data')
 
-    await userEvent.click(screen.getByRole('tab', { name: 'Diagram' }))
+    await userEvent.click(screen.getByRole('tab', { name: text('shell.inspector.tabs.diagram') }))
     expect(screen.getByTestId('address')).toHaveTextContent('')
   })
 
@@ -628,8 +648,14 @@ describe('ProcessInstancePage', () => {
     renderPage('?tab=history')
 
     await screen.findByTestId('inspector-instance')
-    expect(screen.getByRole('tab', { name: 'History' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('tab', { name: 'Diagram' })).toHaveAttribute('aria-selected', 'false')
+    expect(screen.getByRole('tab', { name: text('shell.inspector.tabs.history') })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    expect(screen.getByRole('tab', { name: text('shell.inspector.tabs.diagram') })).toHaveAttribute(
+      'aria-selected',
+      'false',
+    )
     expect(screen.getByTestId('inspector-history')).toBeInTheDocument()
     expect(screen.queryByTestId('inspector-diagram')).not.toBeInTheDocument()
   })
@@ -640,7 +666,10 @@ describe('ProcessInstancePage', () => {
     renderPage('?tab=nothing')
 
     expect(await screen.findByTestId('inspector-diagram')).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: 'Diagram' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: text('shell.inspector.tabs.diagram') })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
   })
 
   it('draws a state badge in its tone on each step reached and none on a step not reached, with the current step chosen', async () => {
@@ -649,10 +678,15 @@ describe('ProcessInstancePage', () => {
     renderPage()
 
     const approval = await screen.findByTestId('rf__node-managerApproval')
-    expect(within(approval).getByRole('img', { name: 'Done' })).toHaveAttribute('data-tone', 'success')
+    expect(within(approval).getByRole('img', { name: text('shell.inspector.runStates.done') })).toHaveAttribute(
+      'data-tone',
+      'success',
+    )
     expect(within(approval).getByText('Manager approval')).toBeInTheDocument()
     const register = screen.getByTestId('rf__node-registerPurchase')
-    expect(within(register).getByRole('img', { name: 'Waiting for an event' })).toHaveAttribute('data-tone', 'neutral')
+    expect(
+      within(register).getByRole('img', { name: text('shell.inspector.runStates.waitingForEvent') }),
+    ).toHaveAttribute('data-tone', 'neutral')
     expect(screen.getByTestId('rf__node-done').querySelector('[data-tone]')).toBeNull()
     expect(within(register).getByRole('button', { name: 'registerPurchase' })).toHaveAttribute('aria-current', 'true')
     expect(within(approval).getByRole('button', { name: 'Manager approval' })).not.toHaveAttribute('aria-current')
@@ -677,11 +711,20 @@ describe('ProcessInstancePage', () => {
     renderPage()
 
     const again = await screen.findByTestId('rf__node-again')
-    expect(within(again).getByText('2 runs, last 2 sec')).toBeInTheDocument()
-    expect(within(again).getByRole('img', { name: 'Done' })).toHaveAttribute('data-tone', 'success')
-    expect(within(screen.getByTestId('rf__node-check')).getByText('2 runs, last 2 sec')).toBeInTheDocument()
+    expect(
+      within(again).getByText(text('shell.inspector.graph.runs', { count: 2, duration: '2 sec' })),
+    ).toBeInTheDocument()
+    expect(within(again).getByRole('img', { name: text('shell.inspector.runStates.done') })).toHaveAttribute(
+      'data-tone',
+      'success',
+    )
+    expect(
+      within(screen.getByTestId('rf__node-check')).getByText(
+        text('shell.inspector.graph.runs', { count: 2, duration: '2 sec' }),
+      ),
+    ).toBeInTheDocument()
     expect(within(screen.getByTestId('rf__node-done')).queryByText(/runs/)).not.toBeInTheDocument()
-    expect(within(screen.getByTestId('rf__node-done')).getByText('< 1 sec')).toBeInTheDocument()
+    expect(within(screen.getByTestId('rf__node-done')).getByText(text('shell.value.underSecond'))).toBeInTheDocument()
   })
 
   it('writes the author label, the branch name, Otherwise and the timeout on the transitions', async () => {
@@ -691,8 +734,8 @@ describe('ProcessInstancePage', () => {
 
     await screen.findByTestId('rf__node-again')
     expect(await screen.findByText('Go again')).toBeInTheDocument()
-    expect(screen.getByText('Otherwise')).toBeInTheDocument()
-    expect(screen.getByText('After 1 hr')).toBeInTheDocument()
+    expect(screen.getByText(text('shell.inspector.graph.otherwise'))).toBeInTheDocument()
+    expect(screen.getByText(text('shell.inspector.graph.after', { duration: '1 hr' }))).toBeInTheDocument()
     expect(screen.getByText('order.shipped')).toBeInTheDocument()
     expect(screen.getByLabelText('check to done')).toBeInTheDocument()
   })
@@ -705,7 +748,7 @@ describe('ProcessInstancePage', () => {
     await openRun('managerApproval')
     const [, taskRow] = screen.getAllByRole('row', { name: /Waits for manager/ })
     const headers = within(taskRow.closest('table')!).getAllByRole('columnheader')
-    const duration = headers.findIndex((header) => header.textContent?.startsWith('Duration'))
+    const duration = headers.findIndex((header) => header.textContent?.startsWith(text('shell.inspector.duration')))
     expect(within(taskRow).getAllByRole('cell')[duration].textContent).toBe('—')
   })
 
@@ -715,13 +758,21 @@ describe('ProcessInstancePage', () => {
     renderHistory()
 
     await openRun('registerPurchase')
-    expect(screen.queryByText('No history yet.')).not.toBeInTheDocument()
-    expect(screen.queryByRole('row', { name: /Attempt 1/ })).not.toBeInTheDocument()
+    expect(screen.queryByText(text('shell.inspector.noHistory'))).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('row', {
+        name: new RegExp(escapeRegExp(text('shell.inspector.happened.attemptStep', { number: 1 }))),
+      }),
+    ).not.toBeInTheDocument()
     const callRow = screen.getByRole('row', { name: /createOrder/ })
-    await userEvent.click(within(callRow).getByRole('button', { name: 'Show the rows in it' }))
-    const attemptRow = screen.getByRole('row', { name: /Attempt 1/ })
-    expect(within(attemptRow).getByText('Answered HTTP 503.')).toBeInTheDocument()
-    expect(within(attemptRow).getByText('Retryable').closest('[data-tone]')).toHaveAttribute('data-tone', 'muted')
+    await userEvent.click(within(callRow).getByRole('button', { name: text('shell.table.showRows') }))
+    const attemptRow = screen.getByRole('row', {
+      name: new RegExp(escapeRegExp(text('shell.inspector.happened.attemptStep', { number: 1 }))),
+    })
+    expect(within(attemptRow).getByText(text('shell.inspector.happened.answered', { status: 503 }))).toBeInTheDocument()
+    expect(
+      within(attemptRow).getByText(text('shell.inspector.attemptOutcomes.retryable')).closest('[data-tone]'),
+    ).toHaveAttribute('data-tone', 'muted')
   })
 
   it('words a failed run from its problem code, with the seconds of a timeout, and never shows a stored error message', async () => {
@@ -749,15 +800,23 @@ describe('ProcessInstancePage', () => {
 
     renderHistory()
 
-    expect(await screen.findByText('Stopped. No answer came within 30 sec.')).toBeInTheDocument()
+    expect(
+      await screen.findByText(
+        text('shell.inspector.happened.failedBecause', {
+          problem: text('shell.stepProblem.timeout', { seconds: '30 sec' }),
+        }),
+      ),
+    ).toBeInTheDocument()
     expect(screen.queryByText(/did not finish/)).not.toBeInTheDocument()
-    expect(screen.getByText('Stopped with an error.')).toBeInTheDocument()
+    expect(screen.getByText(text('shell.inspector.happened.failed'))).toBeInTheDocument()
     expect(screen.queryByText(/InvalidOperationException/)).not.toBeInTheDocument()
     await openRun('registerPurchase')
     const callRow = screen.getByRole('row', { name: /createOrder/ })
-    await userEvent.click(within(callRow).getByRole('button', { name: 'Show the rows in it' }))
-    const attempt = screen.getByRole('row', { name: /Attempt 1/ })
-    expect(within(attempt).getByText('The outside system answered with a server error.')).toBeInTheDocument()
+    await userEvent.click(within(callRow).getByRole('button', { name: text('shell.table.showRows') }))
+    const attempt = screen.getByRole('row', {
+      name: new RegExp(escapeRegExp(text('shell.inspector.happened.attemptStep', { number: 1 }))),
+    })
+    expect(within(attempt).getByText(text('shell.stepProblem.serverError'))).toBeInTheDocument()
     expect(within(attempt).queryByText(/answered with the status 503/)).not.toBeInTheDocument()
   })
 
@@ -769,7 +828,7 @@ describe('ProcessInstancePage', () => {
 
     renderHistory()
 
-    expect(await screen.findByText('Stopped with an error.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.inspector.happened.failed'))).toBeInTheDocument()
     expect(screen.queryByText('A fixed text.')).not.toBeInTheDocument()
   })
 
@@ -782,8 +841,14 @@ describe('ProcessInstancePage', () => {
 
     await openRun('registerPurchase')
     const callRow = screen.getByRole('row', { name: /createOrder/ })
-    await userEvent.click(within(callRow).getByRole('button', { name: 'Show the rows in it' }))
-    expect(within(screen.getByRole('row', { name: /Attempt 1/ })).getByText('No answer came.')).toBeInTheDocument()
+    await userEvent.click(within(callRow).getByRole('button', { name: text('shell.table.showRows') }))
+    expect(
+      within(
+        screen.getByRole('row', {
+          name: new RegExp(escapeRegExp(text('shell.inspector.happened.attemptStep', { number: 1 }))),
+        }),
+      ).getByText(text('shell.inspector.happened.noAnswer')),
+    ).toBeInTheDocument()
   })
 
   it("names a call by its operation and its connector, and shows none of its input, which is the panel's", async () => {
@@ -793,7 +858,11 @@ describe('ProcessInstancePage', () => {
 
     await openRun('registerPurchase')
     const callRow = screen.getByText('createOrder').closest('tr')!
-    expect(within(callRow).getByText('createOrder (PurchasingSystem) is in progress.')).toBeInTheDocument()
+    expect(
+      within(callRow).getByText(
+        text('shell.inspector.happened.callInProgress', { operation: 'createOrder', target: 'PurchasingSystem' }),
+      ),
+    ).toBeInTheDocument()
     expect(screen.queryByText('Input: Hidden')).not.toBeInTheDocument()
     expect(screen.queryByText('Laptops')).not.toBeInTheDocument()
   })
@@ -806,11 +875,21 @@ describe('ProcessInstancePage', () => {
     await openRun('registerPurchase')
     const hidden = within(screen.getByText('createOrder').closest('tr')!)
     expect(tagOf(hidden.getByText('createOrder'))).toBeNull()
-    expect(hidden.getByText('Pending').closest('[data-tone]')).toHaveAttribute('data-tone', 'neutral')
+    expect(hidden.getByText(text('shell.inspector.callStates.pending')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'neutral',
+    )
     const visible = within(screen.getByText('reference').closest('tr')!)
     expect(tagOf(visible.getByText('reference'))).toBeNull()
-    expect(visible.getByText('Succeeded').closest('[data-tone]')).toHaveAttribute('data-tone', 'success')
-    expect(visible.getByText('reference (PaymentReferences) succeeded.')).toBeInTheDocument()
+    expect(visible.getByText(text('shell.inspector.callStates.succeeded')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'success',
+    )
+    expect(
+      visible.getByText(
+        text('shell.inspector.happened.callSucceeded', { operation: 'reference', target: 'PaymentReferences' }),
+      ),
+    ).toBeInTheDocument()
   })
 
   it('names the tone of each call state, and shows a state it does not know as sent', async () => {
@@ -823,8 +902,15 @@ describe('ProcessInstancePage', () => {
 
     await openRun('registerPurchase')
     const first = within(screen.getByText('createOrder').closest('tr')!)
-    expect(first.getByText('Outcome unknown').closest('[data-tone]')).toHaveAttribute('data-tone', 'attention')
-    expect(first.getByText('createOrder (PurchasingSystem) has an unknown outcome.')).toBeInTheDocument()
+    expect(first.getByText(text('shell.inspector.callStates.unknown')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'attention',
+    )
+    expect(
+      first.getByText(
+        text('shell.inspector.happened.callUnknown', { operation: 'createOrder', target: 'PurchasingSystem' }),
+      ),
+    ).toBeInTheDocument()
     const second = within(screen.getByText('reference').closest('tr')!)
     expect(second.getByText('archived').closest('[data-tone]')).toHaveAttribute('data-tone', 'neutral')
   })
@@ -870,7 +956,11 @@ describe('ProcessInstancePage', () => {
 
     renderPage('?tab=history&step=waitShipped')
 
-    expect(await screen.findByRole('row', { name: /Waits for Order shipped\./ })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('row', {
+        name: new RegExp(escapeRegExp(text('shell.inspector.happened.eventWaits', { event: 'Order shipped' }))),
+      }),
+    ).toBeInTheDocument()
     expect((await stepPanel()).getByText('Order shipped')).toBeVisible()
   })
 
@@ -888,7 +978,7 @@ describe('ProcessInstancePage', () => {
     renderPage()
 
     const line = await screen.findByTestId('record-not-found')
-    expect(line).toHaveTextContent('This process instance does not exist, or you cannot open it.')
+    expect(line).toHaveTextContent(text('shell.inspector.notFound'))
     expect(screen.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible()
     expect(within(screen.getByTestId('page-actions')).queryByRole('button')).not.toBeInTheDocument()
     expect(screen.queryByTestId('inspector-instance')).not.toBeInTheDocument()
@@ -899,7 +989,7 @@ describe('ProcessInstancePage', () => {
 
     renderPage()
 
-    expect(await screen.findByTestId('inspector-forbidden')).toHaveTextContent('You may not inspect this process.')
+    expect(await screen.findByTestId('inspector-forbidden')).toHaveTextContent(text('shell.inspector.forbidden'))
   })
 
   it('shows a load error on any other failure, and when the release texts fail to load', async () => {
@@ -937,14 +1027,14 @@ describe('ProcessInstancePage', () => {
     expect(within(screen.getByTestId('page-actions')).getByTestId('inspector-command-cancel')).toBeInTheDocument()
     const table = within(screen.getByTestId('inspector-history'))
     expect(table.getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
-      'Step',
-      'What happened',
-      'State',
-      'Started',
-      'Duration',
+      text('shell.inspector.step'),
+      text('shell.inspector.whatHappened'),
+      text('shell.inspector.state'),
+      text('shell.inspector.startedAt'),
+      text('shell.inspector.duration'),
     ])
     expect(shownRuns()).toEqual(['registerPurchase-1', 'managerApproval-1'])
-    for (const title of ['Tasks', 'Calls', 'Sub-processes']) {
+    for (const title of [text('shell.account.notifications.task.title'), 'Calls', 'Sub-processes']) {
       expect(screen.queryByRole('region', { name: title })).not.toBeInTheDocument()
     }
   })
@@ -955,10 +1045,16 @@ describe('ProcessInstancePage', () => {
     renderHistory()
 
     const open = (await screen.findByTestId('inspector-history-step-registerPurchase-1')).closest('tr')!
-    expect(within(open).getByText('Calls a connector')).toBeInTheDocument()
-    expect(within(open).getByText('reference (PaymentReferences) succeeded.')).toBeInTheDocument()
+    expect(within(open).getByText(text('shell.inspector.run.operations.connector'))).toBeInTheDocument()
+    expect(
+      within(open).getByText(
+        text('shell.inspector.happened.callSucceeded', { operation: 'reference', target: 'PaymentReferences' }),
+      ),
+    ).toBeInTheDocument()
     const first = screen.getByTestId('inspector-history-step-managerApproval-1').closest('tr')!
-    expect(within(first).getByText('Waits for manager.')).toBeInTheDocument()
+    expect(
+      within(first).getByText(text('shell.inspector.happened.taskOpen', { assignee: 'manager' })),
+    ).toBeInTheDocument()
   })
 
   it('reads a run whose connector call succeeded on its third attempt, and opens the attempts and the lookup', async () => {
@@ -975,14 +1071,37 @@ describe('ProcessInstancePage', () => {
     renderHistory()
 
     const run = (await screen.findByTestId('inspector-history-step-registerPurchase-1')).closest('tr')!
-    expect(within(run).getByText('createPurchaseOrder (ERP) succeeded on attempt 3.')).toBeVisible()
+    expect(
+      within(run).getByText(
+        text('shell.inspector.happened.callSucceededOn', {
+          operation: 'createPurchaseOrder',
+          target: 'ERP',
+          number: 3,
+        }),
+      ),
+    ).toBeVisible()
     await openRun('registerPurchase')
     const callRow = screen.getByText('createPurchaseOrder').closest('tr')!
-    expect(within(callRow).getByText('createPurchaseOrder (ERP) succeeded on attempt 3.')).toBeVisible()
-    await userEvent.click(within(callRow).getByRole('button', { name: 'Show the rows in it' }))
+    expect(
+      within(callRow).getByText(
+        text('shell.inspector.happened.callSucceededOn', {
+          operation: 'createPurchaseOrder',
+          target: 'ERP',
+          number: 3,
+        }),
+      ),
+    ).toBeVisible()
+    await userEvent.click(within(callRow).getByRole('button', { name: text('shell.table.showRows') }))
     const names = screen.getAllByRole('row').flatMap((row) => /(Attempt|Lookup) \d/.exec(row.textContent!)?.[0] ?? [])
-    expect(names).toEqual(['Lookup 1', 'Attempt 3', 'Attempt 2', 'Attempt 1'])
-    expect(within(screen.getByRole('row', { name: /Lookup 1/ })).getByText('Found')).toBeVisible()
+    expect(names).toEqual([
+      text('shell.inspector.happened.lookupStep', { number: 1 }),
+      text('shell.inspector.happened.attemptStep', { number: 3 }),
+      text('shell.inspector.happened.attemptStep', { number: 2 }),
+      text('shell.inspector.happened.attemptStep', { number: 1 }),
+    ])
+    expect(
+      within(screen.getByRole('row', { name: /Lookup 1/ })).getByText(text('shell.inspector.attemptOutcomes.found')),
+    ).toBeVisible()
   })
 
   it('is headed by the process title from the release texts, with the state as its tag and Process as its line', async () => {
@@ -992,8 +1111,11 @@ describe('ProcessInstancePage', () => {
 
     const heading = within(await screen.findByTestId('page-heading'))
     expect(await heading.findByRole('heading', { level: 1, name: 'Purchase request approval' })).toBeVisible()
-    expect(heading.getByText('Waiting').closest('[data-tone]')).toHaveAttribute('data-tone', 'neutral')
-    expect(heading.getByText('Process')).toBeVisible()
+    expect(heading.getByText(text('shell.inspector.states.waiting')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'neutral',
+    )
+    expect(heading.getByText(text('shell.inspector.process'))).toBeVisible()
   })
 
   it('shows Open in Studio on the heading only when the detail names a studio', async () => {
@@ -1001,7 +1123,7 @@ describe('ProcessInstancePage', () => {
     const { unmount } = renderPage()
 
     const open = await screen.findByTestId('inspector-open-studio')
-    expect(open).toHaveTextContent('Open in Studio')
+    expect(open).toHaveTextContent(text('shell.studio.openInStudio'))
     expect(open).toHaveAttribute('href', `/studio?app=PurchasingApp&resource=${studioResourceId}`)
     expect(within(screen.getByTestId('page-actions')).getByTestId('inspector-open-studio')).toBeInTheDocument()
     unmount()
@@ -1018,7 +1140,9 @@ describe('ProcessInstancePage', () => {
     const { unmount } = renderPage()
 
     const banner = await screen.findByRole('alert')
-    expect(banner).toHaveTextContent('Stopped at registerPurchase. The outside system answered with a server error.')
+    expect(banner).toHaveTextContent(
+      `${text('shell.inspector.stoppedAt', { step: 'registerPurchase' })} ${text('shell.stepProblem.serverError')}`,
+    )
     unmount()
 
     stubApi()
@@ -1044,7 +1168,7 @@ describe('ProcessInstancePage', () => {
     renderPage()
 
     const facts = await screen.findByTestId('studio-section-inspector-facts')
-    expect(within(facts).getByText('Started by')).toBeVisible()
+    expect(within(facts).getByText(text('shell.inspector.startedBy'))).toBeVisible()
     // The signed-in person's name follows `GET /api/me`, which answers after the page.
     await waitFor(() => expect(within(facts).getByText('Ada Lovelace')).toHaveTextContent('Ada Lovelace (you)'))
   })
@@ -1058,7 +1182,7 @@ describe('ProcessInstancePage', () => {
     const facts = await screen.findByTestId('studio-section-inspector-facts')
     expect(within(facts).getByText(instanceId.slice(0, 8))).toBeVisible()
 
-    await userEvent.click(within(facts).getByRole('button', { name: 'Copy' }))
+    await userEvent.click(within(facts).getByRole('button', { name: text('shell.copy.copy') }))
 
     expect(writeText).toHaveBeenCalledExactlyOnceWith(instanceId)
   })
@@ -1068,7 +1192,7 @@ describe('ProcessInstancePage', () => {
     const { unmount } = renderPage()
 
     await screen.findByTestId('inspector-instance')
-    expect(screen.getByTestId('inspector-command-cancel')).toHaveTextContent('Cancel instance')
+    expect(screen.getByTestId('inspector-command-cancel')).toHaveTextContent(text('shell.inspector.commands.cancel'))
     expect(screen.queryByTestId('inspector-command-retry')).not.toBeInTheDocument()
     unmount()
 
@@ -1086,14 +1210,16 @@ describe('ProcessInstancePage', () => {
     renderPage()
 
     const heading = within(await screen.findByTestId('page-actions'))
-    expect(await heading.findByTestId('inspector-open-studio')).toHaveTextContent('Open in Studio')
-    expect(heading.getByRole('button', { name: 'More actions' })).toBeInTheDocument()
+    expect(await heading.findByTestId('inspector-open-studio')).toHaveTextContent(text('shell.studio.openInStudio'))
+    expect(heading.getByRole('button', { name: text('shell.actionRow.more') })).toBeInTheDocument()
     expect(heading.queryByTestId('inspector-command-cancel')).not.toBeInTheDocument()
     expect(heading.queryByTestId('inspector-command-retry')).not.toBeInTheDocument()
 
-    await userEvent.click(heading.getByRole('button', { name: 'More actions' }))
+    await userEvent.click(heading.getByRole('button', { name: text('shell.actionRow.more') }))
 
-    expect(await screen.findByTestId('inspector-command-cancel')).toHaveTextContent('Cancel instance')
+    expect(await screen.findByTestId('inspector-command-cancel')).toHaveTextContent(
+      text('shell.inspector.commands.cancel'),
+    )
     await userEvent.click(screen.getByTestId('inspector-command-retry'))
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
@@ -1105,8 +1231,8 @@ describe('ProcessInstancePage', () => {
 
     const heading = within(await screen.findByTestId('page-actions'))
     expect(await heading.findByTestId('inspector-open-studio')).toBeInTheDocument()
-    expect(heading.getByTestId('inspector-command-cancel')).toHaveTextContent('Cancel instance')
-    expect(heading.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
+    expect(heading.getByTestId('inspector-command-cancel')).toHaveTextContent(text('shell.inspector.commands.cancel'))
+    expect(heading.queryByRole('button', { name: text('shell.actionRow.more') })).not.toBeInTheDocument()
   })
 
   it('leaves out a command this build does not know', async () => {
@@ -1153,14 +1279,16 @@ describe('ProcessInstancePage', () => {
     await screen.findByTestId('inspector-instance')
     await userEvent.click(screen.getByTestId('inspector-command-cancel'))
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText('Close')).toBeInTheDocument()
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Reason' }), {
+    expect(within(dialog).getByText(text('shell.inspector.commands.close'))).toBeInTheDocument()
+    fireEvent.change(within(dialog).getByRole('textbox', { name: text('shell.inspector.commands.reason') }), {
       target: { value: 'Requested by finance' },
     })
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Send' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.inspector.commands.send') }))
 
     await waitFor(() => expect(screen.queryByTestId('inspector-command-cancel')).not.toBeInTheDocument())
-    expect(within(screen.getByTestId('page-heading')).getByText('Cancelled')).toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('page-heading')).getByText(text('shell.inspector.states.cancelled')),
+    ).toBeInTheDocument()
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
     expect(post[0]).toBe(`${instancesPath}/${instanceId}/cancel`)
     expect(JSON.parse(post[1]!.body as string)).toEqual({ reason: 'Requested by finance' })
@@ -1174,9 +1302,9 @@ describe('ProcessInstancePage', () => {
     await screen.findByTestId('inspector-instance')
     await userEvent.click(screen.getByTestId('inspector-command-cancel'))
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByRole('textbox', { name: 'Reason' })).toHaveAccessibleDescription(
-      platformEnglish['shell.inspector.commands.reason.help'],
-    )
+    expect(
+      within(dialog).getByRole('textbox', { name: text('shell.inspector.commands.reason') }),
+    ).toHaveAccessibleDescription(text('shell.inspector.commands.reason.help'))
   })
 
   it('blocks a blank reason and sends nothing', async () => {
@@ -1187,10 +1315,12 @@ describe('ProcessInstancePage', () => {
     await screen.findByTestId('inspector-instance')
     await userEvent.click(screen.getByTestId('inspector-command-cancel'))
     const dialog = await screen.findByRole('dialog')
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Reason' }), { target: { value: '   ' } })
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Send' }))
+    fireEvent.change(within(dialog).getByRole('textbox', { name: text('shell.inspector.commands.reason') }), {
+      target: { value: '   ' },
+    })
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.inspector.commands.send') }))
 
-    expect(await within(dialog).findByText('Enter a reason.')).toBeInTheDocument()
+    expect(await within(dialog).findByText(text('shell.inspector.commands.reasonRequired'))).toBeInTheDocument()
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toEqual([])
   })
 
@@ -1202,10 +1332,10 @@ describe('ProcessInstancePage', () => {
     await screen.findByTestId('inspector-instance')
     await userEvent.click(screen.getByTestId('inspector-command-cancel'))
     const dialog = await screen.findByRole('dialog')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Send' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.inspector.commands.send') }))
 
-    expect(await within(dialog).findByText('Enter a reason.')).toBeInTheDocument()
-    expect(within(dialog).getByRole('textbox', { name: 'Reason' })).toHaveFocus()
+    expect(await within(dialog).findByText(text('shell.inspector.commands.reasonRequired'))).toBeInTheDocument()
+    expect(within(dialog).getByRole('textbox', { name: text('shell.inspector.commands.reason') })).toHaveFocus()
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toEqual([])
   })
 
@@ -1220,8 +1350,10 @@ describe('ProcessInstancePage', () => {
     await screen.findByTestId('inspector-instance')
     await userEvent.click(screen.getByTestId('inspector-command-cancel'))
     const dialog = await screen.findByRole('dialog')
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Reason' }), { target: { value: 'Too late' } })
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Send' }))
+    fireEvent.change(within(dialog).getByRole('textbox', { name: text('shell.inspector.commands.reason') }), {
+      target: { value: 'Too late' },
+    })
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.inspector.commands.send') }))
 
     expect(await within(dialog).findByTestId('inspector-command-error')).toHaveTextContent(
       'The instance already ended.',
@@ -1238,11 +1370,13 @@ describe('ProcessInstancePage', () => {
     await screen.findByTestId('inspector-instance')
     await userEvent.click(screen.getByTestId('inspector-command-cancel'))
     const dialog = await screen.findByRole('dialog')
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Reason' }), { target: { value: 'Try' } })
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Send' }))
+    fireEvent.change(within(dialog).getByRole('textbox', { name: text('shell.inspector.commands.reason') }), {
+      target: { value: 'Try' },
+    })
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.inspector.commands.send') }))
 
     expect(await within(dialog).findByTestId('inspector-command-error')).toHaveTextContent(
-      'The command could not be sent.',
+      text('shell.inspector.commands.failed'),
     )
   })
 
@@ -1254,17 +1388,17 @@ describe('ProcessInstancePage', () => {
     await openRun('registerPurchase')
     await userEvent.click(screen.getByTestId(`inspector-resolve-${resolvableCallId}`))
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByRole('textbox', { name: 'Reason' })).toHaveAccessibleDescription(
-      platformEnglish['shell.inspector.commands.reason.help'],
-    )
-    expect(within(dialog).getByRole('radiogroup', { name: 'Outcome' })).toHaveAccessibleDescription(
-      platformEnglish['shell.inspector.commands.outcome.help'],
-    )
+    expect(
+      within(dialog).getByRole('textbox', { name: text('shell.inspector.commands.reason') }),
+    ).toHaveAccessibleDescription(text('shell.inspector.commands.reason.help'))
+    expect(
+      within(dialog).getByRole('radiogroup', { name: text('shell.inspector.commands.outcome') }),
+    ).toHaveAccessibleDescription(text('shell.inspector.commands.outcome.help'))
 
-    await userEvent.click(within(dialog).getByLabelText('Succeeded'))
-    const outputs = within(dialog).getByRole('group', { name: 'Outputs' })
-    expect(outputs).toHaveAccessibleDescription(platformEnglish['shell.inspector.commands.outputs.help'])
-    const outputHelp = platformEnglish['shell.inspector.commands.output.help']
+    await userEvent.click(within(dialog).getByLabelText(text('shell.inspector.commands.outcomeSucceeded')))
+    const outputs = within(dialog).getByRole('group', { name: text('shell.inspector.commands.outputs') })
+    expect(outputs).toHaveAccessibleDescription(text('shell.inspector.commands.outputs.help'))
+    const outputHelp = text('shell.inspector.commands.output.help')
     expect(within(outputs).getByRole('textbox', { name: 'orderNumber (text)' })).toHaveAccessibleDescription(outputHelp)
     expect(within(outputs).getByRole('textbox', { name: 'total (decimal)' })).toHaveAccessibleDescription(outputHelp)
     expect(within(outputs).getByRole('combobox', { name: 'confirmed (boolean)' })).toHaveAccessibleDescription(
@@ -1280,15 +1414,17 @@ describe('ProcessInstancePage', () => {
     await openRun('registerPurchase')
     await userEvent.click(screen.getByTestId(`inspector-resolve-${resolvableCallId}`))
     const dialog = await screen.findByRole('dialog')
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Reason' }), { target: { value: 'The order exists' } })
-    await userEvent.click(within(dialog).getByLabelText('Succeeded'))
+    fireEvent.change(within(dialog).getByRole('textbox', { name: text('shell.inspector.commands.reason') }), {
+      target: { value: 'The order exists' },
+    })
+    await userEvent.click(within(dialog).getByLabelText(text('shell.inspector.commands.outcomeSucceeded')))
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'orderNumber (text)' }), {
       target: { value: 'PO-2026-0001' },
     })
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'total (decimal)' }), { target: { value: '1250.50' } })
     await userEvent.click(within(dialog).getByRole('combobox', { name: 'confirmed (boolean)' }))
     await userEvent.click(await screen.findByTitle('true'))
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Send' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.inspector.commands.send') }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
@@ -1310,19 +1446,19 @@ describe('ProcessInstancePage', () => {
     await openRun('registerPurchase')
     await userEvent.click(screen.getByTestId(`inspector-resolve-${resolvableCallId}`))
     const dialog = await screen.findByRole('dialog')
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Reason' }), {
+    fireEvent.change(within(dialog).getByRole('textbox', { name: text('shell.inspector.commands.reason') }), {
       target: { value: 'No order was found' },
     })
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Send' }))
-    expect(await within(dialog).findByText('Choose an outcome.')).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.inspector.commands.send') }))
+    expect(await within(dialog).findByText(text('shell.inspector.commands.outcomeRequired'))).toBeInTheDocument()
 
-    await userEvent.click(within(dialog).getByLabelText('Succeeded'))
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Send' }))
-    expect(await within(dialog).findByText('Enter a value.')).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByLabelText(text('shell.inspector.commands.outcomeSucceeded')))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.inspector.commands.send') }))
+    expect(await within(dialog).findByText(text('shell.inspector.commands.outputRequired'))).toBeInTheDocument()
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toEqual([])
 
-    await userEvent.click(within(dialog).getByLabelText('Failed'))
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Send' }))
+    await userEvent.click(within(dialog).getByLabelText(text('shell.inspector.commands.outcomeFailed')))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.inspector.commands.send') }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
@@ -1337,10 +1473,10 @@ describe('ProcessInstancePage', () => {
     await openRun('registerPurchase')
     await userEvent.click(screen.getByTestId(`inspector-resolve-${resolvableCallId}`))
     const dialog = await screen.findByRole('dialog')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Send' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.inspector.commands.send') }))
 
-    expect(await within(dialog).findByText('Enter a reason.')).toBeInTheDocument()
-    expect(within(dialog).getByRole('textbox', { name: 'Reason' })).toHaveFocus()
+    expect(await within(dialog).findByText(text('shell.inspector.commands.reasonRequired'))).toBeInTheDocument()
+    expect(within(dialog).getByRole('textbox', { name: text('shell.inspector.commands.reason') })).toHaveFocus()
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toEqual([])
   })
 
@@ -1361,10 +1497,12 @@ describe('ProcessInstancePage', () => {
     await openRun('registerPurchase')
     await userEvent.click(screen.getByTestId(`inspector-resolve-${resolvableCallId}`))
     const dialog = await screen.findByRole('dialog')
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Reason' }), { target: { value: 'Try' } })
-    await userEvent.click(within(dialog).getByLabelText('Succeeded'))
+    fireEvent.change(within(dialog).getByRole('textbox', { name: text('shell.inspector.commands.reason') }), {
+      target: { value: 'Try' },
+    })
+    await userEvent.click(within(dialog).getByLabelText(text('shell.inspector.commands.outcomeSucceeded')))
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'orderNumber (text)' }), { target: { value: '12' } })
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Send' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.inspector.commands.send') }))
 
     const field = formItem(within(dialog).getByRole('textbox', { name: 'orderNumber (text)' }))
     expect(await within(field).findByText('Must be text.')).toBeInTheDocument()
@@ -1389,16 +1527,19 @@ describe('ProcessInstancePage', () => {
     await openRun('registerPurchase')
     await userEvent.click(screen.getByTestId(`inspector-resolve-${resolvableCallId}`))
     const dialog = await screen.findByRole('dialog')
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Reason' }), { target: { value: 'Try' } })
-    await userEvent.click(within(dialog).getByLabelText('Succeeded'))
+    fireEvent.change(within(dialog).getByRole('textbox', { name: text('shell.inspector.commands.reason') }), {
+      target: { value: 'Try' },
+    })
+    await userEvent.click(within(dialog).getByLabelText(text('shell.inspector.commands.outcomeSucceeded')))
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'orderNumber (text)' }), { target: { value: '12' } })
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Send' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.inspector.commands.send') }))
 
     const alert = await within(dialog).findByTestId('inspector-command-error')
     expect(alert).toHaveTextContent('The request has errors. Not declared.')
     expect(
-      alert.compareDocumentPosition(within(dialog).getByRole('textbox', { name: 'Reason' })) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+      alert.compareDocumentPosition(
+        within(dialog).getByRole('textbox', { name: text('shell.inspector.commands.reason') }),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
@@ -1413,12 +1554,16 @@ describe('ProcessInstancePage', () => {
       `inspector-resolve-${resolvableCallId}`,
     ])
     const button = screen.getByTestId(`inspector-resolve-${resolvableCallId}`)
-    expect(button).toHaveTextContent('Resolve')
+    expect(button).toHaveTextContent(text('shell.inspector.commands.resolve'))
     expect(button.closest('tr')).toBe(screen.getByText('createOrder').closest('tr'))
-    expect(within(screen.getByText('reference').closest('tr')!).queryByRole('button', { name: 'Resolve' })).toBeNull()
+    expect(
+      within(screen.getByText('reference').closest('tr')!).queryByRole('button', {
+        name: text('shell.inspector.commands.resolve'),
+      }),
+    ).toBeNull()
     expect(
       within(screen.getByTestId('inspector-history-step-registerPurchase-1').closest('tr')!).queryByRole('button', {
-        name: 'Resolve',
+        name: text('shell.inspector.commands.resolve'),
       }),
     ).toBeNull()
   })
@@ -1437,10 +1582,17 @@ describe('ProcessInstancePage', () => {
     renderHistory()
     await screen.findByTestId('inspector-instance')
 
-    await userEvent.click(within(screen.getByTestId('inspector-history')).getByRole('button', { name: 'Filter' }))
-    await userEvent.click(within(dialog()).getByRole('combobox', { name: 'Column' }))
+    await userEvent.click(
+      within(screen.getByTestId('inspector-history')).getByRole('button', { name: text('shell.table.filter') }),
+    )
+    await userEvent.click(within(dialog()).getByRole('combobox', { name: text('shell.table.filterColumn') }))
 
-    expect(optionTexts()).toEqual(['Step', 'State', 'Started', 'Duration'])
+    expect(optionTexts()).toEqual([
+      text('shell.inspector.step'),
+      text('shell.inspector.state'),
+      text('shell.inspector.startedAt'),
+      text('shell.inspector.duration'),
+    ])
   })
 
   it('keeps only the runs in the State that the filter in the address names', async () => {
@@ -1476,7 +1628,7 @@ describe('ProcessInstancePage', () => {
 
     renderHistory(historyFilter({ field: 'step', op: 'eq', value: 'nothing' }))
 
-    expect(await screen.findByText('No history yet.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.inspector.noHistory'))).toBeInTheDocument()
     expect(shownRuns()).toEqual([])
   })
 
@@ -1485,7 +1637,7 @@ describe('ProcessInstancePage', () => {
     renderHistory()
     await screen.findByTestId('inspector-history-step-registerPurchase-1')
 
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Search' }), 'createOrder{Enter}')
+    await userEvent.type(screen.getByRole('searchbox', { name: text('shell.table.search') }), 'createOrder{Enter}')
 
     await waitFor(() => expect(shownRuns()).toEqual(['registerPurchase-1']))
     expect(screen.getByTestId('address')).toHaveTextContent('history.search=createOrder')
@@ -1497,14 +1649,22 @@ describe('ProcessInstancePage', () => {
     await screen.findByTestId('inspector-history-step-registerPurchase-1')
     expect(shownRuns()).toEqual(['registerPurchase-2', 'managerApproval-2', 'registerPurchase-1', 'managerApproval-1'])
 
-    await userEvent.click(screen.getByRole('columnheader', { name: 'State' }))
+    await userEvent.click(screen.getByRole('columnheader', { name: text('shell.inspector.state') }))
 
     await waitFor(() => expect(screen.getByTestId('address')).toHaveTextContent('history.sort=state'))
     expect(shownRuns()).toEqual(['registerPurchase-1', 'registerPurchase-2', 'managerApproval-2', 'managerApproval-1'])
+    const stateWords = new RegExp(
+      `^(${[text('shell.inspector.runStates.failed'), text('shell.inspector.runStates.waitingForEvent'), text('shell.inspector.runStates.done')].map(escapeRegExp).join('|')})$`,
+    )
     const states = screen
       .getAllByTestId(/^inspector-history-step-/)
-      .map((link) => within(link.closest('tr')!).getAllByText(/^(Failed|Waiting for an event|Done)$/)[0].textContent)
-    expect(states).toEqual(['Failed', 'Waiting for an event', 'Done', 'Done'])
+      .map((link) => within(link.closest('tr')!).getAllByText(stateWords)[0].textContent)
+    expect(states).toEqual([
+      text('shell.inspector.runStates.failed'),
+      text('shell.inspector.runStates.waitingForEvent'),
+      text('shell.inspector.runStates.done'),
+      text('shell.inspector.runStates.done'),
+    ])
   })
 
   it('sorts the runs by Started from the address, newest first when it is descending', async () => {
@@ -1535,7 +1695,9 @@ describe('ProcessInstancePage', () => {
     const reads = () => fetchMock.mock.calls.filter(([url]) => url === `${instancesPath}/${instanceId}`).length
     const before = reads()
 
-    await userEvent.click(within(screen.getByTestId('inspector-history')).getByRole('button', { name: 'Refresh' }))
+    await userEvent.click(
+      within(screen.getByTestId('inspector-history')).getByRole('button', { name: text('shell.table.refresh') }),
+    )
 
     await waitFor(() => expect(reads()).toBe(before + 1))
   })
@@ -1546,12 +1708,15 @@ describe('ProcessInstancePage', () => {
     renderPage('?tab=data')
 
     const data = await screen.findByTestId('inspector-data')
-    expect(screen.getByRole('tab', { name: 'Data' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: text('shell.inspector.tabs.data') })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
     const input = within(data).getByTestId('inspector-input')
     expect(within(input).getByRole('cell', { name: 'Laptops' })).toBeInTheDocument()
     const budget = within(input).getByRole('cell', { name: 'budget' }).closest('tr')!
-    expect(within(budget).getByText('Hidden')).toBeInTheDocument()
-    expect(within(data).queryByText('It started with no input.')).not.toBeInTheDocument()
+    expect(within(budget).getByText(text('shell.value.hidden'))).toBeInTheDocument()
+    expect(within(data).queryByText(text('shell.inspector.data.noInput'))).not.toBeInTheDocument()
   })
 
   it('says the instance has not ended yet in Output while it waits or runs', async () => {
@@ -1560,19 +1725,19 @@ describe('ProcessInstancePage', () => {
     renderPage('?tab=data')
 
     const data = await screen.findByTestId('inspector-data')
-    expect(within(data).getByText('Output')).toBeInTheDocument()
-    expect(within(data).getByText('The instance has not ended yet.')).toBeInTheDocument()
+    expect(within(data).getByText(text('shell.inspector.output'))).toBeInTheDocument()
+    expect(within(data).getByText(text('shell.inspector.data.notEnded'))).toBeInTheDocument()
   })
 
   it('says it started with no input when the instance has none, or its process has a subject', async () => {
     stubApi({ detail: { status: 200, body: detailWithData({ input: [] }) } })
     const { unmount } = renderPage('?tab=data')
-    expect(await screen.findByText('It started with no input.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.inspector.data.noInput'))).toBeInTheDocument()
     unmount()
 
     stubApi()
     renderPage('?tab=data')
-    expect(await screen.findByText('It started with no input.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.inspector.data.noInput'))).toBeInTheDocument()
   })
 
   it('shows the end step and the values a completed instance ended with', async () => {
@@ -1592,11 +1757,11 @@ describe('ProcessInstancePage', () => {
     renderPage('?tab=data')
 
     const data = await screen.findByTestId('inspector-data')
-    expect(within(data).getByText('Ended at done.')).toBeInTheDocument()
+    expect(within(data).getByText(text('shell.inspector.data.endedAt', { step: 'done' }))).toBeInTheDocument()
     expect(
       within(within(data).getByTestId('inspector-output')).getByRole('cell', { name: 'approved' }),
     ).toBeInTheDocument()
-    expect(within(data).queryByText('The instance has not ended yet.')).not.toBeInTheDocument()
+    expect(within(data).queryByText(text('shell.inspector.data.notEnded'))).not.toBeInTheDocument()
   })
 
   it('reads Not set in Output for a completed instance whose values were not kept, and for a failed or cancelled one', async () => {
@@ -1609,9 +1774,9 @@ describe('ProcessInstancePage', () => {
       const { unmount } = renderPage('?tab=data')
 
       const data = await screen.findByTestId('inspector-data')
-      const output = within(data).getByText('Output').closest('div')!
-      expect(within(output).getByText('Not set')).toBeInTheDocument()
-      expect(within(data).queryByText('The instance has not ended yet.')).not.toBeInTheDocument()
+      const output = within(data).getByText(text('shell.inspector.output')).closest('div')!
+      expect(within(output).getByText(text('shell.value.notSet'))).toBeInTheDocument()
+      expect(within(data).queryByText(text('shell.inspector.data.notEnded'))).not.toBeInTheDocument()
       unmount()
     }
   })
@@ -1725,7 +1890,7 @@ describe('ProcessInstancePage step run panel', () => {
 
     const panel = await stepPanel()
     expect(panel.getByText('4bf92f35')).toBeVisible()
-    await userEvent.click(panel.getByRole('button', { name: 'Copy' }))
+    await userEvent.click(panel.getByRole('button', { name: text('shell.copy.copy') }))
 
     expect(writeText).toHaveBeenCalledExactlyOnceWith('4bf92f3577b34da6a3ce929d0e0e4736')
   })
@@ -1740,8 +1905,11 @@ describe('ProcessInstancePage step run panel', () => {
 
     const panel = await stepPanel()
     expect(panel.getByRole('heading', { name: 'again' })).toBeVisible()
-    expect(panel.getByText('Done').closest('[data-tone]')).toHaveAttribute('data-tone', 'success')
-    expect(panel.getByText('Operation')).toBeVisible()
+    expect(panel.getByText(text('shell.inspector.runStates.done')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'success',
+    )
+    expect(panel.getByText(text('shell.inspector.stepTypes.operation'))).toBeVisible()
     expect(screen.getByTestId('address')).toHaveTextContent(/^\?step=again$/)
   })
 
@@ -1752,10 +1920,12 @@ describe('ProcessInstancePage step run panel', () => {
     fireEvent.click(within(again).getByRole('button', { name: 'again' }))
     const panel = await stepPanel()
 
-    await chooseOption('Run 1', selectRoot(panel.getByRole('combobox', { name: 'Choose a run' })))
+    await chooseOption('Run 1', selectRoot(panel.getByRole('combobox', { name: text('shell.inspector.run.choose') })))
 
     expect(screen.getByTestId('address')).toHaveTextContent(/^\?step=again&run=1$/)
-    expect(selectRoot(panel.getByRole('combobox', { name: 'Choose a run' }))).toHaveTextContent('Run 1')
+    expect(selectRoot(panel.getByRole('combobox', { name: text('shell.inspector.run.choose') }))).toHaveTextContent(
+      'Run 1',
+    )
   })
 
   it('shows no run chooser for a step that ran once', async () => {
@@ -1787,7 +1957,7 @@ describe('ProcessInstancePage step run panel', () => {
 
     const panel = await stepPanel()
     expect(panel.getByRole('heading', { name: 'Manager approval' })).toBeVisible()
-    expect(panel.getByText('Task')).toBeVisible()
+    expect(panel.getByText(text('shell.inspector.stepTypes.task'))).toBeVisible()
     const approval = await screen.findByTestId('rf__node-managerApproval')
     expect(within(approval).getByRole('button', { name: 'Manager approval' })).toHaveAttribute('aria-current', 'true')
   })
@@ -1807,16 +1977,21 @@ describe('ProcessInstancePage step run panel', () => {
     renderPage('?step=registerPurchase')
 
     const panel = await stepPanel()
-    expect(panel.getByText('Calls a connector')).toBeVisible()
-    expect(panel.getByText('Connector')).toBeVisible()
+    expect(panel.getByText(text('shell.inspector.run.operations.connector'))).toBeVisible()
+    expect(panel.getByText(text('shell.inspector.run.connector'))).toBeVisible()
     expect(panel.getByText('PurchasingSystem')).toBeVisible()
     expect(panel.getByText('createOrder')).toBeVisible()
-    expect(panel.getByText('Came from')).toBeVisible()
+    expect(panel.getByText(text('shell.inspector.run.cameFrom'))).toBeVisible()
     expect(panel.getByRole('link', { name: 'Manager approval' })).toHaveAttribute(
       'href',
       '/e2e/inspector/' + instanceId + '?step=managerApproval',
     )
-    expect(panel.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Overview', 'Input', 'Output', 'Attempts'])
+    expect(panel.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      text('shell.inspector.run.tabs.overview'),
+      text('shell.inspector.run.tabs.input'),
+      text('shell.inspector.run.tabs.output'),
+      text('shell.inspector.run.tabs.attempts'),
+    ])
   })
 
   it("shows a task's assignee and its due time with Overdue while it is open past due", async () => {
@@ -1825,11 +2000,14 @@ describe('ProcessInstancePage step run panel', () => {
     renderPage('?step=managerApproval')
 
     const panel = await stepPanel()
-    expect(panel.getByText('Assigned to')).toBeVisible()
+    expect(panel.getByText(text('shell.inspector.run.assignedTo'))).toBeVisible()
     expect(panel.getByText('manager')).toBeVisible()
-    expect(panel.getByText('Due')).toBeVisible()
-    expect(panel.getByText('Overdue').closest('[data-tone]')).toHaveAttribute('data-tone', 'attention')
-    expect(panel.getByText('Completed by')).toBeVisible()
+    expect(panel.getByText(text('shell.tasks.dueAt'))).toBeVisible()
+    expect(panel.getByText(text('shell.tasks.overdue')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'attention',
+    )
+    expect(panel.getByText(text('shell.inspector.completedBy'))).toBeVisible()
   })
 
   it('has an Error tab for a failed run that words its problem', async () => {
@@ -1838,9 +2016,12 @@ describe('ProcessInstancePage step run panel', () => {
     renderPage('?step=registerPurchase')
 
     const panel = await stepPanel()
-    expect(panel.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true')
-    await userEvent.click(panel.getByRole('tab', { name: 'Error' }))
-    expect(panel.getByText('The outside system refused the call.')).toBeVisible()
+    expect(panel.getByRole('tab', { name: text('shell.inspector.run.tabs.overview') })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    await userEvent.click(panel.getByRole('tab', { name: text('shell.inspector.run.tabs.error') }))
+    expect(panel.getByText(text('shell.stepProblem.refused'))).toBeVisible()
     expect(screen.getByTestId('address')).toHaveTextContent('stepTab=error')
   })
 
@@ -1850,7 +2031,10 @@ describe('ProcessInstancePage step run panel', () => {
     renderPage('?step=registerPurchase&stepTab=error')
 
     const panel = await stepPanel()
-    expect(panel.getByRole('tab', { name: 'Error' })).toHaveAttribute('aria-selected', 'true')
+    expect(panel.getByRole('tab', { name: text('shell.inspector.run.tabs.error') })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
     expect(panel.getByText('Connection reset')).toBeVisible()
   })
 
@@ -1860,7 +2044,7 @@ describe('ProcessInstancePage step run panel', () => {
     renderPage('?step=managerApproval&stepTab=error')
 
     const panel = await stepPanel()
-    expect(panel.queryByRole('tab', { name: 'Error' })).not.toBeInTheDocument()
+    expect(panel.queryByRole('tab', { name: text('shell.inspector.run.tabs.error') })).not.toBeInTheDocument()
     expect(panel.queryByRole('tablist')).not.toBeInTheDocument()
   })
 
@@ -1872,7 +2056,7 @@ describe('ProcessInstancePage step run panel', () => {
     const link = await screen.findByTestId(`inspector-run-subprocess-${childId}`)
     expect(link).toHaveTextContent('ChildJob')
     expect(link).toHaveAttribute('href', `/e2e/children/${childId}`)
-    expect(within(link.closest('dd')!).getByText('Running')).toBeVisible()
+    expect(within(link.closest('dd')!).getByText(text('shell.inspector.states.running'))).toBeVisible()
   })
 
   it('says that a step the instance has not reached has not run', async () => {
@@ -1882,14 +2066,14 @@ describe('ProcessInstancePage step run panel', () => {
 
     const panel = await stepPanel()
     expect(panel.getByRole('heading', { name: 'done' })).toBeVisible()
-    expect(panel.getByText('This step has not run.')).toBeVisible()
-    expect(panel.queryByText('Started')).not.toBeInTheDocument()
+    expect(panel.getByText(text('shell.inspector.run.notRun'))).toBeVisible()
+    expect(panel.queryByText(text('shell.inspector.startedAt'))).not.toBeInTheDocument()
   })
 
   it('opens a step through Find a step and Go to the current step', async () => {
     stubApi()
     renderPage()
-    const goTo = await screen.findByRole('button', { name: 'Go to the current step' })
+    const goTo = await screen.findByRole('button', { name: text('shell.inspector.graph.current') })
 
     await userEvent.click(goTo)
 
@@ -1906,13 +2090,13 @@ describe('ProcessInstancePage step run panel', () => {
     const line = panel.getByTestId('inspector-run-request-line')
     expect(line).toHaveTextContent('POST')
     expect(line).toHaveTextContent('https://erp.example/orders')
-    expect(panel.getByText('Query parameters')).toBeVisible()
+    expect(panel.getByText(text('shell.inspector.run.query'))).toBeVisible()
     expect(panel.getByText('dryRun')).toBeVisible()
     expect(panel.getByText('x-source')).toBeVisible()
-    expect(panel.getByRole('tab', { name: 'Table' })).toHaveAttribute('aria-selected', 'true')
+    expect(panel.getByRole('tab', { name: text('shell.value.table') })).toHaveAttribute('aria-selected', 'true')
     expect(panel.getByText('title')).toBeVisible()
     expect(panel.getByText('Laptops')).toBeVisible()
-    await userEvent.click(panel.getByRole('tab', { name: 'JSON' }))
+    await userEvent.click(panel.getByRole('tab', { name: text('shell.value.json') }))
     expect(panel.getByText(/"title": "Laptops"/)).toBeVisible()
   })
 
@@ -1922,13 +2106,13 @@ describe('ProcessInstancePage step run panel', () => {
     })
     const { unmount } = renderPage('?step=registerPurchase&stepTab=input')
     const hidden = await stepPanel()
-    expect(hidden.getByText('Request')).toBeVisible()
-    expect(hidden.getByText('Hidden')).toBeVisible()
+    expect(hidden.getByText(text('shell.inspector.run.request'))).toBeVisible()
+    expect(hidden.getByText(text('shell.value.hidden'))).toBeVisible()
     unmount()
 
     stubApi({ detail: { status: 200, body: detailForRun({ calls: [connectorCall({ request: null })] }) } })
     renderPage('?step=registerPurchase&stepTab=input')
-    expect((await stepPanel()).getByText('Not set')).toBeVisible()
+    expect((await stepPanel()).getByText(text('shell.value.notSet'))).toBeVisible()
   })
 
   it("shows a package call's values, and its returned values on the Output tab", async () => {
@@ -1947,10 +2131,10 @@ describe('ProcessInstancePage step run panel', () => {
     renderPage('?step=registerPurchase&stepTab=input')
 
     const panel = await stepPanel()
-    expect(panel.getByText('Values')).toBeVisible()
+    expect(panel.getByText(text('shell.inspector.run.values'))).toBeVisible()
     expect(panel.getByText('Laptops')).toBeVisible()
-    await userEvent.click(panel.getByRole('tab', { name: 'Output' }))
-    expect(panel.getByText('Returned values')).toBeVisible()
+    await userEvent.click(panel.getByRole('tab', { name: text('shell.inspector.run.tabs.output') }))
+    expect(panel.getByText(text('shell.inspector.run.returned'))).toBeVisible()
     expect(panel.getByText('PAY-9')).toBeVisible()
   })
 
@@ -1960,7 +2144,7 @@ describe('ProcessInstancePage step run panel', () => {
     renderPage('?step=registerPurchase&stepTab=output')
 
     const panel = await stepPanel()
-    expect(panel.getByText('Status')).toBeVisible()
+    expect(panel.getByText(text('shell.inspector.run.status'))).toBeVisible()
     expect(panel.getByText('201')).toBeVisible()
     expect(panel.getByText('content-type')).toBeVisible()
     expect(panel.getByText('PO-77')).toBeVisible()
@@ -1996,9 +2180,9 @@ describe('ProcessInstancePage step run panel', () => {
     expect(added).toHaveAttribute('aria-hidden', 'true')
     expect(added).toHaveStyle({ background: changeTint(colour.success) })
     expect(within(added).getByText('+')).toHaveStyle({ color: colour.successText })
-    expect(panel.getByText('Changed from 100 to 120')).toBeInTheDocument()
+    expect(panel.getByText(text('shell.inspector.run.changedFrom', { before: 100, after: 120 }))).toBeInTheDocument()
     const note = panel.getByText('note').closest('div')!
-    expect(within(note).getByText('Hidden')).toBeVisible()
+    expect(within(note).getByText(text('shell.value.hidden'))).toBeVisible()
     expect(within(note).queryByText(/Changed from/)).not.toBeInTheDocument()
   })
 
@@ -2014,7 +2198,7 @@ describe('ProcessInstancePage step run panel', () => {
     renderPage('?step=registerPurchase&stepTab=output')
 
     const panel = await stepPanel()
-    expect(panel.getByText('Event raised')).toBeVisible()
+    expect(panel.getByText(text('shell.inspector.run.eventRaised'))).toBeVisible()
     expect(panel.getByText('Order placed')).toBeVisible()
     expect(panel.queryByText('OrderPlaced')).not.toBeInTheDocument()
   })
@@ -2045,15 +2229,15 @@ describe('ProcessInstancePage step run panel', () => {
     renderPage('?step=registerPurchase&stepTab=output')
 
     const panel = await stepPanel()
-    expect(panel.getByText('Event raised')).toBeVisible()
+    expect(panel.getByText(text('shell.inspector.run.eventRaised'))).toBeVisible()
     expect(panel.getByText('OrderPlaced')).toBeVisible()
     expect(panel.getByText('PO-77')).toBeVisible()
     expect(panel.getByText('Grace Hopper')).toBeVisible()
     expect(panel.getByText('buyers')).toBeVisible()
-    expect(panel.getByText('Hidden')).toBeVisible()
+    expect(panel.getByText(text('shell.value.hidden'))).toBeVisible()
     expect(panel.getByText('In-app and Email')).toBeVisible()
     expect(panel.getByText('Submit for approval')).toBeVisible()
-    expect(panel.getByText('Created record')).toBeVisible()
+    expect(panel.getByText(text('shell.inspector.run.created'))).toBeVisible()
   })
 
   it("lists a call's attempts newest first and folds a row open to its start, trace id and answer", async () => {
@@ -2065,24 +2249,24 @@ describe('ProcessInstancePage step run panel', () => {
     const table = within(panel.getByTestId('inspector-run-attempts'))
     expect(table.getAllByRole('columnheader').map((head) => head.textContent)).toEqual([
       '#',
-      'Result',
-      'HTTP',
-      'Duration',
+      text('shell.inspector.run.result'),
+      text('shell.inspector.run.http'),
+      text('shell.inspector.duration'),
     ])
     const [newest, oldest] = table.getAllByRole('row').slice(1)
-    expect(newest).toHaveTextContent('Succeeded')
+    expect(newest).toHaveTextContent(text('shell.inspector.attemptOutcomes.succeeded'))
     expect(newest).toHaveTextContent('201')
-    expect(oldest).toHaveTextContent('Retryable')
-    expect(table.queryByText('Trace ID')).not.toBeInTheDocument()
+    expect(oldest).toHaveTextContent(text('shell.inspector.attemptOutcomes.retryable'))
+    expect(table.queryByText(text('shell.inspector.traceId'))).not.toBeInTheDocument()
 
-    await userEvent.click(within(newest).getByRole('button', { name: 'Show the details' }))
+    await userEvent.click(within(newest).getByRole('button', { name: text('shell.table.showDetails') }))
 
-    expect(table.getByText('Started')).toBeVisible()
-    expect(table.getByText('Trace ID')).toBeVisible()
+    expect(table.getByText(text('shell.inspector.startedAt'))).toBeVisible()
+    expect(table.getByText(text('shell.inspector.traceId'))).toBeVisible()
     expect(table.getByText('1bf76519')).toBeVisible()
     expect(table.getByText('PO-77')).toBeVisible()
-    await userEvent.click(within(newest).getByRole('button', { name: 'Hide the details' }))
-    expect(table.queryByText('Trace ID')).not.toBeVisible()
+    await userEvent.click(within(newest).getByRole('button', { name: text('shell.table.hideDetails') }))
+    expect(table.queryByText(text('shell.inspector.traceId'))).not.toBeVisible()
   })
 
   it('says "No attempts yet." for a call with no attempts, in place of the table', async () => {
@@ -2093,7 +2277,7 @@ describe('ProcessInstancePage step run panel', () => {
     renderPage('?step=registerPurchase&stepTab=attempts')
 
     const element = await screen.findByTestId('inspector-step-run')
-    expect(emptyDescription('No attempts yet.', element)).toBeVisible()
+    expect(emptyDescription(text('shell.inspector.noAttempts'), element)).toBeVisible()
     expect(within(element).queryByTestId('inspector-run-attempts')).not.toBeInTheDocument()
   })
 
@@ -2103,8 +2287,12 @@ describe('ProcessInstancePage step run panel', () => {
     renderPage('?step=managerApproval&stepTab=attempts')
 
     const panel = await stepPanel()
-    expect(panel.getByText('Assigned to')).toBeVisible()
-    for (const name of ['Input', 'Output', 'Attempts']) {
+    expect(panel.getByText(text('shell.inspector.run.assignedTo'))).toBeVisible()
+    for (const name of [
+      text('shell.inspector.run.tabs.input'),
+      text('shell.inspector.run.tabs.output'),
+      text('shell.inspector.run.tabs.attempts'),
+    ]) {
       expect(panel.queryByRole('tab', { name })).not.toBeInTheDocument()
     }
     expect(panel.queryByRole('tablist')).not.toBeInTheDocument()
