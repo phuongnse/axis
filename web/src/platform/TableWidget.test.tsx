@@ -173,10 +173,10 @@ const notePage = `{"items":[{"id":"${noteId}","version":1,"values":{"title":"Buy
 
 const site = {
   'note.delete': 'Delete note',
-  'note.title': 'Title',
-  'note.done': 'Done',
+  'note.title': 'Headline',
+  'note.done': 'Closed',
   'note.dueAt': 'Due at',
-  'note.category': 'Category',
+  'note.category': 'Section',
   'note.receipt': 'Receipt',
   'note.lines': 'Lines',
   'note.software': 'Software',
@@ -189,11 +189,11 @@ const site = {
   'filter.maxPrice': 'Maximum price',
   'filter.done': 'Is done',
   'filter.dueFrom': 'Due from',
-  'filter.status': 'State',
+  'filter.status': 'Stage',
   'filter.category': 'In category',
-  'note.status': 'Status',
-  'note.statusOpen': 'Open',
-  'note.statusDone': 'Done',
+  'note.status': 'Progress',
+  'note.statusOpen': 'Unresolved',
+  'note.statusDone': 'Closed',
 }
 const catalogs = [{ texts: site, fallbackTexts: site }, platformCatalog]
 
@@ -310,7 +310,7 @@ describe('TableWidget', () => {
     const link = within(row).getByRole('link', { name: 'paper.pdf' })
     expect(link).toHaveAttribute('href', `/api/apps/E2eApp/files/${fileId}`)
     expect(isSortableHeader(screen.getByRole('columnheader', { name: 'Receipt' }))).toBe(false)
-    expect(isSortableHeader(screen.getByRole('columnheader', { name: 'Title' }))).toBe(true)
+    expect(isSortableHeader(screen.getByRole('columnheader', { name: 'Headline' }))).toBe(true)
   })
 
   it('heads the columns with the field labels and shows formatted values', async () => {
@@ -319,11 +319,11 @@ describe('TableWidget', () => {
     renderWidget()
 
     const row = await screen.findByRole('row', { name: /Buy paper/ })
-    for (const title of ['Title', 'Done', 'Due at', 'Category']) {
+    for (const title of ['Headline', 'Closed', 'Due at', 'Section']) {
       expect(screen.getByRole('columnheader', { name: title })).toBeInTheDocument()
     }
     expect(within(row).getByText('Office')).toBeInTheDocument()
-    expect(within(row).getByText('No')).toBeInTheDocument()
+    expect(within(row).getByText(text('shell.table.no'))).toBeInTheDocument()
   })
 
   it('has no open link and no create button without navigate actions', async () => {
@@ -332,10 +332,10 @@ describe('TableWidget', () => {
     renderWidget()
 
     await screen.findByRole('row', { name: /Buy paper/ })
-    expect(screen.queryByRole('link', { name: 'New' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Open' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'New' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: text('shell.studio.packages.new') })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: text('shell.form.openRecord') })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.studio.packages.new') })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.form.openRecord') })).not.toBeInTheDocument()
   })
 
   it('shows the groups of a grouped data source with measure names as headers and no row action buttons', async () => {
@@ -385,14 +385,14 @@ describe('TableWidget', () => {
     const finance = await screen.findByRole('row', { name: /Finance/ })
     const sales = screen.getByRole('row', { name: /Sales/ })
     expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
-      'Category',
+      'Section',
       'requests',
       'total',
     ])
     expect(within(finance).getByText('10.50')).toBeInTheDocument()
     expect(within(sales).getByText('3.00')).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'New' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Open' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: text('shell.studio.packages.new') })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: text('shell.form.openRecord') })).not.toBeInTheDocument()
     // Group rows have no id, so each needs a key of its own.
     expect(errors.mock.calls.flat().join(' ')).not.toMatch(/same key/)
     errors.mockRestore()
@@ -416,8 +416,8 @@ describe('TableWidget', () => {
       renderWidget()
 
       await screen.findByText('Buy paper')
-      expect(headerNames()).toEqual(expect.arrayContaining(['Title', 'Done', 'Due at']))
-      expect(headerNames()).not.toContain('Category')
+      expect(headerNames()).toEqual(expect.arrayContaining(['Headline', 'Closed', 'Due at']))
+      expect(headerNames()).not.toContain('Section')
     })
 
     it('moves a column whose metadata priority is low before the rightmost column', async () => {
@@ -426,7 +426,7 @@ describe('TableWidget', () => {
       renderWidget('', { ...noteWidget, priorities: { done: 'low' } })
 
       await screen.findByText('Buy paper')
-      expect(headerNames()).toEqual(['Title', 'Due at', 'Category'])
+      expect(headerNames()).toEqual(['Headline', 'Due at', 'Section'])
     })
 
     it('moves a column whose metadata priority is high last', async () => {
@@ -435,7 +435,7 @@ describe('TableWidget', () => {
       renderWidget('', { ...noteWidget, priorities: { category: 'high' } })
 
       await screen.findByText('Buy paper')
-      expect(headerNames()).toEqual(['Title', 'Done', 'Category'])
+      expect(headerNames()).toEqual(['Headline', 'Closed', 'Section'])
     })
   })
 
@@ -626,7 +626,7 @@ describe('TableWidget', () => {
 
         const buttons = within(row).getAllByRole('button')
         expect(buttons).toHaveLength(1)
-        expect(buttons[0]).toHaveAccessibleName('Actions')
+        expect(buttons[0]).toHaveAccessibleName(text('shell.table.rowActions'))
         expect(within(row).getByRole('link', { name: 'Buy paper' })).toBeInTheDocument()
         expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
         await userEvent.click(buttons[0])
@@ -648,7 +648,7 @@ describe('TableWidget', () => {
 
         const buttons = within(row).getAllByRole('button')
         expect(buttons).toHaveLength(1)
-        expect(buttons[0]).toHaveAccessibleName('Actions')
+        expect(buttons[0]).toHaveAccessibleName(text('shell.table.rowActions'))
         expect(within(row).getByRole('link', { name: 'Buy paper' })).toBeInTheDocument()
         expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
       })
@@ -661,7 +661,7 @@ describe('TableWidget', () => {
         })
         const row = await screen.findByRole('row', { name: /Buy paper/ })
 
-        await userEvent.click(within(row).getByRole('button', { name: 'Actions' }))
+        await userEvent.click(within(row).getByRole('button', { name: text('shell.table.rowActions') }))
         await userEvent.click(await screen.findByRole('menuitem', { name: 'Edit' }))
 
         await waitFor(() => expect(screen.getByTestId('path')).toHaveTextContent(`/e2e/noteform/${noteId}`))
@@ -768,7 +768,7 @@ describe('TableWidget', () => {
     expect(requests()).toEqual([`${recordsPath}?page=2`])
 
     // Ant Design draws the header twice when the table scrolls sideways, so ask for the accessible one.
-    await userEvent.click(screen.getByRole('columnheader', { name: 'Title' }))
+    await userEvent.click(screen.getByRole('columnheader', { name: 'Headline' }))
 
     await waitFor(() => expect(search()).toBe('?x=1&sort=title'))
     await waitFor(() => expect(requests()).toHaveLength(2))
@@ -845,8 +845,8 @@ describe('TableWidget', () => {
     renderWidget()
 
     await screen.findByRole('row', { name: /Buy paper/ })
-    expect(isSortableHeader(screen.getByRole('columnheader', { name: 'Title' }))).toBe(true)
-    expect(isSortableHeader(screen.getByRole('columnheader', { name: 'Category' }))).toBe(false)
+    expect(isSortableHeader(screen.getByRole('columnheader', { name: 'Headline' }))).toBe(true)
+    expect(isSortableHeader(screen.getByRole('columnheader', { name: 'Section' }))).toBe(false)
   })
 
   it('shows no column for a child collection and ignores it as a sort', async () => {
@@ -981,7 +981,10 @@ describe('TableWidget', () => {
     renderWidget('?pageSize=10', noteListWidget)
 
     const row = await screen.findByRole('row', { name: /Buy paper/ })
-    expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual(['Title', 'departmentName'])
+    expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
+      'Headline',
+      'departmentName',
+    ])
     expect(within(row).getByText('Finance')).toBeInTheDocument()
     // The data source's own page size is the default, so the URL and the request leave it out.
     await waitFor(() => expect(search()).toBe(''))
@@ -993,7 +996,7 @@ describe('TableWidget', () => {
 
     renderWidget('?page=2&pageSize=20&sort=-title', noteListWidget)
 
-    await screen.findByText('No records yet.')
+    await screen.findByText(text('shell.table.empty'))
     expect(search()).toBe('?page=2&pageSize=20&sort=-title')
     expect(requests()).toEqual([`${rowsPath}?page=2&pageSize=20&sort=-title`])
   })
@@ -1003,7 +1006,7 @@ describe('TableWidget', () => {
 
     renderWidget()
 
-    expect(await screen.findByText('No records yet.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.table.empty'))).toBeInTheDocument()
   })
 
   it('shows an error when the records cannot be loaded', async () => {
@@ -1012,7 +1015,7 @@ describe('TableWidget', () => {
 
     renderWidget()
 
-    expect(await screen.findByTestId('records-error')).toHaveTextContent('The records could not be loaded.')
+    expect(await screen.findByTestId('records-error')).toHaveTextContent(text('shell.table.loadFailed'))
   })
 
   it('shows one filter input per data source parameter, by type, labelled with its label or name', async () => {
@@ -1020,7 +1023,7 @@ describe('TableWidget', () => {
 
     renderWidget('', filteredWidget)
 
-    await screen.findByText('No records yet.')
+    await screen.findByText(text('shell.table.empty'))
     for (const label of [
       'Title contains',
       'Minimum count',
@@ -1031,15 +1034,15 @@ describe('TableWidget', () => {
     ]) {
       expect(screen.getByLabelText(label)).toHaveRole('textbox')
     }
-    for (const label of ['Is done', 'State']) {
+    for (const label of ['Is done', 'Stage']) {
       expect(screen.getByLabelText(label)).toHaveRole('combobox')
     }
     expect(screen.getByLabelText('Minimum count')).toHaveAttribute('inputmode', 'numeric')
     expect(screen.getByLabelText('Maximum price')).toHaveAttribute('inputmode', 'decimal')
     expect(screen.getByLabelText('In category')).toHaveAttribute('readonly')
     const bar = screen.getByTestId('filter-bar')
-    expect(within(bar).getByRole('button', { name: 'Choose…' })).toBeInTheDocument()
-    expect(within(bar).queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument()
+    expect(within(bar).getByRole('button', { name: text('shell.form.choose') })).toBeInTheDocument()
+    expect(within(bar).queryByRole('button', { name: text('shell.form.clear') })).not.toBeInTheDocument()
   })
 
   it('requests the rows with the page value of a bound parameter, which has no filter input', async () => {
@@ -1057,7 +1060,7 @@ describe('TableWidget', () => {
     }
 
     renderWidget('?category=' + categoryId + '&titleFilter=paper', boundWidget, { category: categoryId })
-    await screen.findByText('No records yet.')
+    await screen.findByText(text('shell.table.empty'))
 
     expect(requests()).toContain(`${rowsPath}?inCategory=${categoryId}&titleFilter=paper`)
     expect(document.getElementById('filter-inCategory')).toBeNull()
@@ -1078,9 +1081,9 @@ describe('TableWidget', () => {
   it('writes a picked option before page, pageSize and sort, from page 1, and requests the filtered rows', async () => {
     const requests = stubRecords('{"items":[],"page":2,"pageSize":20,"totalCount":45}')
     renderWidget('?page=2&pageSize=20&sort=-title', filteredWidget)
-    await screen.findByText('No records yet.')
+    await screen.findByText(text('shell.table.empty'))
 
-    await userEvent.click(screen.getByLabelText('State'))
+    await userEvent.click(screen.getByLabelText('Stage'))
     await userEvent.click(await screen.findByTitle('approved'))
 
     await waitFor(() => expect(search()).toBe('?statusFilter=approved&pageSize=20&sort=-title'))
@@ -1090,7 +1093,7 @@ describe('TableWidget', () => {
   it('applies typed text on Enter or blur, not on every key, and the back button restores it', async () => {
     const requests = stubRecords(emptyRows)
     renderWidget('', filteredWidget)
-    await screen.findByText('No records yet.')
+    await screen.findByText(text('shell.table.empty'))
     const input = screen.getByLabelText('Title contains')
 
     await userEvent.type(input, 'paper')
@@ -1104,7 +1107,7 @@ describe('TableWidget', () => {
     await userEvent.click(screen.getByLabelText('Minimum count'))
     await waitFor(() => expect(search()).toBe('?titleFilter=desk'))
 
-    await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.back') }))
     await waitFor(() => expect(search()).toBe('?titleFilter=paper'))
     expect(input).toHaveValue('paper')
   })
@@ -1112,11 +1115,11 @@ describe('TableWidget', () => {
   it('writes a yes or no filter and removes a cleared value from the URL', async () => {
     stubRecords(emptyRows)
     renderWidget('?titleFilter=paper&doneFilter=true', filteredWidget)
-    await screen.findByText('No records yet.')
-    expect(screen.getByTestId('filter-bar')).toHaveTextContent('Yes')
+    await screen.findByText(text('shell.table.empty'))
+    expect(screen.getByTestId('filter-bar')).toHaveTextContent(text('shell.table.yes'))
 
     await userEvent.click(screen.getByLabelText('Is done'))
-    await userEvent.click(await screen.findByTitle('No'))
+    await userEvent.click(await screen.findByTitle(text('shell.table.no')))
     await waitFor(() => expect(search()).toBe('?titleFilter=paper&doneFilter=false'))
 
     await userEvent.clear(screen.getByLabelText('Title contains'))
@@ -1146,9 +1149,11 @@ describe('TableWidget', () => {
       return new Response(emptyRows)
     })
     const view = renderWidget('', filteredWidget)
-    await screen.findByText('No records yet.')
+    await screen.findByText(text('shell.table.empty'))
 
-    await userEvent.click(within(screen.getByTestId('filter-bar')).getByRole('button', { name: 'Choose…' }))
+    await userEvent.click(
+      within(screen.getByTestId('filter-bar')).getByRole('button', { name: text('shell.form.choose') }),
+    )
     await userEvent.click(await within(await screen.findByRole('dialog')).findByRole('row', { name: /Office/ }))
 
     await waitFor(() => expect(search()).toBe(`?categoryFilter=${categoryId}`))
@@ -1160,7 +1165,9 @@ describe('TableWidget', () => {
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'In category' })).toHaveValue('Office'))
     expect(requests()).toContain(`${categoryTarget.recordsPath}/${categoryId}`)
 
-    await userEvent.click(within(screen.getByTestId('filter-bar')).getByRole('button', { name: 'Clear' }))
+    await userEvent.click(
+      within(screen.getByTestId('filter-bar')).getByRole('button', { name: text('shell.form.clear') }),
+    )
     await waitFor(() => expect(search()).toBe(''))
     expect(screen.getByRole('textbox', { name: 'In category' })).toHaveValue('')
   })
@@ -1178,7 +1185,7 @@ describe('TableWidget', () => {
       'Must be one of the declared values.',
     )
     expect(screen.queryByTestId('records-error')).not.toBeInTheDocument()
-    expect(screen.getByText('No records yet.')).toBeInTheDocument()
+    expect(screen.getByText(text('shell.table.empty'))).toBeInTheDocument()
     expect(search()).toBe('?statusFilter=bogus')
   })
 
@@ -1228,7 +1235,7 @@ describe('TableWidget', () => {
       renderWidget('', widget)
 
       const row = await screen.findByRole('row', { name: /Buy paper/ })
-      expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual(['Title', 'Done'])
+      expect(screen.getAllByRole('columnheader').map((header) => header.textContent)).toEqual(['Headline', 'Closed'])
       expect(within(row).getByRole('link', { name: 'Buy paper' })).toHaveAttribute('href', `/e2e/noteform/${noteId}`)
     })
 
@@ -1250,7 +1257,7 @@ describe('TableWidget', () => {
       const button = within(row).getByRole('button', { name: 'Delete note' })
       expect(button).toBeInTheDocument()
       expect(button.querySelector('.anticon-delete')).not.toBeNull()
-      expect(within(row).queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
+      expect(within(row).queryByRole('button', { name: text('shell.table.rowActions') })).not.toBeInTheDocument()
       expect(within(row).queryByRole('link')).not.toBeInTheDocument()
     })
 
@@ -1278,9 +1285,9 @@ describe('TableWidget', () => {
         renderWidget('', { ...noteWidget, rowActions: [open, close, edit, remove] })
 
         const row = await screen.findByRole('row', { name: /Buy paper/ })
-        await tabTo(within(row).getByRole('button', { name: 'Actions' }))
+        await tabTo(within(row).getByRole('button', { name: text('shell.table.rowActions') }))
 
-        expect(await screen.findByRole('tooltip')).toHaveTextContent('Actions')
+        expect(await screen.findByRole('tooltip')).toHaveTextContent(text('shell.table.rowActions'))
       })
     })
 
@@ -1292,7 +1299,7 @@ describe('TableWidget', () => {
       const row = await screen.findByRole('row', { name: /Buy paper/ })
       const buttons = within(row).getAllByRole('button')
       expect(buttons).toHaveLength(1)
-      expect(buttons[0]).toHaveAccessibleName('Actions')
+      expect(buttons[0]).toHaveAccessibleName(text('shell.table.rowActions'))
       expect(within(row).getByRole('link', { name: 'Buy paper' })).toBeInTheDocument()
       await userEvent.click(buttons[0])
       const items = await screen.findAllByRole('menuitem')
@@ -1309,7 +1316,7 @@ describe('TableWidget', () => {
       const row = await screen.findByRole('row', { name: /Buy paper/ })
       const buttons = within(row).getAllByRole('button')
       expect(buttons).toHaveLength(1)
-      expect(buttons[0]).toHaveAccessibleName('Actions')
+      expect(buttons[0]).toHaveAccessibleName(text('shell.table.rowActions'))
       expect(within(row).queryByRole('button', { name: 'Close note' })).not.toBeInTheDocument()
       expect(within(row).queryByRole('button', { name: 'Delete note' })).not.toBeInTheDocument()
       await userEvent.click(buttons[0])
@@ -1327,7 +1334,7 @@ describe('TableWidget', () => {
 
       const row = await screen.findByRole('row', { name: /Buy paper/ })
       expect(within(row).getByRole('button', { name: 'Delete note' })).toBeInTheDocument()
-      expect(within(row).queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
+      expect(within(row).queryByRole('button', { name: text('shell.table.rowActions') })).not.toBeInTheDocument()
     })
 
     it('keeps a download link in a file column, so the first navigate action stays a row action in a menu of one', async () => {
@@ -1349,7 +1356,7 @@ describe('TableWidget', () => {
         `/api/apps/E2eApp/files/${fileId}`,
       )
       expect(within(row).queryByRole('button', { name: 'Details' })).not.toBeInTheDocument()
-      await userEvent.click(within(row).getByRole('button', { name: 'Actions' }))
+      await userEvent.click(within(row).getByRole('button', { name: text('shell.table.rowActions') }))
       expect(await screen.findAllByRole('menuitem')).toHaveLength(1)
       expect(screen.getByRole('menuitem', { name: 'Details' })).toBeInTheDocument()
     })
@@ -1359,7 +1366,7 @@ describe('TableWidget', () => {
       renderWidget('?page=2')
       await screen.findByRole('row', { name: /Buy paper/ })
 
-      await userEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+      await userEvent.click(screen.getByRole('button', { name: text('shell.table.refresh') }))
 
       await waitFor(() => expect(requests()).toHaveLength(2))
       expect(requests()).toEqual([`${recordsPath}?page=2`, `${recordsPath}?page=2`])
@@ -1371,24 +1378,26 @@ describe('TableWidget', () => {
 
       renderWidget()
 
-      expect(await screen.findByRole('button', { name: 'Refresh' })).toBeInTheDocument()
+      expect(await screen.findByRole('button', { name: text('shell.table.refresh') })).toBeInTheDocument()
     })
 
     it('names Refresh on keyboard focus', async () => {
       stubRecords()
       renderWidget()
 
-      const refresh = await screen.findByRole('button', { name: 'Refresh' })
+      const refresh = await screen.findByRole('button', { name: text('shell.table.refresh') })
       await tabTo(refresh)
 
-      await waitFor(() => expect(screen.getAllByRole('tooltip').map((tip) => tip.textContent)).toContain('Refresh'))
+      await waitFor(() =>
+        expect(screen.getAllByRole('tooltip').map((tip) => tip.textContent)).toContain(text('shell.table.refresh')),
+      )
     })
 
     it('draws Refresh as a borderless icon button', async () => {
       stubRecords()
       renderWidget()
 
-      const refresh = await screen.findByRole('button', { name: 'Refresh' })
+      const refresh = await screen.findByRole('button', { name: text('shell.table.refresh') })
       expect(buttonVariant(refresh)).toBe('text')
       expect(buttonVariant(refresh)).not.toBe('outlined')
     })
@@ -1446,15 +1455,15 @@ describe('TableWidget', () => {
       })
 
       await screen.findByRole('row', { name: /Buy paper/ })
-      const refresh = screen.getByRole('button', { name: 'Refresh' })
+      const refresh = screen.getByRole('button', { name: text('shell.table.refresh') })
       expect(refresh.parentElement!.lastElementChild).toBe(refresh)
       const actions = screen.getByTestId('axis-table-actions')
-      expect(within(actions).queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument()
+      expect(within(actions).queryByRole('button', { name: text('shell.table.refresh') })).not.toBeInTheDocument()
       expect(
         within(actions)
           .getAllByRole('button')
           .map((button) => button.textContent || button.getAttribute('aria-label')),
-      ).toEqual(['Import…', 'Export', 'Close note', 'Add note'])
+      ).toEqual([text('shell.table.import'), text('shell.table.export'), 'Close note', 'Add note'])
     })
   })
 
@@ -1506,9 +1515,7 @@ describe('TableWidget', () => {
 
       await chooseRowAction(row, 'Close note')
 
-      expect(await screen.findByTestId('table-action-error')).toHaveTextContent(
-        'This record is already in a running process.',
-      )
+      expect(await screen.findByTestId('table-action-error')).toHaveTextContent(text('shell.form.processRunning'))
       expect(calls().filter(([, init]) => init?.method !== 'POST')).toHaveLength(1)
     })
 
@@ -1529,7 +1536,7 @@ describe('TableWidget', () => {
       const row = await screen.findByRole('row', { name: /Buy paper/ })
 
       await chooseRowAction(row, 'Close note')
-      expect(await screen.findByTestId('table-action-error')).toHaveTextContent('The process could not be started.')
+      expect(await screen.findByTestId('table-action-error')).toHaveTextContent(text('shell.form.startFailed'))
       await chooseRowAction(row, 'Close note')
 
       await waitFor(() => expect(calls().filter(([, init]) => init?.method === 'POST')).toHaveLength(2))
@@ -1576,11 +1583,11 @@ describe('TableWidget', () => {
       renderWidget('', deletableWidget)
 
       const dialog = await clickDelete()
-      expect(dialog).toHaveTextContent('Delete this record? This cannot be undone.')
+      expect(dialog).toHaveTextContent(text('shell.table.deleteConfirm'))
       expect(deletes()).toHaveLength(0)
-      await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+      await userEvent.click(within(dialog).getByRole('button', { name: text('shell.table.delete') }))
 
-      expect(await screen.findByTestId('table-action-done')).toHaveTextContent('The record was deleted.')
+      expect(await screen.findByTestId('table-action-done')).toHaveTextContent(text('shell.table.deleted'))
       await waitFor(() => expect(gets()).toHaveLength(2))
       expect(gets()[1][0]).toBe(gets()[0][0])
       expect(deletes()).toHaveLength(1)
@@ -1595,7 +1602,7 @@ describe('TableWidget', () => {
       renderWidget('', deletableWidget)
 
       const dialog = await clickDelete()
-      await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+      await userEvent.click(within(dialog).getByRole('button', { name: text('shell.form.cancel') }))
 
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
       expect(deletes()).toHaveLength(0)
@@ -1604,15 +1611,15 @@ describe('TableWidget', () => {
     })
 
     it.each([
-      [403, 'You may not delete this record.'],
-      [404, 'This record no longer exists.'],
-      [409, 'This record is in use and cannot be deleted.'],
+      [403, text('shell.table.deleteDenied')],
+      [404, text('shell.table.deleteMissing')],
+      [409, text('shell.table.deleteInUse')],
     ])('shows its own message for a %i and keeps the rows', async (status, message) => {
       const { gets, deletes } = stubDelete(status)
       renderWidget('', deletableWidget)
 
       const dialog = await clickDelete()
-      await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+      await userEvent.click(within(dialog).getByRole('button', { name: text('shell.table.delete') }))
 
       expect(await screen.findByTestId('table-action-error')).toHaveTextContent(message)
       expect(deletes()).toHaveLength(1)
@@ -1627,9 +1634,9 @@ describe('TableWidget', () => {
       renderWidget('', deletableWidget)
 
       const dialog = await clickDelete()
-      await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+      await userEvent.click(within(dialog).getByRole('button', { name: text('shell.table.delete') }))
 
-      expect(await screen.findByTestId('table-action-error')).toHaveTextContent('The record could not be deleted.')
+      expect(await screen.findByTestId('table-action-error')).toHaveTextContent(text('shell.table.deleteFailed'))
       expect(gets()).toHaveLength(1)
     })
 
@@ -1647,9 +1654,9 @@ describe('TableWidget', () => {
       renderWidget('', deletableWidget)
 
       const dialog = await clickDelete()
-      await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+      await userEvent.click(within(dialog).getByRole('button', { name: text('shell.table.delete') }))
 
-      expect(await screen.findByTestId('table-action-error')).toHaveTextContent('The record could not be deleted.')
+      expect(await screen.findByTestId('table-action-error')).toHaveTextContent(text('shell.table.deleteFailed'))
       expect(warn).toHaveBeenCalled()
     })
 
@@ -1694,10 +1701,10 @@ describe('TableWidget filter', () => {
     renderWidget('?page=3', filterWidget)
     await screen.findByRole('row', { name: /Buy paper/ })
 
-    await userEvent.click(screen.getByRole('button', { name: 'Filter' }))
-    await pick('Operator', 0, 'contains')
-    await userEvent.type(within(dialog()).getByRole('textbox', { name: 'Value' }), 'paper')
-    await clickInDialog('Apply')
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
+    await pick(text('shell.table.filterOperator'), 0, text('shell.table.filterOp.contains'))
+    await userEvent.type(within(dialog()).getByRole('textbox', { name: text('shell.table.filterValue') }), 'paper')
+    await clickInDialog(text('shell.table.filterApply'))
 
     const filter = JSON.stringify({ all: [{ field: 'title', op: 'contains', value: 'paper' }] })
     await waitFor(() => expect(filterOfLastRequest(urls)).toBe(filter))
@@ -1710,25 +1717,25 @@ describe('TableWidget filter', () => {
     renderWidget('', filterWidget)
     await screen.findByRole('row', { name: /Buy paper/ })
 
-    await userEvent.click(screen.getByRole('button', { name: 'Filter' }))
-    await userEvent.click(within(dialog()).getByRole('combobox', { name: 'Column' }))
-    expect(optionTexts(shownDropdown()!)).toEqual(['Title', 'Status'])
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
+    await userEvent.click(within(dialog()).getByRole('combobox', { name: text('shell.table.filterColumn') }))
+    expect(optionTexts(shownDropdown()!)).toEqual(['Headline', 'Progress'])
 
-    await chooseOption('Status')
-    await userEvent.click(within(dialog()).getByRole('combobox', { name: 'Value' }))
-    expect(optionTexts(await openDropdown('Open'))).toEqual(['Open', 'Done'])
+    await chooseOption('Progress')
+    await userEvent.click(within(dialog()).getByRole('combobox', { name: text('shell.table.filterValue') }))
+    expect(optionTexts(await openDropdown('Unresolved'))).toEqual(['Unresolved', 'Closed'])
   })
 
   it('shows a Filter button on a data source table, with or without parameters', async () => {
     stubRecords()
     const { unmount } = renderWidget('', noteListWidget)
     await screen.findByRole('row', { name: /Buy paper/ })
-    expect(screen.getByRole('button', { name: 'Filter' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: text('shell.table.filter') })).toBeInTheDocument()
     unmount()
 
     renderWidget('', filteredWidget)
     await screen.findByRole('row', { name: /Buy paper/ })
-    expect(screen.getByRole('button', { name: 'Filter' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: text('shell.table.filter') })).toBeInTheDocument()
     expect(screen.getByLabelText('Title contains')).toHaveRole('textbox')
   })
 
@@ -1737,10 +1744,10 @@ describe('TableWidget filter', () => {
     renderWidget('?page=3', noteListWidget)
     await screen.findByRole('row', { name: /Buy paper/ })
 
-    await userEvent.click(screen.getByRole('button', { name: 'Filter' }))
-    await pick('Operator', 0, 'contains')
-    await userEvent.type(within(dialog()).getByRole('textbox', { name: 'Value' }), 'paper')
-    await clickInDialog('Apply')
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
+    await pick(text('shell.table.filterOperator'), 0, text('shell.table.filterOp.contains'))
+    await userEvent.type(within(dialog()).getByRole('textbox', { name: text('shell.table.filterValue') }), 'paper')
+    await clickInDialog(text('shell.table.filterApply'))
 
     const filter = JSON.stringify({ all: [{ field: 'title', op: 'contains', value: 'paper' }] })
     await waitFor(() => expect(filterOfLastRequest(urls)).toBe(filter))
@@ -1777,11 +1784,11 @@ describe('TableWidget filter', () => {
       `{"items":[{"id":null,"values":{"status":"open","requests":2,"total":10.5},"labels":{}}],"page":1,"pageSize":10,"totalCount":1}`,
     )
     renderWidget('', groupedWidget)
-    await screen.findByRole('columnheader', { name: /Status/ })
+    await screen.findByRole('columnheader', { name: /Progress/ })
 
-    await userEvent.click(screen.getByRole('button', { name: 'Filter' }))
-    await userEvent.click(within(dialog()).getByRole('combobox', { name: 'Column' }))
-    expect(optionTexts(shownDropdown()!)).toEqual(['Status'])
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
+    await userEvent.click(within(dialog()).getByRole('combobox', { name: text('shell.table.filterColumn') }))
+    expect(optionTexts(shownDropdown()!)).toEqual(['Progress'])
   })
 })
 
@@ -1797,7 +1804,7 @@ describe('TableWidget search', () => {
     renderWidget('?page=3', searchableWidget)
     await screen.findByRole('row', { name: /Buy paper/ })
 
-    await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'paper{Enter}')
+    await user.type(screen.getByRole('searchbox', { name: text('shell.table.search') }), 'paper{Enter}')
 
     await waitFor(() => expect(search()).toBe('?search=paper'))
     await waitFor(() => expect(urls().at(-1)).toContain('search=paper'))
@@ -1811,7 +1818,7 @@ describe('TableWidget search', () => {
     await screen.findByRole('row', { name: /Buy paper/ })
     const count = urls().length
 
-    await user.type(screen.getByRole('searchbox', { name: 'Search' }), ' a&b ')
+    await user.type(screen.getByRole('searchbox', { name: text('shell.table.search') }), ' a&b ')
 
     expect(search()).toBe('')
     expect(urls()).toHaveLength(count)
@@ -1824,7 +1831,7 @@ describe('TableWidget search', () => {
     stubRecords()
     const user = userEvent.setup()
     renderWidget('?search=paper&page=2', searchableWidget)
-    const box = screen.getByRole('searchbox', { name: 'Search' })
+    const box = screen.getByRole('searchbox', { name: text('shell.table.search') })
     expect(box).toHaveValue('paper')
 
     await user.clear(box)
@@ -1842,11 +1849,11 @@ describe('TableWidget search', () => {
     await user.click(await screen.findByRole('listitem', { name: '2' }))
 
     await waitFor(() => expect(search()).toBe('?search=paper&page=2'))
-    await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'x{Enter}')
+    await user.type(screen.getByRole('searchbox', { name: text('shell.table.search') }), 'x{Enter}')
     await waitFor(() => expect(search()).toBe('?search=paperx'))
-    await user.click(screen.getByRole('button', { name: 'Back' }))
+    await user.click(screen.getByRole('button', { name: text('shell.form.back') }))
     await waitFor(() => expect(search()).toBe('?search=paper&page=2'))
-    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveValue('paper')
+    expect(screen.getByRole('searchbox', { name: text('shell.table.search') })).toHaveValue('paper')
   })
 
   it('shows no search box without a display field the user may read, and drops a search from the URL', async () => {
@@ -1881,12 +1888,12 @@ describe('TableWidget search', () => {
     }
 
     const without = renderWidget('', noteListWidget)
-    await screen.findByText('No records yet.')
+    await screen.findByText(text('shell.table.empty'))
     expect(screen.queryByRole('searchbox')).not.toBeInTheDocument()
     without.unmount()
 
     renderWidget('', searchable)
-    expect(await screen.findByRole('searchbox', { name: 'Search' })).toBeInTheDocument()
+    expect(await screen.findByRole('searchbox', { name: text('shell.table.search') })).toBeInTheDocument()
   })
 })
 
@@ -1929,11 +1936,11 @@ describe('TableWidget import', () => {
   }
 
   async function chooseAndCheck(name = 'notes.csv') {
-    await userEvent.click(await screen.findByRole('button', { name: 'Import…' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.table.import') }))
     const dialog = await screen.findByRole('dialog')
     const input = dialog.querySelector('input[type=file]') as HTMLInputElement
     await userEvent.upload(input, new File(['title\nBuy\n'], name, { type: 'application/vnd.ms-excel' }))
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Check' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.table.importCheck') }))
     return dialog
   }
 
@@ -1941,20 +1948,20 @@ describe('TableWidget import', () => {
     stubRecords()
     renderWidget('', noteWidget)
     await screen.findByRole('row', { name: /Buy paper/ })
-    expect(screen.queryByRole('button', { name: 'Import…' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.table.import') })).not.toBeInTheDocument()
   })
 
   it('shows the Import button when the access lists import', async () => {
     stubRecords()
     renderWidget('', importWidget)
-    expect(await screen.findByRole('button', { name: 'Import…' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: text('shell.table.import') })).toBeInTheDocument()
   })
 
   it('has no Import button on a data source table', async () => {
     stubRecords()
     renderWidget('', { ...noteListWidget, access: withImport })
     await screen.findByRole('row', { name: /Buy paper/ })
-    expect(screen.queryByRole('button', { name: 'Import…' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.table.import') })).not.toBeInTheDocument()
   })
 
   it('lists the dry run errors by row and field label and offers no Create records', async () => {
@@ -1971,12 +1978,12 @@ describe('TableWidget import', () => {
     await chooseAndCheck()
 
     const status = await screen.findByTestId('import-status')
-    await waitFor(() => expect(status).toHaveTextContent('Row 2, Title: Required.'))
+    await waitFor(() => expect(status).toHaveTextContent('Row 2, Headline: Required.'))
     expect(status).toHaveTextContent('Row 3: Wrong number of cells.')
     expect(status).toHaveTextContent('Column 3: Unknown field.')
     expect(status).toHaveTextContent('File: No header.')
     expect(status).toHaveAttribute('aria-live', 'polite')
-    expect(screen.queryByRole('button', { name: 'Create records' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.table.importCommit') })).not.toBeInTheDocument()
     const [url, init] = uploads()[0]
     expect(url).toBe(importsPath)
     expect(new Headers(init?.headers).get('Content-Type')).toBe('text/csv')
@@ -1989,9 +1996,9 @@ describe('TableWidget import', () => {
     renderWidget('', importWidget)
 
     const dialog = await chooseAndCheck()
-    await userEvent.click(await within(dialog).findByRole('button', { name: 'Create records' }))
+    await userEvent.click(await within(dialog).findByRole('button', { name: text('shell.table.importCommit') }))
 
-    expect(await screen.findByTestId('table-action-done')).toHaveTextContent('The records were imported.')
+    expect(await screen.findByTestId('table-action-done')).toHaveTextContent(text('shell.table.imported'))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     await waitFor(() => expect(records()).toHaveLength(2))
     expect(commits()).toHaveLength(1)
@@ -2002,7 +2009,7 @@ describe('TableWidget import', () => {
     const { uploads } = stubImport([])
     renderWidget('', importWidget)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Import…' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.table.import') }))
     const dialog = await screen.findByRole('dialog')
     const input = dialog.querySelector('input[type=file]') as HTMLInputElement
     await userEvent.upload(input, new File(['x'], 'notes.txt', { type: 'text/plain' }), { applyAccept: false })
@@ -2010,7 +2017,7 @@ describe('TableWidget import', () => {
     const problem = await screen.findByTestId('import-problem')
     expect(problem).toHaveTextContent(text('shell.table.importWrongType'))
     expect(problem.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(within(dialog).getByRole('button', { name: 'Check' })).toBeEnabled()
+    expect(within(dialog).getByRole('button', { name: text('shell.table.importCheck') })).toBeEnabled()
     expect(uploads()).toHaveLength(0)
   })
 
@@ -2018,24 +2025,24 @@ describe('TableWidget import', () => {
     const { uploads } = stubImport([])
     renderWidget('', importWidget)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Import…' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.table.import') }))
     const dialog = await screen.findByRole('dialog')
-    const check = within(dialog).getByRole('button', { name: 'Check' })
+    const check = within(dialog).getByRole('button', { name: text('shell.table.importCheck') })
     expect(check).toBeEnabled()
     await userEvent.click(check)
 
-    expect(await within(dialog).findByText('Choose a file.')).toBeInTheDocument()
+    expect(await within(dialog).findByText(text('shell.table.importFileRequired'))).toBeInTheDocument()
     await waitFor(() =>
-      expect(within(dialog).getByRole('button', { name: 'Choose a CSV or Excel file' })).toHaveFocus(),
+      expect(within(dialog).getByRole('button', { name: text('shell.table.importChoose') })).toHaveFocus(),
     )
     expect(uploads()).toHaveLength(0)
   })
 
   it.each([
-    [403, 'You may not import records here.'],
-    [413, 'The file is too large.'],
+    [403, text('shell.table.importDenied')],
+    [413, text('shell.table.importTooLarge')],
     [415, text('shell.table.importWrongType')],
-    [500, 'The file could not be imported.'],
+    [500, text('shell.table.importUploadFailed')],
   ])('shows its own message for an upload answered with %i', async (status, message) => {
     stubImport([], status)
     renderWidget('', importWidget)
@@ -2098,7 +2105,7 @@ describe('TableWidget export', () => {
 
   /** Opens the dropdown with the keyboard, then picks `item` with the keyboard. */
   async function chooseExport(item: string) {
-    const button = await screen.findByRole('button', { name: 'Export' })
+    const button = await screen.findByRole('button', { name: text('shell.table.export') })
     button.focus()
     await userEvent.keyboard('{Enter}')
     await userEvent.click(await screen.findByRole('menuitem', { name: item }))
@@ -2114,29 +2121,29 @@ describe('TableWidget export', () => {
     stubExport(() => file())
     renderWidget('', exportWidget)
 
-    const button = await screen.findByRole('button', { name: 'Export' })
+    const button = await screen.findByRole('button', { name: text('shell.table.export') })
     expect(button.querySelector('.anticon-down')).not.toBeNull()
     await userEvent.click(button)
 
-    expect(await screen.findByRole('menu', { name: 'Export' })).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'CSV' })).toHaveFocus())
+    expect(await screen.findByRole('menu', { name: text('shell.table.export') })).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: text('shell.table.exportCsv') })).toHaveFocus())
   })
 
   it('shows the Export button when the access lists export and hides it when it does not', async () => {
     stubRecords()
     const { unmount } = renderWidget('', exportWidget)
-    expect(await screen.findByRole('button', { name: 'Export' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: text('shell.table.export') })).toBeInTheDocument()
     unmount()
 
     renderWidget('', searchableNotes)
     await screen.findByRole('row', { name: /Buy paper/ })
-    expect(screen.queryByRole('button', { name: 'Export' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.table.export') })).not.toBeInTheDocument()
   })
 
   it('shows the Export button on a data source table too', async () => {
     stubRecords()
     renderWidget('', { ...noteListWidget, access: withExport })
-    expect(await screen.findByRole('button', { name: 'Export' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: text('shell.table.export') })).toBeInTheDocument()
   })
 
   it('fetches the file with the search, the sort and the format, and no paging, and saves it under the server name', async () => {
@@ -2144,7 +2151,7 @@ describe('TableWidget export', () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     renderWidget('?search=pap&sort=-title&page=2&pageSize=10', exportWidget)
 
-    await chooseExport('CSV')
+    await chooseExport(text('shell.table.exportCsv'))
 
     await waitFor(() => expect(exported()).toHaveLength(1))
     const address = exported()[0]
@@ -2169,7 +2176,7 @@ describe('TableWidget export', () => {
     const filter = JSON.stringify({ all: [{ field: 'title', op: 'contains', value: 'paper' }] })
     renderWidget(`?${new URLSearchParams({ search: 'pap', filter, sort: '-title' })}`, exportWidget)
 
-    await chooseExport('CSV')
+    await chooseExport(text('shell.table.exportCsv'))
 
     await waitFor(() => expect(exported()).toHaveLength(1))
     expect([...new URLSearchParams(exported()[0].split('?')[1])]).toEqual([
@@ -2188,7 +2195,7 @@ describe('TableWidget export', () => {
     const filter = JSON.stringify({ all: [{ field: 'title', op: 'contains', value: 'paper' }] })
     renderWidget(`?${new URLSearchParams({ filter })}`, { ...noteListWidget, access: withExport })
 
-    await chooseExport('CSV')
+    await chooseExport(text('shell.table.exportCsv'))
 
     await waitFor(() => expect(exported()).toHaveLength(1))
     const dataSourceExportPath = rowsPath.replace(/\/rows$/, '/export')
@@ -2203,7 +2210,7 @@ describe('TableWidget export', () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     renderWidget('', exportWidget)
 
-    await chooseExport('Excel')
+    await chooseExport(text('shell.table.exportXlsx'))
 
     await waitFor(() => expect(exported()).toEqual([`${exportsPath}?format=xlsx`]))
     click.mockRestore()
@@ -2214,7 +2221,7 @@ describe('TableWidget export', () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     renderWidget('', exportWidget)
 
-    await chooseExport('CSV')
+    await chooseExport(text('shell.table.exportCsv'))
 
     expect(await screen.findByTestId('table-export-truncated')).toHaveTextContent(
       'The file holds rows up to the limit only.',
@@ -2224,15 +2231,15 @@ describe('TableWidget export', () => {
   })
 
   it.each([
-    [403, 'You may not export these records.'],
+    [403, text('shell.table.exportDenied')],
     [409, 'A field is still being recomputed.'],
     [503, 'The export took too long and stopped.'],
-    [500, 'The records could not be exported.'],
+    [500, text('shell.table.exportFailed')],
   ])('shows its own message for an export answered with %i and saves nothing', async (status, message) => {
     stubExport(() => new Response(null, { status }))
     renderWidget('', exportWidget)
 
-    await chooseExport('CSV')
+    await chooseExport(text('shell.table.exportCsv'))
 
     expect(await screen.findByTestId('table-action-error')).toHaveTextContent(message)
     expect(createObjectURL).not.toHaveBeenCalled()
@@ -2249,8 +2256,8 @@ describe('TableWidget export', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     renderWidget('', exportWidget)
 
-    await chooseExport('CSV')
+    await chooseExport(text('shell.table.exportCsv'))
 
-    expect(await screen.findByTestId('table-action-error')).toHaveTextContent('The records could not be exported.')
+    expect(await screen.findByTestId('table-action-error')).toHaveTextContent(text('shell.table.exportFailed'))
   })
 })
