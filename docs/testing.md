@@ -101,9 +101,8 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
     equals a platform text in a spec or a helper under `tests/e2e`. It checks the `getByRole` name,
     the first argument of `getByText`, `getByLabel`, `getByTitle`, `getByPlaceholder`, `getByAltText` and
     `fieldLabel`, the text of `toHaveText`, `toContainText` and `toHaveAccessibleName`, and the name
-    given to `waitForDialog` and `confirmDialog`. `tests/e2e/platform-texts-baseline.json` lists, per
-    file, the platform texts not moved yet. Lint fails on a text the baseline does not list, and on a
-    listed text the file no longer uses, so the list only shrinks. An application's text that equals a
+    given to `waitForDialog` and `confirmDialog`. Lint fails on each such string in any file under
+    `tests/e2e`. An application's text that equals a
     platform text comes through `pickerLabel`, or through `applicationText(folder, key)` of
     `tests/e2e/picker-labels.ts`. `applicationText` reads the key from the application's or module's own
     `texts/en.json`. The design system's fixture application keeps its texts in `siteTexts` of
@@ -112,13 +111,6 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
     `web/keycloak-theme/messages/messages_en.properties`, and fills its `{0}` placeholders from `values` as `text()` does, and `signUpPageText(key)` gives a sign-up page
     text by its key in `web/sign-up/texts.ts`. Application data that is not a text, such as a package input
     field name, is read from the file that defines it.
-    - **Shared helpers.** The shared helpers of `tests/e2e`, outside `specs/`, `ui/` and the `*.test.ts`
-      files, hold no platform text written out. A test in `tests/e2e/texts.test.ts` fails when the
-      baseline names any other file.
-    - **Journeys and sample applications.** A journey spec, whose name ends in `-journey`, and a spec of a
-      sample application (`approvals-*`, `asset-*`, `leave-request*`, `purchase-request*`,
-      `service-desk*`) are not in the baseline. A test in `tests/e2e/texts.test.ts` fails when the
-      baseline names one.
   - **Vitest tests.** `text(key, values?)` and `textPattern(key, values?)` of `web/src/test/texts.ts` give a
     platform text by its key in `en.json`, and a wrong key fails the type check and throws. The pattern
     builder is shared with `tests/e2e/texts.ts`, through `web/src/test/textPattern.ts`. `platformCatalog` of
@@ -127,7 +119,8 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
     `web/src/test/`. It checks the `name` of a Role query, the first argument of the other Testing Library
     queries such as `getByLabelText`, `findAllByText` and `getByAltText`, and the text of
     `toHaveTextContent`. `web/platform-texts-baseline.json` lists, per file, the platform texts not moved
-    yet, and it only shrinks, as the Playwright baseline does. A test in `web/src/test/texts.test.ts` fails
+    yet. Lint fails on a text the baseline does not list, and on a listed text the file no longer uses, so
+    the list only shrinks. A test in `web/src/test/texts.test.ts` fails
     when the baseline names a file that does not exist, or one that is neither a test file nor under
     `web/src/test/`.
     - **Vitest catalogues.** _(planned, #5465)_ The hand-written text catalogues leave the Vitest tests, so

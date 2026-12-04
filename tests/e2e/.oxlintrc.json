@@ -5,7 +5,8 @@
   "ignorePatterns": ["node_modules/**", "playwright-report/**", "test-results/**"],
   "rules": {
     "axis/exact-locators": ["error", { "allowDialogLookup": true }],
-    "axis/platform-texts": ["error", { "baseline": "tests/e2e/platform-texts-baseline.json" }],
+    // A platform text comes by its key, see docs/testing.md#rules-for-tests.
+    "axis/platform-texts": "error",
     "axis/wait-for-state": "error"
   },
   "overrides": [
