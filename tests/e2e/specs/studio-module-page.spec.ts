@@ -4,6 +4,7 @@ import path from "node:path";
 import { csrfHeaders } from "../csrf";
 import { confirmDialog } from "../dialogs";
 import { expect, test } from "../test";
+import { text } from "../texts";
 import { startServer } from "../activate";
 import { e2eApp, purchaseRequests } from "../server-settings";
 import { pickOption } from "../select";
@@ -61,7 +62,7 @@ test.describe("Studio edits a module page as a layer", () => {
     // The module's form widget has no actions yet, so the layer adds the list to the widget and marks the widget.
     await page
       .getByTestId("studio-field-/widgets/0/actions")
-      .getByRole("button", { name: "Add navigate action", exact: true })
+      .getByRole("button", { name: text("shell.studio.page.addNavigateAction"), exact: true })
       .click();
     await pickOption(
       page
@@ -72,7 +73,7 @@ test.describe("Studio edits a module page as a layer", () => {
     );
     await page
       .getByTestId("studio-field-/widgets/0/actions/0/label")
-      .getByRole("textbox", { name: "Text key", exact: true })
+      .getByRole("textbox", { name: text("shell.studio.labelKey"), exact: true })
       .fill("department-budgets.actions.new");
     await page.getByTestId("studio-save").click();
 
@@ -84,7 +85,7 @@ test.describe("Studio edits a module page as a layer", () => {
     await expect(access(layerFile)).resolves.toBeUndefined();
 
     await page.getByTestId("studio-module-reset-all").click();
-    await confirmDialog(page, "Reset all");
+    await confirmDialog(page, text("shell.studio.module.resetAll"));
 
     await expect(page.getByTestId("studio-module-layer")).toHaveCount(0);
     await expect(

@@ -4,6 +4,7 @@ import path from "node:path";
 import { csrfHeaders } from "../csrf";
 import { confirmDialog } from "../dialogs";
 import { expect, test } from "../test";
+import { text } from "../texts";
 import { startServer } from "../activate";
 import { e2eApp, leaveRequests } from "../server-settings";
 import { useSession } from "../sessions";
@@ -74,7 +75,7 @@ test.describe("Studio edits a module entity as a layer", () => {
     await expect(access(layerFile)).resolves.toBeUndefined();
 
     await page.getByTestId("studio-module-reset-all").click();
-    await confirmDialog(page, "Reset all");
+    await confirmDialog(page, text("shell.studio.module.resetAll"));
 
     await expect(page.getByTestId("studio-module-layer")).toHaveCount(0);
     await expect(access(layerFile)).rejects.toMatchObject({
