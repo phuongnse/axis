@@ -116,9 +116,11 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
   - **Vitest tests.** _(planned, #5465)_ Lint refuses a platform text written out in a Vitest test.
 - **Errors by type.** _(planned, #5481)_ A .NET test checks a problem answer by its `type`, not its
   title, through a shared assertion that prints the whole answer when it fails.
-- **Waits.** _(planned, #5475)_ A test waits for a state through the shared helpers of its runner,
-  never for a time. In every .NET test project, waits go through `Polling`, and lint refuses
-  `Task.Delay` and `Thread.Sleep`.
+- **Waits.** A test waits for a state through the shared helpers of its runner,
+  never for a time. In every .NET test project, waits go through `Polling`. `scripts/lint.sh` runs
+  `scripts/check-test-waits.mjs`, which refuses `Task.Delay` and `Thread.Sleep` in every `.cs` file under
+  `tests/` and `controlplane/tests/`. Only the shared helpers `tests/Axis.Server.Tests/Polling.cs` and the
+  retry pause in `tests/Axis.Integration.Tests/MinioFixture.cs` may call them.
   - **.NET waits.** A .NET test waits on a value through `Polling.WaitForAsync` in
     `tests/Axis.Server.Tests/Polling.cs`. It reads the value every 50 ms, for up to 30 seconds unless the
     caller gives a time-out, and returns the first value that meets the condition. On a time-out the test
