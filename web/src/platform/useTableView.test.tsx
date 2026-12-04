@@ -142,7 +142,7 @@ describe('useTableView', () => {
 
     await userEvent.type(screen.getByRole('searchbox', { name: text('shell.table.search') }), 'Row 1{Enter}')
     expect(address()).toBe('?search=Row+1')
-    expect(screen.getByText('1–11 of 11')).toBeInTheDocument()
+    expect(screen.getByText(text('shell.table.range', { from: 1, to: 11, total: 11 }))).toBeInTheDocument()
   })
 
   it('applies a search on Enter, not on each key', async () => {
@@ -207,8 +207,9 @@ describe('useTableView', () => {
     await clickInDialog(text('shell.table.filterAddCondition'))
     await userEvent.click(within(dialog()).getByRole('button', { name: text('shell.table.filterApply') }))
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Filter 1' })).toBeInTheDocument())
-    expect(badgeCount(screen.getByRole('button', { name: 'Filter 1' }))).toBe('1')
+    const filterButton = `${text('shell.table.filter')} 1`
+    await waitFor(() => expect(screen.getByRole('button', { name: filterButton })).toBeInTheDocument())
+    expect(badgeCount(screen.getByRole('button', { name: filterButton }))).toBe('1')
     expect(filterInAddress()).toEqual({ all: [{ field: 'name', op: 'contains', value: 'pa' }] })
     expect(screen.getAllByText(/^Headline /)).toHaveLength(1)
   })

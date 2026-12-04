@@ -25,7 +25,7 @@ import { AxisTable, RowActions, type AxisColumn, type AxisTableProps, type AxisT
 import { breakpointTokens, designTokensFor } from './designTokens'
 import type { AxisAction } from './menuActions'
 import { TextProvider } from './TextProvider'
-import { platformCatalog, text } from '../test/texts'
+import { platformCatalog, text, textPattern } from '../test/texts'
 import type { TableQuery } from './tableQuery'
 import { ThemeModeProvider } from './theme'
 import { stubWindowWidth } from '../test/windowWidth'
@@ -308,7 +308,7 @@ describe('AxisTable', () => {
         view: { query: { page: 1, pageSize: 2, sort: null }, onChange, pageSizes: [2, 10] },
       })
 
-      expect(screen.getByText('1–2 of 3')).toBeInTheDocument()
+      expect(screen.getByText(text('shell.table.range', { from: 1, to: 2, total: 3 }))).toBeInTheDocument()
       expect(screen.queryByText('Nothing inside')).not.toBeInTheDocument()
       await userEvent.click(screen.getAllByRole('button', { name: text('shell.table.showRows') })[0])
       await userEvent.click(
@@ -320,7 +320,7 @@ describe('AxisTable', () => {
       // Open rows add no row to the page's count: it still holds two of the three rows.
       expect(screen.getByText('A4')).toBeVisible()
       expect(screen.getByText('Ink')).toBeVisible()
-      expect(screen.getByText('1–2 of 3')).toBeInTheDocument()
+      expect(screen.getByText(text('shell.table.range', { from: 1, to: 2, total: 3 }))).toBeInTheDocument()
       expect(screen.queryByText('Nothing inside')).not.toBeInTheDocument()
 
       await userEvent.click(screen.getByRole('listitem', { name: '2' }).querySelector('a, button') as HTMLElement)
@@ -357,7 +357,7 @@ describe('AxisTable', () => {
     const many = Array.from({ length: 20 }, (_, index) => ({ id: String(index), name: `Row ${index}`, amount: index }))
     renderTable({ dataSource: many, pagination: { current: 1, pageSize: 20, total: 143, pageSizeOptions: [10, 20] } })
 
-    expect(screen.getByText('1–20 of 143')).toBeInTheDocument()
+    expect(screen.getByText(text('shell.table.range', { from: 1, to: 20, total: 143 }))).toBeInTheDocument()
   })
 
   it('draws no search box for a table that holds its rows when no column gives searchText', () => {
@@ -717,7 +717,7 @@ describe('AxisTable', () => {
       renderTable({ bulkActions: [archive()] })
 
       expect(screen.getAllByRole('checkbox', { name: text('shell.table.selectRow') })).toHaveLength(rows.length)
-      expect(screen.queryByText(/selected/)).not.toBeInTheDocument()
+      expect(screen.queryByText(textPattern('shell.table.selected'))).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Archive' })).not.toBeInTheDocument()
     })
 
@@ -729,12 +729,12 @@ describe('AxisTable', () => {
       const bodyRows = screen.getAllByRole('row').slice(1)
       await user.click(within(bodyRows[0]).getByRole('checkbox'))
       await user.click(within(bodyRows[1]).getByRole('checkbox'))
-      expect(screen.getByText('2 selected')).toBeInTheDocument()
+      expect(screen.getByText(text('shell.table.selected', { count: 2 }))).toBeInTheDocument()
 
       await user.click(screen.getByRole('button', { name: 'Archive' }))
 
       expect(onClick).toHaveBeenCalledWith([rows[0], rows[1]])
-      expect(screen.queryByText(/selected/)).not.toBeInTheDocument()
+      expect(screen.queryByText(textPattern('shell.table.selected'))).not.toBeInTheDocument()
     })
 
     it('keeps a row action in its row, and the bar holds the bulk action only', async () => {
@@ -744,9 +744,9 @@ describe('AxisTable', () => {
       const bodyRows = screen.getAllByRole('row').slice(1)
       await user.click(within(bodyRows[0]).getByRole('checkbox'))
 
-      expect(screen.getByText('1 selected')).toBeInTheDocument()
+      expect(screen.getByText(text('shell.table.selected', { count: 1 }))).toBeInTheDocument()
       expect(within(bodyRows[0]).getByRole('button', { name: 'Erase' })).toBeInTheDocument()
-      const bar = screen.getByText('1 selected').parentElement as HTMLElement
+      const bar = screen.getByText(text('shell.table.selected', { count: 1 })).parentElement as HTMLElement
       expect(within(bar).getAllByRole('button')).toHaveLength(1)
       expect(within(bar).getByRole('button', { name: 'Archive' })).toBeInTheDocument()
     })
@@ -936,7 +936,7 @@ describe('AxisTable', () => {
 
       expect(bodyRows()).toHaveLength(25)
       expect(screen.queryByRole('list')).not.toBeInTheDocument()
-      expect(screen.queryByText(/of 25/)).not.toBeInTheDocument()
+      expect(screen.queryByText(textPattern('shell.table.range', { total: 25 }))).not.toBeInTheDocument()
     })
 
     it('shows a kept row that the filter would hide, and still hides the others', () => {
@@ -1036,7 +1036,11 @@ describe('AxisTable', () => {
       const lines = within(columnsDialog())
       expect(lines.getByRole('checkbox', { name: 'Headline' })).toBeChecked()
       expect(lines.getByRole('checkbox', { name: 'Headline' })).toBeDisabled()
-      expect(lines.queryByRole('button', { name: /Move (up|down) Name/ })).not.toBeInTheDocument()
+      // The pattern finds a move button of a movable column, so the check below cannot pass for want of a match.
+      const moveButtonOf = (column: string) =>
+        new RegExp(`^(${text('shell.table.columnsMoveUp')}|${text('shell.table.columnsMoveDown')}) ${column}$`)
+      expect(lines.getAllByRole('button', { name: moveButtonOf('Comment') }).length).toBeGreaterThan(0)
+      expect(lines.queryByRole('button', { name: moveButtonOf('Headline') })).not.toBeInTheDocument()
       await userEvent.click(lines.getByRole('button', { name: `${text('shell.table.columnsMoveUp')} Comment` }))
       await userEvent.click(lines.getByRole('button', { name: text('shell.table.columnsApply') }))
 
@@ -1362,13 +1366,17 @@ describe('AxisTable', () => {
         await userEvent.click(await screen.findByRole('button', { name: text('shell.table.views') }))
         return viewsDialog()
       }
+      // The names of a view's two buttons: its Overwrite button, and the menu button, which holds Rename and Delete.
+      const overwriteButton = (view: string) => `${text('shell.table.viewsOverwrite')} ${view}`
+      const moreButton = (view: string) => `${text('shell.actionRow.more')} ${view}`
+      const lineButton = new RegExp(`^(${text('shell.table.viewsOverwrite')}|${text('shell.actionRow.more')}) `)
       /** Opens the caret's menu of a view's line and chooses an entry. The menu is in a portal, outside the dialog. */
       const chooseFromMenu = async (
         dialog: HTMLElement,
         view: string,
         entry: 'shell.table.viewsRename' | 'shell.table.viewsDelete',
       ) => {
-        await userEvent.click(within(dialog).getByRole('button', { name: `More actions ${view}` }))
+        await userEvent.click(within(dialog).getByRole('button', { name: moreButton(view) }))
         await userEvent.click(await screen.findByRole('menuitem', { name: text(entry) }))
       }
       const mutations = (fetchMock: ReturnType<typeof serveViews>['fetchMock']) =>
@@ -1388,16 +1396,16 @@ describe('AxisTable', () => {
         expect(compactGroups(dialog)).toHaveLength(2)
         expect(
           within(dialog)
-            .getAllByRole('button', { name: /^(Overwrite|More actions) / })
+            .getAllByRole('button', { name: lineButton })
             .map((button) => button.getAttribute('aria-label')),
-        ).toEqual(['Overwrite Abe', 'More actions Abe', 'Overwrite Zed', 'More actions Zed'])
+        ).toEqual([overwriteButton('Abe'), moreButton('Abe'), overwriteButton('Zed'), moreButton('Zed')])
         expect(
           within(dialog).queryByRole('button', {
             name: new RegExp(`^(${text('shell.table.viewsRename')}|${text('shell.table.viewsDelete')}) `),
           }),
         ).not.toBeInTheDocument()
 
-        await userEvent.click(within(dialog).getByRole('button', { name: 'More actions Abe' }))
+        await userEvent.click(within(dialog).getByRole('button', { name: moreButton('Abe') }))
         const menu = await screen.findByRole('menu', { name: text('shell.actionRow.more') })
         const entries = within(menu).getAllByRole('menuitem')
         expect(entries.map((entry) => entry.textContent)).toEqual([
@@ -1481,7 +1489,7 @@ describe('AxisTable', () => {
         expect(viewsDialog()).toBe(dialog)
         expect(screen.getByTestId('address')).toHaveTextContent('?search=pen')
         expect(screen.getByTestId('navigation')).toHaveTextContent('POP')
-        expect(within(dialog).getAllByRole('button', { name: /^(Overwrite|More actions) / })).toHaveLength(2)
+        expect(within(dialog).getAllByRole('button', { name: lineButton })).toHaveLength(2)
         expect(server.views).toHaveLength(1)
       })
 
@@ -1543,14 +1551,14 @@ describe('AxisTable', () => {
         open(`/?search=pen&filter=${encodeURIComponent(filter)}&sort=-amount`)
 
         const dialog = await openViews()
-        await userEvent.click(within(dialog).getByRole('button', { name: 'Overwrite Mine' }))
+        await userEvent.click(within(dialog).getByRole('button', { name: overwriteButton('Mine') }))
         expect(
-          within(dialog).getByText('Overwrite the view Mine with the current search, filter and sort?'),
+          within(dialog).getByText(text('shell.table.viewsOverwriteConfirm', { name: 'Mine' })),
         ).toBeInTheDocument()
         expect(mutations(fetchMock)).toHaveLength(0)
         await userEvent.click(within(dialog).getByRole('button', { name: text('shell.table.viewsOverwrite') }))
 
-        expect(await within(dialog).findByRole('button', { name: 'Overwrite Mine' })).toBeInTheDocument()
+        expect(await within(dialog).findByRole('button', { name: overwriteButton('Mine') })).toBeInTheDocument()
         expect(mutations(fetchMock)).toHaveLength(1)
         const [url, init] = mutations(fetchMock)[0]
         expect(url).toBe(`${tableUrl}/views/a%20b`)
@@ -1568,11 +1576,11 @@ describe('AxisTable', () => {
         open('/?search=pen')
 
         const dialog = await openViews()
-        await userEvent.click(within(dialog).getByRole('button', { name: 'Overwrite Mine' }))
+        await userEvent.click(within(dialog).getByRole('button', { name: overwriteButton('Mine') }))
         // The line's Cancel comes before the dialog's own.
         await userEvent.click(within(dialog).getAllByRole('button', { name: text('shell.form.cancel') })[0])
 
-        expect(within(dialog).getByRole('button', { name: 'Overwrite Mine' })).toBeInTheDocument()
+        expect(within(dialog).getByRole('button', { name: overwriteButton('Mine') })).toBeInTheDocument()
         expect(mutations(fetchMock)).toHaveLength(0)
       })
 
@@ -1585,14 +1593,14 @@ describe('AxisTable', () => {
         open('/?search=pen')
 
         const dialog = await openViews()
-        await userEvent.click(within(dialog).getByRole('button', { name: 'Overwrite Mine' }))
+        await userEvent.click(within(dialog).getByRole('button', { name: overwriteButton('Mine') }))
         await userEvent.click(within(dialog).getByRole('button', { name: text('shell.table.viewsOverwrite') }))
 
         expect(await within(dialog).findByText(text('shell.table.viewsOverwriteFailed'))).toBeInTheDocument()
         expect(viewsDialog()).toBe(dialog)
         // The line keeps asking, so the person can try again, and the list has the same views.
         expect(
-          within(dialog).getByText('Overwrite the view Mine with the current search, filter and sort?'),
+          within(dialog).getByText(text('shell.table.viewsOverwriteConfirm', { name: 'Mine' })),
         ).toBeInTheDocument()
         expect(viewNames(dialog)).toEqual(['Zed'])
         await userEvent.click(within(dialog).getAllByRole('button', { name: text('shell.form.cancel') })[0])

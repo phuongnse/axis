@@ -10,6 +10,7 @@ import type { WidgetMetadata } from './site'
 import { TaskInboxWidget } from './TaskInboxWidget'
 import { TextProvider } from './TextProvider'
 import type { TextCatalog } from './texts'
+import { escapeRegExp } from '../test/textPattern'
 import { platformCatalog, text } from '../test/texts'
 
 vi.mock('./navigation')
@@ -154,7 +155,11 @@ describe('TaskInboxWidget', () => {
       'attention',
     )
     await waitFor(() =>
-      expect(first.querySelector('[data-tone="neutral"]')).toHaveTextContent(/^Claimed by Maria Nguyen \(you\)$/),
+      expect(first.querySelector('[data-tone="neutral"]')).toHaveTextContent(
+        new RegExp(
+          `^${escapeRegExp(text('shell.tasks.claimedBy', { name: 'Maria Nguyen' }))} ${escapeRegExp(text('shell.person.you'))}$`,
+        ),
+      ),
     )
     expect(within(second).queryByText(text('shell.tasks.overdue'))).not.toBeInTheDocument()
     expect(second.querySelector('[data-tone="neutral"]')).toBeNull()
