@@ -6,6 +6,7 @@ import { fieldLabel } from '../fields'
 import { startDirectoryServer } from '../directory-server'
 import { addAuthenticator, submitPassword } from '../keycloak'
 import { setRealmPassword } from '../tenant-realm'
+import { text } from '../texts'
 
 // tenant create makes a database, two roles and a realm, and the realm step waits on Keycloak.
 test.setTimeout(240_000)
@@ -34,16 +35,16 @@ test('an administrator sets the tenant model key and sees it masked with only it
     await page.waitForURL(`https://${host}/`)
     await page.goto(`https://${host}/users`)
 
-    const section = page.getByRole('region', { name: 'Model key', exact: true })
-    await expect(section.getByRole('heading', { name: 'Model key', exact: true })).toBeVisible()
-    await expect(section.getByText('No key is set.', { exact: true })).toBeVisible()
+    const section = page.getByRole('region', { name: text('shell.users.modelKey.title'), exact: true })
+    await expect(section.getByRole('heading', { name: text('shell.users.modelKey.title'), exact: true })).toBeVisible()
+    await expect(section.getByText(text('shell.users.modelKey.none'), { exact: true })).toBeVisible()
 
-    await section.getByRole('button', { name: 'Set key…', exact: true }).click()
-    const dialog = await waitForDialog(page, 'Set the model key')
-    const field = dialog.getByLabel(fieldLabel('Key'))
+    await section.getByRole('button', { name: text('shell.users.modelKey.set'), exact: true }).click()
+    const dialog = await waitForDialog(page, text('shell.users.modelKey.setTitle'))
+    const field = dialog.getByLabel(fieldLabel(text('shell.users.modelKey.field')))
     await expect(field).toHaveAttribute('type', 'password')
     await field.fill(key)
-    await dialog.getByRole('button', { name: 'Save', exact: true }).click()
+    await dialog.getByRole('button', { name: text('shell.users.modelKey.save'), exact: true }).click()
 
     const masked = section.getByTestId('tenant-model-key-masked')
     await expect(masked).toHaveText('••••7890')

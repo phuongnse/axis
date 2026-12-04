@@ -6,8 +6,11 @@ import { fieldLabel } from '../fields'
 import { appPath, createRequest, env } from '../purchase-requests'
 import { expect, test } from '../test'
 import { useSession } from '../sessions'
+import { escapeRegExp, text } from '../texts'
 
 const instancesPath = `${appPath}/processes/PurchaseRequestApproval/instances`
+// The History row of the failed manager approval, whose state is the run state that the platform writes as "Failed".
+const failedApproval = new RegExp(`managerApproval.*${escapeRegExp(text('shell.inspector.runStates.failed'))}`)
 
 /**
  * Starts the approval of a new request as the requester and waits, as the operator, until the instance waits at
@@ -51,12 +54,12 @@ test('the platform operator opens the operator console from the app switcher and
   await useSession(page, 'platform-operator')
   await page.goto('/')
 
-  await page.getByRole('banner').getByRole('button', { name: 'Switch to', exact: true }).click()
-  await page.getByRole('menuitem', { name: 'Operator console', exact: true }).click()
+  await page.getByRole('banner').getByRole('button', { name: text('shell.appSwitcher.label'), exact: true }).click()
+  await page.getByRole('menuitem', { name: text('shell.appSwitcher.console'), exact: true }).click()
 
   await expect(page).toHaveURL(/\/console$/)
   const tenant = page.getByTestId('console-tenant')
-  await expect(tenant.getByText('Active', { exact: true })).toBeVisible()
+  await expect(tenant.getByText(text('shell.console.tenant.status.active'), { exact: true })).toBeVisible()
   await expect(tenant.getByRole('cell', { name: 'E2eApp', exact: true })).toBeVisible()
   await expect(tenant.getByRole('cell', { name: 'PurchaseRequests', exact: true })).toBeVisible()
   await expect(page.getByTestId('console-webhook-deliveries')).toBeVisible()
@@ -68,7 +71,7 @@ test('a person without the operator role is told the page is for operators', asy
   await page.goto('/console')
 
   await expect(page.getByTestId('console-forbidden')).toBeVisible()
-  await expect(page.getByText('This page is for operators.', { exact: true })).toBeVisible()
+  await expect(page.getByText(text('shell.console.forbidden'), { exact: true })).toBeVisible()
 })
 
 test('the platform operator opens a failed instance from Failed work and sees its graph and failed step', async ({
@@ -81,11 +84,11 @@ test('the platform operator opens a failed instance from Failed work and sees it
   await page.getByTestId(`console-failed-work-open-${instanceId}`).click()
 
   await expect(page).toHaveURL(new RegExp(`/console/instances/${instanceId}$`))
-  await expect(page.getByTestId('rf__node-submit').getByRole('img', { name: 'Done', exact: true })).toBeVisible()
+  await expect(page.getByTestId('rf__node-submit').getByRole('img', { name: text('shell.inspector.runStates.done'), exact: true })).toBeVisible()
   const failed = page.getByTestId('rf__node-managerApproval')
-  await expect(failed.getByRole('img', { name: 'Failed', exact: true })).toBeVisible()
-  await page.getByRole('tab', { name: 'History', exact: true }).click()
-  await expect(page.getByRole('row', { name: /managerApproval.*Failed/ })).toBeVisible()
+  await expect(failed.getByRole('img', { name: text('shell.inspector.runStates.failed'), exact: true })).toBeVisible()
+  await page.getByRole('tab', { name: text('shell.inspector.tabs.history'), exact: true }).click()
+  await expect(page.getByRole('row', { name: failedApproval })).toBeVisible()
   await expect(page.getByTestId('inspector-failure')).toContainText('System.InvalidOperationException')
   await expect(page.getByTestId('inspector-command-retry')).toBeVisible()
 })
@@ -103,8 +106,8 @@ test('the platform operator sees the named point of a refused write in Failed wo
   await page.getByTestId(`console-failed-work-open-${instanceId}`).click()
 
   await expect(page).toHaveURL(new RegExp(`/console/instances/${instanceId}$`))
-  await page.getByRole('tab', { name: 'History', exact: true }).click()
-  await expect(page.getByRole('row', { name: /managerApproval.*Failed/ })).toBeVisible()
+  await page.getByRole('tab', { name: text('shell.inspector.tabs.history'), exact: true }).click()
+  await expect(page.getByRole('row', { name: failedApproval })).toBeVisible()
   await expect(page.getByTestId('inspector-failure')).toContainText('named point Request/transitions/submit')
 })
 
@@ -117,8 +120,8 @@ test('the platform operator retries a failed instance from the console with a re
   await page.goto(`/console/instances/${instanceId}`)
   await page.getByTestId('inspector-command-retry').click()
   const dialog = await waitForDialog(page)
-  await dialog.getByLabel(fieldLabel('Reason')).fill('The manager is set now')
-  await dialog.getByRole('button', { name: 'Send', exact: true }).click()
+  await dialog.getByLabel(fieldLabel(text('shell.inspector.commands.reason'))).fill('The manager is set now')
+  await dialog.getByRole('button', { name: text('shell.inspector.commands.send'), exact: true }).click()
   await expect(dialog).toHaveCount(0)
   await expect(page.getByTestId('inspector-command-retry')).toHaveCount(0)
 

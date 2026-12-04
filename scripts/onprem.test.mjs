@@ -671,6 +671,16 @@ describe('the on-premises installation', () => {
     }
   }
 
+  // keepIdentityLog: writes the identity provider's log to the results folder, which the smoke check uploads as evidence, so a
+  // failed sign-in keeps Keycloak's own reason for refusing a code. The folder is AXIS_TEST_RESULTS_DIR, as scripts/lib/test-results.sh
+  // uses it, or artifacts/test-results.
+  const keepIdentityLog = () => {
+    const resultsDir = process.env.AXIS_TEST_RESULTS_DIR || join(root, 'artifacts/test-results')
+    mkdirSync(resultsDir, { recursive: true })
+    // A log that docker cannot print is an empty file, so this never hides the failure that the caller rethrows.
+    writeFileSync(join(resultsDir, 'onprem-identity.log'), compose(['logs', '--no-color', 'identity']).stdout ?? '')
+  }
+
   // writeFile: readable by the non-root user in the containers, written with no trailing newline.
   const writeFile = (path, content) => {
     writeFileSync(path, content)
@@ -1705,6 +1715,7 @@ RETURNING id;`,
       const refused = await api(requesterJar, 'GET', detailPath)
       assert.equal(refused.status, 403, `requester inspected the probe: ${refused.body}`)
     } catch (error) {
+      keepIdentityLog()
       dumpLogs()
       throw error
     }

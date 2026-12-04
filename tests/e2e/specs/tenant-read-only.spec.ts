@@ -5,6 +5,7 @@ import { startDirectoryServer } from '../directory-server'
 import { addAuthenticator, submitCode, submitPassword } from '../keycloak'
 import { addRealmAccount, setRealmPassword } from '../tenant-realm'
 import { liveTotp } from '../totp'
+import { text } from '../texts'
 
 // tenant create makes a database, two roles and a realm, and the realm step waits on Keycloak.
 test.setTimeout(240_000)
@@ -42,8 +43,8 @@ test('a read-only tenant of a cell shows its banner to everyone, and the billing
     await submitPassword(memberPage, member.username, member.password)
     await submitCode(memberPage, await liveTotp(member.secret))
     await memberPage.waitForURL(`https://${host}/`)
-    await expect(memberPage.getByRole('alert').filter({ hasText: 'This workspace is read-only.' })).toBeVisible()
-    await expect(memberPage.getByRole('link', { name: 'Open billing page', exact: true })).toHaveCount(0)
+    await expect(memberPage.getByRole('alert').filter({ hasText: text('shell.readOnly.title') })).toBeVisible()
+    await expect(memberPage.getByRole('link', { name: text('shell.readOnly.billing'), exact: true })).toHaveCount(0)
 
     // The administrator that tenant create invited sees the banner with the link, which opens the operator's billing page.
     const firstAdmin = await setRealmPassword(tenant, `first-admin@${tenant}.test`)
@@ -55,9 +56,9 @@ test('a read-only tenant of a cell shows its banner to everyone, and the billing
     await adminContext.route('https://billing.localhost/**', (route) =>
       route.fulfill({ contentType: 'text/html', body: '<title>Billing</title>' }),
     )
-    const banner = adminPage.getByRole('alert').filter({ hasText: 'This workspace is read-only.' })
+    const banner = adminPage.getByRole('alert').filter({ hasText: text('shell.readOnly.title') })
     await expect(banner).toBeVisible()
-    await banner.getByRole('link', { name: 'Open billing page', exact: true }).click()
+    await banner.getByRole('link', { name: text('shell.readOnly.billing'), exact: true }).click()
     await adminPage.waitForURL(billing)
   } finally {
     await browser.close()
