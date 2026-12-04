@@ -5,8 +5,11 @@ import { startCell } from '../cell'
 import { confirmDialog, waitForDialog } from '../dialogs'
 import { fieldLabel } from '../fields'
 import { addAuthenticator, submitCode, submitPassword } from '../keycloak'
+import { applicationText } from '../picker-labels'
 import { psql } from '../postgres'
+import { organizationModule } from '../server-settings'
 import { chooseMoreAction } from '../shell'
+import { escapeRegExp, text } from '../texts'
 import { addRealmAccount, clearRequiredActions, giveRealmRole, setRealmPassword } from '../tenant-realm'
 import { liveTotp } from '../totp'
 
@@ -48,15 +51,15 @@ async function createTenant(page: Page, tenant: string) {
   await page.goto(`${consoleUrl}tenants`)
   await page.getByTestId('cell-tenants-create').click()
   const dialog = await waitForDialog(page)
-  await dialog.getByLabel(fieldLabel('Tenant ID')).fill(tenant)
-  await dialog.getByLabel(fieldLabel('Application')).fill('approvals')
-  await dialog.getByLabel(fieldLabel("Administrator's email")).fill(`first-admin@${tenant}.test`)
-  await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+  await dialog.getByLabel(fieldLabel(text('shell.cell.create.id'))).fill(tenant)
+  await dialog.getByLabel(fieldLabel(text('shell.cell.create.application'))).fill('approvals')
+  await dialog.getByLabel(fieldLabel(text('shell.cell.create.administrator'))).fill(`first-admin@${tenant}.test`)
+  await dialog.getByRole('button', { name: text('shell.cell.create.ok'), exact: true }).click()
 
   const jobs = dialog.getByTestId('cell-jobs')
   await expect(jobs).toContainText('create', { timeout: 60_000 })
-  await expect(jobs).toContainText('Succeeded', { timeout: 180_000 })
-  await dialog.getByRole('button', { name: 'Close', exact: true }).last().click()
+  await expect(jobs).toContainText(text('shell.cell.jobs.state.succeeded'), { timeout: 180_000 })
+  await dialog.getByRole('button', { name: text('shell.cell.create.close'), exact: true }).last().click()
   await expect(dialog).toBeHidden()
 }
 
@@ -79,12 +82,15 @@ async function signInFirstAdministrator(tenant: string): Promise<Page> {
 
 /** Opens the form of a new department on `tenant`'s Departments page, fills it and saves. */
 async function openNewDepartment(page: Page, tenant: string, code: string, name: string) {
+  // The Departments page is the Organization module's, so its texts come from that module's text resource.
+  const newLabel = await applicationText(organizationModule, 'organization.actions.new')
+  const nameLabel = await applicationText(organizationModule, 'organization.department.name')
   await page.goto(`https://${host(tenant)}${departments}`)
-  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await page.getByRole('button', { name: newLabel, exact: true }).click()
   await expect(page).toHaveURL(/\/departmentform\/new$/)
   await page.getByRole('textbox', { name: 'Code', exact: true }).fill(code)
-  await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('textbox', { name: nameLabel, exact: true }).fill(name)
+  await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
 }
 
 /** Adds a department and waits until the list shows it. */
@@ -136,12 +142,15 @@ test('the operator lowers a quota under the use of a tenant, its save is refused
   await chooseMoreAction(operator, 'cell-tenant-set-quotas')
   const dialog = await waitForDialog(operator)
   await expect(dialog).toContainText(full)
-  await dialog.getByRole('radiogroup', { name: 'Storage (bytes)', exact: true }).getByRole('radio', { name: /^A value/ }).check()
-  await dialog.getByRole('spinbutton', { name: 'Storage (bytes) value', exact: true }).fill('1000000')
-  await confirmDialog(operator, 'Save')
-  const storage = operator.getByTestId('cell-tenant-quotas').getByRole('row').filter({ hasText: 'Storage (bytes)' })
+  const storageLabel = text('shell.cell.tenant.quota.storage')
+  const choice = new RegExp(`^${escapeRegExp(text('shell.cell.tenant.quota.choice'))}`)
+  const valueLabel = text('shell.cell.tenant.quota.valueLabel', { quota: storageLabel })
+  await dialog.getByRole('radiogroup', { name: storageLabel, exact: true }).getByRole('radio', { name: choice }).check()
+  await dialog.getByRole('spinbutton', { name: valueLabel, exact: true }).fill('1000000')
+  await confirmDialog(operator, text('shell.cell.tenant.setQuotasOk'))
+  const storage = operator.getByTestId('cell-tenant-quotas').getByRole('row').filter({ hasText: storageLabel })
   await expect(storage).toContainText('1,000,000')
-  await expect(storage).toContainText('Set for this tenant')
+  await expect(storage).toContainText(text('shell.cell.tenant.quota.overridden'))
 
   // page.goto, not the context's request, because Node requests ignore the host resolver rules. The server applies the
   // quota at its next read of the tenant directory.
@@ -167,25 +176,25 @@ test('the operator exports the tenant over its quota, downloads the ZIP after th
 
   await page.getByTestId('cell-tenant-export').click()
   await expect(await waitForDialog(page)).toContainText(full)
-  await confirmDialog(page, 'Export')
+  await confirmDialog(page, text('shell.cell.tenant.exportOk'))
   const jobs = page.getByTestId('cell-jobs')
   await expect(jobs.getByRole('row').nth(1)).toContainText('export', { timeout: 60_000 })
-  await expect(jobs.getByRole('row').nth(1)).toContainText('Succeeded', { timeout: 120_000 })
+  await expect(jobs.getByRole('row').nth(1)).toContainText(text('shell.cell.jobs.state.succeeded'), { timeout: 120_000 })
 
   await chooseMoreAction(page, 'cell-tenant-download')
   const warning = await waitForDialog(page)
-  await expect(warning).toContainText('restricted data')
+  await expect(warning).toContainText(text('shell.cell.tenant.downloadBody'))
   const download = page.waitForEvent('download')
-  await confirmDialog(page, 'Download')
+  await confirmDialog(page, text('shell.cell.tenant.downloadOk'))
   expect((await download).suggestedFilename()).toMatch(new RegExp(`^${full}-[0-9a-f-]{36}\\.zip$`))
 
   await chooseMoreAction(page, 'cell-tenant-delete')
   const dialog = await waitForDialog(page)
   await dialog.getByTestId('cell-tenant-delete-id').fill(full)
-  await confirmDialog(page, 'Delete')
+  await confirmDialog(page, text('shell.cell.tenant.deleteOk'))
   await expect(jobs.getByRole('row').nth(1)).toContainText('delete', { timeout: 60_000 })
-  await expect(jobs.getByRole('row').nth(1)).toContainText('Succeeded', { timeout: 60_000 })
-  await expect(page.getByTestId('page-heading')).toContainText('Deleting', { timeout: 60_000 })
+  await expect(jobs.getByRole('row').nth(1)).toContainText(text('shell.cell.jobs.state.succeeded'), { timeout: 60_000 })
+  await expect(page.getByTestId('page-heading')).toContainText(text('shell.cell.tenants.status.deleting'), { timeout: 60_000 })
 })
 
 test('after the purge the host of the deleted tenant answers 404 and the other tenant still answers', async () => {

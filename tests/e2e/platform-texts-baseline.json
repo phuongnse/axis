@@ -21,11 +21,6 @@
     "The checks still failed after the last fix round.",
     "The setting was saved."
   ],
-  "specs/billing-journey.spec.ts": [
-    "Plan and usage",
-    "Save",
-    "This workspace is read-only."
-  ],
   "specs/cell-console.spec.ts": [
     "Active",
     "Add",
@@ -50,33 +45,8 @@
     "Tenant ID",
     "Users"
   ],
-  "specs/cell-quota-journey.spec.ts": [
-    "Administrator's email",
-    "Application",
-    "Close",
-    "Create",
-    "Delete",
-    "Deleting",
-    "Download",
-    "Export",
-    "Name",
-    "New",
-    "Save",
-    "Set for this tenant",
-    "Storage (bytes)",
-    "Succeeded",
-    "Tenant ID"
-  ],
   "specs/chart.spec.ts": [
     "Category"
-  ],
-  "specs/console-redeliver-journey.spec.ts": [
-    "Dead-lettered",
-    "Delivered",
-    "Open",
-    "Reason",
-    "Redelivered",
-    "Send"
   ],
   "specs/data-source-policies.spec.ts": [
     "Choose…",
@@ -218,13 +188,6 @@
     "Switch to",
     "This page is for operators."
   ],
-  "specs/operator-terms-journey.spec.ts": [
-    "Accept the new terms",
-    "Continue",
-    "Data processing agreement",
-    "Privacy policy",
-    "Terms of service"
-  ],
   "specs/organization-pages.spec.ts": [
     "Account",
     "Choose…",
@@ -281,15 +244,6 @@
     "Sign out",
     "You can close this page, or sign in again.",
     "You have signed out"
-  ],
-  "specs/sign-up-journey.spec.ts": [
-    "Download ZIP",
-    "Export data",
-    "Save",
-    "Start",
-    "Start export…",
-    "Start the export?",
-    "This workspace is read-only."
   ],
   "specs/start-process.spec.ts": [
     "Status",
