@@ -1179,7 +1179,8 @@ test.describe('the author builds the asset management application with Studio on
     await openKind(page, 'event')
     await page.getByTestId('studio-group-event').getByRole('link', { name: 'Placeholder', exact: true }).click()
     await deleteResource(page)
-    await expect(page.getByTestId('studio-group-event').getByRole('link')).toHaveCount(0)
+    // The sample has no event, so the server's folder must hold no file under events/ once the delete has answered 200.
+    expect(await readdir(path.join(built, 'events')).catch(() => []), 'the built events folder after the delete').toEqual([])
   })
 
   test('the whole built folder matches the sample', async ({ page }) => {
