@@ -6,6 +6,7 @@ import { fieldLabel } from '../fields'
 import { pickAction, pickOption } from '../select'
 import { journeyURL } from '../server-settings'
 import { useJourneySession } from '../sessions'
+import { text } from '../texts'
 import {
   addEntityField,
   addListItem,
@@ -78,7 +79,7 @@ test.describe('the tutorial builds a first application in Studio', () => {
       },
       { timeout: 60_000 },
     )
-    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
     for (const [field, choice] of answers) {
       // A click while the dialog zooms in is lost, so wait until it has finished opening.
       await waitForDialog(page)
@@ -93,14 +94,19 @@ test.describe('the tutorial builds a first application in Studio', () => {
   }
 
   async function expectForm(page: Page) {
-    await expect(page.getByRole('tab', { name: 'Form', exact: true })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tab', { name: text('shell.studio.form'), exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
   }
 
   async function createPage(page: Page, name: string) {
     await createResource(page, 'page', name)
     await openFormTab(page)
     await expect(
-      page.getByTestId('studio-page-editor').getByRole('textbox', { name: 'Name', exact: true }),
+      page
+        .getByTestId('studio-page-editor')
+        .getByRole('textbox', { name: text('shell.studio.field.page.name'), exact: true }),
     ).toHaveValue(name)
   }
 
@@ -117,10 +123,10 @@ test.describe('the tutorial builds a first application in Studio', () => {
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio`)
 
-    await page.getByRole('button', { name: 'New application…', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.newApplication.button'), exact: true }).click()
     const dialog = await waitForDialog(page)
-    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill(app)
-    await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+    await dialog.getByRole('textbox', { name: text('shell.studio.newApplication.name'), exact: true }).fill(app)
+    await dialog.getByRole('button', { name: text('shell.studio.newApplication.create'), exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`app=${app}$`))
   })
 
@@ -133,13 +139,13 @@ test.describe('the tutorial builds a first application in Studio', () => {
     await expectForm(page)
 
     const add = page.getByTestId('studio-text-add')
-    for (const [key, text] of Object.entries(en)) {
+    for (const [key, value] of Object.entries(en)) {
       if (!picked.includes(key)) continue
-      await add.getByRole('textbox', { name: 'New key', exact: true }).fill(key)
-      await add.getByRole('textbox', { name: 'en', exact: true }).fill(text)
+      await add.getByRole('textbox', { name: text('shell.studio.texts.newKey'), exact: true }).fill(key)
+      await add.getByRole('textbox', { name: 'en', exact: true }).fill(value)
       // Ant Design adds "loading" to the name while the button is busy.
       await add.getByRole('button', { name: /^(loading )?Add key$/ }).click()
-      await expect(add.getByRole('textbox', { name: 'New key', exact: true })).toHaveValue('')
+      await expect(add.getByRole('textbox', { name: text('shell.studio.texts.newKey'), exact: true })).toHaveValue('')
       await expectForm(page)
     }
   })
@@ -280,8 +286,14 @@ test.describe('the tutorial builds a first application in Studio', () => {
     ]
     // Every name exists before any transition is picked, because the pickers offer only named steps.
     for (const [index, [name, type]] of steps.entries()) {
-      await pickAction(page.getByRole('combobox', { name: 'Add step', exact: true }), type, stepCard(index))
-      await stepCard(index).getByRole('textbox', { name: 'Step name', exact: true }).fill(name)
+      await pickAction(
+        page.getByRole('combobox', { name: text('shell.studio.process.addStep'), exact: true }),
+        type,
+        stepCard(index),
+      )
+      await stepCard(index)
+        .getByRole('textbox', { name: text('shell.studio.field.process.steps.name'), exact: true })
+        .fill(name)
     }
 
     async function setStatus(index: number, expression: string, next: string) {
@@ -289,14 +301,17 @@ test.describe('the tutorial builds a first application in Studio', () => {
       const row = page.getByTestId(`studio-field-/steps/${index}/set/status`)
       await pickAction(stepCard(index).getByRole('combobox', { name: 'Add Set', exact: true }), 'status', row)
       await expect(row.locator('.cm-editor')).toBeVisible()
-      await row.getByRole('textbox', { name: 'Expression', exact: true }).fill(expression)
+      await row.getByRole('textbox', { name: text('shell.studio.process.expression'), exact: true }).fill(expression)
       await pick(page, `studio-field-/steps/${index}/next`, next)
     }
 
     await setStatus(0, "'submitted'", 'review')
 
     await pick(page, 'studio-field-/steps/1/label/textKey', 'task.review', 'task.review')
-    await page.getByTestId('studio-field-/steps/1/assignee').getByText('Role', { exact: true }).click()
+    await page
+      .getByTestId('studio-field-/steps/1/assignee')
+      .getByText(text('shell.studio.field.process.steps.assignee.mode.role'), { exact: true })
+      .click()
     await pick(page, 'studio-field-/steps/1/assignee/role', en['role.departmentManager'], 'department-manager')
     await pick(page, 'studio-field-/steps/1/form', 'ExpenseReview')
     await page.getByTestId('studio-field-/steps/1/dueIn').getByRole('textbox').fill('P3D')
@@ -304,7 +319,9 @@ test.describe('the tutorial builds a first application in Studio', () => {
       ['approve', 'task.approve', 'markApproved'],
       ['reject', 'task.reject', 'markRejected'],
     ].entries()) {
-      await stepCard(1).getByRole('button', { name: 'Add outcome', exact: true }).click()
+      await stepCard(1)
+        .getByRole('button', { name: text('shell.studio.process.addOutcome'), exact: true })
+        .click()
       await page.getByTestId(`studio-field-/steps/1/outcomes/${position}/name`).getByRole('textbox').fill(name)
       await pick(page, `studio-field-/steps/1/outcomes/${position}/label/textKey`, label, label)
       await pick(page, `studio-field-/steps/1/outcomes/${position}/next`, next)
@@ -348,7 +365,7 @@ test.describe('the tutorial builds a first application in Studio', () => {
     await writeLabel(page, 'studio-field-/title', { en: en['pages.expenseForm.title'] })
     await pick(page, 'studio-field-/widgets/0/type', 'form')
     await pick(page, 'studio-field-/widgets/0/form', 'ExpenseEdit')
-    await page.getByRole('button', { name: 'Add action', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.page.addAction'), exact: true }).click()
     await pick(page, 'studio-field-/widgets/0/actions/0/process', 'ExpenseApproval')
     await writeLabel(page, 'studio-field-/widgets/0/actions/0/label', { en: en['expense.submit'] })
     await save(page)
@@ -365,7 +382,7 @@ test.describe('the tutorial builds a first application in Studio', () => {
       const action = `studio-field-/widgets/0/${kind}/0`
       await page
         .getByTestId(`studio-field-/widgets/0/${kind}`)
-        .getByRole('button', { name: 'Add navigate action', exact: true })
+        .getByRole('button', { name: text('shell.studio.page.addNavigateAction'), exact: true })
         .click()
       await pick(page, `${action}/page`, en['pages.expenseForm.title'], 'ExpenseForm')
       await writeLabel(page, `${action}/label`, { en: en[key] })
@@ -390,7 +407,7 @@ test.describe('the tutorial builds a first application in Studio', () => {
   test('8. Grant access in the policy matrix', async ({ page }) => {
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio?app=${app}`)
-    await page.getByText('Policy matrix', { exact: true }).click()
+    await page.getByText(text('shell.studio.view.policies'), { exact: true }).click()
 
     await grantIn(page, 'employee', 'entity', 'Expense', [
       { actions: ['read'] },
@@ -407,7 +424,7 @@ test.describe('the tutorial builds a first application in Studio', () => {
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio?app=${app}`)
 
-    await page.getByRole('button', { name: 'Validate', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.validate'), exact: true }).click()
     await expect(page.getByTestId('studio-request-status')).toHaveAttribute('data-status', 'succeeded', {
       timeout: 120_000,
     })
@@ -432,11 +449,11 @@ test.describe('the tutorial builds a first application in Studio', () => {
     await useJourneySession(page, 'employee')
     await page.goto(`${journeyURL}/${site}/expenses`)
 
-    await page.getByRole('button', { name: 'New', exact: true }).click()
+    await page.getByRole('button', { name: en['actions.new'], exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`/${site}/expenseform/new$`))
-    await page.getByRole('textbox', { name: 'Name', exact: true }).fill(title)
+    await page.getByRole('textbox', { name: en['expense.name'], exact: true }).fill(title)
     await page.getByLabel(fieldLabel('Amount')).fill('42.50')
-    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`/${site}/expenses$`))
 
     await page
@@ -446,7 +463,7 @@ test.describe('the tutorial builds a first application in Studio', () => {
       .click()
     await expect(page).toHaveURL(new RegExp(`/${site}/expenseform/[0-9a-f-]{36}$`))
     await page.getByRole('button', { name: 'Submit', exact: true }).click()
-    await expect(page.getByTestId('form-started')).toHaveText('The process has started.')
+    await expect(page.getByTestId('form-started')).toHaveText(text('shell.form.processStarted'))
   })
 
   test('12. Approve the expense as a department manager', async ({ page }) => {
@@ -457,7 +474,7 @@ test.describe('the tutorial builds a first application in Studio', () => {
 
     await page.goto(`${journeyURL}/${site}/expenses`)
     await expect(page.getByRole('row', { name: new RegExp(title) })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'New', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: en['actions.new'], exact: true })).toHaveCount(0)
 
     await useJourneySession(page, 'employee')
     await expect(async () => {

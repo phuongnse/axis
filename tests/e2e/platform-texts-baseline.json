@@ -1,15 +1,4 @@
 {
-  "specs/ai-authoring-refusals.spec.ts": [
-    "Accept",
-    "Approve plan",
-    "Awaiting approval",
-    "Connected apps",
-    "Failed",
-    "Save",
-    "Show the checks",
-    "The checks still failed after the last fix round.",
-    "The setting was saved."
-  ],
   "specs/cell-console.spec.ts": [
     "Active",
     "Add",
@@ -33,31 +22,6 @@
     "Suspended",
     "Tenant ID",
     "Users"
-  ],
-  "specs/first-application-tutorial.spec.ts": [
-    "Add action",
-    "Add navigate action",
-    "Add outcome",
-    "Add step",
-    "Create",
-    "Expression",
-    "Form",
-    "Name",
-    "New",
-    "New application…",
-    "New key",
-    "Policy matrix",
-    "Role",
-    "Save",
-    "Step name",
-    "The process has started.",
-    "Validate"
-  ],
-  "specs/journey-tenant.spec.ts": [
-    "Create",
-    "Name",
-    "New application…",
-    "Publish…"
   ],
   "specs/operator-console.spec.ts": [
     "Active",
