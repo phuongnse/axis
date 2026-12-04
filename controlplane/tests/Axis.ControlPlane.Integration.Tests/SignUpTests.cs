@@ -1507,26 +1507,11 @@ public sealed partial class SignUpTests(MailpitFixture mailpit) : IAsyncLifetime
         Assert.Equal(0, await Scalar<long>("SELECT count(*) FROM control_plane.jobs WHERE kind = 'sendSignUpConfirm'"));
     }
 
-    // The hosted job runner sends the email, so the test waits up to a deadline.
+    // The hosted job runner sends the email, so the test waits for it through Polling.
     private async Task<MailpitMessage> WaitForMessageAsync(string address) => (await WaitForMessagesAsync(address, 1))[0];
 
-    private async Task<IReadOnlyList<MailpitMessage>> WaitForMessagesAsync(string address, int count)
-    {
-        var cancellation = TestContext.Current.CancellationToken;
-        var deadline = DateTime.UtcNow.AddSeconds(30);
-        while (DateTime.UtcNow < deadline)
-        {
-            var messages = await mailpit.MessagesToAsync(address, cancellation);
-            if (messages.Count >= count)
-            {
-                return messages;
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(250), cancellation);
-        }
-
-        throw new TimeoutException("The email did not arrive in 30 seconds.");
-    }
+    private Task<IReadOnlyList<MailpitMessage>> WaitForMessagesAsync(string address, int count) =>
+        Polling.WaitForAsync(() => mailpit.MessagesToAsync(address, TestContext.Current.CancellationToken), messages => messages.Count >= count, $"Fewer than {count} emails reached {address}.");
 
     // Signs up with the address, waits for the confirm email and confirms the link, so the address has a verified sign-up.
     private async Task VerifyAsync(HttpClient client, string address, string subdomain)

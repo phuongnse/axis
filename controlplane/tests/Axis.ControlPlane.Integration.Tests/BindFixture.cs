@@ -54,7 +54,8 @@ public sealed class BindFixture : IAsyncDisposable
         ns IN A 127.0.0.1
         """;
 
-    // The start takes no test's cancellation token, so cancelling one test does not fail the other.
+    // The start takes no test's cancellation token, so cancelling one test does not stop the container for the others.
+    // The readiness wait reads the test's token through Polling, so it stops only when the run is cancelled.
     private readonly Lazy<Task<IContainer>> _container = new(StartContainerAsync);
 
     /// <summary>Starts the container if no test has yet, and returns the host that the DNS port is published on.</summary>
@@ -108,27 +109,26 @@ public sealed class BindFixture : IAsyncDisposable
     {
         var address = (await System.Net.Dns.GetHostAddressesAsync(container.Hostname))[0];
         var client = NewClient(address, container.GetMappedPublicPort(DnsContainerPort));
-        var deadline = DateTime.UtcNow.AddSeconds(60);
-        while (true)
-        {
-            try
+        await Polling.WaitForAsync(
+            async () =>
             {
-                var answer = await client.QueryAsync(Zone, QueryType.SOA);
-                if (!answer.HasError && answer.Answers.Count > 0)
+                try
                 {
-                    return;
+                    var answer = await client.QueryAsync(Zone, QueryType.SOA);
+                    if (answer.HasError)
+                    {
+                        return $"error: {answer.ErrorMessage}";
+                    }
+
+                    return answer.Answers.Count > 0 ? "answered" : "no answer";
                 }
-            }
-            catch (DnsResponseException)
-            {
-            }
-
-            if (DateTime.UtcNow > deadline)
-            {
-                throw new TimeoutException("The BIND container did not answer for its zone within 60 seconds.");
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(250));
-        }
+                catch (DnsResponseException exception)
+                {
+                    return $"refused: {exception.Message}";
+                }
+            },
+            status => status == "answered",
+            "The BIND container did not answer for its zone.",
+            TimeSpan.FromSeconds(60));
     }
 }

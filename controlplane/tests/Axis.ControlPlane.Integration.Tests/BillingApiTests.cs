@@ -964,7 +964,7 @@ public sealed class BillingApiTests : IAsyncLifetime
         var response = await PutAsync(Tenant, "paid-through:event", $$"""{"paidThrough":"{{_paidThrough:yyyy-MM-dd}}"}""", Token(), client: client);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        await WaitAsync(async () => await ScalarAsync<long>("SELECT count(*) FROM control_plane.jobs WHERE kind = 'sendBillingEvent' AND state = 'succeeded'") == 1);
+        await Polling.WaitForAsync(() => ScalarAsync<long>("SELECT count(*) FROM control_plane.jobs WHERE kind = 'sendBillingEvent' AND state = 'succeeded'"), count => count == 1, "The sendBillingEvent job did not succeed.", TimeSpan.FromSeconds(60));
         var request = Assert.Single(receiver.Requests);
         var body = JsonNode.Parse(request.Body)!.AsObject();
         Assert.Equal("subscription.stateChanged", body["type"]!.GetValue<string>());
@@ -1052,7 +1052,7 @@ public sealed class BillingApiTests : IAsyncLifetime
         var response = await PostAsync(Tenant, "end:event", Token(), client);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        await WaitAsync(async () => await ScalarAsync<long>("SELECT count(*) FROM control_plane.jobs WHERE kind = 'sendBillingEvent' AND state = 'succeeded'") == 1);
+        await Polling.WaitForAsync(() => ScalarAsync<long>("SELECT count(*) FROM control_plane.jobs WHERE kind = 'sendBillingEvent' AND state = 'succeeded'"), count => count == 1, "The sendBillingEvent job did not succeed.", TimeSpan.FromSeconds(60));
         var data = JsonNode.Parse(Assert.Single(receiver.Requests).Body)!["data"]!.AsObject();
         Assert.Equal(("cancelled", "active"), (data["state"]!.GetValue<string>(), data["previousState"]!.GetValue<string>()));
         Assert.Equal($"{_paidThrough:yyyy-MM-dd}", data["paidThrough"]!.GetValue<string>());
@@ -1164,16 +1164,6 @@ public sealed class BillingApiTests : IAsyncLifetime
                 services.AddHttpClient(SendBillingEventJobHandler.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => receiver);
             });
         });
-
-    private static async Task WaitAsync(Func<Task<bool>> condition)
-    {
-        var deadline = DateTime.UtcNow.AddSeconds(60);
-        while (!await condition())
-        {
-            Assert.True(DateTime.UtcNow < deadline, "The condition did not hold within 60 seconds.");
-            await Task.Delay(50, TestContext.Current.CancellationToken);
-        }
-    }
 
     private async Task DrainAsync()
     {

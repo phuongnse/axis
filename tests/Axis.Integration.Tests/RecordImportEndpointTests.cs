@@ -137,6 +137,10 @@ public sealed class RecordImportEndpointTests(RecordApiFixture fixture) : IClass
                 Interlocked.Increment(ref inputs);
             },
             ImportFuzzInputs.Show,
+            // Each input is an upload, a check run and a read over HTTP, so the 5-second default budget
+            // ends the run after about 17 inputs on a loaded shard. The budget here is the time limit
+            // of the whole run, not the coverage: see docs/reference/fuzz-tests.md#budgets-and-overrides.
+            budget: TimeSpan.FromSeconds(60),
             maxInputs: 150);
 
         Assert.True(inputs >= 20, $"Only {inputs} fuzzed files were checked.");

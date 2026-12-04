@@ -154,12 +154,14 @@ HTTP, and check that an accepted write leaves a valid record.
 
 ## Budgets and overrides
 
-Every fuzz test runs with a seed and a time budget that an environment variable can override.
+Every fuzz test runs with a seed and a time budget. Environment variables override the seed and the
+default budget. A test that sets its own budget ignores `AXIS_FUZZ_SECONDS`. The import endpoint
+test does this, because each of its inputs is an HTTP round trip.
 
 | Setting | Default | Override |
 | ------- | ------- | -------- |
 | Seed | `2025` | `AXIS_FUZZ_SEED` |
-| Time budget of each test | 5 seconds | `AXIS_FUZZ_SECONDS` |
+| Time budget of each test | 5 seconds, unless the test sets its own | `AXIS_FUZZ_SECONDS` |
 | Inputs of each test | 20,000, or no limit when `AXIS_FUZZ_SECONDS` is set | |
 | Time limit of one input | 2 seconds | |
 

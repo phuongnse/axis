@@ -64,8 +64,8 @@ public sealed class BillingEventTests(MailpitFixture mailpit) : IAsyncLifetime
         var confirm = await client.PostAsJsonAsync("/api/sign-up/confirm", new { token }, cancellation);
 
         Assert.Equal(HttpStatusCode.OK, confirm.StatusCode);
-        await WaitAsync(() => Task.FromResult(!receiver.Requests.IsEmpty), cancellation);
-        await WaitAsync(async () => await Scalar<long>("SELECT count(*) FROM control_plane.jobs WHERE kind = 'sendBillingEvent' AND state = 'succeeded'") == 1, cancellation);
+        await Polling.WaitForAsync(() => receiver.Requests.Count, count => count > 0, "The receiver got no billing event.", TimeSpan.FromSeconds(60));
+        await Polling.WaitForAsync(() => Scalar<long>("SELECT count(*) FROM control_plane.jobs WHERE kind = 'sendBillingEvent' AND state = 'succeeded'"), count => count == 1, "The sendBillingEvent job did not succeed.", TimeSpan.FromSeconds(60));
         var request = Assert.Single(receiver.Requests);
         Assert.Equal(HttpMethod.Post, request.Method);
         Assert.Equal(Url, request.Uri);
@@ -250,14 +250,4 @@ public sealed class BillingEventTests(MailpitFixture mailpit) : IAsyncLifetime
     private static string Base64UrlToken(byte[] bytes) => System.Buffers.Text.Base64Url.EncodeToString(bytes);
 
     private Task<T> Scalar<T>(string sql) => ControlPlaneDatabase.ScalarAsync<T>(_dataSource, sql, TestContext.Current.CancellationToken);
-
-    private static async Task WaitAsync(Func<Task<bool>> condition, CancellationToken cancellationToken)
-    {
-        var deadline = DateTime.UtcNow.AddSeconds(60);
-        while (!await condition())
-        {
-            Assert.True(DateTime.UtcNow < deadline, "The condition did not hold within 60 seconds.");
-            await Task.Delay(50, cancellationToken);
-        }
-    }
 }
