@@ -7,6 +7,7 @@ import { startServer } from "../activate";
 import { pickOptions } from "../select";
 import { e2eApp, purchaseRequests } from "../server-settings";
 import { useSession } from "../sessions";
+import { text } from "../texts";
 import { doneListItem, openFormTab, openListItem, writeLabel } from "../studio-resources";
 
 // A second server starts in beforeAll, which takes a few seconds.
@@ -96,13 +97,13 @@ test.describe("Studio edits form conditions and steps", () => {
     await doneListItem(page);
 
     const steps = page.getByTestId("studio-section-steps");
-    await steps.getByRole("button", { name: "Add step", exact: true }).click();
+    await steps.getByRole("button", { name: text("shell.studio.formSteps.addStep"), exact: true }).click();
     await fillTexts(page, "studio-field-/steps/0/title", "Request", "Yêu cầu");
     await pickOptions(
       page.getByTestId("studio-field-/steps/0/sections").getByRole("combobox"),
       ["request"],
     );
-    await steps.getByRole("button", { name: "Add step", exact: true }).click();
+    await steps.getByRole("button", { name: text("shell.studio.formSteps.addStep"), exact: true }).click();
     await fillTexts(
       page,
       "studio-field-/steps/1/title",
@@ -115,10 +116,10 @@ test.describe("Studio edits form conditions and steps", () => {
     );
     await page
       .getByTestId("studio-field-/steps/1")
-      .getByRole("button", { name: "Move up", exact: true })
+      .getByRole("button", { name: text("shell.studio.formSteps.moveUp"), exact: true })
       .click();
 
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: text("shell.studio.save"), exact: true }).click();
     await expect(page.getByTestId("studio-saved")).toBeVisible();
 
     expect(await diagnostics()).toEqual(before);
