@@ -20,6 +20,13 @@ function helpersIn(baseline: Record<string, string[]>): string[] {
   return Object.keys(baseline).filter((file) => !/^(specs|ui)\/.+\.spec\.ts$/.test(file) && !file.endsWith(".test.ts"));
 }
 
+/** The keys of a baseline that name a journey spec or a spec of a sample application under `specs/`. */
+function journeysAndSamplesIn(baseline: Record<string, string[]>): string[] {
+  return Object.keys(baseline).filter((file) =>
+    /^specs\/(.+-journey|(approvals-|asset-|leave-request|purchase-request|service-desk).*)\.spec\.ts$/.test(file),
+  );
+}
+
 test("text fills the placeholders as the SPA does", () => {
   assert.equal(text(key, { page: "Orders" }), fillText(english[key], { page: "Orders" }));
   assert.equal(text(key, { page: "Orders" }), "Go to Orders");
@@ -59,6 +66,17 @@ test("the baseline names no shared helper, only specs and *.test.ts files", () =
   const fixture = { "keycloak.ts": ["x"], "specs/a.spec.ts": ["x"], "ui/b.spec.ts": ["x"], "dialogs.test.ts": ["x"] };
   assert.deepEqual(helpersIn(fixture), ["keycloak.ts"]);
   assert.deepEqual(helpersIn(baseline), []);
+});
+
+test("the baseline names no journey spec and no spec of a sample application", () => {
+  const fixture = {
+    "specs/x-journey.spec.ts": ["x"],
+    "specs/service-desk.spec.ts": ["x"],
+    "specs/journey-tenant.spec.ts": ["x"],
+    "specs/a.spec.ts": ["x"],
+  };
+  assert.deepEqual(journeysAndSamplesIn(fixture), ["specs/x-journey.spec.ts", "specs/service-desk.spec.ts"]);
+  assert.deepEqual(journeysAndSamplesIn(baseline), []);
 });
 
 test("signInText gives the sign-in theme's English text for a key, and throws for a key it does not have", () => {
