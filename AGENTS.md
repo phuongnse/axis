@@ -74,7 +74,7 @@ Run from the repository root. NexKit and CI run `setup`, then `build`, `lint`, `
 | `scripts/performance.sh` | The `*PerformanceTests` classes alone, as the performance workflow runs    | Docker                 |
 | `scripts/dev.sh`         | The local stack with hot reload                                            | Docker                 |
 
-While you work, run only the tests that cover your change:
+Run only the tests your change reaches, which `node scripts/reached-tests.mjs` lists:
 
 - .NET unit tests: `dotnet test --project tests/<project> -c Release --filter-class '<pattern>'`
 - Vitest: `npm test --prefix web -- <file>`
