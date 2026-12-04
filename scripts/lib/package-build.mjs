@@ -1,4 +1,4 @@
-// Builds an extension package in a package host image, as an operator does, for the smoke tests scripts/images.test.mjs
+// Builds an extension package in the axis-package-host image, as an operator does, for the smoke tests scripts/images.test.mjs
 // and scripts/onprem.test.mjs. See docs/reference/extension-packages.md#building-a-package.
 // The images run as a non-root user, so the folders they write are 0777, and the files they write belong to that user,
 // which the host user cannot delete: removeAsImageUser deletes them with the image's own shell.
@@ -9,7 +9,7 @@ import { join } from 'node:path'
 
 const docker = (args, options = {}) => spawnSync('docker', args, { encoding: 'utf8', ...options })
 
-// Copies a folder so that the non-root user of a package host image can read it: mkdtemp makes folders with mode 0700.
+// Copies a folder so that the non-root user of the axis-package-host image can read it: mkdtemp makes folders with mode 0700.
 export const copyReadable = (from, to, skip = () => false) => {
   mkdirSync(to, { recursive: true })
   chmodSync(to, 0o755)
@@ -43,7 +43,7 @@ export const downloadTrivyDatabase = async ({ image, cache }) => {
   assert.equal(result.status, 0, `trivy could not download its database\n${result.stdout}${result.stderr}`)
 }
 
-// Builds `source`, mounted read-only, with the `build` command of the package host image and writes the package to
+// Builds `source`, mounted read-only, with the `build` command of the axis-package-host image and writes the package to
 // `extensions`. Returns what the command printed.
 export const buildPackage = ({ image, source, extensions, cache }) => {
   const result = docker([
