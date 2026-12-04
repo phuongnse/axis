@@ -8,7 +8,7 @@ import { RecordHistory } from './RecordHistory'
 import type { HistoryItem } from './records'
 import type { FieldMetadata, FieldType, PageMetadata } from './site'
 import { TextProvider } from './TextProvider'
-import { platformCatalog } from '../test/texts'
+import { platformCatalog, text } from '../test/texts'
 
 function field(name: string, type: FieldType, labelKey: string | null): FieldMetadata {
   return {
@@ -37,7 +37,7 @@ const recordId = '6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7'
 const fields = [field('title', 'text', 'request.title'), field('comment', 'text', 'request.comment')]
 
 const site: Record<string, string> = {
-  'request.title': 'Title',
+  'request.title': 'Headline',
   'request.comment': 'Comment',
 }
 const catalogs = [{ texts: site, fallbackTexts: site }, platformCatalog]
@@ -63,7 +63,7 @@ function page(items: HistoryItem[], number = 1, totalCount = items.length) {
   return JSON.stringify({ items, page: number, pageSize: 20, totalCount })
 }
 
-/** The signed-in reader, whose entries read "(you)". */
+/** The signed-in reader, whose entries read text('shell.person.you'). */
 const reader = { id: 'maria', displayName: 'Ann', roles: [], users: false }
 
 /** `GET /api/me` answers the reader, or 401 with nobody signed in. It is not one of the answers of a stub, and no URL lists it. */
@@ -196,22 +196,22 @@ describe('RecordHistory', () => {
 
     const entries = await screen.findAllByTestId('history-entry')
     expect(entries.map((entry) => entry.querySelector('strong')?.textContent)).toEqual([
-      'Task decided',
-      'Task created',
-      'Updated',
-      'Created',
+      text('shell.history.action.task.completed'),
+      text('shell.history.action.task.created'),
+      text('shell.history.action.record.updated'),
+      text('shell.history.action.record.created'),
     ])
     expect(entries[0]).toHaveTextContent('Maria Manager')
-    expect(entries[0]).not.toHaveTextContent('(you)')
-    expect(within(entries[0]).getByText('Changed: Comment')).toBeInTheDocument()
-    expect(within(entries[0]).getByText('Outcome: approve')).toBeInTheDocument()
+    expect(entries[0]).not.toHaveTextContent(text('shell.person.you'))
+    expect(within(entries[0]).getByText(text('shell.history.fields', { fields: 'Comment' }))).toBeInTheDocument()
+    expect(within(entries[0]).getByText(text('shell.history.outcome', { outcome: 'approve' }))).toBeInTheDocument()
     expect(entries[0].querySelector('time')).toHaveAttribute('datetime', '2026-10-06T02:10:00Z')
     // Five minutes after the entry, the time reads as how long ago, see EventTime.
     expect(entries[0].querySelector('time')).toHaveTextContent('5 minutes ago')
-    expect(entries[1]).toHaveTextContent('System')
-    expect(entries[1]).toHaveTextContent('Step: decide')
+    expect(entries[1]).toHaveTextContent(text('shell.history.system'))
+    expect(entries[1]).toHaveTextContent(text('shell.history.step', { step: 'decide' }))
     expect(entries[2]).toHaveTextContent('gone')
-    expect(entries[3]).toHaveTextContent('Anonymous')
+    expect(entries[3]).toHaveTextContent(text('shell.history.anonymous'))
     expect(requests()).toEqual([`${recordsPath}/${recordId}/history?page=1&pageSize=20`])
   })
 
@@ -224,9 +224,9 @@ describe('RecordHistory', () => {
     renderHistory()
 
     const entries = await screen.findAllByTestId('history-entry')
-    await waitFor(() => expect(entries[0]).toHaveTextContent('Maria Manager (you)'))
+    await waitFor(() => expect(entries[0]).toHaveTextContent(`Maria Manager ${text('shell.person.you')}`))
     expect(entries[1]).toHaveTextContent('Lee Tran')
-    expect(entries[1]).not.toHaveTextContent('(you)')
+    expect(entries[1]).not.toHaveTextContent(text('shell.person.you'))
   })
 
   it('shows an action without a text as it is', async () => {
@@ -242,7 +242,7 @@ describe('RecordHistory', () => {
 
     renderHistory()
 
-    expect(await screen.findByText('No history yet.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.history.empty'))).toBeInTheDocument()
   })
 
   it('shows an error inside the panel when the history fails to load', async () => {
@@ -250,8 +250,8 @@ describe('RecordHistory', () => {
 
     renderHistory()
 
-    expect(await screen.findByTestId('record-history-error')).toHaveTextContent('The history could not be loaded.')
-    expect(screen.getByTestId('record-history')).toHaveTextContent('History')
+    expect(await screen.findByTestId('record-history-error')).toHaveTextContent(text('shell.history.loadFailed'))
+    expect(screen.getByTestId('record-history')).toHaveTextContent(text('shell.history.title'))
   })
 
   it('pages through more than twenty entries', async () => {
@@ -266,7 +266,7 @@ describe('RecordHistory', () => {
     expect(await screen.findAllByTestId('history-entry')).toHaveLength(20)
     await userEvent.click(await pageButton('2'))
 
-    expect(await screen.findByText('Created')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.history.action.record.created'))).toBeInTheDocument()
     expect(screen.getAllByTestId('history-entry')).toHaveLength(1)
     expect(requests()).toEqual([
       `${recordsPath}/${recordId}/history?page=1&pageSize=20`,
@@ -279,10 +279,10 @@ describe('RecordHistory', () => {
 
     renderHistory()
 
-    const part = screen.getByRole('region', { name: 'History' })
+    const part = screen.getByRole('region', { name: text('shell.history.title') })
     expect(part).toBe(screen.getByTestId('record-history'))
-    expect(within(part).getByRole('heading', { level: 2 })).toHaveTextContent('History')
-    await screen.findByText('Created')
+    expect(within(part).getByRole('heading', { level: 2 })).toHaveTextContent(text('shell.history.title'))
+    await screen.findByText(text('shell.history.action.record.created'))
     expect(cards()).toEqual([])
   })
 
@@ -300,7 +300,7 @@ describe('RecordHistory', () => {
 
     await userEvent.click(await pageButton('2'))
 
-    await screen.findByText('Created')
+    await screen.findByText(text('shell.history.action.record.created'))
     expect(panel).toHaveAttribute('aria-busy', 'false')
     expect(panel.querySelector('[aria-current="page"]')).toHaveTextContent('2')
   })
@@ -327,7 +327,7 @@ describe('RecordHistory', () => {
     renderHistory()
 
     const link = await screen.findByTestId('history-inspect-link')
-    expect(link).toHaveTextContent('Open process')
+    expect(link).toHaveTextContent(text('shell.history.openInstance'))
     expect(link).toHaveAttribute('href', `/steps/approvals/${instanceId}`)
     expect(requests()).toContain('/api/sites/steps/pages/Requests')
     expect(requests()).toContain('/api/sites/steps/pages/Approvals')

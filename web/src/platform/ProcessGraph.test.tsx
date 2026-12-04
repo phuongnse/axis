@@ -8,18 +8,19 @@ import type { RunState } from './inspection'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
 import { colourTokens } from './designTokens'
+import { text } from '../test/texts'
 
 const steps = [
   { id: 'a', label: 'Submit request', type: 'task' },
   { id: 'b', label: 'Check the amount', type: 'decision' },
   { id: 'c', label: 'Pay the supplier', type: 'operation' },
-  { id: 'd', label: 'Done', type: 'end' },
+  { id: 'd', label: 'Concluded', type: 'end' },
 ]
 
 const transitions = [
   { id: 'a-b', source: 'a', target: 'b', name: 'Submit request to Check the amount' },
   { id: 'b-c', source: 'b', target: 'c', name: 'Check the amount to Pay the supplier' },
-  { id: 'c-d', source: 'c', target: 'd', name: 'Pay the supplier to Done' },
+  { id: 'c-d', source: 'c', target: 'd', name: 'Pay the supplier to Concluded' },
 ]
 
 function Providers({ children }: { children: ReactNode }) {
@@ -44,7 +45,7 @@ describe('ProcessGraphCanvas', () => {
   it('lays the steps of a linear process left to right', async () => {
     render(
       <Providers>
-        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Process" />
+        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Flow" />
       </Providers>,
     )
 
@@ -53,19 +54,19 @@ describe('ProcessGraphCanvas', () => {
     expect(xs[1]).toBeGreaterThan(xs[0]!)
     expect(xs[2]).toBeGreaterThan(xs[1]!)
     expect(xs[3]).toBeGreaterThan(xs[2]!)
-    expect(screen.getByRole('region', { name: 'Process' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Flow' })).toBeInTheDocument()
   })
 
   it('names each card by its whole label, with its type as the tooltip of its icon', async () => {
     render(
       <Providers>
-        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Process" />
+        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Flow" />
       </Providers>,
     )
 
     const card = await screen.findByRole('group', { name: 'Check the amount' })
     expect(card).toHaveStyle({ width: '200px', height: '64px' })
-    expect(within(card).getByRole('img', { name: 'Decision' })).toBeInTheDocument()
+    expect(within(card).getByRole('img', { name: text('shell.inspector.stepTypes.decision') })).toBeInTheDocument()
   })
 
   it('shows a state badge in its tone on each step reached, and none on a step not reached', async () => {
@@ -78,7 +79,7 @@ describe('ProcessGraphCanvas', () => {
         <ProcessGraphCanvas
           steps={steps}
           transitions={transitions}
-          label="Process"
+          label="Flow"
           runStates={runStates}
           taken={new Set(['a-b'])}
         />
@@ -89,8 +90,14 @@ describe('ProcessGraphCanvas', () => {
     const b = screen.getByTestId('rf__node-b')
     const c = screen.getByTestId('rf__node-c')
 
-    expect(within(a).getByRole('img', { name: 'Done' })).toHaveAttribute('data-tone', 'success')
-    expect(within(b).getByRole('img', { name: 'Waiting for a person' })).toHaveAttribute('data-tone', 'attention')
+    expect(within(a).getByRole('img', { name: text('shell.inspector.runStates.done') })).toHaveAttribute(
+      'data-tone',
+      'success',
+    )
+    expect(within(b).getByRole('img', { name: text('shell.inspector.runStates.waitingForPerson') })).toHaveAttribute(
+      'data-tone',
+      'attention',
+    )
     expect(c.querySelector('[data-tone]')).toBeNull()
   })
 
@@ -100,7 +107,7 @@ describe('ProcessGraphCanvas', () => {
         <ProcessGraphCanvas
           steps={steps}
           transitions={transitions}
-          label="Process"
+          label="Flow"
           runStates={new Map<string, RunState>([['a', 'done']])}
           taken={new Set(['a-b'])}
         />
@@ -125,7 +132,7 @@ describe('ProcessGraphCanvas', () => {
         <ProcessGraphCanvas
           steps={steps}
           transitions={transitions}
-          label="Process"
+          label="Flow"
           chosen="b"
           onChoose={(id) => chosen.push(id)}
         />
@@ -134,9 +141,9 @@ describe('ProcessGraphCanvas', () => {
 
     const b = await screen.findByRole('button', { name: 'Check the amount' })
     expect(b).toHaveAttribute('aria-current', 'true')
-    expect(screen.getByRole('button', { name: 'Done' })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('button', { name: 'Concluded' })).not.toHaveAttribute('aria-current')
     b.click()
-    screen.getByRole('button', { name: 'Done' }).click()
+    screen.getByRole('button', { name: 'Concluded' }).click()
     expect(chosen).toEqual(['b', 'd'])
   })
 
@@ -146,7 +153,7 @@ describe('ProcessGraphCanvas', () => {
         <ProcessGraphCanvas
           steps={[{ ...steps[0]!, marked: true }, steps[1]!]}
           transitions={[transitions[0]!]}
-          label="Process"
+          label="Flow"
         />
       </Providers>,
     )
@@ -158,7 +165,7 @@ describe('ProcessGraphCanvas', () => {
   it('draws no attribution and no controls', async () => {
     const { container } = render(
       <Providers>
-        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Process" />
+        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Flow" />
       </Providers>,
     )
 
@@ -174,7 +181,7 @@ describe('ProcessGraphCanvas', () => {
         <ProcessGraphCanvas
           steps={steps}
           transitions={transitions}
-          label="Process"
+          label="Flow"
           chosenTransition="b-c"
           onChooseTransition={(id) => chosen.push(id)}
         />
@@ -199,7 +206,7 @@ describe('ProcessGraphCanvas', () => {
         <ProcessGraphCanvas
           steps={steps}
           transitions={transitions}
-          label="Process"
+          label="Flow"
           chosenTransition="b-c"
           onChooseTransition={() => undefined}
         />
@@ -219,7 +226,7 @@ describe('ProcessGraphCanvas', () => {
     const chosen: string[] = []
     render(
       <Providers>
-        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Process" />
+        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Flow" />
       </Providers>,
     )
 
@@ -236,7 +243,7 @@ describe('ProcessGraphCanvas', () => {
     const connectable = [{ ...steps[0]!, connectable: true }, ...steps.slice(1)]
     const { container, rerender } = render(
       <Providers>
-        <ProcessGraphCanvas steps={connectable} transitions={transitions} label="Process" onConnect={() => undefined} />
+        <ProcessGraphCanvas steps={connectable} transitions={transitions} label="Flow" onConnect={() => undefined} />
       </Providers>,
     )
 
@@ -249,7 +256,7 @@ describe('ProcessGraphCanvas', () => {
 
     rerender(
       <Providers>
-        <ProcessGraphCanvas steps={connectable} transitions={transitions} label="Process" />
+        <ProcessGraphCanvas steps={connectable} transitions={transitions} label="Flow" />
       </Providers>,
     )
 
@@ -264,7 +271,7 @@ describe('ProcessGraphCanvas', () => {
         <ProcessGraphCanvas
           steps={[{ ...steps[0]!, connectable: true }, steps[1]!]}
           transitions={[transitions[0]!]}
-          label="Process"
+          label="Flow"
           testIdPrefix="studio-graph"
           onConnect={() => undefined}
         />
@@ -282,7 +289,7 @@ describe('ProcessGraphCanvas', () => {
         <ProcessGraphCanvas
           steps={steps}
           transitions={transitions}
-          label="Process"
+          label="Flow"
           transitionExtra={(id) => <span data-testid={`extra-${id}`} />}
         />
       </Providers>,
@@ -300,19 +307,19 @@ describe('ProcessGraphCanvas', () => {
     const runStates = new Map<string, RunState>([['a', 'done']])
     const { rerender } = render(
       <Providers>
-        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Process" runStates={runStates} />
+        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Flow" runStates={runStates} />
       </Providers>,
     )
 
-    await screen.findByRole('button', { name: 'Zoom in' })
-    expect(screen.queryByRole('button', { name: 'Download' })).toBeNull()
+    await screen.findByRole('button', { name: text('shell.inspector.graph.zoomIn') })
+    expect(screen.queryByRole('button', { name: text('shell.inspector.graph.download') })).toBeNull()
 
     rerender(
       <Providers>
-        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Process" imageName="process" />
+        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Flow" imageName="process" />
       </Providers>,
     )
-    expect(await screen.findByRole('button', { name: 'Download' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: text('shell.inspector.graph.download') })).toBeInTheDocument()
   })
 
   it('imports nothing from @dnd-kit', () => {
@@ -323,16 +330,16 @@ describe('ProcessGraphCanvas', () => {
     render(
       <Providers>
         <ProcessGraphCanvas
-          steps={[{ ...steps[0]!, name: 'Submit request, Task', mark: 'Added', marked: true }, steps[1]!]}
+          steps={[{ ...steps[0]!, name: 'Submit request, Task', mark: 'Logged', marked: true }, steps[1]!]}
           transitions={[{ ...transitions[0]!, label: 'Approved' }]}
-          label="Process"
+          label="Flow"
         />
       </Providers>,
     )
 
     const card = await screen.findByRole('group', { name: 'Submit request, Task' })
     expect(card).toHaveAttribute('data-marked', 'true')
-    expect(within(card).getByText('Added')).toBeInTheDocument()
+    expect(within(card).getByText('Logged')).toBeInTheDocument()
     expect(screen.getByText('Approved')).toBeInTheDocument()
   })
 })
