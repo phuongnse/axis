@@ -2,7 +2,9 @@ import { expect, test } from "../test";
 import type { APIRequest, APIRequestContext } from "@playwright/test";
 import { csrfHeaders } from "../csrf";
 import { expectShown, fieldLabel, fieldValue } from "../fields";
+import { applicationText } from "../picker-labels";
 import { expectChosen } from "../select";
+import { leaveRequests } from "../server-settings";
 import { sessionFile, useSession, type SampleUser } from "../sessions";
 
 // The leave request sample runs on the same platform as the purchase request sample, with no platform
@@ -123,13 +125,15 @@ test("requester submits a leave request, manager-2 approves it in My tasks, and 
 }) => {
   const title = `Zz Approve ${runId()}`;
   const reason = `Reason ${runId()}`;
+  const reasonLabel = await applicationText(leaveRequests, "leaveRequest.reason");
+  const statusLabel = await applicationText(leaveRequests, "leaveRequest.status");
   const id = await asUser(playwright.request, baseURL, "requester", (requester) =>
     createRequest(requester, title, reason),
   );
 
   await useSession(page, "requester");
   await page.goto(`/leave/leaverequestform/${id}`);
-  await expect(page.getByLabel(fieldLabel("Reason"))).toHaveValue(reason);
+  await expect(page.getByLabel(fieldLabel(reasonLabel))).toHaveValue(reason);
   await page.getByRole("button", { name: "Submit", exact: true }).click();
   await expect(page.getByTestId("form-started")).toBeVisible();
 
@@ -149,7 +153,7 @@ test("requester submits a leave request, manager-2 approves it in My tasks, and 
   // The worker ends the process some time after the decision.
   await expect(async () => {
     await page.goto(`/leave/leaverequestform/${id}`);
-    await expectChosen(page.getByRole('combobox', { name: 'Status', exact: true }), "approved", { timeout: 1_000 });
+    await expectChosen(page.getByRole('combobox', { name: statusLabel, exact: true }), "approved", { timeout: 1_000 });
   }).toPass({ timeout: 30_000 });
   await expectShown(fieldValue(page, "days"), "3");
 });
@@ -161,13 +165,14 @@ test("requester submits a sick leave with a reason, manager-2 reads it on the re
 }) => {
   const title = `Zz Sick ${runId()}`;
   const reason = `Sick reason ${runId()}`;
+  const reasonLabel = await applicationText(leaveRequests, "leaveRequest.reason");
   const id = await asUser(playwright.request, baseURL, "requester", (requester) =>
     createRequest(requester, title, reason, { leaveType: "sick" }),
   );
 
   await useSession(page, "requester");
   await page.goto(`/leave/leaverequestform/${id}`);
-  await expect(page.getByLabel(fieldLabel("Reason"))).toHaveValue(reason);
+  await expect(page.getByLabel(fieldLabel(reasonLabel))).toHaveValue(reason);
   await page.getByRole("button", { name: "Submit", exact: true }).click();
   await expect(page.getByTestId("form-started")).toBeVisible();
 
@@ -266,9 +271,10 @@ test("a request whose last day is before its first day cannot be submitted, and 
     }),
   );
   await useSession(page, "requester");
+  const statusLabel = await applicationText(leaveRequests, "leaveRequest.status");
 
   await page.goto(`/leave/leaverequestform/${id}`);
-  await expectChosen(page.getByRole('combobox', { name: 'Status', exact: true }), "draft");
+  await expectChosen(page.getByRole('combobox', { name: statusLabel, exact: true }), "draft");
   const started = page.waitForResponse((response) =>
     response.url().endsWith("/processes/LeaveRequestApproval/instances"),
   );

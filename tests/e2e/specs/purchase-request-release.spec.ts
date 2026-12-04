@@ -10,10 +10,11 @@ import { chooseDepartment } from '../department-budgets'
 import { dragTo } from '../design-drag'
 import { confirmDialog, waitForDialog } from '../dialogs'
 import { expectShown, fieldLabel, fieldValue } from '../fields'
+import { applicationText } from '../picker-labels'
 import { guardStep } from '../hang-guard'
 import { appPath, createRequest, decide, expectStatus, submit, waitForTask } from '../purchase-requests'
 import { chooseRowAction } from '../rows'
-import { previewURL, purchaseRequests } from '../server-settings'
+import { departmentBudgets, previewURL, purchaseRequests } from '../server-settings'
 import { useSession } from '../sessions'
 import {
   addMapping,
@@ -26,6 +27,7 @@ import {
 } from '../studio-resources'
 import { chooseTheme } from '../shell'
 import { logInAtKeycloak } from '../keycloak'
+import { text } from '../texts'
 
 // Each activation starts a second server, which takes a few seconds.
 test.setTimeout(180_000)
@@ -91,8 +93,8 @@ async function editInStudio(
 
     await page.goto(`${serverUrl}/studio?app=PurchaseRequests&resource=${resource.id}`)
     await openTab(page, 'shell.studio.json')
-    await page.getByRole('textbox', { name: 'JSON', exact: true }).fill(JSON.stringify(content, null, 2))
-    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('textbox', { name: text('shell.studio.json'), exact: true }).fill(JSON.stringify(content, null, 2))
+    await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
     await expect(page.getByTestId('studio-saved')).toBeVisible()
   })
 }
@@ -122,7 +124,7 @@ async function writeInStudio(page: Page, serverUrl: string, file: string, pointe
 async function openStudio(page: Page, serverUrl: string) {
   await guardStep(page, test.info(), 'Opening Studio', 60_000, async () => {
     await page.goto(`${serverUrl}/studio?app=PurchaseRequests&view=releases`)
-    await expect(page.getByRole('button', { name: 'Publish…', exact: true })).toBeVisible()
+    await expect(page.getByRole('button', { name: text('shell.studio.publish'), exact: true })).toBeVisible()
   })
 }
 
@@ -153,7 +155,7 @@ async function signInToPreview(browser: Browser, baseURL: string, user: string) 
 
 /** Clicks Publish…, fills the publish page's label and confirms. */
 async function publishWithLabel(page: Page, label: string) {
-  await page.getByRole('button', { name: 'Publish…', exact: true }).click()
+  await page.getByRole('button', { name: text('shell.studio.publish'), exact: true }).click()
   await confirmPublish(page, label)
 }
 
@@ -263,8 +265,8 @@ test.describe('the active release of the purchase request sample changes', () =>
       await openModuleResource(page, 'contract', 'Department budgets', 'BudgetContract')
       await page.getByTestId(`studio-contract-relax-${point}`).click()
       const dialog = await waitForDialog(page)
-      await dialog.getByRole('textbox', { name: 'Reason', exact: true }).fill(reason)
-      await confirmDialog(page, 'Relax')
+      await dialog.getByRole('textbox', { name: text('shell.studio.contract.relaxReason'), exact: true }).fill(reason)
+      await confirmDialog(page, text('shell.studio.contract.relax'))
       await expect(page.getByTestId(`studio-contract-relaxed-${point}`)).toBeVisible()
 
       await openReleases(page)
@@ -274,7 +276,7 @@ test.describe('the active release of the purchase request sample changes', () =>
       })
       const row = page.getByTestId('studio-release-row').filter({ hasText: label })
       await expect(row).toHaveAttribute('data-off-standard', 'true')
-      await expect(row.getByTestId('release-off-standard')).toHaveText('Off-standard')
+      await expect(row.getByTestId('release-off-standard')).toHaveText(text('shell.studio.offStandard'))
       await expect(row.getByTestId('release-relaxed-point')).toContainText('department-budgets')
       await expect(row.getByTestId('release-relaxed-point')).toContainText(point)
       await expect(row.getByTestId('release-relaxed-point')).toContainText(reason)
@@ -286,11 +288,11 @@ test.describe('the active release of the purchase request sample changes', () =>
       await page.goto('/console')
       const publishing = page.getByTestId('console-publishing')
       // The list of this picker reports itself hidden, which pickOption waits for, so the option is clicked by its title.
-      await publishing.getByRole('combobox', { name: 'Application', exact: true }).click()
+      await publishing.getByRole('combobox', { name: text('shell.console.publishing.application'), exact: true }).click()
       await page.getByTitle('PurchaseRequests', { exact: true }).click()
       await expect(publishing.getByTestId('console-publishing-releases')).toContainText('#')
       const consoleRow = page.getByTestId('console-publishing-releases').getByRole('row').filter({ hasText: label })
-      await expect(consoleRow.getByTestId('release-off-standard')).toHaveText('Off-standard')
+      await expect(consoleRow.getByTestId('release-off-standard')).toHaveText(text('shell.studio.offStandard'))
       await expect(consoleRow.getByTestId('release-relaxed-point')).toContainText('department-budgets')
       await expect(consoleRow.getByTestId('release-relaxed-point')).toContainText(point)
       await expect(consoleRow.getByTestId('release-relaxed-point')).toContainText(reason)
@@ -305,6 +307,7 @@ test.describe('the active release of the purchase request sample changes', () =>
     { baseURL, browser, page },
     testInfo,
   ) => {
+    const supplierNameLabel = await applicationText(purchaseRequests, 'supplier.name')
     test.setTimeout(240_000)
     const { server, folder } = await studioServer(testInfo)
     const heading = `Name ${Date.now().toString(36)}`
@@ -338,7 +341,7 @@ test.describe('the active release of the purchase request sample changes', () =>
 
       await useSession(page, 'requester')
       await page.goto('/purchasing/suppliers')
-      await expect(page.getByRole('columnheader', { name: 'Name', exact: true })).toBeVisible()
+      await expect(page.getByRole('columnheader', { name: supplierNameLabel, exact: true })).toBeVisible()
       await expect(page.getByRole('columnheader', { name: new RegExp(heading) })).toHaveCount(0)
     } finally {
       await server.stop()
@@ -349,6 +352,7 @@ test.describe('the active release of the purchase request sample changes', () =>
     { page },
     testInfo,
   ) => {
+    const supplierNameLabel = await applicationText(purchaseRequests, 'supplier.name')
     test.setTimeout(240_000)
     const { server, folder } = await studioServer(testInfo)
     const heading = `Name ${Date.now().toString(36)}`
@@ -369,7 +373,7 @@ test.describe('the active release of the purchase request sample changes', () =>
       await expect(await openProblems(page)).toContainText('AXC0100')
       await useSession(page, 'requester')
       await page.goto('/purchasing/suppliers')
-      await expect(page.getByRole('columnheader', { name: 'Name', exact: true })).toBeVisible()
+      await expect(page.getByRole('columnheader', { name: supplierNameLabel, exact: true })).toBeVisible()
       await expect(page.getByRole('columnheader', { name: new RegExp(heading) })).toHaveCount(0)
     } finally {
       await server.stop()
@@ -379,6 +383,8 @@ test.describe('the active release of the purchase request sample changes', () =>
   test('an author adds a notify step to a module process and it runs on a new budget, and a start change that breaks the module contract is refused', async ({
     page,
   }, testInfo) => {
+    const budgetNewLabel = await applicationText(departmentBudgets, 'department-budgets.actions.new')
+    const budgetNameLabel = await applicationText(departmentBudgets, 'department-budgets.budget.name')
     test.setTimeout(300_000)
     const { server } = await studioServer(testInfo)
     const stamp = Date.now().toString(36)
@@ -424,30 +430,30 @@ test.describe('the active release of the purchase request sample changes', () =>
 
         await page
           .getByTestId('studio-field-/steps/4/to')
-          .getByRole('button', { name: 'Add recipient', exact: true })
+          .getByRole('button', { name: text('shell.studio.process.addRecipient'), exact: true })
           .click()
         await page
           .getByTestId('studio-field-/steps/4/to/0/user')
-          .getByRole('textbox', { name: 'User', exact: true })
+          .getByRole('textbox', { name: text('shell.studio.field.process.steps.to.user'), exact: true })
           .fill('requester')
         await page
           .getByTestId('studio-field-/steps/4/channels')
-          .getByRole('checkbox', { name: 'In-app', exact: true })
+          .getByRole('checkbox', { name: text('shell.studio.process.channelInApp'), exact: true })
           .check()
         await page
           .getByTestId('studio-field-/steps/4/message/subject')
-          .getByRole('textbox', { name: 'Text key', exact: true })
+          .getByRole('textbox', { name: text('shell.studio.labelKey'), exact: true })
           .fill('notify.budgetApproved.subject')
         await page
           .getByTestId('studio-field-/steps/4/message/body')
-          .getByRole('textbox', { name: 'Text key', exact: true })
+          .getByRole('textbox', { name: text('shell.studio.labelKey'), exact: true })
           .fill('notify.budgetApproved.body')
         const values = page.getByTestId('studio-field-/steps/4/message/values')
         await addMapping(values)
-        await values.getByRole('textbox', { name: 'Placeholder', exact: true }).fill('name')
+        await values.getByRole('textbox', { name: text('shell.studio.process.placeholder'), exact: true }).fill('name')
         await page
           .getByTestId('studio-field-/steps/4/message/values/name')
-          .getByRole('textbox', { name: 'Expression', exact: true })
+          .getByRole('textbox', { name: text('shell.studio.process.expression'), exact: true })
           .fill('name')
 
         await page.getByTestId('studio-save').click()
@@ -491,12 +497,12 @@ test.describe('the active release of the purchase request sample changes', () =>
         await page.goto('/purchasing/purchaserequests')
         await page.getByRole('menuitem', { name: 'Budgets', exact: true }).click()
         await expect(page).toHaveURL(/\/purchasing\/department-budgets\/budgets$/)
-        await page.getByRole('button', { name: 'New', exact: true }).click()
-        await page.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
+        await page.getByRole('button', { name: budgetNewLabel, exact: true }).click()
+        await page.getByRole('textbox', { name: budgetNameLabel, exact: true }).fill(name)
         await page.getByLabel(fieldLabel('Year')).fill('2027')
         await page.getByLabel(fieldLabel('Amount')).fill('1500.00')
         await chooseDepartment(page, 'Engineering')
-        await page.getByRole('button', { name: 'Save', exact: true }).click()
+        await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
 
         const row = page.getByRole('row', { name: new RegExp(name) })
         await expect(row).toBeVisible()
@@ -517,7 +523,7 @@ test.describe('the active release of the purchase request sample changes', () =>
           .getByRole('row', { name: new RegExp(name) })
           .getByRole('link', { name: 'Review the budget', exact: true })
           .click()
-        await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(name)
+        await expect(page.getByRole('textbox', { name: budgetNameLabel, exact: true })).toHaveValue(name)
         await page.getByRole('button', { name: 'Approve', exact: true }).click()
         await expect(page).toHaveURL(/\/purchasing\/mytasks$/)
 
@@ -626,13 +632,13 @@ test.describe('the active release of the purchase request sample changes', () =>
       await first.getByRole('button', { name: `Activate release ${number}`, exact: true }).click()
       const dialog = await waitForDialog(page)
       await expect(dialog).toContainText(`Release ${number} replaces live release`)
-      await expect((await waitForDialog(page)).getByRole('button', { name: 'Activate', exact: true })).toBeEnabled({
+      await expect((await waitForDialog(page)).getByRole('button', { name: text('shell.studio.activate.confirm'), exact: true })).toBeEnabled({
         timeout: 15_000,
       })
-      await confirmDialog(page, 'Activate')
+      await confirmDialog(page, text('shell.studio.activate.confirm'))
 
       // The activation waits in the same queue as the publish above.
-      await expect(status).toContainText('Activated', { timeout: 120_000 })
+      await expect(status).toContainText(text('shell.studio.request.activated'), { timeout: 120_000 })
       await expect(status).toHaveAttribute('data-status', 'succeeded')
       // The activation adds an activation, and the release keeps its one row, which is the live one now.
       await expect(
@@ -718,10 +724,10 @@ test.describe('the active release of the purchase request sample changes', () =>
 
       const earlier = page.locator('[data-testid="studio-release-row"][data-number="1"]')
       await earlier.getByRole('button', { name: 'Activate release 1', exact: true }).click()
-      await expect((await waitForDialog(page)).getByRole('button', { name: 'Activate', exact: true })).toBeEnabled({
+      await expect((await waitForDialog(page)).getByRole('button', { name: text('shell.studio.activate.confirm'), exact: true })).toBeEnabled({
         timeout: 15_000,
       })
-      await confirmDialog(page, 'Activate')
+      await confirmDialog(page, text('shell.studio.activate.confirm'))
 
       await expect(page.getByTestId('studio-request-status')).toHaveAttribute('data-status', 'failed', {
         timeout: 60_000,
@@ -775,7 +781,7 @@ test.describe('the active release of the purchase request sample changes', () =>
         content.texts['pages.suppliers.title'] = title
       })
 
-      await page.getByRole('button', { name: 'Validate', exact: true }).click()
+      await page.getByRole('button', { name: text('shell.studio.validate'), exact: true }).click()
       // The publisher runs one request of the application at a time, and other specs publish to it too, so the wait
       // includes the queue. A failed run queued this validate for most of a minute.
       await expect(status).toHaveAttribute('data-status', 'succeeded', { timeout: 120_000 })
@@ -799,12 +805,12 @@ test.describe('the active release of the purchase request sample changes', () =>
 
       await useSession(page, 'author')
       await page.goto(`${server.url}/studio?app=PurchaseRequests&view=releases`)
-      await page.getByRole('button', { name: 'Publish…', exact: true }).click()
+      await page.getByRole('button', { name: text('shell.studio.publish'), exact: true }).click()
       await expect(page).toHaveURL(/view=publish/)
-      await expect(page.getByRole('heading', { name: 'Publish this application', exact: true })).toBeVisible()
+      await expect(page.getByRole('heading', { name: text('shell.studio.publish.title'), exact: true })).toBeVisible()
       await expect(page.getByText(`Goes live as release ${maxNumber + 1}`, { exact: true })).toBeVisible()
       // The hand save is the only change since the live release, and the author made it.
-      await expect(page.getByRole('heading', { name: 'Changes since the live release', exact: true })).toBeVisible()
+      await expect(page.getByRole('heading', { name: text('shell.studio.publish.changes'), exact: true })).toBeVisible()
       const changed = page.getByTestId('studio-changes-file')
       await expect(changed).toHaveCount(1)
       await expect(changed).toHaveAttribute('data-file', 'texts/en.json')
@@ -842,12 +848,12 @@ test.describe('the active release of the purchase request sample changes', () =>
         .first()
         .getByRole('button', { name: `Activate release ${before.number}`, exact: true })
         .click()
-      await expect((await waitForDialog(page)).getByRole('button', { name: 'Activate', exact: true })).toBeEnabled({
+      await expect((await waitForDialog(page)).getByRole('button', { name: text('shell.studio.activate.confirm'), exact: true })).toBeEnabled({
         timeout: 15_000,
       })
-      await confirmDialog(page, 'Activate')
+      await confirmDialog(page, text('shell.studio.activate.confirm'))
       // The activation waits in the same queue.
-      await expect(status).toContainText('Activated', { timeout: 120_000 })
+      await expect(status).toContainText(text('shell.studio.request.activated'), { timeout: 120_000 })
       await expect(status).toHaveAttribute('data-status', 'succeeded')
       await useSession(page, 'requester')
       await page.goto(suppliers)

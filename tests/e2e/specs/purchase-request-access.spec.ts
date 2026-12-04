@@ -4,6 +4,9 @@ import { csrfHeaders } from "../csrf";
 import { sessionFile, useSession, type SampleUser } from "../sessions";
 import { expectShown, fieldValue } from "../fields";
 import { logInAtKeycloak, signInUsername } from "../keycloak";
+import { applicationText } from "../picker-labels";
+import { purchaseRequests } from "../server-settings";
+import { text } from "../texts";
 
 // Each journey checks what a user sees in the browser, then sends the same request straight to the
 // API, so a hidden button never stands in for the server's check. No session is set for the whole
@@ -229,7 +232,7 @@ test("an employee who opens a manager's task cannot see or complete it, and the 
 
   await page.goto(`/purchasing/mytasks/${taskId}`);
   await expect(
-    page.getByText("This task is assigned to someone else.", { exact: true }),
+    page.getByText(text("shell.task.assignedElsewhere"), { exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("button", { name: /Approve/ })).toHaveCount(0);
   const inboxLoad = page.waitForResponse(
@@ -259,6 +262,7 @@ test("a finance reviewer sees a submitted request read-only, and an update throu
   playwright,
   baseURL,
 }) => {
+  const titleLabel = await applicationText(purchaseRequests, "purchaseRequest.title");
   const title = `Zz Finance ${runId()}`;
   const id = await asUser(playwright.request, baseURL, "requester", async (requester) => {
     const created = await createRequest(requester, title, "Operations");
@@ -280,8 +284,8 @@ test("a finance reviewer sees a submitted request read-only, and an update throu
 
   await page.goto(`/purchasing/purchaserequestform/${id}`);
   await expectShown(fieldValue(page, "title"), title);
-  await expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Cancel", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: titleLabel, exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: text("shell.form.cancel"), exact: true })).toHaveCount(0);
   await expect(page.getByTestId("form-save-bar")).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Save/ })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Submit/ })).toHaveCount(0);
@@ -324,8 +328,13 @@ const signedOutPages: {
     address: (id) => `/purchasing/purchaserequestform/${id}`,
     user: "requester",
     api: (id) => `${recordsPath}/${id}`,
-    expectation: (page, title) =>
-      expect(page.getByRole("textbox", { name: "Title", exact: true })).toHaveValue(title),
+    expectation: async (page, title) =>
+      expect(
+        page.getByRole("textbox", {
+          name: await applicationText(purchaseRequests, "purchaseRequest.title"),
+          exact: true,
+        }),
+      ).toHaveValue(title),
   },
   {
     // An employee may not read this data source, so its department manager signs in.
@@ -372,7 +381,7 @@ async function signInFromPrompt(page: Page, address: string, user: SampleUser) {
   await expect(prompt).toBeVisible();
   expect(signInRequests).toEqual([]);
 
-  await prompt.getByRole("button", { name: "Sign in", exact: true }).click();
+  await prompt.getByRole("button", { name: text("shell.account.signIn"), exact: true }).click();
   await logIn(page, user);
 }
 
@@ -413,7 +422,7 @@ test("a signed-out person who opens My tasks signs in from the prompt on the Key
   await signInFromPrompt(page, address, "manager-2");
 
   await page.waitForURL(`${baseURL}${address}`);
-  await expect(page.getByRole("columnheader", { name: "Task", exact: true })).toBeVisible();
+  await expect(page.getByRole("columnheader", { name: text("shell.tasks.task"), exact: true })).toBeVisible();
 });
 
 test("a signed-out person who opens a task's address signs in from the prompt on the Keycloak login page and lands back on it", async ({

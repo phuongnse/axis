@@ -308,10 +308,6 @@
     "New application…",
     "Publish…"
   ],
-  "specs/leave-request.spec.ts": [
-    "Reason",
-    "Status"
-  ],
   "specs/module-contract-journey.spec.ts": [
     "Application",
     "Create",
@@ -368,74 +364,6 @@
   ],
   "specs/preview-tenant.spec.ts": [
     "New"
-  ],
-  "specs/purchase-request-access.spec.ts": [
-    "Cancel",
-    "Sign in",
-    "Task",
-    "This task is assigned to someone else.",
-    "Title"
-  ],
-  "specs/purchase-request-approval.spec.ts": [
-    "Title"
-  ],
-  "specs/purchase-request-extensibility-journey.spec.ts": [
-    "Add row",
-    "Choose…",
-    "New",
-    "Save",
-    "Status",
-    "Title"
-  ],
-  "specs/purchase-request-inspector.spec.ts": [
-    "Cancelled",
-    "Diagram",
-    "Done",
-    "History",
-    "Reason",
-    "Send",
-    "Show the rows in it",
-    "Succeeded",
-    "Waiting for a person"
-  ],
-  "specs/purchase-request-phone.spec.ts": [
-    "Add row",
-    "Choose…",
-    "Menu",
-    "New",
-    "Save",
-    "Title"
-  ],
-  "specs/purchase-request-release.spec.ts": [
-    "Activate",
-    "Activated",
-    "Add recipient",
-    "Application",
-    "Changes since the live release",
-    "Expression",
-    "In-app",
-    "JSON",
-    "Name",
-    "New",
-    "Off-standard",
-    "Placeholder",
-    "Publish this application",
-    "Publish…",
-    "Reason",
-    "Relax",
-    "Save",
-    "Text key",
-    "User",
-    "Validate"
-  ],
-  "specs/purchase-requests.spec.ts": [
-    "Add row",
-    "Choose…",
-    "New",
-    "Save",
-    "Search",
-    "Status",
-    "Title"
   ],
   "specs/reduced-motion.spec.ts": [
     "Cancel",

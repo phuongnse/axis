@@ -9,6 +9,8 @@ export const repoRoot = path.resolve(import.meta.dirname, '..', '..')
 export const e2eApp = path.resolve(import.meta.dirname, 'fixtures', 'e2e-app')
 export const purchaseRequests = path.resolve(repoRoot, 'samples', 'apps', 'purchase-requests')
 export const leaveRequests = path.resolve(repoRoot, 'samples', 'apps', 'leave-requests')
+/** The sample module department-budgets, whose texts label the Budgets page and its form. */
+export const departmentBudgets = path.resolve(repoRoot, 'samples', 'modules', 'department-budgets')
 /** The built-in Approvals module, whose texts label the Approvals application's fields and actions. */
 export const approvalsModule = path.resolve(repoRoot, 'modules', 'approvals')
 /** A manifest and nothing else. The journey server activates it at start, because only startup activation migrates a tenant database. */

@@ -3,15 +3,18 @@ import type { Page } from '@playwright/test'
 import { waitForDialog } from '../dialogs'
 import { expectShown, fieldLabel, fieldValue } from '../fields'
 import { movedLinesClear, noSideways, phoneWidth } from '../phone'
+import { applicationText } from '../picker-labels'
 import { pickOption } from '../select'
+import { purchaseRequests } from '../server-settings'
 import { sessionFile } from '../sessions'
+import { text } from '../texts'
 
 // requester saves a new request as a draft, because the requester may write only draft and returned requests.
 test.use({ storageState: sessionFile('requester'), viewport: { width: phoneWidth, height: 812 } })
 
 /** Opens the lookup of the reference field `field`, labelled `label`, and picks the row named `name`. */
 async function choose(page: Page, field: string, label: string, name: string) {
-  await page.getByTestId(`reference-${field}`).getByRole('button', { name: 'Choose…', exact: true }).click()
+  await page.getByTestId(`reference-${field}`).getByRole('button', { name: text('shell.form.choose'), exact: true }).click()
   const dialog = await waitForDialog(page)
   await dialog.getByRole('row', { name: new RegExp(name) }).click()
   await expect(dialog).toBeHidden()
@@ -27,6 +30,9 @@ test('a purchase request is created and reopened at phone width, without the pag
   page,
 }) => {
   const title = `Phone ${Date.now()}-${test.info().retry}`
+  const titleLabel = await applicationText(purchaseRequests, 'purchaseRequest.title')
+  const statusLabel = await applicationText(purchaseRequests, 'purchaseRequest.status')
+  const newLabel = await applicationText(purchaseRequests, 'actions.new')
   const cell = (label: string) => page.getByLabel(fieldLabel(label))
   await page.goto('/purchasing/purchaserequests?pageSize=100&sort=-title')
 
@@ -34,7 +40,7 @@ test('a purchase request is created and reopened at phone width, without the pag
   await noSideways(page)
 
   // The shell's navigation sits behind a Menu button that the keyboard opens and closes.
-  const menu = page.getByRole('button', { name: 'Menu', exact: true })
+  const menu = page.getByRole('button', { name: text('shell.navigation.menu'), exact: true })
   await expect(menu).toHaveAttribute('aria-expanded', 'false')
   await menu.focus()
   await page.keyboard.press('Enter')
@@ -46,17 +52,17 @@ test('a purchase request is created and reopened at phone width, without the pag
   await expect(page.getByRole('link', { name: 'Suppliers', exact: true })).toBeHidden()
   await expect(menu).toBeFocused()
 
-  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await page.getByRole('button', { name: newLabel, exact: true }).click()
   await expect(page).toHaveURL(/\/purchasing\/purchaserequestform\/new$/)
-  await page.getByRole('textbox', { name: 'Title', exact: true }).fill(title)
+  await page.getByRole('textbox', { name: titleLabel, exact: true }).fill(title)
   await choose(page, 'department', 'Department', 'Finance')
-  await select(page, 'Status', 'draft')
-  await page.getByRole('button', { name: 'Add row', exact: true }).click()
+  await select(page, statusLabel, 'draft')
+  await page.getByRole('button', { name: text('shell.form.addRow'), exact: true }).click()
   await cell('Description 1').fill('Paper')
   await cell('Quantity 1').fill('2')
   await cell('Unit price 1').fill('10')
   await noSideways(page)
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
 
   // The title is the link that opens the row. This table has no other row actions, so there is no Actions menu.
   await expect(page).toHaveURL(/\/purchasing\/purchaserequests\?pageSize=100&sort=-title$/)
@@ -66,7 +72,7 @@ test('a purchase request is created and reopened at phone width, without the pag
   await noSideways(page)
   await movedLinesClear(page)
   await row.getByRole('link', { name: title, exact: true }).click()
-  await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(title)
+  await expect(page.getByRole('textbox', { name: titleLabel, exact: true })).toHaveValue(title)
   await expectShown(fieldValue(page, 'totalAmount'), '20.00')
   await noSideways(page)
 })

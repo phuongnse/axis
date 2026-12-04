@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { expectShown, fieldLabel, fieldValue } from '../fields'
+import { applicationText } from '../picker-labels'
 import { expect, test } from '../test'
 import type { Page } from '@playwright/test'
 import {
@@ -15,6 +16,7 @@ import {
   submit,
   waitForTask,
 } from '../purchase-requests'
+import { purchaseRequests } from '../server-settings'
 import { useSession } from '../sessions'
 import { waitForOneOf } from '../states'
 
@@ -224,6 +226,7 @@ test('a returned request is edited and submitted again, and the manager then app
 test('a rejected request cannot be submitted again, and the manager gets no new task', async ({ page }) => {
   await useSession(page, 'requester')
   const { title, id } = await createRequest(page, 'Reject', 500)
+  const titleLabel = await applicationText(purchaseRequests, 'purchaseRequest.title')
   await submit(page, id, title)
 
   await useSession(page, 'manager-2')
@@ -235,7 +238,7 @@ test('a rejected request cannot be submitted again, and the manager gets no new 
 
   await useSession(page, 'requester')
   await page.goto(`/purchasing/purchaserequestform/${id}`)
-  await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(title)
+  await expect(page.getByRole('textbox', { name: titleLabel, exact: true })).toHaveValue(title)
   const start = page.waitForResponse((response) =>
     response.url().endsWith('/processes/PurchaseRequestApproval/instances'),
   )
