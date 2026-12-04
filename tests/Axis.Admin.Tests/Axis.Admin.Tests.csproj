@@ -21,6 +21,8 @@
   <ItemGroup>
     <Compile Include="..\Axis.Configuration.Tests\CommandAssert.cs" Link="CommandAssert.cs" />
     <Compile Include="..\Axis.Integration.Tests\ContractTestModules.cs" Link="ContractTestModules.cs" />
+    <Compile Include="..\Axis.Integration.Tests\ScopedCounter.cs" Link="ScopedCounter.cs" />
+    <Compile Include="..\Axis.Server.Tests\Polling.cs" Link="Polling.cs" />
   </ItemGroup>
 
   <ItemGroup>

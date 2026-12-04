@@ -172,8 +172,11 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
   [D176](decisions/d176-tests-find-what-they-check-by-stable-handles-a-browser-test-runs-once-more-before-it-fails-and-every-failure-shows-its-cause.md)
   says. The design system's previews and contrast, and the select helper's own test, run in the
   [`ui` check](development.md#ui-tests), with no server.
-  - **Integration classes.** _(planned, #5479)_ Every class of an integration test project uses a
-    test container. A class that needs none lives in the unit test project of the code it tests.
+  - **Integration classes.** Every class of an integration test project reaches a test container, except a
+    `*PerformanceTests` class, which only `scripts/performance.sh` runs. A class that needs none lives in the
+    unit test project of the code it tests. `scripts/check-integration-classes.mjs` fails and names each test
+    class whose file leads to no file that builds a container, and each `*PerformanceTests` class that is
+    outside the `PerformanceTiming` collection.
   - **Vitest motion.** Every Vitest test runs under reduced motion: the default `matchMedia` stub in
     `web/src/test/setup.ts` answers `(prefers-reduced-motion: reduce)` as matched, so under
     `ThemeModeProvider` dialogs, menus and dropdowns close at once. Most `matchMedia` stubs go through

@@ -5,12 +5,13 @@ using Axis.Configuration.Packages;
 using Axis.Configuration.Tests;
 using Axis.Core.Telemetry;
 using Axis.Data.Records;
+using Axis.Integration.Tests;
 using Axis.Tenancy.Keys;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using static Axis.Server.Tests.Polling;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Admin.Tests;
 
 /// <summary>
 /// The publisher counts each pass of its requests loop and of its tests loop over the served tenants once in

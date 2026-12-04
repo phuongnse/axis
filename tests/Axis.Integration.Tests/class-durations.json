@@ -224,7 +224,6 @@
   "Axis.Integration.Tests.PendingComputedReadTests": 3,
   "Axis.Integration.Tests.PendingComputedRefusalTests": 4,
   "Axis.Integration.Tests.PendingComputedUpdateResponseTests": 0,
-  "Axis.Integration.Tests.PerformanceTestCollectionTests": 0,
   "Axis.Integration.Tests.PgBouncerProcessTests": 4,
   "Axis.Integration.Tests.PgBouncerRecordApiTests": 1,
   "Axis.Integration.Tests.PinnedReleaseStartTests": 22,
