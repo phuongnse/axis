@@ -10,7 +10,8 @@ import type { WidgetMetadata } from './site'
 import { TaskInboxWidget } from './TaskInboxWidget'
 import { TextProvider } from './TextProvider'
 import type { TextCatalog } from './texts'
-import { platformCatalog } from '../test/texts'
+import { escapeRegExp } from '../test/textPattern'
+import { platformCatalog, text } from '../test/texts'
 
 vi.mock('./navigation')
 
@@ -50,7 +51,7 @@ const taskPage = JSON.stringify({
       process: 'NoteReview',
       step: 'review',
       labelKey: 'noteReview.task',
-      subject: { entity: 'Note', id: '11111111-1111-4111-8111-111111111111', label: 'Buy paper' },
+      subject: { entity: 'Memo', id: '11111111-1111-4111-8111-111111111111', label: 'Buy paper' },
       dueAt,
       claimedBy: null,
       overdue: false,
@@ -62,7 +63,7 @@ const taskPage = JSON.stringify({
       process: 'NoteApproval',
       step: 'approve',
       labelKey: 'noteApproval.task',
-      subject: { entity: 'Note', id: '22222222-2222-4222-8222-222222222222', label: 'Order chairs' },
+      subject: { entity: 'Memo', id: '22222222-2222-4222-8222-222222222222', label: 'Order chairs' },
       dueAt: null,
       claimedBy: null,
       overdue: false,
@@ -148,12 +149,19 @@ describe('TaskInboxWidget', () => {
 
     await screen.findByRole('row', { name: /Review the note/ })
     const [first, second] = screen.getAllByRole('row').slice(1)
-    expect(within(first).getByText('Overdue')).toBeInTheDocument()
-    expect(within(first).getByText('Overdue').closest('[data-tone]')).toHaveAttribute('data-tone', 'attention')
-    await waitFor(() =>
-      expect(first.querySelector('[data-tone="neutral"]')).toHaveTextContent(/^Claimed by Maria Nguyen \(you\)$/),
+    expect(within(first).getByText(text('shell.tasks.overdue'))).toBeInTheDocument()
+    expect(within(first).getByText(text('shell.tasks.overdue')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'attention',
     )
-    expect(within(second).queryByText('Overdue')).not.toBeInTheDocument()
+    await waitFor(() =>
+      expect(first.querySelector('[data-tone="neutral"]')).toHaveTextContent(
+        new RegExp(
+          `^${escapeRegExp(text('shell.tasks.claimedBy', { name: 'Maria Nguyen' }))} ${escapeRegExp(text('shell.person.you'))}$`,
+        ),
+      ),
+    )
+    expect(within(second).queryByText(text('shell.tasks.overdue'))).not.toBeInTheDocument()
     expect(second.querySelector('[data-tone="neutral"]')).toBeNull()
   })
 
@@ -163,7 +171,7 @@ describe('TaskInboxWidget', () => {
     renderWidget()
 
     await screen.findByRole('row', { name: /Review the note/ })
-    for (const title of ['Task', 'Record', 'Due']) {
+    for (const title of [text('shell.tasks.task'), text('shell.tasks.subject'), text('shell.tasks.dueAt')]) {
       expect(screen.getByRole('columnheader', { name: title })).toBeInTheDocument()
     }
     const [review, approve] = screen.getAllByRole('row').slice(1)
@@ -187,7 +195,7 @@ describe('TaskInboxWidget', () => {
   it("links the Record column to the subject's record page, passing the inbox's address as from", async () => {
     stubTasks()
 
-    renderWidget('?pageSize=10', catalogs, { Note: '/e2e/noteform' })
+    renderWidget('?pageSize=10', catalogs, { Memo: '/e2e/noteform' })
 
     const link = await screen.findByRole('link', { name: 'Buy paper' })
     expect(link).toHaveAttribute('href', '/e2e/noteform/11111111-1111-4111-8111-111111111111')
@@ -210,7 +218,7 @@ describe('TaskInboxWidget', () => {
     stubTasks(
       JSON.stringify({
         items: [
-          { ...review, subject: { entity: 'Note', id: '11111111-1111-4111-8111-111111111111', label: null } },
+          { ...review, subject: { entity: 'Memo', id: '11111111-1111-4111-8111-111111111111', label: null } },
           approve,
         ],
         page: 1,
@@ -219,7 +227,7 @@ describe('TaskInboxWidget', () => {
       }),
     )
 
-    renderWidget('', catalogs, { Note: '/e2e/noteform' })
+    renderWidget('', catalogs, { Memo: '/e2e/noteform' })
 
     await screen.findByRole('row', { name: /Review the note/ })
     const [first, second] = screen.getAllByRole('row').slice(1)
@@ -274,9 +282,9 @@ describe('TaskInboxWidget', () => {
 
     renderWidget()
 
-    expect(await screen.findByTestId('tasks-error')).toHaveTextContent('The tasks could not be loaded.')
+    expect(await screen.findByTestId('tasks-error')).toHaveTextContent(text('shell.tasks.loadFailed'))
     expect(screen.queryByRole('row', { name: /Review the note/ })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: text('shell.table.refresh') })).toBeInTheDocument()
   })
 
   it('searches, filters on Record, sorts by Due and keeps the view in the address', async () => {
@@ -287,8 +295,8 @@ describe('TaskInboxWidget', () => {
     renderWidget(`?filter=${encodeURIComponent(filter)}`)
 
     await screen.findByRole('row', { name: /Review the note/ })
-    await user.type(screen.getByRole('searchbox', { name: 'Search' }), 'review{Enter}')
-    await user.click(screen.getByRole('columnheader', { name: 'Due' }))
+    await user.type(screen.getByRole('searchbox', { name: text('shell.table.search') }), 'review{Enter}')
+    await user.click(screen.getByRole('columnheader', { name: text('shell.tasks.dueAt') }))
 
     const tasksRequests = () => requests().filter((url) => url.startsWith(tasksPath))
     await waitFor(() =>
@@ -310,12 +318,12 @@ describe('TaskInboxWidget', () => {
     renderWidget()
 
     await screen.findByRole('row', { name: /Review the note/ })
-    await user.click(screen.getByRole('button', { name: 'Columns' }))
+    await user.click(screen.getByRole('button', { name: text('shell.table.columns') }))
     const dialog = screen.getByRole('dialog')
-    await user.click(within(dialog).getByRole('checkbox', { name: 'Record' }))
-    await user.click(within(dialog).getByRole('button', { name: 'Apply' }))
+    await user.click(within(dialog).getByRole('checkbox', { name: text('shell.tasks.subject') }))
+    await user.click(within(dialog).getByRole('button', { name: text('shell.table.columnsApply') }))
 
-    expect(screen.queryByRole('columnheader', { name: 'Record' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: text('shell.tasks.subject') })).not.toBeInTheDocument()
     const address = new URLSearchParams(screen.getByTestId('search').textContent ?? '')
     expect(address.get('columns')).toBe('task,dueAt')
   })
@@ -327,7 +335,7 @@ describe('TaskInboxWidget', () => {
     renderWidget()
 
     await screen.findByRole('row', { name: /Review the note/ })
-    await user.click(screen.getByRole('button', { name: 'Refresh' }))
+    await user.click(screen.getByRole('button', { name: text('shell.table.refresh') }))
 
     await waitFor(() => expect(requests().filter((url) => url.startsWith(tasksPath))).toEqual([tasksPath, tasksPath]))
     expect(await screen.findByRole('row', { name: /Review the note/ })).toBeInTheDocument()
