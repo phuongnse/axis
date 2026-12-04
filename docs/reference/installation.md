@@ -64,7 +64,7 @@ Build an image from the repository root with `docker build --target axis-server 
   needs that root: the `host` command runs on a read-only root.
 - **The application package host image.** `application-package-host` runs `axis-package-host`, because it builds, tests and
   runs an application's packages of every language, see [an application's packages](package-runners.md#an-applications-packages).
-  It runs under gVisor, see [D177](../decisions/d177-the-package-hosts-that-run-an-installations-packages-carry-only-their-runtime-and-one-package-host-image-carries-every-runtime-with-the-build-tools.md). The platform operator builds an installation's package with `axis-package-host` too.
+  It runs under gVisor, see [D177](../decisions/d177-the-package-hosts-that-run-an-installations-packages-carry-only-their-runtime-and-one-package-host-image-carries-every-runtime-with-the-build-tools.md).
 - **The runner images** _(planned, #5447)_. `axis-package-host-dotnet`, `axis-package-host-node` and `axis-package-host-python`
   only run an installation's packages, so each holds `Axis.PackageHost`, its one runtime and its runner, and no npm, no pip and no Trivy.
 - **The package runners.** `axis-package-host` holds the Node.js runner in `/app/sdk/node/` and the Python runner in `/app/sdk/python/`. The `dotnet` image runs the C# runner from `Axis.PackageHost` itself, the `node` image holds the Node.js runner in `/app/sdk/node/` and the `python` image holds the Python runner in `/app/sdk/python/`.
