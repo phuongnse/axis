@@ -445,11 +445,13 @@ A new tenant gets its first administrator from `tenant create --administrator <e
 ## Rights of the server
 
 The server reads and changes the realm's users through the realm's users client, `axis-users`, and has rights over
-nothing else in the realm.
+nothing else in the realm but its groups.
 
 - **Its rights.** The client holds `view-users` and `query-users` to read the realm's users, and `manage-users`,
-  which disable, enable and reset an authenticator need, see [tenant realm](host-settings.md#tenant-realm).
-- **Its limits.** The client has rights over the realm's users only. It cannot change the realm's providers, clients or
+  which disable, enable and reset an authenticator need, see [tenant realm](host-settings.md#tenant-realm). It
+  also holds `query-groups`, so that the realm export of a [tenant backup](tenant-backup-and-restore.md) can read
+  the realm's groups.
+- **Its limits.** The client has rights over the realm's users and groups only. It cannot change the realm's providers, clients or
   settings. Its secret is stored encrypted in the tenant directory, see
   [keeping the realm in step](identity-provider.md#keeping-the-realm-in-step).
 
