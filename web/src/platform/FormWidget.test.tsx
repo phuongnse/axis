@@ -24,7 +24,6 @@ import {
   isRequiredLabel,
   tabTo,
 } from '../test/antd'
-import { filterTexts } from '../test/tableFilter'
 import { CanvasActionsContext } from './canvasActions'
 import { designTokensFor } from './designTokens'
 import { FormWidget } from './FormWidget'
@@ -33,6 +32,8 @@ import { RecordList, type RecordListValue } from './recordList'
 import { RecordPagesContext } from './recordPages'
 import type { EntityWidgetMetadata, FieldMetadata, FieldType, WidgetAccess } from './site'
 import { TextProvider } from './TextProvider'
+import type { TextCatalog } from './texts'
+import { platformCatalog } from '../test/texts'
 import { ThemeModeProvider } from './theme'
 import { NarrowWidthOverride } from './useNarrowWidth'
 import type { ThemeMode } from './themeMode'
@@ -371,45 +372,8 @@ function noteJson(title: string, version: number) {
 
 const categoryPageJson = `{"items":[{"id":"${categoryId}","version":1,"values":{"name":"Office"},"labels":{}}],"page":1,"pageSize":20,"totalCount":1}`
 
-const texts = {
-  'shell.studio.save': 'Save',
-  'shell.studio.discard': 'Discard',
-  'shell.studio.discardConfirm': 'Discard all unsaved changes?',
-  'shell.studio.cancel': 'Cancel',
-  'shell.studio.saveBar.unsaved': 'Unsaved changes',
-  'shell.studio.saveBar.noUnsaved': 'No unsaved changes',
-  'shell.actionRow.more': 'More actions',
-  'shell.form.next': 'Next',
-  'shell.form.back': 'Back',
-  'shell.form.reload': 'Reload',
-  'shell.form.conflict': 'This record has changed since you opened it. Reload it to see the latest values.',
-  'shell.form.saveFailed': 'The record could not be saved.',
-  'shell.form.loadFailed': 'The record could not be loaded.',
-  'shell.form.choose': 'Choose…',
-  'shell.form.clear': 'Clear',
-  'shell.form.openRecord': 'Open',
-  'shell.form.addRow': 'Add row',
-  'shell.form.removeRow': 'Delete row',
-  'shell.form.removeReference': 'Remove',
-  'shell.form.add': 'Add',
-  'shell.form.addNamed': 'Add {field}',
-  'shell.form.added': 'Added {name}',
-  'shell.form.removed': 'Removed {name}',
-  'shell.table.search': 'Search',
-  ...filterTexts,
-  'shell.table.empty': 'No records yet.',
-  'shell.value.notSet': 'Not set',
-  'shell.table.yes': 'Yes',
-  'shell.table.no': 'No',
-  'shell.table.loadFailed': 'The records could not be loaded.',
-  'shell.notFound.title': 'Page not found',
-  'shell.record.notFound': 'This record does not exist, or you cannot open it.',
-  'shell.record.goToList': 'Go to {page}',
+const site = {
   'notes.nav': 'Notes',
-  'shell.history.title': 'History',
-  'shell.history.empty': 'No history yet.',
-  'shell.history.fields': 'Changed: {fields}',
-  'shell.history.action.record.updated': 'Updated',
   'note.label': 'Note',
   'note.number': 'Number',
   'note.createdBy': 'Created by',
@@ -440,17 +404,13 @@ const texts = {
   'noteSections.details': 'Details',
   'noteSteps.main': 'Step one',
   'noteSteps.details': 'Step two',
-  'shell.form.processStarted': 'The process has started.',
-  'shell.form.processRunning': 'This record is already in a running process.',
-  'shell.form.startFailed': 'The process could not be started.',
-  'shell.form.newRecord': platformEnglish['shell.form.newRecord'],
-  'shell.navigate.failed': 'The page could not be opened.',
   'noteClose.action': 'Close note',
   'noteClose.cannotClose': 'Only an open note can be closed.',
 }
-const catalogs = [{ texts, fallbackTexts: texts }]
-const vietnameseCatalogs = [
-  { texts: { ...texts, 'shell.form.newRecord': platformVietnamese['shell.form.newRecord'] }, fallbackTexts: texts },
+const catalogs = [{ texts: site, fallbackTexts: site }, platformCatalog]
+const vietnameseCatalogs: readonly TextCatalog[] = [
+  { texts: site, fallbackTexts: site },
+  { texts: platformVietnamese, fallbackTexts: platformEnglish },
 ]
 
 /** An answer that never arrives: `fetch` rejects as on a lost connection. */
@@ -549,7 +509,7 @@ function renderForm(
   recordPages?: Record<string, string>,
   onCanvas?: boolean,
   titled?: boolean,
-  textCatalogs: typeof catalogs = catalogs,
+  textCatalogs: readonly TextCatalog[] = catalogs,
 ) {
   const path = `/e2e/noteform/${recordId ?? 'new'}`
   const formWidget = (

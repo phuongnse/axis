@@ -1384,12 +1384,14 @@ test.describe('the author builds the asset management application with Studio on
       .setInputFiles(path.join(import.meta.dirname, '..', 'fixtures', 'asset-management-import.csv'))
     await dialog.getByRole('button', { name: text('shell.table.importCheck'), exact: true }).click()
     const commit = dialog.getByRole('button', { name: text('shell.table.importCommit'), exact: true })
-    await expect(commit).toBeVisible()
+    // The dry run and the commit run in the shared worker. Another spec may restart that worker in the same run,
+    // and the restart takes several seconds, so these waits are longer than an assertion's default.
+    await expect(commit).toBeVisible({ timeout: 60_000 })
     await expect(dialog.getByTestId('import-status')).not.toContainText('Row')
     await commit.click()
 
-    await expect(dialog).toBeHidden()
-    await expect(page.getByTestId('table-action-done')).toHaveText(text('shell.table.imported'))
+    await expect(dialog).toBeHidden({ timeout: 60_000 })
+    await expect(page.getByTestId('table-action-done')).toHaveText(text('shell.table.imported'), { timeout: 60_000 })
     for (const name of imported) {
       await searchRegister(page, name)
       await expect(page.getByRole('row', { name: new RegExp(name) }).first()).toBeVisible()

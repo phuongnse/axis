@@ -25,11 +25,12 @@ import {
   tabTo,
 } from '../test/antd'
 import { hostileMarkup } from '../test/hostile'
-import { clickInDialog, dialog, filterTexts, pick } from '../test/tableFilter'
+import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { breakpointTokens, designTokensFor } from './designTokens'
 import { RecordPagesContext } from './recordPages'
 import { TableWidget } from './TableWidget'
 import { TextProvider } from './TextProvider'
+import { platformCatalog, text } from '../test/texts'
 import { ThemeModeProvider } from './theme'
 import { stubWindowWidth } from '../test/windowWidth'
 import { withAntdStyles } from '../test/antdStyles'
@@ -170,55 +171,7 @@ const categoryId = '0b9e8d7c-6a5f-4e3d-9c2b-1a0f9e8d7c6b'
 // Written by hand, as the server writes it, so numbers keep their source text.
 const notePage = `{"items":[{"id":"${noteId}","version":1,"values":{"title":"Buy paper","done":false,"dueAt":null,"category":"${categoryId}"},"labels":{"category":"Office"}}],"page":1,"pageSize":20,"totalCount":45}`
 
-const texts = {
-  'shell.table.yes': 'Yes',
-  'shell.table.no': 'No',
-  'shell.table.empty': 'No records yet.',
-  'shell.table.loadFailed': 'The records could not be loaded.',
-  'shell.table.search': 'Search',
-  'shell.table.range': '{from}–{to} of {total}',
-  'shell.table.refresh': 'Refresh',
-  'shell.table.rowActions': 'Actions',
-  'shell.table.delete': 'Delete',
-  'shell.table.deleteConfirm': 'Delete this record? This cannot be undone.',
-  'shell.table.deleted': 'The record was deleted.',
-  'shell.table.deleteDenied': 'You may not delete this record.',
-  'shell.table.deleteMissing': 'This record no longer exists.',
-  'shell.table.deleteInUse': 'This record is in use and cannot be deleted.',
-  'shell.table.deleteFailed': 'The record could not be deleted.',
-  'shell.table.import': 'Import…',
-  'shell.table.importTitle': 'Import records',
-  'shell.table.importChoose': 'Choose a CSV or Excel file',
-  'shell.table.importFileField': 'File',
-  'shell.table.importFileField.help': 'A CSV or Excel file.',
-  'shell.table.importFileRequired': 'Choose a file.',
-  'shell.table.importCheck': 'Check',
-  'shell.table.importChecking': 'Checking the file…',
-  'shell.table.importChecked': 'The file has no errors.',
-  'shell.table.importFailed': 'The file has errors. Fix them and check the file again.',
-  'shell.table.importFieldError': 'Row {row}, {field}: {message}',
-  'shell.table.importRowError': 'Row {row}: {message}',
-  'shell.table.importColumnError': 'Column {column}: {message}',
-  'shell.table.importFileError': 'File: {message}',
-  'shell.table.importCommit': 'Create records',
-  'shell.table.importCommitting': 'Creating the records…',
-  'shell.table.imported': 'The records were imported.',
-  'shell.table.importDenied': 'You may not import records here.',
-  'shell.table.importTooLarge': 'The file is too large.',
-  'shell.table.importWrongType': 'Only a CSV or Excel file can be imported.',
-  'shell.table.importUploadFailed': 'The file could not be imported.',
-  'shell.table.importClose': 'Close',
-  'shell.table.export': 'Export',
-  'shell.table.exportCsv': 'CSV',
-  'shell.table.exportXlsx': 'Excel',
-  'shell.table.exportTruncated':
-    'The file holds rows up to the limit only. Narrow the search or filters to export the rest.',
-  'shell.table.exportDenied': 'You may not export these records.',
-  'shell.table.exportPending': 'A field is still being recomputed. Export again in a few minutes.',
-  'shell.table.exportTimeout': 'The export took too long and stopped. Narrow the search or filters and try again.',
-  'shell.table.exportFailed': 'The records could not be exported.',
-  'shell.navigate.failed': 'The page could not be opened.',
-  'shell.form.cancel': 'Cancel',
+const site = {
   'note.delete': 'Delete note',
   'note.title': 'Title',
   'note.done': 'Done',
@@ -231,10 +184,6 @@ const texts = {
   'note.edit': 'Edit',
   'note.add': 'Add note',
   'note.close': 'Close note',
-  'shell.form.processRunning': 'This record is already in a running process.',
-  'shell.form.startFailed': 'The process could not be started.',
-  'shell.form.choose': 'Choose…',
-  'shell.form.clear': 'Clear',
   'filter.title': 'Title contains',
   'filter.minCount': 'Minimum count',
   'filter.maxPrice': 'Maximum price',
@@ -245,9 +194,8 @@ const texts = {
   'note.status': 'Status',
   'note.statusOpen': 'Open',
   'note.statusDone': 'Done',
-  ...filterTexts,
 }
-const catalogs = [{ texts, fallbackTexts: texts }]
+const catalogs = [{ texts: site, fallbackTexts: site }, platformCatalog]
 
 /** The route of a person's kept choices, which every table with a key asks for when it opens. The tests below do not read it. */
 const choicesRoute = '/api/me/tables/'
@@ -2060,7 +2008,7 @@ describe('TableWidget import', () => {
     await userEvent.upload(input, new File(['x'], 'notes.txt', { type: 'text/plain' }), { applyAccept: false })
 
     const problem = await screen.findByTestId('import-problem')
-    expect(problem).toHaveTextContent('Only a CSV or Excel file can be imported.')
+    expect(problem).toHaveTextContent(text('shell.table.importWrongType'))
     expect(problem.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(within(dialog).getByRole('button', { name: 'Check' })).toBeEnabled()
     expect(uploads()).toHaveLength(0)
@@ -2086,7 +2034,7 @@ describe('TableWidget import', () => {
   it.each([
     [403, 'You may not import records here.'],
     [413, 'The file is too large.'],
-    [415, 'Only a CSV or Excel file can be imported.'],
+    [415, text('shell.table.importWrongType')],
     [500, 'The file could not be imported.'],
   ])('shows its own message for an upload answered with %i', async (status, message) => {
     stubImport([], status)

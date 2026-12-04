@@ -3,9 +3,10 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import { describe, expect, it } from 'vitest'
 import { badgeCount } from '../test/antd'
-import { clickInDialog, dialog, filterTexts, pick } from '../test/tableFilter'
+import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { AxisTable, type AxisColumn } from './AxisTable'
 import { TextProvider } from './TextProvider'
+import { platformCatalog } from '../test/texts'
 import { useTableView } from './useTableView'
 
 interface Row {
@@ -15,13 +16,7 @@ interface Row {
   status: 'open' | 'done'
 }
 
-const texts = {
-  'shell.table.search': 'Search',
-  'shell.table.range': '{from}–{to} of {total}',
-  ...filterTexts,
-  'shell.form.cancel': 'Cancel',
-}
-const catalogs = [{ texts, fallbackTexts: texts }]
+const catalogs = [platformCatalog]
 const fields = [
   { name: 'name', type: 'text' },
   { name: 'amount', type: 'integer' },
