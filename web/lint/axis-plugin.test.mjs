@@ -656,6 +656,71 @@ describe('axis/platform-texts', () => {
     const source = `page.getByText('${home}', { exact: true })\n`
     expect(lint(source, { rules: { 'axis/platform-texts': 'error' }, extension: 'ts' })).toEqual([`${rule}:1`])
   })
+
+  describe('in a Vitest test', () => {
+    const testFile = 'a.test.tsx'
+    const reportedInTest = (source, baseline) => {
+      writeFileSync(baselineFile, JSON.stringify(baseline ?? {}))
+      return lint(source, {
+        rules: { 'axis/platform-texts': ['error', { baseline: baselineFile }] },
+        extension: 'tsx',
+        name: testFile,
+      })
+    }
+
+    it('refuses a platform text in a Testing Library query, a Role name and toHaveTextContent', () => {
+      const source = [
+        `screen.getByLabelText('${home}')`,
+        `within(x).findAllByRole('button', { name: '${home}' })`,
+        `expect(el).toHaveTextContent('${home}')`,
+        '',
+      ].join('\n')
+      expect(reportedInTest(source)).toEqual([`${rule}:1`, `${rule}:2`, `${rule}:3`])
+    })
+
+    it('refuses a platform text in each query kind', () => {
+      const source = [
+        `screen.queryByText('${home}')`,
+        `screen.getAllByTitle('${home}')`,
+        `screen.findByPlaceholderText('${home}')`,
+        `screen.getByDisplayValue('${home}')`,
+        `screen.queryAllByAltText('${home}')`,
+        `screen.getByRole('button', { name: '${home}' })`,
+        '',
+      ].join('\n')
+      expect(reportedInTest(source)).toEqual([1, 2, 3, 4, 5, 6].map((line) => `${rule}:${line}`))
+    })
+
+    it('accepts text(), textPattern() and a Role name that is not a platform text', () => {
+      const source = [
+        "screen.getByRole('button', { name: text('shell.nav.home') })",
+        "screen.getByText(textPattern('shell.nav.home'))",
+        "expect(el).toHaveTextContent(text('shell.nav.home'))",
+        "screen.getByLabelText('A label that no screen of the platform shows')",
+        '',
+      ].join('\n')
+      expect(reportedInTest(source)).toEqual([])
+    })
+
+    it('accepts a listed text, and refuses one the baseline does not list', () => {
+      const source = `screen.getByLabelText('${home}')\nscreen.getByLabelText('${goTo}')\n`
+      expect(reportedInTest(source, { [testFile]: [home, goTo] })).toEqual([])
+      expect(reportedInTest(source, { [testFile]: [home] })).toEqual([`${rule}:2`])
+    })
+
+    it('reports a listed text that the test no longer uses', () => {
+      const source = `screen.getByLabelText('${home}')\n`
+      expect(reportedInTest(source, { [testFile]: [home, goTo] })).toEqual([`${rule}:1`])
+    })
+
+    it('reports a platform text in a shared helper under src/test/', () => {
+      mkdirSync(path.join(folder, 'src/test'), { recursive: true })
+      writeFileSync(baselineFile, JSON.stringify({}))
+      const rules = { 'axis/platform-texts': ['error', { baseline: baselineFile }] }
+      const source = `screen.getByLabelText('${home}')\n`
+      expect(lint(source, { rules, extension: 'tsx', name: 'src/test/helper.tsx' })).toEqual([`${rule}:1`])
+    })
+  })
 })
 
 describe('axis/no-sleep', () => {

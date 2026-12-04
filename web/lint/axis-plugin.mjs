@@ -1,6 +1,7 @@
 // Axis's lint rules, run by oxlint through `jsPlugins`. The rules for the SPA's source are on in
 // web/.oxlintrc.json, which includes no-compound-boolean-assertion for the Vitest files. The rules for the end-to-end
-// tests, exact-locators, platform-texts and wait-for-state, are on in tests/e2e/.oxlintrc.json.
+// tests, exact-locators, platform-texts and wait-for-state, are on in tests/e2e/.oxlintrc.json. platform-texts is also
+// on for the Vitest files and src/test/ in web/.oxlintrc.json, with its own baseline.
 //
 // They are written against ESLint's rule API only, so ESLint can run them if oxlint's JS plugins change.
 // Each rule reads the syntax tree, so a comment or a string that names a forbidden call is not reported.
@@ -495,7 +496,9 @@ const stringValue = (node) =>
       : undefined
 
 const textLocators = new Set(['getByText', 'getByLabel', 'getByTitle', 'getByPlaceholder', 'fieldLabel'])
-const textAssertions = new Set(['toHaveText', 'toContainText', 'toHaveAccessibleName'])
+// A Testing Library query such as screen.getByLabelText or within(x).findAllByRole, with its kind as the third group.
+const testingLibraryQuery = /^(get|query|find)(All)?By(Role|Text|LabelText|Title|PlaceholderText|DisplayValue|AltText)$/
+const textAssertions = new Set(['toHaveText', 'toContainText', 'toHaveAccessibleName', 'toHaveTextContent'])
 const dialogHelpers = new Set(['waitForDialog', 'confirmDialog'])
 
 // A platform text is taken by its key through text() or textPattern(), see docs/testing.md#rules-for-tests.
@@ -503,7 +506,8 @@ const platformTextsRule = {
   meta: {
     type: 'problem',
     messages: {
-      platformText: '"{{text}}" is a platform text ({{key}}). Use text() or textPattern() from tests/e2e/texts.ts.',
+      platformText:
+        '"{{text}}" is a platform text ({{key}}). Use text() or textPattern() from tests/e2e/texts.ts or web/src/test/texts.ts.',
       staleBaseline:
         '"{{text}}" is listed for this file in the platform texts baseline but no longer used. Remove it from the baseline.',
     },
@@ -538,12 +542,13 @@ const platformTextsRule = {
               : undefined
         if (!method) return
         const [first, second] = node.arguments
-        if (method === 'getByRole') {
+        const query = testingLibraryQuery.exec(method)
+        if (method === 'getByRole' || query?.[3] === 'Role') {
           const options = resolve(second)
           if (options?.type !== 'ObjectExpression') return
           const name = lastProperty(options, 'name')
           if (name) check(name.value)
-        } else if (textLocators.has(method)) {
+        } else if (textLocators.has(method) || query) {
           if (first) check(first)
         } else if (textAssertions.has(method)) {
           const expected = resolve(first)
