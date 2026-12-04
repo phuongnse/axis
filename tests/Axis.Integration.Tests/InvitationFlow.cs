@@ -29,19 +29,12 @@ public sealed partial class InvitationFlow
 
     public static async Task<IReadOnlyList<MailpitMessage>> WaitForMailsAsync(MailpitFixture mailpit, string address, int count)
     {
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
-        while (true)
-        {
-            var messages = await mailpit.MessagesToAsync(address, CancellationToken);
-            if (messages.Count >= count)
-            {
-                Assert.Equal(count, messages.Count);
-                return messages;
-            }
-
-            Assert.True(DateTimeOffset.UtcNow < deadline, $"Mailpit received {messages.Count} of {count} emails for {address} within 30 seconds.");
-            await Task.Delay(250, CancellationToken);
-        }
+        var messages = await Polling.WaitForAsync(
+            () => mailpit.MessagesToAsync(address, CancellationToken),
+            found => found.Count >= count,
+            $"Mailpit received fewer than {count} emails for {address}.");
+        Assert.Equal(count, messages.Count);
+        return messages;
     }
 
 
@@ -173,18 +166,9 @@ public sealed partial class InvitationFlow
     // The realm accepts only the code of the current 30 seconds and refuses one it has seen, so a second sign-in waits for the next period.
     public async Task<string> NextAuthenticatorCodeAsync(string secret)
     {
-        while (true)
-        {
-            var now = DateTimeOffset.UtcNow;
-            var period = now.ToUnixTimeSeconds() / 30;
-            if (period > _lastCodePeriod && now.ToUnixTimeSeconds() % 30 < 27)
-            {
-                _lastCodePeriod = period;
-                return DevelopmentTotp.CodeFromSecret(secret, now);
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(500), CancellationToken);
-        }
+        var at = await DevelopmentTotp.CodeWindowAsync(_lastCodePeriod);
+        _lastCodePeriod = DevelopmentTotp.PeriodOf(at);
+        return DevelopmentTotp.CodeFromSecret(secret, at);
     }
 
 

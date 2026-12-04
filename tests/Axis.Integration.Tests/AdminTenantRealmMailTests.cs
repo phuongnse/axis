@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Axis.Server.Tests;
 
 namespace Axis.Integration.Tests;
 
@@ -252,18 +253,11 @@ public sealed class AdminTenantRealmMailTests(KeycloakFixture keycloak, MailpitF
     // Keycloak sends the email while it answers the request, but a slow start can delay it.
     private async Task<MailpitMessage> WaitForMailAsync(string address, bool authenticated)
     {
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
-        while (true)
-        {
-            var messages = await mailpit.MessagesToAsync(address, CancellationToken, authenticated);
-            if (messages.Count > 0)
-            {
-                return Assert.Single(messages);
-            }
-
-            Assert.True(DateTimeOffset.UtcNow < deadline, $"Mailpit received no email for {address} within 30 seconds.");
-            await Task.Delay(250, CancellationToken);
-        }
+        var messages = await Polling.WaitForAsync(
+            () => mailpit.MessagesToAsync(address, CancellationToken, authenticated),
+            found => found.Count > 0,
+            $"Mailpit received no email for {address}.");
+        return Assert.Single(messages);
     }
 
     // The realm's mail server as the admin API shows it. A cleared one has no properties.
