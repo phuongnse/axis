@@ -5,7 +5,9 @@ import path from "node:path";
 import { waitForDialog } from "../dialogs";
 import { cellValue, expectShown, fieldLabel, fieldValue } from "../fields";
 import { closeEntityField, openEntityField } from "../studio-resources";
+import { signInText, text } from "../texts";
 import { cardGroups, cardName } from "../../../web/src/designSystem/cardOrder";
+import { siteTexts } from "../../../web/src/designSystem/siteTexts";
 import {
   bundleFile,
   bundleUrl,
@@ -15,6 +17,7 @@ import {
   origin,
   pickState,
   repositoryRoot,
+  stateControl,
 } from "../design-system";
 import { contrast } from "../../../web/src/test/contrast";
 import { designTokensFor } from "../../../web/src/platform/designTokens";
@@ -27,6 +30,9 @@ const productionBuild = path.join(
 );
 // The name of the fixture application in web/src/designSystem/fixtures.ts.
 const fixtureMarker = "DesignSystemSample";
+// The studio names a language with Intl, as languageName does in web/src/platform/studio.ts.
+const englishName =
+  new Intl.DisplayNames(["en"], { type: "language" }).of("en") ?? "en";
 
 const modes = ["light", "dark"] as const;
 
@@ -35,15 +41,19 @@ const modes = ["light", "dark"] as const;
 const previews: Record<string, (page: Page | FrameLocator) => Locator> = {
   table: (page) =>
     figure(page, "With data").getByRole("columnheader", {
-      name: "Title",
+      name: siteTexts["request.title"],
       exact: true,
     }),
   form: (page) =>
-    page.getByRole("button", { name: "Next", exact: true }).first(),
+    page
+      .getByRole("button", { name: text("shell.form.next"), exact: true })
+      .first(),
   taskInbox: (page) =>
     page.getByRole("link", { name: "Review the request", exact: true }).first(),
   processInspector: (page) =>
-    page.getByRole("button", { name: "Filter", exact: true }).first(),
+    page
+      .getByRole("button", { name: text("shell.table.filter"), exact: true })
+      .first(),
   detail: (page) =>
     page.getByText("Standing desks for the new office", { exact: true }),
   "chart-bar": (page) =>
@@ -59,19 +69,19 @@ const previews: Record<string, (page: Page | FrameLocator) => Locator> = {
       .getByRole("img", { name: "Requests by status", exact: true })
       .locator("svg"),
   kpi: (page) => figure(page, "With data").getByTestId("kpi-value"),
-  columns: (page) => page.getByRole("region", { name: "Tasks", exact: true }),
+  columns: (page) =>
+    page.getByRole("region", { name: siteTexts["preview.tasks"], exact: true }),
   tabs: (page) => page.getByRole("tab", { name: "Requests", exact: true }),
-  section: (page) => page.getByRole("region", { name: "Tasks", exact: true }),
+  section: (page) =>
+    page.getByRole("region", { name: siteTexts["preview.tasks"], exact: true }),
   states: (page) =>
-    page
-      .getByRole("alert")
-      .filter({ hasText: "The records could not be loaded." }),
+    page.getByRole("alert").filter({ hasText: text("shell.table.loadFailed") }),
   statusTag: (page) =>
     page
       .getByTestId("status-tag-surface")
       .getByText("neutral", { exact: true }),
   "field-text": (page) =>
-    figure(page, "Editable").getByLabel(fieldLabel("Title")),
+    figure(page, "Editable").getByLabel(fieldLabel(siteTexts["request.title"])),
   "field-integer": (page) =>
     figure(page, "Editable").getByLabel(fieldLabel("Quantity")),
   "field-decimal": (page) =>
@@ -83,18 +93,22 @@ const previews: Record<string, (page: Page | FrameLocator) => Locator> = {
   "field-date-time": (page) =>
     figure(page, "Editable").getByLabel(fieldLabel("Submitted at")),
   "field-enum": (page) =>
-    figure(page, "Editable").getByLabel(fieldLabel("Status")),
+    figure(page, "Editable").getByLabel(
+      fieldLabel(siteTexts["request.status"]),
+    ),
   "field-reference": (page) =>
-    figure(page, "Editable").getByLabel(fieldLabel("Category")),
+    figure(page, "Editable").getByLabel(
+      fieldLabel(siteTexts["request.category"]),
+    ),
   "field-child-collection": (page) =>
     figure(page, "Reference and computed cells").getByRole("columnheader", {
-      name: "Description",
+      name: siteTexts["requestLine.description"],
       exact: true,
     }),
   shell: (page) => figure(page, "Application site").getByRole("menu"),
   signIn: (page) =>
     figure(page, "Sign-in refused").getByRole("button", {
-      name: "Sign in",
+      name: text("shell.account.signIn"),
       exact: true,
     }),
   identitySignIn: (page) =>
@@ -109,11 +123,14 @@ const previews: Record<string, (page: Page | FrameLocator) => Locator> = {
   studioPageDesign: (page) =>
     figure(page, "Typical")
       .getByTestId("studio-page-canvas")
-      .getByRole("columnheader", { name: "Title", exact: true }),
+      .getByRole("columnheader", {
+        name: siteTexts["request.title"],
+        exact: true,
+      }),
   studioFormDesign: (page) =>
     figure(page, "Typical")
       .getByTestId("studio-form-canvas")
-      .getByLabel(fieldLabel("Title")),
+      .getByLabel(fieldLabel(siteTexts["request.title"])),
   studioProcessDesign: (page) =>
     figure(page, "Typical")
       .getByTestId("studio-process-graph")
@@ -144,7 +161,10 @@ const stateKeys: Record<string, Record<string, (state: Locator) => Locator>> = {
     "Saved record with a change": (state) => state.getByTestId("form-save-bar"),
     "Record not found": (state) => state.getByTestId("record-not-found"),
     Task: (state) =>
-      state.getByRole("group", { name: "Decision", exact: true }),
+      state.getByRole("group", {
+        name: text("shell.task.outcomes"),
+        exact: true,
+      }),
     "Task not found": (state) => state.getByTestId("record-not-found"),
     "Process instance": (state) =>
       state.getByRole("heading", {
@@ -159,14 +179,20 @@ const stateKeys: Record<string, Record<string, (state: Locator) => Locator>> = {
       ),
     "App switcher": (state) =>
       state
-        .getByRole("menu", { name: "Switch to", exact: true })
+        .getByRole("menu", {
+          name: text("shell.appSwitcher.label"),
+          exact: true,
+        })
         .getByRole("link", { name: "Purchase requests", exact: true })
         .and(state.locator('[aria-current="page"]')),
     "Language and theme": (state) =>
-      state.getByRole("menuitemradio", { name: "System", exact: true }),
+      state.getByRole("menuitemradio", {
+        name: text("shell.theme.system"),
+        exact: true,
+      }),
     "Account page": (state) =>
       state.getByRole("button", {
-        name: "End all other sessions",
+        name: text("shell.account.sessions.endOthers"),
         exact: true,
       }),
     "Account notifications": (state) =>
@@ -187,7 +213,10 @@ const stateKeys: Record<string, Record<string, (state: Locator) => Locator>> = {
   signIn: {
     "Sign-in refused": (state) => state.getByTestId("sign-in-failed"),
     "Signed out": (state) =>
-      state.getByRole("button", { name: "Sign in again", exact: true }),
+      state.getByRole("button", {
+        name: text("shell.home.signedOut.signIn"),
+        exact: true,
+      }),
     "Session ended": (state) => state.getByTestId("sign-in-prompt"),
   },
   identitySignIn: {
@@ -213,42 +242,51 @@ const stateKeys: Record<string, Record<string, (state: Locator) => Locator>> = {
     "Add an authenticator": (state) =>
       state.getByText("Device name", { exact: true }),
     "Choose how to sign in": (state) =>
-      state.getByText("Authenticator app", { exact: true }),
+      state.getByText(signInText("otp-display-name"), { exact: true }),
     "Update your profile": (state) =>
       state.getByLabel("First name", { exact: true }),
     "Terms and privacy": (state) =>
-      state.getByRole("link", { name: "Privacy policy", exact: true }),
+      state.getByRole("link", {
+        name: signInText("axisPrivacyPolicy"),
+        exact: true,
+      }),
     "Terms not accepted": (state) =>
       state.getByText("Accept the terms to continue.", { exact: true }),
     "Sign out": (state) =>
-      state.getByRole("button", { name: "Sign out", exact: true }),
+      state.getByRole("button", {
+        name: signInText("axisSignOut"),
+        exact: true,
+      }),
     Notice: (state) =>
       state.getByRole("link", { name: "Back to application", exact: true }),
     Error: (state) =>
       state.getByText("The link is no longer valid.", { exact: true }),
     "Language and theme": (state) =>
-      state.getByRole("menuitemradio", { name: "System", exact: true }),
+      state.getByRole("menuitemradio", {
+        name: signInText("axisThemeSystem"),
+        exact: true,
+      }),
   },
 };
 
 /** The text a preview's empty state shows, or none for a preview that draws no empty state. */
 function emptyTextOf(name: string): string | undefined {
   if (name === "table") {
-    return "No records yet.";
+    return text("shell.table.empty");
   }
   if (name === "taskInbox") {
-    return "No open tasks.";
+    return text("shell.tasks.empty");
   }
   if (name === "detail") {
     // The shared table's empty text for the empty Lines table.
-    return "No records yet.";
+    return text("shell.table.empty");
   }
   if (name === "kpi") {
     // The dash is what the eye sees. The words are visually hidden for assistive technology.
     return "—";
   }
   if (name.startsWith("chart-")) {
-    return "No data to show";
+    return text("shell.chart.empty");
   }
   return undefined;
 }
@@ -303,15 +341,23 @@ for (const [name, widget] of Object.entries(previews)) {
         // The table folds the row actions into the "…" menu, so the delete action is not a button of the row.
         const many = figure(frame, "Many row actions");
         await expect(
-          many.getByRole("button", { name: "Actions", exact: true }).first(),
+          many
+            .getByRole("button", {
+              name: text("shell.table.rowActions"),
+              exact: true,
+            })
+            .first(),
         ).toBeVisible();
         await expect(
-          many.getByRole("button", { name: "Delete", exact: true }),
+          many.getByRole("button", {
+            name: siteTexts["request.delete"],
+            exact: true,
+          }),
         ).toHaveCount(0);
       }
       if (name === "taskInbox") {
         await expect(
-          withData.getByText("Overdue", { exact: true }),
+          withData.getByText(text("shell.tasks.overdue"), { exact: true }),
         ).toBeVisible();
         await expect(
           withData.getByText("Claimed by Alex Morgan (you)", { exact: true }),
@@ -319,20 +365,34 @@ for (const [name, widget] of Object.entries(previews)) {
       }
       if (name === "processInspector") {
         await expect(
-          frame.getByRole("cell", { name: "Failed", exact: true }).first(),
+          frame
+            .getByRole("cell", {
+              name: text("shell.inspector.states.failed"),
+              exact: true,
+            })
+            .first(),
         ).toBeVisible();
         await expect(
-          frame.getByRole("button", { name: "Redeliver", exact: true }),
+          frame.getByRole("button", {
+            name: text("shell.inspector.commands.redeliver"),
+            exact: true,
+          }),
         ).toBeVisible();
         await expect(
-          frame.getByRole("button", { name: "Discard", exact: true }),
+          frame.getByRole("button", {
+            name: text("shell.inspector.commands.discard"),
+            exact: true,
+          }),
         ).toBeVisible();
       }
       await page.waitForLoadState("networkidle");
 
       if (name.startsWith("field-")) {
         await expect(
-          frame.getByRole("button", { name: "Save", exact: true }),
+          frame.getByRole("button", {
+            name: text("shell.studio.save"),
+            exact: true,
+          }),
         ).toHaveCount(0);
         await expect(
           frame.getByRole("button", {
@@ -342,9 +402,9 @@ for (const [name, widget] of Object.entries(previews)) {
         ).toHaveCount(0);
         // The history card's title is not an ARIA heading, so the test id and the text are checked.
         await expect(frame.getByTestId("record-history")).toHaveCount(0);
-        await expect(frame.getByText("History", { exact: true })).toHaveCount(
-          0,
-        );
+        await expect(
+          frame.getByText(text("shell.history.title"), { exact: true }),
+        ).toHaveCount(0);
       }
 
       // A card never scrolls sideways at 992px.
@@ -438,11 +498,17 @@ for (const mode of modes) {
     );
     await expect(readOnly.getByRole("textbox")).toHaveCount(0);
     await expect(
-      readOnly.getByRole("button", { name: "Add row", exact: true }),
+      readOnly.getByRole("button", {
+        name: text("shell.form.addRow"),
+        exact: true,
+      }),
     ).toHaveCount(0);
     const empty = figure(page, "Empty");
     await expect(
-      empty.getByRole("button", { name: "Add row", exact: true }),
+      empty.getByRole("button", {
+        name: text("shell.form.addRow"),
+        exact: true,
+      }),
     ).toBeVisible();
     await expect(empty.getByLabel(fieldLabel("Description 1"))).toHaveCount(0);
     expect(recording.errors).toEqual([]);
@@ -463,7 +529,9 @@ for (const mode of modes) {
     await expect(locked.locator("input#amount")).toHaveCount(0);
     const wizard = figure(page, "Wizard steps");
     await expect(wizard.getByTestId("steps-bar")).toBeVisible();
-    await wizard.getByRole("button", { name: "Next", exact: true }).click();
+    await wizard
+      .getByRole("button", { name: text("shell.form.next"), exact: true })
+      .click();
     await expect(wizard.locator("#quantity")).toBeVisible();
     // Fields of several widths share rows, and some of them show messages.
     const columns = figure(page, "Fields in columns, with errors");
@@ -525,7 +593,9 @@ test("the form preview validates and saves inside a frame sandboxed without allo
   // A saved record shows its save bar only once something changes, so Title is edited first.
   const locked = figure(frame, "Read-only by a condition");
   await locked.locator("input#title").fill("Standing desks, revised");
-  await locked.getByRole("button", { name: "Save", exact: true }).click();
+  await locked
+    .getByRole("button", { name: text("shell.studio.save"), exact: true })
+    .click();
 
   await expect
     .poll(() =>
@@ -533,7 +603,7 @@ test("the form preview validates and saves inside a frame sandboxed without allo
     )
     .toEqual([expect.stringContaining("?form=LockedRequestForm")]);
   expect(
-    messages.filter((text) => text.includes("Blocked form submission")),
+    messages.filter((line) => line.includes("Blocked form submission")),
   ).toEqual([]);
   expect(recording.errors).toEqual([]);
 });
@@ -648,7 +718,10 @@ for (const mode of modes) {
     const state = figure(page.frameLocator("iframe"), "Choose how to sign in");
     const insets: number[] = [];
 
-    for (const label of ["Authenticator app", "Password"]) {
+    for (const label of [
+      signInText("otp-display-name"),
+      signInText("axisPassword"),
+    ]) {
       const row = state.getByRole("button", { name: new RegExp(label) });
       const name = row.getByText(label, { exact: true });
       const rowBox = await row.boundingBox();
@@ -686,10 +759,16 @@ for (const mode of modes) {
     await pickState(frame, "Terms and privacy");
     const terms = figure(frame, "Terms and privacy");
     await expect(
-      terms.getByRole("link", { name: "Terms of service", exact: true }),
+      terms.getByRole("link", {
+        name: signInText("axisTermsOfService"),
+        exact: true,
+      }),
     ).toHaveAttribute("href", "#terms-of-service");
     await expect(
-      terms.getByRole("link", { name: "Privacy policy", exact: true }),
+      terms.getByRole("link", {
+        name: signInText("axisPrivacyPolicy"),
+        exact: true,
+      }),
     ).toHaveAttribute("href", "#privacy-policy");
     await expect(
       terms.getByText("Accept the terms to continue.", { exact: true }),
@@ -722,7 +801,7 @@ for (const mode of modes) {
       await pickState(frame, caption);
       const state = figure(frame, caption);
       const heading = state.getByTestId("organization-heading");
-      await expect(heading).toContainText("Axis");
+      await expect(heading).toContainText(text("shell.title"));
       const headingBox = await heading.boundingBox();
       const cardBox = await state.getByTestId("card-page-card").boundingBox();
       if (!headingBox || !cardBox) {
@@ -889,14 +968,9 @@ for (const [name, { captions, pickedInState }] of Object.entries(
       frameWidth: 992,
     });
     const frame = page.frameLocator("iframe");
-    const stateControl = frame.getByRole("radiogroup", {
-      name: "State",
-      exact: true,
-    });
-
     for (const caption of captions) {
       if (pickedInState) {
-        await stateControl.getByText(caption, { exact: true }).click();
+        await pickState(frame, caption);
       }
       const state = figure(frame, caption);
       const screen = state.locator(":scope > div > :first-child");
@@ -934,7 +1008,7 @@ test("a dialog opened in the scrolled entity state of studio shows inside the fr
   await expect(page.getByTestId("studio-entity-designer")).toBeVisible();
   await page
     .getByTestId("studio-field-/label")
-    .getByRole("textbox", { name: "English", exact: true })
+    .getByRole("textbox", { name: englishName, exact: true })
     .pressSequentially("!");
   await expect(page.getByTestId("studio-save-bar")).toBeVisible();
 
@@ -952,9 +1026,9 @@ test("a dialog opened in the scrolled entity state of studio shows inside the fr
 
   await page
     .getByTestId("studio-save-bar")
-    .getByRole("button", { name: "Discard", exact: true })
+    .getByRole("button", { name: text("shell.studio.discard"), exact: true })
     .click();
-  const dialog = await waitForDialog(page, "Discard all unsaved changes?");
+  const dialog = await waitForDialog(page, text("shell.studio.discardConfirm"));
 
   const dialogBox = await dialog.boundingBox();
   const screenBox = await screen.boundingBox();
@@ -1116,7 +1190,10 @@ test("the studio preview draws no panel on its Settings page or its Entity state
   const state = figure(page.frameLocator("iframe"), "Typical");
   await state
     .getByRole("menu")
-    .getByRole("menuitem", { name: "Settings", exact: true })
+    .getByRole("menuitem", {
+      name: text("shell.studio.nav.settings"),
+      exact: true,
+    })
     .click();
   await expect(
     state.getByRole("heading", {
@@ -1175,20 +1252,32 @@ for (const mode of modes) {
     await expect(heading("Purchase requests")).toBeVisible();
     await expect(state.getByTestId("studio-releases")).toHaveCount(0);
     await sidebar
-      .getByRole("menuitem", { name: "Settings", exact: true })
+      .getByRole("menuitem", {
+        name: text("shell.studio.nav.settings"),
+        exact: true,
+      })
       .click();
     await expect(heading("DesignSystemSample")).toBeVisible();
     await sidebar
-      .getByRole("menuitem", { name: "Entities", exact: true })
+      .getByRole("menuitem", {
+        name: text("shell.studio.nav.kind.entity"),
+        exact: true,
+      })
       .click();
-    await expect(heading("Entities")).toBeVisible();
+    await expect(heading(text("shell.studio.nav.kind.entity"))).toBeVisible();
     await sidebar
-      .getByRole("menuitem", { name: "Releases", exact: true })
+      .getByRole("menuitem", {
+        name: text("shell.studio.releases"),
+        exact: true,
+      })
       .click();
-    await expect(heading("Releases")).toBeVisible();
+    await expect(heading(text("shell.studio.releases"))).toBeVisible();
     await expect(state.getByTestId("studio-releases")).toBeVisible();
     await sidebar
-      .getByRole("menuitem", { name: "Overview", exact: true })
+      .getByRole("menuitem", {
+        name: text("shell.studio.nav.overview"),
+        exact: true,
+      })
       .click();
     await expect(heading("Purchase requests")).toBeVisible();
 
@@ -1338,14 +1427,9 @@ test("the studio preview replaces the entity designer with the policy matrix pic
   page,
 }) => {
   const recording = await openHarness(page, "?preview=studio&mode=light");
-  const stateControl = page.getByRole("radiogroup", {
-    name: "State",
-    exact: true,
-  });
-
-  await stateControl.getByText("Entity", { exact: true }).click();
+  await pickState(page, "Entity");
   await expect(page.getByTestId("studio-entity-designer")).toBeVisible();
-  await stateControl.getByText("Policy matrix", { exact: true }).click();
+  await pickState(page, "Policy matrix");
   await expect(page.getByTestId("studio-matrix")).toBeVisible();
   await expect(page.getByTestId("studio-entity-designer")).toHaveCount(0);
   expect(recording.errors).toEqual([]);
@@ -1355,15 +1439,11 @@ test("the studio preview replaces one state's page with the next one picked in t
   page,
 }) => {
   const recording = await openHarness(page, "?preview=studio&mode=light");
-  const stateControl = page.getByRole("radiogroup", {
-    name: "State",
-    exact: true,
-  });
   await expect(page.getByTestId("studio-apps")).toHaveCount(0);
 
-  await stateControl.getByText("Failed", { exact: true }).click();
+  await pickState(page, "Failed");
   await expect(page.getByTestId("studio-load-error")).toBeVisible();
-  await stateControl.getByText("Access denied", { exact: true }).click();
+  await pickState(page, "Access denied");
   await expect(page.getByTestId("studio-forbidden")).toBeVisible();
   await expect(page.getByTestId("studio-load-error")).toHaveCount(0);
   expect(recording.errors).toEqual([]);
@@ -1377,17 +1457,14 @@ test("the State control wraps its captions onto more lines in a narrow frame", a
     frameWidth: 360,
   });
   const frame = page.frameLocator("iframe");
-  const stateControl = frame.getByRole("radiogroup", {
-    name: "State",
-    exact: true,
-  });
-  const first = (await stateControl
+  const control = stateControl(frame);
+  const first = (await control
     .getByText("Typical", { exact: true })
     .boundingBox())!;
-  const last = (await stateControl
-    .getByText("Policy matrix", { exact: true })
+  const last = (await control
+    .getByText("Publish page", { exact: true })
     .boundingBox())!;
-  const group = (await stateControl.boundingBox())!;
+  const group = (await control.boundingBox())!;
   const framed = (await page.locator("iframe").boundingBox())!;
   expect(last.y).toBeGreaterThan(first.y);
   expect(group.x + group.width).toBeLessThanOrEqual(framed.x + framed.width);
@@ -1416,10 +1493,10 @@ test("the field-reference preview lists the fixture categories in its lookup", a
   );
   await figure(page, "Editable")
     .getByTestId("reference-category")
-    .getByRole("button", { name: "Choose…", exact: true })
+    .getByRole("button", { name: text("shell.form.choose"), exact: true })
     .click();
 
-  const dialog = await waitForDialog(page, "Category");
+  const dialog = await waitForDialog(page, siteTexts["category.label"]);
   await expect(dialog).toContainText("Office furniture");
   expect(recording.errors).toEqual([]);
 });
@@ -1431,7 +1508,9 @@ test("the field-child-collection preview adds a row", async ({ page }) => {
   );
   const reference = figure(page, "Reference and computed cells");
   await expect(reference.getByLabel(fieldLabel("Description 2"))).toBeVisible();
-  await reference.getByRole("button", { name: "Add row", exact: true }).click();
+  await reference
+    .getByRole("button", { name: text("shell.form.addRow"), exact: true })
+    .click();
 
   await expect(reference.getByLabel(fieldLabel("Description 3"))).toBeVisible();
   expect(recording.errors).toEqual([]);
@@ -1443,7 +1522,10 @@ test("a mounted table redraws in the other mode when the page changes data-theme
   const recording = await openHarness(page, "?preview=table&mode=light");
   const header = page
     .getByRole("figure", { name: "With data", exact: true })
-    .getByRole("columnheader", { name: "Title", exact: true });
+    .getByRole("columnheader", {
+      name: siteTexts["request.title"],
+      exact: true,
+    });
   await expect(header).toBeVisible();
   const background = () =>
     header.evaluate((cell) => getComputedStyle(cell).backgroundColor);
@@ -1473,7 +1555,9 @@ test("a mounted form uses the page's --primary and redraws when it changes", asy
     ).Axis.form(element);
   });
 
-  const save = page.getByRole("button", { name: "Next", exact: true }).first();
+  const save = page
+    .getByRole("button", { name: text("shell.form.next"), exact: true })
+    .first();
   const background = () =>
     save.evaluate((button) => getComputedStyle(button).backgroundColor);
   await expect.poll(background).toBe("rgb(19, 194, 194)");
@@ -1515,7 +1599,7 @@ test("the dark table draws the Delete icon and the current page at 4.5:1 or more
   const recording = await openHarness(page, "?preview=table&mode=dark");
   const withData = figure(page, "With data");
   const deleteIcon = withData
-    .getByRole("button", { name: "Delete", exact: true })
+    .getByRole("button", { name: siteTexts["request.delete"], exact: true })
     .first();
   const currentPage = withData.locator('[aria-current="page"]');
   await expect(deleteIcon).toBeVisible();
@@ -1536,8 +1620,8 @@ test("the dark table draws the Delete icon and the current page at 4.5:1 or more
       };
     });
 
-  for (const text of [deleteIcon, currentPage]) {
-    const { foreground, background } = await colours(text);
+  for (const element of [deleteIcon, currentPage]) {
+    const { foreground, background } = await colours(element);
     expect(contrast(foreground, background)).toBeGreaterThanOrEqual(4.5);
   }
   expect(recording.errors).toEqual([]);

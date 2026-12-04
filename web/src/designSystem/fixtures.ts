@@ -50,6 +50,7 @@ import type {
 } from '../identitySignIn/signInContext'
 import type { UserList, UserRoles } from '../platform/users'
 import type { FixtureRoute } from './fixtureFetch'
+import { siteTexts } from './siteTexts'
 
 /** The fixture application. Its name is also the marker that tells a design-system build from the production SPA. */
 export const application = 'DesignSystemSample'
@@ -1692,57 +1693,7 @@ export const identityFrontChannelSignOutContext: FrontChannelSignOutContext = {
   texts: { message: 'Signing you out of your applications. This page goes on by itself.', continue: 'Continue' },
 }
 
-/** The site texts, in English. */
-export const siteTexts: Record<string, string> = {
-  'category.label': 'Category',
-  'category.name': 'Name',
-  'request.label': 'Request',
-  'request.title': 'Title',
-  'request.quantity': 'Quantity',
-  'request.amount': 'Amount',
-  'request.urgent': 'Urgent',
-  'request.neededOn': 'Needed on',
-  'request.submittedAt': 'Submitted at',
-  'request.status': 'Status',
-  'request.category': 'Category',
-  'request.lines': 'Lines',
-  'requestLine.description': 'Description',
-  'requestLine.quantity': 'Quantity',
-  'requestLine.unitPrice': 'Unit price',
-  'requestLine.amount': 'Amount',
-  'requestLine.category': 'Category',
-  'request.section.general': 'General',
-  'request.section.details': 'Details',
-  'request.new': 'New request',
-  'request.open': 'Open',
-  'request.edit': 'Edit',
-  'request.delete': 'Delete',
-  'request.submit': 'Submit for approval',
-  'request.task.review': 'Review the request',
-  'chart.requestsByStatus': 'Requests by status',
-  'chart.requests': 'Requests',
-  'chart.urgentRequests': 'Urgent requests',
-  'kpi.amount': 'Total amount',
-  'kpi.requests': 'Requests',
-  'kpi.showRequests': 'Show requests',
-  'preview.requests': 'Requests',
-  'preview.tasks': 'Tasks',
-  'preview.help': 'A short note that explains the field.',
-  'preview.error.field': 'This value is not valid.',
-  'preview.error.title': 'Enter a title.',
-  'preview.error.unitPrice': 'Unit price cannot be negative.',
-  'site.title': 'Purchase requests',
-  'nav.requests': 'Requests',
-  'nav.tasks': 'Tasks',
-  'nav.dashboard': 'Dashboard',
-  'nav.instances': 'Approvals',
-  'page.requests': 'Requests',
-  'page.dashboard': 'Dashboard',
-  'page.tasks': 'Tasks',
-  'page.instances': 'Approvals',
-  'request.outcome.approve': 'Approve',
-  'request.outcome.reject': 'Reject',
-}
+export { siteTexts }
 
 export const signUpApplications = {
   applications: [
