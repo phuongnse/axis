@@ -22,12 +22,14 @@ internal sealed class SubdomainCheck(NpgsqlDataSource directory, NpgsqlDataSourc
 
     private const int MaxLength = 40;
 
-    // The region's own host names, as in docs/reference/region-directory.md#routing-a-host.
+    // The region's own host names, as listed in docs/reference/region-directory.md#routing-a-host. ReservedNamesDocumentationTests compares the two.
     private static readonly FrozenSet<string> _reservedNames = new[]
     {
         "account", "admin", "api", "app", "auth", "billing", "console", "docs", "help", "id", "ingress", "login", "mail",
         "signup", "sign-up", "static", "status", "support", "www",
     }.ToFrozenSet(StringComparer.Ordinal);
+
+    internal static IReadOnlySet<string> ReservedNames => _reservedNames;
 
     public async Task<SubdomainAnswer> CheckAsync(string name, CancellationToken cancellationToken)
     {
