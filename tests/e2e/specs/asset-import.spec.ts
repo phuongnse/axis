@@ -1,6 +1,7 @@
 import { expect, test } from "../test";
 import { waitForDialog } from "../dialogs";
 import { sessionFile, useSession } from "../sessions";
+import { text } from "../texts";
 
 // The asset-manager user holds the import and create grants on assets. The auditor user only reads and exports them.
 test.use({ storageState: sessionFile("asset-manager") });
@@ -20,28 +21,28 @@ test("an asset manager imports a CSV, sees its error by row and field, fixes it 
   });
 
   await page.goto(assetsPage);
-  await page.getByRole("button", { name: "Import…", exact: true }).click();
+  await page.getByRole("button", { name: text("shell.table.import"), exact: true }).click();
   const dialog = await waitForDialog(page);
   const status = dialog.getByTestId("import-status");
 
   await dialog.locator("input[type=file]").setInputFiles(csv(-5));
-  await dialog.getByRole("button", { name: "Check", exact: true }).click();
+  await dialog.getByRole("button", { name: text("shell.table.importCheck"), exact: true }).click();
 
   await expect(status).toContainText("Row 1");
   await expect(status).toContainText("Purchase cost");
   await expect(
-    dialog.getByRole("button", { name: "Create records", exact: true }),
+    dialog.getByRole("button", { name: text("shell.table.importCommit"), exact: true }),
   ).toHaveCount(0);
 
   await dialog.locator("input[type=file]").setInputFiles(csv(5));
-  await dialog.getByRole("button", { name: "Check", exact: true }).click();
-  const commit = dialog.getByRole("button", { name: "Create records", exact: true });
+  await dialog.getByRole("button", { name: text("shell.table.importCheck"), exact: true }).click();
+  const commit = dialog.getByRole("button", { name: text("shell.table.importCommit"), exact: true });
   await expect(commit).toBeVisible();
   await commit.click();
 
   await expect(dialog).toBeHidden();
   await expect(page.getByTestId("table-action-done")).toHaveText(
-    "The records were imported.",
+    text("shell.table.imported"),
   );
   await expect(page.getByRole("row", { name: new RegExp(name) })).toBeVisible();
 });
@@ -53,6 +54,6 @@ test("an auditor sees the assets and no Import button", async ({ page }) => {
 
   await expect(page.getByRole("table")).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Import…", exact: true }),
+    page.getByRole("button", { name: text("shell.table.import"), exact: true }),
   ).toHaveCount(0);
 });
