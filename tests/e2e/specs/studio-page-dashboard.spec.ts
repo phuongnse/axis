@@ -10,6 +10,7 @@ import { pickAction, pickOption } from '../select'
 import { e2eApp } from '../server-settings'
 import { useSession } from '../sessions'
 import { confirmPublish, createResource, openFormTab, openNewApplication, writeLabel } from '../studio-resources'
+import { text } from '../texts'
 
 // A second server starts in beforeAll, and the journey creates an application and publishes it. The publisher runs
 // the contract scenarios of both modules, so the publish takes longer than in the other Studio journeys.
@@ -112,9 +113,9 @@ test.describe('Studio builds a dashboard page with a KPI and a chart', () => {
 
     await openNewApplication(page)
     const dialog = await waitForDialog(page)
-    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
+    await dialog.getByRole('textbox', { name: text('shell.studio.newApplication.name'), exact: true }).fill(name)
     await dialog.getByRole('radio', { name: /^Approvals/ }).click()
-    await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+    await dialog.getByRole('button', { name: text('shell.studio.newApplication.create'), exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`app=${name}$`))
     await expect(dialog).toBeHidden()
 
@@ -127,12 +128,12 @@ test.describe('Studio builds a dashboard page with a KPI and a chart', () => {
     await createResource(page, 'page', 'Dashboard')
     await openFormTab(page)
     const editor = page.getByTestId('studio-page-editor')
-    await expect(editor.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Dashboard')
+    await expect(editor.getByRole('textbox', { name: text('shell.studio.field.page.name'), exact: true })).toHaveValue('Dashboard')
 
     // The names load again, so the new data sources are offered below.
     await page.reload()
     await openFormTab(page)
-    await expect(editor.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Dashboard')
+    await expect(editor.getByRole('textbox', { name: text('shell.studio.field.page.name'), exact: true })).toHaveValue('Dashboard')
 
     await fillTexts(page, 'studio-field-/title', `Dashboard ${stamp}`, `Bảng điều khiển ${stamp}`)
 
@@ -150,7 +151,7 @@ test.describe('Studio builds a dashboard page with a KPI and a chart', () => {
     await fillTexts(page, 'studio-field-/widgets/2/measures/0/label', `Count ${stamp}`, `Số lượng ${stamp}`)
     await fillTexts(page, 'studio-field-/widgets/2/title', `By status ${stamp}`, `Theo trạng thái ${stamp}`)
 
-    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
     await expect(page.getByTestId('studio-saved')).toBeVisible()
 
     const saved = JSON.parse(await readFile(path.join(folder, 'pages', 'dashboard.json'), 'utf8')) as {
@@ -165,7 +166,7 @@ test.describe('Studio builds a dashboard page with a KPI and a chart', () => {
       measures: [{ name: 'requests' }],
     })
 
-    await page.getByRole('button', { name: 'Publish…', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.publish'), exact: true }).click()
     await confirmPublish(page)
     await expect(page.getByTestId('studio-request-status')).toHaveAttribute('data-status', 'succeeded', {
       timeout: 300_000,

@@ -18,6 +18,7 @@ import {
   openProblemsIfAny,
   writeLabel,
 } from '../studio-resources'
+import { text } from '../texts'
 
 // A second server starts in beforeAll, which takes a few seconds.
 test.setTimeout(180_000)
@@ -58,7 +59,7 @@ test.describe('Studio creates a resource from a starter', () => {
         response.request().method() === 'PATCH' && response.url().includes('/api/studio/apps/PurchaseRequests/resources/'),
       { timeout: 60_000 },
     )
-    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
     await expect(page.getByTestId('studio-saved')).toBeVisible()
     const { diagnostics } = (await (await answer).json()) as { diagnostics: { file: string }[] }
     return diagnostics
@@ -111,7 +112,7 @@ test.describe('Studio creates a resource from a starter', () => {
   }) => {
     await useSession(page, 'author')
     await page.goto(`${server.url}/studio?app=PurchaseRequests`)
-    const entityName = page.getByTestId('studio-entity-designer').getByRole('textbox', { name: 'Entity name', exact: true })
+    const entityName = page.getByTestId('studio-entity-designer').getByRole('textbox', { name: text('shell.studio.field.entity.name'), exact: true })
 
     await createResource(page, 'entity', 'ProjectTask')
     await expect(entityName).toHaveValue('ProjectTask')
@@ -152,7 +153,7 @@ test.describe('Studio creates a resource from a starter', () => {
 
     await useSession(page, 'author')
     await page.goto(`${server.url}/studio?app=PurchaseRequests&resource=${id}`)
-    await expect(page.getByTestId('studio-entity-designer').getByRole('textbox', { name: 'Entity name', exact: true })).toHaveValue(
+    await expect(page.getByTestId('studio-entity-designer').getByRole('textbox', { name: text('shell.studio.field.entity.name'), exact: true })).toHaveValue(
       'Project',
     )
 
@@ -181,7 +182,7 @@ test.describe('Studio creates a resource from a starter', () => {
   test('an author builds money, file, references and labelled enum fields in the designer', async ({ page }) => {
     await useSession(page, 'author')
     await page.goto(`${server.url}/studio?app=PurchaseRequests`)
-    const entityName = page.getByTestId('studio-entity-designer').getByRole('textbox', { name: 'Entity name', exact: true })
+    const entityName = page.getByTestId('studio-entity-designer').getByRole('textbox', { name: text('shell.studio.field.entity.name'), exact: true })
     const savedFields = async (file: string) =>
       (JSON.parse(await readFile(path.join(copy, 'entities', file), 'utf8')) as { fields: unknown[] }).fields
     const tag = async (field: string, value: string) => {
@@ -247,7 +248,7 @@ test.describe('Studio creates a resource from a starter', () => {
   }) => {
     await useSession(page, 'author')
     await page.goto(`${server.url}/studio?app=PurchaseRequests`)
-    const entityName = page.getByTestId('studio-entity-designer').getByRole('textbox', { name: 'Entity name', exact: true })
+    const entityName = page.getByTestId('studio-entity-designer').getByRole('textbox', { name: text('shell.studio.field.entity.name'), exact: true })
 
     await createResource(page, 'entity', 'Backlog')
     await expect(entityName).toHaveValue('Backlog')
@@ -269,12 +270,12 @@ test.describe('Studio creates a resource from a starter', () => {
     await page.getByTestId('studio-field-/fields/2/min').getByRole('spinbutton').fill('0')
 
     await addField(page, 3, 'code', 'text')
-    await page.getByTestId('studio-field-/fields/3/searchable').getByRole('switch', { name: 'Searchable', exact: true }).click()
+    await page.getByTestId('studio-field-/fields/3/searchable').getByRole('switch', { name: text('shell.studio.field.entity.fields.searchable'), exact: true }).click()
 
     await closeEntityField(page)
-    await page.getByRole('button', { name: 'Add index', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.entity.addIndex'), exact: true }).click()
     await pickOptions(page.getByTestId('studio-field-/indexes/0/fields').getByRole('combobox'), ['stage', 'count'])
-    await page.getByTestId('studio-field-/indexes/0/unique').getByRole('checkbox', { name: 'Unique index', exact: true }).check()
+    await page.getByTestId('studio-field-/indexes/0/unique').getByRole('checkbox', { name: text('shell.studio.field.entity.indexes.unique'), exact: true }).check()
 
     const diagnostics = await save(page)
     expect(diagnostics.filter((diagnostic) => diagnostic.file === 'entities/backlog.json')).toEqual([])
@@ -299,11 +300,11 @@ test.describe('Studio creates a resource from a starter', () => {
     await openFormTab(page)
     await expect(page.getByTestId('studio-resource-details')).toHaveAttribute('data-file', 'identity-providers/partner.json')
     await pick(page, 'studio-field-/type', 'oidc')
-    await page.getByRole('textbox', { name: 'Issuer', exact: true }).fill('PartnerIssuer')
-    await page.getByRole('textbox', { name: 'Client ID', exact: true }).fill('PartnerClientId')
-    await page.getByRole('textbox', { name: 'Client secret', exact: true }).fill('PartnerClientSecret')
+    await page.getByRole('textbox', { name: text('shell.studio.field.identityProvider.issuer'), exact: true }).fill('PartnerIssuer')
+    await page.getByRole('textbox', { name: text('shell.studio.field.identityProvider.clientId'), exact: true }).fill('PartnerClientId')
+    await page.getByRole('textbox', { name: text('shell.studio.field.identityProvider.clientSecret'), exact: true }).fill('PartnerClientSecret')
     await writeLabel(page, 'studio-field-/label', { en: 'Continue with Partner' })
-    await page.getByRole('button', { name: 'Add claim value', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.identityProvider.addRole'), exact: true }).click()
     const row = page.getByTestId('studio-role-row-0')
     await row.getByRole('textbox').fill('managers')
     await pickOption(row.getByRole('combobox'), 'Department manager', 'department-manager')
@@ -312,7 +313,7 @@ test.describe('Studio creates a resource from a starter', () => {
     await openKind(page, 'site')
     await page.getByTestId('studio-group-site').getByRole('link', { name: 'Purchasing', exact: true }).click()
     await openFormTab(page)
-    await page.getByRole('button', { name: 'Add provider', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.site.addProvider'), exact: true }).click()
     await pickOption(page.getByTestId('studio-field-/signIn/2').getByRole('combobox'), 'Partner')
     const siteDiagnostics = await save(page)
 
@@ -372,41 +373,41 @@ test.describe('Studio creates a resource from a starter', () => {
     await pick(page, 'studio-field-/auth/tokenUrl/binding', 'PurchasingSystemTokenUrl')
     await pick(page, 'studio-field-/auth/clientId/binding', 'PurchasingSystemClientId')
     await pick(page, 'studio-field-/auth/clientSecret/binding', 'PurchasingSystemClientSecret')
-    await textbox('Scope').fill('shipments.write')
-    await expect(textbox('Audience')).toHaveValue('')
+    await textbox(text('shell.studio.field.connector.auth.scope')).fill('shipments.write')
+    await expect(textbox(text('shell.studio.field.connector.auth.audience'))).toHaveValue('')
 
-    await textbox('Operation name').fill('createShipment')
+    await textbox(text('shell.studio.field.connector.operations.name')).fill('createShipment')
     await pick(page, 'studio-field-/operations/0/method', 'POST')
-    await textbox('Path').fill('/warehouses/{warehouse}/shipments')
+    await textbox(text('shell.studio.field.connector.operations.path')).fill('/warehouses/{warehouse}/shipments')
 
     for (let index = 0; index < 3; index++) {
-      await page.getByRole('button', { name: 'Add input', exact: true }).click()
+      await page.getByRole('button', { name: text('shell.studio.connector.addInput'), exact: true }).click()
     }
-    await row(0).getByRole('textbox', { name: 'Name', exact: true }).fill('warehouse')
-    await pickOption(row(0).getByRole('combobox', { name: 'Sent in', exact: true }), 'path')
-    await row(0).getByRole('checkbox', { name: 'Required', exact: true }).check()
+    await row(0).getByRole('textbox', { name: text('shell.studio.field.connector.operations.input.name'), exact: true }).fill('warehouse')
+    await pickOption(row(0).getByRole('combobox', { name: text('shell.studio.field.connector.operations.input.in'), exact: true }), 'path')
+    await row(0).getByRole('checkbox', { name: text('shell.studio.field.connector.operations.input.required'), exact: true }).check()
 
-    await row(1).getByRole('textbox', { name: 'Name', exact: true }).fill('dryRun')
-    await pickOption(row(1).getByRole('combobox', { name: 'Type', exact: true }), 'boolean')
-    await pickOption(row(1).getByRole('combobox', { name: 'Sent in', exact: true }), 'query')
+    await row(1).getByRole('textbox', { name: text('shell.studio.field.connector.operations.input.name'), exact: true }).fill('dryRun')
+    await pickOption(row(1).getByRole('combobox', { name: text('shell.studio.field.connector.operations.input.type'), exact: true }), 'boolean')
+    await pickOption(row(1).getByRole('combobox', { name: text('shell.studio.field.connector.operations.input.in'), exact: true }), 'query')
 
-    await row(2).getByRole('textbox', { name: 'Name', exact: true }).fill('lines')
+    await row(2).getByRole('textbox', { name: text('shell.studio.field.connector.operations.input.name'), exact: true }).fill('lines')
     await pickOption(
-      page.getByTestId('studio-field-/operations/0/input/2/type').getByRole('combobox', { name: 'Type', exact: true }),
+      page.getByTestId('studio-field-/operations/0/input/2/type').getByRole('combobox', { name: text('shell.studio.field.connector.operations.input.type'), exact: true }),
       'list',
     )
     await expect(page.getByTestId('studio-field-/operations/0/input/2/in')).toHaveCount(0)
-    await nested(0).getByRole('textbox', { name: 'Name', exact: true }).fill('sku')
-    await nested(0).getByRole('checkbox', { name: 'Required', exact: true }).check()
-    await row(2).getByRole('button', { name: 'Add nested field', exact: true }).click()
-    await nested(1).getByRole('textbox', { name: 'Name', exact: true }).fill('quantity')
-    await pickOption(nested(1).getByRole('combobox', { name: 'Type', exact: true }), 'integer')
-    await nested(1).getByRole('checkbox', { name: 'Required', exact: true }).check()
+    await nested(0).getByRole('textbox', { name: text('shell.studio.field.connector.operations.input.fields.name'), exact: true }).fill('sku')
+    await nested(0).getByRole('checkbox', { name: text('shell.studio.field.connector.operations.input.fields.required'), exact: true }).check()
+    await row(2).getByRole('button', { name: text('shell.studio.connector.addNestedField'), exact: true }).click()
+    await nested(1).getByRole('textbox', { name: text('shell.studio.field.connector.operations.input.fields.name'), exact: true }).fill('quantity')
+    await pickOption(nested(1).getByRole('combobox', { name: text('shell.studio.field.connector.operations.input.fields.type'), exact: true }), 'integer')
+    await nested(1).getByRole('checkbox', { name: text('shell.studio.field.connector.operations.input.fields.required'), exact: true }).check()
 
-    await page.getByRole('button', { name: 'Add output', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.connector.addOutput'), exact: true }).click()
     const output = page.getByTestId('studio-field-/operations/0/output/0')
-    await output.getByRole('textbox', { name: 'Name', exact: true }).fill('trackingNumber')
-    await output.getByRole('textbox', { name: 'Read from', exact: true }).fill('/shipment/tracking/number')
+    await output.getByRole('textbox', { name: text('shell.studio.field.connector.operations.output.name'), exact: true }).fill('trackingNumber')
+    await output.getByRole('textbox', { name: text('shell.studio.field.connector.operations.output.source'), exact: true }).fill('/shipment/tracking/number')
 
     const diagnostics = await save(page)
     expect(diagnostics.filter((diagnostic) => diagnostic.file.includes('connectors/warehouse-shipping.json'))).toEqual([])
@@ -425,8 +426,8 @@ test.describe('Studio creates a resource from a starter', () => {
     await page.getByTestId('studio-group-entity').getByRole('link', { name: 'Supplier', exact: true }).click()
     // A change shows the save bar, and Undo brings back the saved state, so Save stays on the bar and is off.
     await page.getByTestId('studio-field-/name').getByRole('textbox').fill('SupplierChanged')
-    await page.getByRole('button', { name: 'Undo', exact: true }).click()
-    const save = page.getByRole('button', { name: 'Save', exact: true })
+    await page.getByRole('button', { name: text('shell.studio.undo'), exact: true }).click()
+    const save = page.getByRole('button', { name: text('shell.studio.save'), exact: true })
     await expect(save).toBeDisabled()
 
     const started = Date.now()
@@ -434,7 +435,7 @@ test.describe('Studio creates a resource from a starter', () => {
 
     expect(error).toBeInstanceOf(Error)
     expect((error as Error).message).toContain('Timeout 15000ms')
-    expect((error as Error).message).toContain('Save')
+    expect((error as Error).message).toContain(text('shell.studio.save'))
     expect(Date.now() - started).toBeLessThan(20_000)
   })
 })
