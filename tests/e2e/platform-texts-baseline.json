@@ -21,30 +21,6 @@
     "The checks still failed after the last fix round.",
     "The setting was saved."
   ],
-  "specs/cell-console.spec.ts": [
-    "Active",
-    "Add",
-    "Administrator's email",
-    "Application",
-    "Cancel",
-    "Cancel deletion",
-    "Close",
-    "Create",
-    "Delete",
-    "Deleting",
-    "Download",
-    "Export",
-    "Host",
-    "Resume",
-    "Save",
-    "Search",
-    "Set for this tenant",
-    "Succeeded",
-    "Suspend",
-    "Suspended",
-    "Tenant ID",
-    "Users"
-  ],
   "specs/chart.spec.ts": [
     "Category"
   ],
@@ -177,25 +153,6 @@
     "Notifications",
     "Switch to"
   ],
-  "specs/operator-console.spec.ts": [
-    "Active",
-    "Done",
-    "Failed",
-    "History",
-    "Operator console",
-    "Reason",
-    "Send",
-    "Switch to",
-    "This page is for operators."
-  ],
-  "specs/organization-pages.spec.ts": [
-    "Account",
-    "Choose…",
-    "Name",
-    "New",
-    "Save",
-    "Search"
-  ],
   "specs/page-access.spec.ts": [
     "Cancel",
     "New",
@@ -269,14 +226,6 @@
     "This task is already done.",
     "This task is assigned to someone else."
   ],
-  "specs/tenant-connected-apps.spec.ts": [
-    "Allowed client IDs",
-    "Connected apps",
-    "Revoke",
-    "Revoke…",
-    "Save",
-    "The setting was saved."
-  ],
   "specs/tenant-create.spec.ts": [
     "Disable",
     "Disable this person?",
@@ -287,31 +236,11 @@
     "The person was disabled.",
     "The person was enabled."
   ],
-  "specs/tenant-model-key.spec.ts": [
-    "Key",
-    "Model key",
-    "No key is set.",
-    "Save",
-    "Set key…",
-    "Set the model key"
-  ],
-  "specs/tenant-read-only.spec.ts": [
-    "Open billing page"
-  ],
   "specs/tenant-terms.spec.ts": [
     "Continue",
     "Privacy policy",
     "Sign in",
     "Terms of service"
-  ],
-  "specs/tenant-usage.spec.ts": [
-    "Open billing page",
-    "Plan",
-    "Plan and usage",
-    "Storage",
-    "Trial",
-    "Trial ends",
-    "Usage"
   ],
   "specs/users-page.spec.ts": [
     "Disable",

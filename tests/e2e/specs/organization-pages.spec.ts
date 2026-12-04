@@ -6,6 +6,9 @@ import { fieldLabel } from '../fields'
 import { useSession } from '../sessions'
 import { pickOption } from '../select'
 import { chooseTheme } from '../shell'
+import { applicationText } from '../picker-labels'
+import { organizationModule } from '../server-settings'
+import { text } from '../texts'
 
 // The organization fixture declares the built-in module `organization` and maps its slot admin to department-manager
 // and its slot member to employee. A manager adds a department and an employee with a manager on the Departments and
@@ -20,11 +23,23 @@ interface Employee {
   values: { fullName: string; user: string | null }
 }
 
+/**
+ * The labels of the Organization module that equal a platform text, such as "New", so they come from the module's text
+ * resource and not from a written-out string.
+ */
+async function organizationLabels() {
+  return {
+    new: await applicationText(organizationModule, 'organization.actions.new'),
+    name: await applicationText(organizationModule, 'organization.department.name'),
+    account: await applicationText(organizationModule, 'organization.employee.user'),
+  }
+}
+
 /** Opens the lookup of the reference field `field`, searches for `name` and picks the row. */
 async function choose(page: Page, field: string, label: string, name: string) {
-  await page.getByTestId(`reference-${field}`).getByRole('button', { name: 'Choose…', exact: true }).click()
+  await page.getByTestId(`reference-${field}`).getByRole('button', { name: text('shell.form.choose'), exact: true }).click()
   const dialog = await waitForDialog(page)
-  const search = dialog.getByRole('searchbox', { name: 'Search', exact: true })
+  const search = dialog.getByRole('searchbox', { name: text('shell.table.search'), exact: true })
   await search.fill(name)
   await search.press('Enter')
   await dialog.getByRole('row', { name: new RegExp(name) }).click()
@@ -50,6 +65,7 @@ test('a manager adds a department and an employee with a manager, and an employe
   const member = `Member ${run}`
   const from = '11/10/2026'
   const until = '11/12/2026'
+  const labels = await organizationLabels()
 
   await useSession(page, 'manager')
 
@@ -68,18 +84,18 @@ test('a manager adds a department and an employee with a manager, and an employe
 
   await page.getByRole('menuitem', { name: 'Departments', exact: true }).click()
   await expect(page).toHaveURL(/\/organization\/organization\/departments$/)
-  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await page.getByRole('button', { name: labels.new, exact: true }).click()
   await expect(page).toHaveURL(/\/organization\/organization\/departmentform\/new$/)
   await page.getByRole('textbox', { name: 'Code', exact: true }).fill(code)
-  await page.getByRole('textbox', { name: 'Name', exact: true }).fill(department)
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('textbox', { name: labels.name, exact: true }).fill(department)
+  await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
   await expect(page).toHaveURL(/\/organization\/organization\/departments$/)
   await expect(page.getByRole('row', { name: new RegExp(department) })).toBeVisible()
 
   await page.getByRole('menuitem', { name: 'Employees', exact: true }).click()
   await expect(page).toHaveURL(/\/organization\/organization\/employees$/)
-  await addEmployee(page, boss)
-  await addEmployee(page, member, { user: 'employee', manager: boss, department })
+  await addEmployee(page, labels, boss)
+  await addEmployee(page, labels, member, { user: 'employee', manager: boss, department })
   await expect(page.getByRole('row', { name: new RegExp(member) })).toContainText(boss)
 
   // The picker stored the user id, not the name it showed.
@@ -96,7 +112,7 @@ test('a manager adds a department and an employee with a manager, and an employe
   // In dark mode the member's form shows the name of the stored account.
   await page.getByRole('row', { name: new RegExp(member) }).getByRole('link', { name: member, exact: true }).click()
   await expect(page).toHaveURL(/\/organization\/organization\/employeeform\/[0-9a-f-]{36}$/)
-  await expect(accountSelect(page)).toContainText('Employee User')
+  await expect(accountSelect(page, labels.account)).toContainText('Employee User')
   await page.goBack()
   await expect(page).toHaveURL(/\/organization\/organization\/employees$/)
   await chooseTheme(page, 'shell.theme.light')
@@ -118,7 +134,7 @@ test('a manager adds a department and an employee with a manager, and an employe
   await choose(page, 'delegate', 'Delegate', boss)
   await setDate(page, 'Absent from', from)
   await setDate(page, 'Absent until', until)
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
   await expect(page).toHaveURL(/\/organization\/organization\/outofoffice$/)
   await expectAbsence(page, member, boss, from, until)
 
@@ -146,23 +162,24 @@ async function expectAbsence(page: Page, member: string, delegate: string, from:
 }
 
 /** The shown selection of the Account picker, which holds the combobox's input beside the name. */
-function accountSelect(page: Page) {
-  return page.getByRole('combobox', { name: 'Account', exact: true }).locator('..')
+function accountSelect(page: Page, account: string) {
+  return page.getByRole('combobox', { name: account, exact: true }).locator('..')
 }
 
 /** Adds an employee on the Employees page and waits for the table. */
 async function addEmployee(
   page: Page,
+  labels: { new: string; account: string },
   name: string,
   options: { user?: string; manager?: string; department?: string } = {},
 ) {
-  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await page.getByRole('button', { name: labels.new, exact: true }).click()
   await expect(page).toHaveURL(/\/organization\/organization\/employeeform\/new$/)
   await page.getByRole('textbox', { name: 'Full name', exact: true }).fill(name)
   await page.getByRole('textbox', { name: 'Work email', exact: true }).fill(`${name.replaceAll(' ', '.').toLowerCase()}@example.com`)
   if (options.user) {
-    await pickOption(page.getByRole('combobox', { name: 'Account', exact: true }), 'Employee User', 'Employee U')
-    await expect(accountSelect(page)).toContainText('Employee User')
+    await pickOption(page.getByRole('combobox', { name: labels.account, exact: true }), 'Employee User', 'Employee U')
+    await expect(accountSelect(page, labels.account)).toContainText('Employee User')
   }
   if (options.department) {
     await choose(page, 'department', 'Department', options.department)
@@ -170,7 +187,7 @@ async function addEmployee(
   if (options.manager) {
     await choose(page, 'manager', 'Manager', options.manager)
   }
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
   await expect(page).toHaveURL(/\/organization\/organization\/employees$/)
   await expect(page.getByRole('row', { name: new RegExp(name) })).toBeVisible()
 }
