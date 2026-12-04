@@ -15,10 +15,10 @@ function renderDialog(onSend = vi.fn(), children?: ReactNode) {
       <ConfigProvider theme={{ token: { motion: false } }}>
         <TextProvider catalogs={catalogs} development={false}>
           <ReasonDialog
-            title="Rename"
-            label="Name"
-            finishText="Rename"
-            cancelText="Cancel"
+            title="Relabel"
+            label="Full name"
+            finishText="Relabel"
+            cancelText="Dismiss"
             requiredMessage="Enter a name"
             onSend={onSend}
             onClose={vi.fn()}
@@ -37,19 +37,20 @@ describe('ReasonDialog', () => {
   it('draws its finish button with no danger fill', () => {
     renderDialog()
 
-    expect(screen.getByRole('button', { name: 'Rename' }).style.background).toBe('')
+    expect(screen.getByRole('button', { name: 'Relabel' }).style.background).toBe('')
   })
 
   it('draws a refused send above the field', async () => {
     renderDialog(vi.fn().mockResolvedValue({ ok: false, problem: { title: 'The name is taken.' } }))
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Ada' } })
-    await userEvent.click(screen.getByRole('button', { name: 'Rename' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Full name' }), { target: { value: 'Ada' } })
+    await userEvent.click(screen.getByRole('button', { name: 'Relabel' }))
 
     const alert = await screen.findByTestId('inspector-command-error')
     expect(alert).toHaveTextContent('The name is taken.')
     expect(
-      alert.compareDocumentPosition(screen.getByRole('textbox', { name: 'Name' })) & Node.DOCUMENT_POSITION_FOLLOWING,
+      alert.compareDocumentPosition(screen.getByRole('textbox', { name: 'Full name' })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
   })
 
@@ -59,8 +60,8 @@ describe('ReasonDialog', () => {
       <Typography.Paragraph>Retrying runs the step again.</Typography.Paragraph>,
     )
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Ada' } })
-    await userEvent.click(screen.getByRole('button', { name: 'Rename' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Full name' }), { target: { value: 'Ada' } })
+    await userEvent.click(screen.getByRole('button', { name: 'Relabel' }))
 
     const alert = await screen.findByTestId('inspector-command-error')
     const text = screen.getByText('Retrying runs the step again.')
@@ -72,10 +73,10 @@ describe('ReasonDialog', () => {
   it('takes the focus to the field and sends nothing when the field is empty', async () => {
     const { onSend } = renderDialog()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Rename' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Relabel' }))
 
     expect(await screen.findByText('Enter a name')).toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveFocus()
+    expect(screen.getByRole('textbox', { name: 'Full name' })).toHaveFocus()
     expect(onSend).not.toHaveBeenCalled()
   })
 })

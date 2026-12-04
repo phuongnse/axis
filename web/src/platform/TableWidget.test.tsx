@@ -226,7 +226,7 @@ function CurrentLocation() {
       <output data-testid="search">{location.search}</output>
       <output data-testid="from">{state?.from}</output>
       <button type="button" onClick={() => navigate(-1)}>
-        Back
+        Go back
       </button>
     </>
   )
@@ -1107,7 +1107,7 @@ describe('TableWidget', () => {
     await userEvent.click(screen.getByLabelText('Minimum count'))
     await waitFor(() => expect(search()).toBe('?titleFilter=desk'))
 
-    await userEvent.click(screen.getByRole('button', { name: text('shell.form.back') }))
+    await userEvent.click(screen.getByRole('button', { name: 'Go back' }))
     await waitFor(() => expect(search()).toBe('?titleFilter=paper'))
     expect(input).toHaveValue('paper')
   })
@@ -1851,7 +1851,7 @@ describe('TableWidget search', () => {
     await waitFor(() => expect(search()).toBe('?search=paper&page=2'))
     await user.type(screen.getByRole('searchbox', { name: text('shell.table.search') }), 'x{Enter}')
     await waitFor(() => expect(search()).toBe('?search=paperx'))
-    await user.click(screen.getByRole('button', { name: text('shell.form.back') }))
+    await user.click(screen.getByRole('button', { name: 'Go back' }))
     await waitFor(() => expect(search()).toBe('?search=paper&page=2'))
     expect(screen.getByRole('searchbox', { name: text('shell.table.search') })).toHaveValue('paper')
   })

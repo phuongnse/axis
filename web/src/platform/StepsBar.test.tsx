@@ -7,6 +7,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { StepsBar, type StepMark } from './StepsBar'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
+import { text } from '../test/texts'
 
 const sevenTitles = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven']
 
@@ -41,7 +42,7 @@ describe('StepsBar', () => {
   })
 
   it('shows a check mark in place of the number for a finished step below seven steps', () => {
-    render(<StepsBar titles={['Basics', 'Extras', 'Review']} current={1} />)
+    render(<StepsBar titles={['Basics', 'Extras', 'Vetting']} current={1} />)
 
     const items = screen.getAllByRole('listitem')
     expect(items[0].querySelector('.anticon-check')).toBeInTheDocument()
@@ -75,14 +76,14 @@ describe('StepsBar', () => {
   })
 
   it('stacks the steps in a column with `vertical`, one step on each line', () => {
-    render(<StepsBar titles={['Basics', 'Extras', 'Review']} current={1} vertical />)
+    render(<StepsBar titles={['Basics', 'Extras', 'Vetting']} current={1} vertical />)
 
     expect(screen.getByRole('list')).toHaveStyle({ flexDirection: 'column' })
     const items = screen.getAllByRole('listitem')
     expect(items).toHaveLength(3)
     expect(within(items[0]).getByText('Basics')).toBeVisible()
     expect(within(items[1]).getByText('Extras')).toBeVisible()
-    expect(within(items[2]).getByText('Review')).toBeVisible()
+    expect(within(items[2]).getByText('Vetting')).toBeVisible()
     expect(items[1]).toHaveAttribute('aria-current', 'step')
   })
 
@@ -102,12 +103,12 @@ describe('StepsBar', () => {
 describe('StepsBar with onPick', () => {
   it('makes each step a button named by its title, and a click picks its index', async () => {
     const onPick = vi.fn()
-    render(<StepsBar titles={['Basics', 'Extras', 'Review']} current={0} onPick={onPick} />)
+    render(<StepsBar titles={['Basics', 'Extras', 'Vetting']} current={0} onPick={onPick} />)
 
     const bar = screen.getByTestId('steps-bar')
     expect(within(bar).getAllByRole('button')).toHaveLength(3)
     expect(within(bar).getByRole('button', { name: 'Basics' })).toBeInTheDocument()
-    expect(within(bar).getByRole('button', { name: 'Review' })).toBeInTheDocument()
+    expect(within(bar).getByRole('button', { name: 'Vetting' })).toBeInTheDocument()
     await userEvent.click(within(bar).getByRole('button', { name: 'Extras' }))
 
     expect(onPick).toHaveBeenCalledTimes(1)
@@ -154,11 +155,11 @@ describe('StepsBar with onPick', () => {
 
 describe('StepsBar with items', () => {
   const marks: [StepMark, string, string][] = [
-    ['done', 'Done', 'anticon-check'],
-    ['now', 'In progress', 'anticon-loading'],
-    ['waiting', 'Waiting', 'anticon-clock-circle'],
-    ['stopped', 'Stopped', 'anticon-close'],
-    ['idle', 'Not reached', 'anticon-minus'],
+    ['done', text('shell.stepsBar.mark.done'), 'anticon-check'],
+    ['now', text('shell.stepsBar.mark.now'), 'anticon-loading'],
+    ['waiting', text('shell.stepsBar.mark.waiting'), 'anticon-clock-circle'],
+    ['stopped', text('shell.stepsBar.mark.stopped'), 'anticon-close'],
+    ['idle', text('shell.stepsBar.mark.idle'), 'anticon-minus'],
   ]
 
   function renderFeed(items: { mark: StepMark; standing?: string; body?: string }[], titles: string[]) {
@@ -174,7 +175,7 @@ describe('StepsBar with items', () => {
   it.each(marks)(
     'draws the %s mark as an icon, named "%s" for assistive technology, with the icon hidden',
     (mark, name, icon) => {
-      renderFeed([{ mark }], ['Plan'])
+      renderFeed([{ mark }], ['Outline'])
 
       const image = within(screen.getByRole('listitem')).getByRole('img', { name })
       expect(image).toHaveAttribute('data-mark', mark)
@@ -211,27 +212,27 @@ describe('StepsBar with items', () => {
     renderFeed(
       [
         { mark: 'done', standing: 'Approved on 18 Nov', body: 'The plan' },
-        { mark: 'now', body: 'Checking the draft' },
+        { mark: 'now', body: 'Going over the draft' },
       ],
-      ['Plan', 'Work'],
+      ['Outline', 'Drafting'],
     )
 
     const [plan, work] = screen.getAllByRole('listitem')
-    expect(within(plan).getByText('Plan')).toBeVisible()
-    expect(within(plan).getByText('Plan').closest('strong')).not.toBeNull()
+    expect(within(plan).getByText('Outline')).toBeVisible()
+    expect(within(plan).getByText('Outline').closest('strong')).not.toBeNull()
     const standing = within(plan).getByText('Approved on 18 Nov')
     expect(standing).toBeVisible()
     expect(
-      standing.compareDocumentPosition(within(plan).getByText('Plan')) & Node.DOCUMENT_POSITION_PRECEDING,
+      standing.compareDocumentPosition(within(plan).getByText('Outline')) & Node.DOCUMENT_POSITION_PRECEDING,
     ).toBeTruthy()
     expect(within(plan).getByText('The plan')).toBeVisible()
-    expect(within(work).getByText('Work')).toBeVisible()
-    expect(within(work).getByText('Checking the draft')).toBeVisible()
+    expect(within(work).getByText('Drafting')).toBeVisible()
+    expect(within(work).getByText('Going over the draft')).toBeVisible()
     expect(within(work).queryByText('Approved on 18 Nov')).toBeNull()
   })
 
   it('draws a line after each item but the last', () => {
-    renderFeed([{ mark: 'done' }, { mark: 'waiting' }, { mark: 'idle' }], ['Plan', 'Work', 'Result'])
+    renderFeed([{ mark: 'done' }, { mark: 'waiting' }, { mark: 'idle' }], ['Outline', 'Drafting', 'Closing'])
 
     const [plan, work, result] = screen.getAllByRole('listitem')
     expect(within(plan).getAllByTestId('steps-bar-line')).toHaveLength(1)
@@ -241,14 +242,14 @@ describe('StepsBar with items', () => {
   })
 
   it('marks the item that is now or waiting with aria-current, and no other', () => {
-    renderFeed([{ mark: 'done' }, { mark: 'waiting' }, { mark: 'idle' }], ['Plan', 'Work', 'Result'])
+    renderFeed([{ mark: 'done' }, { mark: 'waiting' }, { mark: 'idle' }], ['Outline', 'Drafting', 'Closing'])
 
     const items = screen.getAllByRole('listitem')
     expect(items.map((item) => item.getAttribute('aria-current'))).toEqual([null, 'step', null])
   })
 
   it('draws no numbers, no check circle and no button for a step of a feed', () => {
-    renderFeed([{ mark: 'done' }, { mark: 'now' }], ['Plan', 'Work'])
+    renderFeed([{ mark: 'done' }, { mark: 'now' }], ['Outline', 'Drafting'])
 
     expect(screen.queryByText('1')).toBeNull()
     expect(screen.queryByRole('button')).toBeNull()
