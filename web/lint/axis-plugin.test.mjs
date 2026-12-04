@@ -723,6 +723,28 @@ describe('axis/platform-texts', () => {
   })
 })
 
+describe('axis/no-platform-text-catalogue', () => {
+  const rules = { 'axis/no-platform-text-catalogue': 'error' }
+  const rule = 'axis(no-platform-text-catalogue)'
+
+  it('refuses a platform text key mapped to a written-out text, quoted or bracketed', () => {
+    const source = "const a = { 'shell.nav.home': 'Home' }\nconst b = { ['shell.nav.home']: `Home` }\n"
+    expect(lint(source, { rules, extension: 'tsx', name: 'a.test.tsx' })).toEqual([`${rule}:1`, `${rule}:2`])
+  })
+
+  it('accepts an application key, a text() value, a variable key and a template with an expression', () => {
+    const source = [
+      "const a = { 'note.title': 'Title' }",
+      "const b = { 'shell.nav.home': text('shell.nav.home') }",
+      "const key: TextKey = 'shell.nav.home'",
+      "const c = { [key]: 'Night' }",
+      "const d = { 'shell.nav.home': `${x}` }",
+      '',
+    ].join('\n')
+    expect(lint(source, { rules, extension: 'tsx', name: 'b.test.tsx' })).toEqual([])
+  })
+})
+
 describe('axis/no-sleep', () => {
   const rules = { 'axis/no-sleep': 'error' }
 
@@ -989,6 +1011,27 @@ describe('the rules of web/.oxlintrc.json', () => {
     expect(run('src/pages/Page.test.tsx')).toEqual(['axis(no-sleep)'])
     expect(run('src/pages/helper.test.ts')).toEqual(['axis(no-sleep)'])
     expect(run('src/test/setup.ts')).toEqual([])
+  })
+
+  it('refuses a platform text catalogue in a test file or a shared helper and allows it in production code', () => {
+    const copy = path.join(folder, 'real-config-catalogue')
+    mkdirSync(path.join(copy, 'src/pages'), { recursive: true })
+    mkdirSync(path.join(copy, 'src/test'), { recursive: true })
+    const configFile = path.join(copy, '.oxlintrc.json')
+    const source = "const t = { 'shell.nav.home': 'Home' }\n"
+    writeFileSync(configFile, JSON.stringify(realConfig))
+    writeFileSync(path.join(copy, 'src/pages/Page.test.tsx'), source)
+    writeFileSync(path.join(copy, 'src/test/helper.ts'), source)
+    writeFileSync(path.join(copy, 'src/pages/Page.tsx'), source)
+    const run = (file) =>
+      JSON.parse(
+        spawnSync(oxlint, ['-c', configFile, '--format', 'json', file], { cwd: copy, encoding: 'utf8' }).stdout,
+      )
+        .diagnostics.filter((diagnostic) => diagnostic.code === 'axis(no-platform-text-catalogue)')
+        .map((diagnostic) => diagnostic.code)
+    expect(run('src/pages/Page.test.tsx')).toEqual(['axis(no-platform-text-catalogue)'])
+    expect(run('src/test/helper.ts')).toEqual(['axis(no-platform-text-catalogue)'])
+    expect(run('src/pages/Page.tsx')).toEqual([])
   })
 
   it('reports Object.assign, DOMParser and a Table imported from antd', () => {

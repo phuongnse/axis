@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { ConfigProvider } from 'antd'
 import { useState } from 'react'
 import { describe, expect, it, vi } from 'vitest'
+import { platformCatalog } from '../test/texts'
 import { ContentInsetContext } from './contentInsetContext'
 import { spacingTokens } from './designTokens'
 import { PageActions, PageLayout, PageName } from './PageLayout'
@@ -142,12 +143,11 @@ describe('PageLayout', () => {
   })
 
   it('folds the fold actions of PageActions into one More actions menu in the heading slot', async () => {
-    const texts = { 'shell.actionRow.more': 'More actions' }
     const onBeta = vi.fn()
     render(
       <ThemeModeProvider>
         <ConfigProvider theme={{ token: { motion: false } }}>
-          <TextProvider catalogs={[{ texts, fallbackTexts: texts }]} development={false}>
+          <TextProvider catalogs={[platformCatalog]} development={false}>
             <PageLayout title="Purchase requests">
               <PageActions
                 fold={[
