@@ -2,23 +2,12 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { BodyView } from './BodyView'
+import { platformCatalog } from '../test/texts'
 import { TextProvider } from './TextProvider'
-
-const texts = {
-  'shell.value.empty': 'Empty',
-  'shell.value.hidden': 'Hidden',
-  'shell.value.field': '1 field',
-  'shell.value.fields': '{count} fields',
-  'shell.value.item': '1 item',
-  'shell.value.items': '{count} items',
-  'shell.value.table': 'Table',
-  'shell.value.json': 'JSON',
-  'shell.empty.noData': 'No data yet.',
-}
 
 function renderBody(body: string) {
   return render(
-    <TextProvider catalogs={[{ texts, fallbackTexts: texts }]} development={false}>
+    <TextProvider catalogs={[platformCatalog]} development={false}>
       <BodyView body={body} testId="body" />
     </TextProvider>,
   )

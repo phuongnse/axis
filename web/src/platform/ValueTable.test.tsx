@@ -1,23 +1,14 @@
 import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { designTokensFor } from './designTokens'
+import { platformCatalog } from '../test/texts'
 import { TextProvider } from './TextProvider'
 import { ValueTable } from './ValueTable'
 import { JsonNumber, namedValues, valueRows } from './valueRows'
 
-const texts = {
-  'shell.value.empty': 'Empty',
-  'shell.value.hidden': 'Hidden',
-  'shell.value.field': '1 field',
-  'shell.value.fields': '{count} fields',
-  'shell.value.item': '1 item',
-  'shell.value.items': '{count} items',
-  'shell.empty.noData': 'No data yet.',
-}
-
 function renderTable(value: unknown) {
   return render(
-    <TextProvider catalogs={[{ texts, fallbackTexts: texts }]} development={false}>
+    <TextProvider catalogs={[platformCatalog]} development={false}>
       <ValueTable value={value} testId="values" />
     </TextProvider>,
   )
