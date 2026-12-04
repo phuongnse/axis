@@ -261,6 +261,9 @@ describe('the Axis Helm chart', () => {
     for (const image of ['axis-server', 'axis-worker', 'axis-agent', 'axis-admin', 'axis-package-host-dotnet', 'axis-package-host-node', 'axis-package-host-python']) {
       assert.match(output, new RegExp(`image: "registry\\.example\\.com/axis/${image}:1\\.2\\.3"`))
     }
+    // The application package host is off by default, and runs the package host image that holds every runtime.
+    const application = renderOk('--set', 'image.registry=registry.example.com/axis', '--set', 'image.tag=1.2.3', '--set', 'applicationPackageHost.enabled=true')
+    assert.match(application, /image: "registry\.example\.com\/axis\/axis-package-host:1\.2\.3"/)
   })
 
   test('no Secret object and no secret setting in any env entry', () => {
@@ -461,7 +464,7 @@ describe('the Axis Helm chart', () => {
 
     test('runs limited, non-root and read-only with no env entry, secret or service link', () => {
       const host = find(renderOk(...on), 'Deployment', name)
-      assert.match(host, /image: "axis-package-host-node:[^"]+"/)
+      assert.match(host, /image: "axis-package-host:[^"]+"/)
       assert.match(host, /args:\n\s+- host\n/)
       assert.match(host, /runAsNonRoot: true/)
       assert.match(host, /readOnlyRootFilesystem: true/)

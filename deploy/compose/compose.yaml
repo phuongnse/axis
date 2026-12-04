@@ -8,7 +8,7 @@
 # See docs/reference/installation-on-premises.md#on-premises for the steps.
 # compose.scenarios.yaml is an optional second file that turns on test scenarios.
 #
-# AXIS_VERSION          Required. The tag of the seven images.
+# AXIS_VERSION          Required. The tag of the eight images.
 # AXIS_IMAGE_PREFIX     Optional. A registry prefix for the image names, such as registry.example.com/axis/.
 # AXIS_SECRETS_DIR      The folder with the secret files. Default ./secrets.
 # AXIS_EXTENSIONS_DIR   The extension packages, mounted at /extensions. Default ./extensions.
@@ -261,13 +261,13 @@ services:
     cpus: ${AXIS_PACKAGE_HOST_NODE_CPUS:-1}
     mem_limit: ${AXIS_PACKAGE_HOST_NODE_MEMORY:-1g}
 
-  # The application package host, which runs the code of an application's own packages. It is the Node.js package
-  # host image under gVisor (`runsc`), and the profile keeps `docker compose up` working on a machine without
-  # gVisor. See docs/reference/package-runners.md#an-applications-packages and the threat P145 in
+  # The application package host, which runs the code of an application's own packages. It is the package host
+  # image that holds every runtime and the build tools, under gVisor (`runsc`), and the profile keeps
+  # `docker compose up` working on a machine without gVisor. See docs/reference/package-runners.md#an-applications-packages and the threat P145 in
   # docs/reference/threat-model-product.md.
   application-package-host:
     <<: *package-host
-    image: ${AXIS_IMAGE_PREFIX:-}axis-package-host-node:${AXIS_VERSION:?Set AXIS_VERSION}
+    image: ${AXIS_IMAGE_PREFIX:-}axis-package-host:${AXIS_VERSION:?Set AXIS_VERSION}
     runtime: runsc
     profiles:
       - application-packages

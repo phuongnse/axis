@@ -39,11 +39,11 @@ Every service that reads `Platform__SecretKey` also mounts the key file `KeyServ
   does not authenticate a connection, and it reaches nothing outside that network. The worker sets `Extensions__Runners__Dotnet` to
   `package-host-dotnet:5310`, `Extensions__Runners__Python` to `package-host-python:5310` and `Extensions__Runners__Node` to `package-host-node:5310`.
 - **The application package host** is `application-package-host`, behind the `application-packages` profile. `docker compose --profile application-packages up -d application-package-host` starts it and `docker compose up` does not.
-  It runs the `axis-package-host-node` image under the `runsc` runtime, which is gVisor, and runs the code of [an application's packages](package-runners.md#an-applications-packages).
+  It runs the `axis-package-host` image, which holds every runtime and the build tools, under the `runsc` runtime, which is gVisor, and runs the code of [an application's packages](package-runners.md#an-applications-packages).
   gVisor installed and registered with Docker as `runsc` is a prerequisite of that profile only, and `scripts/setup.sh` does it on Linux, see [development](../development.md#setup).
   It has the rules of a package host for its root, environment, secret, port, mount and network, and its own limits, 1 CPU and 1g, which `AXIS_APPLICATION_PACKAGE_HOST_CPUS` and
   `AXIS_APPLICATION_PACKAGE_HOST_MEMORY` change. The worker and the publisher set `Extensions__Runners__Application` to `application-package-host:5310` and ask it only when `Extensions__ApplicationPackages` is `true`.
-- **The images.** Set `AXIS_VERSION` to the tag of the seven images. `AXIS_IMAGE_PREFIX` adds a
+- **The images.** Set `AXIS_VERSION` to the tag of the eight images. `AXIS_IMAGE_PREFIX` adds a
   registry prefix. The comment at the top of `compose.yaml` lists every variable.
 
 The diagram shows the services of the example and the PostgreSQL server that they connect to. The
@@ -370,7 +370,7 @@ configured like `server`.
 
 Two kinds of test keep the example as this section describes it.
 
-- **The smoke test.** `scripts/onprem.test.mjs`, which `scripts/smoke.sh` runs, builds the seven
+- **The smoke test.** `scripts/onprem.test.mjs`, which `scripts/smoke.sh` runs, builds the eight
   production images and installs the example in the order above, against a test PostgreSQL over TLS
   and the example's own identity provider, with a certificate authority that it makes for the run. Its
   additions, such as the scenario role and the modules from `artifacts/modules`, sit in an override

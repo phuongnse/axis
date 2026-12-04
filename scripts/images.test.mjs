@@ -1,14 +1,15 @@
-// Smoke test for the production images axis-server, axis-worker, axis-agent, axis-admin, axis-controlplane and
+// Smoke test for the production images axis-server, axis-worker, axis-agent, axis-admin, axis-controlplane, axis-package-host and
 // axis-package-host-dotnet, -node and -python, which scripts/smoke.sh builds: checks what they hold, and runs the hosts
 // read-only with their settings in /run/secrets files. The test PostgreSQL serves TLS with a certificate from an authority
 // made for the run, and the connection strings set SSL Mode=VerifyFull, which the production hosts require. The hosts that read the
 // installation key also need a key service, so the test writes a key file and wraps the key with `platform key wrap` in axis-admin, see
 // docs/reference/keys-and-data-protection.md#key-policy. Each package
 // host image builds the test package of its language from a read-only source, see
-// docs/reference/extension-packages.md#building-a-package. Requires Docker and openssl. Run from scripts/smoke.sh.
+// docs/reference/extension-packages.md#building-a-package, and axis-package-host builds the Python and the Node.js test package and
+// runs an operation of each in its runners. Requires Docker and openssl. Run from scripts/smoke.sh.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import {
   chmodSync,
   existsSync,
@@ -20,6 +21,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
+import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
@@ -32,7 +34,7 @@ import { issuePostgresCertificate, postgresTlsScript, serverCertificateMount, ve
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const timeout = 20 * 60 * 1000
-const packageHosts = ['axis-package-host-dotnet', 'axis-package-host-node', 'axis-package-host-python']
+const packageHosts = ['axis-package-host', 'axis-package-host-dotnet', 'axis-package-host-node', 'axis-package-host-python']
 const targets = ['axis-server', 'axis-worker', 'axis-agent', 'axis-admin', 'axis-controlplane', ...packageHosts]
 const network = `axis-images-${process.pid}`
 const postgres = `axis-images-postgres-${process.pid}`
@@ -418,7 +420,7 @@ describe('the package host images', () => {
 
   // Builds the source in the image, with the source read-only, and checks the written package.
   const build = (target, { source, id, marker }) => {
-    const extensions = writable(join(work, `${id}-extensions`))
+    const extensions = writable(join(work, `${target}-${id}-extensions`))
     const unchanged = listing(source)
     const output = buildPackage({ image: image(target), source, extensions, cache })
     assert.match(output, new RegExp(`Built ${id} 1\\.0\\.0 in ${id}/1\\.0\\.0/\\.`))
@@ -427,6 +429,138 @@ describe('the package host images', () => {
     assert.equal(statSync(manifest).uid, packageUid, 'the package is not owned by the image user')
     if (marker) assert.ok(existsSync(join(extensions, id, '1.0.0', marker)), `${marker} was not written`)
     assert.deepEqual(listing(source), unchanged, 'the build changed its source')
+    return extensions
+  }
+
+  // The Python test package's source in a read-only folder: its adapter and a requirements.txt with the wheel of its one dependency.
+  // `target` is the image whose own Python writes the wheel, and `name` keeps the folders of one test from another's.
+  const pythonSource = (name, target) => {
+    const source = join(work, `${name}-python-source`)
+    copyReadable(join(root, 'tests/packages/PythonPackage/package'), source)
+    const dependency = join(work, `${name}-python-dependency`)
+    copyReadable(join(root, 'tests/packages/PythonPackage/dependency'), dependency)
+    const wheels = writable(join(source, 'wheels'))
+    // The wheel is a zip of the dependency, written with the image's own Python as ZipFile.CreateFromDirectory does it
+    // in tests/Axis.PackageHost.Tests: each file at its path relative to the folder.
+    run([
+      'run',
+      '--rm',
+      '--entrypoint',
+      'python3',
+      '-v',
+      `${dependency}:/dependency:ro`,
+      '-v',
+      `${wheels}:/wheels`,
+      image(target),
+      '-c',
+      [
+        'import os, sys, zipfile',
+        'with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as archive:',
+        '    for folder, _, names in os.walk("/dependency"):',
+        '        for name in sorted(names):',
+        '            path = os.path.join(folder, name)',
+        '            archive.write(path, os.path.relpath(path, "/dependency"))',
+      ].join('\n'),
+      `/wheels/${wheel}`,
+    ])
+    const hash = createHash('sha256').update(readFileSync(join(wheels, wheel))).digest('hex')
+    writeFileSync(join(source, 'requirements.txt'), `./wheels/${wheel} --hash=sha256:${hash}\n`)
+    chmodSync(join(source, 'requirements.txt'), 0o644)
+    return source
+  }
+
+  // The files of a built package, each path written with `/` and mapped to its content in base64, as a `build` answer and a
+  // `start` with files hold them. Symbolic links are left out, as the host's `built` answer leaves them out.
+  const builtFiles = (folder) => {
+    const files = {}
+    for (const entry of readdirSync(folder, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile()) continue
+      const path = join(entry.parentPath, entry.name)
+      files[path.slice(folder.length + 1).split('\\').join('/')] = readFileSync(path).toString('base64')
+    }
+    return files
+  }
+
+  // Starts the image as a host, sends a `start` with the built package's files and a `run` of `greet`, and checks the
+  // `result` and the `usage` after it, the way the worker and the publisher call application-package-host.
+  const callGreet = async ({ target, extensions, id, expected }) => {
+    const container = run(['run', '-d', '--read-only', '--tmpfs', '/tmp', '-p', '127.0.0.1::5310', image(target), 'host'])
+    containers.push(container)
+    const port = Number(run(['port', container, '5310/tcp']).split('\n')[0].split(':').pop())
+    const logs = () => {
+      const result = docker(['logs', container])
+      return `${result.stdout}${result.stderr}`
+    }
+
+    // Docker's port proxy accepts a connection before the host listens and then closes it, so the host's own start-up line
+    // says when it is ready, for up to 60 seconds.
+    let started = false
+    for (let i = 0; i < 60 && !started; i++) {
+      if (i > 0) await new Promise((resolve) => setTimeout(resolve, 1000))
+      started = /Application started/.test(logs())
+    }
+    assert.ok(started, `the host did not start within 60 seconds\n${logs()}`)
+    const socket = await new Promise((resolve, reject) => {
+      const connected = net.connect(port, '127.0.0.1')
+      connected.once('connect', () => resolve(connected))
+      connected.once('error', reject)
+    })
+
+    const lines = []
+    const waiting = []
+    let pending = ''
+    let closed = false
+    const settle = () => {
+      while (waiting.length && (lines.length || closed)) waiting.shift()(lines.shift())
+    }
+    socket.setEncoding('utf8')
+    socket.on('data', (chunk) => {
+      pending += chunk
+      let end
+      while ((end = pending.indexOf('\n')) >= 0) {
+        lines.push(pending.slice(0, end))
+        pending = pending.slice(end + 1)
+      }
+      settle()
+    })
+    socket.on('close', () => {
+      closed = true
+      settle()
+    })
+    socket.on('error', () => {})
+    // The next line, or undefined when the connection closed or nothing came in 120 seconds, as a runner needs time to load.
+    const next = () =>
+      new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(undefined), 120_000)
+        waiting.push((line) => {
+          clearTimeout(timer)
+          resolve(line)
+        })
+        settle()
+      })
+    const send = (message) => socket.write(`${JSON.stringify(message)}\n`)
+
+    try {
+      send({
+        type: 'start',
+        package: id,
+        version: '1.0.0',
+        proxy: '127.0.0.1:5311',
+        proxyToken: 'smoke',
+        tenant: 'smoke',
+        files: builtFiles(join(extensions, id, '1.0.0')),
+      })
+      const ready = JSON.parse((await next()) ?? '{}')
+      assert.equal(ready.type, 'ready', `${id} did not answer ready\n${logs()}`)
+      send({ type: 'run', operation: 'greet', operationId: randomUUID(), input: { name: 'Axis' }, bindings: { urls: {}, secrets: {} } })
+      const result = JSON.parse((await next()) ?? '{}')
+      assert.equal(result.type, 'result', `${id} did not answer a result: ${JSON.stringify(result)}\n${logs()}`)
+      assert.match(result.output.greeting, expected)
+      const usage = JSON.parse((await next()) ?? '{}')
+      assert.equal(usage.type, 'usage', `${id} sent no usage after the result\n${logs()}`)
+    } finally {
+      socket.destroy()
+    }
   }
 
   for (const target of packageHosts) {
@@ -460,37 +594,7 @@ describe('the package host images', () => {
   })
 
   test('axis-package-host-python builds the Python test package from a read-only source', { timeout }, () => {
-    const source = join(work, 'python-source')
-    copyReadable(join(root, 'tests/packages/PythonPackage/package'), source)
-    const dependency = join(work, 'python-dependency')
-    copyReadable(join(root, 'tests/packages/PythonPackage/dependency'), dependency)
-    const wheels = writable(join(source, 'wheels'))
-    // The wheel is a zip of the dependency, written with the image's own Python as ZipFile.CreateFromDirectory does it
-    // in tests/Axis.PackageHost.Tests: each file at its path relative to the folder.
-    run([
-      'run',
-      '--rm',
-      '--entrypoint',
-      'python3',
-      '-v',
-      `${dependency}:/dependency:ro`,
-      '-v',
-      `${wheels}:/wheels`,
-      image('axis-package-host-python'),
-      '-c',
-      [
-        'import os, sys, zipfile',
-        'with zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as archive:',
-        '    for folder, _, names in os.walk("/dependency"):',
-        '        for name in sorted(names):',
-        '            path = os.path.join(folder, name)',
-        '            archive.write(path, os.path.relpath(path, "/dependency"))',
-      ].join('\n'),
-      `/wheels/${wheel}`,
-    ])
-    const hash = createHash('sha256').update(readFileSync(join(wheels, wheel))).digest('hex')
-    writeFileSync(join(source, 'requirements.txt'), `./wheels/${wheel} --hash=sha256:${hash}\n`)
-    chmodSync(join(source, 'requirements.txt'), 0o644)
+    const source = pythonSource('python-host', 'axis-package-host-python')
     build('axis-package-host-python', { source, id: 'python-test-package', marker: 'axis_fixture_dependency/__init__.py' })
   })
 
@@ -508,5 +612,34 @@ describe('the package host images', () => {
       "import sys; sys.path.insert(0, '/app/sdk/python'); import axis_sdk; print(axis_sdk.RetryableError.__name__)",
     ])
     assert.equal(output, 'RetryableError')
+  })
+
+  test('axis-package-host holds Node.js, npm, Python 3, pip and both runners', { timeout }, () => {
+    const entrypoint = (...command) => run(['run', '--rm', '--entrypoint', command[0], image('axis-package-host'), ...command.slice(1)])
+    assert.match(entrypoint('node', '--version'), /^v24\./)
+    assert.match(entrypoint('npm', '--version'), /^\d+\./)
+    assert.match(entrypoint('python3', '-m', 'pip', '--version'), /^pip \d+/)
+    entrypoint('test', '-f', '/app/sdk/node/runner.js')
+    assert.equal(
+      entrypoint('python3', '-I', '-B', '-c', "import sys; sys.path.insert(0, '/app/sdk/python'); import axis_sdk; print(axis_sdk.RetryableError.__name__)"),
+      'RetryableError',
+    )
+  })
+
+  test('axis-package-host builds a Python and a Node.js package and runs an operation of each in its runners', { timeout }, async () => {
+    const python = build('axis-package-host', {
+      source: pythonSource('every-runtime', 'axis-package-host'),
+      id: 'python-test-package',
+      marker: 'axis_fixture_dependency/__init__.py',
+    })
+    const nodeSource = join(work, 'every-runtime-node-source')
+    copyReadable(join(root, 'tests/packages/node-test-package'), nodeSource, (name) => name === 'node_modules')
+    const node = build('axis-package-host', {
+      source: nodeSource,
+      id: 'node-test-package',
+      marker: 'node_modules/axis-test-dependency/package.json',
+    })
+    await callGreet({ target: 'axis-package-host', extensions: python, id: 'python-test-package', expected: /^Hello, Axis$/ })
+    await callGreet({ target: 'axis-package-host', extensions: node, id: 'node-test-package', expected: /Axis/ })
   })
 })

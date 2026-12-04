@@ -3,8 +3,8 @@
 ## Production images and Axis.Admin
 
 The production images and the admin tool are the same in development as in an install. The
-`Dockerfile` has eight production targets, `axis-server`, `axis-worker`, `axis-agent`, `axis-admin`,
-`axis-controlplane` and the package host images `axis-package-host-dotnet`, `axis-package-host-node` and
+`Dockerfile` has nine production targets, `axis-server`, `axis-worker`, `axis-agent`, `axis-admin`,
+`axis-controlplane` and the package host images `axis-package-host`, `axis-package-host-dotnet`, `axis-package-host-node` and
 `axis-package-host-python`, which hold no samples, development settings or source control metadata. Build one
 with `docker build --target axis-server --build-arg AXIS_VERSION=<version> .`. The default target is
 the development server. `scripts/smoke.sh` builds each image once, up to three attempts with

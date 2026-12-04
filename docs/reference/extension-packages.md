@@ -258,6 +258,14 @@ A [`build` message](package-runners.md#the-runner-protocol) runs the same checks
   `<extensions>` folder must be writable by that user. The build needs a writable root file system, see
   [images](installation.md#images).
 
+- **In `axis-package-host`.** The `build` or `test` message that a caller sends to `application-package-host` runs in
+  `axis-package-host`, because that host builds, tests and runs an application's packages of every language, see
+  [an application's packages](package-runners.md#an-applications-packages). The image holds Node.js 24 with npm, Python 3
+  with pip, Trivy and the runners of every language, so one image serves a package of any language.
+- **The operator's build** _(planned, #5447)_. The operator builds every package of an installation, whatever its language,
+  with `docker run ... axis-package-host build /source`. A `build` in `axis-package-host-dotnet`, `axis-package-host-node` or
+  `axis-package-host-python` fails at once with an error that names `axis-package-host`.
+
 - **Checks, in this order.** The first refusal stops the build, so a later step never runs after it.
   1. The manifest, as [Loading](#loading) checks it, with `AXC0132` to `AXC0138`. Each problem is printed
      with its code, file and JSON Pointer. The folder name check is left out, because the build names the

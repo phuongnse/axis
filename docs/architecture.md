@@ -84,8 +84,8 @@ flowchart LR
   worker, in a container for each runtime, see [images](reference/installation.md#images). The worker
   sends each attempt to a runner, and loads package code itself only in Development. An installation's package runs in runners
   that every tenant shares. See [package runners](reference/package-runners.md#package-runners).
-- **The application package host.** The `application-package-host` container runs the `axis-package-host-node`
-  image under gVisor (`runsc`). It runs an application's own packages in runners that serve only its tenant.
+- **The application package host.** The `application-package-host` container runs the `axis-package-host`
+  image, which holds every runtime and the build tools, under gVisor (`runsc`). It runs an application's own packages in runners that serve only its tenant.
   Compose starts it behind the `application-packages` profile, and the chart does so with
   `applicationPackageHost.enabled`. With `Extensions:ApplicationPackages` on, the worker checks at start that it runs under gVisor.
   See [an application's packages](reference/package-runners.md#an-applications-packages).
@@ -199,7 +199,8 @@ Axis ships as production images, as
 - `axis-admin` runs `Axis.Admin` and the publisher, `axis-admin publisher`, and holds the
   PostgreSQL 18 client tools.
 - `axis-package-host-dotnet`, `axis-package-host-node` and `axis-package-host-python` build extension packages
-  and run package runners for their runtime, see [images](reference/installation.md#images).
+  and run package runners for their runtime, and `axis-package-host` holds every runtime for an application's
+  packages, see [images](reference/installation.md#images).
 - `axis-controlplane` runs `Axis.ControlPlane` and also holds the operator's commands,
   `Axis.ControlPlane.Admin`. It is not part of an installation, and
   `deploy/helm/axis-controlplane/` installs it, see [control plane](reference/control-plane.md#image-and-chart).
