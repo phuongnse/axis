@@ -113,6 +113,10 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
     - **Shared helpers.** The shared helpers of `tests/e2e`, outside `specs/`, `ui/` and the `*.test.ts`
       files, hold no platform text written out. A test in `tests/e2e/texts.test.ts` fails when the
       baseline names any other file.
+    - **Journeys and sample applications.** A journey spec, whose name ends in `-journey`, and a spec of a
+      sample application (`approvals-*`, `asset-*`, `leave-request*`, `purchase-request*`,
+      `service-desk*`) are not in the baseline. A test in `tests/e2e/texts.test.ts` fails when the
+      baseline names one.
   - **Vitest tests.** _(planned, #5465)_ Lint refuses a platform text written out in a Vitest test.
 - **Errors by type.** _(planned, #5481)_ A .NET test checks a problem answer by its `type`, not its
   title, through a shared assertion that prints the whole answer when it fails.
