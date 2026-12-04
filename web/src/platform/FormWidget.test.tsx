@@ -34,6 +34,7 @@ import type { EntityWidgetMetadata, FieldMetadata, FieldType, WidgetAccess } fro
 import { TextProvider } from './TextProvider'
 import type { TextCatalog } from './texts'
 import { platformCatalog, text, textPattern } from '../test/texts'
+import { escapeRegExp } from '../test/textPattern'
 import { ThemeModeProvider } from './theme'
 import { NarrowWidthOverride } from './useNarrowWidth'
 import type { ThemeMode } from './themeMode'
@@ -963,7 +964,10 @@ describe('FormWidget', () => {
 
     expect(await screen.findByText('Worked out by the server.')).toHaveAttribute('id', 'total-help')
     expect(screen.getByTestId('field-value-total')).not.toHaveAttribute('aria-describedby')
-    expect(screen.getByRole('button', { name: 'Add Software' })).toHaveAttribute('aria-describedby', 'software-help')
+    expect(screen.getByRole('button', { name: text('shell.form.addNamed', { field: 'Software' }) })).toHaveAttribute(
+      'aria-describedby',
+      'software-help',
+    )
   })
 
   it('shows a file field help text without tying the upload button to it', async () => {
@@ -995,7 +999,7 @@ describe('FormWidget', () => {
     await userEvent.type(title, '!')
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
-    expect(await screen.findByTestId('form-conflict')).toHaveTextContent('This record has changed since you opened it.')
+    expect(await screen.findByTestId('form-conflict')).toHaveTextContent(text('shell.form.conflict'))
     await userEvent.click(screen.getByRole('button', { name: text('shell.form.reload') }))
 
     await waitFor(() => expect(screen.getByRole('textbox', { name: 'Headline' })).toHaveValue('Changed elsewhere'))
@@ -1123,7 +1127,7 @@ describe('FormWidget', () => {
     // The builder opens over the lookup, after it in the document, so its steps use the newest dialog.
     const builder = screen.getAllByRole('dialog').at(-1)!
     await userEvent.click(within(builder).getAllByRole('combobox', { name: text('shell.table.filterOperator') })[0])
-    await chooseOption('contains')
+    await chooseOption(text('shell.table.filterOp.contains'))
     await userEvent.type(within(builder).getByRole('textbox', { name: text('shell.table.filterValue') }), 'off')
     await userEvent.click(within(builder).getByRole('button', { name: text('shell.table.filterApply') }))
 
@@ -1237,29 +1241,33 @@ describe('FormWidget', () => {
     const announcement = screen.getByTestId('references-software-announcement')
     expect(announcement).toHaveAttribute('aria-live', 'polite')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add Software' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.addNamed', { field: 'Software' }) }))
     await userEvent.click(await within(await screen.findByRole('dialog')).findByText('Word'))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(announcement).toHaveTextContent('Added Word')
+    expect(announcement).toHaveTextContent(text('shell.form.added', { name: 'Word' }))
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add Software' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.addNamed', { field: 'Software' }) }))
     await userEvent.click(await within(await screen.findByRole('dialog')).findByText('Sheets'))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(announcement).toHaveTextContent('Added Sheets')
+    expect(announcement).toHaveTextContent(text('shell.form.added', { name: 'Sheets' }))
     const list = screen.getByRole('list', { name: 'Software' })
     expect(
       within(list)
         .getAllByRole('listitem')
         .map((item) => item.firstChild?.textContent),
     ).toEqual(['Word', 'Sheets'])
-    expect(screen.getByRole('button', { name: 'Remove Word' }).querySelector('.anticon-delete')).not.toBeNull()
+    expect(
+      screen
+        .getByRole('button', { name: `${text('shell.form.removeReference')} Word` })
+        .querySelector('.anticon-delete'),
+    ).not.toBeNull()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Remove Word' }))
-    expect(announcement).toHaveTextContent('Removed Word')
-    expect(screen.getByRole('button', { name: 'Add Software' })).toHaveFocus()
-    expect(screen.queryByRole('button', { name: 'Remove Word' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: `${text('shell.form.removeReference')} Word` }))
+    expect(announcement).toHaveTextContent(text('shell.form.removed', { name: 'Word' }))
+    expect(screen.getByRole('button', { name: text('shell.form.addNamed', { field: 'Software' }) })).toHaveFocus()
+    expect(screen.queryByRole('button', { name: `${text('shell.form.removeReference')} Word` })).not.toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add Software' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.addNamed', { field: 'Software' }) }))
     await userEvent.click(await within(await screen.findByRole('dialog')).findByText('Visio'))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
@@ -1279,7 +1287,7 @@ describe('FormWidget', () => {
     renderForm(noteId, softwareWidget)
     await screen.findByText('Sheets')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add Software' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.addNamed', { field: 'Software' }) }))
     await userEvent.click(await within(await screen.findByRole('dialog')).findByText('Word'))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
@@ -1308,8 +1316,8 @@ describe('FormWidget', () => {
     renderForm(noteId, softwareWidget)
     await screen.findByText('Sheets')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Remove Word' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Add Software' }))
+    await userEvent.click(screen.getByRole('button', { name: `${text('shell.form.removeReference')} Word` }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.addNamed', { field: 'Software' }) }))
     await userEvent.click(await within(await screen.findByRole('dialog')).findByText('Word'))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
@@ -1326,7 +1334,7 @@ describe('FormWidget', () => {
     renderForm(noteId, softwareWidget)
 
     expect(await screen.findByText(wordId)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: `Remove ${wordId}` })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: `${text('shell.form.removeReference')} ${wordId}` })).toBeInTheDocument()
   })
 
   describe('record pages', () => {
@@ -1339,8 +1347,12 @@ describe('FormWidget', () => {
 
       const group = await screen.findByTestId('reference-category')
       const names = Array.from(group.querySelectorAll('button, a')).map((control) => control.getAttribute('aria-label'))
-      expect(names).toEqual(['Choose…', 'Open Office', 'Clear'])
-      const open = within(group).getByRole('link', { name: 'Open Office' })
+      expect(names).toEqual([
+        text('shell.form.choose'),
+        `${text('shell.form.openRecord')} Office`,
+        text('shell.form.clear'),
+      ])
+      const open = within(group).getByRole('link', { name: `${text('shell.form.openRecord')} Office` })
       expect(open).toHaveAttribute('href', `/e2e/records/category/${categoryId}`)
       expect(open.querySelector('.anticon-export')).not.toBeNull()
       expect(buttonVariant(open)).toBe('outlined')
@@ -1416,7 +1428,9 @@ describe('FormWidget', () => {
 
       const list = await screen.findByRole('list', { name: 'Software' })
       expect(within(list).getByRole('link', { name: 'Word' })).toHaveAttribute('href', `/e2e/software/${wordId}`)
-      expect(within(list).getByRole('button', { name: 'Remove Word' })).toBeInTheDocument()
+      expect(
+        within(list).getByRole('button', { name: `${text('shell.form.removeReference')} Word` }),
+      ).toBeInTheDocument()
     })
 
     it('shows an entry of a set of references as text when its label is missing', async () => {
@@ -1443,8 +1457,12 @@ describe('FormWidget', () => {
 
     expect(await screen.findByTestId('field-value-software')).toHaveTextContent('Word, Sheets')
     expect(screen.queryByRole('textbox', { name: 'Software' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Add Software' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^Remove / })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: text('shell.form.addNamed', { field: 'Software' }) }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: new RegExp(`^${escapeRegExp(text('shell.form.removeReference'))} `) }),
+    ).not.toBeInTheDocument()
   })
 
   describe('read-only values as plain text', () => {
@@ -1873,7 +1891,11 @@ describe('FormWidget', () => {
     renderForm(noteId, sectionsWidget)
 
     expect(await screen.findByRole('textbox', { name: 'Headline' })).toHaveValue('Buy paper')
-    expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual(['Main', 'Details', 'History'])
+    expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual([
+      'Main',
+      'Details',
+      text('shell.history.title'),
+    ])
     expect(screen.getByTestId('field-value-code')).toHaveTextContent('N-1')
     expect(screen.getByLabelText('Priority')).toHaveValue('7')
     expect(screen.queryByLabelText('Handled')).not.toBeInTheDocument()
@@ -1889,7 +1911,11 @@ describe('FormWidget', () => {
     })
 
     expect(await screen.findByRole('textbox', { name: 'Headline' })).toHaveValue('Buy paper')
-    expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual(['Main', 'Details', 'History'])
+    expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual([
+      'Main',
+      'Details',
+      text('shell.history.title'),
+    ])
   })
 
   it('puts each field in a column of its width, and a field without a width on the whole row', async () => {
@@ -2421,9 +2447,12 @@ describe('FormWidget', () => {
     renderForm(noteId, noteWidget, undefined, undefined, { labelKey: 'notes.nav', to: '/e2e/notes?pageSize=10' })
 
     expect(await screen.findByTestId('record-not-found')).toHaveTextContent(
-      'This record does not exist, or you cannot open it. Go to Notes',
+      `${text('shell.record.notFound')} ${text('shell.record.goToList', { page: 'Notes' })}`,
     )
-    expect(screen.getByRole('link', { name: 'Go to Notes' })).toHaveAttribute('href', '/e2e/notes?pageSize=10')
+    expect(screen.getByRole('link', { name: text('shell.record.goToList', { page: 'Notes' }) })).toHaveAttribute(
+      'href',
+      '/e2e/notes?pageSize=10',
+    )
     expect(screen.queryByTestId('not-found')).toBeNull()
   })
 
