@@ -2,6 +2,8 @@ import { expect, test } from './test'
 import type { Page } from '@playwright/test'
 import { csrfHeaders } from './csrf'
 import { expectShown, fieldLabel, fieldValue, shownValue } from './fields'
+import { applicationText } from './picker-labels'
+import { purchaseRequests } from './server-settings'
 
 // Specs run in parallel against one database, so each test looks only for the request and the tasks
 // it creates. They use Operations, whose head is manager-2, so that the per-department test keeps the
@@ -40,7 +42,11 @@ export async function createRequest(page: Page, prefix: string, unitPrice: numbe
 /** Opens the request form and submits the request. */
 export async function submit(page: Page, id: string, title: string) {
   await page.goto(`/purchasing/purchaserequestform/${id}`)
-  await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(title)
+  const titleField = page.getByRole('textbox', {
+    name: await applicationText(purchaseRequests, 'purchaseRequest.title'),
+    exact: true,
+  })
+  await expect(titleField).toHaveValue(title)
   await page.getByRole('button', { name: 'Submit', exact: true }).click()
   await expect(page.getByTestId('form-started')).toBeVisible()
 }

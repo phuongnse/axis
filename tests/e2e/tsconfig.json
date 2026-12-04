@@ -22,6 +22,8 @@
     "dialogs.test.ts",
     "texts.ts",
     "texts.test.ts",
+    "picker-labels.ts",
+    "picker-labels.test.ts",
     "design-drag.ts",
     "design-drag.test.ts",
     "select.ts",
