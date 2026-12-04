@@ -1,17 +1,17 @@
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import { platformCatalog } from '../test/texts'
 import { CopyableId } from './CopyableId'
 import { TextProvider } from './TextProvider'
 
-const texts = { 'shell.copy.copy': 'Copy', 'shell.copy.copied': 'Copied' }
 const id = '0af7651916cd43dd8448eb211c80319c'
 
 function renderId() {
   const writeText = vi.fn().mockResolvedValue(undefined)
   Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
   render(
-    <TextProvider catalogs={[{ texts, fallbackTexts: texts }]} development={false}>
+    <TextProvider catalogs={[platformCatalog]} development={false}>
       <CopyableId id={id} />
     </TextProvider>,
   )
