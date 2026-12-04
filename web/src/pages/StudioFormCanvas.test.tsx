@@ -568,7 +568,7 @@ describe('the Design tab of a form', () => {
     const checkbox = within(screen.getByTestId('studio-design-panel')).getByRole('checkbox', { name: 'Read-only' })
     expect(checkbox).toBeChecked()
     expect(checkbox).toBeDisabled()
-    expect(screen.getByTestId('studio-design-panel')).toHaveTextContent('Axis fills this field')
+    expect(screen.getByTestId('studio-design-panel')).toHaveTextContent('This field is filled in automatically')
   })
 
   it('picks a step on the steps bar, shows its title in the panel and shows its sections', async () => {

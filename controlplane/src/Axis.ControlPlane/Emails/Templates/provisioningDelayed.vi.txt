@@ -4,6 +4,6 @@ Chào {{name}},
 
 Bản dùng thử cần thêm thời gian để chuẩn bị. Đội ngũ của chúng tôi đang xử lý, bạn không cần làm gì thêm.
 
-Chúng tôi sẽ gửi email ngay khi bạn có thể đăng nhập.
+Email mới sẽ đến ngay khi bạn có thể đăng nhập.
 
 Đội ngũ Axis

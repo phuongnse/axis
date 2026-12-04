@@ -150,7 +150,7 @@ public sealed partial class TenantRealmAccountRulesTests(KeycloakFixture keycloa
 
         Assert.Equal("signIn", KeycloakSignIn.Page(html));
         Assert.Equal(
-            "If the email or username matches an account, we sent it a link to set a new password.",
+            "If the email or username matches an account, a link to set a new password has been sent to its email.",
             KeycloakSignIn.Property(html, "notice"));
         Assert.Null(KeycloakSignIn.Error(html));
         Assert.Equal("en", KeycloakSignIn.Property(html, "locale"));
