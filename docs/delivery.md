@@ -570,7 +570,7 @@ issues, pull requests and sub-issues.
 [nexkit-checklist]: https://github.com/phuongnse/nexkit/blob/main/docs/configuration.md#review-checklist
 [nexkit-app]: https://github.com/phuongnse/nexkit/blob/main/docs/configuration.md#the-github-app
 [nexkit-trust]: https://github.com/phuongnse/nexkit/blob/main/docs/autopilot.md#vouching-for-an-issue
-[nexkit-dependabot]: https://github.com/phuongnse/nexkit/blob/main/docs/autopilot.md#dependabot-advisories
+[nexkit-dependabot]: https://github.com/phuongnse/nexkit/blob/main/docs/dependabot-advisories.md
 [nexkit-person-review]: https://github.com/phuongnse/nexkit/blob/main/docs/own-pull-requests.md#reviewing-your-own-pull-requests
 [nexkit-branches]: https://github.com/phuongnse/nexkit/blob/main/docs/stages.md#branches-of-closed-work
 [nexkit-labels]: https://github.com/phuongnse/nexkit/blob/main/docs/autopilot.md#order-issues-and-steer-them-with-labels
