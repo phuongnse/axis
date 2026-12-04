@@ -38,7 +38,7 @@ public sealed class AdminTenantBackupTests(AdminBackupFixture fixture) : IClassF
 
         var result = await fixture.BackupAsync(file);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal([$"{fixture.TenantId} dump ok", $"{fixture.TenantId} archive ok"], result.Output);
         Assert.Empty(result.Error);
         Assert.Equal([file], Directory.GetFiles(folder.Path));
@@ -107,14 +107,14 @@ public sealed class AdminTenantBackupTests(AdminBackupFixture fixture) : IClassF
         var scenario = fixture.Scenario;
         var mainId = scenario.NewTenantId();
         var previewId = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(mainId, $"{mainId}.example.test")).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(AdminScenario.PreviewArgs(previewId, mainId, $"{previewId}.example.test"), withClientSecret: false)).Exit);
+        (await scenario.CreateAsync(mainId, $"{mainId}.example.test")).AssertExit(0);
+        (await scenario.RunAsync(AdminScenario.PreviewArgs(previewId, mainId, $"{previewId}.example.test"), withClientSecret: false)).AssertExit(0);
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.tar");
 
         var result = await scenario.RunAsync(["tenant", "backup", previewId, "--out", file, .. AdminScenario.BackupKeyArgs], path: fixture.Tools.PathSetting);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         using var manifest = JsonDocument.Parse(ReadArchive(file, folder.Path).Manifest);
         Assert.Equal(mainId, manifest.RootElement.GetProperty("directory").GetProperty("previewOf").GetString());
     }
@@ -131,7 +131,7 @@ public sealed class AdminTenantBackupTests(AdminBackupFixture fixture) : IClassF
 
         var result = await fixture.BackupAsync(file);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         using var manifest = JsonDocument.Parse(ReadArchive(file, folder.Path).Manifest);
         var packages = manifest.RootElement.GetProperty("packages").EnumerateArray()
             .ToDictionary(p => $"{p.GetProperty("id").GetString()} {p.GetProperty("version").GetString()}", p => p.GetProperty("required").GetBoolean());
@@ -163,8 +163,11 @@ public sealed class AdminTenantBackupTests(AdminBackupFixture fixture) : IClassF
         var file = Path.Combine(folder.Path, "backup.tar");
         try
         {
-            await Polling.WaitUntilAsync(() => Task.FromResult(created.Count >= 3 || writer.IsFaulted), "The writer did not create three records.");
-            Assert.False(writer.IsFaulted, "Creating records failed.");
+            var progress = await Polling.WaitForAsync(
+                () => (Created: created.Count, WriterFaulted: writer.IsFaulted),
+                state => state.Created >= 3 || state.WriterFaulted,
+                "The writer did not create three records.");
+            Assert.False(progress.WriterFaulted, "Creating records failed.");
             before = [.. created];
             result = await fixture.BackupAsync(file);
         }
@@ -174,7 +177,7 @@ public sealed class AdminTenantBackupTests(AdminBackupFixture fixture) : IClassF
             await writer;
         }
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         var archive = ReadArchive(file, folder.Path);
         var restored = await fixture.NewDatabaseAsync("restored");
         await fixture.Tools.RestoreAsync(archive.DumpFile, CancellationToken, "--no-owner", "--no-privileges", "-d", new NpgsqlConnectionStringBuilder(restored).Database!);
@@ -195,7 +198,7 @@ public sealed class AdminTenantBackupTests(AdminBackupFixture fixture) : IClassF
 
         var result = await fixture.BackupAsync(file);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         var archive = ReadArchive(file, folder.Path);
         using var manifest = JsonDocument.Parse(archive.Manifest);
         var counts = manifest.RootElement.GetProperty("counts").EnumerateObject().ToDictionary(count => count.Name, count => count.Value.GetInt64());
@@ -247,7 +250,7 @@ public sealed class AdminTenantBackupTests(AdminBackupFixture fixture) : IClassF
 
         var result = await fixture.BackupAsync(file);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         var row = await fixture.Scenario.RowAsync(fixture.TenantId);
         string[] secrets =
         [
@@ -282,7 +285,7 @@ public sealed class AdminTenantBackupTests(AdminBackupFixture fixture) : IClassF
 
         var result = await fixture.Scenario.RunAsync(["tenant", "backup", "no-such-tenant", "--out", file, .. AdminScenario.BackupKeyArgs], path: fixture.Tools.PathSetting);
 
-        Assert.Equal(2, result.Exit);
+        result.AssertExit(2);
         Assert.Empty(result.Output);
         Assert.Single(result.Error);
         Assert.Empty(Directory.GetFileSystemEntries(folder.Path));
@@ -301,7 +304,7 @@ public sealed class AdminTenantBackupTests(AdminBackupFixture fixture) : IClassF
 
         var result = await fixture.Scenario.RunAsync(["tenant", "backup", id, "--out", file, .. AdminScenario.BackupKeyArgs], path: fixture.Tools.PathSetting);
 
-        Assert.Equal(2, result.Exit);
+        result.AssertExit(2);
         Assert.Empty(result.Output);
         Assert.Contains("provisioning", result.Error[0], StringComparison.Ordinal);
         Assert.Empty(Directory.GetFileSystemEntries(folder.Path));
@@ -317,7 +320,7 @@ public sealed class AdminTenantBackupTests(AdminBackupFixture fixture) : IClassF
 
         var result = await fixture.BackupAsync(file);
 
-        Assert.Equal(2, result.Exit);
+        result.AssertExit(2);
         Assert.Empty(result.Output);
         Assert.Equal([1, 2, 3], await File.ReadAllBytesAsync(file, CancellationToken));
         Assert.Equal([file], Directory.GetFileSystemEntries(folder.Path));
@@ -337,16 +340,16 @@ public sealed class AdminTenantBackupTests(AdminBackupFixture fixture) : IClassF
         var noKey = await scenario.RunAsync(["tenant", "backup", fixture.TenantId, "--out", file], path: fixture.Tools.PathSetting);
         var twice = await scenario.RunAsync(["tenant", "backup", fixture.TenantId, "--out", file, "--out", file, .. AdminScenario.BackupKeyArgs], path: fixture.Tools.PathSetting);
 
-        Assert.Equal(2, noFolder.Exit);
-        Assert.Equal(2, noTool.Exit);
+        noFolder.AssertExit(2);
+        noTool.AssertExit(2);
         Assert.Contains("pg_dump", noTool.Error[0], StringComparison.Ordinal);
-        Assert.Equal(2, noPath.Exit);
+        noPath.AssertExit(2);
         Assert.Contains("PATH", noPath.Error[0], StringComparison.Ordinal);
-        Assert.Equal(2, noOut.Exit);
+        noOut.AssertExit(2);
         Assert.StartsWith("Usage:", noOut.Error[0], StringComparison.Ordinal);
-        Assert.Equal(2, noKey.Exit);
+        noKey.AssertExit(2);
         Assert.StartsWith("Usage:", noKey.Error[0], StringComparison.Ordinal);
-        Assert.Equal(2, twice.Exit);
+        twice.AssertExit(2);
         Assert.Empty(Directory.GetFileSystemEntries(folder.Path));
         await scenario.AssertNoSecretsAsync();
     }
@@ -363,7 +366,7 @@ public sealed class AdminTenantBackupTests(AdminBackupFixture fixture) : IClassF
 
         var result = await fixture.Scenario.RunAsync(["tenant", "backup", fixture.TenantId, "--out", file, .. AdminScenario.BackupKeyArgs], path: tools.Path);
 
-        Assert.Equal(1, result.Exit);
+        result.AssertExit(1);
         Assert.Equal([$"{fixture.TenantId} dump failed: pg_dump exited with code 3"], result.Output);
         Assert.Empty(result.Error);
         Assert.Empty(Directory.GetFileSystemEntries(folder.Path));
@@ -440,7 +443,7 @@ public sealed class AdminBackupFixture : IAsyncLifetime
         Tools = await PostgresClientTools.CreateAsync();
         TenantId = Scenario.NewTenantId();
         var create = await Scenario.CreateAsync(TenantId, Host);
-        Assert.Equal(0, create.Exit);
+        create.AssertExit(0);
 
         await using (var context = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(Scenario.Platform).Options))
         {

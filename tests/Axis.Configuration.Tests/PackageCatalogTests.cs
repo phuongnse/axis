@@ -40,7 +40,7 @@ public sealed class PackageCatalogTests
         var manifest = catalog.ReadManifestJson(TestPackages.Id, "1.0.0");
 
         Assert.NotNull(manifest);
-        Assert.True(JsonElement.DeepEquals(file.RootElement, manifest.Value));
+        JsonAssert.Equal(file.RootElement, manifest.Value);
         Assert.Null(catalog.ReadManifestJson(TestPackages.Id, "9.9.9"));
         Assert.Null(PackageCatalog.Empty.ReadManifestJson(TestPackages.Id, "1.0.0"));
     }

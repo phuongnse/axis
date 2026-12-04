@@ -1,7 +1,7 @@
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { PageScroll } from './PageScroll'
 import { useTableView } from './useTableView'
 
@@ -20,8 +20,6 @@ function Table() {
 }
 
 describe('PageScroll', () => {
-  afterEach(() => vi.restoreAllMocks())
-
   it('keeps the scroll position when a table view changes, by a pushed or a replaced entry', async () => {
     const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
     const router = createMemoryRouter([{ path: '*', element: <Table /> }], { initialEntries: ['/?page=1'] })

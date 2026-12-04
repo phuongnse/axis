@@ -387,7 +387,7 @@ public sealed class EntityProvisionerTests(DataDatabaseFixture database) : IClas
         await using var context = database.CreateContext();
         Assert.False(await context.ProvisionedEntities.AnyAsync(entity => entity.ApplicationId == _applicationId, CancellationToken));
         var entityIds = model.Entities.Select(entity => entity.Id).ToList();
-        Assert.False(await context.ProvisionedEnumValues.AnyAsync(value => entityIds.Contains(value.EntityId), CancellationToken));
+        Assert.Empty(await context.ProvisionedEnumValues.Where(value => entityIds.Contains(value.EntityId)).Select(value => value.EntityId).ToListAsync(CancellationToken));
     }
 
     [Fact]

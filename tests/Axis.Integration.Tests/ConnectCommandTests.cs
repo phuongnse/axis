@@ -63,10 +63,12 @@ public sealed class ConnectCommandTests(PostgreSqlFixture database, KeycloakFixt
                 cancellation.Token,
                 server: factory.Server.CreateHandler());
             int exitCode;
+            (bool CommandEnded, string? CallState) outcome;
             try
             {
-                await Polling.WaitUntilAsync(
-                    async () => command.IsCompleted || await CallStateAsync(tenantDatabase, callId) == "succeeded",
+                outcome = await Polling.WaitForAsync(
+                    async () => (CommandEnded: command.IsCompleted, CallState: await CallStateAsync(tenantDatabase, callId)),
+                    state => state.CommandEnded || state.CallState == "succeeded",
                     "The call did not succeed.",
                     TimeSpan.FromSeconds(90));
             }
@@ -76,9 +78,9 @@ public sealed class ConnectCommandTests(PostgreSqlFixture database, KeycloakFixt
                 exitCode = await command;
             }
 
-            Assert.Equal(0, exitCode);
+            CommandAssert.Exit(0, exitCode, error.ToString());
             Assert.Equal(string.Empty, error.ToString());
-            Assert.Equal("succeeded", await CallStateAsync(tenantDatabase, callId));
+            Assert.Equal("succeeded", outcome.CallState);
             var request = Assert.Single(stub.Requests);
             Assert.Equal("POST", request.Method);
             Assert.Equal("/tenant-x/probe", request.Path);
@@ -123,7 +125,7 @@ public sealed class ConnectCommandTests(PostgreSqlFixture database, KeycloakFixt
                 CancellationToken,
                 server: factory.Server.CreateHandler());
 
-            Assert.Equal(1, exitCode);
+            CommandAssert.Exit(1, exitCode, error.ToString());
             Assert.Contains("test-package", error.ToString(), StringComparison.Ordinal);
             Assert.Contains("1.0.0", error.ToString(), StringComparison.Ordinal);
             Assert.Empty(stub.Requests);
@@ -157,7 +159,7 @@ public sealed class ConnectCommandTests(PostgreSqlFixture database, KeycloakFixt
             }
 
             await two.Cancellation.CancelAsync();
-            Assert.All(await Task.WhenAll(two.CommandA, two.CommandB), exitCode => Assert.Equal(0, exitCode));
+            Assert.All(await Task.WhenAll(two.CommandA, two.CommandB), exitCode => CommandAssert.Exit(0, exitCode, $"{two.ErrorA}{two.ErrorB}"));
             Assert.Equal(string.Empty, two.ErrorA.ToString());
             Assert.Equal(string.Empty, two.ErrorB.ToString());
         });
@@ -174,12 +176,13 @@ public sealed class ConnectCommandTests(PostgreSqlFixture database, KeycloakFixt
             }
 
             var (lateCallId, _, _) = await two.Releases.StageProbeCallAsync(two.TenantDatabase, two.ReleaseId, CancellationToken);
-            await Polling.WaitUntilAsync(
-                () => two.CommandA.IsCompleted && two.CommandB.IsCompleted,
+            await Polling.WaitForAsync(
+                () => (CommandAEnded: two.CommandA.IsCompleted, CommandBEnded: two.CommandB.IsCompleted),
+                state => state.CommandAEnded && state.CommandBEnded,
                 "The instances did not exit after the revoke.",
                 TimeSpan.FromSeconds(60));
 
-            Assert.All(await Task.WhenAll(two.CommandA, two.CommandB), exitCode => Assert.Equal(1, exitCode));
+            Assert.All(await Task.WhenAll(two.CommandA, two.CommandB), exitCode => CommandAssert.Exit(1, exitCode, $"{two.ErrorA}{two.ErrorB}"));
             Assert.NotEqual(string.Empty, two.ErrorA.ToString());
             Assert.NotEqual(string.Empty, two.ErrorB.ToString());
             Assert.Equal("pending", await CallStateAsync(two.TenantDatabase, lateCallId));
@@ -235,14 +238,20 @@ public sealed class ConnectCommandTests(PostgreSqlFixture database, KeycloakFixt
             try
             {
                 await held.Arrived.WaitAsync(TimeSpan.FromSeconds(90), CancellationToken);
-                await Polling.WaitUntilAsync(
-                    () => stub.Requests.Count >= 2 || commandA.IsCompleted || commandB.IsCompleted,
+                await Polling.WaitForAsync(
+                    () => (Requests: stub.Requests.Count, CommandAEnded: commandA.IsCompleted, CommandBEnded: commandB.IsCompleted),
+                    state => state.Requests >= 2 || state.CommandAEnded || state.CommandBEnded,
                     "The second instance did not take the second call.",
                     TimeSpan.FromSeconds(90));
                 held.Release();
-                await Polling.WaitUntilAsync(
-                    async () => commandA.IsCompleted || commandB.IsCompleted
-                        || (await CallStateAsync(tenantDatabase, calls[0].CallId) == "succeeded" && await CallStateAsync(tenantDatabase, calls[1].CallId) == "succeeded"),
+                await Polling.WaitForAsync(
+                    async () => (
+                        CommandAEnded: commandA.IsCompleted,
+                        CommandBEnded: commandB.IsCompleted,
+                        FirstCall: await CallStateAsync(tenantDatabase, calls[0].CallId),
+                        SecondCall: await CallStateAsync(tenantDatabase, calls[1].CallId)),
+                    state => state.CommandAEnded || state.CommandBEnded
+                        || (state.FirstCall == "succeeded" && state.SecondCall == "succeeded"),
                     "The calls did not succeed.",
                     TimeSpan.FromSeconds(90));
                 await test(new TwoInstances(

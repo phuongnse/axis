@@ -102,14 +102,18 @@ test.describe('Studio on a copy of its own', () => {
     const more = band.getByRole('button', { name: 'More actions', exact: true })
 
     // The row folds when the band's actions do not fit, so the window narrows until they fold.
+    // Each attempt gives More actions up to 1 s to show, and a retry narrows the window by 40 px, never below 360 px.
     let width = 768
-    await page.setViewportSize({ width, height: 900 })
+    let attempts = 0
+    await page.setViewportSize({ width: 768, height: 900 })
     await page.goto(`${server.url}/studio?app=PurchaseRequests`)
     await expect(band.getByRole('button', { name: 'New resource…', exact: true })).toBeVisible()
-    while (!(await more.isVisible()) && width > 360) {
-      width -= 40
+    await expect(async () => {
+      width = Math.max(768 - 40 * attempts, 360)
+      attempts++
       await page.setViewportSize({ width, height: 900 })
-    }
+      await expect(more).toBeVisible({ timeout: 1_000 })
+    }).toPass({ intervals: [0], timeout: 30_000 })
 
     await expect(more).toBeVisible()
     await expect(band.getByRole('button', { name: 'Validate', exact: true })).toHaveCount(0)
@@ -204,7 +208,7 @@ test.describe('Studio on a copy of its own', () => {
     const entity = items.find((item) => item.file === 'entities/purchase-request.json')!
 
     await page.goto(`${server.url}/studio?app=PurchaseRequests&resource=${supplier.id}`)
-    await openTab(page, 'Used by')
+    await openTab(page, 'shell.studio.usedBy')
     await page
       .getByTestId('studio-used-by')
       .getByRole('link', { name: 'Purchase request', exact: true })
@@ -236,7 +240,7 @@ test.describe('Studio on a copy of its own', () => {
       await expect(page.getByTestId('studio-saved')).toBeVisible()
 
       await page.goto(`${server.url}/studio?app=PurchaseRequests&resource=${dataSource.id}`)
-      await openTab(page, 'Used by')
+      await openTab(page, 'shell.studio.usedBy')
       await expect(
         page
           .getByTestId('studio-used-by')

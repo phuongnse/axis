@@ -45,7 +45,8 @@ public sealed class AdminTenantPurgeTests(KeycloakFixture keycloak, PostgreSqlFi
         foreach (var realm in _realms)
         {
             using var response = await SendAsync(http, token, HttpMethod.Delete, $"admin/realms/{realm}");
-            Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+            Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+                $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
         }
 
         _handler.Dispose();
@@ -287,7 +288,7 @@ public sealed class AdminTenantPurgeTests(KeycloakFixture keycloak, PostgreSqlFi
         _realms.Add(id);
         var created = await scenario.RunAsync(
             AdminScenario.CreateArgs(id, $"{id}.example.test", $"extra-{id}.example.test"), identityProvider: _handler, extra: Settings(studio));
-        Assert.Equal(0, created.Exit);
+        created.AssertExit(0);
         await WriteStudioFileAsync(studio, id);
         return id;
     }
@@ -298,7 +299,7 @@ public sealed class AdminTenantPurgeTests(KeycloakFixture keycloak, PostgreSqlFi
         var preview = scenario.NewTenantId();
         var created = await scenario.RunAsync(
             AdminScenario.PreviewArgs(preview, id, $"{preview}.example.test"), identityProvider: _handler, extra: Settings(studio));
-        Assert.Equal(0, created.Exit);
+        created.AssertExit(0);
         await WriteStudioFileAsync(studio, preview);
         return (id, preview);
     }

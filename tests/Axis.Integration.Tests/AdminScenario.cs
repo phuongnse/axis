@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using System.Security.Cryptography;
 using Axis.Admin;
 using Axis.Configuration.Tests;
@@ -11,7 +12,11 @@ using Npgsql;
 
 namespace Axis.Integration.Tests;
 
-internal sealed record AdminResult(int Exit, string[] Output, string[] Error);
+internal sealed record AdminResult(int Exit, string[] Output, string[] Error)
+{
+    /// <summary>Checks the exit code. A failure prints the output and error lines too, see docs/testing.md#rules-for-tests.</summary>
+    public void AssertExit(int expected) => CommandAssert.Exit(expected, Exit, string.Join('\n', Output.Concat(Error)));
+}
 
 /// <summary>One platform database and its admin roles. It drops the databases of the tenants it made.</summary>
 internal sealed class AdminScenario(string platform, bool migrated) : IAsyncDisposable
@@ -170,7 +175,8 @@ internal sealed class AdminScenario(string platform, bool migrated) : IAsyncDisp
         HttpMessageHandler? identityProvider = null,
         IDnsTxtResolver? dnsResolver = null,
         ICertificateWriter? certificateWriter = null,
-        IRouteWriter? routeWriter = null)
+        IRouteWriter? routeWriter = null,
+        IMeterFactory? meterFactory = null)
     {
         var settings = new Dictionary<string, string?>
         {
@@ -208,7 +214,8 @@ internal sealed class AdminScenario(string platform, bool migrated) : IAsyncDisp
             stop?.Token ?? CancellationToken,
             dnsResolver,
             certificateWriter,
-            routeWriter);
+            routeWriter,
+            meterFactory);
         var text = output.ToString()!;
         _texts.Add(text);
         _texts.Add(error.ToString());

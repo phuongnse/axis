@@ -40,7 +40,8 @@ public sealed class AdminTenantAdministratorTests(KeycloakFixture keycloak, Mail
         foreach (var realm in _realms)
         {
             using var response = await SendAsync(http, token, HttpMethod.Delete, $"admin/realms/{realm}");
-            Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+            Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+                $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
         }
 
         _handler.Dispose();
@@ -57,7 +58,7 @@ public sealed class AdminTenantAdministratorTests(KeycloakFixture keycloak, Mail
 
         var created = await scenario.RunAsync(CreateArgs(id, email), identityProvider: _handler, extra: Settings(Mailpit()));
 
-        Assert.Equal(0, created.Exit);
+        created.AssertExit(0);
         Assert.Equal(["version", "administrator"], created.Output.Select(StepOf).TakeLast(2));
         Assert.Equal("active", (await scenario.RowAsync(id)).Status);
         Assert.DoesNotContain(created.Output.Concat(created.Error), line => line.Contains(email, StringComparison.OrdinalIgnoreCase));
@@ -119,7 +120,7 @@ public sealed class AdminTenantAdministratorTests(KeycloakFixture keycloak, Mail
 
         var first = await scenario.RunAsync(CreateArgs(id, email), identityProvider: _handler, extra: Settings(unreachable));
 
-        Assert.Equal(1, first.Exit);
+        first.AssertExit(1);
         Assert.StartsWith($"{id} administrator failed", first.Output[^1], StringComparison.Ordinal);
         Assert.DoesNotContain(first.Output.Concat(first.Error), line => line.Contains(email, StringComparison.OrdinalIgnoreCase));
         Assert.Equal("provisioning", (await scenario.RowAsync(id)).Status);
@@ -127,7 +128,7 @@ public sealed class AdminTenantAdministratorTests(KeycloakFixture keycloak, Mail
 
         var second = await scenario.RunAsync(CreateArgs(id, email), identityProvider: _handler, extra: Settings(Mailpit()));
 
-        Assert.Equal(0, second.Exit);
+        second.AssertExit(0);
         Assert.Equal($"{id} administrator ok", second.Output[^1]);
         Assert.Equal("active", (await scenario.RowAsync(id)).Status);
         var users = await GetJsonAsync($"admin/realms/{id}/users?email={Uri.EscapeDataString(email)}&exact=true");

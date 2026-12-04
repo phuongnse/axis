@@ -306,7 +306,7 @@ public sealed partial class SignInTests(KeycloakFixture keycloak, PostgreSqlFixt
 
         Assert.Equal(HttpStatusCode.Forbidden, signOut.StatusCode);
         Assert.Equal("application/problem+json", signOut.Content.Headers.ContentType?.MediaType);
-        Assert.False(signOut.Headers.Contains("Set-Cookie"));
+        Assert.DoesNotContain(signOut.Headers, header => string.Equals(header.Key, "Set-Cookie", StringComparison.OrdinalIgnoreCase));
         Assert.Equal(HttpStatusCode.OK, me.StatusCode);
     }
 
@@ -319,7 +319,7 @@ public sealed partial class SignInTests(KeycloakFixture keycloak, PostgreSqlFixt
         var refused = await SendAsync(client, HttpMethod.Post, "/api/auth/sign-out", csrfHeader: false);
 
         Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
-        Assert.False(refused.Headers.Contains("Clear-Site-Data"));
+        Assert.DoesNotContain(refused.Headers, header => string.Equals(header.Key, "Clear-Site-Data", StringComparison.OrdinalIgnoreCase));
 
         var signOut = await SendAsync(client, HttpMethod.Post, "/api/auth/sign-out");
 

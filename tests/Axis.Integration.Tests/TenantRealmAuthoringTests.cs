@@ -83,7 +83,8 @@ public sealed class TenantRealmAuthoringTests(KeycloakFixture keycloak, PostgreS
         foreach (var realm in _realms)
         {
             using var response = await SendAsync(HttpMethod.Delete, $"admin/realms/{realm}");
-            Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+            Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+                $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
         }
 
         _http.Dispose();
@@ -991,20 +992,8 @@ public sealed class TenantRealmAuthoringTests(KeycloakFixture keycloak, PostgreS
             CancellationToken))!).Split('|', StringSplitOptions.RemoveEmptyEntries)];
 
     // The realm refuses a code it has seen, and a token issued in the same second as a revoke is refused, so the next sign-in waits for a new 30-second period.
-    private static async Task WaitForNextAuthenticatorPeriodAsync()
-    {
-        var period = DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 30;
-        while (true)
-        {
-            var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
-            if (now / 30 > period && now % 30 < 27)
-            {
-                return;
-            }
-
-            await Task.Delay(TimeSpan.FromMilliseconds(500), CancellationToken);
-        }
-    }
+    private static async Task WaitForNextAuthenticatorPeriodAsync() =>
+        await DevelopmentTotp.CodeWindowAsync(DevelopmentTotp.PeriodOf(DateTimeOffset.UtcNow));
 
     private async Task<McpInitialize> InitializeMcpAsync(string realm, string? accessToken)
     {

@@ -18,7 +18,7 @@ public sealed class AdminTenantSignInSetTests(PostgreSqlFixture database) : ICla
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         await SetBindingsAsync(scenario, id, "CompanyIssuer", "CompanyClientId", "CompanySecret");
         await SetBindingsAsync(scenario, id, "I", "C", "S");
         var before = await scenario.RowAsync(id);
@@ -33,7 +33,7 @@ public sealed class AdminTenantSignInSetTests(PostgreSqlFixture database) : ICla
             ],
             extra: _directory);
 
-        Assert.Equal(0, first.Exit);
+        first.AssertExit(0);
         Assert.Equal([$"{id} sign-in ok"], first.Output);
         Assert.Empty(first.Error);
         var row = await scenario.RowAsync(id);
@@ -61,7 +61,7 @@ public sealed class AdminTenantSignInSetTests(PostgreSqlFixture database) : ICla
             ["tenant", "sign-in", "set", id, "--accounts", "false", "--provider", "other", "--type", "oidc", "--issuer", "I", "--client-id", "C", "--client-secret", "S"],
             extra: _directory);
 
-        Assert.Equal(0, second.Exit);
+        second.AssertExit(0);
         var replaced = await scenario.RowAsync(id);
         Assert.False(replaced.PlatformAccounts);
         Assert.Equal(row.Version + 1, replaced.Version);
@@ -74,7 +74,7 @@ public sealed class AdminTenantSignInSetTests(PostgreSqlFixture database) : ICla
             ["tenant", "sign-in", "set", id, "--accounts", "true", "--provider", "other", "--type", "saml", "--metadata", "M"],
             extra: _directory);
 
-        Assert.Equal(0, third.Exit);
+        third.AssertExit(0);
         Assert.Equal("saml", Assert.Single(await scenario.PlatformProvidersAsync(id)).Type);
         await scenario.AssertNoSecretsAsync();
     }
@@ -84,10 +84,10 @@ public sealed class AdminTenantSignInSetTests(PostgreSqlFixture database) : ICla
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "binding", "set", id, "CompanyIssuer", "--url", "https://idp.example.test/realms/company"], extra: _directory)).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "binding", "set", id, "WrongKind", "--url", "https://idp.example.test/"], extra: _directory)).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "binding", "set", id, "CompanyClientId", "--secret"], input: "client-id-value", extra: _directory)).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
+        (await scenario.RunAsync(["tenant", "binding", "set", id, "CompanyIssuer", "--url", "https://idp.example.test/realms/company"], extra: _directory)).AssertExit(0);
+        (await scenario.RunAsync(["tenant", "binding", "set", id, "WrongKind", "--url", "https://idp.example.test/"], extra: _directory)).AssertExit(0);
+        (await scenario.RunAsync(["tenant", "binding", "set", id, "CompanyClientId", "--secret"], input: "client-id-value", extra: _directory)).AssertExit(0);
         var version = (await scenario.RowAsync(id)).Version;
         var snapshot = await scenario.SnapshotAsync();
         var records = (await scenario.AuditRecordsAsync()).Count;
@@ -106,7 +106,7 @@ public sealed class AdminTenantSignInSetTests(PostgreSqlFixture database) : ICla
 
         Assert.All(refusals, refusal =>
         {
-            Assert.Equal(2, refusal.Exit);
+            refusal.AssertExit(2);
             Assert.Empty(refusal.Output);
             Assert.NotEmpty(refusal.Error);
         });
@@ -126,14 +126,14 @@ public sealed class AdminTenantSignInSetTests(PostgreSqlFixture database) : ICla
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         var version = (await scenario.RowAsync(id)).Version;
         var snapshot = await scenario.SnapshotAsync();
         var records = (await scenario.AuditRecordsAsync()).Count;
 
         var result = await scenario.RunAsync(["tenant", "sign-in", "set", id, "--accounts", "false"], extra: _directory);
 
-        Assert.Equal(2, result.Exit);
+        result.AssertExit(2);
         Assert.Empty(result.Output);
         Assert.NotEmpty(result.Error);
         Assert.Equal(version, (await scenario.RowAsync(id)).Version);
@@ -147,8 +147,8 @@ public sealed class AdminTenantSignInSetTests(PostgreSqlFixture database) : ICla
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
         var preview = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(AdminScenario.PreviewArgs(preview, id, $"{preview}.example.test"))).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
+        (await scenario.RunAsync(AdminScenario.PreviewArgs(preview, id, $"{preview}.example.test"))).AssertExit(0);
         var snapshot = await scenario.SnapshotAsync();
         var records = (await scenario.AuditRecordsAsync()).Count;
         string[] oidc = ["--type", "oidc", "--issuer", "I", "--client-id", "C"];
@@ -173,7 +173,7 @@ public sealed class AdminTenantSignInSetTests(PostgreSqlFixture database) : ICla
 
         Assert.All(refusals, refusal =>
         {
-            Assert.Equal(2, refusal.Exit);
+            refusal.AssertExit(2);
             Assert.Empty(refusal.Output);
             Assert.NotEmpty(refusal.Error);
         });
@@ -189,7 +189,7 @@ public sealed class AdminTenantSignInSetTests(PostgreSqlFixture database) : ICla
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
 
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
 
         Assert.True((await scenario.RowAsync(id)).PlatformAccounts);
         Assert.Empty(await scenario.PlatformProvidersAsync(id));
@@ -197,8 +197,8 @@ public sealed class AdminTenantSignInSetTests(PostgreSqlFixture database) : ICla
 
     private static async Task SetBindingsAsync(AdminScenario scenario, string id, string issuer, string clientId, string clientSecret)
     {
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "binding", "set", id, issuer, "--url", "https://idp.example.test/realms/company"], extra: _directory)).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "binding", "set", id, clientId, "--secret"], input: $"{clientId}-value-{id}", extra: _directory)).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "binding", "set", id, clientSecret, "--secret"], input: $"{clientSecret}-value-{id}", extra: _directory)).Exit);
+        (await scenario.RunAsync(["tenant", "binding", "set", id, issuer, "--url", "https://idp.example.test/realms/company"], extra: _directory)).AssertExit(0);
+        (await scenario.RunAsync(["tenant", "binding", "set", id, clientId, "--secret"], input: $"{clientId}-value-{id}", extra: _directory)).AssertExit(0);
+        (await scenario.RunAsync(["tenant", "binding", "set", id, clientSecret, "--secret"], input: $"{clientSecret}-value-{id}", extra: _directory)).AssertExit(0);
     }
 }

@@ -7,6 +7,7 @@ import type { StudioNames } from '../platform/studio'
 import { StudioNamesContext } from '../platform/studioNames'
 import { ThemeModeProvider } from '../platform/theme'
 import { PlatformContext, type Platform } from './context'
+import { hasErrorStatus } from '../test/antd'
 import { LabelTexts } from './LabelTexts'
 import type { ChangeHandler } from './SchemaForm'
 import { LabelTextsContext } from './labelTextsContext'
@@ -100,7 +101,7 @@ describe('LabelTexts', () => {
     const box = screen.getByRole('textbox', { name: 'English' })
     expect(box).toHaveAttribute('aria-invalid', 'true')
     // The box has a Translations… button, so Ant Design draws its error look on the box's wrapper.
-    expect(box.closest('.ant-input-affix-wrapper')).toHaveClass('ant-input-status-error')
+    expect(hasErrorStatus(box)).toBe(true)
   })
 
   it('marks no box in error while the label is not refused', () => {
@@ -114,7 +115,7 @@ describe('LabelTexts', () => {
 
     const box = screen.getByRole('textbox', { name: 'Text key' })
     expect(box).toHaveAttribute('aria-invalid', 'true')
-    expect(box).toHaveClass('ant-input-status-error')
+    expect(hasErrorStatus(box)).toBe(true)
   })
 
   it('shows the box in the language of the author when the application has it', () => {

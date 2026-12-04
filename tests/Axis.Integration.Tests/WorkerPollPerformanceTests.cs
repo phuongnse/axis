@@ -8,7 +8,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -80,7 +80,7 @@ public sealed class WorkerPollPerformanceTests(PostgreSqlFixture database) : ICl
         listener.Start();
 
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(() => { lock (idlePolls) { return idlePolls.Count >= 7; } }, "The idle tenant was not polled seven times.");
+        await WaitForAsync(() => { lock (idlePolls) { return idlePolls.Count; } }, count => count >= 7, "The idle tenant was not polled seven times.");
         await host.StopAsync(CancellationToken);
 
         TimeSpan[] polls;

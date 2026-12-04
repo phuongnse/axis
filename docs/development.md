@@ -27,6 +27,7 @@ from the repository root. NexKit and CI run the scripts from `scripts/setup.sh` 
 | `scripts/test.sh`               | .NET unit tests, the control plane's unit tests, Vitest and the scripts' own tests                                                                                | Python 3, pip          |
 | `scripts/integration.sh`        | .NET tests and every sample's test scenarios on real PostgreSQL and Keycloak                                                                                      | Docker, Python 3, pip  |
 | `scripts/e2e.sh`                | Playwright against the full stack                                                                                                                                 | Docker                 |
+| `scripts/ui.sh`                 | The Playwright specs that need no server: the design system's previews and contrast, and the select helper's test                                                 |                        |
 | `scripts/smoke.sh`              | Smoke tests of `scripts/dev.sh`, Compose, the production images and the on-premises install                                                                       | Docker                 |
 | `scripts/performance.sh`        | The `*PerformanceTests` classes alone, as the performance workflow runs them                                                                                      | Docker                 |
 | `scripts/scan.sh`               | NuGet and npm vulnerability scan                                                                                                                                  | Network                |
@@ -128,9 +129,12 @@ build also fails when the login theme has no `theme.properties`, `login.ftl` or
 `scripts/lint.sh` runs these checks:
 
 - the `dotnet format` check, oxlint, and the TypeScript and Prettier checks;
-- that no test selects an `ant-` class, and that oxlint, with the locator rule of Axis's plugin on
-  `tests/e2e`, finds every Playwright locator matching a string name or text exactly, see
+- that no file under `tests/` or `web/` but `web/src/test/antd.ts` names an `ant-` class, and that
+  oxlint, with the locator rule of Axis's plugin on `tests/e2e`, finds every Playwright locator matching a string name or text exactly, see
   [Testing](testing.md#rules-for-tests);
+- that oxlint's `axis/wait-for-state` refuses `waitForTimeout`, and `isVisible()`, `isHidden()` or `count()`
+  in the condition of an `if`, a ternary or a loop outside a `toPass` or `expect.poll` callback, in every
+  Playwright spec and helper under `tests/e2e`, see [Testing](testing.md#rules-for-tests);
 - that no file under `web/` writes raw HTML and that the SPA has no code that a key such as
   `__proto__` can turn into prototype pollution. Oxlint runs these rules. The exception to a security
   rule is an `overrides` entry in `web/.oxlintrc.json` with its reason, and `scripts/lint.sh` refuses
@@ -139,6 +143,17 @@ build also fails when the login theme has no `theme.properties`, `login.ftl` or
   Oxlint runs these rules too, and a use that predates them carries a disable comment with its reason, see
   [shared widgets](reference/shared-widgets.md#what-the-build-checks);
 - that no test outside a `*PerformanceTests` class measures elapsed time;
+- that no test outside `MinioFixture` makes its own S3 client;
+- that no .NET test asserts `Assert.True` or `Assert.False` over `DeepEquals`, which
+  `scripts/check-test-assertions.mjs` checks, see [Testing](testing.md#rules-for-tests);
+- that no .NET test asserts `Assert.True` or `Assert.False` with no message over `&&`, `||` or a LINQ call,
+  which `scripts/check-test-assertions.mjs` checks, see [Testing](testing.md#rules-for-tests);
+- that no .NET test checks an exit code outside `CommandAssert.Exit` or `AdminResult.AssertExit`, which
+  `scripts/check-test-assertions.mjs` checks, see [Testing](testing.md#rules-for-tests);
+- that no .NET test takes a date from the real clock, see [Testing](testing.md#rules-for-tests);
+- that every test class of an integration project reaches a test container, and every performance class there is
+  in the performance collection, which `scripts/check-integration-classes.mjs` checks, see
+  [Testing](testing.md#rules-for-tests);
 - that no Vitest test sleeps for a fixed time, which oxlint's `axis/no-sleep` checks, see
   [Testing](testing.md#rules-for-tests);
 - that no two files have names that differ only in letter case, ignoring the extension, because such a pair
@@ -161,6 +176,12 @@ document or the document lists a route the server does not map, and it names eac
 on purpose with a reason. `RouteTableDocTests` reads the same file and every `Route` table and route
 heading under `docs/`. It fails, naming each route, when one side has a route that the other lacks.
 See [how the docs stay correct](writing-docs.md#how-the-docs-stay-correct).
+
+`scripts/test.sh` finds the scripts' own tests by name, so a new test file runs without a change to the script.
+It runs every `*.test.mjs` file under `scripts/`, except those under `scripts/fixtures/`. It also runs the
+`*.test.ts` and `*.test.mjs` files at the top of `tests/e2e/` and `tests/load/`. Each file runs in its own
+`node --test` call, one after another. It skips the smoke tests that `scripts/smoke.sh` names, because the
+[smoke tests](#smoke-tests) run those.
 
 Set `AXIS_TEST_SHARD`, such as `AXIS_TEST_SHARD=2/3 scripts/test.sh`, to run one shard of these suites,
 see [test runs and reports](#test-runs-and-reports).
@@ -222,16 +243,30 @@ runs Playwright in Chromium. It:
 - makes a throwaway TLS certificate for the run, which the https server of each spec that runs `tenant create`
   uses, on `AXIS_E2E_TENANT_HTTPS_PORT` (default 5283) and the ports after it, one offset for each spec. The AI
   authoring specs are the exception: each makes its own certificate for `*.eval.localhost`, see
-  [the E2E stack](testing.md#the-e2e-stack);
-- builds and checks the design-system bundle in `artifacts/design-system` for its spec, see
-  [widget previews](reference/widget-previews.md).
+  [the E2E stack](testing.md#the-e2e-stack).
 
 Arguments go to Playwright, such as `tests/e2e/specs/studio.spec.ts` or `--grep 'publishes'`, and run
 only the matching specs, after the sign-in setup. `AXIS_E2E_SHARD`, such as `1/3`, runs only that
 shard, and with arguments it runs Playwright's own `--shard` of the matching tests. Playwright and the
 services it starts are skipped when NexKit gives a commit to compare with and every file changed
 since it is under `docs/`, `.github/` or `.nexkit/` or is a Markdown file. What the E2E stack holds is
-in [Testing](testing.md).
+in [Testing](testing.md). The specs that need no server run in [UI tests](#ui-tests).
+
+### UI tests
+
+`scripts/ui.sh` runs the Playwright specs that need no server, under `tests/e2e/ui/`, in Chromium with
+`tests/e2e/playwright.ui.config.ts`. They are the design system's previews, its contrast and its dev server, and
+the select helper's own test. It:
+
+- bundles the SPA without the type check, because the design system spec checks that no fixture reaches the
+  server's web root;
+- builds and checks the design-system bundle in `artifacts/design-system`, see
+  [widget previews](reference/widget-previews.md);
+- runs the specs with no Docker, no Axis server and no Keycloak, and writes `artifacts/test-results/ui.xml`.
+
+Port 5174 must be free, because the dev server spec starts Vite there, see [widget previews](#widget-previews).
+Arguments go to Playwright, such as `tests/e2e/ui/select.spec.ts`. The run is skipped when no change since
+NexKit's commit can reach the user interface, see [skipped suites](#skipped-suites).
 
 ### Smoke tests
 
@@ -440,7 +475,7 @@ the test checks build, where the results go, and how a flaky test is handled.
 
 ### Skipped suites
 
-The test, integration and E2E scripts run every suite even when one fails, except the suites that no
+The test, integration, E2E and UI scripts run every suite even when one fails, except the suites that no
 change since NexKit's commit can affect.
 
 - **The commit.** It is `NEXKIT_CHECK_VERIFIED_SHA`, the head on which that check last passed with its
@@ -457,10 +492,13 @@ change since NexKit's commit can affect.
   have a list that holds the SPA under `web/`, but not its package files, the Keycloak login theme in
   `web/keycloak-theme/` or the Vite configs that build it, because `scripts/integration.sh` builds that
   theme and the tests read its sign-in page. Playwright and the smoke tests have the smaller list of
-  `docs/`, Markdown files, the GitHub workflows in `.github/` and NexKit's settings in `.nexkit/`.
+  `docs/`, Markdown files, the GitHub workflows in `.github/` and NexKit's settings in `.nexkit/`. The UI
+  tests list every path and take back the ones that reach the user interface: the SPA under `web/`, the
+  platform texts, the configuration schemas that Studio reads, `tests/e2e/` and the scripts that build and
+  run them.
 - **Doubt runs the suite:** a missing base, a git error or an empty change list.
 - **NexKit's own skip.** NexKit reads the same `unaffected_by` lists, so it can skip a smoke,
-  integration or E2E check before it gets a runner.
+  integration, E2E or UI check before it gets a runner.
 - **What a run shows.** Under NexKit, a suite that runs in full says which changed path made it run
   and which commit it compared with. A skipped suite is listed as skipped, and on GitHub Actions it
   gets a notice annotation, so the run's page lists what each check skipped. GitHub shows the check's
@@ -533,28 +571,30 @@ jobs may wait.
 - **Performance tests.** A performance test class name ends in `PerformanceTests`. It stays out of
   `scripts/integration.sh`, so neither NexKit's checks nor CI's integration jobs run it, and
   `scripts/performance.sh` runs it. The class joins its project's performance collection, which runs
-  alone, one class at a time, and a guard test fails when a `*PerformanceTests` class is outside that
-  collection.
+  alone, one class at a time. The guard test of `Axis.Configuration.Tests` fails when a `*PerformanceTests`
+  class there is outside that collection, and `scripts/check-integration-classes.mjs` fails when one of the
+  integration projects has such a class outside it.
 - **Builds.** The test checks build what they run without the type check, which belongs to the
   [build](#build) and lint checks, so a type error fails only those.
-- **The `ui` check.** _(planned, #5463)_ The design system's previews, its contrast and the select
-  helper's own test run in a check of their own, with no server, only when a change can reach the user
-  interface. The E2E shards hold the journeys and the checks of denied access.
+- **The `ui` check.** The design system's previews, its contrast and the select helper's own test run in
+  [a check of their own](#ui-tests), with no server, only when a change can reach the user interface. It has
+  no shards. The E2E shards hold the journeys and the checks of denied access.
 
 ### Results and logs
 
 Each suite writes a JUnit file to `artifacts/test-results/`, and the E2E run writes its logs to
 `artifacts/logs/`:
 
-| Log                      | Output of                    |
-| ------------------------ | ---------------------------- |
-| `e2e-server.log`         | The E2E server               |
-| `e2e-worker.log`         | The E2E worker               |
-| `e2e-journey-server.log` | The E2E journey server       |
-| `e2e-publisher.log`      | The E2E publisher            |
-| `e2e-package-host.log`   | The E2E Node.js package host |
-| `e2e-purchasing.log`     | The purchasing system stub   |
-| `e2e-controlplane.log`   | The E2E control plane        |
+| Log                                 | Output of                                     |
+| ----------------------------------- | --------------------------------------------- |
+| `e2e-server.log`                    | The E2E server                                |
+| `e2e-worker.log`                    | The E2E worker                                |
+| `e2e-journey-server.log`            | The E2E journey server                        |
+| `e2e-publisher.log`                 | The E2E publisher                             |
+| `e2e-package-host.log`              | The E2E Node.js package host                  |
+| `e2e-purchasing.log`                | The purchasing system stub                    |
+| `e2e-controlplane.log`              | The E2E control plane                         |
+| `e2e-directory-server-<offset>.log` | A spec's directory server, by its port offset |
 
 `scripts/test-report.mjs` then writes the test summary for the job. When every suite passed, the summary
 starts with one line. It gives the tests passed, the total time and the suites skipped as not affected by
@@ -599,17 +639,17 @@ class. When that class has failed a test before, the change fixes or guards ever
 class, through a shared helper, a fixture or a lint rule. When a class fails again behind its guard,
 the change fixes the guard. The classes seen so far and their guards:
 
-| Cause                                      | Guard                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| An outside download or service             | NexKit's caches hold the NuGet and npm packages, the Playwright browser, the tools and the container images, so a run downloads only what they miss. Setup saves the images in one archive and the suites load it, see [setup](#setup). `scripts/setup.sh`, the CI install steps and the Docker builds of the smoke tests try again. Each try of setup's steps has a time limit, see [setup](#setup), as [D147](decisions/d147-a-run-downloads-only-what-the-caches-miss-and-a-transient-stop-runs-again-after-a-wait.md) says                                                                                                                                                                                                                 |
-| A click during an animation or a redraw    | Playwright asks for reduced motion, and the SPA then shows dialogs and overlays without animation. `waitForDialog`, `confirmDialog` and the drag helper wait until the element is ready, and the drag helper and the binding choice in the journeys wait until the page canvas has drawn the dropped draft (`waitForCanvas`). `openFormTab` and `addMapping` wait until no expression editor of the open resource is loading or checking (`aria-busy`), because a check's answer adds a line under its editor and moves what is below. A spec that slows animations on purpose, to prove a wait, asks for motion again with `test.use({ reducedMotion: 'no-preference' })` |
-| The real clock                             | A test fixes the time with `axis.now` and runs schedules in UTC                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| State left by another test                 | A test counts from its own baseline                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| Planner statistics                         | A seed that a plan depends on runs `ANALYZE` over every row                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| The MinIO test container cuts a connection | `MinioFixture.ReadObjectAsync` reads an object, `MinioFixture.UploadObjectAsync` uploads one, `MinioFixture.CreateBucketAsync` creates a bucket and `MinioFixture.ListKeysAsync` lists a bucket's keys. Each tries again from the start up to five times when the connection drops or MinIO answers that the client disconnected, waiting half a second, then 1, 2 and 4 seconds. A create that finds the bucket already owned counts as created, because the S3 client may have sent it once already. _(planned, #5474)_ The container counts as ready only when its final server answers, and every test reaches it through `MinioFixture`                                                                                                                                                                                                                          |
-| A read of the page that does not wait      | A step that acts on what a list shows waits for it with a retrying assertion such as `toHaveCount`, not a single `count()` right after a click or a change of address, and a step that needs to know which files the server wrote reads them from the folder                                                                                                                                                                                                                                                                                                                                                                                                               |
-| A Vitest test that sleeps for a fixed time | `expectNothingHappened` in `web/src/test/nothingHappened.ts` shows that nothing happened, and oxlint's `axis/no-sleep` refuses a sleep in a test file |
-| A canvas drawing older than the last save  | The page and form canvases post the draft again after each save, so a label whose texts Save wrote draws without its error, see [page designer](reference/studio-editors-by-kind.md#page-designer)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Cause                                      | Guard                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| An outside download or service             | NexKit's caches hold the NuGet and npm packages, the Playwright browser, the tools and the container images, so a run downloads only what they miss. Setup saves the images in one archive and the suites load it, see [setup](#setup). `scripts/setup.sh`, the CI install steps and the Docker builds that the smoke tests run themselves try again. Those builds go through `scripts/lib/docker-build.mjs`, and a test in `scripts/docker-build.test.mjs` refuses one that does not. The build that `scripts/dev.sh` runs does not try again. Each try of setup's steps has a time limit, see [setup](#setup), as [D147](decisions/d147-a-run-downloads-only-what-the-caches-miss-and-a-transient-stop-runs-again-after-a-wait.md) says                                                                                                                                                                      |
+| A click during an animation or a redraw    | Playwright asks for reduced motion, and the SPA then shows dialogs and overlays without animation. `waitForDialog`, `confirmDialog` and the drag helper wait until the element is ready, and the drag helper and the binding choice in the journeys wait until the page canvas has drawn the dropped draft (`waitForCanvas`). `openFormTab` and `addMapping` wait until no expression editor of the open resource is loading or checking (`aria-busy`), because a check's answer adds a line under its editor and moves what is below. A spec that slows animations on purpose, to prove a wait, asks for motion again with `test.use({ reducedMotion: 'no-preference' })`. Vitest's setup asks for reduced motion in every test too, and a test that proves an animation asks for motion again through `stubMatchMedia`                                                                                       |
+| The real clock                             | A test fixes the time with `axis.now` and runs schedules in UTC                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| State left by another test                 | A test counts from its own baseline. The Vitest setup puts back five values after each test: focus tracking, the host site, the API guard, the side panel width and the address. It also restores every function that `vi.spyOn` replaced, see [rules for tests](testing.md#rules-for-tests).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Planner statistics                         | A seed that a plan depends on runs `ANALYZE` over every row                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| The MinIO test container cuts a connection | `MinioFixture.ReadObjectAsync` reads an object, `MinioFixture.UploadObjectAsync` uploads one, `MinioFixture.CreateBucketAsync` creates a bucket, with object lock and a default retention when asked, `MinioFixture.ListKeysAsync` lists a bucket's keys and `MinioFixture.EncryptionAsync` reads how an object is encrypted. Each tries again from the start up to five times when the connection drops or MinIO answers that the client disconnected, waiting half a second, then 1, 2 and 4 seconds. A create that finds the bucket already owned counts as created, because the S3 client may have sent it once already. The container counts as ready only after the image logs the line `** Starting MinIO **`, which comes after its setup server stops, and the final server answers. Every test reaches MinIO through `MinioFixture`, and `scripts/lint.sh` fails when a test makes its own S3 client |
+| A read of the page that does not wait      | A step that acts on what a list shows waits for it with a retrying assertion such as `toHaveCount`, not a single `count()` right after a click or a change of address, a step that picks between page states waits for one of them with `waitForOneOf`, and a step that needs to know which files the server wrote reads them from the folder, and oxlint's `axis/wait-for-state` refuses a branch on `isVisible()`, `isHidden()` or `count()` outside `toPass` and `expect.poll`                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| A test that sleeps for a fixed time        | `expectNothingHappened` in `web/src/test/nothingHappened.ts` shows that nothing happened, and oxlint's `axis/no-sleep` refuses a sleep in a Vitest test file. Oxlint's `axis/wait-for-state` refuses `waitForTimeout` in every Playwright spec and helper. A .NET test that checks nothing happened waits through `WorkerPolls.WaitForRoundAsync` in `tests/Axis.Integration.Tests/WorkerPolls.cs`, see [rules for tests](testing.md#rules-for-tests)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| A canvas drawing older than the last save  | The page and form canvases post the draft again after each save, so a label whose texts Save wrote draws without its error, see [page designer](reference/studio-editors-by-kind.md#page-designer)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 ## Widget previews
 
@@ -621,8 +661,8 @@ a restart. The query parameters are the ones in [widget previews](reference/widg
 
 The harness loads the app's fonts, `web/src/fonts.css`, so a preview shows its text in IBM Plex Sans, the app's font,
 with the same line spacing. The design-system bundle carries no fonts, see
-[design tokens and previews](reference/frontend.md#design-tokens-and-previews). `tests/e2e/specs/design-system-dev-server.spec.ts`
-starts this server on port 5174 and checks that the font loads, so port 5174 must be free when the e2e suite runs.
+[design tokens and previews](reference/frontend.md#design-tokens-and-previews). `tests/e2e/ui/design-system-dev-server.spec.ts`
+starts this server on port 5174 and checks that the font loads, so port 5174 must be free when the `ui` check runs.
 
 The server serves the harness, the modules it loads and the files in `web/`. Paths that begin with `/api` or
 `/health` go to the Axis server, and answer `502` while it is not running. Any other path that names none of

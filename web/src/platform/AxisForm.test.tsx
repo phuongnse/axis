@@ -2,6 +2,7 @@ import { ConfigProvider, Input } from 'antd'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
+import { formItem, isVerticalForm } from '../test/antd'
 import { withAntdStyles } from '../test/antdStyles'
 import { AxisAlert } from './AxisAlert'
 import { AxisButton } from './AxisButton'
@@ -40,19 +41,19 @@ describe('AxisForm', () => {
 
   it('stacks its fields spacing-lg apart and lays its labels above the inputs', () => {
     renderForm()
-    const first = screen.getByRole('textbox', { name: 'First' }).closest('.ant-form-item') as HTMLElement
-    const second = screen.getByRole('textbox', { name: 'Second' }).closest('.ant-form-item') as HTMLElement
+    const first = formItem(screen.getByRole('textbox', { name: 'First' }))
+    const second = formItem(screen.getByRole('textbox', { name: 'Second' }))
     const { spacing } = designTokensFor('light')
 
     expect(first.parentElement).toBe(second.parentElement)
     expect(first.parentElement).toHaveStyle({ gap: `${spacing.lg}px` })
-    expect(first.closest('form')).toHaveClass('ant-form-vertical')
+    expect(isVerticalForm(first.closest('form') as HTMLElement)).toBe(true)
   })
 
   it('draws its message first, spacing-md above its parts, which stay spacing-lg apart', () => {
     renderForm({ message: <AxisAlert data-testid="form-message" kind="error" message="Not saved" /> })
     const message = screen.getByTestId('form-message')
-    const first = screen.getByRole('textbox', { name: 'First' }).closest('.ant-form-item') as HTMLElement
+    const first = formItem(screen.getByRole('textbox', { name: 'First' }))
     const { spacing } = designTokensFor('light')
     const block = message.parentElement as HTMLElement
 
@@ -84,7 +85,7 @@ describe('AxisForm', () => {
 
   it('draws no message before its first field when it has none', () => {
     renderForm()
-    const first = screen.getByRole('textbox', { name: 'First' }).closest('.ant-form-item') as HTMLElement
+    const first = formItem(screen.getByRole('textbox', { name: 'First' }))
 
     expect(first.parentElement?.firstElementChild).toBe(first)
     expect(screen.queryByRole('alert')).toBeNull()

@@ -28,7 +28,8 @@ public sealed class TenantRealmTests(KeycloakFixture keycloak) : IAsyncLifetime
         foreach (var realm in _realms)
         {
             using var response = await SendAsync(token, HttpMethod.Delete, $"admin/realms/{realm}");
-            Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+            Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+                $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
         }
 
         _http.Dispose();

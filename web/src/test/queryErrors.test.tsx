@@ -1,5 +1,5 @@
-import { render, screen, waitFor } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { configure, getConfig, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
 function messageOf(action: () => unknown): string {
   try {
@@ -101,13 +101,19 @@ describe('a failed query', () => {
 })
 
 describe('a waitFor that times out', () => {
+  // The wait uses the shared time-out. These tests shorten it for their own run and put it back.
+  let sharedTimeout: number
+  beforeEach(() => {
+    sharedTimeout = getConfig().asyncUtilTimeout
+    configure({ asyncUtilTimeout: 60 })
+  })
+  afterEach(() => configure({ asyncUtilTimeout: sharedTimeout }))
+
   it('shows the focused element, once, when the check was a query', async () => {
     render(<input aria-label="Name" />)
     screen.getByRole('textbox', { name: 'Name' }).focus()
 
-    const error = await waitFor(() => screen.getByText('Missing', { exact: true }), { timeout: 60 }).catch(
-      (caught: Error) => caught,
-    )
+    const error = await waitFor(() => screen.getByText('Missing', { exact: true })).catch((caught: Error) => caught)
 
     const message = (error as Error).message
     expect(message).toContain('Focused element: textbox "Name"')
@@ -118,7 +124,7 @@ describe('a waitFor that times out', () => {
     render(<input aria-label="Name" />)
     screen.getByRole('textbox', { name: 'Name' }).focus()
 
-    const error = await waitFor(() => expect(1).toBe(2), { timeout: 60 }).catch((caught: Error) => caught)
+    const error = await waitFor(() => expect(1).toBe(2)).catch((caught: Error) => caught)
 
     expect((error as Error).message).toContain('Focused element: textbox "Name"')
   })

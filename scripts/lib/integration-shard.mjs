@@ -47,7 +47,10 @@ export const controlPlane = 'Axis.ControlPlane.Integration.Tests'
 /** The key in class-durations.json of the parallelism: the seconds of the Axis.Integration.Tests tests over their suites' wall time. */
 export const parallelismKey = 'parallelism'
 
-/** The test classes of one C# source: [{ name, collection, tests }], with name its full name. */
+/**
+ * The test classes of one C# source: [{ name, collection, collectionArgument, tests }], with name its full name.
+ * collectionArgument is the argument of [Collection(...)] as written, such as PerformanceTiming.Name.
+ */
 export function parseSource(source) {
   if (!/\[(Fact|Theory)\b/.test(source)) return []
   const namespace = /^\s*namespace\s+([\w.]+)\s*[;{]/m.exec(source)?.[1]
@@ -55,18 +58,21 @@ export function parseSource(source) {
   const found = [...source.matchAll(declaration)]
   return found.map((match, index) => {
     const body = source.slice(match.index, found[index + 1]?.index ?? source.length)
+    const collectionArgument = /\[Collection\(\s*([^)]*?)\s*\)\]/.exec(match[1])?.[1]
     // Collection(AdminCellRestoreCheckTests.ScratchTenantCollection) and Collection(ScratchTenantCollection)
     // name the same collection, so only the last part of its name counts.
-    const collection = /\[Collection\(\s*([^)]*?)\s*\)\]/.exec(match[1])?.[1].split('.').pop().replace(/"/g, '')
+    const collection = collectionArgument?.split('.').pop().replace(/"/g, '')
     return {
       name: namespace ? `${namespace}.${match[2]}` : match[2],
       collection,
+      collectionArgument,
       tests: Math.max(1, (body.match(/\[(Fact|Theory)\b/g) ?? []).length),
     }
   })
 }
 
-function sources(dir) {
+/** The .cs files under a directory, without the build output (bin and obj), as paths. */
+export function sources(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name)
     if (entry.isDirectory()) return entry.name === 'bin' || entry.name === 'obj' ? [] : sources(full)

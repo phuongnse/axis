@@ -55,7 +55,8 @@ public sealed class TenantExportUsersTests(KeycloakFixture keycloak, PostgreSqlF
         foreach (var realm in _realms)
         {
             using var response = await SendAsync(http, token, HttpMethod.Delete, $"admin/realms/{realm}", null);
-            Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+            Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+                $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
         }
 
         _handler.Dispose();
@@ -69,15 +70,14 @@ public sealed class TenantExportUsersTests(KeycloakFixture keycloak, PostgreSqlF
         var app = new AdminActivateRealmTests.Application();
         using var folder = AdminActivateRealmTests.Folder(app, [], provider: false);
         var activated = await scenario.RunAsync(["activate", folder.Path, "--tenant", id], identityProvider: _handler);
-        Assert.Equal(0, activated.Exit);
+        activated.AssertExit(0);
         var userId = await GiveRolesAsync(scenario, id, app.Id);
-        using var s3 = minio.NewClient();
-        var bucket = await NewBucketAsync(s3);
+        var bucket = await NewBucketAsync();
 
         var (job, output) = await RunExportAsync(scenario, id, bucket);
 
         Assert.True(output.Contains($"{id} export ok", StringComparison.Ordinal), output);
-        var files = await ReadZipAsync(s3, bucket, $"exports/{id}/{job:D}.zip");
+        var files = await ReadZipAsync(bucket, $"exports/{id}/{job:D}.zip");
         var lines = files["users.csv"].TrimStart('﻿').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
         Assert.Equal("userName,email,displayName,roles,enabled,created", lines[0]);
         var row = Assert.Single(lines.Skip(1), line => line.StartsWith($"{Username},", StringComparison.Ordinal));
@@ -94,15 +94,14 @@ public sealed class TenantExportUsersTests(KeycloakFixture keycloak, PostgreSqlF
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         await scenario.ForgetRealmUsersAsync(id);
-        using var s3 = minio.NewClient();
-        var bucket = await NewBucketAsync(s3);
+        var bucket = await NewBucketAsync();
 
         var (job, output) = await RunExportAsync(scenario, id, bucket);
 
         Assert.True(output.Contains($"{id} export ok", StringComparison.Ordinal), output);
-        var files = await ReadZipAsync(s3, bucket, $"exports/{id}/{job:D}.zip");
+        var files = await ReadZipAsync(bucket, $"exports/{id}/{job:D}.zip");
         Assert.Contains("export.json", files.Keys);
         Assert.DoesNotContain("users.csv", files.Keys);
     }
@@ -112,8 +111,7 @@ public sealed class TenantExportUsersTests(KeycloakFixture keycloak, PostgreSqlF
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = await CreateTenantWithUserAsync(scenario);
-        using var s3 = minio.NewClient();
-        var bucket = await NewBucketAsync(s3);
+        var bucket = await NewBucketAsync();
         var first = 1;
 
         var (job, output) = await RunExportAsync(
@@ -134,7 +132,7 @@ public sealed class TenantExportUsersTests(KeycloakFixture keycloak, PostgreSqlF
         var done = output.IndexOf($"{id} export ok", StringComparison.Ordinal);
         Assert.True(failed >= 0 && released > failed && done > released, output);
         Assert.Equal("succeeded", await ProvisioningJobRounds.StateAsync(scenario.Platform, job, CancellationToken));
-        var files = await ReadZipAsync(s3, bucket, $"exports/{id}/{job:D}.zip");
+        var files = await ReadZipAsync(bucket, $"exports/{id}/{job:D}.zip");
         var lines = files["users.csv"].TrimStart('\ufeff').Split("\r\n", StringSplitOptions.RemoveEmptyEntries);
         Assert.Single(lines.Skip(1), line => line.StartsWith($"{Username},", StringComparison.Ordinal));
     }
@@ -168,7 +166,7 @@ public sealed class TenantExportUsersTests(KeycloakFixture keycloak, PostgreSqlF
         var id = scenario.NewTenantId();
         _realms.Add(id);
         var created = await scenario.RunAsync(AdminScenario.CreateArgs(id, $"{id}.example.test"), identityProvider: _handler, extra: IdentityProvider);
-        Assert.Equal(0, created.Exit);
+        created.AssertExit(0);
 
         using var http = new HttpClient(_handler, disposeHandler: false);
         using var response = await SendAsync(
@@ -240,16 +238,16 @@ public sealed class TenantExportUsersTests(KeycloakFixture keycloak, PostgreSqlF
         return document.RootElement.GetProperty("value").GetString();
     }
 
-    private static async Task<string> NewBucketAsync(IAmazonS3 s3)
+    private async Task<string> NewBucketAsync()
     {
         var bucket = $"exports-{Convert.ToHexStringLower(System.Security.Cryptography.RandomNumberGenerator.GetBytes(6))}";
-        await MinioFixture.CreateBucketAsync(s3, bucket, CancellationToken);
+        await minio.CreateBucketAsync(bucket, CancellationToken);
         return bucket;
     }
 
-    private static async Task<Dictionary<string, string>> ReadZipAsync(IAmazonS3 s3, string bucket, string key)
+    private async Task<Dictionary<string, string>> ReadZipAsync(string bucket, string key)
     {
-        using var memory = new MemoryStream(await MinioFixture.ReadObjectAsync(s3, bucket, key, CancellationToken));
+        using var memory = new MemoryStream(await minio.ReadObjectAsync(bucket, key, CancellationToken));
         using var zip = new ZipArchive(memory, ZipArchiveMode.Read);
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var entry in zip.Entries)

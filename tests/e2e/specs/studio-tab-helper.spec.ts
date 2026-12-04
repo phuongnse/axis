@@ -25,7 +25,7 @@ test.describe('the tab helper selects a tab when a click is lost', () => {
       )
     })
 
-    await openTab(page, 'JSON')
+    await openTab(page, 'shell.studio.json')
 
     await expect(page.getByRole('textbox', { name: 'JSON', exact: true })).toBeVisible()
     expect(await page.evaluate(() => document.body.dataset.dropped)).toBe('1')

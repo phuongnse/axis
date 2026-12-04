@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using Axis.Configuration.Tests;
+using Axis.Server.Tests;
 
 namespace Axis.PackageHost.Tests;
 
@@ -20,26 +21,16 @@ public sealed class HostModeTests
         using var extensions = new TemporaryFolder();
         var port = FreePort();
         using var host = StartHost(extensions.Path, ("PackageHost__Address", "127.0.0.1"), ("PackageHost__Port", port.ToString()));
-        using var deadline = new CancellationTokenSource(_deadline);
         try
         {
-            while (true)
+            var state = await Polling.WaitForAsync(
+                () => ListenerStateAsync(host, port),
+                reading => !reading.StartsWith("refused", StringComparison.Ordinal),
+                "The host did not listen on its port.",
+                _deadline);
+            if (state != "listening")
             {
-                if (host.Process.HasExited)
-                {
-                    Assert.Fail($"The host exited with code {host.Process.ExitCode}: {await host.Error}");
-                }
-
-                try
-                {
-                    using var client = new TcpClient();
-                    await client.ConnectAsync(IPAddress.Loopback, port, deadline.Token);
-                    break;
-                }
-                catch (SocketException)
-                {
-                    await Task.Delay(100, deadline.Token);
-                }
+                Assert.Fail($"The host {state}: {await host.Error}");
             }
         }
         finally
@@ -70,8 +61,28 @@ public sealed class HostModeTests
             throw;
         }
 
-        Assert.Equal(2, host.Process.ExitCode);
+        CommandAssert.Exit(2, host.Process.ExitCode, await host.Error);
         Assert.Contains(setting, await host.Error, StringComparison.Ordinal);
+    }
+
+    /// <summary>Reads whether the host has exited, or whether it accepts a connection on the port.</summary>
+    private static async Task<string> ListenerStateAsync(HostProcess host, int port)
+    {
+        if (host.Process.HasExited)
+        {
+            return $"exited with code {host.Process.ExitCode}";
+        }
+
+        try
+        {
+            using var client = new TcpClient();
+            await client.ConnectAsync(IPAddress.Loopback, port, TestContext.Current.CancellationToken);
+            return "listening";
+        }
+        catch (SocketException error)
+        {
+            return $"refused: {error.SocketErrorCode}";
+        }
     }
 
     private static int FreePort()

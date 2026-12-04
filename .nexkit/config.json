@@ -103,6 +103,30 @@
         "count": "node scripts/lib/e2e-shard.mjs --count",
         "max": 5
       }
+    },
+    {
+      "name": "ui",
+      "run": "scripts/ui.sh",
+      "timeout_minutes": 20,
+      "slow": true,
+      "results": [
+        "artifacts/test-results",
+        "tests/e2e/test-results"
+      ],
+      "unaffected_by": [
+        "**",
+        "!web/**",
+        "!src/Axis.Presentation/Texts/**",
+        "!src/Axis.Configuration/Schemas/**",
+        "!tests/e2e/**",
+        "!scripts/ui.sh",
+        "!scripts/design-system.sh",
+        "!scripts/design-system-header.mjs",
+        "!scripts/check-design-system.mjs",
+        "!scripts/lib/test-results.sh",
+        "!scripts/test-report.mjs",
+        "!scripts/lib/affected.mjs"
+      ]
     }
   ],
   "cache": [
@@ -274,7 +298,8 @@
       "test-results-integration-*",
       "test-results-performance",
       "test-results-smoke-*",
-      "test-results-test-*"
+      "test-results-test-*",
+      "test-results-ui"
     ]
   },
   "notify": [

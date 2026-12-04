@@ -1,6 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { cards } from '../test/antd'
 import type { ChartDrawingProps } from './ChartDrawing'
 import { ChartWidget } from './ChartWidget'
 import type { ChartMetadata, WidgetMetadata } from './site'
@@ -234,8 +235,8 @@ describe('ChartWidget', () => {
     await screen.findByRole('img', { name: 'Notes by category' })
     const tile = screen.getByTestId('chart-widget')
     expect(within(tile).getByRole('heading', { level: 2, name: 'Notes by category' })).toBeInTheDocument()
-    expect(tile.closest('.ant-card')).toBeNull()
-    expect(tile.querySelector('.ant-card')).toBeNull()
+    expect(cards().filter((card) => card.contains(tile))).toEqual([])
+    expect(cards(tile)).toEqual([])
     expect(within(tile).queryByRole('separator')).toBeNull()
   })
 

@@ -67,7 +67,6 @@ beforeEach(() => localStorage.clear())
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('TenantExportSection', () => {

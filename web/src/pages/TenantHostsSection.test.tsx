@@ -63,7 +63,6 @@ function renderSection() {
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('TenantHostsSection', () => {

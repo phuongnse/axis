@@ -37,7 +37,7 @@ public sealed class PackageBuildCommandTests
 
         var (exitCode, output) = await test.RunAsync();
 
-        Assert.Equal(PackageBuildCommand.Built, exitCode);
+        CommandAssert.Exit(PackageBuildCommand.Built, exitCode, output);
         Assert.Contains("Built test-package 1.0.0 in test-package/1.0.0/.", output);
         Assert.True(test.ScannerRan);
         var catalog = PackageCatalog.Load(test.Extensions.Path);
@@ -53,7 +53,7 @@ public sealed class PackageBuildCommandTests
 
         var (exitCode, output) = await test.RunAsync();
 
-        Assert.Equal(PackageBuildCommand.Refused, exitCode);
+        CommandAssert.Exit(PackageBuildCommand.Refused, exitCode, output);
         Assert.Contains("packages.lock.json", output);
         test.AssertNothingWrittenAndNoScan();
     }
@@ -69,7 +69,7 @@ public sealed class PackageBuildCommandTests
 
         var (exitCode, output) = await test.RunAsync();
 
-        Assert.Equal(PackageBuildCommand.Refused, exitCode);
+        CommandAssert.Exit(PackageBuildCommand.Refused, exitCode, output);
         Assert.Contains("'packages.lock.json' is stale: it does not resolve Newtonsoft.Json 13.0.3", output);
         test.AssertNothingWrittenAndNoScan();
     }
@@ -82,7 +82,7 @@ public sealed class PackageBuildCommandTests
 
         var (exitCode, output) = await test.RunAsync();
 
-        Assert.Equal(PackageBuildCommand.Refused, exitCode);
+        CommandAssert.Exit(PackageBuildCommand.Refused, exitCode, output);
         Assert.Contains("'packages.lock.json' cannot be checked", output);
         Assert.DoesNotContain(test.Source, output);
         test.AssertNothingWrittenAndNoScan();
@@ -95,7 +95,7 @@ public sealed class PackageBuildCommandTests
 
         var (exitCode, output) = await test.RunAsync();
 
-        Assert.Equal(PackageBuildCommand.Refused, exitCode);
+        CommandAssert.Exit(PackageBuildCommand.Refused, exitCode, output);
         Assert.Contains("Newtonsoft.Json 12.0.1 has a HIGH vulnerability CVE-2024-21907.", output);
         Assert.DoesNotContain("Lowly.Library", output);
         Assert.Equal(1, output.Split("Newtonsoft.Json 12.0.1").Length - 1);
@@ -110,7 +110,7 @@ public sealed class PackageBuildCommandTests
 
         var (exitCode, output) = await test.RunAsync();
 
-        Assert.Equal(PackageBuildCommand.SetupError, exitCode);
+        CommandAssert.Exit(PackageBuildCommand.SetupError, exitCode, output);
         Assert.Contains("no valid JSON report", output);
         Assert.False(Directory.Exists(Path.Combine(test.Extensions.Path, TestPackages.Id)));
     }
@@ -123,7 +123,7 @@ public sealed class PackageBuildCommandTests
 
         var (exitCode, output) = await test.RunAsync();
 
-        Assert.Equal(PackageBuildCommand.SetupError, exitCode);
+        CommandAssert.Exit(PackageBuildCommand.SetupError, exitCode, output);
         Assert.Contains("PackageBuild:Trivy", output);
         Assert.DoesNotContain(test.Scripts.Path, output);
         Assert.False(Directory.Exists(Path.Combine(test.Extensions.Path, TestPackages.Id)));
@@ -137,7 +137,7 @@ public sealed class PackageBuildCommandTests
 
         var (exitCode, output) = await test.RunAsync();
 
-        Assert.Equal(PackageBuildCommand.Refused, exitCode);
+        CommandAssert.Exit(PackageBuildCommand.Refused, exitCode, output);
         Assert.Contains("test-package/1.0.0", output);
         Assert.Equal(["test-package/1.0.0/earlier.txt"], BuildTest.Files(test.Extensions.Path));
         Assert.Equal("earlier", File.ReadAllText(Path.Combine(test.Extensions.Path, "test-package/1.0.0/earlier.txt")));
@@ -152,7 +152,7 @@ public sealed class PackageBuildCommandTests
 
         var (exitCode, output) = await test.RunAsync();
 
-        Assert.Equal(PackageBuildCommand.Refused, exitCode);
+        CommandAssert.Exit(PackageBuildCommand.Refused, exitCode, output);
         Assert.Contains($"{DiagnosticCodes.InvalidPackageTimeout} axis-package.json /operations/0/timeout:", output);
         test.AssertNothingWrittenAndNoScan();
     }
@@ -165,7 +165,7 @@ public sealed class PackageBuildCommandTests
 
         var (exitCode, output) = await test.RunAsync();
 
-        Assert.Equal(PackageBuildCommand.Refused, exitCode);
+        CommandAssert.Exit(PackageBuildCommand.Refused, exitCode, output);
         Assert.Contains($"{DiagnosticCodes.PackageManifestInvalid} axis-package.json", output);
         test.AssertNothingWrittenAndNoScan();
     }
@@ -177,7 +177,7 @@ public sealed class PackageBuildCommandTests
 
         var (exitCode, output) = await test.RunAsync();
 
-        Assert.Equal(PackageBuildCommand.Built, exitCode);
+        CommandAssert.Exit(PackageBuildCommand.Built, exitCode, output);
         Assert.Contains("Built python-test-package 1.0.0 in python-test-package/1.0.0/.", output);
         Assert.True(test.ScannerRan);
         var written = Path.Combine(test.Extensions.Path, "python-test-package", "1.0.0");
@@ -197,7 +197,7 @@ public sealed class PackageBuildCommandTests
 
         var (exitCode, output) = await test.RunAsync();
 
-        Assert.Equal(PackageBuildCommand.Refused, exitCode);
+        CommandAssert.Exit(PackageBuildCommand.Refused, exitCode, output);
         Assert.Contains("adapter.py:2:", output);
         Assert.DoesNotContain(test.Source, output);
         test.AssertNothingWrittenAndNoScan();
@@ -210,7 +210,7 @@ public sealed class PackageBuildCommandTests
 
         var (exitCode, output) = await test.RunAsync();
 
-        Assert.Equal(PackageBuildCommand.Refused, exitCode);
+        CommandAssert.Exit(PackageBuildCommand.Refused, exitCode, output);
         Assert.Contains("'requirements.txt' line 1 has no --hash: axis-fixture-dependency==1.0.0.", output);
         test.AssertNothingWrittenAndNoScan();
     }
@@ -223,7 +223,7 @@ public sealed class PackageBuildCommandTests
 
         var (exitCode, output) = await test.RunAsync();
 
-        Assert.Equal(PackageBuildCommand.Refused, exitCode);
+        CommandAssert.Exit(PackageBuildCommand.Refused, exitCode, output);
         Assert.Contains("'requirements.txt'", output);
         Assert.DoesNotContain(test.Source, output);
         test.AssertNothingWrittenAndNoScan();
@@ -237,7 +237,7 @@ public sealed class PackageBuildCommandTests
 
         var (exitCode, output) = await test.RunAsync();
 
-        Assert.Equal(PackageBuildCommand.SetupError, exitCode);
+        CommandAssert.Exit(PackageBuildCommand.SetupError, exitCode, output);
         Assert.Contains("PackageBuild:Python", output);
         Assert.DoesNotContain(test.Scripts.Path, output);
         test.AssertNothingWrittenAndNoScan();
@@ -251,7 +251,7 @@ public sealed class PackageBuildCommandTests
 
         var (exitCode, output) = await test.RunAsync();
 
-        Assert.Equal(PackageBuildCommand.SetupError, exitCode);
+        CommandAssert.Exit(PackageBuildCommand.SetupError, exitCode, output);
         Assert.Contains("Extensions:Path", output);
         Assert.False(test.ScannerRan);
     }
@@ -264,7 +264,7 @@ public sealed class PackageBuildCommandTests
         var writer = new StringWriter();
         var exitCode = await PackageBuildCommand.RunAsync(["install", test.Source], test.Configuration(), writer, TestContext.Current.CancellationToken);
 
-        Assert.Equal(PackageBuildCommand.SetupError, exitCode);
+        CommandAssert.Exit(PackageBuildCommand.SetupError, exitCode, writer.ToString());
         Assert.Contains("Usage: Axis.PackageHost build <source>", writer.ToString());
     }
 }

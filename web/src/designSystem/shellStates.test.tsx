@@ -24,7 +24,6 @@ describe('the design-system shell states', () => {
 
   afterEach(() => {
     window.fetch = originalFetch
-    window.history.replaceState({}, '', '/')
   })
 
   it('draws only the state that the state query names, under a State control', async () => {

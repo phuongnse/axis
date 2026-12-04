@@ -4,10 +4,10 @@ import { expect } from 'vitest'
 
 // The one place that knows Ant Design's class names. A change in Ant Design's markup should change only this file.
 
-const openDropdownSelector = '.ant-select-dropdown:not(.ant-select-dropdown-hidden):not(.ant-slide-up-leave)'
-const openMenuSelector = '.ant-dropdown:not(.ant-dropdown-hidden):not(.ant-slide-up-leave)'
+const openDropdownSelector = '.ant-select-dropdown:not(.ant-select-dropdown-hidden)'
+const openMenuSelector = '.ant-dropdown:not(.ant-dropdown-hidden)'
 
-/** The first dropdown that is open and not leaving. */
+/** The first dropdown that is open. */
 export function shownDropdown(): HTMLElement | null {
   return document.querySelector<HTMLElement>(openDropdownSelector)
 }
@@ -24,20 +24,17 @@ export function openDropdown(containing?: string): Promise<HTMLElement> {
 }
 
 /**
- * Waits for the menu named `name` that is open and not leaving. A closed menu stays in the page, so the open one is the
+ * Waits for the menu named `name` that is open. A closed menu stays in the page, so the open one is the
  * one to find. The name is the menu's `aria-label`.
  */
 export function shownMenu(name: string): Promise<HTMLElement> {
-  return waitFor(
-    () => {
-      const menus = [...document.querySelectorAll<HTMLElement>(`${openMenuSelector} [role="menu"]`)].filter(
-        (menu) => menu.getAttribute('aria-label') === name,
-      )
-      expect(menus).toHaveLength(1)
-      return menus[0]
-    },
-    { timeout: 5000 },
-  )
+  return waitFor(() => {
+    const menus = [...document.querySelectorAll<HTMLElement>(`${openMenuSelector} [role="menu"]`)].filter(
+      (menu) => menu.getAttribute('aria-label') === name,
+    )
+    expect(menus).toHaveLength(1)
+    return menus[0]
+  })
 }
 
 /** The popup that holds `menu`, which Ant Design gives the menu's minimum width. */
@@ -91,9 +88,19 @@ export async function chooseRowAction(scope: HTMLElement, name: string): Promise
   await userEvent.click(within(menu).getByRole('menuitem', { name }))
 }
 
+/** The option elements of the selects in `scope`, the whole document by default. */
+export function selectOptions(scope: ParentNode = document): HTMLElement[] {
+  return [...scope.querySelectorAll<HTMLElement>('.ant-select-item-option')]
+}
+
 /** The texts of the options in `scope`, the whole document by default. */
 export function optionTexts(scope: ParentNode = document): string[] {
-  return [...scope.querySelectorAll('.ant-select-item-option')].map((option) => option.textContent ?? '')
+  return selectOptions(scope).map((option) => option.textContent ?? '')
+}
+
+/** The titles of the option groups in `scope`, the whole document by default, in order. */
+export function optionGroupTitles(scope: ParentNode = document): string[] {
+  return [...scope.querySelectorAll('.ant-select-item-group')].map((group) => group.textContent ?? '')
 }
 
 /**
@@ -103,7 +110,7 @@ export function optionTexts(scope: ParentNode = document): string[] {
 export async function chooseOption(title: string, field?: HTMLElement): Promise<void> {
   if (field) await userEvent.click(within(field).getByRole('combobox'))
   const option = await waitFor(() => {
-    const found = [...document.querySelectorAll<HTMLElement>('.ant-select-item-option')].filter(
+    const found = selectOptions().filter(
       (element) => element.title === title && element.closest('.ant-select-dropdown')?.matches(openDropdownSelector),
     )
     expect(found.length).toBeGreaterThan(0)
@@ -123,9 +130,14 @@ export async function clearSelect(field: HTMLElement): Promise<void> {
   await userEvent.click(clearButton(field)!)
 }
 
+/** The date picker in `scope`, the whole document by default, or null when there is none. */
+export function datePicker(scope: ParentNode = document): HTMLElement | null {
+  return scope.querySelector<HTMLElement>('.ant-picker')
+}
+
 /** Hovers the date picker in `field` and clicks its clear button. */
 export async function clearPicker(field: HTMLElement): Promise<void> {
-  const picker = field.querySelector<HTMLElement>('.ant-picker')!
+  const picker = datePicker(field)!
   await userEvent.hover(picker)
   await userEvent.click(picker.querySelector<HTMLElement>('.ant-picker-clear')!)
 }
@@ -136,6 +148,13 @@ export async function removeTag(field: HTMLElement, text?: string): Promise<void
     ? within(field).getByText(text).closest<HTMLElement>('.ant-select-selection-item')
     : field.querySelector<HTMLElement>('.ant-select-selection-item')
   await userEvent.click(tag!.querySelector('.ant-select-selection-item-remove')!)
+}
+
+/** The scroll box of the open dropdown `dropdown`, which holds its options. Throws when it has none. */
+export function dropdownListHolder(dropdown: HTMLElement): HTMLElement {
+  const holder = dropdown.querySelector<HTMLElement>('.ant-select-dropdown-list-holder')
+  if (!holder) throw new Error('The dropdown has no list holder')
+  return holder
 }
 
 /** The `.ant-select` element that holds `combobox`. */
@@ -211,4 +230,275 @@ export function emptyDescription(text: string, scope: HTMLElement = document.bod
 /** The count a badge shows on `element`, or null when it shows none. */
 export function badgeCount(element: HTMLElement): string | null {
   return element.closest('.ant-badge')?.querySelector('.ant-badge-count')?.textContent ?? null
+}
+
+/** The type of the alert `alert`, which Ant Design draws as a class such as `ant-alert-error`. Throws when it has none. */
+export function alertType(alert: HTMLElement): 'success' | 'info' | 'warning' | 'error' {
+  const type = [...alert.classList].map((name) => /^ant-alert-(success|info|warning|error)$/.exec(name)).find(Boolean)
+  if (!type) throw new Error('The element is not an alert of a known type')
+  return type[1] as 'success' | 'info' | 'warning' | 'error'
+}
+
+/** The description of `alert`, the text under its title, or null when it shows none. */
+export function alertDescription(alert: HTMLElement): HTMLElement | null {
+  return alert.querySelector<HTMLElement>('.ant-alert-description')
+}
+
+/** The tag that holds `element`, or null when it is not inside a tag. */
+export function tagOf(element: HTMLElement): HTMLElement | null {
+  return element.closest<HTMLElement>('.ant-tag')
+}
+
+/** The typography box that holds `element`, such as a paragraph or a text that Ant Design lays out. Throws when there is none. */
+export function typographyOf(element: HTMLElement): HTMLElement {
+  const typography = element.closest<HTMLElement>('.ant-typography')
+  if (!typography) throw new Error('The element is not inside a typography box')
+  return typography
+}
+
+/** Whether the typography box of `element` clamps its text to several lines with an ellipsis. */
+export function isMultilineEllipsis(element: HTMLElement): boolean {
+  return typographyOf(element).classList.contains('ant-typography-ellipsis-multiple-line')
+}
+
+/** The avatar that holds `element`, such as the user's picture in a menu. Throws when `element` is not in one. */
+export function avatarOf(element: HTMLElement): HTMLElement {
+  const avatar = element.closest<HTMLElement>('.ant-avatar')
+  if (!avatar) throw new Error('The element is not inside an avatar')
+  return avatar
+}
+
+/** The value after `prefix` in the class of `element` that starts with it. Throws when no class does. */
+function classValue(element: HTMLElement, prefix: string): string {
+  const name = [...element.classList].find((className) => className.startsWith(prefix))
+  if (!name) throw new Error(`The element has no class that starts with ${prefix}`)
+  return name.slice(prefix.length)
+}
+
+/** The look of an Ant Design button: solid, outlined, text, dashed, filled or link. Throws when it has none. */
+export function buttonVariant(button: HTMLElement): 'solid' | 'outlined' | 'text' | 'dashed' | 'filled' | 'link' {
+  return classValue(button, 'ant-btn-variant-') as 'solid' | 'outlined' | 'text' | 'dashed' | 'filled' | 'link'
+}
+
+/** The colour of an Ant Design button, such as `default`, `primary` or `danger`. Throws when it has none. */
+export function buttonColor(button: HTMLElement): string {
+  return classValue(button, 'ant-btn-color-')
+}
+
+/** Whether the button that holds `element` fills its row, which Ant Design marks as a block button. */
+export function isBlockButton(element: HTMLElement): boolean {
+  return element.closest('button')?.classList.contains('ant-btn-block') ?? false
+}
+
+/** The compact group that joins the buttons around `element` into one shape. Throws when `element` is not in one. */
+export function compactGroupOf(element: HTMLElement): HTMLElement {
+  const group = element.closest<HTMLElement>('.ant-space-compact')
+  if (!group) throw new Error('The element is not inside a compact group')
+  return group
+}
+
+/** Whether a menu entry is drawn as a danger entry, in dropdown and in plain menus. */
+export function isDangerItem(item: HTMLElement): boolean {
+  return item.classList.contains('ant-dropdown-menu-item-danger') || item.classList.contains('ant-menu-item-danger')
+}
+
+/** Whether a menu entry is drawn as the selected entry, in dropdown and in plain menus. */
+export function isSelectedItem(item: HTMLElement): boolean {
+  return item.classList.contains('ant-dropdown-menu-item-selected') || item.classList.contains('ant-menu-item-selected')
+}
+
+/** Whether a flex lays its children out in a column. */
+export function isVerticalFlex(element: HTMLElement): boolean {
+  return element.classList.contains('ant-flex-vertical')
+}
+
+/** Whether a flex lines its children up at the start, which Ant Design marks with a class on the flex. */
+export function isStartAlignedFlex(element: Element): boolean {
+  return element.classList.contains('ant-flex-align-flex-start')
+}
+
+/** Whether a flex lets its children wrap onto more lines. */
+export function flexWraps(element: HTMLElement): boolean {
+  return element.classList.contains('ant-flex-wrap-wrap')
+}
+
+/** Every card in `scope`, the whole document by default. */
+export function cards(scope: ParentNode = document): HTMLElement[] {
+  return [...scope.querySelectorAll<HTMLElement>('.ant-card')]
+}
+
+/** The box of the dialog `dialog`, which holds the dialog's role and carries its width. */
+export function dialogBox(dialog: HTMLElement): HTMLElement {
+  const box = dialog.closest<HTMLElement>('.ant-modal')
+  if (!box) throw new Error('The element is not inside a dialog')
+  return box
+}
+
+/** The footer of the dialog `dialog`. Throws when the dialog has none. */
+export function dialogFooter(dialog: HTMLElement): HTMLElement {
+  const footer = dialogBox(dialog).querySelector<HTMLElement>('.ant-modal-footer')
+  if (!footer) throw new Error('The dialog has no footer')
+  return footer
+}
+
+const errorStatus = /^ant-[a-z-]+-status-error$/
+
+/** Whether `input`, or the affix or number wrapper around it, is drawn in the error status. */
+export function hasErrorStatus(input: HTMLElement): boolean {
+  const wrapper = input.closest('.ant-input-affix-wrapper, .ant-input-number-affix-wrapper')
+  return [input, wrapper].some((element) => [...(element?.classList ?? [])].some((name) => errorStatus.test(name)))
+}
+
+/**
+ * The root of the input `control`: the one box Ant Design draws around it, which fills or keeps the width of its field.
+ * A plain text box has no such box, so the control is its own root.
+ */
+export function inputRoot(control: HTMLElement): HTMLElement {
+  return (
+    control.closest<HTMLElement>(
+      '.ant-select, .ant-input-number, .ant-picker, .ant-checkbox-wrapper, .ant-radio-group, .ant-switch, .ant-upload-wrapper',
+    ) ?? control
+  )
+}
+
+/** The drawn box of the checkbox or radio `input`, which carries the border colour of the choice. Throws when it has none. */
+export function choiceBox(input: HTMLElement): HTMLElement {
+  const box = input.closest<HTMLElement>('.ant-checkbox, .ant-radio')
+  if (!box) throw new Error('The element is not inside a checkbox or a radio')
+  return box
+}
+
+/** Whether the form `form` lays its labels above its inputs, which Ant Design marks as a vertical form. */
+export function isVerticalForm(form: HTMLElement): boolean {
+  return form.classList.contains('ant-form-vertical')
+}
+
+/** Whether the form item that holds `element` is validating, which Ant Design marks with a class on the item. */
+export function isFieldValidating(element: HTMLElement): boolean {
+  return formItem(element).classList.contains('ant-form-item-is-validating')
+}
+
+/** The spinning icon that the form item of `element` shows while it validates, or null when it shows none. */
+export function validatingIcon(element: HTMLElement): HTMLElement | null {
+  return formItem(element).querySelector<HTMLElement>('.ant-form-item-feedback-icon-validating .anticon-loading')
+}
+
+/** Whether `element`, a layout, has a sider beside its content, which Ant Design marks on the layout. */
+export function isSiderLayout(element: HTMLElement): boolean {
+  return element.classList.contains('ant-layout-has-sider')
+}
+
+/** The time columns of the open time panel: hours, minutes and, when shown, seconds. */
+export function timePanelColumns(): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>('.ant-picker-time-panel-column')]
+}
+
+/** The arrow of a pagination that moves to the previous or the next page. Throws when the pager has none. */
+export function paginationArrow(scope: ParentNode, which: 'prev' | 'next'): HTMLElement {
+  const arrow = scope.querySelector<HTMLElement>(`.ant-pagination-${which}`)
+  if (!arrow) throw new Error(`The pagination has no ${which} arrow`)
+  return arrow
+}
+
+/** The pager of the pagination in `scope`, or null when there is none. */
+export function pager(scope: ParentNode = document): HTMLElement | null {
+  return scope.querySelector<HTMLElement>('.ant-pagination')
+}
+
+/** The wrapper that Ant Design draws around a table in `scope`. Throws when there is none. */
+export function tableWrapper(scope: ParentNode = document): HTMLElement {
+  const wrapper = scope.querySelector<HTMLElement>('.ant-table-wrapper')
+  if (!wrapper) throw new Error('There is no table wrapper')
+  return wrapper
+}
+
+/** The region of a table that scrolls sideways, or null when the table does not scroll. */
+export function tableScroller(scope: ParentNode = document): HTMLElement | null {
+  return scope.querySelector<HTMLElement>('.ant-table-content')
+}
+
+/** The empty state in `scope`, which shows its text and picture, or null when there is none. */
+export function emptyState(scope: ParentNode = document): HTMLElement | null {
+  return scope.querySelector<HTMLElement>('.ant-empty')
+}
+
+/** The picture of the empty state in `scope`, or null when the empty state shows none. */
+export function emptyImage(scope: ParentNode = document): HTMLElement | null {
+  return scope.querySelector<HTMLElement>('.ant-empty-image')
+}
+
+/** The search input that holds `searchbox`, the box that Ant Design sizes for a search field. Throws when there is none. */
+export function searchRoot(searchbox: HTMLElement): HTMLElement {
+  const root = searchbox.closest<HTMLElement>('.ant-input-search')
+  if (!root) throw new Error('The search box is not inside a search input')
+  return root
+}
+
+/** Every compact group in `scope`, each one a row of controls joined into one shape. */
+export function compactGroups(scope: ParentNode = document): HTMLElement[] {
+  return [...scope.querySelectorAll<HTMLElement>('.ant-space-compact')]
+}
+
+/** Whether a control is an item of a compact group, which Ant Design marks with a `-compact-item` class. */
+export function isCompactItem(element: HTMLElement): boolean {
+  return [...element.classList].some((name) => /^ant-[a-z-]+-compact-item$/.test(name))
+}
+
+/** Whether a control is the last item of a compact group, which Ant Design marks with a `-compact-last-item` class. */
+export function isLastCompactItem(element: HTMLElement): boolean {
+  return [...element.classList].some((name) => /^ant-[a-z-]+-compact-last-item$/.test(name))
+}
+
+/** Every form item in `scope`: one for each field, with its label and its messages. */
+export function formItems(scope: ParentNode): HTMLElement[] {
+  return [...scope.querySelectorAll<HTMLElement>('.ant-form-item')]
+}
+
+/** The label of the form item in `scope`, or null when the item shows no label. */
+export function formItemLabel(scope: ParentNode): HTMLElement | null {
+  return scope.querySelector<HTMLElement>('.ant-form-item-label')
+}
+
+/** The flex that holds `element` and lines its children up at the end. Throws when `element` is not in one. */
+export function endFlexOf(element: HTMLElement): HTMLElement {
+  const flex = element.closest<HTMLElement>('.ant-flex-justify-end')
+  if (!flex) throw new Error('The element is not inside a flex that ends its children')
+  return flex
+}
+
+/** The body of the dialog `dialog`, which holds its content and scrolls it. Throws when the dialog has no body. */
+export function dialogBody(dialog: HTMLElement): HTMLElement {
+  const body = dialogBox(dialog).querySelector<HTMLElement>('.ant-modal-body')
+  if (!body) throw new Error('The dialog has no body')
+  return body
+}
+
+/** The container of the dialog `dialog`, which holds its height limit. Throws when the dialog has no container. */
+export function dialogContainer(dialog: HTMLElement): HTMLElement {
+  const container = dialogBox(dialog).querySelector<HTMLElement>('.ant-modal-container')
+  if (!container) throw new Error('The dialog has no container')
+  return container
+}
+
+/** The wrap that Ant Design draws around the dialog `dialog`, which takes the clicks outside its box. Throws when there is none. */
+export function dialogWrap(dialog: HTMLElement): HTMLElement {
+  const wrap = dialogBox(dialog).closest<HTMLElement>('.ant-modal-wrap')
+  if (!wrap) throw new Error('The dialog has no wrap')
+  return wrap
+}
+
+/** Whether the dialog `dialog` is centred in the window, which Ant Design marks on the wrap around it. */
+export function isDialogCentered(dialog: HTMLElement): boolean {
+  return dialogWrap(dialog).classList.contains('ant-modal-centered')
+}
+
+/** The class names of Ant Design's form messages, which a field's rules must not restyle. */
+export const formMessageClasses = /\.ant-form-item-(explain|margin-offset)/
+
+/** The class names of Ant Design's buttons, checkboxes and radios, which a field's rules must not name. */
+export const buttonAndChoiceClasses = /\.ant-(btn|checkbox|radio)/
+
+/** The texts of the tags in `scope`, in order. */
+export function tagTexts(scope: ParentNode): string[] {
+  return [...scope.querySelectorAll('.ant-tag')].map((tag) => tag.textContent ?? '')
 }

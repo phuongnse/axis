@@ -48,7 +48,8 @@ public sealed class AdminTenantRealmTests(KeycloakFixture keycloak, PostgreSqlFi
         foreach (var realm in _realms)
         {
             using var response = await SendAsync(http, token, HttpMethod.Delete, $"admin/realms/{realm}");
-            Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+            Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+                $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
         }
 
         _handler.Dispose();
@@ -62,7 +63,7 @@ public sealed class AdminTenantRealmTests(KeycloakFixture keycloak, PostgreSqlFi
 
         var result = await CreateAsync(scenario, id);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal(["entry", "realm", "roles", "database", "grants", "migrations", "grants", "role-check", "version"], result.Output.Select(line => line.Split(' ')[1]));
         using var http = new HttpClient(_handler, disposeHandler: false);
         var admin = await TokenAsync(http, "master", KeycloakFixture.AdminClientId, KeycloakFixture.AdminClientSecret);
@@ -105,7 +106,7 @@ public sealed class AdminTenantRealmTests(KeycloakFixture keycloak, PostgreSqlFi
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = NewTenantId(scenario);
 
-        Assert.Equal(0, (await CreateAsync(scenario, id)).Exit);
+        (await CreateAsync(scenario, id)).AssertExit(0);
 
         Assert.Equal(TenantOutsideClients.None, (await scenario.RowAsync(id)).AiOutsideClients);
         using var http = new HttpClient(_handler, disposeHandler: false);
@@ -120,7 +121,7 @@ public sealed class AdminTenantRealmTests(KeycloakFixture keycloak, PostgreSqlFi
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = NewTenantId(scenario);
 
-        Assert.Equal(0, (await CreateAsync(scenario, id)).Exit);
+        (await CreateAsync(scenario, id)).AssertExit(0);
 
         using var http = new HttpClient(_handler, disposeHandler: false);
         var admin = await TokenAsync(http, "master", KeycloakFixture.AdminClientId, KeycloakFixture.AdminClientSecret);
@@ -139,7 +140,7 @@ public sealed class AdminTenantRealmTests(KeycloakFixture keycloak, PostgreSqlFi
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = NewTenantId(scenario);
 
-        Assert.Equal(0, (await CreateAsync(scenario, id)).Exit);
+        (await CreateAsync(scenario, id)).AssertExit(0);
 
         using var http = new HttpClient(_handler, disposeHandler: false);
         var admin = await TokenAsync(http, "master", KeycloakFixture.AdminClientId, KeycloakFixture.AdminClientSecret);
@@ -156,7 +157,7 @@ public sealed class AdminTenantRealmTests(KeycloakFixture keycloak, PostgreSqlFi
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = NewTenantId(scenario);
-        Assert.Equal(0, (await CreateAsync(scenario, id)).Exit);
+        (await CreateAsync(scenario, id)).AssertExit(0);
         using var http = new HttpClient(_handler, disposeHandler: false);
         var admin = await TokenAsync(http, "master", KeycloakFixture.AdminClientId, KeycloakFixture.AdminClientSecret);
         using var theme = await SendAsync(http, admin, HttpMethod.Put, $"admin/realms/{id}", new Dictionary<string, object?> { ["emailTheme"] = "keycloak" });
@@ -174,7 +175,7 @@ public sealed class AdminTenantRealmTests(KeycloakFixture keycloak, PostgreSqlFi
         // A rerun only happens on an entry that is still being set up.
         await scenario.SetStatusAsync(id, "provisioning");
 
-        Assert.Equal(0, (await CreateAsync(scenario, id)).Exit);
+        (await CreateAsync(scenario, id)).AssertExit(0);
 
         Assert.Equal(TenantRealm.EmailTheme, await RealmStringAsync(http, admin, id, "emailTheme"));
         Assert.False(await AccountConsoleEnabledAsync(http, admin, id));
@@ -186,7 +187,7 @@ public sealed class AdminTenantRealmTests(KeycloakFixture keycloak, PostgreSqlFi
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = NewTenantId(scenario);
-        Assert.Equal(0, (await CreateAsync(scenario, id)).Exit);
+        (await CreateAsync(scenario, id)).AssertExit(0);
         using var http = new HttpClient(_handler, disposeHandler: false);
         var admin = await TokenAsync(http, "master", KeycloakFixture.AdminClientId, KeycloakFixture.AdminClientSecret);
 
@@ -204,14 +205,14 @@ public sealed class AdminTenantRealmTests(KeycloakFixture keycloak, PostgreSqlFi
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = NewTenantId(scenario);
-        Assert.Equal(0, (await CreateAsync(scenario, id)).Exit);
+        (await CreateAsync(scenario, id)).AssertExit(0);
         using var http = new HttpClient(_handler, disposeHandler: false);
         var admin = await TokenAsync(http, "master", KeycloakFixture.AdminClientId, KeycloakFixture.AdminClientSecret);
         using var changed = await SendAsync(http, admin, HttpMethod.Put, $"admin/realms/{id}", new Dictionary<string, object?> { ["displayName"] = id });
         Assert.True(changed.IsSuccessStatusCode);
         await scenario.SetStatusAsync(id, "provisioning");
 
-        Assert.Equal(0, (await CreateAsync(scenario, id)).Exit);
+        (await CreateAsync(scenario, id)).AssertExit(0);
 
         Assert.True(string.IsNullOrEmpty(await DisplayNameAsync(http, admin, id)));
     }
@@ -221,7 +222,7 @@ public sealed class AdminTenantRealmTests(KeycloakFixture keycloak, PostgreSqlFi
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = NewTenantId(scenario);
-        Assert.Equal(0, (await CreateAsync(scenario, id)).Exit);
+        (await CreateAsync(scenario, id)).AssertExit(0);
         using var http = new HttpClient(_handler, disposeHandler: false);
         var admin = await TokenAsync(http, "master", KeycloakFixture.AdminClientId, KeycloakFixture.AdminClientSecret);
         using var changed = await SendAsync(http, admin, HttpMethod.Put, $"admin/realms/{id}", new Dictionary<string, object?> { ["loginTheme"] = "keycloak" });
@@ -230,7 +231,7 @@ public sealed class AdminTenantRealmTests(KeycloakFixture keycloak, PostgreSqlFi
         // A rerun only happens on an entry that is still being set up.
         await scenario.SetStatusAsync(id, "provisioning");
 
-        Assert.Equal(0, (await CreateAsync(scenario, id)).Exit);
+        (await CreateAsync(scenario, id)).AssertExit(0);
 
         Assert.Equal(TenantRealm.LoginTheme, await LoginThemeAsync(http, admin, id));
     }
@@ -241,7 +242,7 @@ public sealed class AdminTenantRealmTests(KeycloakFixture keycloak, PostgreSqlFi
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var main = NewTenantId(scenario);
         var preview = scenario.NewTenantId();
-        Assert.Equal(0, (await CreateAsync(scenario, main)).Exit);
+        (await CreateAsync(scenario, main)).AssertExit(0);
 
         var result = await scenario.RunAsync(
             AdminScenario.PreviewArgs(preview, main, $"{preview}.example.test"),
@@ -253,7 +254,7 @@ public sealed class AdminTenantRealmTests(KeycloakFixture keycloak, PostgreSqlFi
                 ["IdentityProvider:AdminClientSecret"] = null,
             });
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.DoesNotContain(result.Output, line => line.Contains(" realm ", StringComparison.Ordinal));
         using var http = new HttpClient(_handler, disposeHandler: false);
         var admin = await TokenAsync(http, "master", KeycloakFixture.AdminClientId, KeycloakFixture.AdminClientSecret);
@@ -266,7 +267,7 @@ public sealed class AdminTenantRealmTests(KeycloakFixture keycloak, PostgreSqlFi
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = NewTenantId(scenario);
-        Assert.Equal(0, (await CreateAsync(scenario, id)).Exit);
+        (await CreateAsync(scenario, id)).AssertExit(0);
         var authority = (await scenario.RowAsync(id)).OidcAuthority;
         await using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {

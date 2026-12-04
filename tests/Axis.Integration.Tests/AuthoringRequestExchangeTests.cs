@@ -50,7 +50,7 @@ public sealed class AuthoringRequestExchangeTests(KeycloakFixture keycloak, Post
         });
         using var initialized = await McpTestCalls.PostAsync(mcp, Host, access, McpTestCalls.Initialize("2025-11-25"), null, null, null, CancellationToken);
         Assert.True(initialized.StatusCode == HttpStatusCode.OK, await initialized.Content.ReadAsStringAsync(CancellationToken));
-        Assert.True(initialized.Headers.Contains("Mcp-Session-Id"));
+        Assert.Contains(initialized.Headers, header => string.Equals(header.Key, "Mcp-Session-Id", StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Axis.Configuration.Tests;
 using Axis.Data.Audit;
 using Axis.Processes.Instances;
 using Axis.Server.Tests;
@@ -65,7 +66,7 @@ public sealed class TaskCompletionTests(TaskApiFixture fixture) : IClassFixture<
 
         var (actor, actorName, details) = Assert.Single(await fixture.AuditRecordsAsync(TenantA, instance, AuditActions.TaskCompleted));
         Assert.Equal(("maria", null), (actor, actorName));
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{ "outcome": "approve", "fields": ["comment"] }"""), JsonNode.Parse(details)));
+        JsonAssert.Equal(JsonNode.Parse("""{ "outcome": "approve", "fields": ["comment"] }"""), JsonNode.Parse(details));
         Assert.Empty(await fixture.AuditRecordsAsync(TenantA, instance, AuditActions.RecordUpdated));
 
         var history = await fixture.HistoryAsync(TenantA, instance);
@@ -75,12 +76,12 @@ public sealed class TaskCompletionTests(TaskApiFixture fixture) : IClassFixture<
         Assert.Null(decided.Error);
         Assert.True(decided.FinishedAfterStart);
         Assert.Equal("approve", decided.Decision);
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             JsonNode.Parse($$"""{ "subjectId": "{{subject:D}}", "subjectVersion": {{waiting.SubjectVersion}} }"""),
-            JsonNode.Parse(decided.Input)));
-        Assert.True(JsonNode.DeepEquals(
+            JsonNode.Parse(decided.Input));
+        JsonAssert.Equal(
             JsonNode.Parse($$"""{ "taskId": "{{task:D}}", "outcome": "approve", "next": "approved", "subjectVersion": {{waiting.SubjectVersion + 1}} }"""),
-            JsonNode.Parse(decided.Output!)));
+            JsonNode.Parse(decided.Output!));
 
         await fixture.RunUntilIdleAsync(TenantA, CancellationToken);
 
@@ -103,11 +104,11 @@ public sealed class TaskCompletionTests(TaskApiFixture fixture) : IClassFixture<
         using var body = await ReadJsonAsync(response);
         Assert.Equal("reject", body.RootElement.GetProperty("outcome").GetString());
         var (_, _, details) = Assert.Single(await fixture.AuditRecordsAsync(TenantA, instance, AuditActions.TaskCompleted));
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{ "outcome": "reject", "fields": [] }"""), JsonNode.Parse(details)));
+        JsonAssert.Equal(JsonNode.Parse("""{ "outcome": "reject", "fields": [] }"""), JsonNode.Parse(details));
         var decided = (await fixture.HistoryAsync(TenantA, instance))[^1];
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             JsonNode.Parse($$"""{ "taskId": "{{task:D}}", "outcome": "reject", "next": "rejected" }"""),
-            JsonNode.Parse(decided.Output!)));
+            JsonNode.Parse(decided.Output!));
 
         await fixture.RunUntilIdleAsync(TenantA, CancellationToken);
 

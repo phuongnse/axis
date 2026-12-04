@@ -171,7 +171,7 @@ test.describe('an author publishes a module application on the journey tenant, a
     await page.goto(`${journeyURL}/studio?app=${name}`)
     await createResource(page, 'process', 'QuickBudgetApproval')
     const quickApproval = (await resources(page)).find((item) => item.file === 'processes/quick-budget-approval.json')!
-    await openTab(page, 'JSON')
+    await openTab(page, 'shell.studio.json')
     await writeText(page, 'processes.quickBudgetApproval.title', 'Quick budget approval')
     const content = {
       id: quickApproval.id,

@@ -39,7 +39,7 @@ test('the manager a task is assigned to sees it in the inbox in light and dark m
 
   for (const mode of ['light', 'dark']) {
     if (mode === 'dark') {
-      await chooseTheme(page, 'Dark')
+      await chooseTheme(page, 'shell.theme.dark')
     }
     const shell = page.locator(`[data-theme-mode="${mode}"]`)
     const themedRow = shell.getByRole('row', { name: new RegExp(title) })

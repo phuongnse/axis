@@ -6,7 +6,7 @@ using System.Text.Json;
 using Axis.Admin;
 using Axis.Configuration.Tests;
 using Npgsql;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -41,7 +41,8 @@ public sealed class ProvisioningPurgeJobTests(KeycloakFixture keycloak, PostgreS
         foreach (var realm in _realms)
         {
             using var response = await SendAsync(http, token, HttpMethod.Delete, $"admin/realms/{realm}");
-            Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+            Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+                $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
         }
 
         _handler.Dispose();
@@ -57,7 +58,7 @@ public sealed class ProvisioningPurgeJobTests(KeycloakFixture keycloak, PostgreS
         var preview = scenario.NewTenantId();
         var created = await scenario.RunAsync(
             AdminScenario.PreviewArgs(preview, id, $"{preview}.example.test"), identityProvider: _handler, extra: Settings(studio));
-        Assert.Equal(0, created.Exit);
+        created.AssertExit(0);
         await WriteStudioFileAsync(studio, preview);
         await DeleteAsync(scenario, id);
         await EndWindowAsync(scenario, id);
@@ -68,8 +69,9 @@ public sealed class ProvisioningPurgeJobTests(KeycloakFixture keycloak, PostgreS
         var run = scenario.RunAsync(["publisher"], stop: stop, extra: Settings(studio), identityProvider: _handler);
         try
         {
-            await WaitUntilAsync(
-                async () => await ScalarAsync(scenario, $"SELECT count(*) FROM platform.jobs WHERE tenant_id = '{id}' AND kind = 'purge' AND state IN ('succeeded', 'failed')") is 1L,
+            await WaitForAsync(
+                async () => await ScalarAsync(scenario, $"SELECT count(*) FROM platform.jobs WHERE tenant_id = '{id}' AND kind = 'purge' AND state IN ('succeeded', 'failed')"),
+                count => count is 1L,
                 "The purge job did not end.",
                 TimeSpan.FromSeconds(180));
 
@@ -83,7 +85,7 @@ public sealed class ProvisioningPurgeJobTests(KeycloakFixture keycloak, PostgreS
 
         var result = await run;
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Empty(result.Error);
         Assert.Equal("succeeded", await ScalarAsync(scenario, $"SELECT state FROM platform.jobs WHERE tenant_id = '{id}' AND kind = 'purge'"));
         Assert.Equal(1L, await ScalarAsync(scenario, $"SELECT count(*) FROM platform.jobs WHERE tenant_id = '{id}' AND kind = 'purge'"));
@@ -249,7 +251,7 @@ public sealed class ProvisioningPurgeJobTests(KeycloakFixture keycloak, PostgreS
         _realms.Add(id);
         var created = await scenario.RunAsync(
             AdminScenario.CreateArgs(id, $"{id}.example.test", $"extra-{id}.example.test"), identityProvider: _handler, extra: Settings(studio));
-        Assert.Equal(0, created.Exit);
+        created.AssertExit(0);
         await WriteStudioFileAsync(studio, id);
         return id;
     }

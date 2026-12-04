@@ -137,6 +137,10 @@ public sealed class RecordImportEndpointTests(RecordApiFixture fixture) : IClass
                 Interlocked.Increment(ref inputs);
             },
             ImportFuzzInputs.Show,
+            // Each input is an upload, a check run and a read over HTTP, so the 5-second default budget
+            // ends the run after about 17 inputs on a loaded shard. The budget here is the time limit
+            // of the whole run, not the coverage: see docs/reference/fuzz-tests.md#budgets-and-overrides.
+            budget: TimeSpan.FromSeconds(60),
             maxInputs: 150);
 
         Assert.True(inputs >= 20, $"Only {inputs} fuzzed files were checked.");
@@ -175,12 +179,13 @@ public sealed class RecordImportEndpointTests(RecordApiFixture fixture) : IClass
         Assert.Equal("pending", await StateAsync(upload.Id));
 
         await held.DisposeAsync();
-        ClaimedWorkItem? second = null;
-        await Polling.WaitUntilAsync(
-            async () => (second = await WorkItemQueue.ClaimAsync(connection, TenantA, [RecordImports.CheckWorkItemKind], TimeSpan.FromMinutes(5), CancellationToken)) is not null,
+        var second = await Polling.WaitForAsync<ClaimedWorkItem?>(
+            () => WorkItemQueue.ClaimAsync(connection, TenantA, [RecordImports.CheckWorkItemKind], TimeSpan.FromMinutes(5), CancellationToken),
+            item => item is not null,
             "The rescheduled dry run did not become due again.");
 
-        Assert.Equal(WorkItemOutcome.Completed, await handler.ExecuteAsync(second!, connection, CancellationToken));
+        Assert.NotNull(second);
+        Assert.Equal(WorkItemOutcome.Completed, await handler.ExecuteAsync(second, connection, CancellationToken));
         Assert.Equal("checked", await StateAsync(upload.Id));
         Assert.Equal(0L, (long)(await PostgreSqlServer.AdminScalarAsync(platform, "SELECT count(*) FROM platform.tenant_leases", CancellationToken))!);
     }

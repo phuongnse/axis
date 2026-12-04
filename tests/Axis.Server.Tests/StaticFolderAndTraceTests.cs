@@ -53,7 +53,7 @@ public sealed class StaticFolderAndTraceTests : IAsyncLifetime
 
         Assert.False(response.IsSuccessStatusCode, $"TRACE {path} answered {(int)response.StatusCode}.");
         Assert.DoesNotContain(probe, body, StringComparison.Ordinal);
-        Assert.False(response.Headers.Contains("X-Trace-Probe"));
+        Assert.DoesNotContain(response.Headers, header => string.Equals(header.Key, "X-Trace-Probe", StringComparison.OrdinalIgnoreCase));
     }
 
     public ValueTask InitializeAsync()

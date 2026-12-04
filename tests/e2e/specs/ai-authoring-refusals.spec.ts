@@ -252,12 +252,12 @@ test("a request that lets a requester decide their own request is refused by the
 
     // Light mode, then dark mode after a reload, the same checks on the root of the dark theme. The request stays Failed.
     await expectRefused(page)
-    await chooseTheme(page, 'Dark')
+    await chooseTheme(page, 'shell.theme.dark')
     await page.reload()
     const dark = page.locator('[data-theme-mode="dark"]').first()
     await expect(dark).toBeVisible()
     await expectRefused(dark)
-    await chooseTheme(page, 'Light')
+    await chooseTheme(page, 'shell.theme.light')
 
     // The refusal writes nothing: the newest revision is still the one before the request, and the module's
     // RequestApproval has no customization layer in the application.
@@ -328,12 +328,12 @@ test("an outside MCP client registers once the administrator allows all clients,
     await adminPage.getByTestId('connected-apps').getByRole('button', { name: 'Save', exact: true }).click()
     await expect(adminPage.getByTestId('connected-apps-notice')).toHaveText('The setting was saved.')
 
-    await chooseTheme(adminPage, 'Dark')
+    await chooseTheme(adminPage, 'shell.theme.dark')
     await adminPage.reload()
     await adminPage.getByRole('tab', { name: 'Connected apps', exact: true }).click()
     const dark = adminPage.locator('[data-theme-mode="dark"]').first()
     await expect(dark.getByTestId('connected-apps').getByRole('radio', { name: /^All\b/ })).toBeChecked()
-    await chooseTheme(adminPage, 'Light')
+    await chooseTheme(adminPage, 'shell.theme.light')
 
     // Registration now answers 201. The client's tokens get the developer's roles through the shared stand-in.
     const registered = await register()

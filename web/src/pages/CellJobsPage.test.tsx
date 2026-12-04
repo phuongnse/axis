@@ -6,6 +6,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import type { CellJob } from '../platform/cell'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
+import { cards } from '../test/antd'
 import { CellJobsPage } from './CellJobsPage'
 import { PlatformContext, type Platform } from './context'
 
@@ -218,7 +219,7 @@ describe('CellJobsPage', () => {
     const heading = screen.getByRole('heading', { level: 1, name: 'Jobs' })
     const table = await screen.findByTestId('cell-jobs')
     expect(heading.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(document.querySelector('.ant-card')).toBeNull()
+    expect(cards()).toEqual([])
   })
 
   it('says that no step has run yet for a job with no steps', async () => {

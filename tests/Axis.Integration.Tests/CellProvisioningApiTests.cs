@@ -94,7 +94,8 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
         using var request = new HttpRequestMessage(HttpMethod.Delete, new Uri(_baseAddress, $"admin/realms/{_realm}"));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", admin);
         using var response = await _http.SendAsync(request, CancellationToken);
-        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+            $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
         _http.Dispose();
     }
 
@@ -280,7 +281,8 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
         var days = (await tenant.Content.ReadFromJsonAsync<JsonElement>(CancellationToken)).GetProperty("days");
         Assert.Equal([333L, 222L], days.EnumerateArray().Select(day => day.GetProperty("workItemsRun").GetInt64()));
         var newest = days[0];
-        Assert.Equal(DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1)).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), newest.GetProperty("day").GetString());
+        var seeded = (string)(await ScalarAsync("SELECT day::text FROM platform.tenant_usage WHERE tenant_id = 'a' AND work_items_run = 333"))!;
+        Assert.Equal(seeded, newest.GetProperty("day").GetString());
         Assert.Equal((30L, 31L, 3, 2, 32, 33L), (
             newest.GetProperty("databaseBytes").GetInt64(),
             newest.GetProperty("fileBytes").GetInt64(),
@@ -2266,18 +2268,13 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
             """);
         if (_exportStorage is { } storage)
         {
-            using var s3 = storage.NewClient();
-            await MinioFixture.UploadObjectAsync(s3, storage.Bucket, TenantExports.Key(tenant, id), bytes, CancellationToken);
+            await minio.UploadObjectAsync(storage.Bucket, TenantExports.Key(tenant, id), bytes, CancellationToken);
         }
 
         return (id, bytes);
     }
 
-    private async Task<List<string>> KeysAsync()
-    {
-        using var s3 = _exportStorage!.NewClient();
-        return await MinioFixture.ListKeysAsync(s3, _exportStorage.Bucket, CancellationToken);
-    }
+    private Task<List<string>> KeysAsync() => minio.ListKeysAsync(_exportStorage!.Bucket, CancellationToken);
 
     private async Task<long> DownloadRecordsAsync() =>
         (long)(await ScalarAsync($"SELECT count(*) FROM platform.audit_records WHERE command = '{TenantExports.DownloadCommand}'"))!;
@@ -2563,8 +2560,7 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
             // A bucket of its own, so no test sees another's objects.
             var bucket = $"exports-{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6))}";
             _exportStorage = new CellBackupStorage(minio.ServiceUrl, "us-east-1", bucket, minio.AccessKey, minio.SecretKey);
-            using var s3 = _exportStorage.NewClient();
-            await MinioFixture.CreateBucketAsync(s3, bucket, CancellationToken);
+            await minio.CreateBucketAsync(bucket, CancellationToken);
         }
 
         return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>

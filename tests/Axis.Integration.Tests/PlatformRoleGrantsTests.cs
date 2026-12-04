@@ -1,7 +1,7 @@
 using Axis.Tenancy.Platform;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -41,8 +41,8 @@ public sealed class PlatformRoleGrantsTests(PostgreSqlFixture database) : IClass
         await grant;
     }
 
-    private static Task WaitForWaiterAsync(string connectionString) =>
-        WaitUntilAsync(async () => await WaitingCountAsync(connectionString) >= 1, "The grant did not queue on the lock in time.");
+    private static Task<long> WaitForWaiterAsync(string connectionString) =>
+        WaitForAsync(() => WaitingCountAsync(connectionString), waiting => waiting >= 1, "The grant did not queue on the lock in time.");
 
     private static async Task<long> WaitingCountAsync(string connectionString)
     {

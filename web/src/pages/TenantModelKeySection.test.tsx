@@ -66,7 +66,6 @@ const keyNotSet: TenantModelKey = { set: false, ending: null }
 afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('TenantModelKeySection', () => {

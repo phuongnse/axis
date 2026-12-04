@@ -11,7 +11,7 @@ using Axis.Tenancy.Keys;
 using Axis.Tenancy.Realms;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -53,7 +53,7 @@ public sealed class AgentRequestTokenTests(KeycloakFixture keycloak, PostgreSqlF
         });
         await using var host = BuildAgent(connectionString, logs, working);
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(connectionString, requestId) == "failed", "The host did not stop the request as failed.");
+        await WaitForAsync(() => StateAsync(connectionString, requestId), state => state == "failed", "The host did not stop the request as failed.");
         await host.StopAsync(CancellationToken);
 
         Assert.Equal("true|true|true", await ScalarAsync(connectionString, $"SELECT (refresh_token IS NULL) || '|' || (finished_at IS NOT NULL) || '|' || (claimed_by IS NULL) FROM axis.authoring_requests WHERE id = '{requestId}'"));
@@ -71,7 +71,7 @@ public sealed class AgentRequestTokenTests(KeycloakFixture keycloak, PostgreSqlF
         var working = new TestStep("working", "work", "checking", (context, token) => context.AccessTokenAsync(token));
         await using var host = BuildAgent(connectionString, new LogCollector(), working);
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(connectionString, requestId) == "failed", "The host did not stop the request as failed.");
+        await WaitForAsync(() => StateAsync(connectionString, requestId), state => state == "failed", "The host did not stop the request as failed.");
         await host.StopAsync(CancellationToken);
 
         Assert.Equal("1:work:tokenEnded:0:true", await StepsAsync(connectionString, requestId));
@@ -87,7 +87,7 @@ public sealed class AgentRequestTokenTests(KeycloakFixture keycloak, PostgreSqlF
         var reviewing = new TestStep("reviewing", "review", nextState);
         await using var host = BuildAgent(connectionString, new LogCollector(), reviewing);
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(connectionString, requestId) == nextState, $"The host did not move the request to {nextState}.");
+        await WaitForAsync(() => StateAsync(connectionString, requestId), state => state == nextState, $"The host did not move the request to {nextState}.");
         await host.StopAsync(CancellationToken);
 
         Assert.Equal(kept, await ScalarAsync(connectionString, $"SELECT (refresh_token IS NOT NULL)::text FROM axis.authoring_requests WHERE id = '{requestId}'") == "true");
@@ -107,7 +107,8 @@ public sealed class AgentRequestTokenTests(KeycloakFixture keycloak, PostgreSqlF
         using var request = new HttpRequestMessage(HttpMethod.Delete, new Uri(_baseAddress, $"admin/realms/{_realm}"));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _adminToken);
         using var response = await _http.SendAsync(request, CancellationToken);
-        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+            $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
         _http.Dispose();
     }
 

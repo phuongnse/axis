@@ -155,7 +155,8 @@ public sealed class SessionTokensTests(KeycloakFixture keycloak, PostgreSqlFixtu
         }
 
         using var response = await SendAsync(HttpMethod.Delete, $"admin/realms/{_realm}");
-        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+            $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
         _http.Dispose();
     }
 
@@ -191,12 +192,8 @@ public sealed class SessionTokensTests(KeycloakFixture keycloak, PostgreSqlFixtu
     // The realm accepts only the code of the current 30 seconds, so the sign-in waits for a window with time left in it.
     private static async Task<string> NextAuthenticatorCodeAsync()
     {
-        while (DateTimeOffset.UtcNow.ToUnixTimeSeconds() % 30 >= 27)
-        {
-            await Task.Delay(TimeSpan.FromMilliseconds(500), CancellationToken);
-        }
-
-        return DevelopmentTotp.CodeFromSecret(AuthenticatorSecret, DateTimeOffset.UtcNow);
+        var at = await DevelopmentTotp.CodeWindowAsync();
+        return DevelopmentTotp.CodeFromSecret(AuthenticatorSecret, at);
     }
 
     private async Task<SessionRecord> ReadSessionAsync()

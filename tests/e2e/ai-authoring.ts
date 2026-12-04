@@ -11,6 +11,7 @@ import { holdAdvisoryLock } from './postgres'
 import { required } from './server-settings'
 import { expect } from './test'
 import { liveTotp } from './totp'
+import { text } from './texts'
 import {
   addAuthoringAccount,
   issueTenantCertificate,
@@ -80,11 +81,11 @@ export async function signIn(context: BrowserContext, host: string, account: Aut
   return page
 }
 
-/** Sends `text` from the Ask AI panel of the Studio of `application` on `host` and waits until the page of the new request opens. */
-export async function askAi(page: Page, host: string, application: string, text: string): Promise<void> {
+/** Sends `request` from the Ask AI panel of the Studio of `application` on `host` and waits until the page of the new request opens. */
+export async function askAi(page: Page, host: string, application: string, request: string): Promise<void> {
   await page.goto(`https://${host}/studio?app=${application}`)
   await page.getByTestId('studio-ask-ai').click()
-  await page.getByRole('textbox', { name: 'Your request', exact: true }).fill(text)
+  await page.getByRole('textbox', { name: text('shell.studio.askAi.text'), exact: true }).fill(request)
   await page.getByTestId('studio-ask-ai-send').click()
   await page.waitForURL(/view=requests&request=/)
 }

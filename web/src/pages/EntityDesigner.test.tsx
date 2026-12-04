@@ -25,7 +25,17 @@ import { ThemeModeProvider } from '../platform/theme'
 import { designTokensFor } from '../platform/designTokens'
 import { useThemeMode } from '../platform/themeMode'
 import { PlatformContext, type Platform } from './context'
-import { chooseOption, clearPicker, clearSelect, openDropdown, optionTexts, removeTag, tabTo } from '../test/antd'
+import {
+  buttonVariant,
+  chooseOption,
+  clearPicker,
+  clearSelect,
+  openDropdown,
+  optionTexts,
+  removeTag,
+  tabTo,
+  tagTexts,
+} from '../test/antd'
 import {
   addEntityField,
   entityFieldAction,
@@ -299,9 +309,10 @@ function renderDesigner(
   onChange = vi.fn(),
   loaded: StudioNames | null = names,
   readOnly = false,
+  texts: typeof platformEnglish = platformEnglish,
 ) {
   render(
-    <Providers loaded={loaded}>
+    <Providers loaded={loaded} texts={texts}>
       <EntityDesigner value={value} onChange={onChange} application="Shop" readOnly={readOnly} />
     </Providers>,
   )
@@ -327,7 +338,7 @@ function fieldCells(index: number): string[] {
 /** The tags in the Properties cell of field `index`'s row, in order. */
 function fieldTags(index: number): string[] {
   const cell = within(screen.getByTestId(`studio-field-/fields/${index}`)).getAllByRole('cell')[5]
-  return Array.from(cell.querySelectorAll('.ant-tag'), (tag) => tag.textContent ?? '')
+  return tagTexts(cell)
 }
 
 /**
@@ -337,10 +348,12 @@ function fieldTags(index: number): string[] {
 function Providers({
   loaded,
   router,
+  texts = platformEnglish,
   children,
 }: {
   loaded: StudioNames | null
   router?: DataRouter
+  texts?: typeof platformEnglish
   children?: ReactNode
 }) {
   const [fallback] = useState(() =>
@@ -349,7 +362,7 @@ function Providers({
   return (
     <ThemeModeProvider>
       <ThemeRoot>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+        <TextProvider catalogs={[{ texts, fallbackTexts: platformEnglish }]} development={false}>
           <StudioNamesContext.Provider value={loaded ?? undefined}>
             <LabelTextsContext.Provider value={labelContext}>
               <RouterProvider router={(router ?? fallback)!} />
@@ -961,6 +974,15 @@ describe('EntityDesigner', () => {
       expect(within(screen.getByTestId('studio-field-/fields/1')).getAllByRole('link')[0]).toHaveFocus()
     })
 
+    it('names the drawer Close button by the platform text shell.studio.close', async () => {
+      renderDesigner(entity(), vi.fn(), names, false, { ...platformEnglish, 'shell.studio.close': 'Close the field' })
+
+      const drawer = await openEntityField(1)
+
+      expect(within(drawer).getByRole('button', { name: 'Close the field' })).toBeInTheDocument()
+      expect(within(drawer).queryByRole('button', { name: 'Close' })).toBeNull()
+    })
+
     it('follows a rename of the open field in the address, and keeps the drawer open', async () => {
       const { router } = renderAddressed(entity(), ['/studio?app=Shop'])
       const drawer = await openEntityField(1)
@@ -1134,8 +1156,8 @@ describe('EntityDesigner', () => {
       ['validations', 'Add validation'],
     ]) {
       const add = within(screen.getByTestId(`studio-section-${section}`)).getByRole('button', { name })
-      expect(add).toHaveClass('ant-btn-variant-outlined')
-      expect(add).not.toHaveClass('ant-btn-variant-text')
+      expect(buttonVariant(add)).toBe('outlined')
+      expect(buttonVariant(add)).not.toBe('text')
       expect(follows(add, screen.getByTestId(`studio-field-/${section}`))).toBe(true)
       expect(screen.getByTestId(`studio-field-/${section}`)).not.toContainElement(add)
     }
@@ -2138,8 +2160,8 @@ describe('the groups of the field drawer', () => {
       const group = within(drawer).getByRole('group', { name: 'Validation' })
       const add = within(group).getByRole('button', { name: 'Add validation' })
       expect(group.querySelector('legend')).toContainElement(add)
-      expect(add).toHaveClass('ant-btn-variant-outlined')
-      expect(add).not.toHaveClass('ant-btn-variant-text')
+      expect(buttonVariant(add)).toBe('outlined')
+      expect(buttonVariant(add)).not.toBe('text')
 
       // The row has one action, so Remove validation is an icon button with the trash icon, and no Move up.
       const row = within(within(drawer).getByTestId('studio-field-/validations/0'))

@@ -23,7 +23,7 @@ public sealed class ActivationRealmSyncTests
         {
             Assert.Equal(expected.Path, actual.Path);
             Assert.Equal(expected.Accounts, actual.Accounts);
-            Assert.True(expected.Providers.SequenceEqual(actual.Providers));
+            Assert.Equal(expected.Providers, actual.Providers);
         }
 
         var provider = Assert.Single(state.Providers);

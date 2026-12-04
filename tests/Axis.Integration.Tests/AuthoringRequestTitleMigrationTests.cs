@@ -47,7 +47,7 @@ public sealed class AuthoringRequestTitleMigrationTests
             }
             """);
         var (plan, title) = await PlanAsync(connectionString, planned);
-        Assert.True(JsonNode.DeepEquals(expected, JsonNode.Parse(plan!)), plan);
+        JsonAssert.Equal(expected, JsonNode.Parse(plan!));
         Assert.Null(title);
         Assert.Equal((null, null), await PlanAsync(connectionString, planning));
     }

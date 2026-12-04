@@ -1,0 +1,882 @@
+{
+  "dialogs.test.ts": [
+    "Open"
+  ],
+  "specs/account-password.spec.ts": [
+    "Change password",
+    "Remove"
+  ],
+  "specs/account-sessions.spec.ts": [
+    "End",
+    "Your account"
+  ],
+  "specs/ai-authoring-journey.spec.ts": [
+    "Accept",
+    "Accepted",
+    "Approve plan",
+    "Awaiting approval",
+    "Changed",
+    "Checks and review passed",
+    "Passed",
+    "Publish…",
+    "Ready"
+  ],
+  "specs/ai-authoring-refusals.spec.ts": [
+    "Accept",
+    "Approve plan",
+    "Awaiting approval",
+    "Connected apps",
+    "Failed",
+    "Save",
+    "Show the checks",
+    "The checks still failed after the last fix round.",
+    "The setting was saved."
+  ],
+  "specs/approvals-application-journey.spec.ts": [
+    "All requests",
+    "Create",
+    "Name",
+    "New application…",
+    "Publish…"
+  ],
+  "specs/approvals-data-business.spec.ts": [
+    "Add row",
+    "Name",
+    "New",
+    "Save"
+  ],
+  "specs/approvals-module-business.spec.ts": [
+    "Add row",
+    "Name",
+    "New",
+    "Save"
+  ],
+  "specs/approvals-pages.spec.ts": [
+    "Add row",
+    "All requests",
+    "Choose…",
+    "Name",
+    "New",
+    "Save",
+    "Search",
+    "The process has started.",
+    "Title"
+  ],
+  "specs/asset-import.spec.ts": [
+    "Check",
+    "Create records",
+    "Import…",
+    "The records were imported."
+  ],
+  "specs/asset-management-journey.spec.ts": [
+    "Add",
+    "Add grant",
+    "Add navigate action",
+    "Add parameter",
+    "Add recipient",
+    "Add record",
+    "Add row",
+    "Add step",
+    "Add user",
+    "Add value",
+    "Check",
+    "Create",
+    "Create records",
+    "Currency source",
+    "Design",
+    "Expression",
+    "Form",
+    "From a field",
+    "Home",
+    "Import…",
+    "In-app",
+    "JSON",
+    "Menu",
+    "Name",
+    "New",
+    "New application…",
+    "New key",
+    "Open a page",
+    "Parameter name",
+    "Path",
+    "Placeholder",
+    "Policy matrix",
+    "Publish…",
+    "Record filter",
+    "Remove",
+    "Required",
+    "Roles",
+    "Save",
+    "Search",
+    "Settings",
+    "Step name",
+    "The records were imported.",
+    "User id",
+    "Width (of 12)"
+  ],
+  "specs/asset-register.spec.ts": [
+    "CSV",
+    "Export",
+    "Search"
+  ],
+  "specs/billing-journey.spec.ts": [
+    "Plan and usage",
+    "Save",
+    "This workspace is read-only."
+  ],
+  "specs/cell-console.spec.ts": [
+    "Active",
+    "Add",
+    "Administrator's email",
+    "Application",
+    "Cancel",
+    "Cancel deletion",
+    "Close",
+    "Create",
+    "Delete",
+    "Deleting",
+    "Download",
+    "Export",
+    "Host",
+    "Resume",
+    "Save",
+    "Search",
+    "Set for this tenant",
+    "Succeeded",
+    "Suspend",
+    "Suspended",
+    "Tenant ID",
+    "Users"
+  ],
+  "specs/cell-quota-journey.spec.ts": [
+    "Administrator's email",
+    "Application",
+    "Close",
+    "Create",
+    "Delete",
+    "Deleting",
+    "Download",
+    "Export",
+    "Name",
+    "New",
+    "Save",
+    "Set for this tenant",
+    "Storage (bytes)",
+    "Succeeded",
+    "Tenant ID"
+  ],
+  "specs/chart.spec.ts": [
+    "Category"
+  ],
+  "specs/console-redeliver-journey.spec.ts": [
+    "Dead-lettered",
+    "Delivered",
+    "Open",
+    "Reason",
+    "Redelivered",
+    "Send"
+  ],
+  "specs/data-source-policies.spec.ts": [
+    "Choose…",
+    "New"
+  ],
+  "specs/delete-row-action.spec.ts": [
+    "Delete",
+    "Delete this record? This cannot be undone.",
+    "The record was deleted."
+  ],
+  "specs/department-budgets-journey.spec.ts": [
+    "Name",
+    "New",
+    "Save"
+  ],
+  "ui/design-system-contrast.spec.ts": [
+    "State"
+  ],
+  "ui/design-system-dev-server.spec.ts": [
+    "Title"
+  ],
+  "ui/design-system.spec.ts": [
+    "Actions",
+    "Add row",
+    "Authenticator app",
+    "Axis",
+    "Category",
+    "Choose…",
+    "Decision",
+    "Delete",
+    "Description",
+    "Discard",
+    "Discard all unsaved changes?",
+    "End all other sessions",
+    "English",
+    "Entities",
+    "Entity",
+    "Failed",
+    "Filter",
+    "History",
+    "Next",
+    "Overdue",
+    "Overview",
+    "Policy matrix",
+    "Privacy policy",
+    "Redeliver",
+    "Releases",
+    "Save",
+    "Settings",
+    "Sign in",
+    "Sign in again",
+    "Sign out",
+    "State",
+    "Status",
+    "Switch to",
+    "System",
+    "Tasks",
+    "Terms of service",
+    "Title"
+  ],
+  "specs/detail.spec.ts": [
+    "The process has started.",
+    "Title"
+  ],
+  "specs/enum-labels.spec.ts": [
+    "In progress",
+    "New",
+    "Save",
+    "Status",
+    "Title"
+  ],
+  "specs/files.spec.ts": [
+    "Add row",
+    "Name",
+    "Save"
+  ],
+  "specs/first-application-tutorial.spec.ts": [
+    "Add action",
+    "Add navigate action",
+    "Add outcome",
+    "Add step",
+    "Create",
+    "Expression",
+    "Form",
+    "Name",
+    "New",
+    "New application…",
+    "New key",
+    "Policy matrix",
+    "Role",
+    "Save",
+    "Step name",
+    "The process has started.",
+    "Validate"
+  ],
+  "specs/fonts.spec.ts": [
+    "You have signed out"
+  ],
+  "specs/form.spec.ts": [
+    "Add row",
+    "Back",
+    "Category",
+    "Choose…",
+    "Created",
+    "Delete row",
+    "Discard",
+    "Done",
+    "History",
+    "New",
+    "Next",
+    "Reload",
+    "Save",
+    "Status",
+    "Title"
+  ],
+  "specs/home-journey.spec.ts": [
+    "Applications",
+    "Collapse navigation",
+    "Expand navigation",
+    "Menu",
+    "New"
+  ],
+  "specs/identity-sign-in.spec.ts": [
+    "Legal",
+    "Licences",
+    "Sign in"
+  ],
+  "specs/journey-tenant.spec.ts": [
+    "Create",
+    "Name",
+    "New application…",
+    "Publish…"
+  ],
+  "specs/leave-request.spec.ts": [
+    "Reason",
+    "Status"
+  ],
+  "specs/module-contract-journey.spec.ts": [
+    "Application",
+    "Create",
+    "JSON",
+    "Name",
+    "New",
+    "New application…",
+    "Off-standard",
+    "Publish…",
+    "Reason",
+    "Relax",
+    "Save"
+  ],
+  "specs/navigate.spec.ts": [
+    "Save",
+    "Title"
+  ],
+  "specs/notifications.spec.ts": [
+    "Emails are held until tomorrow",
+    "Notifications",
+    "Switch to"
+  ],
+  "specs/operator-console.spec.ts": [
+    "Active",
+    "Done",
+    "Failed",
+    "History",
+    "Operator console",
+    "Reason",
+    "Send",
+    "Switch to",
+    "This page is for operators."
+  ],
+  "specs/operator-terms-journey.spec.ts": [
+    "Accept the new terms",
+    "Continue",
+    "Data processing agreement",
+    "Privacy policy",
+    "Terms of service"
+  ],
+  "specs/organization-pages.spec.ts": [
+    "Account",
+    "Choose…",
+    "Name",
+    "New",
+    "Save",
+    "Search"
+  ],
+  "specs/page-access.spec.ts": [
+    "Cancel",
+    "New",
+    "Save",
+    "Title"
+  ],
+  "specs/preview-tenant.spec.ts": [
+    "New"
+  ],
+  "specs/purchase-request-access.spec.ts": [
+    "Cancel",
+    "Sign in",
+    "Task",
+    "This task is assigned to someone else.",
+    "Title"
+  ],
+  "specs/purchase-request-approval.spec.ts": [
+    "Title"
+  ],
+  "specs/purchase-request-extensibility-journey.spec.ts": [
+    "Add row",
+    "Choose…",
+    "New",
+    "Save",
+    "Status",
+    "Title"
+  ],
+  "specs/purchase-request-inspector.spec.ts": [
+    "Cancelled",
+    "Diagram",
+    "Done",
+    "History",
+    "Reason",
+    "Send",
+    "Show the rows in it",
+    "Succeeded",
+    "Waiting for a person"
+  ],
+  "specs/purchase-request-phone.spec.ts": [
+    "Add row",
+    "Choose…",
+    "Menu",
+    "New",
+    "Save",
+    "Title"
+  ],
+  "specs/purchase-request-release.spec.ts": [
+    "Activate",
+    "Activated",
+    "Add recipient",
+    "Application",
+    "Changes since the live release",
+    "Expression",
+    "In-app",
+    "JSON",
+    "Name",
+    "New",
+    "Off-standard",
+    "Placeholder",
+    "Publish this application",
+    "Publish…",
+    "Reason",
+    "Relax",
+    "Save",
+    "Text key",
+    "User",
+    "Validate"
+  ],
+  "specs/purchase-requests.spec.ts": [
+    "Add row",
+    "Choose…",
+    "New",
+    "Save",
+    "Search",
+    "Status",
+    "Title"
+  ],
+  "specs/reduced-motion.spec.ts": [
+    "Cancel",
+    "Delete"
+  ],
+  "specs/references.spec.ts": [
+    "Name",
+    "Save",
+    "Search"
+  ],
+  "specs/scroll-restoration.spec.ts": [
+    "Menu"
+  ],
+  "specs/select-helpers.spec.ts": [
+    "Add parameter",
+    "Roles"
+  ],
+  "specs/service-desk-journey.spec.ts": [
+    "Add",
+    "Add action",
+    "Add escalation",
+    "Add navigate action",
+    "Add outcome",
+    "Add parameter",
+    "Add provider",
+    "Add recipient",
+    "Add record",
+    "Add step",
+    "Create",
+    "Description",
+    "Design",
+    "Escalate after",
+    "Expression",
+    "Home",
+    "In-app",
+    "Menu",
+    "Name",
+    "New",
+    "New application…",
+    "New key",
+    "Next",
+    "Notifications",
+    "Notify",
+    "Open a page",
+    "Parameter name",
+    "Placeholder",
+    "Policy matrix",
+    "Publish…",
+    "Reassign",
+    "Remove",
+    "Required",
+    "Resolve",
+    "Role",
+    "Save",
+    "Settings",
+    "Status",
+    "Step name",
+    "Title",
+    "Undo",
+    "Undo removal"
+  ],
+  "specs/service-desk-phone.spec.ts": [
+    "Description",
+    "Menu",
+    "New",
+    "Next",
+    "Save",
+    "Status",
+    "Title"
+  ],
+  "specs/service-desk-scenarios.spec.ts": [
+    "Add step",
+    "Add user",
+    "Add value",
+    "Roles",
+    "User id",
+    "Value name"
+  ],
+  "specs/service-desk.spec.ts": [
+    "Claim",
+    "Description",
+    "More actions",
+    "Next",
+    "Person",
+    "Reason",
+    "Reassign",
+    "Reassign…",
+    "Release",
+    "Resolve",
+    "Status",
+    "Title"
+  ],
+  "specs/shell.spec.ts": [
+    "Applications",
+    "Axis",
+    "Collapse navigation",
+    "Expand navigation",
+    "Invite people and give them roles.",
+    "Language and theme",
+    "Legal",
+    "Licences",
+    "Menu",
+    "Sign in",
+    "Sign in again",
+    "Studio",
+    "Switch to",
+    "Users",
+    "You have signed out"
+  ],
+  "specs/sign-in.spec.ts": [
+    "Sign in",
+    "Sign in again",
+    "Sign out",
+    "You can close this page, or sign in again.",
+    "You have signed out"
+  ],
+  "specs/sign-up-journey.spec.ts": [
+    "Download ZIP",
+    "Export data",
+    "Save",
+    "Start",
+    "Start export…",
+    "Start the export?",
+    "This workspace is read-only."
+  ],
+  "specs/site-sign-in-journey.spec.ts": [
+    "Sign in"
+  ],
+  "specs/start-process.spec.ts": [
+    "Status",
+    "The process has started.",
+    "Title"
+  ],
+  "specs/studio-history.spec.ts": [
+    "Back to History",
+    "JSON",
+    "Menu",
+    "Save",
+    "Studio",
+    "System"
+  ],
+  "specs/studio-module-contract.spec.ts": [
+    "Add",
+    "From",
+    "Name",
+    "To"
+  ],
+  "specs/studio-module-entity.spec.ts": [
+    "Reset all"
+  ],
+  "specs/studio-module-page.spec.ts": [
+    "Add navigate action",
+    "Reset all",
+    "Text key"
+  ],
+  "specs/studio-module-pickers.spec.ts": [
+    "Save"
+  ],
+  "specs/studio-module-process.spec.ts": [
+    "Reset all"
+  ],
+  "specs/studio-module-text.spec.ts": [
+    "Search"
+  ],
+  "specs/studio-new-application.spec.ts": [
+    "An application with this name already exists.",
+    "Cancel",
+    "Create",
+    "Name"
+  ],
+  "specs/studio-new-package.spec.ts": [
+    "1 unsaved file",
+    "Build",
+    "Built",
+    "Checks",
+    "Create",
+    "Failed",
+    "Files",
+    "ID",
+    "Language",
+    "Menu",
+    "Name",
+    "New",
+    "New file",
+    "New file…",
+    "New folder",
+    "New folder…",
+    "New package",
+    "New package…",
+    "No unsaved files",
+    "Packages",
+    "Problems",
+    "Rename",
+    "Rename…",
+    "Run tests",
+    "Tests"
+  ],
+  "specs/studio-new-resource.spec.ts": [
+    "Add claim value",
+    "Add index",
+    "Add input",
+    "Add nested field",
+    "Add output",
+    "Add provider",
+    "Client ID",
+    "Client secret",
+    "Entity name",
+    "Issuer",
+    "Name",
+    "Read from",
+    "Required",
+    "Save",
+    "Searchable",
+    "Sent in",
+    "Type",
+    "Undo",
+    "Unique index"
+  ],
+  "specs/studio-package-run.spec.ts": [
+    "Input",
+    "Manage saved inputs…",
+    "Name",
+    "Output",
+    "Run",
+    "Run…",
+    "Save input",
+    "Saved input",
+    "Saved inputs",
+    "Succeeded",
+    "text"
+  ],
+  "specs/studio-page-containers.spec.ts": [
+    "Create",
+    "Move to",
+    "Name",
+    "Publish…",
+    "Save"
+  ],
+  "specs/studio-page-dashboard.spec.ts": [
+    "Create",
+    "Name",
+    "Publish…",
+    "Save"
+  ],
+  "specs/studio-page-design.spec.ts": [
+    "Add navigate action",
+    "Design",
+    "JSON",
+    "Remove field",
+    "Save",
+    "This widget has errors",
+    "Title",
+    "Undo"
+  ],
+  "specs/studio-page-editor.spec.ts": [
+    "Add action",
+    "Add navigate action",
+    "Name",
+    "Save"
+  ],
+  "specs/studio-page-parameters.spec.ts": [
+    "Add navigate action",
+    "Add parameter",
+    "Create",
+    "Expression",
+    "Name",
+    "Parameter name",
+    "Publish…",
+    "Required",
+    "Save"
+  ],
+  "specs/studio-process-editor.spec.ts": [
+    "Add branch",
+    "Add deadline",
+    "Add escalation",
+    "Add recipient",
+    "Add step",
+    "Add timeout",
+    "After",
+    "Deadline after",
+    "Design",
+    "Download",
+    "Duration",
+    "Escalate after",
+    "Expression",
+    "In-app",
+    "JSON",
+    "Name",
+    "Notify",
+    "PNG",
+    "Placeholder",
+    "Redo",
+    "Save",
+    "Step name",
+    "Undo"
+  ],
+  "specs/studio-process-redraw.spec.ts": [
+    "Step name"
+  ],
+  "specs/studio-save-helper.spec.ts": [
+    "Due in"
+  ],
+  "specs/studio-scenario.spec.ts": [
+    "Add step",
+    "Add value",
+    "Save"
+  ],
+  "specs/studio-settings-journey.spec.ts": [
+    "Cancel",
+    "JSON",
+    "Menu",
+    "Save"
+  ],
+  "specs/studio-subjectless-process.spec.ts": [
+    "Add",
+    "Add parameter",
+    "Parameter name",
+    "Save"
+  ],
+  "specs/studio-tab-helper.spec.ts": [
+    "JSON"
+  ],
+  "specs/studio-tests.spec.ts": [
+    "Validate"
+  ],
+  "specs/studio.spec.ts": [
+    "Add grant",
+    "Add key",
+    "Add operation",
+    "Add record",
+    "Entities",
+    "Get started",
+    "Live",
+    "Menu",
+    "More actions",
+    "New key",
+    "New resource…",
+    "Releases",
+    "Save",
+    "Search",
+    "Studio",
+    "Switch to",
+    "Validate"
+  ],
+  "specs/subprocess-inspector.spec.ts": [
+    "No subject",
+    "Record",
+    "Show the rows in it",
+    "Starts a sub-process"
+  ],
+  "specs/table-phone.spec.ts": [
+    "Actions"
+  ],
+  "specs/table.spec.ts": [
+    "Title"
+  ],
+  "specs/task-inbox.spec.ts": [
+    "No open tasks."
+  ],
+  "specs/task-page.spec.ts": [
+    "This task is already done.",
+    "This task is assigned to someone else."
+  ],
+  "specs/tenant-connected-apps.spec.ts": [
+    "Allowed client IDs",
+    "Connected apps",
+    "Revoke",
+    "Revoke…",
+    "Save",
+    "The setting was saved."
+  ],
+  "specs/tenant-create.spec.ts": [
+    "Disable",
+    "Disable this person?",
+    "Disabled",
+    "Enable",
+    "Enable this person?",
+    "Search",
+    "The person was disabled.",
+    "The person was enabled."
+  ],
+  "specs/tenant-model-key.spec.ts": [
+    "Key",
+    "Model key",
+    "No key is set.",
+    "Save",
+    "Set key…",
+    "Set the model key"
+  ],
+  "specs/tenant-read-only.spec.ts": [
+    "Open billing page"
+  ],
+  "specs/tenant-terms.spec.ts": [
+    "Continue",
+    "Privacy policy",
+    "Sign in",
+    "Terms of service"
+  ],
+  "specs/tenant-usage.spec.ts": [
+    "Open billing page",
+    "Plan",
+    "Plan and usage",
+    "Storage",
+    "Trial",
+    "Trial ends",
+    "Usage"
+  ],
+  "specs/users-page.spec.ts": [
+    "Disable",
+    "Disable this person?",
+    "Disabled",
+    "Display name",
+    "Download ZIP",
+    "Email",
+    "Enable",
+    "Enable this person?",
+    "Export data",
+    "Give",
+    "Give this role?",
+    "Given",
+    "Invite",
+    "Invite a person",
+    "Invite this person?",
+    "Invited",
+    "Invite…",
+    "Remove",
+    "Remove this role?",
+    "Resend",
+    "Resend invitation",
+    "Resend the invitation?",
+    "Search",
+    "Start",
+    "Start export…",
+    "Start the export?",
+    "Switch to",
+    "The file holds every value in clear, sensitive ones included. Keep it somewhere safe.",
+    "The invitation was sent again.",
+    "The invitation was sent.",
+    "The person was disabled.",
+    "The person was enabled.",
+    "This page is for administrators.",
+    "Users"
+  ]
+}

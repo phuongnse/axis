@@ -1,6 +1,6 @@
 using Axis.Admin;
 using Npgsql;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -15,14 +15,14 @@ public sealed class ProvisioningJobTests(PostgreSqlFixture database) : IClassFix
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, "shop.example.test")).Exit);
+        (await scenario.CreateAsync(id, "shop.example.test")).AssertExit(0);
         var job = await ProvisioningJobs.QueueAsync(scenario.Platform, ProvisioningJobs.Builtin(scenario.Platform), "suspend", id, "operator-1", "key-1", "abc123", CancellationToken);
 
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(CancellationToken);
         var run = scenario.RunAsync(["publisher"], stop: stop, extra: AdminScenario.Directory);
         try
         {
-            await WaitUntilAsync(async () => await ScalarAsync(scenario, $"SELECT state FROM platform.jobs WHERE id = '{job}'") is "succeeded" or "failed", "The job did not end.", TimeSpan.FromSeconds(60));
+            await WaitForAsync(async () => await ScalarAsync(scenario, $"SELECT state FROM platform.jobs WHERE id = '{job}'"), state => state is "succeeded" or "failed", "The job did not end.", TimeSpan.FromSeconds(60));
         }
         finally
         {
@@ -31,7 +31,7 @@ public sealed class ProvisioningJobTests(PostgreSqlFixture database) : IClassFix
 
         var result = await run;
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Empty(result.Error);
         Assert.Equal("succeeded", await ScalarAsync(scenario, $"SELECT state FROM platform.jobs WHERE id = '{job}'"));
         Assert.Equal("suspended", (await scenario.RowAsync(id)).Status);
@@ -83,7 +83,7 @@ public sealed class ProvisioningJobTests(PostgreSqlFixture database) : IClassFix
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, "shop.example.test")).Exit);
+        (await scenario.CreateAsync(id, "shop.example.test")).AssertExit(0);
         await scenario.SetStatusAsync(id, "provisioning");
         var kinds = ProvisioningJobs.Builtin(scenario.Platform);
         var job = await ProvisioningJobs.QueueAsync(scenario.Platform, kinds, "suspend", id, "operator-1", null, null, CancellationToken);

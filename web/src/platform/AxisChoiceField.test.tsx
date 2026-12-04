@@ -2,6 +2,7 @@ import { ConfigProvider, Form } from 'antd'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
+import { choiceBox, inputRoot } from '../test/antd'
 import { AxisChoiceField } from './AxisChoiceField'
 import { designTokensFor } from './designTokens'
 import { requiredMark } from './requiredMark'
@@ -154,7 +155,7 @@ describe('AxisChoiceField', () => {
     renderForm(
       <AxisChoiceField label="Size" help="Pick one." name="size" options={options} requiredMessage="Choose a size." />,
     )
-    const icons = screen.getAllByRole('radio').map((radio) => radio.closest<HTMLElement>('.ant-radio'))
+    const icons = screen.getAllByRole('radio').map((radio) => choiceBox(radio))
     expect(icons.map((icon) => icon?.style.borderColor)).toEqual(icons.map(() => ''))
 
     await userEvent.click(screen.getByRole('button', { name: 'Submit' }))
@@ -172,7 +173,7 @@ describe('AxisChoiceField', () => {
   it('keeps the width of the radio group in a form, so a click beside an option does not pick it', () => {
     renderForm(<AxisChoiceField label="Size" help="Pick one." name="size" options={options} />)
 
-    expect(screen.getByRole('radiogroup', { name: 'Size' }).closest('.ant-radio-group')).not.toHaveStyle({
+    expect(inputRoot(screen.getByRole('radiogroup', { name: 'Size' }))).not.toHaveStyle({
       width: '100%',
     })
   })
@@ -189,8 +190,7 @@ describe('AxisChoiceField', () => {
       />,
     )
 
-    const border = (name: RegExp) =>
-      screen.getByRole('radio', { name }).closest<HTMLElement>('.ant-radio')?.style.borderColor
+    const border = (name: RegExp) => choiceBox(screen.getByRole('radio', { name })).style.borderColor
     expect(border(/Small/)).toBe('')
     expect(border(/Large/)).not.toBe('')
     expect(border(/None/)).not.toBe('')

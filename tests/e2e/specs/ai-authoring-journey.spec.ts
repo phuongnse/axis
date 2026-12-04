@@ -264,12 +264,12 @@ test("an author asks AI for a director's approval above a threshold, and the req
 
     // Light mode, then dark mode after a reload, the same checks on the root of the dark theme. The request stays Ready.
     await expectReadyDiff(page)
-    await chooseTheme(page, 'Dark')
+    await chooseTheme(page, 'shell.theme.dark')
     await page.reload()
     const dark = page.locator('[data-theme-mode="dark"]').first()
     await expect(dark).toBeVisible()
     await expectReadyDiff(dark)
-    await chooseTheme(page, 'Light')
+    await chooseTheme(page, 'shell.theme.light')
     readyRequestUrl = page.url()
   } finally {
     await page.close()

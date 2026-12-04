@@ -126,7 +126,7 @@ public sealed class SiteHostTests(PostgreSqlFixture database) : IClassFixture<Po
     private static async Task<string> CreateServedTenantAsync(AdminScenario scenario)
     {
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, OwnHost(id))).Exit);
+        (await scenario.CreateAsync(id, OwnHost(id))).AssertExit(0);
         await using (var context = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(scenario.Platform).Options))
         {
             context.TenantBindings.Add(new TenantBindingRow { TenantId = id, Name = "PurchasingSystemUrl", Kind = "url", Url = "https://purchasing.example.test" });
@@ -135,9 +135,9 @@ public sealed class SiteHostTests(PostgreSqlFixture database) : IClassFixture<Po
             await context.SaveChangesAsync(CancellationToken);
         }
 
-        Assert.Equal(0, (await scenario.RunAsync(["activate", _purchasing, "--tenant", id])).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["activate", _leave, "--tenant", id])).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "host", "add", id, SiteHost(id), "--site", "purchasing"], extra: AdminScenario.Directory)).Exit);
+        (await scenario.RunAsync(["activate", _purchasing, "--tenant", id])).AssertExit(0);
+        (await scenario.RunAsync(["activate", _leave, "--tenant", id])).AssertExit(0);
+        (await scenario.RunAsync(["tenant", "host", "add", id, SiteHost(id), "--site", "purchasing"], extra: AdminScenario.Directory)).AssertExit(0);
         return id;
     }
 }

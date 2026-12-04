@@ -34,7 +34,7 @@ public sealed class AdminCellBackupKeyTests(PostgreSqlFixture database) : IClass
         var cell = CellSettings();
         var source = scenario.NewTenantId();
         var created = await scenario.RunAsync(AdminScenario.CreateArgs(source, $"{source}.example.test"), extra: cell);
-        Assert.Equal(0, created.Exit);
+        created.AssertExit(0);
 
         var sourceKey = await UnwrapAsync(scenario, source, cellKey);
         var stored = await StoredKeyAsync(scenario, source);
@@ -49,7 +49,7 @@ public sealed class AdminCellBackupKeyTests(PostgreSqlFixture database) : IClass
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.tar");
         var backup = await scenario.RunAsync(["tenant", "backup", source, "--out", file], path: tools.PathSetting, extra: cell);
-        Assert.Equal(0, backup.Exit);
+        backup.AssertExit(0);
         Assert.Empty(backup.Error);
 
         // The archive opens with the tenant's key.
@@ -65,7 +65,7 @@ public sealed class AdminCellBackupKeyTests(PostgreSqlFixture database) : IClass
             path: tools.PathSetting,
             extra: cell);
 
-        Assert.Equal(0, restore.Exit);
+        restore.AssertExit(0);
         Assert.Empty(restore.Error);
         var restoredKey = await UnwrapAsync(scenario, restored, cellKey);
         Assert.NotEqual(sourceKey, restoredKey);
@@ -83,7 +83,7 @@ public sealed class AdminCellBackupKeyTests(PostgreSqlFixture database) : IClass
         using var studio = new TemporaryFolder();
         var cell = new Dictionary<string, string?>(CellSettings()) { ["Studio:ApplicationsPath"] = studio.Path };
         var source = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.RunAsync(AdminScenario.CreateArgs(source, $"{source}.example.test"), extra: cell)).Exit);
+        (await scenario.RunAsync(AdminScenario.CreateArgs(source, $"{source}.example.test"), extra: cell)).AssertExit(0);
         var files = new Dictionary<string, byte[]>
         {
             ["app-a/application.json"] = "{\"name\":\"a\"}"u8.ToArray(),
@@ -104,7 +104,7 @@ public sealed class AdminCellBackupKeyTests(PostgreSqlFixture database) : IClass
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.tar");
         var backup = await scenario.RunAsync(["tenant", "backup", source, "--out", file], path: tools.PathSetting, extra: cell);
-        Assert.Equal(0, backup.Exit);
+        backup.AssertExit(0);
 
         var restored = scenario.NewTenantId();
         var restore = await scenario.RunAsync(
@@ -112,7 +112,7 @@ public sealed class AdminCellBackupKeyTests(PostgreSqlFixture database) : IClass
             path: tools.PathSetting,
             extra: cell);
 
-        Assert.Equal(0, restore.Exit);
+        restore.AssertExit(0);
         Assert.Empty(restore.Error);
         string[] steps = ["check", "entry", "roles", "database", "restore", "grants", "grants", "work", "sessions", "role-check", "studio", "version"];
         Assert.Equal(steps.Select(step => $"{restored} {step} ok"), restore.Output);
@@ -139,7 +139,7 @@ public sealed class AdminCellBackupKeyTests(PostgreSqlFixture database) : IClass
         using var studio = new TemporaryFolder();
         var cell = new Dictionary<string, string?>(CellSettings()) { ["Studio:ApplicationsPath"] = studio.Path };
         var source = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.RunAsync(AdminScenario.CreateArgs(source, $"{source}.example.test"), extra: cell)).Exit);
+        (await scenario.RunAsync(AdminScenario.CreateArgs(source, $"{source}.example.test"), extra: cell)).AssertExit(0);
         var sourceFolder = Path.Combine(studio.Path, source);
         var commits = await TenantRevisions.BuildAsync(sourceFolder, "app-a", CancellationToken);
         Assert.Equal(2, commits.Count);
@@ -147,7 +147,7 @@ public sealed class AdminCellBackupKeyTests(PostgreSqlFixture database) : IClass
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.tar");
         var backup = await scenario.RunAsync(["tenant", "backup", source, "--out", file], path: tools.PathSetting, extra: cell);
-        Assert.Equal(0, backup.Exit);
+        backup.AssertExit(0);
 
         var restored = scenario.NewTenantId();
         var restore = await scenario.RunAsync(
@@ -155,7 +155,7 @@ public sealed class AdminCellBackupKeyTests(PostgreSqlFixture database) : IClass
             path: tools.PathSetting,
             extra: cell);
 
-        Assert.Equal(0, restore.Exit);
+        restore.AssertExit(0);
         Assert.Empty(restore.Error);
         Assert.Contains($"{restored} studio ok", restore.Output);
 
@@ -190,10 +190,10 @@ public sealed class AdminCellBackupKeyTests(PostgreSqlFixture database) : IClass
         using var studio = new TemporaryFolder();
         var cell = new Dictionary<string, string?>(CellSettings()) { ["Studio:ApplicationsPath"] = studio.Path };
         var source = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.RunAsync(AdminScenario.CreateArgs(source, $"{source}.example.test"), extra: cell)).Exit);
+        (await scenario.RunAsync(AdminScenario.CreateArgs(source, $"{source}.example.test"), extra: cell)).AssertExit(0);
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.tar");
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "backup", source, "--out", file], path: tools.PathSetting, extra: cell)).Exit);
+        (await scenario.RunAsync(["tenant", "backup", source, "--out", file], path: tools.PathSetting, extra: cell)).AssertExit(0);
         var restored = scenario.NewTenantId();
 
         var restore = await scenario.RunAsync(
@@ -201,7 +201,7 @@ public sealed class AdminCellBackupKeyTests(PostgreSqlFixture database) : IClass
             path: tools.PathSetting,
             extra: cell);
 
-        Assert.Equal(0, restore.Exit);
+        restore.AssertExit(0);
         Assert.Empty(restore.Error);
         string[] steps = ["check", "entry", "roles", "database", "restore", "grants", "grants", "work", "sessions", "role-check", "version"];
         Assert.Equal(steps.Select(step => $"{restored} {step} ok"), restore.Output);
@@ -217,12 +217,12 @@ public sealed class AdminCellBackupKeyTests(PostgreSqlFixture database) : IClass
         var cell = CellSettings();
         var a = scenario.NewTenantId();
         var b = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.RunAsync(AdminScenario.CreateArgs(a, $"{a}.example.test"), extra: cell)).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(AdminScenario.CreateArgs(b, $"{b}.example.test"), extra: cell)).Exit);
+        (await scenario.RunAsync(AdminScenario.CreateArgs(a, $"{a}.example.test"), extra: cell)).AssertExit(0);
+        (await scenario.RunAsync(AdminScenario.CreateArgs(b, $"{b}.example.test"), extra: cell)).AssertExit(0);
         Assert.NotEqual(await UnwrapAsync(scenario, a, cellKey), await UnwrapAsync(scenario, b, cellKey));
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "a.tar");
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "backup", a, "--out", file], path: tools.PathSetting, extra: cell)).Exit);
+        (await scenario.RunAsync(["tenant", "backup", a, "--out", file], path: tools.PathSetting, extra: cell)).AssertExit(0);
         var id = scenario.NewTenantId();
         var entries = await scenario.CountEntriesAsync();
 
@@ -231,7 +231,7 @@ public sealed class AdminCellBackupKeyTests(PostgreSqlFixture database) : IClass
             path: tools.PathSetting,
             extra: cell);
 
-        Assert.Equal(2, result.Exit);
+        result.AssertExit(2);
         Assert.Equal([$"{id} check failed: the backup key does not open the archive"], result.Output);
         Assert.Empty(result.Error);
         Assert.Equal(entries, await scenario.CountEntriesAsync());
@@ -248,10 +248,10 @@ public sealed class AdminCellBackupKeyTests(PostgreSqlFixture database) : IClass
         var cellKey = WriteCellKey();
         var cell = CellSettings();
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.RunAsync(AdminScenario.CreateArgs(id, $"{id}.example.test"), extra: cell)).Exit);
+        (await scenario.RunAsync(AdminScenario.CreateArgs(id, $"{id}.example.test"), extra: cell)).AssertExit(0);
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.tar");
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "backup", id, "--out", file], path: tools.PathSetting, extra: cell)).Exit);
+        (await scenario.RunAsync(["tenant", "backup", id, "--out", file], path: tools.PathSetting, extra: cell)).AssertExit(0);
         var newId = scenario.NewTenantId();
         var entries = await scenario.CountEntriesAsync();
         var out2 = Path.Combine(folder.Path, "second.tar");
@@ -262,16 +262,16 @@ public sealed class AdminCellBackupKeyTests(PostgreSqlFixture database) : IClass
         var restoreWithFileOnly = await scenario.RunAsync([.. restoreArgs, .. AdminScenario.BackupKeyArgs], path: tools.PathSetting, extra: cell);
         var restoreWithoutFrom = await scenario.RunAsync(restoreArgs, path: tools.PathSetting, extra: cell);
 
-        Assert.Equal(2, backupWithFile.Exit);
+        backupWithFile.AssertExit(2);
         Assert.Equal(["In a cell, tenant backup takes the tenant's backup key from the platform, so --backup-key-file is refused."], backupWithFile.Error);
         foreach (var refused in new[] { restoreWithFile, restoreWithFileOnly })
         {
-            Assert.Equal(2, refused.Exit);
+            refused.AssertExit(2);
             Assert.Single(refused.Error);
             Assert.Contains("--backup-key-file is refused", refused.Error[0], StringComparison.Ordinal);
         }
 
-        Assert.Equal(2, restoreWithoutFrom.Exit);
+        restoreWithoutFrom.AssertExit(2);
         Assert.StartsWith("Usage:", restoreWithoutFrom.Error[0], StringComparison.Ordinal);
         Assert.False(File.Exists(out2));
 
@@ -297,7 +297,7 @@ public sealed class AdminCellBackupKeyTests(PostgreSqlFixture database) : IClass
             };
             foreach (var result in results)
             {
-                Assert.Equal(2, result.Exit);
+                result.AssertExit(2);
                 Assert.Equal([message], result.Error);
                 Assert.Empty(result.Output);
             }
@@ -325,7 +325,7 @@ public sealed class AdminCellBackupKeyTests(PostgreSqlFixture database) : IClass
             (noFromKey, "The tenant named by --from has no backup key."),
         })
         {
-            Assert.Equal(2, result.Exit);
+            result.AssertExit(2);
             Assert.Equal([message], result.Error);
         }
 
@@ -339,7 +339,7 @@ public sealed class AdminCellBackupKeyTests(PostgreSqlFixture database) : IClass
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         using var tools = await PostgresClientTools.CreateAsync();
         var source = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(source, $"{source}.example.test")).Exit);
+        (await scenario.CreateAsync(source, $"{source}.example.test")).AssertExit(0);
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.tar");
 
@@ -352,17 +352,17 @@ public sealed class AdminCellBackupKeyTests(PostgreSqlFixture database) : IClass
         Assert.False(await scenario.DatabaseExistsAsync(restored));
         var restore = await scenario.RunAsync([.. restoreArgs, .. AdminScenario.BackupKeyArgs], path: tools.PathSetting);
 
-        Assert.Equal(0, backup.Exit);
-        Assert.Equal(2, withoutKey.Exit);
+        backup.AssertExit(0);
+        withoutKey.AssertExit(2);
         Assert.StartsWith("Usage:", withoutKey.Error[0], StringComparison.Ordinal);
         foreach (var refused in new[] { withFrom, withFromOnly })
         {
-            Assert.Equal(2, refused.Exit);
+            refused.AssertExit(2);
             Assert.StartsWith("Usage:", refused.Error[0], StringComparison.Ordinal);
             Assert.Empty(refused.Output);
         }
 
-        Assert.Equal(0, restore.Exit);
+        restore.AssertExit(0);
         await using var context = NewContext(scenario);
         Assert.Equal(0, await context.TenantBackupKeys.CountAsync(CancellationToken));
         await scenario.AssertNoSecretsAsync();

@@ -26,7 +26,6 @@ describe('useFollowJob', () => {
 
   afterEach(() => {
     vi.useRealTimers()
-    vi.restoreAllMocks()
   })
 
   it('reads at once, then again each interval', async () => {

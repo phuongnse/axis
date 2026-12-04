@@ -40,7 +40,7 @@ public sealed class AdminTenantDataKeyTests(PostgreSqlFixture database) : IClass
         var rotated = await scenario.RunAsync(["tenant", "data-key", "rotate", tenant], extra: AdminScenario.Directory);
 
         // Three people hold two values and a hash each, and the two cards hold a value and a hash each.
-        Assert.Equal(0, rotated.Exit);
+        rotated.AssertExit(0);
         Assert.Equal([$"{tenant} data-key rotate ok: data key 2, lookup key 2, 13 values updated"], rotated.Output);
         Assert.Empty(rotated.Error);
         Assert.Equal(13, (await ReadEncryptedAsync(connection)).Count);
@@ -67,7 +67,7 @@ public sealed class AdminTenantDataKeyTests(PostgreSqlFixture database) : IClass
         await scenario.AssertNoSecretsAsync();
         var retired = await scenario.RunAsync(["tenant", "data-key", "retire", tenant], extra: AdminScenario.Directory);
 
-        Assert.Equal(0, retired.Exit);
+        retired.AssertExit(0);
         Assert.Equal([$"{tenant} data-key retire ok: 1 data keys, 1 lookup keys deleted"], retired.Output);
         Assert.Equal([(TenantKeyKinds.Data, 2), (TenantKeyKinds.Lookup, 2)], (await scenario.KeysAsync(tenant)).Select(key => (key.Kind, key.Number)));
         var records = (await scenario.AuditRecordsAsync()).Where(record => record.Command.StartsWith("tenant data-key", StringComparison.Ordinal)).ToList();
@@ -92,7 +92,7 @@ public sealed class AdminTenantDataKeyTests(PostgreSqlFixture database) : IClass
         var stale = NewValues(scenario);
         await PrimeAsync(stale, tenant);
         await InsertPersonAsync(connection, stale, tenant, "079-123", "P-1", []);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "data-key", "rotate", tenant], extra: AdminScenario.Directory)).Exit);
+        (await scenario.RunAsync(["tenant", "data-key", "rotate", tenant], extra: AdminScenario.Directory)).AssertExit(0);
 
         // The host still holds key 1 as its newest, so it writes with it.
         var late = await InsertPersonAsync(connection, stale, tenant, "079-999", "P-9", []);
@@ -100,19 +100,19 @@ public sealed class AdminTenantDataKeyTests(PostgreSqlFixture database) : IClass
 
         var refused = await scenario.RunAsync(["tenant", "data-key", "retire", tenant], extra: AdminScenario.Directory);
 
-        Assert.Equal(1, refused.Exit);
+        refused.AssertExit(1);
         Assert.Equal([$"{tenant} data-key retire refused: 3 stored values still name an older key. Run tenant data-key rotate again."], refused.Output);
         Assert.Equal(4, (await scenario.KeysAsync(tenant)).Count);
         Assert.DoesNotContain(await scenario.AuditRecordsAsync(), record => record.Command == "tenant data-key retire");
 
         var again = await scenario.RunAsync(["tenant", "data-key", "rotate", tenant], extra: AdminScenario.Directory);
 
-        Assert.Equal(0, again.Exit);
+        again.AssertExit(0);
         Assert.Equal([$"{tenant} data-key rotate ok: data key 3, lookup key 3, 6 values updated"], again.Output);
         Assert.Equal("P-9", await NewValues(scenario).DecryptTextAsync(Scope(tenant, _personId, late.Id), "passport", await ReadValueAsync(connection, _personId, "passport", late.Id), CancellationToken));
         var retired = await scenario.RunAsync(["tenant", "data-key", "retire", tenant], extra: AdminScenario.Directory);
 
-        Assert.Equal(0, retired.Exit);
+        retired.AssertExit(0);
         Assert.Equal([$"{tenant} data-key retire ok: 2 data keys, 2 lookup keys deleted"], retired.Output);
         Assert.Equal([(TenantKeyKinds.Data, 3), (TenantKeyKinds.Lookup, 3)], (await scenario.KeysAsync(tenant)).Select(key => (key.Kind, key.Number)));
         await scenario.AssertNoSecretsAsync();
@@ -126,7 +126,7 @@ public sealed class AdminTenantDataKeyTests(PostgreSqlFixture database) : IClass
 
         var retired = await scenario.RunAsync(["tenant", "data-key", "retire", tenant], extra: AdminScenario.Directory);
 
-        Assert.Equal(0, retired.Exit);
+        retired.AssertExit(0);
         Assert.Equal([$"{tenant} data-key retire ok: 0 data keys, 0 lookup keys deleted"], retired.Output);
         Assert.Equal(2, (await scenario.KeysAsync(tenant)).Count);
         Assert.DoesNotContain(await scenario.AuditRecordsAsync(), record => record.Command.StartsWith("tenant data-key", StringComparison.Ordinal));
@@ -137,9 +137,9 @@ public sealed class AdminTenantDataKeyTests(PostgreSqlFixture database) : IClass
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var tenant = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(tenant, $"{tenant}.example.test")).Exit);
+        (await scenario.CreateAsync(tenant, $"{tenant}.example.test")).AssertExit(0);
         var provisioning = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(provisioning, $"{provisioning}.example.test")).Exit);
+        (await scenario.CreateAsync(provisioning, $"{provisioning}.example.test")).AssertExit(0);
         await scenario.SetStatusAsync(provisioning, "provisioning");
         var before = await scenario.SnapshotAsync();
         var keys = (await scenario.KeysAsync(tenant)).Select(key => (key.Kind, key.Number)).ToList();
@@ -148,20 +148,20 @@ public sealed class AdminTenantDataKeyTests(PostgreSqlFixture database) : IClass
         foreach (var verb in new[] { "rotate", "retire" })
         {
             var command = new[] { "tenant", "data-key", verb };
-            Assert.Equal(2, (await scenario.RunAsync(command, extra: AdminScenario.Directory)).Exit);
-            Assert.Equal(2, (await scenario.RunAsync([.. command, tenant, "extra"], extra: AdminScenario.Directory)).Exit);
-            Assert.Equal(2, (await scenario.RunAsync([.. command, "--tenant"], extra: AdminScenario.Directory)).Exit);
+            (await scenario.RunAsync(command, extra: AdminScenario.Directory)).AssertExit(2);
+            (await scenario.RunAsync([.. command, tenant, "extra"], extra: AdminScenario.Directory)).AssertExit(2);
+            (await scenario.RunAsync([.. command, "--tenant"], extra: AdminScenario.Directory)).AssertExit(2);
 
             var configuration = await scenario.RunAsync([.. command, tenant]);
-            Assert.Equal(2, configuration.Exit);
+            configuration.AssertExit(2);
             Assert.Equal(["The tenant data-key commands need Tenancy:Source=directory."], configuration.Error);
 
             var unknown = await scenario.RunAsync([.. command, "no-such"], extra: AdminScenario.Directory);
-            Assert.Equal(2, unknown.Exit);
+            unknown.AssertExit(2);
             Assert.Equal(["The tenant does not exist."], unknown.Error);
 
             var waiting = await scenario.RunAsync([.. command, provisioning], extra: AdminScenario.Directory);
-            Assert.Equal(2, waiting.Exit);
+            waiting.AssertExit(2);
             Assert.Equal([$"The tenant '{provisioning}' is still provisioning. Finish it with tenant create."], waiting.Error);
         }
 
@@ -175,10 +175,10 @@ public sealed class AdminTenantDataKeyTests(PostgreSqlFixture database) : IClass
     private static async Task<string> ActivatedTenantAsync(AdminScenario scenario)
     {
         var tenant = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(tenant, $"{tenant}.example.test")).Exit);
+        (await scenario.CreateAsync(tenant, $"{tenant}.example.test")).AssertExit(0);
         using var folder = Folder();
         var activated = await scenario.RunAsync(["activate", folder.Path, "--tenant", tenant]);
-        Assert.Equal(0, activated.Exit);
+        activated.AssertExit(0);
         return tenant;
     }
 

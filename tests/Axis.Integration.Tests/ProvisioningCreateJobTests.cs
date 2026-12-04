@@ -14,7 +14,7 @@ using Axis.Tenancy.Platform;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Npgsql;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -53,7 +53,8 @@ public sealed class ProvisioningCreateJobTests(KeycloakFixture keycloak, Mailpit
         foreach (var realm in _realms)
         {
             using var response = await SendAsync(http, token, HttpMethod.Delete, $"admin/realms/{realm}");
-            Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+            Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+                $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
         }
 
         foreach (var folder in _folders)
@@ -81,7 +82,7 @@ public sealed class ProvisioningCreateJobTests(KeycloakFixture keycloak, Mailpit
         var run = scenario.RunAsync(["publisher"], stop: stop, extra: settings, identityProvider: _handler);
         try
         {
-            await WaitUntilAsync(async () => await ScalarAsync(scenario, $"SELECT state FROM platform.jobs WHERE id = '{job}'") is "succeeded" or "failed", "The job did not end.", TimeSpan.FromSeconds(180));
+            await WaitForAsync(async () => await ScalarAsync(scenario, $"SELECT state FROM platform.jobs WHERE id = '{job}'"), state => state is "succeeded" or "failed", "The job did not end.", TimeSpan.FromSeconds(180));
         }
         finally
         {
@@ -90,7 +91,7 @@ public sealed class ProvisioningCreateJobTests(KeycloakFixture keycloak, Mailpit
 
         var result = await run;
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Empty(result.Error);
         Assert.Equal("succeeded", await ScalarAsync(scenario, $"SELECT state FROM platform.jobs WHERE id = '{job}'"));
         Assert.Equal(["tenant", "application", "activate", "invite", "resume"], await StepNamesAsync(scenario, job));
@@ -135,7 +136,7 @@ public sealed class ProvisioningCreateJobTests(KeycloakFixture keycloak, Mailpit
         var run = scenario.RunAsync(["publisher"], stop: stop, extra: settings, identityProvider: _handler);
         try
         {
-            await WaitUntilAsync(async () => await ScalarAsync(scenario, $"SELECT state FROM platform.jobs WHERE id = '{job}'") is "succeeded" or "failed", "The job did not end.", TimeSpan.FromSeconds(180));
+            await WaitForAsync(async () => await ScalarAsync(scenario, $"SELECT state FROM platform.jobs WHERE id = '{job}'"), state => state is "succeeded" or "failed", "The job did not end.", TimeSpan.FromSeconds(180));
         }
         finally
         {
@@ -144,7 +145,7 @@ public sealed class ProvisioningCreateJobTests(KeycloakFixture keycloak, Mailpit
 
         var result = await run;
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Empty(result.Error);
         Assert.Equal("succeeded", await ScalarAsync(scenario, $"SELECT state FROM platform.jobs WHERE id = '{job}'"));
         Assert.Equal("active", (await scenario.RowAsync(id)).Status);
@@ -366,7 +367,7 @@ public sealed class ProvisioningCreateJobTests(KeycloakFixture keycloak, Mailpit
         var run = scenario.RunAsync(["publisher"], stop: stop, extra: settings, identityProvider: _handler);
         try
         {
-            await WaitUntilAsync(async () => await ScalarAsync(scenario, $"SELECT state FROM platform.jobs WHERE id = '{job}'") is "succeeded" or "failed", "The job did not end.", TimeSpan.FromSeconds(60));
+            await WaitForAsync(async () => await ScalarAsync(scenario, $"SELECT state FROM platform.jobs WHERE id = '{job}'"), state => state is "succeeded" or "failed", "The job did not end.", TimeSpan.FromSeconds(60));
         }
         finally
         {
@@ -375,7 +376,7 @@ public sealed class ProvisioningCreateJobTests(KeycloakFixture keycloak, Mailpit
 
         var result = await run;
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, $"SELECT state FROM platform.jobs WHERE id = '{job}'"));
         Assert.Equal("failed", await ScalarAsync(scenario, $"SELECT steps -> 1 ->> 'state' FROM platform.jobs WHERE id = '{job}'"));
         Assert.Contains("Studio:ApplicationsPath", (string)(await ScalarAsync(scenario, $"SELECT error FROM platform.jobs WHERE id = '{job}'"))!, StringComparison.Ordinal);

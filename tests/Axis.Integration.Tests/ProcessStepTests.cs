@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Axis.Configuration.Tests;
 using Axis.Data.Audit;
 using Axis.Data.Naming;
 using Axis.Processes.Instances;
@@ -108,7 +109,7 @@ public sealed class ProcessStepTests(ProcessStepFixture fixture) : IClassFixture
 
         // The step loads revision 1, then its guarded update waits on the row lock this test holds.
         var run = fixture.RunNextAsync(CancellationToken);
-        await fixture.WaitUntilBlockedOnLockAsync(run, CancellationToken);
+        await fixture.WaitUntilBlockedOnLockAsync(run);
         await transaction.CommitAsync(CancellationToken);
 
         Assert.True(await run);
@@ -152,9 +153,9 @@ public sealed class ProcessStepTests(ProcessStepFixture fixture) : IClassFixture
         Assert.Equal("check", row.Step);
         Assert.Equal(1L, row.Revision);
         Assert.Equal("The when of branch 0 of the step 'check' failed: DivisionByZero.", row.Error);
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             new JsonObject { ["code"] = "expressionFailed", ["values"] = new JsonObject() },
-            JsonNode.Parse(row.Problem!)));
+            JsonNode.Parse(row.Problem!));
         Assert.Null(row.Output);
         Assert.Null(row.Decision);
         Assert.True(row.FinishedAfterStart);

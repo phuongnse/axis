@@ -8,7 +8,7 @@ using Axis.Studio;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Npgsql;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -207,9 +207,10 @@ public sealed class StudioWriteLockTests(PostgreSqlFixture database) : IClassFix
         return new HeldLock(connection, transaction);
     }
 
-    private static Task WaitForWaitersAsync(string platform, long expected) =>
-        WaitUntilAsync(
-            async () => await AdvisoryLockCountAsync(platform, granted: false) >= expected,
+    private static Task<long> WaitForWaitersAsync(string platform, long expected) =>
+        WaitForAsync(
+            () => AdvisoryLockCountAsync(platform, granted: false),
+            waiting => waiting >= expected,
             "The requests did not queue on the lock in time.");
 
     // The advisory locks of the platform database that are granted or waiting, or only one of the two.

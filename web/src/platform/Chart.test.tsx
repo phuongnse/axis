@@ -1,5 +1,5 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { Chart, type ChartKind } from './Chart'
 import { designTokensFor } from './designTokens'
 import { ThemeModeProvider } from './theme'
@@ -24,7 +24,7 @@ async function drawn(kind: ChartKind, format?: (value: number) => string) {
     </ThemeModeProvider>,
   )
   // The chart library loads lazily, which can take longer than the default second under a full test run.
-  const chart = await screen.findByLabelText('Requests by category', undefined, { timeout: 5000 })
+  const chart = await screen.findByLabelText('Requests by category')
   const svg = await waitFor(() => {
     const found = chart.querySelector('svg')
     expect(found).not.toBeNull()
@@ -42,10 +42,6 @@ describe('the shared chart', () => {
   beforeEach(() => {
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600)
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(320)
-  })
-
-  afterEach(() => {
-    vi.restoreAllMocks()
   })
 
   it('shows a busy placeholder while the library loads', () => {

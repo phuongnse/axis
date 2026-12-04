@@ -3,7 +3,7 @@ import { act, screen } from '@testing-library/react'
 
 /** The CodeMirror view of the JSON tab. It loads lazily, so the call waits for it. */
 export async function jsonView(): Promise<EditorView> {
-  return EditorView.findFromDOM(await screen.findByRole('textbox', { name: 'JSON' }, { timeout: 5000 }))!
+  return EditorView.findFromDOM(await screen.findByRole('textbox', { name: 'JSON' }))!
 }
 
 /** The text in the JSON tab. */

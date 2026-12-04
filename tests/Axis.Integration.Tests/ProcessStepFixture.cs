@@ -16,6 +16,7 @@ using Axis.Policy;
 using Axis.Processes.Instances;
 using Axis.Processes.Storage;
 using Axis.Processes.Work;
+using Axis.Server.Tests;
 using Axis.Worker;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -610,17 +611,18 @@ public sealed class ProcessStepFixture : IAsyncLifetime
     }
 
     /// <summary>Waits until one session of the tenant database waits on a lock, and fails when <paramref name="run"/> ends first.</summary>
-    public async Task WaitUntilBlockedOnLockAsync(Task run, CancellationToken cancellationToken)
-    {
-        var deadline = DateTime.UtcNow + _lockWaitTimeout;
-        while (await AdminCountAsync(
-            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") != 1)
-        {
-            Assert.False(run.IsCompleted, "The step ended before it waited on a row lock.");
-            Assert.True(DateTime.UtcNow < deadline, "The step never waited on a row lock.");
-            await Task.Delay(TimeSpan.FromMilliseconds(20), cancellationToken);
-        }
-    }
+    public Task WaitUntilBlockedOnLockAsync(Task run) =>
+        Polling.WaitForAsync(
+            async () =>
+            {
+                var count = await AdminCountAsync(
+                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'");
+                Assert.True(count == 1 || !run.IsCompleted, "The step ended before it waited on a row lock.");
+                return count;
+            },
+            count => count == 1,
+            "The step never waited on a row lock.",
+            _lockWaitTimeout);
 
     /// <summary>
     /// Runs <paramref name="sql"/>, a <c>SELECT count(*)</c>, on the tenant database as the PostgreSQL superuser,

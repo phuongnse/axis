@@ -152,11 +152,11 @@ test('a manager adds a two-step request type, an employee submits a request, the
   await expect(page).toHaveURL(/\/approvals\/approvals\/requestdetail\?request=[0-9a-f-]{36}$/)
   await expectApproved(page, title)
 
-  await chooseTheme(page, 'Dark')
+  await chooseTheme(page, 'shell.theme.dark')
   await page.reload()
   await expect(page.locator('[data-theme-mode="dark"]').first()).toBeVisible()
   await expectApproved(page, title)
-  await chooseTheme(page, 'Light')
+  await chooseTheme(page, 'shell.theme.light')
 })
 
 /** Opens the task for the request `title` from To decide, once the worker has created it, and approves it. */

@@ -5,7 +5,7 @@ using Axis.Configuration.Tests;
 using Axis.PackageHost;
 using Axis.Worker;
 using Microsoft.Extensions.Logging.Abstractions;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -44,7 +44,7 @@ public sealed class ApplicationSandboxStartTests(PostgreSqlFixture database) : I
             stopWhenStarted: false,
             CancellationToken);
 
-        Assert.True(exitCode == 1, $"Exit code {exitCode}. Output:{Environment.NewLine}{text}");
+        CommandAssert.Exit(1, exitCode, text);
         Assert.True(text.Contains("application-package-host", StringComparison.Ordinal), text);
         Assert.True(text.Contains("gVisor", StringComparison.Ordinal), text);
         Assert.Equal([false], host.SandboxAnswers());
@@ -117,8 +117,9 @@ public sealed class ApplicationSandboxStartTests(PostgreSqlFixture database) : I
         await app.StartAsync(CancellationToken);
         using var client = WorkerHealthTests.ClientOf(app);
 
-        await WaitUntilAsync(
-            async () => await WorkerHealthTests.GetAsync(client, "/health/ready") == (HttpStatusCode.OK, "Healthy"),
+        await WaitForAsync(
+            () => WorkerHealthTests.GetAsync(client, "/health/ready"),
+            health => health == (HttpStatusCode.OK, "Healthy"),
             "The worker did not become ready.");
     }
 }

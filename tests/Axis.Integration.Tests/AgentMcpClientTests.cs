@@ -5,7 +5,7 @@ using Axis.Data.Storage;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using static Axis.Integration.Tests.AuthoringRealm;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -38,7 +38,7 @@ public sealed class AgentMcpClientTests(KeycloakFixture keycloak, PostgreSqlFixt
         });
         await using var host = BuildAgent(new LogCollector(), planning);
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "awaitingApproval", "The host did not move the request to awaitingApproval.");
+        await WaitForAsync(() => StateAsync(id), state => state == "awaitingApproval", "The host did not move the request to awaitingApproval.");
         await host.StopAsync(CancellationToken);
 
         Assert.Contains(tools!, tool => tool!["name"]!.GetValue<string>() == "list_resources");
@@ -63,7 +63,7 @@ public sealed class AgentMcpClientTests(KeycloakFixture keycloak, PostgreSqlFixt
         });
         await using var host = BuildAgent(logs, planning);
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "failed", "The host did not stop the request as failed.");
+        await WaitForAsync(() => StateAsync(id), state => state == "failed", "The host did not stop the request as failed.");
         await host.StopAsync(CancellationToken);
 
         Assert.Equal("1:plan:tokenEnded:0:true", await StepsAsync(id));

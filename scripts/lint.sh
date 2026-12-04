@@ -7,13 +7,11 @@ dotnet format Axis.slnx --verify-no-changes
 npm run lint --prefix web
 npx --prefix tests/e2e tsc -p tests/e2e/tsconfig.json
 
-# Specs find elements by role, accessible name and ARIA state, never by a class of the UI library (D58).
-if git grep -nE --untracked '(^|[^[:alnum:]_-])ant-[[:alnum:]]' -- tests; then
-  echo 'A test selects an Ant Design class. Use a role, an accessible name or an ARIA state.' >&2
-  exit 1
-fi
+# No file but web/src/test/antd.ts names a class of the UI library (D58), see docs/testing.md#rules-for-tests.
+node scripts/check-ant-classes.mjs
 
 # Specs match accessible names and texts exactly, and only a pattern matches part of one. The axis/exact-locators rule checks this.
+# A platform text comes by its key, and the axis/platform-texts rule refuses one written out that its baseline does not list.
 npx --prefix web oxlint --deny-warnings --report-unused-disable-directives -c tests/e2e/.oxlintrc.json tests/e2e
 
 # The SPA's raw HTML, prototype pollution and shared widget rules run in oxlint above. A disable comment never turns off a
@@ -35,6 +33,20 @@ if git grep -nE --untracked '(^|[^[:alnum:]_])(Stopwatch|GetElapsedTime)([^[:aln
   echo 'A test outside a *PerformanceTests class measures elapsed time. Assert a count or an outcome, or poll with a DateTime.UtcNow deadline.' >&2
   exit 1
 fi
+
+# A test reaches MinIO only through the helpers of MinioFixture, so no test makes its own S3 client, see docs/testing.md#rules-for-tests.
+node scripts/check-test-object-store.mjs
+
+# A JSON comparison in a .NET test goes through JsonAssert.Equal, so a failure names the first difference. An exit code
+# goes through CommandAssert.Exit or AdminResult.AssertExit, so a failure prints the command's output. A compound or LINQ
+# condition with no message prints its values, see docs/testing.md#rules-for-tests.
+node scripts/check-test-assertions.mjs
+# A .NET test takes today from a fixed clock or from the server, see docs/testing.md#rules-for-tests.
+node scripts/check-test-clock.mjs
+
+# Every test class of an integration project reaches a test container, and every performance class there is in the
+# performance collection, see docs/testing.md#rules-for-tests.
+node scripts/check-integration-classes.mjs
 
 # The control plane's integration tests work in databases of their own on the run's one shared PostgreSQL container, see
 # docs/testing.md#shared-test-services. A test class that built a container would start one for each test.

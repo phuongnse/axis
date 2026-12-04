@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axis.Configuration.Loading;
+using Axis.Configuration.Tests;
 using Axis.Server.Mcp;
 using Axis.Server.Tests;
 using Microsoft.AspNetCore.Hosting;
@@ -79,7 +80,7 @@ public sealed class McpServerTests(KeycloakFixture keycloak, PostgreSqlFixture d
         using var response = await PostAsync(Host, token, Initialize("2024-11-05"));
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.False(response.Headers.Contains("Mcp-Session-Id"));
+        Assert.DoesNotContain(response.Headers, header => string.Equals(header.Key, "Mcp-Session-Id", StringComparison.OrdinalIgnoreCase));
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(CancellationToken));
         var error = body.RootElement.GetProperty("error");
         Assert.Equal(-32602, error.GetProperty("code").GetInt32());
@@ -164,7 +165,7 @@ public sealed class McpServerTests(KeycloakFixture keycloak, PostgreSqlFixture d
         var answer = result["structuredContent"]!;
         Assert.Equal("entity", answer["topic"]!.GetValue<string>());
         Assert.True(ResourceSchemas.TryGetText("entity", out var schema));
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(schema), answer["schema"]));
+        JsonAssert.Equal(JsonNode.Parse(schema), answer["schema"]);
         var page = Assert.Single(answer["pages"]!.AsArray(), entry => entry!["page"]!.GetValue<string>() == "resource-files.md");
         Assert.Equal(
             File.ReadAllText(Path.Combine(RepositoryRoot(), "docs", "reference", "resource-files.md")),

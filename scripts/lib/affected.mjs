@@ -22,6 +22,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 export const suiteScripts = {
   integration: 'scripts/integration.sh',
   playwright: 'scripts/e2e.sh',
+  ui: 'scripts/ui.sh',
   'dev-script': 'scripts/smoke.sh',
   compose: 'scripts/smoke.sh',
   images: 'scripts/smoke.sh',

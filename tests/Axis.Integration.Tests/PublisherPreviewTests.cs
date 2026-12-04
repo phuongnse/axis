@@ -7,6 +7,7 @@ using Axis.Configuration.Tests;
 using Axis.Tenancy.Platform;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -27,8 +28,8 @@ public sealed class PublisherPreviewTests(PostgreSqlFixture database) : IClassFi
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var (main, preview) = await CreateTenantsAsync(scenario, withPreview: true);
-        Assert.Equal(0, (await scenario.RunAsync(["activate", _sample, "--tenant", preview!])).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["activate", _sample, "--tenant", main])).Exit);
+        (await scenario.RunAsync(["activate", _sample, "--tenant", preview!])).AssertExit(0);
+        (await scenario.RunAsync(["activate", _sample, "--tenant", main])).AssertExit(0);
         var previewBefore = await ScalarAsync(scenario, preview!, "SELECT release_id FROM axis.active_releases");
         var previewActivationsBefore = await ScalarAsync(scenario, preview!, "SELECT count(*) FROM axis.release_activations");
         var previewAuditBefore = await ScalarAsync(scenario, preview!, "SELECT count(*) FROM axis.audit_records");
@@ -41,7 +42,7 @@ public sealed class PublisherPreviewTests(PostgreSqlFixture database) : IClassFi
 
         var result = await RunPublisherAsync(scenario, main, request);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal($"{main} claim ok", result.Output[0]);
         // The contracts step also writes a line for each scenario, with the id of the preview tenant.
         Assert.Equal(_steps.Select(step => $"{preview} {step} ok"), result.Output.Skip(1).Where(line => !line.StartsWith($"{preview} scenario ", StringComparison.Ordinal)));
@@ -77,7 +78,7 @@ public sealed class PublisherPreviewTests(PostgreSqlFixture database) : IClassFi
 
         var result = await RunPublisherAsync(scenario, main, request);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, main, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         Assert.Contains($"{main} preview failed: AXC0216 The tenant has no preview tenant.", result.Output);
         var diagnostics = JsonNode.Parse((string)(await ScalarAsync(scenario, main, $"SELECT diagnostics::text FROM axis.publish_requests WHERE id = '{request}'"))!)!.AsArray();
@@ -101,7 +102,7 @@ public sealed class PublisherPreviewTests(PostgreSqlFixture database) : IClassFi
 
         var result = await RunPublisherAsync(scenario, main, later);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("succeeded", await ScalarAsync(scenario, main, $"SELECT status FROM axis.publish_requests WHERE id = '{later}'"));
         Assert.Equal("queued", await ScalarAsync(scenario, main, $"SELECT status FROM axis.publish_requests WHERE id = '{waiting}'"));
         Assert.Equal(0, await ScalarAsync(scenario, main, $"SELECT claims FROM axis.publish_requests WHERE id = '{waiting}'"));
@@ -120,7 +121,7 @@ public sealed class PublisherPreviewTests(PostgreSqlFixture database) : IClassFi
 
         var result = await RunPublisherAsync(scenario, main, later);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("succeeded", await ScalarAsync(scenario, main, $"SELECT status FROM axis.publish_requests WHERE id = '{later}'"));
         Assert.Equal("queued", await ScalarAsync(scenario, main, $"SELECT status FROM axis.publish_requests WHERE id = '{validate}'"));
         Assert.Equal(0, await ScalarAsync(scenario, main, $"SELECT claims FROM axis.publish_requests WHERE id = '{validate}'"));
@@ -132,7 +133,7 @@ public sealed class PublisherPreviewTests(PostgreSqlFixture database) : IClassFi
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var (main, preview) = await CreateTenantsAsync(scenario, withPreview: true);
-        Assert.Equal(0, (await scenario.RunAsync(["activate", _sample, "--tenant", preview!])).Exit);
+        (await scenario.RunAsync(["activate", _sample, "--tenant", preview!])).AssertExit(0);
         var before = await ScalarAsync(scenario, preview!, "SELECT release_id FROM axis.active_releases");
         var activationsBefore = await ScalarAsync(scenario, preview!, "SELECT count(*) FROM axis.release_activations");
         Assert.NotNull(before);
@@ -140,7 +141,7 @@ public sealed class PublisherPreviewTests(PostgreSqlFixture database) : IClassFi
 
         var result = await RunPublisherAsync(scenario, main, request);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, main, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         Assert.Contains(result.Output, line => Regex.IsMatch(line, $@"^{preview} compile failed: AXC\d{{4}} entities/purchase-request.json "));
         var diagnostics = JsonNode.Parse((string)(await ScalarAsync(scenario, main, $"SELECT diagnostics::text FROM axis.publish_requests WHERE id = '{request}'"))!)!.AsArray();
@@ -159,7 +160,7 @@ public sealed class PublisherPreviewTests(PostgreSqlFixture database) : IClassFi
     private static async Task<(string Main, string? Preview)> CreateTenantsAsync(AdminScenario scenario, bool withPreview)
     {
         var main = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(main, $"{main}.example.test")).Exit);
+        (await scenario.CreateAsync(main, $"{main}.example.test")).AssertExit(0);
         await using (var context = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(scenario.Platform).Options))
         {
             context.TenantBindings.Add(new TenantBindingRow { TenantId = main, Name = UrlBinding, Kind = "url", Url = "https://purchasing.example.test" });
@@ -174,7 +175,7 @@ public sealed class PublisherPreviewTests(PostgreSqlFixture database) : IClassFi
         }
 
         var preview = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.RunAsync(AdminScenario.PreviewArgs(preview, main, "preview.example.test"), withClientSecret: false)).Exit);
+        (await scenario.RunAsync(AdminScenario.PreviewArgs(preview, main, "preview.example.test"), withClientSecret: false)).AssertExit(0);
         return (main, preview);
     }
 
@@ -186,17 +187,11 @@ public sealed class PublisherPreviewTests(PostgreSqlFixture database) : IClassFi
         var run = scenario.RunAsync(["publisher"], stop: stop, extra: settings);
         try
         {
-            var deadline = DateTime.UtcNow.AddSeconds(180);
-            while (!run.IsCompleted && DateTime.UtcNow < deadline)
-            {
-                var status = await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'");
-                if (status is "succeeded" or "failed")
-                {
-                    break;
-                }
-
-                await Task.Delay(200, CancellationToken);
-            }
+            await WaitForAsync(
+                async () => (string?)await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"),
+                status => run.IsCompleted || status is "succeeded" or "failed",
+                "The publish request did not end while the publisher ran.",
+                TimeSpan.FromSeconds(180));
         }
         finally
         {

@@ -247,8 +247,8 @@ test.describe('the author builds the service desk with Studio only', () => {
     await closeEntityField(page)
     await pick(page, 'studio-field-/displayField', 'name')
     await save(page, [
-      ['name', 'Skip'],
-      ['name', 'Leave nulls'],
+      ['name', 'shell.studio.entity.migration.skip'],
+      ['name', 'shell.studio.entity.migration.leaveNulls'],
     ])
     await expectForm(page)
   })
@@ -312,7 +312,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     await page.getByTestId('studio-field-/fields/0/name').getByRole('textbox').fill('number')
     await page.getByTestId('studio-field-/fields/0/unique').getByRole('checkbox').check()
     await page.getByTestId('studio-field-/fields/0/maxLength').getByRole('spinbutton').fill('20')
-    await chooseValueSource(page, 'Sequence')
+    await chooseValueSource(page, 'shell.studio.field.entity.fields.valueSource.sequence')
     await pick(page, 'studio-field-/fields/0/sequence', 'TicketNumber')
     await pick(page, 'studio-field-/fields/0/label', 'ticket.number', 'ticket.number')
 
@@ -333,7 +333,7 @@ test.describe('the author builds the service desk with Studio only', () => {
 
     await addField(5, 'requester')
     await page.getByTestId('studio-field-/fields/5/maxLength').getByRole('spinbutton').fill('100')
-    await chooseValueSource(page, 'Creator')
+    await chooseValueSource(page, 'shell.studio.field.entity.fields.valueSource.creator')
 
     await addField(6, 'assignedAgent')
     await page.getByTestId('studio-field-/fields/6/maxLength').getByRole('spinbutton').fill('100')
@@ -349,8 +349,8 @@ test.describe('the author builds the service desk with Studio only', () => {
     await pick(page, 'studio-field-/displayField', 'title')
     // Drop the starter data on the rename. Leave title null in existing rows, since it is new and required.
     await save(page, [
-      ['name → number', 'Drop data'],
-      ['title', 'Leave nulls'],
+      ['name → number', 'shell.studio.entity.migration.dropData'],
+      ['title', 'shell.studio.entity.migration.leaveNulls'],
     ])
     await expectForm(page)
 
@@ -381,7 +381,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     await closeEntityField(page)
     // Studio names the migration after the UTC time of the save, so a fixed clock gives the committed file name.
     await page.clock.setFixedTime(new Date('2026-10-25T12:00:00Z'))
-    await save(page, [['status', 'Add convert', "'draft'"]])
+    await save(page, [['status', 'shell.studio.entity.migration.addConvert', "'draft'"]])
     await expectForm(page)
     await openKind(page, 'migration')
     await expect(page.getByTestId('studio-group-migration').getByRole('link')).toHaveCount(1)
@@ -577,7 +577,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     await openFormTab(page)
     await pick(page, 'studio-field-/entity', 'Ticket')
     await writeLabel(page, 'studio-field-/title', text('processes.ticketHandling.title'))
-    await processStepAction(page, 0, 'Delete')
+    await processStepAction(page, 0, 'shell.studio.delete')
 
     const stepCard = (index: number) => page.getByTestId(`studio-step-${index}`)
     const steps: [name: string, type: string][] = [
@@ -936,7 +936,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     await dragTo(page, 'studio-page-design', panel.getByTestId('studio-data-entity-Ticket'), starter, 0.75)
     await chooseBinding(page, 'detail')
     await expect(frame(page, '/widgets/1')).toBeVisible()
-    await widgetRowAction(panel, '/widgets/0', 'Delete')
+    await widgetRowAction(panel, '/widgets/0', 'shell.studio.delete')
     await expect(panel.getByTestId('studio-widget-/widgets/1')).toHaveCount(0)
     await save(page)
   })
@@ -992,7 +992,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     await expect(frame(page, '/widgets/1')).toBeVisible()
     await dragOnto('studio-palette-columns', frame(page, '/widgets/0'), 0.25)
     await expect(panel.getByTestId('studio-widget-/widgets/2')).toBeVisible()
-    await widgetRowAction(panel, '/widgets/1', 'Delete')
+    await widgetRowAction(panel, '/widgets/1', 'shell.studio.delete')
     await expect(panel.getByTestId('studio-widget-/widgets/2')).toHaveCount(0)
     await panel.getByTestId('studio-widget-/widgets/0').click()
     await panel.getByTestId('studio-field-/widgets/0/columns/0/width').getByRole('spinbutton').fill('4')
@@ -1092,7 +1092,7 @@ test.describe('the author builds the service desk with Studio only', () => {
         await page.getByTestId(`studio-field-/parameters/${index}/name`).getByRole('textbox').fill(parameter)
         await pick(page, `studio-field-/parameters/${index}/type`, type)
       }
-      await processStepAction(page, 0, 'Delete')
+      await processStepAction(page, 0, 'shell.studio.delete')
       for (const [index, [stepName, type]] of [
         [step.name, 'operation'],
         ['done', 'end'],

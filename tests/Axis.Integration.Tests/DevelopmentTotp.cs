@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Axis.Server.Tests;
 
 namespace Axis.Integration.Tests;
 
@@ -12,6 +13,20 @@ internal static class DevelopmentTotp
 {
     private const int Period = 30;
     private const string Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+
+    /// <summary>The number of the 30-second period that holds <paramref name="at"/>.</summary>
+    public static long PeriodOf(DateTimeOffset at) => at.ToUnixTimeSeconds() / Period;
+
+    /// <summary>
+    /// The first moment, after the period <paramref name="afterPeriod"/>, with at least 3 seconds left in its period. The realm
+    /// accepts a code only in the current period, so a code made at this moment is still accepted when the sign-in reaches it.
+    /// </summary>
+    public static Task<DateTimeOffset> CodeWindowAsync(long afterPeriod = long.MinValue) =>
+        Polling.WaitForAsync(
+            () => DateTimeOffset.UtcNow,
+            now => PeriodOf(now) > afterPeriod && now.ToUnixTimeSeconds() % Period < 27,
+            "No authenticator period with time left came.",
+            TimeSpan.FromSeconds(60));
 
     /// <summary>The Base32 secret of the user's <c>otp</c> credential in <c>axis-realm.json</c>.</summary>
     public static string Secret(string username)

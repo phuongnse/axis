@@ -67,11 +67,11 @@ test('an author opens a field by its address, changes its value source, stays wh
     await expect(drawer.getByTestId('studio-field-/fields/1/name').getByRole('textbox')).toHaveValue('reference')
 
     // Closing the drawer with a draft does not ask, but a move to another kind does, and Stay keeps the draft.
-    await chooseValueSource(page, 'Sequence')
+    await chooseValueSource(page, 'shell.studio.field.entity.fields.valueSource.sequence')
     await pickOption(page.getByTestId('studio-field-/fields/1/sequence').getByRole('combobox'), 'OrderNumber')
     await closeEntityField(page)
     await expect(page).not.toHaveURL(/[?&]field=/)
-    await answerLeave(page, 'sequence', 'Stay')
+    await answerLeave(page, 'sequence', 'shell.studio.leave.stay')
     await expect(page).toHaveURL(new RegExp(`[?&]resource=${orderId}(&|$)`))
 
     // The saved file names the sequence, and the switch dropped the default.
@@ -84,7 +84,7 @@ test('an author opens a field by its address, changes its value source, stays wh
     // The sequence's Used by tab lists the entity that now refers to it.
     await openKind(page, 'sequence')
     await page.getByTestId(`studio-resource-${sequenceId}`).click()
-    await openTab(page, 'Used by')
+    await openTab(page, 'shell.studio.usedBy')
     await expect(page.getByTestId('studio-used-by').getByRole('link', { name: 'Order', exact: true })).toBeVisible()
   } finally {
     await server.stop()

@@ -7,6 +7,7 @@ import { startServer } from "../activate";
 import { confirmDialog, waitForDialog } from "../dialogs";
 import { e2eApp } from "../server-settings";
 import { useSession } from "../sessions";
+import { text } from "../texts";
 import { closeEntityField, confirmPublish, entityFieldAction, openEntityField, openKind, openProblemsIfAny } from "../studio-resources";
 
 // Each journey starts a second server and publishes once, which takes a while.
@@ -63,7 +64,7 @@ async function publishedOrder(page: Page, testInfo: TestInfo, prefix: string) {
     await useSession(page, "author");
     await slowAnimations(page);
     await page.goto(`${server.url}/studio?app=${name}`);
-    await page.getByRole("button", { name: "Publish…", exact: true }).click();
+    await page.getByRole("button", { name: text("shell.studio.publish"), exact: true }).click();
     await confirmPublish(page);
     await expect(page.getByTestId("studio-request-status")).toHaveAttribute(
       "data-status",
@@ -117,17 +118,17 @@ test.describe("Studio adds a migration for a renamed, removed or converted field
         .getByRole("textbox")
         .fill("remark");
       await closeEntityField(page);
-      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await page.getByRole("button", { name: text("shell.studio.save"), exact: true }).click();
       const question = page.getByTestId("studio-migration-question");
       await expect(question).toContainText("note → remark");
-      await confirmDialog(page, "Keep data");
+      await confirmDialog(page, text("shell.studio.entity.migration.keepData"));
 
       await expect(page.getByTestId("studio-saved")).toBeVisible();
       expect(await savedMigration(folder)).toEqual([
         { type: "renameField", from: "note", to: "remark" },
       ]);
 
-      await page.getByRole("button", { name: "Validate", exact: true }).click();
+      await page.getByRole("button", { name: text("shell.studio.validate"), exact: true }).click();
       await expect(page.getByTestId("studio-request-status")).toHaveAttribute(
         "data-status",
         "succeeded",
@@ -150,13 +151,13 @@ test.describe("Studio adds a migration for a renamed, removed or converted field
       "DropField",
     );
     try {
-      await entityFieldAction(page, 1, "Delete");
+      await entityFieldAction(page, 1, "shell.studio.entity.removeField");
       await closeEntityField(page);
-      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await page.getByRole("button", { name: text("shell.studio.save"), exact: true }).click();
       await expect(page.getByTestId("studio-migration-question")).toContainText(
         "note",
       );
-      await confirmDialog(page, "Drop data");
+      await confirmDialog(page, text("shell.studio.entity.migration.dropData"));
 
       await expect(page.getByTestId("studio-saved")).toBeVisible();
       expect(await savedMigration(folder)).toEqual([
@@ -182,22 +183,22 @@ test.describe("Studio adds a migration for a renamed, removed or converted field
         .getByRole("spinbutton")
         .fill("10");
       await closeEntityField(page);
-      await page.getByRole("button", { name: "Save", exact: true }).click();
+      await page.getByRole("button", { name: text("shell.studio.save"), exact: true }).click();
       await expect(page.getByTestId("studio-migration-question")).toContainText(
         "number",
       );
       const dialog = await waitForDialog(page);
       await dialog
-        .getByRole("textbox", { name: "Convert expression", exact: true })
+        .getByRole("textbox", { name: text("shell.studio.entity.migration.convertExpression"), exact: true })
         .fill("number");
-      await confirmDialog(page, "Add convert");
+      await confirmDialog(page, text("shell.studio.entity.migration.addConvert"));
 
       await expect(page.getByTestId("studio-saved")).toBeVisible();
       expect(await savedMigration(folder)).toEqual([
         { type: "convert", field: "number", value: "number" },
       ]);
 
-      await page.getByRole("button", { name: "Validate", exact: true }).click();
+      await page.getByRole("button", { name: text("shell.studio.validate"), exact: true }).click();
       await expect(page.getByTestId("studio-request-status")).toHaveAttribute(
         "data-status",
         "succeeded",

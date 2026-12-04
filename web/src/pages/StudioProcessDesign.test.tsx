@@ -12,7 +12,7 @@ import { StudioNamesContext } from '../platform/studioNames'
 import { loadKindSchema, type JsonSchema } from '../platform/studioSchemas'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
-import { chooseRowAction } from '../test/antd'
+import { buttonVariant, chooseRowAction } from '../test/antd'
 import { stubResizeObserver } from '../test/resizeObserver'
 import { ShellAsideHost } from '../test/shellAsideHost'
 import type { DesignerLayer } from './LayerMarkViews'
@@ -266,7 +266,7 @@ describe('removing a line', () => {
     await userEvent.click(await screen.findByTestId('rf__edge-/steps/2/otherwise'))
     const remove = within(screen.getByTestId('studio-process-transition')).getByRole('button', { name: 'Remove line' })
 
-    expect(remove).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(remove)).toBe('outlined')
     expect(remove).toHaveStyle({ color: colourTokens.dangerText.light, borderColor: colourTokens.dangerText.light })
     await userEvent.click(remove)
 
@@ -277,9 +277,6 @@ describe('removing a line', () => {
 })
 
 describe('a module process with a customization layer', () => {
-  // The first lookup waits for the graph to lay out, which is slow while other test files run.
-  const slow = { timeout: 5000 }
-
   function renderLayered(disabled = false) {
     const onReset = vi.fn()
     renderDesign(2, {
@@ -296,7 +293,7 @@ describe('a module process with a customization layer', () => {
   it('marks a changed step on its graph node and on its block, with Reset to module', async () => {
     const onReset = renderLayered()
 
-    expect(await screen.findByRole('button', { name: 'check, decision, Changed' }, slow)).toBe(
+    expect(await screen.findByRole('button', { name: 'check, decision, Changed' })).toBe(
       screen.getByTestId('studio-graph-node-2'),
     )
     expect(screen.getByRole('button', { name: 'submit, operation' })).toBeInTheDocument()
@@ -311,7 +308,7 @@ describe('a module process with a customization layer', () => {
   it('lists a removed step as a muted row under the graph, whose Reset to module resets that step', async () => {
     const onReset = renderLayered()
 
-    const row = await screen.findByTestId('studio-layer-removed-/steps/review', undefined, slow)
+    const row = await screen.findByTestId('studio-layer-removed-/steps/review')
     expect(row).toHaveAttribute('data-muted')
     expect(within(row).getByRole('note', { name: 'review, removed by this application' })).toBeInTheDocument()
     await userEvent.click(within(row).getByRole('button', { name: 'Reset to module review' }))
@@ -322,20 +319,19 @@ describe('a module process with a customization layer', () => {
   it('turns Reset to module off while the draft has unsaved edits', async () => {
     renderLayered(true)
 
-    expect(await screen.findByRole('button', { name: 'Reset to module check' }, slow)).toBeDisabled()
+    expect(await screen.findByRole('button', { name: 'Reset to module check' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Reset to module review' })).toBeDisabled()
   })
 
   it('shows no marks when the process has no layer', async () => {
     renderDesign(2)
 
-    expect(await screen.findByRole('button', { name: 'check, decision' }, slow)).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'check, decision' })).toBeInTheDocument()
     expect(screen.queryByTestId('studio-layer-mark-/steps/2')).toBeNull()
   })
 })
 
 describe('downloading the graph', () => {
-  const slow = { timeout: 10000 }
   const purchase = {
     name: 'PurchaseApproval',
     start: 'submit',
@@ -355,9 +351,9 @@ describe('downloading the graph', () => {
 
   /** Chooses `format` in the Download menu and waits for the file that is saved. */
   async function download(format: 'SVG' | 'PNG') {
-    await userEvent.click(await screen.findByRole('button', { name: 'Download' }, slow))
+    await userEvent.click(await screen.findByRole('button', { name: 'Download' }))
     await userEvent.click(await screen.findByRole('menuitem', { name: format }))
-    await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1), slow)
+    await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1))
     return vi.mocked(saveFile).mock.calls[0]!
   }
 

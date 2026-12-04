@@ -7,7 +7,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { packageStarter } from '../platform/packageStarters'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
-import { chooseOption, hasFieldError } from '../test/antd'
+import { chooseOption, formItem, hasFieldError } from '../test/antd'
 import { StudioNewPackage } from './StudioNewPackage'
 import { StudioPackages } from './StudioPackages'
 
@@ -145,10 +145,7 @@ describe('StudioNewPackage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'New package…' }))
     await userEvent.type(screen.getByRole('textbox', { name: 'ID' }), id)
     if (language !== null) {
-      await chooseOption(
-        language,
-        screen.getByRole('combobox', { name: 'Language' }).closest('.ant-form-item') as HTMLElement,
-      )
+      await chooseOption(language, formItem(screen.getByRole('combobox', { name: 'Language' })))
     }
     await userEvent.click(screen.getByRole('button', { name: 'Create' }))
   }

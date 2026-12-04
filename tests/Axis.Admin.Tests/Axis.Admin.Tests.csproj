@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Axis.Admin\Axis.Admin.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Axis.Configuration.Tests\CommandAssert.cs" Link="CommandAssert.cs" />
+    <Compile Include="..\Axis.Integration.Tests\ContractTestModules.cs" Link="ContractTestModules.cs" />
+    <Compile Include="..\Axis.Integration.Tests\ScopedCounter.cs" Link="ScopedCounter.cs" />
+    <Compile Include="..\Axis.Server.Tests\Polling.cs" Link="Polling.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\Axis.Integration.Tests\Fixtures\Modules\**\*" Link="Fixtures\Modules\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Axis.Integration.Tests\Fixtures\ModuleContractApp\**\*" Link="Fixtures\ModuleContractApp\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

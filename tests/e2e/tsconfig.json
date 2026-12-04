@@ -7,15 +7,23 @@
     "noEmit": true,
     "allowImportingTsExtensions": true,
     "allowJs": true,
+    "resolveJsonModule": true,
     "types": ["node"]
   },
   "include": [
     "playwright.config.ts",
+    "playwright.shared.ts",
+    "playwright.ui.config.ts",
+    "ui-config.test.ts",
     "server-settings.ts",
     "activate.ts",
     "csrf.ts",
     "dialogs.ts",
     "dialogs.test.ts",
+    "texts.ts",
+    "texts.test.ts",
+    "picker-labels.ts",
+    "picker-labels.test.ts",
     "design-drag.ts",
     "design-drag.test.ts",
     "select.ts",
@@ -26,12 +34,14 @@
     "folder-comparison.ts",
     "hang-guard.ts",
     "hang-guard.test.ts",
+    "server-process.test.ts",
     "policy-violations.ts",
     "policy-violations.test.ts",
     "test.ts",
     "contrast.test.ts",
     "design-system.ts",
     "folder-comparison.test.ts",
-    "specs"
+    "specs",
+    "ui"
   ]
 }

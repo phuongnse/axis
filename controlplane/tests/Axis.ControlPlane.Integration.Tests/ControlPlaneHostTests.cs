@@ -66,14 +66,9 @@ public sealed class ControlPlaneHostTests(MailpitFixture mailpit) : IAsyncLifeti
 
         // The hosted schedule queues the job when the host starts.
         var count = $"SELECT count(*) FROM control_plane.jobs WHERE kind = '{SignUpExpiry.JobKind}'";
-        var deadline = DateTime.UtcNow.AddSeconds(30);
-        while (await ControlPlaneDatabase.ScalarAsync<long>(_dataSource, count, token) != 1)
-        {
-            Assert.True(DateTime.UtcNow < deadline, "The schedule queued no expireSignUps job within 30 seconds.");
-            await Task.Delay(50, token);
-        }
+        var queued = await Polling.WaitForAsync(() => ControlPlaneDatabase.ScalarAsync<long>(_dataSource, count, token), total => total == 1, "The schedule queued no expireSignUps job.");
 
-        Assert.Equal(1L, await ControlPlaneDatabase.ScalarAsync<long>(_dataSource, count, token));
+        Assert.Equal(1L, queued);
     }
 
     private async Task<WebApplicationFactory<Program>> CreateAsync(params RecurringJob[] recurringJobs)

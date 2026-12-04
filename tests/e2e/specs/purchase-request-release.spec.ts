@@ -90,7 +90,7 @@ async function editInStudio(
     change(content)
 
     await page.goto(`${serverUrl}/studio?app=PurchaseRequests&resource=${resource.id}`)
-    await openTab(page, 'JSON')
+    await openTab(page, 'shell.studio.json')
     await page.getByRole('textbox', { name: 'JSON', exact: true }).fill(JSON.stringify(content, null, 2))
     await page.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByTestId('studio-saved')).toBeVisible()
@@ -167,7 +167,7 @@ async function reviewAndApprove(page: Page, title: string, shown: string, hidden
   await row.getByRole('link', { name: 'Manager approval', exact: true }).click()
   await expectShown(fieldValue(page, 'title'), title)
   for (const mode of ['light', 'dark']) {
-    if (mode === 'dark') await chooseTheme(page, 'Dark')
+    if (mode === 'dark') await chooseTheme(page, 'shell.theme.dark')
     const theme = page.locator(`[data-theme-mode="${mode}"]`)
     await expect(theme.getByRole('heading', { name: shown, exact: true })).toBeVisible()
     await expect(theme.getByRole('heading', { name: new RegExp(hidden) })).toHaveCount(0)
@@ -578,7 +578,7 @@ test.describe('the active release of the purchase request sample changes', () =>
           'data-active',
           'true',
         )
-        await chooseTheme(page, 'Dark')
+        await chooseTheme(page, 'shell.theme.dark')
         await expect(failedScenario('dark')).toBeVisible()
       })
     } finally {

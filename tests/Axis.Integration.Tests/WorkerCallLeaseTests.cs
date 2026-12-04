@@ -16,7 +16,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -57,11 +57,11 @@ public sealed class WorkerCallLeaseTests(PostgreSqlFixture database) : IClassFix
 
         await first.StartAsync(CancellationToken);
         await second.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await ItemsAsync(tenant) == 0, "The calls did not all finish.", TimeSpan.FromSeconds(60));
+        await WaitForAsync(async () => await ItemsAsync(tenant), items => items == 0, "The calls did not all finish.", TimeSpan.FromSeconds(60));
 
         Assert.Equal(5, calls.Started);
         Assert.Equal(2, calls.Maximum);
-        await WaitUntilAsync(async () => await LeasesAsync(platform) == 0, "A lease was not released.");
+        await WaitForAsync(async () => await LeasesAsync(platform), leases => leases == 0, "A lease was not released.");
     }
 
     [Fact]
@@ -82,7 +82,7 @@ public sealed class WorkerCallLeaseTests(PostgreSqlFixture database) : IClassFix
         await using var app = BuildWorker(platform, calls, "1");
 
         await app.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await ItemsAsync(b) == 0, "The work of the other tenant did not run.");
+        await WaitForAsync(async () => await ItemsAsync(b), items => items == 0, "The work of the other tenant did not run.");
         await Task.Delay(TimeSpan.FromMilliseconds(500), CancellationToken);
 
         Assert.Equal(2, await ItemsAsync(a));
@@ -90,7 +90,7 @@ public sealed class WorkerCallLeaseTests(PostgreSqlFixture database) : IClassFix
         Assert.Equal(2, calls.Started);
 
         await held.DisposeAsync();
-        await WaitUntilAsync(async () => await ItemsAsync(a) == 0, "The calls did not run once the lease was free.");
+        await WaitForAsync(async () => await ItemsAsync(a), items => items == 0, "The calls did not run once the lease was free.");
         Assert.Equal(4, calls.Started);
     }
 

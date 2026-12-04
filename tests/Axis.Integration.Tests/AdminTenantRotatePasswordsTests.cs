@@ -40,7 +40,7 @@ public sealed class AdminTenantRotatePasswordsTests(PostgreSqlFixture database) 
         var result = await Rotate(scenario, id);
         await RefreshAsync(factory);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         await AssertStatusAsync(client, id, HttpStatusCode.OK);
         using var create = Request(
             HttpMethod.Post,
@@ -64,7 +64,7 @@ public sealed class AdminTenantRotatePasswordsTests(PostgreSqlFixture database) 
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, Host(id))).Exit);
+        (await scenario.CreateAsync(id, Host(id))).AssertExit(0);
         var logs = new LogCollector();
         await using var factory = CreateFactory(scenario.Platform, logs);
         using var client = factory.CreateClient().SignedInAs("requester");
@@ -77,7 +77,7 @@ public sealed class AdminTenantRotatePasswordsTests(PostgreSqlFixture database) 
         await RefreshAsync(factory);
         await AssertStatusAsync(client, id, HttpStatusCode.OK, "/api/me");
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         var after = await scenario.RowAsync(id);
         var newRuntime = Decrypt(after, TenantSecretFields.RuntimePassword, after.RuntimePassword);
         var newSchema = Decrypt(after, TenantSecretFields.SchemaPassword, after.SchemaPassword);
@@ -106,13 +106,13 @@ public sealed class AdminTenantRotatePasswordsTests(PostgreSqlFixture database) 
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, Host(id))).Exit);
+        (await scenario.CreateAsync(id, Host(id))).AssertExit(0);
         var before = await scenario.RowAsync(id);
         var records = (await AuditRecordsAsync(scenario)).Count;
 
         var result = await Rotate(scenario, id);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal([$"{id} runtime-password ok", $"{id} schema-password ok"], result.Output);
         Assert.Equal(before.Version + 2, (await scenario.RowAsync(id)).Version);
         var all = await AuditRecordsAsync(scenario);
@@ -129,7 +129,7 @@ public sealed class AdminTenantRotatePasswordsTests(PostgreSqlFixture database) 
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, Host(id))).Exit);
+        (await scenario.CreateAsync(id, Host(id))).AssertExit(0);
         var before = await scenario.RowAsync(id);
         var oldRuntime = Decrypt(before, TenantSecretFields.RuntimePassword, before.RuntimePassword);
         var oldSchema = Decrypt(before, TenantSecretFields.SchemaPassword, before.SchemaPassword);
@@ -138,7 +138,7 @@ public sealed class AdminTenantRotatePasswordsTests(PostgreSqlFixture database) 
         var stranger = await scenario.NewAdminRoleAsync("CREATEDB CREATEROLE");
         var failed = await Rotate(scenario, id, stranger);
 
-        Assert.Equal(1, failed.Exit);
+        failed.AssertExit(1);
         var line = Assert.Single(failed.Output, output => output.StartsWith($"{id} runtime-password failed: ", StringComparison.Ordinal));
         Assert.Contains("permission denied", line, StringComparison.Ordinal);
         Assert.DoesNotContain(failed.Output, output => output.Contains("schema-password", StringComparison.Ordinal));
@@ -151,7 +151,7 @@ public sealed class AdminTenantRotatePasswordsTests(PostgreSqlFixture database) 
 
         var rerun = await Rotate(scenario, id);
 
-        Assert.Equal(0, rerun.Exit);
+        rerun.AssertExit(0);
         Assert.Equal([$"{id} runtime-password ok", $"{id} schema-password ok"], rerun.Output);
         var after = await scenario.RowAsync(id);
         await OpenAsync(scenario, id, after.RuntimeUser, Decrypt(after, TenantSecretFields.RuntimePassword, after.RuntimePassword));
@@ -167,7 +167,7 @@ public sealed class AdminTenantRotatePasswordsTests(PostgreSqlFixture database) 
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, Host(id))).Exit);
+        (await scenario.CreateAsync(id, Host(id))).AssertExit(0);
         var before = await scenario.RowAsync(id);
         var oldSchema = Decrypt(before, TenantSecretFields.SchemaPassword, before.SchemaPassword);
 
@@ -177,7 +177,7 @@ public sealed class AdminTenantRotatePasswordsTests(PostgreSqlFixture database) 
 
         var failed = await Rotate(scenario, id);
 
-        Assert.Equal(1, failed.Exit);
+        failed.AssertExit(1);
         Assert.Equal($"{id} runtime-password ok", failed.Output[0]);
         Assert.StartsWith($"{id} schema-password failed: ", failed.Output[1], StringComparison.Ordinal);
         Assert.Equal(2, failed.Output.Length);
@@ -190,7 +190,7 @@ public sealed class AdminTenantRotatePasswordsTests(PostgreSqlFixture database) 
         await PostgreSqlServer.AdminScalarAsync(scenario.Platform, $"GRANT \"{before.SchemaUser}\" TO \"{admin}\" WITH ADMIN OPTION", CancellationToken);
         var rerun = await Rotate(scenario, id);
 
-        Assert.Equal(0, rerun.Exit);
+        rerun.AssertExit(0);
         await AssertRefusedAsync(scenario, id, after.SchemaUser, oldSchema);
 
         await scenario.AssertNoSecretsAsync();
@@ -201,7 +201,7 @@ public sealed class AdminTenantRotatePasswordsTests(PostgreSqlFixture database) 
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, Host(id))).Exit);
+        (await scenario.CreateAsync(id, Host(id))).AssertExit(0);
         var provisioning = scenario.NewTenantId();
         using var stop = new CancellationTokenSource();
         await scenario.RunAsync(AdminScenario.CreateArgs(provisioning, Host(provisioning)), new CancelOnLineWriter(stop), stop);
@@ -216,7 +216,7 @@ public sealed class AdminTenantRotatePasswordsTests(PostgreSqlFixture database) 
         var noAdmin = await Rotate(scenario, id, adminConnectionString: "");
         var usage = await scenario.RunAsync(["tenant", "rotate-passwords"], extra: _directory);
 
-        Assert.All([configuration, unknown, notReady, noAdmin, usage], result => Assert.Equal(2, result.Exit));
+        Assert.All([configuration, unknown, notReady, noAdmin, usage], result => result.AssertExit(2));
         Assert.Equal(["This command needs Tenancy:Source=directory."], configuration.Error);
         Assert.Equal(["The tenant does not exist."], unknown.Error);
         Assert.Contains("still provisioning", Assert.Single(notReady.Error), StringComparison.Ordinal);
@@ -236,14 +236,14 @@ public sealed class AdminTenantRotatePasswordsTests(PostgreSqlFixture database) 
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, Host(id))).Exit);
+        (await scenario.CreateAsync(id, Host(id))).AssertExit(0);
         var snapshot = await scenario.SnapshotAsync();
         var records = (await AuditRecordsAsync(scenario)).Count;
         var weak = await scenario.NewAdminRoleAsync("NOCREATEDB");
 
         var result = await Rotate(scenario, id, weak);
 
-        Assert.Equal(2, result.Exit);
+        result.AssertExit(2);
         Assert.Contains("CREATEDB and CREATEROLE", Assert.Single(result.Error), StringComparison.Ordinal);
         Assert.Equal(snapshot, await scenario.SnapshotAsync());
         Assert.Equal(records, (await AuditRecordsAsync(scenario)).Count);
@@ -279,7 +279,7 @@ public sealed class AdminTenantRotatePasswordsTests(PostgreSqlFixture database) 
     private static async Task<string> CreateServedTenantAsync(AdminScenario scenario)
     {
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, Host(id))).Exit);
+        (await scenario.CreateAsync(id, Host(id))).AssertExit(0);
         await using (var context = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(scenario.Platform).Options))
         {
             context.TenantBindings.Add(new TenantBindingRow { TenantId = id, Name = UrlBinding, Kind = "url", Url = "https://purchasing.example.test" });
@@ -288,7 +288,7 @@ public sealed class AdminTenantRotatePasswordsTests(PostgreSqlFixture database) 
             await context.SaveChangesAsync(CancellationToken);
         }
 
-        Assert.Equal(0, (await scenario.RunAsync(["activate", _sample, "--tenant", id])).Exit);
+        (await scenario.RunAsync(["activate", _sample, "--tenant", id])).AssertExit(0);
         return id;
     }
 

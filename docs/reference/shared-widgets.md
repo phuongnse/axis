@@ -156,7 +156,7 @@ not a table draw it the same way.
 
 Oxlint in `npm run lint --prefix web`, which `scripts/lint.sh` runs, fails on each way round a shared
 widget. The plugin rules are in `web/lint/axis-plugin.mjs` and are on in `web/.oxlintrc.json`. Test
-files are not checked. The plugin's rule for the end-to-end tests is on in `tests/e2e/.oxlintrc.json`.
+files are not checked. The plugin's rules for the end-to-end tests are on in `tests/e2e/.oxlintrc.json`.
 
 - **`axis/no-antd-button`** refuses a `<Button>` imported from `antd`. `AxisButton.tsx` is the one
   file that may use it.
@@ -192,9 +192,10 @@ Each name with a capital letter that a row without a planned marker names is exp
 Design's names and the rows that name a server path are left out. Each `Axis` widget that the SPA exports
 is named in the table. The same test refuses a `<ul>` that is neither styled by `useBulletList` nor a plain list
 with `listStyle: 'none'`. It reads the source text, so it does not see a list built with `createElement`.
-The same test refuses a `.ant-` selector in any SPA source file outside the test files and `web/src/test/`, with no
-allow-list. Test files may still find elements by Ant Design's classes, because they read its markup and do not style
-it. It reads each line of source text, so it does not see a class name built from parts.
 The same test refuses a resize cursor, such as `col-resize`, and a file with both `role="separator"` and `aria-valuenow`,
 which is a size handle, in any SPA source file outside `ResizeHandle.tsx`. It reads source text, so it does not see a
 handle built from parts, such as a cursor name joined at run time.
+`scripts/check-ant-classes.mjs`, which `scripts/lint.sh` runs, refuses an `ant-` class in any SPA source, Vitest test or helper
+and Playwright spec, with no allow-list. Its one exception is `web/src/test/antd.ts`, see
+[rules for tests](../testing.md#rules-for-tests). It reads each line of source text, so it does not see a class name built
+from parts.

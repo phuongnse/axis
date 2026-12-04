@@ -85,7 +85,6 @@ async function openAnn() {
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('UserPage', () => {

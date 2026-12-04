@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Npgsql;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -33,9 +33,9 @@ public sealed class AuthoringMessageRetentionTests(PostgreSqlFixture database) :
 
         Assert.Equal(1, cleared);
         Assert.Equal(3, await StepCountAsync(tenant));
-        Assert.False(await HasMessagesAsync(tenant, seed.Old));
-        Assert.True(await HasMessagesAsync(tenant, seed.Young));
-        Assert.True(await HasMessagesAsync(tenant, seed.Unfinished));
+        Assert.Null(await MessagesAsync(tenant, seed.Old));
+        Assert.NotNull(await MessagesAsync(tenant, seed.Young));
+        Assert.NotNull(await MessagesAsync(tenant, seed.Unfinished));
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public sealed class AuthoringMessageRetentionTests(PostgreSqlFixture database) :
         var cleared = await AuthoringMessageRetention.ClearExpiredAsync(connection, now, CancellationToken);
 
         Assert.Equal(0, cleared);
-        Assert.True(await HasMessagesAsync(tenant, edge));
+        Assert.NotNull(await MessagesAsync(tenant, edge));
     }
 
     [Fact]
@@ -68,10 +68,10 @@ public sealed class AuthoringMessageRetentionTests(PostgreSqlFixture database) :
         using var host = BuildHost(clock, logs, tenant);
 
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => !await HasMessagesAsync(tenant, old), "The old step's messages were not cleared.");
+        await WaitForAsync<string?>(() => MessagesAsync(tenant, old), messages => messages is null, "The old step's messages were not cleared.");
         await host.StopAsync(CancellationToken);
 
-        Assert.True(await HasMessagesAsync(tenant, young));
+        Assert.NotNull(await MessagesAsync(tenant, young));
         Assert.Equal(2, await StepCountAsync(tenant));
         Assert.DoesNotContain(logs.Entries, entry => entry.StartsWith("Error", StringComparison.Ordinal));
     }
@@ -154,12 +154,13 @@ public sealed class AuthoringMessageRetentionTests(PostgreSqlFixture database) :
         return id;
     }
 
-    private static async Task<bool> HasMessagesAsync(string tenant, Guid step)
+    // The step's messages as text, or null when they are cleared.
+    private static async Task<string?> MessagesAsync(string tenant, Guid step)
     {
         await using var dataSource = NpgsqlDataSource.Create(tenant);
-        await using var command = dataSource.CreateCommand("SELECT messages IS NOT NULL FROM axis.authoring_request_steps WHERE id = @id");
+        await using var command = dataSource.CreateCommand("SELECT messages::text FROM axis.authoring_request_steps WHERE id = @id");
         command.Parameters.AddWithValue("id", step);
-        return (bool)(await command.ExecuteScalarAsync(CancellationToken))!;
+        return await command.ExecuteScalarAsync(CancellationToken) as string;
     }
 
     private static async Task<long> StepCountAsync(string tenant)

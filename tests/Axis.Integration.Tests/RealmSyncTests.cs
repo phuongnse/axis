@@ -36,7 +36,8 @@ public sealed partial class RealmSyncTests(KeycloakFixture keycloak) : IAsyncLif
         foreach (var realm in _realms)
         {
             using var response = await SendAsync(token, HttpMethod.Delete, $"admin/realms/{realm}");
-            Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+            Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+                $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
         }
 
         _http.Dispose();
@@ -270,7 +271,8 @@ public sealed partial class RealmSyncTests(KeycloakFixture keycloak) : IAsyncLif
         var changed = (await GetJsonAsync(token, $"admin/realms/{realm}/clients?clientId=site-purchasing"))[0].GetProperty("attributes");
         Assert.Equal("false", changed.GetProperty(RealmSync.AccountsAttribute).GetString());
         // Keycloak stores an empty attribute as no attribute.
-        Assert.True(!changed.TryGetProperty(RealmSync.ProvidersAttribute, out var providers) || string.IsNullOrEmpty(providers.GetString()));
+        var stored = changed.TryGetProperty(RealmSync.ProvidersAttribute, out var providers) ? providers.GetString() : null;
+        Assert.Equal(string.Empty, stored ?? string.Empty);
     }
 
     [Fact]

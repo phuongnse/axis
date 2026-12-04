@@ -1,3 +1,4 @@
+import { apiGuard } from './apiGuard'
 import { assignLocation } from './navigation'
 import { requireSignIn } from './signInNeeded'
 
@@ -9,20 +10,7 @@ export interface ApiFetchOptions {
   promptSignInOnUnauthorized?: boolean
 }
 
-/** Answers a request in the browser. See {@link setApiGuard}. */
-export type ApiGuard = (input: string, init?: RequestInit) => Response | Promise<Response>
-
 const guardedPrefix = '/api/apps/'
-
-let guard: ApiGuard | null = null
-
-/**
- * While set, answers every `/api/apps/` request in the browser and never sends it. Other requests
- * still go to the server. `null` clears the guard.
- */
-export function setApiGuard(next: ApiGuard | null): void {
-  guard = next
-}
 
 /** The server's sign-in address, which brings the browser back to the local path `returnUrl`. */
 export function signInUrl(returnUrl: string): string {
@@ -81,14 +69,15 @@ export function startSignIn(urlOf: (returnUrl: string) => string = signInUrl): v
  * cannot set without a CORS preflight. Other requests pass through unchanged. A 401 means the
  * session is missing or expired, so it shows the sign-in prompt unless `promptSignInOnUnauthorized`
  * is `false`. Only the person's click on the prompt starts sign-in. The response comes back either
- * way. While a guard from {@link setApiGuard} is set, an `/api/apps/` request gets the guard's
- * answer instead, without the CSRF header or the prompt.
+ * way. While a guard is set (see `apiGuard.ts`), an `/api/apps/` request gets the guard's answer
+ * instead, without the CSRF header or the prompt.
  */
 export async function apiFetch(
   input: string,
   init?: RequestInit,
   { promptSignInOnUnauthorized = true }: ApiFetchOptions = {},
 ): Promise<Response> {
+  const guard = apiGuard()
   if (guard && input.startsWith(guardedPrefix)) {
     return guard(input, init)
   }

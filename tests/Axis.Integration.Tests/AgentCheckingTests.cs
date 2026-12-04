@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using static Axis.Integration.Tests.AgentPlanningTests;
 using static Axis.Integration.Tests.AgentWorkingTests;
 using static Axis.Integration.Tests.AuthoringRealm;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -49,7 +49,7 @@ public sealed class AgentCheckingTests(KeycloakFixture keycloak, PostgreSqlFixtu
         ]);
         await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "awaitingApproval", "The host did not write the plan.");
+        await WaitForAsync(() => StateAsync(id), state => state == "awaitingApproval", "The host did not write the plan.");
         using var approved = await StudioPublishTests.SendAsync(client, HttpMethod.Post, $"{Url}/{id}/approve", Host);
         Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
         await using var publisher = StudioPublishTests.RunPublisher(Tenant, Host, _realm.SchemaConnection);
@@ -162,16 +162,18 @@ public sealed class AgentCheckingTests(KeycloakFixture keycloak, PostgreSqlFixtu
     }
 
     // The step's row is finished in the transaction that moves the request on, and a run of every scenario takes minutes.
-    private Task CheckFinishedAsync(Guid id) =>
-        WaitUntilAsync(
-            async () => await ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'check' AND finished_at IS NOT NULL") == "1",
+    private Task<string> CheckFinishedAsync(Guid id) =>
+        WaitForAsync(
+            () => ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'check' AND finished_at IS NOT NULL"),
+            count => count == "1",
             "The host did not finish the check step.",
             _runs);
 
     // The review step's row is finished in the transaction that moves the request on.
-    private Task ReviewFinishedAsync(Guid id) =>
-        WaitUntilAsync(
-            async () => await ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'review' AND finished_at IS NOT NULL") == "1",
+    private Task<string> ReviewFinishedAsync(Guid id) =>
+        WaitForAsync(
+            () => ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'review' AND finished_at IS NOT NULL"),
+            count => count == "1",
             "The host did not finish the review step.");
 
     // The stored checks, as the message of an assertion that fails.

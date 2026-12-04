@@ -26,7 +26,7 @@ test('an employee opens the Departments page from the navigation and sees the de
   await expect(page.locator('[data-theme-mode="light"]').first()).toBeVisible()
   await expectDepartments(page)
 
-  await chooseTheme(page, 'Dark')
+  await chooseTheme(page, 'shell.theme.dark')
   await page.reload()
 
   await expect(page.locator('[data-theme-mode="dark"]').first()).toBeVisible()

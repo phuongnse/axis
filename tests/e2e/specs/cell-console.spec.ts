@@ -220,10 +220,17 @@ test('cancelling the download warning downloads nothing', async () => {
   const warning = await waitForDialog(page)
   await warning.getByRole('button', { name: 'Cancel', exact: true }).click()
   await expect(warning).toBeHidden()
-  await page.waitForTimeout(1_000)
 
-  expect(zipRequests).toEqual([])
-  expect(downloads).toBe(0)
+  // The confirmed download shows that the page handled the cancel before it. A download
+  // caused by the cancel would make the counts two.
+  await chooseMoreAction(page, 'cell-tenant-download')
+  await waitForDialog(page)
+  const download = page.waitForEvent('download')
+  await confirmDialog(page, 'Download')
+  await download
+
+  expect(zipRequests).toHaveLength(1)
+  expect(downloads).toBe(1)
 })
 
 test('the platform operator creates a tenant, follows the create job and opens the new tenant', async () => {

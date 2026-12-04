@@ -10,7 +10,7 @@ using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -48,7 +48,7 @@ public sealed class WorkerHostTests(PostgreSqlFixture database) : IClassFixture<
         using var hostTwo = BuildHost("two", logs, ("a", tenantA));
         await hostOne.StartAsync(CancellationToken);
         await hostTwo.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await CountAsync(tenantA, "axis.process_work_items") == 0, "The work items were not all completed.");
+        await WaitForAsync(async () => await CountAsync(tenantA, "axis.process_work_items"), count => count == 0, "The work items were not all completed.");
         await hostOne.StopAsync(CancellationToken);
         await hostTwo.StopAsync(CancellationToken);
 
@@ -73,8 +73,9 @@ public sealed class WorkerHostTests(PostgreSqlFixture database) : IClassFixture<
         using var hostTwo = BuildHost("two", logs, settings, ("a", tenantA), ("b", tenantB));
         await hostOne.StartAsync(CancellationToken);
         await hostTwo.StartAsync(CancellationToken);
-        await WaitUntilAsync(
-            async () => await CountAsync(tenantA, "axis.process_work_items") == 0 && await CountAsync(tenantB, "axis.process_work_items") == 0,
+        await WaitForAsync(
+            async () => (TenantA: await CountAsync(tenantA, "axis.process_work_items"), TenantB: await CountAsync(tenantB, "axis.process_work_items")),
+            state => state.TenantA == 0 && state.TenantB == 0,
             "The work items were not all completed.");
         await hostOne.StopAsync(CancellationToken);
         await hostTwo.StopAsync(CancellationToken);
@@ -96,7 +97,7 @@ public sealed class WorkerHostTests(PostgreSqlFixture database) : IClassFixture<
         var logs = new LogCollector();
         using var host = BuildHost("worker", logs, ("a", tenantA), ("b", tenantB));
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await CountAsync(tenantB, "test_runs") == 10 && await CountAsync(tenantA, "test_runs") >= 100, "The tenants did not run enough items.");
+        await WaitForAsync(async () => (RunsA: await CountAsync(tenantA, "test_runs"), RunsB: await CountAsync(tenantB, "test_runs")), state => state.RunsB == 10 && state.RunsA >= 100, "The tenants did not run enough items.");
 
         // The large backlog is not drained: the host stops with most of it left.
         await host.StopAsync(CancellationToken);
@@ -119,7 +120,7 @@ public sealed class WorkerHostTests(PostgreSqlFixture database) : IClassFixture<
         var logs = new LogCollector();
         using var host = BuildHost("worker", logs, new Dictionary<string, string?> { ["Worker:PollInterval"] = "00:01:00" }, ("a", tenantA));
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await CountAsync(tenantA, "axis.process_work_items") == 0, "The work items were not all completed.");
+        await WaitForAsync(async () => await CountAsync(tenantA, "axis.process_work_items"), count => count == 0, "The work items were not all completed.");
         await host.StopAsync(CancellationToken);
 
         Assert.Equal(items.Order(), (await RunsAsync(tenantA)).Select(run => run.ItemId).Order());
@@ -137,8 +138,9 @@ public sealed class WorkerHostTests(PostgreSqlFixture database) : IClassFixture<
         await host.StartAsync(CancellationToken);
 
         // Each step takes 50 ms and the poll runs once a minute, so a step that waits for a poll would not end the chain in time.
-        await WaitUntilAsync(
-            async () => await CountAsync(tenantA, "test_runs") == ChainHandler.Length && await CountAsync(tenantA, "axis.process_work_items") == 0,
+        await WaitForAsync(
+            async () => (Runs: await CountAsync(tenantA, "test_runs"), Items: await CountAsync(tenantA, "axis.process_work_items")),
+            state => state.Runs == ChainHandler.Length && state.Items == 0,
             "The chain did not run to its end.");
         await host.StopAsync(CancellationToken);
 
@@ -210,7 +212,7 @@ public sealed class WorkerHostTests(PostgreSqlFixture database) : IClassFixture<
         using (var host = BuildHost("worker", logs, ("a", tenantA), ("b", tenantB)))
         {
             await host.StartAsync(CancellationToken);
-            await WaitUntilAsync(async () => await CountAsync(tenantA, "test_runs") == 3 && await CountAsync(tenantB, "test_runs") == 3, "The work did not run three times for each tenant.");
+            await WaitForAsync(async () => (RunsA: await CountAsync(tenantA, "test_runs"), RunsB: await CountAsync(tenantB, "test_runs")), state => state.RunsA == 3 && state.RunsB == 3, "The work did not run three times for each tenant.");
 
             // Another poll of both tenants, so a claim of the stray item would have happened by now.
             await Task.Delay(TimeSpan.FromMilliseconds(200), CancellationToken);
@@ -248,7 +250,7 @@ public sealed class WorkerHostTests(PostgreSqlFixture database) : IClassFixture<
         using (var host = BuildHost("worker", logs, bindings, ("a", tenantA), ("b", tenantB)))
         {
             await host.StartAsync(CancellationToken);
-            await WaitUntilAsync(async () => await CountAsync(tenantA, "test_runs") == 1 && await CountAsync(tenantB, "test_runs") == 1, "The work did not run once for each tenant.");
+            await WaitForAsync(async () => (RunsA: await CountAsync(tenantA, "test_runs"), RunsB: await CountAsync(tenantB, "test_runs")), state => state.RunsA == 1 && state.RunsB == 1, "The work did not run once for each tenant.");
             await host.StopAsync(CancellationToken);
         }
 
@@ -273,7 +275,7 @@ public sealed class WorkerHostTests(PostgreSqlFixture database) : IClassFixture<
         using (var host = BuildHost("worker", logs, bindings, ("a", tenantA)))
         {
             await host.StartAsync(CancellationToken);
-            await WaitUntilAsync(async () => await CountAsync(tenantA, "axis.process_work_items") == 0, "The work items were not all completed.");
+            await WaitForAsync(async () => await CountAsync(tenantA, "axis.process_work_items"), count => count == 0, "The work items were not all completed.");
             await host.StopAsync(CancellationToken);
         }
 
@@ -374,7 +376,7 @@ public sealed class WorkerHostTests(PostgreSqlFixture database) : IClassFixture<
         using var host = BuildHost("worker", logs, ("a", tenantA));
         await host.StartAsync(CancellationToken);
 
-        await WaitUntilAsync(() => Task.FromResult(logs.Entries.Contains("Information: Waiting for the database of tenant a to be migrated.")), "The worker did not wait for the migration of tenant a.");
+        await WaitForAsync(() => logs.Entries.FirstOrDefault(entry => entry == "Information: Waiting for the database of tenant a to be migrated."), entry => entry is not null, "The worker did not wait for the migration of tenant a.");
 
         // Two more poll intervals, so a failing poll would have logged an error by now.
         await Task.Delay(TimeSpan.FromMilliseconds(100), CancellationToken);
@@ -386,10 +388,10 @@ public sealed class WorkerHostTests(PostgreSqlFixture database) : IClassFixture<
         // failed poll. A poll that began before the grants can also log its failure after MigrateAsync returns.
         // The worker logs that the tenant is ready only after its release check read the granted tables, so
         // every poll after that log began after the grants. Only errors after it count.
-        await WaitUntilAsync(() => Task.FromResult(logs.Entries.Contains("Information: Tenant a is ready for work.")), "The worker did not become ready for work.");
+        await WaitForAsync(() => logs.Entries.FirstOrDefault(entry => entry == "Information: Tenant a is ready for work."), entry => entry is not null, "The worker did not become ready for work.");
         var loggedAfterGrants = logs.Entries.Count;
         var item = await EnqueueAsync(tenantA, "a", RecordKind);
-        await WaitUntilAsync(async () => await CountAsync(tenantA, "test_runs") == 1, "The work did not run.");
+        await WaitForAsync(async () => await CountAsync(tenantA, "test_runs"), count => count == 1, "The work did not run.");
         await host.StopAsync(CancellationToken);
 
         Assert.Equal([new Run(item, "a", "worker")], await RunsAsync(tenantA));
@@ -415,7 +417,7 @@ public sealed class WorkerHostTests(PostgreSqlFixture database) : IClassFixture<
         using var host = BuildHost("worker", logs, settings, ("a", tenantA));
 
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await CountAsync(tenantA, "test_runs") == 1, "The timer did not run.", TimeSpan.FromSeconds(10));
+        await WaitForAsync(async () => await CountAsync(tenantA, "test_runs"), count => count == 1, "The timer did not run.", TimeSpan.FromSeconds(10));
         await host.StopAsync(CancellationToken);
 
         var ranAt = new DateTimeOffset((DateTime)(await ScalarAsync(tenantA, "SELECT ran_at FROM test_runs"))!, TimeSpan.Zero);

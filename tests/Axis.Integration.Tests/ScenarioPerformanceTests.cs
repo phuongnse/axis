@@ -37,7 +37,7 @@ public sealed class ScenarioPerformanceTests
         stopwatch.Stop();
 
         TestContext.Current.TestOutputHelper?.WriteLine($"The scenarios took {stopwatch.Elapsed}.");
-        Assert.True(exitCode == 0, output.ToString());
+        CommandAssert.Exit(0, exitCode, output.ToString());
         Assert.True(stopwatch.Elapsed < _runTime, $"The scenarios took {stopwatch.Elapsed}.");
     }
 }

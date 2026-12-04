@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Axis.Configuration.Tests;
 using Axis.Processes.Instances;
 using Axis.Processes.Work;
 
@@ -40,9 +41,9 @@ public sealed class ConnectorInputLocationTests(ConnectorCallFixture fixture) : 
 
         var request = Assert.Single(fixture.Stub.RequestsWithKey(callId));
         Assert.Equal(("POST", "/tenant-a/warehouses/north/orders"), (request.Method, request.RawTarget));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             new JsonObject { ["reference"] = $"Request {subjectId:N}", ["amount"] = 500m },
-            JsonNode.Parse(request.Body)));
+            JsonNode.Parse(request.Body));
         Assert.Equal(ConnectorCalls.Succeeded, await CallStateAsync(tenant, callId));
     }
 

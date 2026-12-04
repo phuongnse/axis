@@ -28,17 +28,24 @@ public sealed class DailyUsageEventTests : IAsyncLifetime
     private const string TenantB = "usage-5938162047";
     private const string DeletedTenant = "usage-7305182946";
 
-    private static readonly DateOnly _today = DateOnly.FromDateTime(DateTime.UtcNow);
-    private static readonly DateOnly _yesterday = _today.AddDays(-1);
+    private readonly MovedClock _clock = new(DateTimeOffset.UtcNow);
+    private readonly DateOnly _today;
+    private readonly DateOnly _yesterday;
 
     private readonly PostgreSqlFixture _postgreSql = new();
     private string _connectionString = null!;
     private readonly CellStub _cell = new();
     private readonly ReceiverStub _receiver = new();
-    private readonly MovedClock _clock = new(new DateTimeOffset(_today.ToDateTime(new TimeOnly(3, 0)), TimeSpan.Zero));
     private readonly ILoggerFactory _loggers = LoggerFactory.Create(_ => { });
     private NpgsqlDataSource _dataSource = null!;
     private CellClients _clients = null!;
+
+    public DailyUsageEventTests()
+    {
+        _today = DateOnly.FromDateTime(_clock.Now.UtcDateTime);
+        _yesterday = _today.AddDays(-1);
+        _clock.Now = new DateTimeOffset(_today.ToDateTime(new TimeOnly(3, 0)), TimeSpan.Zero);
+    }
 
     public async ValueTask InitializeAsync()
     {
@@ -308,13 +315,6 @@ public sealed class DailyUsageEventTests : IAsyncLifetime
         }
 
         return values;
-    }
-
-    private sealed class MovedClock(DateTimeOffset now) : TimeProvider
-    {
-        public DateTimeOffset Now { get; set; } = now;
-
-        public override DateTimeOffset GetUtcNow() => Now;
     }
 
     private sealed record ReceivedRequest(IReadOnlyDictionary<string, string> Headers, string Body);
