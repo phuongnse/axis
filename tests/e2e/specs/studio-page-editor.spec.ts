@@ -8,6 +8,7 @@ import { pickOption } from "../select";
 import { e2eApp, purchaseRequests } from "../server-settings";
 import { useSession } from "../sessions";
 import { createResource, openFormTab, writeLabel } from "../studio-resources";
+import { text } from "../texts";
 
 // A second server starts in beforeAll, which takes a few seconds.
 test.setTimeout(180_000);
@@ -45,7 +46,7 @@ test.describe("Studio builds pages in the page editor", () => {
     await expect(
       page
         .getByTestId("studio-page-editor")
-        .getByRole("textbox", { name: "Name", exact: true }),
+        .getByRole("textbox", { name: text("shell.studio.field.page.name"), exact: true }),
     ).toHaveValue(name);
   }
 
@@ -59,7 +60,7 @@ test.describe("Studio builds pages in the page editor", () => {
   }
 
   async function save(page: Page) {
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: text("shell.studio.save"), exact: true }).click();
     await expect(page.getByTestId("studio-saved")).toBeVisible();
   }
 
@@ -90,7 +91,7 @@ test.describe("Studio builds pages in the page editor", () => {
       "Purchase request",
       "PurchaseRequest",
     );
-    await page.getByRole("button", { name: "Add action", exact: true }).click();
+    await page.getByRole("button", { name: text("shell.studio.page.addAction"), exact: true }).click();
     await pick(
       page,
       "studio-field-/widgets/0/actions/0/process",
@@ -111,7 +112,7 @@ test.describe("Studio builds pages in the page editor", () => {
     await expect(
       page
         .getByTestId("studio-page-editor")
-        .getByRole("textbox", { name: "Name", exact: true }),
+        .getByRole("textbox", { name: text("shell.studio.field.page.name"), exact: true }),
     ).toHaveValue("ReviewList");
     await fillTexts(
       page,
@@ -127,7 +128,7 @@ test.describe("Studio builds pages in the page editor", () => {
     );
     await page
       .getByTestId("studio-field-/widgets/0/rowActions")
-      .getByRole("button", { name: "Add navigate action", exact: true })
+      .getByRole("button", { name: text("shell.studio.page.addNavigateAction"), exact: true })
       .click();
     await pick(
       page,

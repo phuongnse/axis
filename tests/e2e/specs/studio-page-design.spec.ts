@@ -5,11 +5,12 @@ import { expect, test } from "../test";
 import { startServer } from "../activate";
 import { dragTo, waitForCanvas } from "../design-drag";
 import { waitForDialog } from "../dialogs";
-import { pickerLabel } from "../picker-labels";
+import { applicationText, pickerLabel } from "../picker-labels";
 import { pickOption } from "../select";
 import { e2eApp, serviceDesk } from "../server-settings";
 import { useSession } from "../sessions";
 import { jsonViewText, openTab, writeLabel } from "../studio-resources";
+import { text } from "../texts";
 
 // A second server starts in beforeAll, which takes a few seconds.
 test.setTimeout(180_000);
@@ -58,7 +59,7 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     await page.goto(
       `${server.url}/studio?app=ServiceDesk&resource=${dashboardId}`,
     );
-    await page.getByRole("tab", { name: "Design", exact: true }).click();
+    await page.getByRole("tab", { name: text("shell.studio.design"), exact: true }).click();
 
     const canvas = page.getByTestId("studio-page-canvas");
     await expect(canvas.getByTestId("kpi-tile").first()).toContainText(
@@ -78,11 +79,11 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
       `${server.url}/studio?app=ServiceDesk&resource=${dashboardId}`,
     );
     await openTab(page, "shell.studio.json");
-    const json = page.getByRole("textbox", { name: "JSON", exact: true });
+    const json = page.getByRole("textbox", { name: text("shell.studio.json"), exact: true });
     const draft = JSON.parse(await jsonViewText(json));
     draft.widgets[0].columns[1].widgets[0].dataSource = "MissingSource";
     await json.fill(JSON.stringify(draft));
-    await page.getByRole("tab", { name: "Design", exact: true }).click();
+    await page.getByRole("tab", { name: text("shell.studio.design"), exact: true }).click();
 
     const canvas = page.getByTestId("studio-page-canvas");
     const chart = canvas.locator(
@@ -90,7 +91,7 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     );
     await expect(chart).toHaveAttribute("data-marked", "true");
     await expect(chart.getByTestId("studio-canvas-placeholder")).toContainText(
-      "This widget has errors",
+      text("shell.studio.design.placeholder"),
     );
     await expect(
       chart.getByTestId("studio-canvas-placeholder-type"),
@@ -115,7 +116,7 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     await page.goto(
       `${server.url}/studio?app=ServiceDesk&resource=${ticketDetailId}`,
     );
-    await page.getByRole("tab", { name: "Design", exact: true }).click();
+    await page.getByRole("tab", { name: text("shell.studio.design"), exact: true }).click();
 
     const detail = page.locator(
       '[data-testid="studio-canvas-widget"][data-path="/widgets/0"]',
@@ -144,7 +145,7 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     await expect(page.getByTestId("studio-palette-announcement")).toContainText(
       "Inserted table in",
     );
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: text("shell.studio.save"), exact: true }).click();
 
     const file = path.join(copy, "pages", "ticket-detail.json");
     try {
@@ -178,7 +179,7 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     await page.goto(
       `${server.url}/studio?app=ServiceDesk&resource=${ticketDetailId}`,
     );
-    await page.getByRole("tab", { name: "Design", exact: true }).click();
+    await page.getByRole("tab", { name: text("shell.studio.design"), exact: true }).click();
     await expect(
       page.locator(
         '[data-testid="studio-canvas-widget"][data-path="/widgets/0"]',
@@ -199,8 +200,9 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     const table = page.locator(
       '[data-testid="studio-canvas-widget"][data-path="/widgets/1"]',
     );
+    const title = await applicationText(serviceDesk, "ticket.title");
     await expect(
-      table.getByRole("columnheader", { name: "Title", exact: true }),
+      table.getByRole("columnheader", { name: title, exact: true }),
     ).toBeVisible();
   });
 
@@ -213,7 +215,7 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     await page.goto(
       `${server.url}/studio?app=ServiceDesk&resource=${ticketDetailId}`,
     );
-    await page.getByRole("tab", { name: "Design", exact: true }).click();
+    await page.getByRole("tab", { name: text("shell.studio.design"), exact: true }).click();
 
     const detail = page.locator(
       '[data-testid="studio-canvas-widget"][data-path="/widgets/0"]',
@@ -234,7 +236,7 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     await expect(page.getByTestId("studio-palette-announcement")).toContainText(
       "Inserted chart in",
     );
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: text("shell.studio.save"), exact: true }).click();
 
     const file = path.join(copy, "pages", "ticket-detail.json");
     try {
@@ -264,7 +266,7 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     await page.goto(
       `${server.url}/studio?app=ServiceDesk&resource=${dashboardId}`,
     );
-    await page.getByRole("tab", { name: "Design", exact: true }).click();
+    await page.getByRole("tab", { name: text("shell.studio.design"), exact: true }).click();
 
     const canvas = page.getByTestId("studio-page-canvas");
     const frame = (pointer: string) =>
@@ -280,7 +282,7 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     await expect(page.getByTestId("studio-palette-announcement")).toContainText(
       "Moved table to",
     );
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: text("shell.studio.save"), exact: true }).click();
 
     const file = path.join(copy, "pages", "dashboard.json");
     try {
@@ -311,7 +313,7 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     await page.goto(
       `${server.url}/studio?app=ServiceDesk&resource=${ticketDetailId}`,
     );
-    await page.getByRole("tab", { name: "Design", exact: true }).click();
+    await page.getByRole("tab", { name: text("shell.studio.design"), exact: true }).click();
 
     const detail = page.locator(
       '[data-testid="studio-canvas-widget"][data-path="/widgets/0"]',
@@ -345,7 +347,7 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     await page.goto(
       `${server.url}/studio?app=ServiceDesk&resource=${ticketDetailId}`,
     );
-    await page.getByRole("tab", { name: "Design", exact: true }).click();
+    await page.getByRole("tab", { name: text("shell.studio.design"), exact: true }).click();
 
     const detail = page.locator(
       '[data-testid="studio-canvas-widget"][data-path="/widgets/0"]',
@@ -361,7 +363,7 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     await expect(page.getByTestId("studio-palette-announcement")).toContainText(
       "Inserted section in",
     );
-    const save = page.getByRole("button", { name: "Save", exact: true });
+    const save = page.getByRole("button", { name: text("shell.studio.save"), exact: true });
     await save.click();
     await expect(page.getByTestId("studio-saved")).toBeVisible();
 
@@ -406,14 +408,15 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     await page.goto(
       `${server.url}/studio?app=ServiceDesk&resource=${ticketEditId}`,
     );
-    await page.getByRole("tab", { name: "Design", exact: true }).click();
+    await page.getByRole("tab", { name: text("shell.studio.design"), exact: true }).click();
 
     const canvas = page.getByTestId("studio-form-canvas");
     const steps = canvas.getByTestId("steps-bar");
     await expect(steps).toContainText("Describe the problem");
     await expect(steps).toContainText("Add details");
+    const title = await applicationText(serviceDesk, "ticket.title");
     await expect(
-      canvas.getByRole("textbox", { name: "Title", exact: true }),
+      canvas.getByRole("textbox", { name: title, exact: true }),
     ).toBeVisible();
 
     await steps.getByRole("button", { name: "Add details", exact: true }).click();
@@ -435,7 +438,7 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     await page.goto(
       `${server.url}/studio?app=ServiceDesk&resource=${ticketTriageId}`,
     );
-    await page.getByRole("tab", { name: "Design", exact: true }).click();
+    await page.getByRole("tab", { name: text("shell.studio.design"), exact: true }).click();
 
     // The ticket entity has a Resolution field that the triage form leaves out.
     await expect(
@@ -461,8 +464,8 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
       page.getByTestId("studio-form-palette-resolution"),
     ).toHaveCount(0);
 
-    await page.getByRole("tab", { name: "JSON", exact: true }).click();
-    const json = page.getByRole("textbox", { name: "JSON", exact: true });
+    await page.getByRole("tab", { name: text("shell.studio.json"), exact: true }).click();
+    const json = page.getByRole("textbox", { name: text("shell.studio.json"), exact: true });
     const draft = JSON.parse(await jsonViewText(json));
     expect(draft.sections[1].fields.at(-1)).toEqual({ field: "resolution" });
   });
@@ -475,7 +478,7 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     await page.goto(
       `${server.url}/studio?app=ServiceDesk&resource=${ticketTriageId}`,
     );
-    await page.getByRole("tab", { name: "Design", exact: true }).click();
+    await page.getByRole("tab", { name: text("shell.studio.design"), exact: true }).click();
 
     const row = (path: string) =>
       page.locator(`[data-testid="studio-outline-field"][data-path="${path}"]`);
@@ -496,8 +499,8 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     ).toContainText("Moved number to triage, position 1.");
 
     const fieldsOf = async () => {
-      await page.getByRole("tab", { name: "JSON", exact: true }).click();
-      const json = page.getByRole("textbox", { name: "JSON", exact: true });
+      await page.getByRole("tab", { name: text("shell.studio.json"), exact: true }).click();
+      const json = page.getByRole("textbox", { name: text("shell.studio.json"), exact: true });
       const draft = JSON.parse(await jsonViewText(json));
       return draft.sections.map((section: { fields: { field: string }[] }) =>
         section.fields.map((field) => field.field),
@@ -511,13 +514,13 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
       ["title", "description", "requester", "status"],
       ["number", "category", "priority", "assignedAgent"],
     ]);
-    const json = page.getByRole("textbox", { name: "JSON", exact: true });
+    const json = page.getByRole("textbox", { name: text("shell.studio.json"), exact: true });
     expect(JSON.parse(await jsonViewText(json)).sections[1].fields[0]).toEqual({
       field: "number",
       readOnly: true,
     });
 
-    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await page.getByRole("button", { name: text("shell.studio.undo"), exact: true }).click();
     expect(await fieldsOf()).toEqual(original);
   });
 
@@ -529,7 +532,7 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     await page.goto(
       `${server.url}/studio?app=ServiceDesk&resource=${ticketEditId}`,
     );
-    await page.getByRole("tab", { name: "Design", exact: true }).click();
+    await page.getByRole("tab", { name: text("shell.studio.design"), exact: true }).click();
 
     const section = page.locator(
       '[data-testid="studio-outline-section"][data-path="/sections/0"]',
@@ -550,8 +553,8 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     ).toContainText(/^Moved problem to .+, position 2\.$/);
 
     const layout = async () => {
-      await page.getByRole("tab", { name: "JSON", exact: true }).click();
-      const json = page.getByRole("textbox", { name: "JSON", exact: true });
+      await page.getByRole("tab", { name: text("shell.studio.json"), exact: true }).click();
+      const json = page.getByRole("textbox", { name: text("shell.studio.json"), exact: true });
       const draft = JSON.parse(await jsonViewText(json));
       return {
         sections: draft.sections.map((item: { name: string }) => item.name),
@@ -563,7 +566,7 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
       steps: [[], ["details", "problem"]],
     });
 
-    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await page.getByRole("button", { name: text("shell.studio.undo"), exact: true }).click();
     expect(await layout()).toEqual({
       sections: ["problem", "details"],
       steps: [["problem"], ["details"]],
@@ -581,7 +584,7 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
       await page.goto(
         `${server.url}/studio?app=ServiceDesk&resource=${ticketEditId}`,
       );
-      await page.getByRole("tab", { name: "Design", exact: true }).click();
+      await page.getByRole("tab", { name: text("shell.studio.design"), exact: true }).click();
 
       const firstStep = page.locator(
         '[data-testid="studio-form-step"][data-path="/steps/0"]',
@@ -652,7 +655,7 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     await page.goto(
       `${server.url}/studio?app=ServiceDesk&resource=${ticketEditId}`,
     );
-    await page.getByRole("tab", { name: "Design", exact: true }).click();
+    await page.getByRole("tab", { name: text("shell.studio.design"), exact: true }).click();
 
     await page
       .locator(
@@ -665,8 +668,8 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     await name.fill("issue");
     await name.press("Enter");
 
-    await page.getByRole("tab", { name: "JSON", exact: true }).click();
-    const json = page.getByRole("textbox", { name: "JSON", exact: true });
+    await page.getByRole("tab", { name: text("shell.studio.json"), exact: true }).click();
+    const json = page.getByRole("textbox", { name: text("shell.studio.json"), exact: true });
     const draft = JSON.parse(await jsonViewText(json));
     expect(draft.sections[0].name).toBe("issue");
     expect(draft.steps[0].sections).toEqual(["issue"]);
@@ -680,7 +683,7 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     await page.goto(
       `${server.url}/studio?app=ServiceDesk&resource=${ticketTriageId}`,
     );
-    await page.getByRole("tab", { name: "Design", exact: true }).click();
+    await page.getByRole("tab", { name: text("shell.studio.design"), exact: true }).click();
 
     const status = page.locator(
       '[data-testid="studio-outline-field"][data-path="/sections/0/fields/4"]',
@@ -701,8 +704,8 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
       page.getByTestId("studio-form-palette-announcement"),
     ).toContainText("Moved status to triage, position 1.");
 
-    await page.getByRole("tab", { name: "JSON", exact: true }).click();
-    const json = page.getByRole("textbox", { name: "JSON", exact: true });
+    await page.getByRole("tab", { name: text("shell.studio.json"), exact: true }).click();
+    const json = page.getByRole("textbox", { name: text("shell.studio.json"), exact: true });
     const draft = JSON.parse(await jsonViewText(json));
     expect(draft.sections[1].fields[0]).toEqual({
       field: "status",
@@ -719,7 +722,7 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     await page.goto(
       `${server.url}/studio?app=ServiceDesk&resource=${ticketTriageId}`,
     );
-    await page.getByRole("tab", { name: "Design", exact: true }).click();
+    await page.getByRole("tab", { name: text("shell.studio.design"), exact: true }).click();
 
     await page
       .locator(
@@ -727,7 +730,7 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
       )
       .click();
     await page
-      .getByRole("button", { name: "Remove field", exact: true })
+      .getByRole("button", { name: text("shell.studio.design.removeField"), exact: true })
       .click();
 
     await expect(
@@ -742,13 +745,13 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
       ),
     ).toHaveAttribute("aria-current", "true");
 
-    await page.getByRole("button", { name: "Undo", exact: true }).click();
+    await page.getByRole("button", { name: text("shell.studio.undo"), exact: true }).click();
     await expect(page.getByTestId("studio-form-palette-priority")).toHaveCount(
       0,
     );
 
-    await page.getByRole("tab", { name: "JSON", exact: true }).click();
-    const json = page.getByRole("textbox", { name: "JSON", exact: true });
+    await page.getByRole("tab", { name: text("shell.studio.json"), exact: true }).click();
+    const json = page.getByRole("textbox", { name: text("shell.studio.json"), exact: true });
     const draft = JSON.parse(await jsonViewText(json));
     expect(
       draft.sections[1].fields.map((field: { field: string }) => field.field),
@@ -770,7 +773,7 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     await page.goto(
       `${server.url}/studio?app=ServiceDesk&resource=${allTicketsId}`,
     );
-    await page.getByRole("tab", { name: "Design", exact: true }).click();
+    await page.getByRole("tab", { name: text("shell.studio.design"), exact: true }).click();
 
     const canvas = page.getByTestId("studio-page-canvas");
     // The Form tab may be mounted while it is hidden, so the panel is the Design tab's own.
@@ -788,7 +791,7 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     ).toHaveAttribute("aria-current", "true");
 
     await rows
-      .getByRole("button", { name: "Add navigate action", exact: true })
+      .getByRole("button", { name: text("shell.studio.page.addNavigateAction"), exact: true })
       .click();
     await expect(rows.getByTestId("studio-action-2")).toHaveAttribute(
       "aria-current",
@@ -807,7 +810,7 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
     const parameter = panel.getByTestId(`${action}/parameters/ticket`);
     await expect(parameter).toContainText("ticket");
     await parameter.getByRole("textbox").fill("id");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: text("shell.studio.save"), exact: true }).click();
     await expect(page.getByTestId("studio-saved")).toBeVisible();
 
     const saved = JSON.parse(
@@ -836,7 +839,7 @@ test.describe("Studio draws a page and a form on the Design tab", () => {
       await page.goto(
         `${server.url}/studio?app=ServiceDesk&resource=${ticketResolutionId}`,
       );
-      await page.getByRole("tab", { name: "Design", exact: true }).click();
+      await page.getByRole("tab", { name: text("shell.studio.design"), exact: true }).click();
 
       await page.getByTestId("studio-form-palette-title").click();
       await page.getByTestId("studio-form-add-section").click();
