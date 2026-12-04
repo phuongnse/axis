@@ -123,6 +123,31 @@ public sealed class RecordImportXlsxTests
     }
 
     [Fact]
+    public void A_sheet_whose_XML_declares_a_DTD_or_an_external_entity_is_not_readable_and_resolves_nothing()
+    {
+        var external = "<!DOCTYPE worksheet [<!ENTITY e SYSTEM \"file:///etc/passwd\">]>"
+            + XlsxFiles.Sheet("""<row r="1"><c r="A1" t="inlineStr"><is><t>&e;</t></is></c></row>""");
+        var laughs = "<!DOCTYPE worksheet ["
+            + "<!ENTITY a \"aaaaaaaaaa\">"
+            + "<!ENTITY b \"&a;&a;&a;&a;&a;&a;&a;&a;&a;&a;\">"
+            + "<!ENTITY c \"&b;&b;&b;&b;&b;&b;&b;&b;&b;&b;\">]>"
+            + XlsxFiles.Sheet("""<row r="1"><c r="A1" t="inlineStr"><is><t>&c;</t></is></c></row>""");
+
+        var xlsx = new[]
+        {
+            RecordImportXlsx.Open(XlsxFiles.Workbook([external])),
+            RecordImportXlsx.Open(XlsxFiles.Workbook([laughs])),
+        };
+
+        Assert.All(xlsx, workbook =>
+        {
+            Assert.Equal("Is not a readable xlsx workbook.", workbook.HeaderError);
+            Assert.Null(workbook.Header);
+            Assert.Empty(workbook.Rows());
+        });
+    }
+
+    [Fact]
     public void A_workbook_that_unpacks_to_more_than_100_MiB_gives_the_header_error_and_no_rows()
     {
         var xlsx = RecordImportXlsx.Open(ImportFuzzInputs.SheetBomb());
