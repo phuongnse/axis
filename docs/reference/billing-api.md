@@ -224,8 +224,6 @@ says. The record is written in the same transaction as the change.
 
 ## Rate limits
 
-_(planned, #5529)_
-
 Each billing client has a limit of its own, so a billing system in a loop cannot flood the control plane.
 
 - **The partition.** A `billing` partition counts the calls, by the token's client id. Each replica counts in
