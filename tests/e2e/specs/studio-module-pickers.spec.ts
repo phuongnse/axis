@@ -2,6 +2,7 @@ import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { expect, test } from "../test";
+import { text } from "../texts";
 import type { Page } from "@playwright/test";
 import { startServer } from "../activate";
 import { pickOption } from "../select";
@@ -45,7 +46,7 @@ test.describe("Studio's pickers offer the pages and processes of a module", () =
   });
 
   async function save(page: Page) {
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: text("shell.studio.save"), exact: true }).click();
     await expect(page.getByTestId("studio-saved")).toBeVisible();
   }
 

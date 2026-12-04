@@ -4,12 +4,16 @@ _(planned for M35)_
 
 This page gives how the agent host runs an [authoring request](authoring-requests.md) on NexKit's engine: the state
 document it keeps, how the engine's states, events and actions map to Axis, Axis's policies and what the engine adds.
-It follows protocol 1.0 of the engine at NexKit 7.0.1, the release Axis pins, and uses its names word for word, as
-[the engine](https://github.com/phuongnse/nexkit/blob/v7.0.1/docs/engine.md),
-[its states](https://github.com/phuongnse/nexkit/blob/v7.0.1/docs/engine-states.md),
-[its events and actions](https://github.com/phuongnse/nexkit/blob/v7.0.1/docs/engine-events.md) and
-[its runners, policies and hosts](https://github.com/phuongnse/nexkit/blob/v7.0.1/docs/engine-hosts.md) give them.
-Protocol 1.0 is frozen, and a gap that Axis finds is filed on NexKit. The reason is in
+It follows protocol 1.1 of the engine at NexKit 7.1.0, the release Axis pins, and uses its names word for word, as
+[the engine](https://github.com/phuongnse/nexkit/blob/v7.1.0/docs/engine.md),
+[its states](https://github.com/phuongnse/nexkit/blob/v7.1.0/docs/engine-states.md),
+[its events and actions](https://github.com/phuongnse/nexkit/blob/v7.1.0/docs/engine-events.md) and
+[its runners, policies and hosts](https://github.com/phuongnse/nexkit/blob/v7.1.0/docs/engine-hosts.md) give them.
+A minor version of the protocol only adds optional fields, as
+[the engine's versions](https://github.com/phuongnse/nexkit/blob/v7.1.0/docs/engine.md#versions) say. The agent host
+sends neither field that 1.1 adds. `stated` in `partEnded` names the parts of a split made by hand, and a request's
+parts always come from `createParts`. `upToDate` in the result of `runAgent` marks a fix round whose change already
+merges cleanly into its base, and a draft has no base. A gap that Axis finds is filed on NexKit. The reason is in
 [D171](../decisions/d171-axis-owns-the-engines-that-run-an-application-and-runs-authoring-requests-on-nexkits-engine.md).
 
 ## The calls
@@ -23,7 +27,7 @@ agent host runs them as `nexkit-engine <call>`, or over HTTP with `nexkit-engine
 
 - **The agent host is the engine's host.** It sends each event, keeps the state that the engine answers, and carries
   out each action. The engine runs no model, reads no tenant and never sees a key.
-- **A gap is not filled in Axis.** Where protocol 1.0 lacks a rule that Axis needs, the rule is filed on NexKit and
+- **A gap is not filled in Axis.** Where protocol 1.1 lacks a rule that Axis needs, the rule is filed on NexKit and
   Axis adopts it when it pins the release that holds it.
 
 ## The state document
@@ -46,7 +50,7 @@ with the request, and passes to each `step` call, see [authoring request storage
 
 _(planned for M35)_
 
-Each of the 14 states of protocol 1.0 maps to a [request state](authoring-requests.md#states). The engine's `split` and
+Each of the 14 states of protocol 1.1 maps to a [request state](authoring-requests.md#states). The engine's `split` and
 `noChange` are request states of the same names. A question to the author, and a pause at the usage limit, are steps
 within a state, not states of their own.
 
@@ -71,7 +75,7 @@ within a state, not states of their own.
 
 _(planned for M35)_
 
-Each event of protocol 1.0 is sent by one route, tool or turn, or by none. The routes are in
+Each event of protocol 1.1 is sent by one route, tool or turn, or by none. The routes are in
 [routes](authoring-requests.md#routes), and the tools in the [MCP server](mcp-server.md#tools).
 
 | Event                                                    | Sent by                                                                                                  |
@@ -106,7 +110,7 @@ Axis sends none of these, each for one reason:
 
 _(planned for M35)_
 
-Each action of protocol 1.0 is carried out by the agent host, through the MCP server and the publisher. The agent
+Each action of protocol 1.1 is carried out by the agent host, through the MCP server and the publisher. The agent
 host answers each action with its own `actionFinished`, because each action's `next` is null.
 
 | Action                          | Carried out by                                                                                                                      |
@@ -137,7 +141,7 @@ The refusals of `accept` map to the outcomes of [the accept step](authoring-requ
 
 _(planned for M35)_
 
-Each policy of protocol 1.0 has Axis's value here, or a link to the page that holds the rule and its numbers.
+Each policy of protocol 1.1 has Axis's value here, or a link to the page that holds the rule and its numbers.
 
 - **`planApproval`** is `person`: the author approves every plan, see [plans need approval](authoring-requests.md#states).
 - **`answers`** is `never`: the engine never answers a question for the author.
