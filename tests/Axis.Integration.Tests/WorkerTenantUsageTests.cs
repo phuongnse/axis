@@ -253,7 +253,8 @@ public sealed class WorkerTenantUsageTests(PostgreSqlFixture database, KeycloakF
             async () => (long)(await PostgreSqlServer.AdminScalarAsync(tenant.SchemaConnectionString, $"SELECT count(*) FROM test_runs WHERE item_id = '{item}'", CancellationToken))!,
             count => count == 1,
             "The work did not run.");
-        await Task.Delay(TimeSpan.FromMilliseconds(500), CancellationToken);
+        using var polls = new WorkerPolls(app.Services);
+        await polls.WaitForRoundAsync();
 
         Assert.Equal(0L, await PostgreSqlServer.AdminScalarAsync(platform, "SELECT count(*) FROM platform.tenant_usage_latest", CancellationToken));
         Assert.Equal(0L, await PostgreSqlServer.AdminScalarAsync(platform, "SELECT count(*) FROM platform.tenant_usage", CancellationToken));

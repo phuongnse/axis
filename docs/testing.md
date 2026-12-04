@@ -123,6 +123,11 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
   - **Nothing happened.** A check that something did not happen first waits for the signal that the
     step it watches has run. A .NET test counts one host's counter through `ScopedCounter`, and for the
     publisher the signal is `axis.publisher.rounds`, see [the publisher](reference/publisher.md#publisher).
+    A .NET worker test waits through `WorkerPolls.WaitForRoundAsync` in
+    `tests/Axis.Integration.Tests/WorkerPolls.cs` until the host's `axis.worker.polls` count has risen by
+    two, so two polls of its ready tenant ran after the step. A test that listens on `axis_work` checks the
+    signals that came before its own marker, through `WorkSignalListener.SignalsBeforeMarkerAsync`. A bound
+    on elapsed time stays in a `*PerformanceTests` class.
     Oxlint's `axis/wait-for-state` refuses `waitForTimeout` in every Playwright spec and helper under
     `tests/e2e`.
   - **Page states.** A Playwright step that picks between page states waits until one of them shows,

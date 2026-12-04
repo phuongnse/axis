@@ -136,7 +136,8 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
 
         await app.StartAsync(CancellationToken);
         await WaitForAsync(() => RunsAsync(a), runs => runs.Count == 1, "The directory tenant did not run.");
-        await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken);
+        using var polls = new WorkerPolls(app.Services);
+        await polls.WaitForRoundAsync();
 
         Assert.Empty(await RunsAsync(x));
         Assert.Equal(1L, await AdminCountAsync(x.SchemaConnectionString, "axis.process_work_items"));
@@ -163,7 +164,8 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
         await EnqueueAsync(a);
         var itemB = await EnqueueAsync(b);
         await WaitForAsync(() => RunsAsync(b), runs => runs.Count == 1, "The work of the active tenant did not run.");
-        await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken);
+        using var polls = new WorkerPolls(app.Services);
+        await polls.WaitForRoundAsync();
 
         Assert.Equal(itemB, (await RunsAsync(b)).Single().ItemId);
         Assert.Empty(await RunsAsync(a));
@@ -189,7 +191,8 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
         await EnqueueAsync(a);
         var itemB = await EnqueueAsync(b);
         await WaitForAsync(() => RunsAsync(b), runs => runs.Count == 1, "The work of the active tenant did not run.");
-        await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken);
+        using var polls = new WorkerPolls(app.Services);
+        await polls.WaitForRoundAsync();
 
         Assert.Equal(itemB, (await RunsAsync(b)).Single().ItemId);
         Assert.Empty(await RunsAsync(a));
@@ -277,7 +280,7 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
         await SeedPlatformAsync(platform, a);
         await GrantPlatformAsync(platform);
         var logs = new LogCollector();
-        await using var app = BuildWorker(platform, logs);
+        await using var app = BuildWorker(platform, logs, ("Tenancy:RefreshInterval", "00:00:00.2"));
         await app.StartAsync(CancellationToken);
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
 
@@ -285,7 +288,9 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
             () => logs.Entries.FirstOrDefault(entry => entry.Contains("Tenant a waits: its schema version", StringComparison.Ordinal)),
             entry => entry is not null,
             "The tenant did not wait.");
-        await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken);
+
+        // The tenant is on another schema version, so the worker never polls it. Two reads of the directory show that a round ran.
+        await WaitForRefreshesAsync(logs, RefreshCount(logs) + 2);
 
         Assert.Empty(await RunsAsync(a));
         Assert.Equal((HttpStatusCode.OK, "Healthy"), await GetAsync(client, "/health/ready"));
@@ -363,7 +368,7 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
         await SetStatusAsync(platform, "a", "readOnly");
         await WaitForRefreshesAsync(logs, RefreshCount(logs) + 2);
         var item = await EnqueueAsync(a);
-        await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken);
+        await WaitForRefreshesAsync(logs, RefreshCount(logs) + 2);
 
         Assert.Empty(await RunsAsync(a));
         Assert.Equal(1L, await AdminCountAsync(a.SchemaConnectionString, "axis.process_work_items WHERE claim_token IS NULL"));
@@ -439,7 +444,7 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
             DateTimeOffset.UtcNow.AddMinutes(-5),
             CancellationToken,
             triggerId: trigger);
-        await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken);
+        await WaitForRefreshesAsync(logs, RefreshCount(logs) + 2);
         Assert.Equal(0L, await AdminCountAsync(a.SchemaConnectionString, "axis.process_work_items WHERE claim_token IS NOT NULL"));
 
         var resumedAt = DateTimeOffset.UtcNow;
@@ -448,7 +453,8 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
             () => logs.Entries.FirstOrDefault(entry => entry.Contains($"Trigger {trigger} of tenant a skipped", StringComparison.Ordinal)),
             entry => entry is not null,
             "The worker did not skip the occurrence.");
-        await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken);
+        using var polls = new WorkerPolls(app.Services);
+        await polls.WaitForRoundAsync();
 
         await using var select = new NpgsqlCommand(
             """
@@ -520,7 +526,7 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
             await transaction.CommitAsync(CancellationToken);
         }
 
-        await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken);
+        await WaitForRefreshesAsync(logs, RefreshCount(logs) + 2);
 
         Assert.Empty(await mailpit.MessagesToAsync(address, CancellationToken));
         Assert.Equal("pending", await OutboxStateAsync(a, emailId));
