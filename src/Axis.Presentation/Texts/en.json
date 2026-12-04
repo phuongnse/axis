@@ -50,7 +50,7 @@
   "shell.account.tabs.notifications": "Notifications",
   "shell.account.tabs.secrets": "Secrets",
   "shell.account.secrets.title": "Your secrets",
-  "shell.account.secrets.line": "Values used on your behalf, such as your AI provider's API key. A setting reads each one by its name, and a saved value is never shown again.",
+  "shell.account.secrets.line": "Values used on your behalf. A setting reads each one by its name, and a saved value is never shown again.",
   "shell.account.secrets.loading": "Loading your secrets…",
   "shell.account.secrets.loadFailed": "Your secrets could not be loaded.",
   "shell.account.secrets.empty": "No secrets yet.",

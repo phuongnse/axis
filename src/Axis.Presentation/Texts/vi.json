@@ -50,7 +50,7 @@
   "shell.account.tabs.notifications": "Thông báo",
   "shell.account.tabs.secrets": "Biến bí mật",
   "shell.account.secrets.title": "Biến bí mật của bạn",
-  "shell.account.secrets.line": "Những giá trị được dùng thay bạn, như khóa API của nhà cung cấp AI. Mỗi thiết lập đọc giá trị theo tên, và giá trị đã lưu không bao giờ hiện lại.",
+  "shell.account.secrets.line": "Những giá trị được dùng thay bạn. Mỗi thiết lập đọc giá trị theo tên, và giá trị đã lưu không bao giờ hiện lại.",
   "shell.account.secrets.loading": "Đang tải biến bí mật…",
   "shell.account.secrets.loadFailed": "Không tải được biến bí mật của bạn.",
   "shell.account.secrets.empty": "Chưa có biến bí mật nào.",
