@@ -10,34 +10,12 @@ import {
   type StudioRevisionChange,
 } from '../platform/studio'
 import { TextProvider } from '../platform/TextProvider'
+import { platformCatalog } from '../test/texts'
 import { designTokensFor } from '../platform/designTokens'
 import { ThemeModeProvider } from '../platform/theme'
 import { StudioChanges, type StudioChangedFile } from './StudioChanges'
 
-const texts = {
-  'shell.studio.overview.change.added': 'Added',
-  'shell.studio.overview.change.changed': 'Changed',
-  'shell.studio.overview.change.removed': 'Removed',
-  'shell.studio.nav.kindOne.role': 'Role',
-  'shell.studio.module.added': 'Added',
-  'shell.studio.module.changed': 'Changed',
-  'shell.studio.module.removed': 'Removed',
-  'shell.studio.contract.addedName': '{name}, added by this application',
-  'shell.studio.module.changedName': '{name}, changed by this application',
-  'shell.studio.module.removedName': '{name}, removed by this application',
-  'shell.studio.changes.showDiffName': 'Show changes to {name}',
-  'shell.studio.changes.hideDiffName': 'Hide changes to {name}',
-  'shell.studio.changes.linesAdded.one': '1 line added',
-  'shell.studio.changes.linesAdded.many': '{count} lines added',
-  'shell.studio.changes.linesRemoved.one': '1 line removed',
-  'shell.studio.changes.linesRemoved.many': '{count} lines removed',
-  'shell.studio.releases.system': 'System',
-  'shell.studio.changes.changedBy': 'Changed by {authors}',
-  'shell.person.you': '(you)',
-  'shell.studio.changes.aiRequest': 'the AI request “{name}”',
-  'shell.studio.changes.packageFile': 'Package file',
-}
-const catalogs = [{ texts, fallbackTexts: texts }]
+const catalogs = [platformCatalog]
 
 const files: StudioRevisionChange[] = [
   {

@@ -30,9 +30,7 @@ function field(name: string, type: FieldType, labelKey: string | null): FieldMet
 const fields = [field('title', 'text', 'request.title'), field('comment', 'text', 'request.comment')]
 
 const texts: Record<string, string> = {
-  'shell.history.fields': 'Changed: {fields}',
-  'shell.history.outcome': 'Outcome: {outcome}',
-  'shell.history.step': 'Step: {step}',
+  ...platformEnglish,
   'request.title': 'Title',
   'request.comment': 'Comment',
 }

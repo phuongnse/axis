@@ -2,10 +2,10 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, useLocation } from 'react-router'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import type { ConsoleApplication, ConsolePublishing as Publishing } from './console'
 import { ConsolePublishing } from './ConsolePublishing'
 import { TextProvider } from './TextProvider'
+import { platformCatalog } from '../test/texts'
 
 const applications: ConsoleApplication[] = [
   {
@@ -112,7 +112,7 @@ const Location = () => <output data-testid="location">{useLocation().search}</ou
 
 function renderView(address = '/console') {
   render(
-    <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+    <TextProvider catalogs={[platformCatalog]} development={false}>
       <MemoryRouter initialEntries={[address]}>
         <ConsolePublishing applications={applications} locale="en" />
         <Location />

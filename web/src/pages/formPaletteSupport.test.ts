@@ -1,10 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
+import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { dropOnForm } from './formPaletteSupport'
 
-const words: Record<string, string> = {
-  'shell.studio.palette.moved': 'Moved {name} to {place}, position {position}.',
-  'shell.studio.palette.movedTo': 'Moved {name} to position {position}.',
-}
+const words: Record<string, string> = { ...platformEnglish }
 const t = (key: string) => words[key] ?? key
 
 describe('dropOnForm', () => {

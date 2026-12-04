@@ -27,6 +27,7 @@ import {
 } from '../test/antd'
 import { LabelTextsContext } from './labelTextsContext'
 import { SchemaForm, type ChangeHandler } from './SchemaForm'
+import { platformCatalog, text } from '../test/texts'
 
 const english: Record<string, string> = platformEnglish
 const vietnamese: Record<string, string> = platformVietnamese
@@ -94,7 +95,7 @@ function renderForm(
   render(
     <MemoryRouter>
       <ThemeModeProvider>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+        <TextProvider catalogs={[platformCatalog]} development={false}>
           <StudioNamesContext.Provider value={shownNames}>
             <StudioCatalogContext.Provider value={catalog}>
               <StudioBindingsContext.Provider value={bindings}>
@@ -471,7 +472,7 @@ describe('SchemaForm sections', () => {
     }
     render(
       <ThemeModeProvider>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+        <TextProvider catalogs={[platformCatalog]} development={false}>
           <StudioNamesContext.Provider value={names}>
             <StudioBindingsContext.Provider value={{ url: [], secret: [], storage: ['Files', 'Archive'] }}>
               <LabelTextsContext.Provider value={labelContext}>
@@ -713,9 +714,9 @@ describe('field text catalogues', () => {
   it('reports a field text that has no help', () => {
     expect(
       missingHelp({
-        'shell.studio.field.role.name': 'Name',
-        'shell.studio.field.role.label': 'Label',
-        'shell.studio.field.role.label.help': 'The text people see for this role.',
+        'shell.studio.field.role.name': text('shell.studio.field.role.name'),
+        'shell.studio.field.role.label': text('shell.studio.field.role.label'),
+        'shell.studio.field.role.label.help': text('shell.studio.field.role.label.help'),
       }),
     ).toEqual(['shell.studio.field.role.name'])
   })

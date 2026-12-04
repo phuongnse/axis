@@ -17,6 +17,7 @@ import { expectTitleAloneInBand } from '../test/pageBand'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { PlatformContext, type Platform } from './context'
 import { ConsolePage } from './ConsolePage'
+import { platformCatalog } from '../test/texts'
 
 const platform: Platform = {
   site: {
@@ -223,7 +224,7 @@ const Location = () => <output data-testid="location">{useLocation().search}</ou
 function renderPage(address = '/console') {
   render(
     <PlatformContext.Provider value={platform}>
-      <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+      <TextProvider catalogs={[platformCatalog]} development={false}>
         <MemoryRouter initialEntries={[address]}>
           <ConsolePage />
           <Location />

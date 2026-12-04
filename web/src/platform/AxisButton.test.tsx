@@ -16,6 +16,7 @@ import type { ThemeMode } from './themeMode'
 import { buttonColor, buttonVariant, compactGroupOf, flexWraps, isDangerItem } from '../test/antd'
 import { withAntdStyles } from '../test/antdStyles'
 import { expectNothingHappened } from '../test/nothingHappened'
+import { platformCatalog } from '../test/texts'
 
 const texts = {
   'test.add': 'Add a row',
@@ -24,10 +25,9 @@ const texts = {
   'test.preview': 'Preview',
   'test.runTests': 'Run tests',
   'test.discard': 'Discard',
-  'shell.actionRow.more': 'More actions',
   'test.decision': 'Decision',
 }
-const catalogs = [{ texts, fallbackTexts: texts }]
+const catalogs = [{ texts, fallbackTexts: texts }, platformCatalog]
 
 afterEach(() => {
   vi.useRealTimers()

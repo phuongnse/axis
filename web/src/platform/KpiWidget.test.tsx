@@ -7,6 +7,7 @@ import { designTokensFor } from './designTokens'
 import { KpiWidget } from './KpiWidget'
 import type { KpiMetadata, NavigateAction, WidgetMetadata } from './site'
 import { TextProvider } from './TextProvider'
+import { platformCatalog } from '../test/texts'
 
 const rowsPath = '/api/apps/E2eApp/data-sources/NoteTotals/rows'
 
@@ -67,14 +68,11 @@ function totalRow(values: string) {
 }
 
 const texts = {
-  'shell.kpi.empty': 'No value',
-  'shell.kpi.loading': 'Loading…',
-  'shell.kpi.loadFailed': 'The value could not be loaded.',
   'kpi.open': 'Open',
   'kpi.urgent': 'Urgent',
   'kpi.showNotes': 'Show notes',
 }
-const catalogs = [{ texts, fallbackTexts: texts }]
+const catalogs = [{ texts, fallbackTexts: texts }, platformCatalog]
 
 function stubRows(body: string, status = 200) {
   const fetchMock = vi.fn(async (_input: string) => new Response(body, { status }))

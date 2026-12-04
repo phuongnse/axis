@@ -7,6 +7,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { chooseOption, emptyDescription, formItem, optionTexts, selectRoot, tagOf } from '../test/antd'
 import { ShellAsideHost } from '../test/shellAsideHost'
 import { dialog } from '../test/tableFilter'
+import { platformCatalog } from '../test/texts'
 import { changeTint } from './changeTint'
 import { designTokensFor } from './designTokens'
 import { isSignInNeeded } from './signInNeeded'
@@ -161,7 +162,6 @@ const detailText = `{
 }`
 
 const texts = {
-  ...platformEnglish,
   'purchaseRequest.managerApproval': 'Manager approval',
   'purchaseRequest.submit': 'Submit for approval',
   'task.approve': 'Approve',
@@ -176,7 +176,7 @@ const releaseTextsBody = JSON.stringify({
     'purchaseRequest.submit': 'Submit for approval',
   },
 })
-const catalogs = [{ texts, fallbackTexts: texts }]
+const catalogs = [{ texts, fallbackTexts: texts }, platformCatalog]
 
 interface Answer {
   status: number

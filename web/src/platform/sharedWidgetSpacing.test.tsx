@@ -26,36 +26,15 @@ import { EmptyState } from './EmptyState'
 import { StartFromField } from './StartFromField'
 import { StepsBar } from './StepsBar'
 import { TextProvider } from './TextProvider'
+import { platformCatalog } from '../test/texts'
 
 // The shared rule: a shared widget keeps no space around itself, see docs/reference/shared-widgets.md#the-rule.
 
 const texts = {
-  'shell.empty.noData': 'No data yet.',
-  'shell.table.range': '{from}–{to} of {total}',
-  'shell.table.rowActions': 'Actions',
-  'shell.table.refresh': 'Refresh',
-  'shell.table.selected': '{count} selected',
-  'shell.table.search': 'Search',
-  'shell.table.columns': 'Columns',
-  'shell.table.columnsApply': 'Apply',
-  'shell.table.columnsReset': 'Reset',
-  'shell.table.columnsMoveUp': 'Move up',
-  'shell.table.columnsMoveDown': 'Move down',
-  'shell.form.cancel': 'Cancel',
-  'shell.actionRow.more': 'More actions',
   'test.discard': 'Discard',
-  'shell.table.selectRow': 'Select row',
   'row.open': 'Open',
-  'shell.studio.changes.showDiffName': 'Show changes to {name}',
-  'shell.studio.changes.hideDiffName': 'Hide changes to {name}',
-  'shell.studio.changes.linesAdded.one': '1 line added',
-  'shell.studio.changes.linesAdded.many': '{count} lines added',
-  'shell.studio.changes.linesRemoved.one': '1 line removed',
-  'shell.studio.changes.linesRemoved.many': '{count} lines removed',
-  'shell.studio.overview.change.changed': 'Changed',
-  'shell.studio.nav.kindOne.role': 'Role',
 }
-const catalogs = [{ texts, fallbackTexts: texts }]
+const catalogs = [{ texts, fallbackTexts: texts }, platformCatalog]
 
 const onChange = vi.fn()
 
