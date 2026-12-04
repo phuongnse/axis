@@ -32,36 +32,6 @@
     "The checks still failed after the last fix round.",
     "The setting was saved."
   ],
-  "specs/approvals-application-journey.spec.ts": [
-    "All requests",
-    "Create",
-    "Name",
-    "New application…",
-    "Publish…"
-  ],
-  "specs/approvals-data-business.spec.ts": [
-    "Add row",
-    "Name",
-    "New",
-    "Save"
-  ],
-  "specs/approvals-module-business.spec.ts": [
-    "Add row",
-    "Name",
-    "New",
-    "Save"
-  ],
-  "specs/approvals-pages.spec.ts": [
-    "Add row",
-    "All requests",
-    "Choose…",
-    "Name",
-    "New",
-    "Save",
-    "Search",
-    "The process has started.",
-    "Title"
-  ],
   "specs/billing-journey.spec.ts": [
     "Plan and usage",
     "Save",

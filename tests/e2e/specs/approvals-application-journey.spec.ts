@@ -1,8 +1,10 @@
 import { expect, test } from '../test'
 import { waitForDialog } from '../dialogs'
+import { applicationText } from '../picker-labels'
 import { confirmPublish } from '../studio-resources'
-import { journeyURL } from '../server-settings'
+import { approvalsTemplate, journeyURL } from '../server-settings'
 import { useJourneySession } from '../sessions'
+import { text } from '../texts'
 
 // The publisher runs the contract scenarios of both modules, and its queue is shared with the other journeys.
 test.setTimeout(420_000)
@@ -15,11 +17,13 @@ test.describe('the author builds an application from the built-in Approvals appl
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio`)
 
-    await page.getByRole('button', { name: 'New application…', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.newApplication.button'), exact: true }).click()
     const dialog = await waitForDialog(page)
-    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('OfficeApprovals')
+    await dialog
+      .getByRole('textbox', { name: text('shell.studio.newApplication.name'), exact: true })
+      .fill('OfficeApprovals')
     await dialog.getByRole('radio', { name: new RegExp('^Approvals') }).click()
-    await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+    await dialog.getByRole('button', { name: text('shell.studio.newApplication.create'), exact: true }).click()
     await expect(page).toHaveURL(/app=OfficeApprovals$/)
 
     const response = await page.request.get(`${journeyURL}/api/studio/apps/OfficeApprovals/diagnostics`)
@@ -32,7 +36,7 @@ test.describe('the author builds an application from the built-in Approvals appl
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio?app=OfficeApprovals&view=releases`)
 
-    await page.getByRole('button', { name: 'Publish…', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.publish'), exact: true }).click()
     await confirmPublish(page)
     await expect(page.getByTestId('studio-request-status')).toHaveAttribute('data-status', 'succeeded', {
       timeout: 300_000,
@@ -44,10 +48,11 @@ test.describe('the author builds an application from the built-in Approvals appl
   })
 
   test('an employee opens My requests and is refused All requests', async ({ page }) => {
+    const allRequests = await applicationText(approvalsTemplate, 'nav.allRequests')
     await useJourneySession(page, 'employee')
     await page.goto(`${journeyURL}/office-approvals`)
 
-    await expect(page.getByRole('menuitem', { name: 'All requests', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('menuitem', { name: allRequests, exact: true })).toHaveCount(0)
     await page.getByRole('menuitem', { name: 'My requests', exact: true }).click()
     await expect(page).toHaveURL(/\/office-approvals\/approvals\/myrequests$/)
     await expect(page.getByRole('table')).toBeVisible()
