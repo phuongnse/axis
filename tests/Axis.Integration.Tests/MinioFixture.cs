@@ -4,6 +4,7 @@ using System.Security.Cryptography;
 using Amazon.Runtime;
 using Amazon.S3;
 using Amazon.S3.Model;
+using Axis.Server.Tests;
 using DotNet.Testcontainers.Builders;
 using DotNet.Testcontainers.Containers;
 
@@ -82,31 +83,31 @@ public sealed class MinioFixture : IAsyncLifetime
 
     /// <summary>
     /// Returns when the image's final server answers. Until the log holds the final-start line, the server that answers is the setup server, so
-    /// <paramref name="answer"/> is not called. After the line, a refused or dropped connection waits one second and tries again. After
-    /// <paramref name="attempts"/> tries, it throws a <see cref="TimeoutException"/> that names the line.
+    /// <paramref name="answer"/> is not called. After the line, a refused or dropped connection is tried again, as the wait reads the state every
+    /// 50 ms. The wait fails, naming the line and the last state, when <paramref name="timeout"/> ends first, 60 seconds by default.
     /// </summary>
-    internal static async Task WaitUntilReadyAsync(Func<CancellationToken, Task<string>> readLog, Func<CancellationToken, Task> answer, CancellationToken cancellationToken, Func<TimeSpan, CancellationToken, Task>? wait = null, int attempts = 60)
-    {
-        wait ??= Task.Delay;
-        for (var attempt = 0; attempt < attempts; attempt++)
-        {
-            if ((await readLog(cancellationToken)).Contains(FinalStartLine, StringComparison.Ordinal))
+    internal static Task WaitUntilReadyAsync(Func<CancellationToken, Task<string>> readLog, Func<CancellationToken, Task> answer, CancellationToken cancellationToken, TimeSpan? timeout = null) =>
+        Polling.WaitForAsync(
+            async () =>
             {
+                if (!(await readLog(cancellationToken)).Contains(FinalStartLine, StringComparison.Ordinal))
+                {
+                    return "no final-start line";
+                }
+
                 try
                 {
                     await answer(cancellationToken);
-                    return;
+                    return "ready";
                 }
                 catch (Exception exception) when ((exception is AmazonServiceException or HttpRequestException) || IsDroppedConnection(exception))
                 {
+                    return $"not answering: {exception.Message}";
                 }
-            }
-
-            await wait(TimeSpan.FromSeconds(1), cancellationToken);
-        }
-
-        throw new TimeoutException($"MinIO did not log '{FinalStartLine}' and answer within the wait");
-    }
+            },
+            state => state == "ready",
+            $"MinIO did not log '{FinalStartLine}' and answer within the wait.",
+            timeout ?? TimeSpan.FromSeconds(60));
 
     /// <summary>The whole object. When MinIO drops a connection, answers that the client disconnected or ends a response early, the read starts again from the start, up to five tries.</summary>
     public Task<byte[]> ReadObjectAsync(string bucket, string key, CancellationToken cancellationToken) =>

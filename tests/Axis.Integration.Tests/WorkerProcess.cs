@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using Axis.Server.Tests;
+using Xunit.Sdk;
 
 namespace Axis.Integration.Tests;
 
@@ -7,8 +9,8 @@ internal static class WorkerProcess
 {
     /// <summary>
     /// Runs the built worker with <paramref name="environment"/>. With <paramref name="stopWhenStarted"/> it sends
-    /// SIGTERM once the host reports it started, for a normal shutdown. Otherwise it waits for the
-    /// worker to exit on its own.
+    /// SIGTERM once the host reports it started and a tenant is ready for work, which means its start checks ran,
+    /// for a normal shutdown. Otherwise it waits for the worker to exit on its own.
     /// </summary>
     public static async Task<(int ExitCode, string Output)> RunAsync(
         IReadOnlyDictionary<string, string> environment,
@@ -57,8 +59,32 @@ internal static class WorkerProcess
             if (stopWhenStarted)
             {
                 await started.Task.WaitAsync(timeout.Token);
-                // Give the start check time to run before the shutdown.
-                await Task.Delay(TimeSpan.FromSeconds(2), timeout.Token);
+                try
+                {
+                    // The worker logs that a tenant is ready once its start checks have passed, so the shutdown follows them.
+                    await Polling.WaitForAsync(
+                        () =>
+                        {
+                            lock (output)
+                            {
+                                return output.ToString();
+                            }
+                        },
+                        text => text.Contains("is ready for work.", StringComparison.Ordinal),
+                        "The worker did not log that a tenant is ready for work.",
+                        TimeSpan.FromSeconds(60));
+                }
+                catch (XunitException)
+                {
+                    // A wait that times out must not leave the worker running, so it is killed before the failure is reported.
+                    if (!process.HasExited)
+                    {
+                        process.Kill(entireProcessTree: true);
+                    }
+
+                    throw;
+                }
+
                 using var signal = Process.Start("kill", $"-TERM {process.Id}")!;
                 await signal.WaitForExitAsync(timeout.Token);
             }

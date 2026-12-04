@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { csrfHeaders } from "../csrf";
 import { expect, test } from "../test";
+import { text } from "../texts";
 import { startServer } from "../activate";
 import {
   checklistsModule,
@@ -75,7 +76,7 @@ test.describe("Studio edits a module text as a layer", () => {
     // The table pages, so the key is searched for before its row is looked for.
     const search = page
       .getByTestId("studio-text-table")
-      .getByRole("searchbox", { name: "Search", exact: true });
+      .getByRole("searchbox", { name: text("shell.table.search"), exact: true });
     await search.fill(reviewerKey);
     await search.press("Enter");
     const row = page.locator(

@@ -138,7 +138,7 @@ public sealed class ProcessOperationStepTests(ProcessStepFixture fixture) : ICla
 
         // The step's lock on the subject row waits for the user's transaction, then reads version 2.
         var run = fixture.RunNextAsync(CancellationToken);
-        await fixture.WaitUntilBlockedOnLockAsync(run, CancellationToken);
+        await fixture.WaitUntilBlockedOnLockAsync(run);
         await transaction.CommitAsync(CancellationToken);
         Assert.True(await run);
         await fixture.RunUntilIdleAsync(CancellationToken);

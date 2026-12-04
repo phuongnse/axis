@@ -2,6 +2,7 @@ import { cp, mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { expect, test } from "../test";
+import { text } from "../texts";
 import type { Page } from "@playwright/test";
 import { startServer } from "../activate";
 import { e2eApp, purchaseRequests } from "../server-settings";
@@ -59,15 +60,20 @@ test.describe("Studio shows the history of an application and undoes a revision"
     );
     await openTab(page, "shell.studio.json");
     await page
-      .getByRole("textbox", { name: "JSON", exact: true })
+      .getByRole("textbox", { name: text("shell.studio.json"), exact: true })
       .fill(JSON.stringify(role, null, 2));
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page
+      .getByRole("button", { name: text("shell.studio.save"), exact: true })
+      .click();
     await expect(page.getByTestId("studio-saved")).toBeVisible();
   }
 
   async function openHistory(page: Page) {
     await page
-      .getByRole("navigation", { name: "Menu", exact: true })
+      .getByRole("navigation", {
+        name: text("shell.navigation.menu"),
+        exact: true,
+      })
       .locator('a[href$="&view=history"]')
       .click();
     await expect(page).toHaveURL(/[?&]view=history(&|$)/);
@@ -83,16 +89,21 @@ test.describe("Studio shows the history of an application and undoes a revision"
     await openHistory(page);
     const rows = page.getByTestId("studio-revision-row");
     await expect(rows).toHaveCount(3);
-    await expect(rows.last()).toContainText("System");
+    await expect(rows.last()).toContainText(
+      text("shell.studio.releases.system"),
+    );
     await expect(rows.last().getByRole("button")).toHaveCount(0);
-    await expect(rows.first()).toContainText("Studio");
+    await expect(rows.first()).toContainText(text("shell.studio.title"));
 
     await rows.first().getByTestId("studio-revision-link").click();
     await expect(page).toHaveURL(/[?&]revision=[0-9a-f]{40}(&|$)/);
     const change = page.getByTestId("studio-changes-file");
     await expect(change).toHaveCount(1);
     await expect(
-      page.getByRole("link", { name: "Back to History", exact: true }),
+      page.getByRole("link", {
+        name: text("shell.studio.history.back"),
+        exact: true,
+      }),
     ).toHaveCount(0);
     await expect(change).toHaveAttribute("data-file", roleFile);
     const diff = change.getByRole("textbox");
@@ -152,7 +163,10 @@ test.describe("Studio shows the history of an application and undoes a revision"
     );
     await expect(page.getByTestId("studio-revision-not-found")).toBeVisible();
     await expect(
-      page.getByRole("link", { name: "Back to History", exact: true }),
+      page.getByRole("link", {
+        name: text("shell.studio.history.back"),
+        exact: true,
+      }),
     ).toBeVisible();
   });
 });

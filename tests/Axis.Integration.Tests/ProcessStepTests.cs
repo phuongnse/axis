@@ -109,7 +109,7 @@ public sealed class ProcessStepTests(ProcessStepFixture fixture) : IClassFixture
 
         // The step loads revision 1, then its guarded update waits on the row lock this test holds.
         var run = fixture.RunNextAsync(CancellationToken);
-        await fixture.WaitUntilBlockedOnLockAsync(run, CancellationToken);
+        await fixture.WaitUntilBlockedOnLockAsync(run);
         await transaction.CommitAsync(CancellationToken);
 
         Assert.True(await run);

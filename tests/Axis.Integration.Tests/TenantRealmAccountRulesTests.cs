@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using Axis.Admin;
+using Axis.Server.Tests;
 using Axis.Tenancy.Realms;
 
 namespace Axis.Integration.Tests;
@@ -392,30 +393,30 @@ public sealed partial class TenantRealmAccountRulesTests(KeycloakFixture keycloa
     private async Task WaitForFailuresAsync(string realm, string userId, int failures, bool locked)
     {
         var path = $"admin/realms/{realm}/attack-detection/brute-force/users/{userId}";
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(30);
-        while (true)
-        {
-            using var response = await SendAsync(HttpMethod.Get, path);
-            var state = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
-            if (response.StatusCode == HttpStatusCode.OK)
+        // Each read carries the sign-in errors too, so a time-out shows them with the last state. The failure text is fixed before the wait starts.
+        await Polling.WaitForAsync(
+            async () =>
             {
-                using var attack = JsonDocument.Parse(state);
-                if (attack.RootElement.GetProperty("numFailures").GetInt32() == failures
-                    && attack.RootElement.GetProperty("disabled").GetBoolean() == locked)
+                using var response = await SendAsync(HttpMethod.Get, path);
+                var body = await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken);
+                return new BruteForceRead((int)response.StatusCode, body, await LoginErrorsAsync(realm));
+            },
+            read =>
+            {
+                if (read.Status != (int)HttpStatusCode.OK)
                 {
-                    return;
+                    return false;
                 }
-            }
 
-            if (DateTimeOffset.UtcNow >= deadline)
-            {
-                Assert.Fail(
-                    $"Expected {failures} failed sign-ins with disabled {locked}. Last brute-force state: {(int)response.StatusCode} {state}\n{await LoginErrorsAsync(realm)}");
-            }
-
-            await Task.Delay(50, TestContext.Current.CancellationToken);
-        }
+                using var attack = JsonDocument.Parse(read.Body);
+                return attack.RootElement.GetProperty("numFailures").GetInt32() == failures
+                    && attack.RootElement.GetProperty("disabled").GetBoolean() == locked;
+            },
+            $"Expected {failures} failed sign-ins with disabled {locked}.");
     }
+
+    /// <summary>The brute-force state Keycloak answered with, and the sign-in errors it logged at that read.</summary>
+    private sealed record BruteForceRead(int Status, string Body, string LoginErrors);
 
     private async Task<string> CreateUserAsync(string realm, string username, string[]? requiredActions = null)
     {

@@ -120,12 +120,15 @@ public sealed class EndpointOutputTests(EndpointOutputFixture fixture) : IClassF
         const string title = "Pool of one";
         var call = CallAsync("ImportReviewedNote", $$"""{ "input": { "title": "{{title}}" } }""");
 
-        Guid? instanceId;
-        while ((instanceId = await fixture.FindInstanceAsync(title)) is null)
-        {
-            Assert.False(call.IsCompleted, "The call ended before its instance was found.");
-            await Task.Delay(20, CancellationToken);
-        }
+        var instanceId = await Polling.WaitForAsync<Guid?>(
+            async () =>
+            {
+                var id = await fixture.FindInstanceAsync(title);
+                Assert.True(id is not null || !call.IsCompleted, "The call ended before its instance was found.");
+                return id;
+            },
+            id => id is not null,
+            "No instance was found for the call.");
 
         // The server's pool holds one connection, so this read waits for any connection the call keeps.
         using (var status = await GetAsync($"{Endpoints}/ImportReviewedNote/instances/{instanceId:D}"))
@@ -179,14 +182,18 @@ public sealed class EndpointOutputTests(EndpointOutputFixture fixture) : IClassF
         const string Body = """{ "input": { "title": "Repeat review" } }""";
         var first = CallAsync("ImportRepeatedNote", Body, Key);
 
-        Guid? found;
-        while ((found = await fixture.FindInstanceAsync(Title)) is null)
-        {
-            Assert.False(first.IsCompleted, "The first call ended before its instance was found.");
-            await Task.Delay(20, CancellationToken);
-        }
+        var found = await Polling.WaitForAsync<Guid?>(
+            async () =>
+            {
+                var id = await fixture.FindInstanceAsync(Title);
+                Assert.True(id is not null || !first.IsCompleted, "The first call ended before its instance was found.");
+                return id;
+            },
+            id => id is not null,
+            "No instance was found for the first call.");
 
-        var instanceId = found.Value;
+        // The wait returns only once the instance is found, so the value is not null here.
+        var instanceId = found!.Value;
         await fixture.RunUntilIdleAsync(CancellationToken);
 
         // The endpoint waits up to 30 seconds. A repeat answers while the first call still waits.
@@ -228,16 +235,22 @@ public sealed class EndpointOutputTests(EndpointOutputFixture fixture) : IClassF
         Assert.Equal("open", root.GetProperty("output").GetProperty("status").GetString());
     }
 
-    /// <summary>Sends a call and runs the worker until the call answers.</summary>
+    /// <summary>
+    /// Sends a call and runs the worker until the call answers. A call that waits on a task answers only after the
+    /// endpoint's 30-second wait, so the bound is longer than that.
+    /// </summary>
     private async Task<HttpResponseMessage> CallWithWorkerAsync(string endpoint, string body, string? key = null)
     {
         var call = CallAsync(endpoint, body, key);
-        while (!call.IsCompleted)
-        {
-            await fixture.RunUntilIdleAsync(CancellationToken);
-            await Task.Delay(50, CancellationToken);
-        }
-
+        await Polling.WaitForAsync(
+            async () =>
+            {
+                await fixture.RunUntilIdleAsync(CancellationToken);
+                return call.Status;
+            },
+            status => status is TaskStatus.RanToCompletion or TaskStatus.Faulted or TaskStatus.Canceled,
+            "The call did not answer while the worker ran.",
+            TimeSpan.FromSeconds(60));
         return await call;
     }
 

@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Page } from "@playwright/test";
 import { expect, test } from "../test";
+import { text } from "../texts";
 import { startServer } from "../activate";
 import { confirmDialog, waitForDialog } from "../dialogs";
 import { pickOption, pickOptions } from "../select";
@@ -50,8 +51,8 @@ test.describe("Studio adds states and transitions to a module contract as a laye
   async function addState(page: Page, name: string) {
     await page.getByTestId("studio-contract-add-state").click();
     const dialog = await waitForDialog(page);
-    await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
-    await confirmDialog(page, "Add");
+    await dialog.getByRole("textbox", { name: text("shell.studio.contract.name"), exact: true }).fill(name);
+    await confirmDialog(page, text("shell.studio.addItem"));
   }
 
   async function addTransition(
@@ -62,16 +63,16 @@ test.describe("Studio adds states and transitions to a module contract as a laye
   ) {
     await page.getByTestId("studio-contract-add-transition").click();
     const dialog = await waitForDialog(page);
-    await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+    await dialog.getByRole("textbox", { name: text("shell.studio.contract.name"), exact: true }).fill(name);
     await pickOptions(
-      dialog.getByRole("combobox", { name: "From", exact: true }),
+      dialog.getByRole("combobox", { name: text("shell.studio.contract.from"), exact: true }),
       [from],
     );
     await pickOption(
-      dialog.getByRole("combobox", { name: "To", exact: true }),
+      dialog.getByRole("combobox", { name: text("shell.studio.contract.to"), exact: true }),
       to,
     );
-    await confirmDialog(page, "Add");
+    await confirmDialog(page, text("shell.studio.addItem"));
   }
 
   test("an author adds an onHold state and its transitions, saves, and all three show as Added", async ({

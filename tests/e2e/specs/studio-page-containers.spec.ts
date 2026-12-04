@@ -10,6 +10,7 @@ import { pickAction, pickOption } from '../select'
 import { e2eApp } from '../server-settings'
 import { useSession } from '../sessions'
 import { confirmPublish, createResource, openFormTab, openNewApplication, writeLabel } from '../studio-resources'
+import { text } from '../texts'
 
 // A second server starts in beforeAll, and the journey creates an application and publishes it. The publisher runs
 // the contract scenarios of both modules, so the publish takes longer than in the other Studio journeys.
@@ -71,9 +72,9 @@ test.describe('Studio builds a page with two columns', () => {
 
     await openNewApplication(page)
     const dialog = await waitForDialog(page)
-    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
+    await dialog.getByRole('textbox', { name: text('shell.studio.newApplication.name'), exact: true }).fill(name)
     await dialog.getByRole('radio', { name: /^Approvals/ }).click()
-    await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+    await dialog.getByRole('button', { name: text('shell.studio.newApplication.create'), exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`app=${name}$`))
     await expect(dialog).toBeHidden()
 
@@ -98,12 +99,12 @@ test.describe('Studio builds a page with two columns', () => {
     await createResource(page, 'page', 'Overview')
     await openFormTab(page)
     const editor = page.getByTestId('studio-page-editor')
-    await expect(editor.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Overview')
+    await expect(editor.getByRole('textbox', { name: text('shell.studio.field.page.name'), exact: true })).toHaveValue('Overview')
 
     // The names load again, so the entities of the new application are offered below.
     await page.reload()
     await openFormTab(page)
-    await expect(editor.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue('Overview')
+    await expect(editor.getByRole('textbox', { name: text('shell.studio.field.page.name'), exact: true })).toHaveValue('Overview')
 
     await writeLabel(page, 'studio-field-/title', { en: `Overview ${stamp}`, vi: `Tổng hợp ${stamp}` })
 
@@ -119,7 +120,7 @@ test.describe('Studio builds a page with two columns', () => {
 
     // The starter task inbox goes into the second column. The columns widget is then the first widget.
     await pickAction(
-      page.getByTestId('studio-widget-row-/widgets/0').getByRole('combobox', { name: 'Move to', exact: true }),
+      page.getByTestId('studio-widget-row-/widgets/0').getByRole('combobox', { name: text('shell.studio.page.moveTo'), exact: true }),
       'Page › columns 2 › Column 2',
       page.getByTestId('studio-widget-/widgets/0/columns/1/widgets/0'),
     )
@@ -131,7 +132,7 @@ test.describe('Studio builds a page with two columns', () => {
     await expect(first).toHaveValue('8')
     await expect(second).toHaveValue('4')
 
-    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
     await expect(page.getByTestId('studio-saved')).toBeVisible()
 
     const saved = JSON.parse(await readFile(path.join(folder, 'pages', 'overview.json'), 'utf8')) as {
@@ -148,7 +149,7 @@ test.describe('Studio builds a page with two columns', () => {
       },
     ])
 
-    await page.getByRole('button', { name: 'Publish…', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.publish'), exact: true }).click()
     await confirmPublish(page)
     await expect(page.getByTestId('studio-request-status')).toHaveAttribute('data-status', 'succeeded', {
       timeout: 300_000,

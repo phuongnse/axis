@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Net.Sockets;
 using Amazon.S3;
 using Amazon.S3.Model;
+using Xunit.Sdk;
 
 namespace Axis.Integration.Tests;
 
@@ -396,25 +397,19 @@ public sealed class MinioFixtureTests
             "** Starting MinIO setup **\n** MinIO setup finished! **\n** Starting MinIO **",
             "** Starting MinIO setup **\n** MinIO setup finished! **\n** Starting MinIO **\nAPI: http://localhost:9000",
         ];
-        var step = 0;
+        var reads = 0;
         var answers = new List<int>();
 
         await MinioFixture.WaitUntilReadyAsync(
-            _ => Task.FromResult(logs[step]),
+            _ => Task.FromResult(logs[Math.Min(reads++, logs.Length - 1)]),
             _ =>
             {
-                answers.Add(step);
-                return step < 3 ? throw new HttpRequestException("Connection refused") : Task.CompletedTask;
+                // The index of the log that the latest read showed. Only the logs with the final-start line are answered, so index 0 never is.
+                answers.Add(reads - 1);
+                return reads - 1 < 3 ? throw new HttpRequestException("Connection refused") : Task.CompletedTask;
             },
-            CancellationToken,
-            (_, _) =>
-            {
-                step++;
-                return Task.CompletedTask;
-            },
-            attempts: 10);
+            CancellationToken);
 
-        Assert.Equal(3, step);
         Assert.Equal([1, 2, 3], answers);
     }
 
@@ -433,19 +428,17 @@ public sealed class MinioFixtureTests
                     ? throw new IOException("Unable to read data from the transport connection: Connection reset by peer.")
                     : Task.CompletedTask;
             },
-            CancellationToken,
-            _noWait,
-            attempts: 5);
+            CancellationToken);
 
         Assert.Equal(2, answers);
     }
 
     [Fact]
-    public async Task Readiness_fails_naming_the_final_start_line_when_the_log_never_holds_it_even_though_the_server_answers()
+    public async Task Readiness_fails_naming_the_final_start_line_and_the_last_state_when_the_log_never_holds_it_even_though_the_server_answers()
     {
         var answers = 0;
 
-        var exception = await Assert.ThrowsAsync<TimeoutException>(() => MinioFixture.WaitUntilReadyAsync(
+        var exception = await Assert.ThrowsAnyAsync<XunitException>(() => MinioFixture.WaitUntilReadyAsync(
             _ => Task.FromResult("** Starting MinIO setup **\nStarting MinIO in background..."),
             _ =>
             {
@@ -453,10 +446,10 @@ public sealed class MinioFixtureTests
                 return Task.CompletedTask;
             },
             CancellationToken,
-            _noWait,
-            attempts: 5));
+            timeout: TimeSpan.FromMilliseconds(200)));
 
         Assert.Contains("** Starting MinIO **", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Last value: no final-start line", exception.Message, StringComparison.Ordinal);
         Assert.Equal(0, answers);
     }
 

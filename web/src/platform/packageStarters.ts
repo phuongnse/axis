@@ -1,4 +1,4 @@
-import starters from './packageStarters.json'
+import starters from './packageStarters.json' with { type: 'json' }
 
 /** The files of a new extension package in one language, by path, with the placeholders still in them. */
 type PackageStarter = Record<string, string>

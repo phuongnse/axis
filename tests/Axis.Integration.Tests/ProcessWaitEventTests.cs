@@ -132,7 +132,7 @@ public sealed class ProcessWaitEventTests(ProcessStepFixture fixture) : IClassFi
         }
 
         var run = fixture.RunUntilIdleAsync(CancellationToken);
-        await fixture.WaitUntilBlockedOnLockAsync(run, CancellationToken);
+        await fixture.WaitUntilBlockedOnLockAsync(run);
         Assert.Equal(ProcessStarts.Running, (await fixture.InstanceAsync(instanceId)).State);
         await transaction.RollbackAsync(CancellationToken);
         await run;

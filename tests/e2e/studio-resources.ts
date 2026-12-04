@@ -140,12 +140,28 @@ export async function createResource(page: Page, kind: string, value: string) {
 }
 
 /**
- * Deletes the open resource: it clicks Delete… on the page heading and confirms the dialog. It returns once the dialog is
- * gone.
+ * Deletes the open resource: it clicks Delete… on the page heading and confirms the dialog. It returns once the server has
+ * answered 200 and Studio has left the resource. Any other answer fails with its status and text, so a refused delete
+ * shows at the delete and not in a later check of the folder.
  */
 export async function deleteResource(page: Page) {
+  const answer = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'DELETE' &&
+      /\/api\/studio\/apps\/[^/]+\/resources\/[^/]+$/.test(new URL(response.url()).pathname),
+    { timeout: 60_000 },
+  )
+  // The answer promise is attached to a handler now, so it never rejects unhandled when the dialog step throws first.
+  answer.catch(() => {})
   await page.getByRole('button', { name: text('shell.studio.delete.button'), exact: true }).click()
   await confirmDialog(page, text('shell.studio.delete'))
+  const response = await answer
+  if (response.status() !== 200) {
+    throw new Error(
+      `The delete of ${new URL(response.url()).pathname} answered ${response.status()}: ${await response.text()}`,
+    )
+  }
+  await expect(page).not.toHaveURL(/[?&]resource=/)
 }
 
 /**

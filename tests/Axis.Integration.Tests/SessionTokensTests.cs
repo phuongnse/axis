@@ -192,12 +192,8 @@ public sealed class SessionTokensTests(KeycloakFixture keycloak, PostgreSqlFixtu
     // The realm accepts only the code of the current 30 seconds, so the sign-in waits for a window with time left in it.
     private static async Task<string> NextAuthenticatorCodeAsync()
     {
-        while (DateTimeOffset.UtcNow.ToUnixTimeSeconds() % 30 >= 27)
-        {
-            await Task.Delay(TimeSpan.FromMilliseconds(500), CancellationToken);
-        }
-
-        return DevelopmentTotp.CodeFromSecret(AuthenticatorSecret, DateTimeOffset.UtcNow);
+        var at = await DevelopmentTotp.CodeWindowAsync();
+        return DevelopmentTotp.CodeFromSecret(AuthenticatorSecret, at);
     }
 
     private async Task<SessionRecord> ReadSessionAsync()
