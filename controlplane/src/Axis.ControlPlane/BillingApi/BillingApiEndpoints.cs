@@ -14,7 +14,7 @@ namespace Axis.ControlPlane.BillingApi;
 
 /// <summary>
 /// The routes of the billing API under <c>/api/billing/v1/</c>, see <c>docs/reference/billing-api.md</c>. The group needs the billing client's token and its
-/// scope, see <see cref="BillingApiClient"/>. Without complete <c>ControlPlane:Billing</c> settings every route answers <c>401</c> with
+/// scope, see <see cref="BillingApiClient"/>, and it counts each call in the <c>billing</c> partition after that check, see <see cref="BillingLimits"/>. Without complete <c>ControlPlane:Billing</c> settings every route answers <c>401</c> with
 /// <c>WWW-Authenticate: Bearer</c>. This part holds the call that sets the paid-through date, the call that sets the plan and the add-ons, the call that ends
 /// a subscription and the call that reads a tenant with the usage its cell reports. The plan call reads the same usage and refuses a plan that lowers a quota
 /// below the tenant's use.
@@ -42,6 +42,11 @@ internal static partial class BillingApiEndpoints
         if (billing.IsComplete)
         {
             group.RequireAuthorization(BillingApiClient.Policy);
+
+            // An endpoint filter runs after the authorization middleware, so a bad token or a missing scope answers 401 or 403 before
+            // the limit counts, and before any route code reads the body or opens a transaction.
+            group.AddEndpointFilter(async (ctx, next) =>
+                ctx.HttpContext.RequestServices.GetRequiredService<BillingLimits>().Refuse(ctx.HttpContext) is { } refused ? refused : await next(ctx));
         }
         else
         {

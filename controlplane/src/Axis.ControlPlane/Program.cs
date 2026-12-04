@@ -34,8 +34,14 @@ builder.Services.AddSingleton(PlanCatalogue.Create(options.Plans));
 var forwardedHeaders = ForwardedHeadersSettings.Load(builder.Configuration);
 builder.Services.PostConfigure<ForwardedHeadersOptions>(forwardedHeaders.Apply);
 
+// The answer to a refused call, shared by the sign-up limits and the billing limits.
+builder.Services.AddSingleton<RateLimitRefusals>();
+
 // The sign-up limits, kept in memory by each replica, see docs/reference/sign-up.md#bots-and-abuse.
 builder.Services.AddSingleton<SignUpLimits>();
+
+// The billing limits, kept in memory by each replica, see docs/reference/billing-api.md#rate-limits.
+builder.Services.AddSingleton<BillingLimits>();
 
 // Read next to the settings, so a kind without both languages stops the start.
 builder.Services.AddSingleton(EmailTemplates.LoadEmbedded());

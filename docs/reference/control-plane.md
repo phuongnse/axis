@@ -407,4 +407,4 @@ The control plane reports its health and telemetry as the platform's hosts do.
   | Metric | Instrument | Unit | Attributes |
   | --- | --- | --- | --- |
   | `axis.controlplane.jobs.failed` | counter | `{job}` | `axis.job.kind`. Never the job id |
-  | `axis.rate_limits.refused` | counter | `{request}` | `axis.partition`, always `sign_up`. Never an address or a domain |
+  | `axis.rate_limits.refused` | counter | `{request}` | `axis.partition`, `sign_up` or `billing`. Never an address, a domain or a client id |
