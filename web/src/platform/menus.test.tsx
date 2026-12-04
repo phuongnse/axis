@@ -4,7 +4,6 @@ import { ConfigProvider, Dropdown, theme, type ConfigProviderProps } from 'antd'
 import type { ReactElement } from 'react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { withAntdStyles } from '../test/antdStyles'
 import { isSelectedItem, menuPadding, menuPopup, shownMenu } from '../test/antd'
 import { RowActions } from './AxisTable'
@@ -15,6 +14,7 @@ import { designTokensFor, sizeTokens } from './designTokens'
 import { PreferencesMenu } from './PreferencesMenu'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
+import { platformCatalog } from '../test/texts'
 import { UserMenu } from './UserMenu'
 
 // Every dropdown menu has one look from the shared theme, see docs/reference/actions-and-controls.md#menus.
@@ -39,7 +39,6 @@ const requester = {
 }
 
 const texts = {
-  ...platformEnglish,
   'test.open': 'Open',
   'test.copy': 'Copy',
   'test.rename': 'Rename',
@@ -64,7 +63,7 @@ beforeEach(() => {
 function renderInTheme(element: ReactElement, path = '/') {
   render(
     <ThemeModeProvider initialMode="light">
-      <TextProvider catalogs={[{ texts, fallbackTexts: texts }]} development={false}>
+      <TextProvider catalogs={[{ texts, fallbackTexts: texts }, platformCatalog]} development={false}>
         <MemoryRouter initialEntries={[path]}>{element}</MemoryRouter>
       </TextProvider>
     </ThemeModeProvider>,

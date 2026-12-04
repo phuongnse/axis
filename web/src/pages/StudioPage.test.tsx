@@ -5,7 +5,6 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, Link, MemoryRouter, RouterProvider, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { designTokensFor } from '../platform/designTokens'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import purchaseRequestApproval from '../../../samples/apps/purchase-requests/processes/purchase-request-approval.json'
 import { isSignInNeeded } from '../platform/signInNeeded'
 import { assignLocation } from '../platform/navigation'
@@ -38,6 +37,7 @@ import {
   optionTexts,
 } from '../test/antd'
 import { openEntityField } from '../test/entityFields'
+import { platformCatalog } from '../test/texts'
 
 vi.mock('../platform/navigation', () => ({ assignLocation: vi.fn() }))
 
@@ -367,7 +367,7 @@ function renderPage(entry = '/studio?app=PurchaseRequests', locale?: string) {
     // Without motion a closed dialog leaves the document at once, as jsdom runs no animations.
     <ConfigProvider theme={{ token: { motion: false } }}>
       <ThemeModeProvider>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+        <TextProvider catalogs={[platformCatalog]} development={false}>
           <ShellSidebarContext.Provider value={{ target: sidebar!, collapsed: false, claim }}>
             <ShellAsideContext.Provider value={{ target: aside!, claim: () => () => {} }}>
               <MemoryRouter initialEntries={[entry]}>
@@ -403,7 +403,7 @@ function renderGuardedPage(entries: string[]) {
         element: (
           <ConfigProvider theme={{ token: { motion: false } }}>
             <ThemeModeProvider>
-              <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+              <TextProvider catalogs={[platformCatalog]} development={false}>
                 <ShellSidebarContext.Provider value={{ target: sidebar!, collapsed: false, claim: () => () => {} }}>
                   <ShellAsideContext.Provider value={{ target: aside!, claim: () => () => {} }}>
                     <UnsavedChangesGuard>

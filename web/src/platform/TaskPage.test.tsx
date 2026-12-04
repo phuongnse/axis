@@ -10,6 +10,7 @@ import { RecordPagesContext } from './recordPages'
 import type { FieldMetadata, FieldType, WidgetMetadata } from './site'
 import { TaskPage } from './TaskPage'
 import { followLink, renderGuarded } from '../test/leaveGuard'
+import { platformCatalog } from '../test/texts'
 import { formItem } from '../test/antd'
 import { TextProvider } from './TextProvider'
 import type { TextCatalog } from './texts'
@@ -155,7 +156,6 @@ const subject = JSON.stringify({
 })
 
 const texts = {
-  ...platformEnglish,
   'page.tasks': 'Tasks',
   'purchaseRequest.managerApproval': 'Manager approval',
   'purchaseRequest.sections.decision': 'Decision',
@@ -170,7 +170,7 @@ const texts = {
   'task.reject': 'Reject',
   'role.finance': 'Finance team',
 }
-const catalogs = [{ texts, fallbackTexts: texts }]
+const catalogs = [{ texts, fallbackTexts: texts }, platformCatalog]
 
 interface Answer {
   status: number
@@ -440,7 +440,7 @@ describe('TaskPage', () => {
     })
     const { 'purchaseRequest.managerApproval': _removed, ...siteTexts } = texts
 
-    renderPage([{ texts: siteTexts, fallbackTexts: siteTexts }])
+    renderPage([{ texts: siteTexts, fallbackTexts: siteTexts }, platformCatalog])
 
     expect(await screen.findByTestId('field-value-title')).toHaveTextContent('Laptops for Q4')
     expect(screen.getByText('Manager review')).toBeInTheDocument()

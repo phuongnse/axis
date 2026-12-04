@@ -6,6 +6,7 @@ import type { ChartDrawingProps } from './ChartDrawing'
 import { ChartWidget } from './ChartWidget'
 import type { ChartMetadata, WidgetMetadata } from './site'
 import { TextProvider } from './TextProvider'
+import { platformCatalog } from '../test/texts'
 
 // The chart library is not under test here. The mock stands in for the drawing, so the real `Chart` and its data
 // table render, and it records what the widget hands to the chart.
@@ -64,17 +65,12 @@ function chartWidget(chart: ChartMetadata): WidgetMetadata {
 }
 
 const texts = {
-  'shell.chart.loading': 'Loading…',
-  'shell.chart.loadFailed': 'The chart could not be loaded.',
-  'shell.chart.empty': 'No data to show',
-  'shell.chart.noValue': 'No value',
-  'shell.chart.truncated': 'Only the first 100 groups show.',
   'chart.notes': 'Notes by category',
   'chart.count': 'Notes',
   'chart.amount': 'Amount total',
   'chart.category': 'Category',
 }
-const catalogs = [{ texts, fallbackTexts: texts }]
+const catalogs = [{ texts, fallbackTexts: texts }, platformCatalog]
 
 // Written by hand, as the server writes it, so the decimal keeps its source text.
 function groups(rows: string[], totalCount = rows.length) {

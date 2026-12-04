@@ -2,7 +2,6 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { formatValue } from './formatValue'
 import { RecordPagesContext } from './recordPages'
 import { isSignInNeeded } from './signInNeeded'
@@ -11,6 +10,7 @@ import type { WidgetMetadata } from './site'
 import { TaskInboxWidget } from './TaskInboxWidget'
 import { TextProvider } from './TextProvider'
 import type { TextCatalog } from './texts'
+import { platformCatalog } from '../test/texts'
 
 vi.mock('./navigation')
 
@@ -75,18 +75,11 @@ const taskPage = JSON.stringify({
 })
 
 const texts = {
-  'shell.tasks.task': 'Task',
-  'shell.tasks.subject': 'Record',
-  'shell.tasks.dueAt': 'Due',
-  'shell.tasks.overdue': 'Overdue',
-  'shell.tasks.claimedBy': 'Claimed by {name}',
-  'shell.tasks.empty': 'No open tasks.',
-  'shell.tasks.loadFailed': 'The tasks could not be loaded.',
   'noteReview.task': 'Review the note',
   'noteApproval.task': 'Approve the note',
 }
 // The platform texts give the toolbar its English names, such as Search and Refresh.
-const catalogs = [{ texts: { ...platformEnglish, ...texts }, fallbackTexts: { ...platformEnglish, ...texts } }]
+const catalogs = [{ texts, fallbackTexts: texts }, platformCatalog]
 
 /** The signed-in user, who is the claimer of the claimed rows. */
 const reader = { id: 'maria', displayName: 'Maria Nguyen', roles: [], users: false }
@@ -240,7 +233,7 @@ describe('TaskInboxWidget', () => {
     const requests = stubTasks(taskPage, 200, { releaseTexts: { 'noteReview.task': 'Check the note' } })
     const { 'noteReview.task': _removed, ...siteTexts } = texts
 
-    renderWidget('', [{ texts: siteTexts, fallbackTexts: siteTexts }])
+    renderWidget('', [{ texts: siteTexts, fallbackTexts: siteTexts }, platformCatalog])
 
     expect(await screen.findByRole('link', { name: 'Check the note' })).toHaveAttribute(
       'href',

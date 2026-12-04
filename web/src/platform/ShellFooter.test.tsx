@@ -5,16 +5,11 @@ import { ShellFooter } from './ShellFooter'
 import type { SiteLegal } from './site'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
+import { platformCatalog } from '../test/texts'
 
 vi.mock('./about')
 
-const texts = {
-  'shell.legal.label': 'Legal',
-  'shell.legal.privacy': 'Privacy',
-  'shell.legal.terms': 'Terms',
-  'shell.legal.licences': 'Licences',
-}
-const catalogs = [{ texts, fallbackTexts: texts }]
+const catalogs = [platformCatalog]
 const year = new Date().getFullYear()
 
 function renderFooter(legal?: SiteLegal | null) {

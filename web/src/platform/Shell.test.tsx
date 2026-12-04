@@ -22,9 +22,10 @@ import { useShellSidebar } from './shellSidebarContext'
 import { SidePanel } from './SidePanel'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
+import { platformCatalog } from '../test/texts'
 import { stubWindowWidth } from '../test/windowWidth'
 
-const catalogs = [{ texts: {}, fallbackTexts: {} }]
+const catalogs = [platformCatalog]
 
 const notesNavigation = [
   { key: 'home', path: '/', labelKey: 'nav.home' },
@@ -37,14 +38,11 @@ const navigationTexts = [
       'nav.home': 'Home',
       'nav.notes': 'Notes',
       'nav.categories': 'Categories',
-      'shell.navigation.menu': 'Menu',
-      'shell.navigation.collapse': 'Collapse navigation',
-      'shell.navigation.expand': 'Expand navigation',
-      'shell.preferences.label': 'Language and theme',
       'site.title': 'Workspace',
     },
     fallbackTexts: {},
   },
+  platformCatalog,
 ]
 
 /** Shows the content inset that the shell gives the content area, which a band reaches past. */
@@ -332,21 +330,7 @@ describe('Shell at narrow width', () => {
 })
 
 describe('PreferencesMenu', () => {
-  const preferenceTexts = [
-    {
-      texts: {
-        'shell.preferences.label': 'Language and theme',
-        'shell.locale.label': 'Language',
-        'shell.locale.en': 'English',
-        'shell.locale.vi': 'Tiếng Việt',
-        'shell.theme.label': 'Theme',
-        'shell.theme.system': 'System',
-        'shell.theme.light': 'Light',
-        'shell.theme.dark': 'Dark',
-      },
-      fallbackTexts: {},
-    },
-  ]
+  const preferenceTexts = [platformCatalog]
 
   function renderPreferences(onLocaleChange = vi.fn()) {
     render(
@@ -1025,12 +1009,11 @@ describe('Shell account slot', () => {
   const accountCatalogs = [
     {
       texts: {
-        'shell.appSwitcher.label': 'Switch to',
-        'shell.appSwitcher.studio': 'Studio',
         'site.title': 'Workspace',
       },
       fallbackTexts: {},
     },
+    platformCatalog,
   ]
 
   function renderWith(account?: ReactNode) {

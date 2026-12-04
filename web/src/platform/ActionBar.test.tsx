@@ -2,16 +2,15 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { buttonVariant } from '../test/antd'
 import { ActionBar } from './ActionBar'
 import { AxisButton } from './AxisButton'
 import { SaveBar } from './SaveBar'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
+import { platformCatalog } from '../test/texts'
 
 const texts = {
-  ...platformEnglish,
   'test.validate': 'Validate',
   'test.preview': 'Preview',
 }
@@ -19,7 +18,7 @@ const texts = {
 function renderIn(ui: ReactNode) {
   return render(
     <ThemeModeProvider>
-      <TextProvider catalogs={[{ texts, fallbackTexts: texts }]} development={false}>
+      <TextProvider catalogs={[{ texts, fallbackTexts: texts }, platformCatalog]} development={false}>
         {ui}
       </TextProvider>
     </ThemeModeProvider>,
