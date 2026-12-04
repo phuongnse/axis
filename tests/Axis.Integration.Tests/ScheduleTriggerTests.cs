@@ -50,7 +50,7 @@ public sealed class ScheduleTriggerTests(ScheduleTriggerFixture fixture) : IClas
         Assert.Null(state.LastOccurrenceAt);
         Assert.Equal(tenant.FirstReleaseId, state.ReleaseId);
         Assert.Equal(tenant.Model.Manifest.Id, state.ApplicationId);
-        AssertNextBerlinSixOClock(state.NextOccurrenceAt);
+        AssertNextBerlinSixOClock(state.NextOccurrenceAt, fixture.ActivatedAfter);
 
         await tenant.ActivateAsync(ProcessStepFixture.StepAppFolder, []);
 
@@ -66,6 +66,7 @@ public sealed class ScheduleTriggerTests(ScheduleTriggerFixture fixture) : IClas
         var small = await tenant.InsertRequestAsync(10m, 1);
         await DueAtAsync(tenant, _occurrence);
 
+        var runStarted = DateTimeOffset.UtcNow;
         await ScheduleTriggerFixture.RunUntilIdleAsync("a", fixture.NewWorker(), CancellationToken);
 
         // The stored occurrence is months old, so the worker ran only the latest daily one.
@@ -104,7 +105,7 @@ public sealed class ScheduleTriggerTests(ScheduleTriggerFixture fixture) : IClas
         // The item and the state wait for the next 06:00 in Berlin.
         var item = Assert.Single(await tenant.ScheduleItemsAsync());
         Assert.Equal(state.NextOccurrenceAt, item.DueAt);
-        AssertNextBerlinSixOClock(state.NextOccurrenceAt);
+        AssertNextBerlinSixOClock(state.NextOccurrenceAt, runStarted);
 
         Assert.True(tenant.Model.TryGetProcess("RoleApprove", out var process));
         var details = (string?)await tenant.ScalarAsync(
@@ -678,10 +679,14 @@ public sealed class ScheduleTriggerTests(ScheduleTriggerFixture fixture) : IClas
         Assert.Equal((6, 0, 0), (berlin.Hour, berlin.Minute, berlin.Second));
     }
 
-    private static void AssertNextBerlinSixOClock(DateTimeOffset next)
+    /// <summary>
+    /// Checks the next 06:00 Berlin occurrence that was computed after <paramref name="computedAfter"/>. The
+    /// lower bound is that time, not the wall clock now: the occurrence can pass while a test still runs.
+    /// </summary>
+    private static void AssertNextBerlinSixOClock(DateTimeOffset next, DateTimeOffset computedAfter)
     {
         AssertBerlinSixOClock(next);
-        Assert.True(next > DateTimeOffset.UtcNow);
+        Assert.True(next > computedAfter);
 
         // The next 06:00 is a day away at most, or 25 hours on the day the clocks go back.
         Assert.True(next <= DateTimeOffset.UtcNow.AddHours(25));
