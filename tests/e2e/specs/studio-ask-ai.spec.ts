@@ -7,11 +7,12 @@ import { expect, test } from '../test'
 import { startServer } from '../activate'
 import { e2eApp, purchaseRequests } from '../server-settings'
 import { useSession } from '../sessions'
+import { text } from '../texts'
 
 // A second server starts in one test, which takes a few seconds.
 test.setTimeout(240_000)
 
-const checkBoxName = 'Accept when checks and review pass'
+const checkBoxName = text('shell.studio.askAi.autoAccept')
 
 // The setting lives in the tenant database, kept per application id, so it is set through the API.
 async function setAutoAccept(page: Page, serverUrl: string, autoAccept: boolean) {
