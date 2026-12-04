@@ -52,7 +52,7 @@ refuses is in [the read-only tenant](subscriptions.md#the-read-only-tenant).
   [provisioning API](tenant-lifecycle.md#provisioning-api).
 - **When a trial ends**. The [control plane](control-plane.md) makes the tenant
   read-only through the provisioning API.
-- **When a payment's grace ends** _(planned for M34)_. The control plane makes the tenant read-only
+- **When a payment's grace ends.** The control plane makes the tenant read-only
   through the provisioning API.
 
 ## Tenant list

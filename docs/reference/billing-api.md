@@ -224,7 +224,7 @@ says. The record is written in the same transaction as the change.
 
 ## Rate limits
 
-_(planned for M34)_
+_(planned, #5529)_
 
 Each billing client has a limit of its own, so a billing system in a loop cannot flood the control plane.
 
@@ -359,8 +359,6 @@ explains its columns.
 ```
 
 ## Connectors
-
-_(planned for M34)_
 
 Anyone may write a connector between the billing API and a billing system, as a service of its own and under
 any licence, as
