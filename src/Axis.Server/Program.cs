@@ -3,6 +3,7 @@ using Axis.Configuration.Packages;
 using Axis.Configuration.Templates;
 using Axis.Data;
 using Axis.Data.Records;
+using Axis.Hosting.Problems;
 using Axis.Presentation.Sites;
 using Axis.Presentation.Texts;
 using Axis.Processes.Storage;
@@ -207,7 +208,12 @@ if (directorySource)
 }
 
 // Every problem details answer carries the request's trace id.
-builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ProblemTraceId.Apply);
+// An answer without a catalog type gets the default of its status, see docs/reference/problem-types.md#defaults.
+builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = context =>
+{
+    ProblemTypeDefaults.Apply(context);
+    ProblemTraceId.Apply(context);
+});
 builder.Services.AddExceptionHandler<TenantDataKeyMissingHandler>();
 builder.Services.AddServerTelemetry(builder.Configuration, builder.Environment);
 // The clients that startup activation uses to bring a tenant's realm in step.
@@ -411,7 +417,7 @@ sessions.MapOperatorTermsEndpoints();
 // so a wrong method on a real route still answers 405. It is a request delegate, because the Request Delegate Generator
 // maps a fallback lambda without its pattern, so the route would catch page paths.
 sessions.MapFallback("/api/{**path}", context =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "No API route matches this path.").ExecuteAsync(context))
+        ProblemAnswer.Of(ProblemTypes.NotFound, "No API route matches this path.").ExecuteAsync(context))
     .WithMetadata(new HttpMethodMetadata([HttpMethods.Get, HttpMethods.Head]));
 
 app.MapGroup(string.Empty).WithBearerRateLimit().MapInboundEndpoints();

@@ -127,7 +127,7 @@ answered with `400`:
 
 ```json
 {
-  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+  "type": "https://github.com/phuongnse/axis/blob/main/docs/reference/problem-types.md#invalid-request",
   "title": "One or more validation errors occurred.",
   "status": 400,
   "errors": {

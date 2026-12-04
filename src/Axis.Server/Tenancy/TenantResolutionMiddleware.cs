@@ -1,4 +1,5 @@
 using Axis.Core.Tenancy;
+using Axis.Hosting.Problems;
 using Axis.Server.CellApi;
 using Axis.Tenancy;
 
@@ -50,7 +51,7 @@ internal sealed class TenantResolutionMiddleware(
                 return;
             }
 
-            await Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Nothing is served at this path on this host.")
+            await ProblemAnswer.Of(ProblemTypes.NotFound, "Nothing is served at this path on this host.")
                 .ExecuteAsync(context);
             return;
         }
@@ -58,7 +59,7 @@ internal sealed class TenantResolutionMiddleware(
         // A tenant host never serves the provisioning API. This answers before any sign-in work.
         if (context.Request.Path.StartsWithSegments("/api/cell", StringComparison.OrdinalIgnoreCase))
         {
-            await Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "No API route matches this path.")
+            await ProblemAnswer.Of(ProblemTypes.NotFound, "No API route matches this path.")
                 .ExecuteAsync(context);
             return;
         }
@@ -68,12 +69,12 @@ internal sealed class TenantResolutionMiddleware(
         {
             if (resolver.IsUnavailable(context.Request.Host.Host))
             {
-                await Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "This tenant is not available.")
+                await ProblemAnswer.Of(ProblemTypes.TenantUnavailable, "This tenant is not available.")
                     .ExecuteAsync(context);
                 return;
             }
 
-            await Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "No tenant is configured for this host.")
+            await ProblemAnswer.Of(ProblemTypes.NotFound, "No tenant is configured for this host.")
                 .ExecuteAsync(context);
             return;
         }
