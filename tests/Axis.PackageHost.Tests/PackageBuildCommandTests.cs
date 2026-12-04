@@ -31,6 +31,19 @@ public sealed class PackageBuildCommandTests
         """;
 
     [Fact]
+    public async Task A_build_in_a_runner_image_is_refused_with_the_image_that_builds()
+    {
+        using var test = new BuildTest(NoFindings);
+        test.Settings[PackageBuildCommand.EnabledSetting] = "false";
+
+        var (exitCode, output) = await test.RunAsync();
+
+        CommandAssert.Exit(PackageBuildCommand.SetupError, exitCode, output);
+        Assert.Contains("axis-package-host", output);
+        test.AssertNothingWrittenAndNoScan();
+    }
+
+    [Fact]
     public async Task A_published_package_is_built_and_loads_without_diagnostics()
     {
         using var test = new BuildTest(NoFindings);

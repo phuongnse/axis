@@ -198,9 +198,10 @@ Axis ships as production images, as
 - `axis-server`, `axis-worker` and `axis-agent` run the hosts. They hold no sample and no development setting.
 - `axis-admin` runs `Axis.Admin` and the publisher, `axis-admin publisher`, and holds the
   PostgreSQL 18 client tools.
-- `axis-package-host-dotnet`, `axis-package-host-node` and `axis-package-host-python` build extension packages
-  and run package runners for their runtime, and `axis-package-host` holds every runtime for an application's
-  packages, see [images](reference/installation.md#images).
+- `axis-package-host-dotnet`, `axis-package-host-node` and `axis-package-host-python` run package runners for their
+  runtime and hold no build tool. `axis-package-host` holds every runtime and the build tools: the operator builds
+  an installation's packages with it, and `application-package-host` runs it for an application's packages, see
+  [images](reference/installation.md#images).
 - `axis-controlplane` runs `Axis.ControlPlane` and also holds the operator's commands,
   `Axis.ControlPlane.Admin`. It is not part of an installation, and
   `deploy/helm/axis-controlplane/` installs it, see [control plane](reference/control-plane.md#image-and-chart).

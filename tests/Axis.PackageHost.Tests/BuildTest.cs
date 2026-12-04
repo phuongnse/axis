@@ -83,6 +83,9 @@ internal sealed class BuildTest : IDisposable
 
     public string ExtensionsPath { get; set; }
 
+    /// <summary>Settings added to the configuration, for example <c>PackageBuild:Enabled</c>.</summary>
+    public Dictionary<string, string?> Settings { get; } = [];
+
     public bool ScannerRan => File.Exists($"{_stub}.ran");
 
     public static string[] Files(string folder) =>
@@ -96,6 +99,7 @@ internal sealed class BuildTest : IDisposable
                 ["PackageBuild:Trivy"] = TrivyCommand,
                 ["PackageBuild:Python"] = PythonCommand,
             })
+            .AddInMemoryCollection(Settings)
             .Build();
 
     public async Task<(int ExitCode, string Output)> RunAsync()

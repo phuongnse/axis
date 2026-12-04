@@ -104,10 +104,11 @@ tree does not list it.
   For a Node.js package the host starts the runner in `sdk/node/` instead, and for a Python package the runner in
   `sdk/python/`.
 - **`axis-package-host-<language>` images.** The `Dockerfile` builds one for each language. Each holds
-  `Axis.PackageHost`, Trivy, one runtime and its runner, and runs the `build` command and the `host` mode, see
+  `Axis.PackageHost`, one runtime and its runner, and no build tool, and runs the `host` mode. `build` in one is refused, see
   [images](reference/installation.md#images) and [package runners](reference/package-runners.md#package-runners).
-- **`axis-package-host` image.** The `Dockerfile` builds one image that holds `Axis.PackageHost`, Trivy, every runtime and
-  every runner. `application-package-host` runs it, see [images](reference/installation.md#images).
+- **`axis-package-host` image.** The `Dockerfile` builds one image that holds `Axis.PackageHost`, Trivy, npm, pip, every runtime and
+  every runner. The operator builds packages with it and `application-package-host` runs it, see
+  [images](reference/installation.md#images).
 - **`sdk/`**. The runner protocol's schema, `package-runner-protocol.schema.json`.
 - **`sdk/node/`**. The Node.js runner and its SDK, which the package host starts for a `node` package.
 - **`sdk/python/`**. The Python runner, `axis_runner.py`, and the SDK module `axis_sdk`, which uses only the Python

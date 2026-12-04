@@ -224,50 +224,41 @@ WORKDIR /src
 COPY scripts/lib/retry.sh scripts/lib/trivy.sh scripts/lib/
 RUN bash -c 'source scripts/lib/trivy.sh && install_trivy && cp "$trivy" /trivy'
 
-# The Node.js 24 runtime and npm of the package host image, copied from the Node.js image onto the .NET runtime base. The
-# image carries npm 11.21.2, because the npm of the Node.js image bundles brace-expansion and undici releases with known
-# vulnerabilities. The stage takes no build argument, so its layer is the same for every Axis version.
+# The Node.js 24 runtime of the runner images, copied from the Node.js image onto the .NET runtime base. It holds no npm, so
+# a finding in a build tool lands only in the axis-package-host image, see D177. The stage takes no build argument, so its
+# layer is the same for every Axis version.
 FROM mcr.microsoft.com/dotnet/runtime:10.0 AS package-host-node
 COPY --from=node:24-slim /usr/local/bin/node /usr/local/bin/
-COPY --from=node:24-slim /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
-RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
-    && npm install -g npm@11.21.2 \
-    && rm -rf /root/.npm \
-    && node --version \
-    && npm --version
+RUN node --version
 
-# The Python 3 runtime and pip of the package host image. The stage takes no build argument, so its layer is the same for
+# The Python 3 runtime of the runner images, without pip. The stage takes no build argument, so its layer is the same for
 # every Axis version.
 FROM mcr.microsoft.com/dotnet/runtime:10.0 AS package-host-python
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends python3 python3-pip \
+    && apt-get install -y --no-install-recommends python3 \
     && rm -rf /var/lib/apt/lists/* \
-    && python3 -m pip --version
+    && python3 --version
 
-# Production package host for C# packages: Axis.PackageHost and Trivy, with the .NET runtime of the base image. A platform
-# operator builds a package with `docker run --rm -v <source>:/source:ro -v <extensions>:/extensions <image> build /source`,
-# see docs/reference/extension-packages.md#building-a-package. It runs as the non-root user of the base image. It needs a
-# writable root file system, because the build writes a temporary copy to /tmp and Trivy writes its database to its cache.
+# Runner image for C# packages: Axis.PackageHost and the .NET runtime of the base image, with no build tool, see D177. It only
+# runs packages, so it runs on a read-only root file system, and `build` in it is refused at once with an error that names
+# axis-package-host, because PackageBuild__Enabled is false. It runs as the non-root user of the base image.
 FROM mcr.microsoft.com/dotnet/runtime:10.0 AS axis-package-host-dotnet
 ARG AXIS_VERSION
 LABEL org.opencontainers.image.version=$AXIS_VERSION
-ENV DOTNET_ENVIRONMENT=Production Extensions__Path=/extensions
+ENV DOTNET_ENVIRONMENT=Production Extensions__Path=/extensions PackageBuild__Enabled=false
 WORKDIR /app
-COPY --from=trivy /trivy /usr/local/bin/trivy
 COPY --from=production-build /out/package-host .
 RUN mkdir /extensions
 USER $APP_UID
 ENTRYPOINT ["dotnet", "Axis.PackageHost.dll"]
 
-# Production package host for Node.js packages: the same as axis-package-host-dotnet, with Node.js and npm, and the
-# Node.js runner that the host starts for a `node` package, see
-# docs/reference/package-runners.md#the-runner-protocol.
+# Runner image for Node.js packages: the same as axis-package-host-dotnet, with Node.js and the Node.js runner that the host
+# starts for a `node` package, see docs/reference/package-runners.md#the-runner-protocol. It holds no npm and no Trivy.
 FROM package-host-node AS axis-package-host-node
 ARG AXIS_VERSION
 LABEL org.opencontainers.image.version=$AXIS_VERSION
-ENV DOTNET_ENVIRONMENT=Production Extensions__Path=/extensions
+ENV DOTNET_ENVIRONMENT=Production Extensions__Path=/extensions PackageBuild__Enabled=false
 WORKDIR /app
-COPY --from=trivy /trivy /usr/local/bin/trivy
 COPY --from=production-build /out/package-host .
 COPY sdk/node/ ./sdk/node/
 RUN mkdir /extensions
@@ -276,8 +267,8 @@ ENTRYPOINT ["dotnet", "Axis.PackageHost.dll"]
 
 # The development package host for Node.js packages, which the root compose.yaml runs for the worker. It is the runtime stage
 # package-host-node with the development build of Axis.PackageHost, the Node.js runner and the sample extension packages in
-# /extensions. It runs host mode, which listens on every interface of its container, on port 5310. It holds no Trivy, so it
-# does not build packages. It is not a production image, so its name does not start with axis-.
+# /extensions. It runs host mode, which listens on every interface of its container, on port 5310. It holds no npm and no Trivy,
+# so it does not build packages. It is not a production image, so its name does not start with axis-.
 FROM package-host-node AS package-host-node-dev
 ENV DOTNET_ENVIRONMENT=Development Extensions__Path=/extensions
 WORKDIR /app
@@ -287,25 +278,30 @@ COPY --from=sample-packages /src/artifacts/extensions /extensions
 USER $APP_UID
 ENTRYPOINT ["dotnet", "Axis.PackageHost.dll"]
 
-# Production package host for Python packages: the same as axis-package-host-dotnet, with Python 3 and pip, and the Python
-# runner and SDK in /app/sdk/python, see docs/reference/package-runners.md#package-runners.
+# Runner image for Python packages: the same as axis-package-host-dotnet, with Python 3 and the Python runner and SDK in
+# /app/sdk/python, see docs/reference/package-runners.md#package-runners. It holds no pip and no Trivy.
 FROM package-host-python AS axis-package-host-python
 ARG AXIS_VERSION
 LABEL org.opencontainers.image.version=$AXIS_VERSION
-ENV DOTNET_ENVIRONMENT=Production Extensions__Path=/extensions
+ENV DOTNET_ENVIRONMENT=Production Extensions__Path=/extensions PackageBuild__Enabled=false
 WORKDIR /app
 COPY sdk/python/ ./sdk/python/
-COPY --from=trivy /trivy /usr/local/bin/trivy
 COPY --from=production-build /out/package-host .
 RUN mkdir /extensions
 USER $APP_UID
 ENTRYPOINT ["dotnet", "Axis.PackageHost.dll"]
 
 # The Node.js 24 runtime with npm and the Python 3 runtime with pip of the package host image that holds every runtime, on the
-# .NET runtime base. It is the runtime stage package-host-node with Python 3 and pip added. The stage takes no build argument,
-# so its layer is the same for every Axis version. Its name does not start with axis-, so it is not a production image.
+# .NET runtime base. It is the runtime stage package-host-node with npm copied from the Node.js image and Python 3 and pip
+# added. The image carries npm 11.21.2, because the npm of the Node.js image bundles brace-expansion and undici releases with
+# known vulnerabilities. The stage takes no build argument, so its layer is the same for every Axis version. Its name does not
+# start with axis-, so it is not a production image.
 FROM package-host-node AS package-host-every-runtime
-RUN apt-get update \
+COPY --from=node:24-slim /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/npm
+RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && npm install -g npm@11.21.2 \
+    && rm -rf /root/.npm \
+    && apt-get update \
     && apt-get install -y --no-install-recommends python3 python3-pip \
     && rm -rf /var/lib/apt/lists/* \
     && python3 -m pip --version \
@@ -315,7 +311,10 @@ RUN apt-get update \
 # Production package host for packages of every language: Axis.PackageHost, the .NET runtime of the base image, Node.js with
 # npm, Python 3 with pip, the Node.js runner, the Python runner and SDK, and Trivy. It builds, tests and runs an application's
 # packages of every language, and the platform runs it as application-package-host under gVisor, see
-# docs/reference/installation.md#images and D177. The operator builds a package with it too.
+# docs/reference/installation.md#images and D177. The operator builds a package of any language with it too, with
+# `docker run --rm -v <source>:/source:ro -v <extensions>:/extensions axis-package-host build /source`, see
+# docs/reference/extension-packages.md#building-a-package. It needs a writable root file system, because the build writes a
+# temporary copy to /tmp and Trivy writes its database to its cache.
 FROM package-host-every-runtime AS axis-package-host
 ARG AXIS_VERSION
 LABEL org.opencontainers.image.version=$AXIS_VERSION

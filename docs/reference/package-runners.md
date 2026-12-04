@@ -12,6 +12,9 @@ package reaches nothing of the host and no binding of another call.
 
 - **The runners.** Each runtime has its own container, whose host, `Axis.PackageHost`, starts a runner process when the worker asks
   and stops it when told. The images and containers are in [images](installation.md#images).
+- **No build tool in a runner image.** `axis-package-host-dotnet`, `axis-package-host-node` and `axis-package-host-python` hold
+  only `Axis.PackageHost`, their one runtime and their runner, and no npm, no pip and no Trivy, see [images](installation.md#images).
+  A package is built in `axis-package-host`, see [building a package](extension-packages.md#building-a-package).
 - **The hosts in Compose.** The Compose example runs `package-host-dotnet`, `package-host-python` and `package-host-node` on an internal network `runners` that only they, the worker and
   the publisher share, and the publisher calls only `application-package-host` there. Each gets no settings or secrets and no published port, a read-only root file system apart from `/tmp`, and
   CPU and memory limits, see [on premises](installation-on-premises.md#on-premises).
@@ -222,8 +225,8 @@ never leave the customer, see [D148](../decisions/d148-packages-in-c-typescript-
   posted result against `output`.
 - **The program.** The customer runs `docker run ... axis-package-host-<language> connect`, Axis's own
   [runner image](installation.md#images) with the `connect` command. It reads the built packages from
-  `Extensions:Path`, where `build` writes them, and the customer builds each package with the same `build`
-  command, which scans its dependencies, see [building a package](extension-packages.md#building-a-package). An instance runs one
+  `Extensions:Path`, where `build` writes them, and the customer builds each package with `build` in `axis-package-host`,
+  which scans its dependencies, see [building a package](extension-packages.md#building-a-package). An instance runs one
   call at a time. Several instances may share one credential, because each take is its own lease. A missing or
   malformed setting, also one of a binding that an installed operation declares, stops it with exit code 2 and a
   message that names the setting. `http` is allowed only in Development.
