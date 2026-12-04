@@ -1,6 +1,8 @@
 import { expect, test } from '../test'
 import type { APIRequestContext } from '@playwright/test'
 import { csrfHeaders } from '../csrf'
+import { applicationText } from '../picker-labels'
+import { e2eApp } from '../server-settings'
 import { sessionFile } from '../sessions'
 
 // The record API needs a session with a grant, so these journeys start signed in as the employee requester.
@@ -20,6 +22,7 @@ async function createRecord(request: APIRequestContext, entity: string, values: 
 }
 
 test('paging and sorting go through the record API and stay in the URL', async ({ page, request }) => {
+  const titleLabel = await applicationText(e2eApp, 'note.title')
   const run = `${Date.now()}-${test.info().retry}`
   for (let index = 1; index <= 11; index++) {
     await createRecord(request, 'Note', { title: `Paging ${run} ${String(index).padStart(2, '0')}` })
@@ -33,7 +36,7 @@ test('paging and sorting go through the record API and stay in the URL', async (
   const sortRequest = page.waitForRequest(
     (request) => request.url().includes(`${notesPath}?`) && request.url().includes('sort=title'),
   )
-  await page.getByRole('columnheader', { name: 'Title', exact: true }).click()
+  await page.getByRole('columnheader', { name: titleLabel, exact: true }).click()
   expect((await sortRequest).url()).not.toContain('page=')
   await expect(page).toHaveURL(/\/e2e\/notes\?pageSize=10&sort=title$/)
 
@@ -52,7 +55,7 @@ test('paging and sorting go through the record API and stay in the URL', async (
         .getByRole('list')
         .filter({ has: page.getByTitle('Next Page', { exact: true }) })
         .locator('[aria-current="page"]')).toHaveText('2')
-  await expect(page.getByRole('columnheader', { name: 'Title', exact: true })).toHaveAttribute('aria-sort', 'ascending')
+  await expect(page.getByRole('columnheader', { name: titleLabel, exact: true })).toHaveAttribute('aria-sort', 'ascending')
 })
 
 test('a note shows the name of the category it references', async ({ page, request }) => {

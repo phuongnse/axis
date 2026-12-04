@@ -3,6 +3,7 @@ import { expect, test } from '../test'
 import { csrfHeaders } from '../csrf'
 import { sessionFile, useSession } from '../sessions'
 import { chooseTheme } from '../shell'
+import { text } from '../texts'
 
 // The record API needs a session with a grant, so these journeys start signed in as the employee requester.
 test.use({ storageState: sessionFile('requester') })
@@ -55,7 +56,7 @@ test('the manager a task is assigned to sees it in the inbox in light and dark m
   const other = await otherContext.newPage()
   await other.goto('/e2e/tasks')
   await expect(other.getByRole('banner').getByRole('button', { name: 'Requester User', exact: true })).toBeVisible()
-  await expect(other.getByRole('main').getByText('No open tasks.', { exact: true })).toBeVisible()
+  await expect(other.getByRole('main').getByText(text('shell.tasks.empty'), { exact: true })).toBeVisible()
   await expect(other.getByText(new RegExp(title, 'i'))).toHaveCount(0)
   await otherContext.close()
 })

@@ -1,5 +1,7 @@
 import { expect, test } from "../test";
 import { csrfHeaders } from "../csrf";
+import { applicationText } from "../picker-labels";
+import { e2eApp } from "../server-settings";
 import { sessionFile } from "../sessions";
 
 // The data source needs a grant, so this journey starts signed in as the employee requester.
@@ -11,6 +13,7 @@ test("a chart page shows the chart by its title and its data as a table", async 
   page,
   request,
 }) => {
+  const categoryLabel = await applicationText(e2eApp, "note.category");
   // The chart draws nothing without a group, so the test makes sure that one note exists.
   const created = await request.post("/api/apps/E2eApp/entities/Note/records", {
     data: { values: { title: `Chart ${Date.now()}`, amount: 4 } },
@@ -25,7 +28,7 @@ test("a chart page shows the chart by its title and its data as a table", async 
   ).toBeVisible();
   const table = page.getByRole("table", { name: "Notes per category", exact: true });
   await expect(table.getByRole("columnheader")).toHaveText([
-    "Category",
+    categoryLabel,
     "Notes",
     "Amount total",
   ]);

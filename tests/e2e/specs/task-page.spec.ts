@@ -4,6 +4,7 @@ import type { APIRequest, APIRequestContext } from '@playwright/test'
 import { csrfHeaders } from '../csrf'
 import { expectShown, fieldLabel, fieldValue } from '../fields'
 import { sessionFile, useSession } from '../sessions'
+import { text } from '../texts'
 
 // The record API needs a session with a grant, so these journeys start signed in as the employee requester.
 test.use({ storageState: sessionFile('requester') })
@@ -87,7 +88,7 @@ test('a user who is not the assignee sees that the task is assigned to someone e
 
   await page.goto(`/e2e/tasks/${taskId}`)
 
-  await expect(page.getByText('This task is assigned to someone else.', { exact: true })).toBeVisible()
+  await expect(page.getByText(text('shell.task.assignedElsewhere'), { exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: /Approve/i })).toHaveCount(0)
 })
 
@@ -110,6 +111,6 @@ test('choosing an outcome after the task was decided shows that it is already co
   expect(completed.status()).toBe(200)
   await approve.click()
 
-  await expect(page.getByText('This task is already done.', { exact: true })).toBeVisible()
+  await expect(page.getByText(text('shell.task.completed'), { exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: /Approve/i })).toHaveCount(0)
 })

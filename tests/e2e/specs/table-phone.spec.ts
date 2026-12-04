@@ -1,6 +1,7 @@
 import { expect, test } from "../test";
 import { csrfHeaders } from "../csrf";
 import { sessionFile } from "../sessions";
+import { text } from "../texts";
 
 // The record API needs a session with a grant, so this journey starts signed in as the employee requester.
 test.use({
@@ -29,7 +30,7 @@ test("at phone width, the title link opens the row and the row's one action is a
   // The title link opens the row, so focus it and let the next Tab reach the Actions button.
   await row.getByRole("link", { name: title, exact: true }).focus();
   await page.keyboard.press("Tab");
-  await expect(row.getByRole("button", { name: "Actions", exact: true })).toBeFocused();
+  await expect(row.getByRole("button", { name: text("shell.table.rowActions"), exact: true })).toBeFocused();
 
   await page.keyboard.press("Enter");
   await page.getByRole("menuitem", { name: "Edit", exact: true }).press("Enter");

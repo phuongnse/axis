@@ -10,18 +10,6 @@
     "The checks still failed after the last fix round.",
     "The setting was saved."
   ],
-  "specs/chart.spec.ts": [
-    "Category"
-  ],
-  "specs/data-source-policies.spec.ts": [
-    "Choose…",
-    "New"
-  ],
-  "specs/delete-row-action.spec.ts": [
-    "Delete",
-    "Delete this record? This cannot be undone.",
-    "The record was deleted."
-  ],
   "ui/design-system-contrast.spec.ts": [
     "State"
   ],
@@ -67,22 +55,6 @@
     "Terms of service",
     "Title"
   ],
-  "specs/detail.spec.ts": [
-    "The process has started.",
-    "Title"
-  ],
-  "specs/enum-labels.spec.ts": [
-    "In progress",
-    "New",
-    "Save",
-    "Status",
-    "Title"
-  ],
-  "specs/files.spec.ts": [
-    "Add row",
-    "Name",
-    "Save"
-  ],
   "specs/first-application-tutorial.spec.ts": [
     "Add action",
     "Add navigate action",
@@ -102,73 +74,10 @@
     "The process has started.",
     "Validate"
   ],
-  "specs/form.spec.ts": [
-    "Add row",
-    "Back",
-    "Category",
-    "Choose…",
-    "Created",
-    "Delete row",
-    "Discard",
-    "Done",
-    "History",
-    "New",
-    "Next",
-    "Reload",
-    "Save",
-    "Status",
-    "Title"
-  ],
   "specs/journey-tenant.spec.ts": [
     "Create",
     "Name",
     "New application…",
     "Publish…"
-  ],
-  "specs/navigate.spec.ts": [
-    "Save",
-    "Title"
-  ],
-  "specs/page-access.spec.ts": [
-    "Cancel",
-    "New",
-    "Save",
-    "Title"
-  ],
-  "specs/preview-tenant.spec.ts": [
-    "New"
-  ],
-  "specs/references.spec.ts": [
-    "Name",
-    "Save",
-    "Search"
-  ],
-  "specs/select-helpers.spec.ts": [
-    "Add parameter",
-    "Roles"
-  ],
-  "specs/start-process.spec.ts": [
-    "Status",
-    "The process has started.",
-    "Title"
-  ],
-  "specs/subprocess-inspector.spec.ts": [
-    "No subject",
-    "Record",
-    "Show the rows in it",
-    "Starts a sub-process"
-  ],
-  "specs/table-phone.spec.ts": [
-    "Actions"
-  ],
-  "specs/table.spec.ts": [
-    "Title"
-  ],
-  "specs/task-inbox.spec.ts": [
-    "No open tasks."
-  ],
-  "specs/task-page.spec.ts": [
-    "This task is already done.",
-    "This task is assigned to someone else."
   ]
 }
