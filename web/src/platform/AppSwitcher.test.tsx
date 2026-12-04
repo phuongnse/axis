@@ -27,6 +27,7 @@ const requester: CurrentUser = {
   tenantStatus: 'active',
   billingUrl: null,
   tenantExports: false,
+  pastDueUntil: null,
   operatorTerms: null,
 }
 const author: CurrentUser = { ...requester, id: 'author', displayName: 'Author User', roles: ['author'], studio: true }
@@ -42,6 +43,7 @@ const una: CurrentUser = {
   tenantStatus: 'active',
   billingUrl: null,
   tenantExports: false,
+  pastDueUntil: null,
   operatorTerms: null,
 }
 

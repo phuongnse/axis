@@ -83,6 +83,7 @@ const signedInUser: CurrentUser = {
   tenantStatus: 'active',
   billingUrl: null,
   tenantExports: false,
+  pastDueUntil: null,
   operatorTerms: null,
 }
 

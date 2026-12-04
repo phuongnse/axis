@@ -25,6 +25,9 @@ their own controls where they expect them.
   sidebar, on every page of every site. It says that the workspace is read-only and why. An
   administrator in a cell also gets a link to the billing page, the `billingUrl` of
   `GET /api/me`, see [the current user](security.md#roles-and-the-current-user). The cell console's host has no tenant, so it shows no banner.
+  The same banner also warns a tenant administrator of a past-due tenant, with a message that says payment is overdue
+  and the date the tenant becomes read-only, the `pastDueUntil` of `GET /api/me`, see
+  [the past-due banner](subscriptions.md#states). A read-only tenant shows only the read-only message.
 - **The operator's new terms**. While a new version of the operator's terms waits for a
   tenant administrator's acceptance, the shell shows that administrator the acceptance page in place of every other
   page, see [the operator's new terms](#the-operators-new-terms).
