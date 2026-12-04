@@ -3,10 +3,13 @@ import type { APIRequestContext, Page } from '@playwright/test'
 import { csrfHeaders } from '../csrf'
 import { waitForDialog } from '../dialogs'
 import { fieldLabel } from '../fields'
+import { applicationText } from '../picker-labels'
 import { chooseRowAction } from '../rows'
+import { approvalsApp, approvalsModule } from '../server-settings'
 import { pickOption } from '../select'
 import { useSession } from '../sessions'
 import { chooseTheme } from '../shell'
+import { text } from '../texts'
 
 // The approvals fixture declares the built-in modules `organization` and `approvals`. It maps the slot admin of both to
 // department-manager and the slot member of both to employee. The manager, who holds the admin slot, adds a request type
@@ -23,9 +26,12 @@ interface Row {
 
 /** Opens the lookup of the reference field `field`, searches for `name` and picks the row. */
 async function choose(page: Page, field: string, label: string, name: string) {
-  await page.getByTestId(`reference-${field}`).getByRole('button', { name: 'Choose…', exact: true }).click()
+  await page
+    .getByTestId(`reference-${field}`)
+    .getByRole('button', { name: text('shell.form.choose'), exact: true })
+    .click()
   const dialog = await waitForDialog(page)
-  const search = dialog.getByRole('searchbox', { name: 'Search', exact: true })
+  const search = dialog.getByRole('searchbox', { name: text('shell.table.search'), exact: true })
   await search.fill(name)
   await search.press('Enter')
   await dialog.getByRole('row', { name: new RegExp(name) }).click()
@@ -84,28 +90,32 @@ test('a manager adds a two-step request type, an employee submits a request, the
   const typeName = `Purchase ${run}`
   const typeCode = `AP${Date.now().toString(36).toUpperCase()}${test.info().retry}`
   const title = `Laptop ${run}`
+  const allRequests = await applicationText(approvalsApp, 'nav.allRequests')
+  const newAction = await applicationText(approvalsModule, 'approvals.actions.new')
+  const nameField = await applicationText(approvalsModule, 'approvals.requestType.name')
+  const titleField = await applicationText(approvalsModule, 'approvals.request.title')
 
   await useSession(page, 'manager')
   await prepareOrganization(page.request, 'Approvals Boss', 'Approvals Member')
 
   await page.goto(site)
-  await expect(page.getByRole('menuitem', { name: 'All requests', exact: true })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: allRequests, exact: true })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'Request types', exact: true })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'My requests', exact: true })).toHaveCount(0)
 
   await page.getByRole('menuitem', { name: 'Request types', exact: true }).click()
   await expect(page).toHaveURL(/\/approvals\/approvals\/requesttypes$/)
-  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await page.getByRole('button', { name: newAction, exact: true }).click()
   await expect(page).toHaveURL(/\/approvals\/approvals\/requesttypeform\/new$/)
-  await page.getByRole('textbox', { name: 'Name', exact: true }).fill(typeName)
+  await page.getByRole('textbox', { name: nameField, exact: true }).fill(typeName)
   await page.getByRole('textbox', { name: 'Code', exact: true }).fill(typeCode)
-  await page.getByRole('button', { name: 'Add row', exact: true }).click()
-  await page.getByRole('button', { name: 'Add row', exact: true }).click()
+  await page.getByRole('button', { name: text('shell.form.addRow'), exact: true }).click()
+  await page.getByRole('button', { name: text('shell.form.addRow'), exact: true }).click()
   await page.getByLabel(fieldLabel('Sequence 1')).fill('1')
   await pickOption(page.getByRole('combobox', { name: 'Approver 1', exact: true }), 'Line manager')
   await page.getByLabel(fieldLabel('Sequence 2')).fill('2')
   await pickOption(page.getByRole('combobox', { name: 'Approver 2', exact: true }), 'Department head')
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
   await expect(page).toHaveURL(/\/approvals\/approvals\/requesttypes$/)
   await expect(page.getByRole('row', { name: new RegExp(typeName) })).toBeVisible()
 
@@ -113,7 +123,7 @@ test('a manager adds a two-step request type, an employee submits a request, the
   await page.goto(site)
   await expect(page.getByRole('menuitem', { name: 'My requests', exact: true })).toBeVisible()
   await expect(page.getByRole('menuitem', { name: 'To decide', exact: true })).toBeVisible()
-  await expect(page.getByRole('menuitem', { name: 'All requests', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('menuitem', { name: allRequests, exact: true })).toHaveCount(0)
   await expect(page.getByRole('menuitem', { name: 'Request types', exact: true })).toHaveCount(0)
   expect((await page.request.get('/api/sites/approvals/pages/approvals/AllRequests')).status()).toBe(403)
   expect((await page.request.get('/api/sites/approvals/pages/approvals/RequestTypes')).status()).toBe(403)
@@ -123,9 +133,9 @@ test('a manager adds a two-step request type, an employee submits a request, the
   await page.getByRole('button', { name: 'New request', exact: true }).click()
   await expect(page).toHaveURL(/\/approvals\/approvals\/requestform\/new$/)
   await choose(page, 'type', 'Type', typeName)
-  await page.getByRole('textbox', { name: 'Title', exact: true }).fill(title)
+  await page.getByRole('textbox', { name: titleField, exact: true }).fill(title)
   await page.getByLabel(fieldLabel('Amount')).fill('1200')
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
   await expect(page).toHaveURL(/\/approvals\/approvals\/myrequests$/)
   const row = page.getByRole('row', { name: new RegExp(title) })
   await expect(row).toContainText('Draft')
@@ -134,7 +144,7 @@ test('a manager adds a two-step request type, an employee submits a request, the
   await row.getByRole('link').first().click()
   await expect(page).toHaveURL(/\/approvals\/approvals\/requestform\/[0-9a-f-]{36}$/)
   await page.getByRole('button', { name: 'Submit', exact: true }).click()
-  await expect(page.getByTestId('form-started')).toHaveText('The process has started.')
+  await expect(page.getByTestId('form-started')).toHaveText(text('shell.form.processStarted'))
 
   // The worker runs each step some time after the submit and after each decision, so To decide is read until the task shows.
   await useSession(page, 'manager')

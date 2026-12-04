@@ -11,6 +11,8 @@ export const purchaseRequests = path.resolve(repoRoot, 'samples', 'apps', 'purch
 export const leaveRequests = path.resolve(repoRoot, 'samples', 'apps', 'leave-requests')
 /** The built-in Approvals module, whose texts label the Approvals application's fields and actions. */
 export const approvalsModule = path.resolve(repoRoot, 'modules', 'approvals')
+/** The built-in Approvals application, which Studio's New application dialog offers as a template. */
+export const approvalsTemplate = path.resolve(repoRoot, 'applications', 'approvals')
 /** A manifest and nothing else. The journey server activates it at start, because only startup activation migrates a tenant database. */
 export const journeyBase = path.resolve(import.meta.dirname, 'fixtures', 'journey-base')
 export const serviceDesk = path.resolve(repoRoot, 'samples', 'apps', 'service-desk')

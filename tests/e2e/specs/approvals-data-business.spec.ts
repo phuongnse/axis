@@ -13,9 +13,11 @@ import {
 } from '../approvals'
 import { csrfHeaders } from '../csrf'
 import { fieldLabel } from '../fields'
+import { applicationText } from '../picker-labels'
 import { pickOption } from '../select'
-import { journeyURL } from '../server-settings'
+import { approvalsModule, journeyURL } from '../server-settings'
 import { useJourneySession } from '../sessions'
+import { text } from '../texts'
 
 // Publishing waits behind the other journeys on the shared publisher, so the two tests each get their own budget.
 test.setTimeout(420_000)
@@ -64,23 +66,26 @@ test.describe('the first business changes data', () => {
   test("an administrator adds a purchase type with a director's step, and the director's delegate decides that step", async ({
     page,
   }) => {
+    const newAction = await applicationText(approvalsModule, 'approvals.actions.new')
+    const nameField = await applicationText(approvalsModule, 'approvals.requestType.name')
+
     await useJourneySession(page, 'manager')
     await page.goto(`${journeyURL}/${sitePath}/approvals/requesttypes`)
-    await page.getByRole('button', { name: 'New', exact: true }).click()
+    await page.getByRole('button', { name: newAction, exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`/${sitePath}/approvals/requesttypeform/new$`))
 
     const typeName = `Purchase ${stamp}`
-    await page.getByRole('textbox', { name: 'Name', exact: true }).fill(typeName)
+    await page.getByRole('textbox', { name: nameField, exact: true }).fill(typeName)
     await page.getByRole('textbox', { name: 'Code', exact: true }).fill(`PU${stamp.toUpperCase()}`)
-    await page.getByRole('button', { name: 'Add row', exact: true }).click()
-    await page.getByRole('button', { name: 'Add row', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.form.addRow'), exact: true }).click()
+    await page.getByRole('button', { name: text('shell.form.addRow'), exact: true }).click()
     await page.getByLabel(fieldLabel('Sequence 1')).fill('1')
     await pickOption(page.getByRole('combobox', { name: 'Approver 1', exact: true }), 'Line manager')
     await page.getByLabel(fieldLabel('Sequence 2')).fill('2')
     await pickOption(page.getByRole('combobox', { name: 'Approver 2', exact: true }), 'Named employee')
     await page.getByLabel(fieldLabel('Minimum amount 2')).fill('1000')
     await choose(page, 'steps-1-employee', 'Employee 2', `Approver ${stamp}`)
-    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`/${sitePath}/approvals/requesttypes$`))
     await expect(page.getByRole('row', { name: new RegExp(typeName) })).toBeVisible()
 

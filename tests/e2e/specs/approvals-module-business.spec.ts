@@ -12,10 +12,12 @@ import {
 } from '../approvals'
 import { csrfHeaders } from '../csrf'
 import { fieldLabel } from '../fields'
-import { journeyURL } from '../server-settings'
+import { applicationText } from '../picker-labels'
+import { approvalsModule, journeyURL } from '../server-settings'
 import { pickOption } from '../select'
 import { useJourneySession } from '../sessions'
 import { addEntityField, closeEntityField, openKind, openModuleResource, openProblems } from '../studio-resources'
+import { text } from '../texts'
 
 // Publishing waits behind the other journeys on the shared publisher, so the two tests each get their own budget.
 test.setTimeout(420_000)
@@ -60,18 +62,21 @@ test.describe('the second business changes the module', () => {
   test('a manager creates a Travel advance request type, and a department head request goes to an administrator', async ({
     page,
   }) => {
+    const newAction = await applicationText(approvalsModule, 'approvals.actions.new')
+    const nameField = await applicationText(approvalsModule, 'approvals.requestType.name')
+
     await useJourneySession(page, 'manager')
     await prepareOrganization(page.request, name, stamp)
 
     await page.goto(`${journeyURL}/${sitePath}/approvals/requesttypes`)
-    await page.getByRole('button', { name: 'New', exact: true }).click()
+    await page.getByRole('button', { name: newAction, exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`/${sitePath}/approvals/requesttypeform/new$`))
-    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Travel advance')
+    await page.getByRole('textbox', { name: nameField, exact: true }).fill('Travel advance')
     await page.getByRole('textbox', { name: 'Code', exact: true }).fill(`TA${stamp.toUpperCase()}`)
-    await page.getByRole('button', { name: 'Add row', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.form.addRow'), exact: true }).click()
     await page.getByLabel(fieldLabel('Sequence 1')).fill('1')
     await pickOption(page.getByRole('combobox', { name: 'Approver 1', exact: true }), 'Department head')
-    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`/${sitePath}/approvals/requesttypes$`))
     await expect(page.getByRole('row', { name: /Travel advance/ })).toBeVisible()
 
