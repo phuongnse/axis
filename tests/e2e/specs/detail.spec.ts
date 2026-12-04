@@ -1,7 +1,10 @@
 import { expect, test } from '../test'
 import type { APIRequestContext } from '@playwright/test'
 import { csrfHeaders } from '../csrf'
+import { applicationText } from '../picker-labels'
+import { e2eApp } from '../server-settings'
 import { sessionFile } from '../sessions'
+import { text } from '../texts'
 
 // The record API needs a session with a grant, so these journeys start signed in as the employee requester.
 test.use({ storageState: sessionFile('requester') })
@@ -19,6 +22,7 @@ test('a detail page shows a note read-only, its start button closes the note and
   page,
   request,
 }) => {
+  const titleLabel = await applicationText(e2eApp, 'note.title')
   const run = `${Date.now()}-${test.info().retry}`
   const note = await createNote(request, { title: `Detail ${run}`, status: 'open', priority: 3 })
 
@@ -29,7 +33,7 @@ test('a detail page shows a note read-only, its start button closes the note and
   await expect(page.getByRole('textbox')).toHaveCount(0)
 
   await page.getByRole('button', { name: 'Close note', exact: true }).click()
-  await expect(page.getByTestId('detail-started')).toHaveText('The process has started.')
+  await expect(page.getByTestId('detail-started')).toHaveText(text('shell.form.processStarted'))
   // The worker runs the first step some time after the start.
   await expect(async () => {
     await page.reload()
@@ -38,7 +42,7 @@ test('a detail page shows a note read-only, its start button closes the note and
 
   await page.getByRole('button', { name: 'Edit note', exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/e2e/noteactions/${note.id}$`))
-  await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(`Detail ${run}`)
+  await expect(page.getByRole('textbox', { name: titleLabel, exact: true })).toHaveValue(`Detail ${run}`)
 })
 
 test('a detail page for a note that does not exist shows the missing-record line', async ({ page }) => {
