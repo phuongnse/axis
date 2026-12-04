@@ -23,4 +23,8 @@
     <ProjectReference Include="..\..\src\Axis.Processes\Axis.Processes.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Compile Include="..\Axis.Server.Tests\Polling.cs" Link="Polling.cs" />
+  </ItemGroup>
+
 </Project>

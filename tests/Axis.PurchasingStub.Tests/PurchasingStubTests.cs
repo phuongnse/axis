@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Axis.PurchasingStub;
+using Axis.Server.Tests;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
@@ -121,16 +122,13 @@ public sealed class PurchasingStubTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.NoContent, hold.StatusCode);
 
         var create = CreateAsync("key-held", "PR-2026-00042");
-        var deadline = DateTime.UtcNow.AddSeconds(10);
-        while ((await ListAsync()).Count == 0)
-        {
-            Assert.True(DateTime.UtcNow < deadline, "The held create did not store its order within 10 seconds.");
-            await Task.Delay(TimeSpan.FromMilliseconds(20), CancellationToken);
-        }
+        await Polling.WaitForAsync(ListAsync, orders => orders.Count > 0, "The held create did not store its order.");
 
         var order = Assert.Single(await ListAsync());
         Assert.Equal("key-held", order.GetProperty("idempotencyKey").GetString());
-        await Task.Delay(TimeSpan.FromMilliseconds(200), CancellationToken);
+
+        // The stub stores the order before it holds the answer. The list request above was sent after the order was stored, and the stub
+        // answered it, so the create still waits for the release.
         Assert.False(create.IsCompleted);
 
         using var release = await _client.PostAsync("/test/release-request/PR-2026-00042", null, CancellationToken);
@@ -278,12 +276,18 @@ public sealed class PurchasingStubTests : IAsyncLifetime
         using var accepted = await client.SendAsync(before, CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, accepted.StatusCode);
 
-        await Task.Delay(TimeSpan.FromSeconds(2), CancellationToken);
-
-        using var after = new HttpRequestMessage(HttpMethod.Get, "/purchase-orders/by-key/key-1");
-        after.Headers.Authorization = new("Bearer", token);
-        using var refused = await client.SendAsync(after, CancellationToken);
-        Assert.Equal(HttpStatusCode.Unauthorized, refused.StatusCode);
+        // The stub reads the clock for each request, so the token ends once its lifetime has passed. Each read sends a new request.
+        var refused = await Polling.WaitForAsync(
+            async () =>
+            {
+                using var after = new HttpRequestMessage(HttpMethod.Get, "/purchase-orders/by-key/key-1");
+                after.Headers.Authorization = new("Bearer", token);
+                using var response = await client.SendAsync(after, CancellationToken);
+                return response.StatusCode;
+            },
+            status => status == HttpStatusCode.Unauthorized,
+            "The expired token was still accepted.");
+        Assert.Equal(HttpStatusCode.Unauthorized, refused);
     }
 
     [Fact]

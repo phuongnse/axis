@@ -7,6 +7,7 @@ using Axis.Data.Records;
 using Axis.Processes.Instances;
 using Axis.Processes.Work;
 using Microsoft.Extensions.DependencyInjection;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -604,11 +605,11 @@ public sealed class ScheduleTriggerTests(ScheduleTriggerFixture fixture) : IClas
     /// <summary>Waits for the next hour when less than a minute of the current one is left, so that no hourly occurrence falls due while the test runs.</summary>
     private static async Task AwayFromTheEndOfTheHourAsync(ProcessStepFixture tenant)
     {
-        var left = (TimeSpan)(await tenant.ScalarAsync("SELECT date_trunc('hour', now()) + interval '1 hour' - now()"))!;
-        if (left < TimeSpan.FromMinutes(1))
-        {
-            await Task.Delay(left + TimeSpan.FromSeconds(1), CancellationToken);
-        }
+        await WaitForAsync(
+            async () => (TimeSpan)(await tenant.ScalarAsync("SELECT date_trunc('hour', now()) + interval '1 hour' - now()"))!,
+            left => left >= TimeSpan.FromMinutes(1),
+            "The database clock did not reach the next hour.",
+            TimeSpan.FromMinutes(2));
     }
 
     /// <summary>

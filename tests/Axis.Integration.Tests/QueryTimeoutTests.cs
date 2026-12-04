@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using static Axis.Integration.Tests.RecordApiFixture;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -164,7 +165,13 @@ public sealed class QueryTimeoutTests(RecordApiFixture fixture) : IClassFixture<
 
         using var request = Request(HttpMethod.Patch, $"{Items}/{id}", HostA, """{ "version": 1, "values": { "name": "Renamed" } }""");
         var patch = client.SendAsync(request, CancellationToken);
-        await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken);
+        await WaitForAsync(
+            async () => (double?)(await PostgreSqlServer.AdminScalarAsync(
+                fixture.ConnectionString(TenantA),
+                "SELECT extract(epoch FROM max(clock_timestamp() - query_start))::float8 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'",
+                CancellationToken)),
+            waited => waited >= 1.0,
+            "The write did not wait a second on the row lock.");
         await rowLock.RollbackAsync(CancellationToken);
 
         using var patched = await patch;

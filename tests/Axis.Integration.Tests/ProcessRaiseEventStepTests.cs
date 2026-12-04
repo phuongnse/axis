@@ -10,8 +10,6 @@ public sealed class ProcessRaiseEventStepTests(ProcessStepFixture fixture) : ICl
 {
     private static readonly TimeSpan _shortLease = TimeSpan.FromSeconds(1);
 
-    private static readonly TimeSpan _afterShortLease = TimeSpan.FromSeconds(1.5);
-
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -134,7 +132,7 @@ public sealed class ProcessRaiseEventStepTests(ProcessStepFixture fixture) : ICl
         Assert.Equal(instanceId, stalled?.ProcessInstanceId);
         Assert.Empty(await EventsAsync(instanceId));
 
-        await Task.Delay(_afterShortLease, CancellationToken);
+        await WorkItemLeases.WaitUntilEndedAsync(fixture.DataSource, stalled!.Id);
         await fixture.RunUntilIdleAsync(CancellationToken);
 
         var occurrence = Assert.Single(await EventsAsync(instanceId));

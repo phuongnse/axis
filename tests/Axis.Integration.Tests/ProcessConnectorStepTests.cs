@@ -10,8 +10,6 @@ public sealed class ProcessConnectorStepTests(ProcessStepFixture fixture) : ICla
 {
     private static readonly TimeSpan _shortLease = TimeSpan.FromSeconds(1);
 
-    private static readonly TimeSpan _afterShortLease = TimeSpan.FromSeconds(1.5);
-
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -87,7 +85,7 @@ public sealed class ProcessConnectorStepTests(ProcessStepFixture fixture) : ICla
         Assert.Empty(await CallsAsync(instanceId));
         Assert.Equal((ProcessStarts.Running, 1L, "createOrder", false), await fixture.InstanceAsync(instanceId));
 
-        await Task.Delay(_afterShortLease, CancellationToken);
+        await WorkItemLeases.WaitUntilEndedAsync(fixture.DataSource, crashed!.Id);
         Assert.True(await fixture.RunNextStepAsync(CancellationToken));
 
         var call = Assert.Single(await CallsAsync(instanceId));

@@ -128,9 +128,11 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
     publisher the signal is `axis.publisher.rounds`, see [the publisher](reference/publisher.md#publisher).
     A .NET worker test waits through `WorkerPolls.WaitForRoundAsync` in
     `tests/Axis.Integration.Tests/WorkerPolls.cs` until the host's `axis.worker.polls` count has risen by
-    two, so two polls of its ready tenant ran after the step. A test that listens on `axis_work` checks the
+    two for each ready tenant it polls, so a whole round ran after the step. A test that listens on `axis_work` checks the
     signals that came before its own marker, through `WorkSignalListener.SignalsBeforeMarkerAsync`. A bound
     on elapsed time stays in a `*PerformanceTests` class.
+  - **Leases.** A test that waits out a work item's lease waits through `WorkItemLeases.WaitUntilEndedAsync` in
+    `tests/Axis.Integration.Tests/WorkItemLeases.cs`, until the lease has passed by the database clock.
     Oxlint's `axis/wait-for-state` refuses `waitForTimeout` in every Playwright spec and helper under
     `tests/e2e`.
   - **Page states.** A Playwright step that picks between page states waits until one of them shows,
