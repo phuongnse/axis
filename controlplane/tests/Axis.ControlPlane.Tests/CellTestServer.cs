@@ -88,6 +88,12 @@ internal sealed class CellTestServer : IAsyncDisposable
     /// <summary>When set, the tenant read route answers this status and no tenant.</summary>
     public int? TenantReadStatus { get; set; }
 
+    /// <summary>The <c>deletedAt</c> that <c>GET /api/cell/deleted-tenants/{id}</c> answers, or null for <c>404</c>.</summary>
+    public DateTimeOffset? DeletedAt { get; set; }
+
+    /// <summary>A status that <c>GET /api/cell/deleted-tenants/{id}</c> answers in place of the tombstone.</summary>
+    public int? DeletedTenantReadStatus { get; set; }
+
     /// <summary>The administrators that the administrators route answers, as <c>{ email, displayName, language }</c>. Null answers <c>404</c>.</summary>
     public IReadOnlyList<(string Email, string? DisplayName, string? Language)>? Administrators { get; set; }
 
@@ -278,6 +284,23 @@ internal sealed class CellTestServer : IAsyncDisposable
             UsageDayQuery = context.Request.QueryString.Value;
             return UsageDayItems is { } items
                 ? Results.Json(new { items, page = 1, pageSize = 1, totalCount = items.Count })
+                : Results.StatusCode(StatusCodes.Status404NotFound);
+        });
+
+        app.MapGet("/api/cell/deleted-tenants/{id}", (string id) =>
+        {
+            if (Refuse())
+            {
+                return Results.StatusCode(StatusCodes.Status401Unauthorized);
+            }
+
+            if (DeletedTenantReadStatus is { } status)
+            {
+                return Results.StatusCode(status);
+            }
+
+            return DeletedAt is { } deletedAt
+                ? Results.Json(new { id, deletedAt, completeAt = deletedAt.AddDays(7) })
                 : Results.StatusCode(StatusCodes.Status404NotFound);
         });
 

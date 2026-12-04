@@ -43,8 +43,11 @@ The directory sends a new tenant to the least full cell of its region that has r
   directory lacks, removes those the cell no longer lists and sets the cell's count to the length of
   its list. A cell that cannot be reached or answers an error keeps its rows, a warning log names it,
   and the other cells are still corrected. A tenant or host that the directory holds under another
-  cell stays where it is, and a warning log counts it. Removing a tenant writes nothing to the held
-  ids and hosts. The job runs only when the directory's connection string is set and a cell is
+  cell stays where it is, and a warning log counts it. Before it removes a tenant, the job reads the
+  cell's `GET /api/cell/deleted-tenants/{id}`. A tenant that the cell has a tombstone for gets its id
+  held with no end. Its subdomain host and the hosts the directory held for it are held until 90 days
+  after the tombstone's `deletedAt`. A tenant with no tombstone gets no held row, and a failed read
+  keeps the cell's rows as a failed list does. The job runs only when the directory's connection string is set and a cell is
   listed. A tenant that the correction added before the picker wrote it is not written or counted
   twice.
 

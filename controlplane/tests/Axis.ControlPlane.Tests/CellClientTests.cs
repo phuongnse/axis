@@ -320,6 +320,32 @@ public sealed class CellClientTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_deleted_tenant_read_returns_the_deleted_at_of_a_tombstone_and_null_for_a_404()
+    {
+        var cell = Build().Get("vn-1");
+        var token = TestContext.Current.CancellationToken;
+
+        Assert.Null(await cell.GetDeletedTenantAsync("acme", token));
+
+        var deletedAt = new DateTimeOffset(2026, 3, 1, 8, 30, 0, TimeSpan.Zero);
+        _server.DeletedAt = deletedAt;
+
+        Assert.Equal(deletedAt, await cell.GetDeletedTenantAsync("acme", token));
+    }
+
+    [Fact]
+    public async Task A_deleted_tenant_read_answered_with_an_error_throws_with_the_status_and_no_body()
+    {
+        _server.DeletedTenantReadStatus = 500;
+        var cell = Build().Get("vn-1");
+
+        var exception = await Assert.ThrowsAsync<CellCallException>(() => cell.GetDeletedTenantAsync("acme", TestContext.Current.CancellationToken));
+
+        Assert.Equal(500, exception.Status);
+        Assert.Contains("vn-1", exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task An_administrators_read_returns_each_email_name_and_language_and_a_tenant_the_cell_does_not_know_is_null()
     {
         var cell = Build().Get("vn-1");
