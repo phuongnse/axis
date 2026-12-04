@@ -70,6 +70,12 @@ tenant database. Every loop writes to the same output.
 A missing or invalid setting exits with code 2 before any request runs. The publisher polls once a
 second, a fixed interval with no setting.
 
+Each pass of the requests loop and of the tests loop over the served tenants counts once in the counter
+`axis.publisher.rounds` (unit `{round}`) of the `Axis` meter. Its one attribute, `axis.publisher.loop`, is
+`requests` or `tests`. A pass that a stop cut short does not count. The publisher exports no metrics, so
+only a listener in the same process, such as a test, reads the counter. A test that checks the publisher
+did nothing waits for the count to rise first, so that a whole round has run.
+
 **Which tenants.** It serves only `active` tenants whose schema version is the one of this build, and
 it reads the directory again every `Tenancy:RefreshInterval`. A `suspended`, `provisioning` or out of
 date tenant is skipped, and its requests stay `queued`. It runs no migration of the tenant schema

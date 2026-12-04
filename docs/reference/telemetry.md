@@ -35,7 +35,8 @@ the changes below that keep addresses and values out of it.
 
 The Axis metrics are in [worker metrics](process-execution.md#worker-metrics). The server's tenant
 database gauge is in [health checks](health-checks.md), and its counter of refused requests,
-`axis.rate_limits.refused`, is in [rate limits](headers-and-rate-limits.md#rate-limits).
+`axis.rate_limits.refused`, is in [rate limits](headers-and-rate-limits.md#rate-limits). The
+publisher's round counter, `axis.publisher.rounds`, is in [the publisher](publisher.md#publisher).
 
 ## Axis spans
 

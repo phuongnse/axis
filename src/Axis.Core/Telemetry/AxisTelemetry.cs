@@ -44,6 +44,9 @@ public static class AxisTelemetry
     /// <summary>Whether a poll of a tenant found work due, <c>true</c> or <c>false</c>.</summary>
     public const string PollFoundTag = "axis.poll.found";
 
+    /// <summary>The loop of a publisher round, <c>requests</c> or <c>tests</c>.</summary>
+    public const string PublisherLoopTag = "axis.publisher.loop";
+
     /// <summary>The standard tag that names the type of the exception that failed a span. Its message is never recorded.</summary>
     public const string ErrorTypeTag = "error.type";
 
