@@ -95,7 +95,12 @@ public sealed class RemovalTests(Fixture fixture)
 internal sealed class Helper { }
 `
     assert.deepEqual(parseSource(source), [
-      { name: 'Axis.Integration.Tests.RemovalTests', collection: 'ScratchTenantCollection', tests: 2 },
+      {
+        name: 'Axis.Integration.Tests.RemovalTests',
+        collection: 'ScratchTenantCollection',
+        collectionArgument: 'AdminCellRestoreCheckTests.ScratchTenantCollection',
+        tests: 2,
+      },
     ])
   })
 

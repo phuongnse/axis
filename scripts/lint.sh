@@ -44,6 +44,10 @@ node scripts/check-test-assertions.mjs
 # A .NET test takes today from a fixed clock or from the server, see docs/testing.md#rules-for-tests.
 node scripts/check-test-clock.mjs
 
+# Every test class of an integration project reaches a test container, and every performance class there is in the
+# performance collection, see docs/testing.md#rules-for-tests.
+node scripts/check-integration-classes.mjs
+
 # The control plane's integration tests work in databases of their own on the run's one shared PostgreSQL container, see
 # docs/testing.md#shared-test-services. A test class that built a container would start one for each test.
 if git grep -nE --untracked 'PostgreSqlBuilder|PostgreSqlContainer' -- 'controlplane/tests/*.cs'; then

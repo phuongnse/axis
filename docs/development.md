@@ -151,6 +151,9 @@ build also fails when the login theme has no `theme.properties`, `login.ftl` or
 - that no .NET test checks an exit code outside `CommandAssert.Exit` or `AdminResult.AssertExit`, which
   `scripts/check-test-assertions.mjs` checks, see [Testing](testing.md#rules-for-tests);
 - that no .NET test takes a date from the real clock, see [Testing](testing.md#rules-for-tests);
+- that every test class of an integration project reaches a test container, and every performance class there is
+  in the performance collection, which `scripts/check-integration-classes.mjs` checks, see
+  [Testing](testing.md#rules-for-tests);
 - that no Vitest test sleeps for a fixed time, which oxlint's `axis/no-sleep` checks, see
   [Testing](testing.md#rules-for-tests);
 - that no two files have names that differ only in letter case, ignoring the extension, because such a pair
@@ -568,8 +571,9 @@ jobs may wait.
 - **Performance tests.** A performance test class name ends in `PerformanceTests`. It stays out of
   `scripts/integration.sh`, so neither NexKit's checks nor CI's integration jobs run it, and
   `scripts/performance.sh` runs it. The class joins its project's performance collection, which runs
-  alone, one class at a time, and a guard test fails when a `*PerformanceTests` class is outside that
-  collection.
+  alone, one class at a time. The guard test of `Axis.Configuration.Tests` fails when a `*PerformanceTests`
+  class there is outside that collection, and `scripts/check-integration-classes.mjs` fails when one of the
+  integration projects has such a class outside it.
 - **Builds.** The test checks build what they run without the type check, which belongs to the
   [build](#build) and lint checks, so a type error fails only those.
 - **The `ui` check.** The design system's previews, its contrast and the select helper's own test run in
