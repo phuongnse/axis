@@ -569,53 +569,6 @@
     "The process has started.",
     "Title"
   ],
-  "specs/studio-new-resource.spec.ts": [
-    "Add claim value",
-    "Add index",
-    "Add input",
-    "Add nested field",
-    "Add output",
-    "Add provider",
-    "Client ID",
-    "Client secret",
-    "Entity name",
-    "Issuer",
-    "Name",
-    "Read from",
-    "Required",
-    "Save",
-    "Searchable",
-    "Sent in",
-    "Type",
-    "Undo",
-    "Unique index"
-  ],
-  "specs/studio-package-run.spec.ts": [
-    "Input",
-    "Manage saved inputs…",
-    "Name",
-    "Output",
-    "Run",
-    "Run…",
-    "Save input",
-    "Saved input",
-    "Saved inputs",
-    "Succeeded",
-    "text"
-  ],
-  "specs/studio-page-containers.spec.ts": [
-    "Create",
-    "Move to",
-    "Name",
-    "Publish…",
-    "Save"
-  ],
-  "specs/studio-page-dashboard.spec.ts": [
-    "Create",
-    "Name",
-    "Publish…",
-    "Save"
-  ],
   "specs/studio-page-design.spec.ts": [
     "Add navigate action",
     "Design",
