@@ -618,7 +618,7 @@ public sealed class AuthoringRequestTests : IAsyncLifetime
             connectionString, $"SELECT refresh_token FROM axis.authoring_requests WHERE id = '{id}'", CancellationToken);
         Assert.NotNull(stored);
         var plain = Encoding.UTF8.GetBytes(token);
-        Assert.False(stored.AsSpan().SequenceEqual(plain));
+        Assert.NotEqual(plain, stored);
         Assert.True(stored.AsSpan().IndexOf(plain) < 0);
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Tenants:a:DataKeys:1"] = key }).Build();
         var values = new SensitiveValues(new TenantKeys(new ConfigurationTenantKeySource(configuration)));

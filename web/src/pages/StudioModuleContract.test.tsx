@@ -7,7 +7,7 @@ import platformVietnamese from '../../../src/Axis.Presentation/Texts/vi.json'
 import { TextProvider } from '../platform/TextProvider'
 import { StudioConnectionContext } from '../platform/studioConnection'
 import { ThemeModeProvider } from '../platform/theme'
-import { chooseOption, formItem } from '../test/antd'
+import { buttonColor, buttonVariant, chooseOption, formItem } from '../test/antd'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { followLink, renderGuarded } from '../test/leaveGuard'
 import type { StudioDiagnostic, StudioResource } from '../platform/studio'
@@ -132,7 +132,7 @@ describe('StudioModuleContract', () => {
     expect(rowTexts(screen.getByTestId('studio-contract-ceiling'))[1]).toContain('read và update')
   })
 
-  it('draws Add state and Add transition as secondary buttons on the title rows of their tables', async () => {
+  it('draws Add state and Add transition on their tables toolbars in the main role, not in the title rows', async () => {
     renderView(
       new Response(
         JSON.stringify({ id: 'contract-id', kind: 'contract', name: 'ChecklistContract', content: contract }),
@@ -145,9 +145,10 @@ describe('StudioModuleContract', () => {
       [states, 'Add state'],
       [transitions, 'Add transition'],
     ] as const) {
-      const add = within(table).getByRole('button', { name })
-      expect(add).toHaveClass('ant-btn-variant-outlined')
-      expect(add).not.toHaveClass('ant-btn-variant-text')
+      const add = within(within(table).getByTestId('axis-table-actions')).getByRole('button', { name })
+      expect(buttonColor(add)).toBe('primary')
+      expect(buttonVariant(add)).toBe('outlined')
+      expect(within(table).getAllByRole('button', { name })).toHaveLength(1)
     }
   })
 
@@ -269,8 +270,13 @@ describe('StudioModuleContract', () => {
 
       expect(await screen.findByRole('note', { name: 'onHold, added by this application' })).toBeInTheDocument()
       expect(screen.getByRole('note', { name: 'hold, added by this application' })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Delete onHold' })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Delete hold' })).toBeInTheDocument()
+      // Delete is the trash icon of a row action, and the name cell holds no button.
+      expect(screen.getByRole('button', { name: 'Delete onHold' }).querySelector('.anticon-delete')).not.toBeNull()
+      expect(screen.getByRole('button', { name: 'Delete hold' }).querySelector('.anticon-delete')).not.toBeNull()
+      for (const name of ['onHold', 'hold']) {
+        const cell = screen.getByRole('note', { name: `${name}, added by this application` }).closest('td')
+        expect(cell?.querySelector('button')).toBeNull()
+      }
       expect(screen.queryByRole('button', { name: 'Delete open' })).toBeNull()
       expect(screen.queryByRole('button', { name: 'Delete check' })).toBeNull()
       expect(screen.queryByRole('note', { name: 'open, added by this application' })).toBeNull()

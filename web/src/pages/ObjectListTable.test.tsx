@@ -9,6 +9,7 @@ import { ContentInsetContext } from '../platform/contentInsetContext'
 import { designTokensFor } from '../platform/designTokens'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
+import { buttonColor, buttonVariant, dialogBox } from '../test/antd'
 import { ObjectListTable, type ObjectListColumn } from './ObjectListTable'
 
 const items = [
@@ -224,7 +225,7 @@ describe('the list of objects', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add module…' }))
     const dialog = await screen.findByRole('dialog', { name: 'Add module' })
 
-    expect(dialog.closest('.ant-modal')).toHaveStyle({ width: `${designTokensFor('light').size.dialog.large}px` })
+    expect(dialogBox(dialog)).toHaveStyle({ width: `${designTokensFor('light').size.dialog.large}px` })
   })
 
   it('calls onDone right after Done writes the item, and onCancel on Cancel, not the other', async () => {
@@ -241,23 +242,16 @@ describe('the list of objects', () => {
     expect(calls).toEqual(['cancel', 'change', 'done'])
   })
 
-  it('draws Add… into the element it is given and leaves the toolbar out', async () => {
-    const slot = document.createElement('div')
-    document.body.append(slot)
-    const onChange = renderList(vi.fn(), false, { addIn: slot })
+  it('draws Add… on the table toolbar in the main role, and opens the dialog with it', async () => {
+    const onChange = renderList(vi.fn())
 
-    const add = within(slot).getByRole('button', { name: 'Add module…' })
+    const add = within(screen.getByTestId('axis-table-actions')).getByRole('button', { name: 'Add module…' })
+    expect(buttonColor(add)).toBe('primary')
+    expect(buttonVariant(add)).toBe('outlined')
     expect(screen.getAllByRole('button', { name: 'Add module…' })).toHaveLength(1)
     await userEvent.click(add)
     expect(await screen.findByRole('dialog', { name: 'Add module' })).toBeVisible()
     expect(onChange).not.toHaveBeenCalled()
-    slot.remove()
-  })
-
-  it('shows no Add… until the element it is given exists', () => {
-    renderList(vi.fn(), false, { addIn: null })
-
-    expect(screen.queryByRole('button', { name: 'Add module…' })).toBeNull()
   })
 
   it('draws the mark of a row after the link in its first cell', () => {

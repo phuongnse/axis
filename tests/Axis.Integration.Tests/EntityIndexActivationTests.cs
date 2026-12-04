@@ -8,6 +8,7 @@ using Axis.Data.Naming;
 using Axis.Data.Records;
 using Axis.Data.Schema;
 using Axis.Processes.Instances;
+using Axis.Server.Tests;
 using Npgsql;
 
 namespace Axis.Integration.Tests;
@@ -315,13 +316,15 @@ public sealed class EntityIndexActivationTests(DataDatabaseFixture database) : I
     {
         await using var monitor = await OpenSchemaConnectionAsync();
         await using var command = new NpgsqlCommand($"SELECT count(*) FROM pg_stat_progress_create_index WHERE relid = '{qualifiedTable}'::regclass", monitor);
-        var deadline = DateTime.UtcNow.AddSeconds(30);
-        while (Convert.ToInt64(await command.ExecuteScalarAsync(CancellationToken), System.Globalization.CultureInfo.InvariantCulture) == 0)
-        {
-            Assert.False(build.IsCompleted, "The build ended before it was held.");
-            Assert.True(DateTime.UtcNow < deadline, "The build did not start.");
-            await Task.Delay(50, CancellationToken);
-        }
+        await Polling.WaitForAsync(
+            async () =>
+            {
+                var count = Convert.ToInt64(await command.ExecuteScalarAsync(CancellationToken), System.Globalization.CultureInfo.InvariantCulture);
+                Assert.True(count > 0 || !build.IsCompleted, "The build ended before it was held.");
+                return count;
+            },
+            count => count > 0,
+            "The build did not start.");
     }
 
     private async Task<NpgsqlConnection> OpenSchemaConnectionAsync()

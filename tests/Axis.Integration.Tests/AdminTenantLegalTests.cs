@@ -19,14 +19,14 @@ public sealed class AdminTenantLegalTests(PostgreSqlFixture database) : IClassFi
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         var before = await scenario.RowAsync(id);
 
         var result = await scenario.RunAsync(
             ["tenant", "legal", "set", id, "--privacy-url", "https://tenant.test/privacy", "--terms-url", " https://tenant.test/terms ", "--terms-version", "2026-01"],
             extra: _directory);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal([$"{id} legal ok"], result.Output);
         Assert.Empty(result.Error);
         var row = await scenario.RowAsync(id);
@@ -43,7 +43,7 @@ public sealed class AdminTenantLegalTests(PostgreSqlFixture database) : IClassFi
         // The second set replaces the whole block, so the terms it leaves out are gone.
         var second = await scenario.RunAsync(["tenant", "legal", "set", id, "--privacy-url", "https://tenant.test/privacy-2"], extra: _directory);
 
-        Assert.Equal(0, second.Exit);
+        second.AssertExit(0);
         var replaced = await scenario.RowAsync(id);
         Assert.Equal("https://tenant.test/privacy-2", replaced.PrivacyUrl);
         Assert.Null(replaced.TermsUrl);
@@ -57,14 +57,14 @@ public sealed class AdminTenantLegalTests(PostgreSqlFixture database) : IClassFi
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         var before = await scenario.RowAsync(id);
 
         var result = await scenario.RunAsync(
             ["tenant", "legal", "set", id, "--site", "Sales", "--privacy-url", "https://sales.test/privacy", "--terms-url", "https://sales.test/terms"],
             extra: _directory);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal([$"{id} legal ok"], result.Output);
         var site = Assert.Single(await SitesAsync(scenario));
         Assert.Equal((id, "sales", "https://sales.test/privacy", "https://sales.test/terms"), (site.TenantId, site.SitePath, site.PrivacyUrl, site.TermsUrl));
@@ -77,7 +77,7 @@ public sealed class AdminTenantLegalTests(PostgreSqlFixture database) : IClassFi
         Assert.Equal(["privacyUrl", "termsUrl", "site:sales"], record.Changed);
 
         // A second set for the same site replaces its row.
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "legal", "set", id, "--site", "SALES", "--terms-url", "https://sales.test/terms-2"], extra: _directory)).Exit);
+        (await scenario.RunAsync(["tenant", "legal", "set", id, "--site", "SALES", "--terms-url", "https://sales.test/terms-2"], extra: _directory)).AssertExit(0);
         var replaced = Assert.Single(await SitesAsync(scenario));
         Assert.Null(replaced.PrivacyUrl);
         Assert.Equal("https://sales.test/terms-2", replaced.TermsUrl);
@@ -88,15 +88,15 @@ public sealed class AdminTenantLegalTests(PostgreSqlFixture database) : IClassFi
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "legal", "set", id, "--privacy-url", "https://tenant.test/privacy", "--terms-url", "https://tenant.test/terms", "--terms-version", "1"], extra: _directory)).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "legal", "set", id, "--site", "sales", "--privacy-url", "https://sales.test/privacy"], extra: _directory)).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "legal", "set", id, "--site", "support", "--privacy-url", "https://support.test/privacy"], extra: _directory)).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
+        (await scenario.RunAsync(["tenant", "legal", "set", id, "--privacy-url", "https://tenant.test/privacy", "--terms-url", "https://tenant.test/terms", "--terms-version", "1"], extra: _directory)).AssertExit(0);
+        (await scenario.RunAsync(["tenant", "legal", "set", id, "--site", "sales", "--privacy-url", "https://sales.test/privacy"], extra: _directory)).AssertExit(0);
+        (await scenario.RunAsync(["tenant", "legal", "set", id, "--site", "support", "--privacy-url", "https://support.test/privacy"], extra: _directory)).AssertExit(0);
         var set = await scenario.RowAsync(id);
 
         var site = await scenario.RunAsync(["tenant", "legal", "clear", id, "--site", "Sales"], extra: _directory);
 
-        Assert.Equal(0, site.Exit);
+        site.AssertExit(0);
         Assert.Equal([$"{id} legal ok"], site.Output);
         Assert.Equal(["support"], (await SitesAsync(scenario)).Select(link => link.SitePath));
         var kept = await scenario.RowAsync(id);
@@ -107,7 +107,7 @@ public sealed class AdminTenantLegalTests(PostgreSqlFixture database) : IClassFi
 
         var tenant = await scenario.RunAsync(["tenant", "legal", "clear", id], extra: _directory);
 
-        Assert.Equal(0, tenant.Exit);
+        tenant.AssertExit(0);
         Assert.Equal([$"{id} legal ok"], tenant.Output);
         var cleared = await scenario.RowAsync(id);
         Assert.Null(cleared.PrivacyUrl);
@@ -119,7 +119,7 @@ public sealed class AdminTenantLegalTests(PostgreSqlFixture database) : IClassFi
         Assert.Equal(2, records.Count(record => record.Command == "tenant legal clear"));
 
         // Clearing what is already empty succeeds.
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "legal", "clear", id], extra: _directory)).Exit);
+        (await scenario.RunAsync(["tenant", "legal", "clear", id], extra: _directory)).AssertExit(0);
     }
 
     [Fact]
@@ -128,8 +128,8 @@ public sealed class AdminTenantLegalTests(PostgreSqlFixture database) : IClassFi
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
         var provisioning = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
-        Assert.Equal(0, (await scenario.CreateAsync(provisioning, $"{provisioning}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
+        (await scenario.CreateAsync(provisioning, $"{provisioning}.example.test")).AssertExit(0);
         await scenario.SetStatusAsync(provisioning, "provisioning");
         var snapshot = await scenario.SnapshotAsync();
         var legal = await LegalAsync(scenario);
@@ -161,7 +161,7 @@ public sealed class AdminTenantLegalTests(PostgreSqlFixture database) : IClassFi
 
         Assert.All(refusals, refusal =>
         {
-            Assert.Equal(2, refusal.Exit);
+            refusal.AssertExit(2);
             Assert.Empty(refusal.Output);
             Assert.NotEmpty(refusal.Error);
             Assert.DoesNotContain(refusal.Error, line => line.Contains("tenant.test", StringComparison.Ordinal));

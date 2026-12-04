@@ -5,30 +5,31 @@ using Axis.ControlPlane.Jobs;
 using Axis.ControlPlane.Telemetry;
 using Microsoft.Extensions.Logging;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace Axis.ControlPlane.Integration.Tests;
 
 /// <summary>
-/// The job runner against a real PostgreSQL. The tests share one container and use a kind of their own each, so a runner
-/// built for a kind never sees the jobs of another test.
+/// The job runner against a real PostgreSQL. Each test class instance has a database of its own on the run's shared PostgreSQL, and each test uses a kind of its own,
+/// so a runner built for a kind never sees the jobs of another test.
 /// </summary>
 public sealed class JobRunnerTests : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    private readonly PostgreSqlFixture _postgreSql = new();
+    private string _connectionString = null!;
     private NpgsqlDataSource _dataSource = null!;
 
     public async ValueTask InitializeAsync()
     {
-        await _container.StartAsync(TestContext.Current.CancellationToken);
-        await ControlPlaneDatabase.MigrateAsync(_container.GetConnectionString(), TestContext.Current.CancellationToken);
-        _dataSource = NpgsqlDataSource.Create(_container.GetConnectionString());
+        await _postgreSql.InitializeAsync();
+        _connectionString = await PostgreSqlServer.SuperuserConnectionStringAsync(_postgreSql.ConnectionString);
+        await ControlPlaneDatabase.MigrateAsync(_connectionString, TestContext.Current.CancellationToken);
+        _dataSource = NpgsqlDataSource.Create(_connectionString);
     }
 
     public async ValueTask DisposeAsync()
     {
         await _dataSource.DisposeAsync();
-        await _container.DisposeAsync();
+        await _postgreSql.DisposeAsync();
     }
 
     [Fact]
@@ -53,8 +54,10 @@ public sealed class JobRunnerTests : IAsyncLifetime
             }
 
             runs.AddOrUpdate(job.Id, 1, (_, count) => count + 1);
-            // Longer than the lease: only the renewal keeps the other runner from claiming the job.
-            await Task.Delay(options.LeaseDuration * 1.5, cancellationToken);
+            // The job runs until the database clock passes the lease it was claimed with. Only the renewal
+            // keeps the other runner from claiming the job before then.
+            var claimedUntil = await ScalarAsync<DateTime>($"SELECT lease_until FROM control_plane.jobs WHERE id = '{job.Id}'");
+            await Polling.WaitForAsync(() => ScalarAsync<DateTime>("SELECT clock_timestamp()"), now => now > claimedUntil, $"The database clock did not pass the lease of job {job.Id}.");
             inFlight.AddOrUpdate(job.Id, 0, (_, count) => count - 1);
         });
         var ids = new List<Guid>();
@@ -72,7 +75,7 @@ public sealed class JobRunnerTests : IAsyncLifetime
         await second.StartAsync(token);
         try
         {
-            await WaitAsync(async () => await ScalarAsync<long>($"SELECT count(*) FROM control_plane.jobs WHERE kind = '{kind}' AND state <> 'succeeded'") == 0, token);
+            await Polling.WaitForAsync(() => ScalarAsync<long>($"SELECT count(*) FROM control_plane.jobs WHERE kind = '{kind}' AND state <> 'succeeded'"), count => count == 0, "Some test.concurrent jobs did not succeed.", TimeSpan.FromSeconds(60));
         }
         finally
         {
@@ -109,7 +112,7 @@ public sealed class JobRunnerTests : IAsyncLifetime
         Assert.False(await runner.RunOnceAsync(token));
         Assert.Equal(0, runs);
 
-        await WaitAsync(async () => await ScalarAsync<bool>($"SELECT clock_timestamp() > lease_until FROM control_plane.jobs WHERE id = '{id}'"), token);
+        await Polling.WaitForAsync(() => ScalarAsync<bool>($"SELECT clock_timestamp() > lease_until FROM control_plane.jobs WHERE id = '{id}'"), ended => ended, "The stopped runner's lease did not end by the database clock.", TimeSpan.FromSeconds(60));
 
         Assert.True(await runner.RunOnceAsync(token));
         Assert.Equal(1, runs);
@@ -126,8 +129,10 @@ public sealed class JobRunnerTests : IAsyncLifetime
         await JobQueue.EnqueueAsync(connection, null, kind, [], null, token);
         var lease = TimeSpan.FromMilliseconds(200);
         var lost = await JobQueue.ClaimAsync(connection, "a", [kind], lease, token);
-        await Task.Delay(lease * 2, token);
-        var current = await JobQueue.ClaimAsync(connection, "b", [kind], TimeSpan.FromMinutes(5), token);
+        var current = await Polling.WaitForAsync<ClaimedJob?>(
+            () => JobQueue.ClaimAsync(connection, "b", [kind], TimeSpan.FromMinutes(5), token),
+            claim => claim is not null,
+            "Runner b did not claim the job after runner a's lease ran out.");
 
         Assert.NotNull(lost);
         Assert.NotNull(current);
@@ -267,16 +272,6 @@ public sealed class JobRunnerTests : IAsyncLifetime
         new(_dataSource, handlers, options, new LoggerFactory([logs]).CreateLogger<JobRunner>());
 
     private Task<T> ScalarAsync<T>(string sql) => ControlPlaneDatabase.ScalarAsync<T>(_dataSource, sql, TestContext.Current.CancellationToken);
-
-    private static async Task WaitAsync(Func<Task<bool>> condition, CancellationToken cancellationToken)
-    {
-        var deadline = DateTime.UtcNow.AddSeconds(60);
-        while (!await condition())
-        {
-            Assert.True(DateTime.UtcNow < deadline, "The condition did not hold within 60 seconds.");
-            await Task.Delay(50, cancellationToken);
-        }
-    }
 
     private sealed class DelegateHandler(string kind, Func<ClaimedJob, CancellationToken, Task> run) : IJobHandler
     {

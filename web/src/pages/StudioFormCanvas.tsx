@@ -17,7 +17,7 @@ import { FormCanvasContext, type FormCanvas } from '../platform/formCanvas'
 import { FormWidget } from '../platform/FormWidget'
 import { getAt } from '../platform/jsonPatch'
 import { placeholderApi, placeholderId } from '../platform/placeholderApi'
-import { setApiGuard } from '../platform/api'
+import { setApiGuard } from '../platform/apiGuard'
 import {
   fetchStudioFormMetadata,
   fetchStudioModuleFormMetadata,

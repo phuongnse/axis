@@ -217,7 +217,7 @@ public sealed class ExportEndpointTests(RecordApiFixture fixture) : IClassFixtur
         using var response = await GetAsync(client, $"{Items}/export?format=csv");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.False(response.Headers.Contains("Axis-Export-Truncated"));
+        Assert.DoesNotContain(response.Headers, header => string.Equals(header.Key, "Axis-Export-Truncated", StringComparison.OrdinalIgnoreCase));
         Assert.Equal(4, (await ReadAsync(response, "csv")).Rows.Count);
     }
 
@@ -312,7 +312,7 @@ public sealed class ExportEndpointTests(RecordApiFixture fixture) : IClassFixtur
         Assert.Equal($"{name}.{format}", response.Content.Headers.ContentDisposition!.FileName);
         Assert.Equal("attachment", response.Content.Headers.ContentDisposition.DispositionType);
         Assert.True(response.Headers.CacheControl!.NoStore);
-        Assert.False(response.Headers.Contains("Axis-Export-Truncated"));
+        Assert.DoesNotContain(response.Headers, header => string.Equals(header.Key, "Axis-Export-Truncated", StringComparison.OrdinalIgnoreCase));
     }
 
     private static async Task<ExportedFile> ReadAsync(HttpResponseMessage response, string format)

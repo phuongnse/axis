@@ -53,6 +53,7 @@ import { join, relative, sep } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { connect as tlsConnect } from 'node:tls'
 import { fileURLToPath } from 'node:url'
+import { runDocker } from './lib/docker-build.mjs'
 import { listedImage } from './lib/docker-images.mjs'
 import { freePort, startOnFreePorts } from './lib/free-ports.mjs'
 import { addAccount, cookieHeader, preparePlatformClient, signIn } from './lib/keycloak-sign-in.mjs'
@@ -351,6 +352,10 @@ describe('the identity provider', () => {
     }
     assert.equal(environment.KC_HOSTNAME, `https://${identityHost}`)
     assert.equal(environment.KC_BOOTSTRAP_ADMIN_CLIENT_ID, 'axis-admin')
+    // Keycloak's Client ID Metadata Document feature is on, by the name that the fixture holds, see docs/reference/identity-provider.md#installation.
+    const features = fixture.match(/public const string Features = "([^"]+)";/)?.[1]
+    assert.ok(features, 'KeycloakFixture.cs has no Features constant')
+    assert.equal(environment.KC_FEATURES, features)
     assert.equal(environment.KC_PROXY_TRUSTED_ADDRESSES, services.proxy.networks.default.ipv4_address)
     assert.equal(environment.KC_HTTPS_CERTIFICATE_FILE, '/identity-tls/tls.crt')
     assert.equal(environment.KC_HTTPS_CERTIFICATE_KEY_FILE, '/identity-tls/tls.key')
@@ -362,6 +367,9 @@ describe('the identity provider', () => {
     assert.equal(mounts(identity, '/db-ca').length, 1)
     assert.equal(mounts(identity, '/db-ca')[0].read_only, true)
     assert.equal(mounts(identity, '/opt/keycloak/themes')[0]?.read_only, true)
+    assert.equal(mounts(identity, '/opt/keycloak/providers').length, 1)
+    assert.equal(mounts(identity, '/opt/keycloak/providers')[0].read_only, true)
+    assert.equal(mounts(identity, '/opt/keycloak/providers')[0].source, join(root, 'deploy/compose/keycloak-providers'))
     assert.equal(mounts(identity, '/opt/keycloak/data/password-blacklists')[0]?.read_only, true)
     for (const [name, service] of Object.entries(services)) {
       if (name === 'identity') continue
@@ -634,8 +642,10 @@ describe('the on-premises installation', () => {
 
   const docker = (args, options = {}) => spawnSync('docker', args, { cwd: root, encoding: 'utf8', ...options })
 
+  const composeArgs = (args) => ['compose', '-p', project, '-f', composeFile, '-f', scenariosFile, '-f', overrideFile, ...args]
+
   const compose = (args, options = {}) =>
-    spawnSync('docker', ['compose', '-p', project, '-f', composeFile, '-f', scenariosFile, '-f', overrideFile, ...args], {
+    spawnSync('docker', composeArgs(args), {
       cwd: root,
       env,
       encoding: 'utf8',
@@ -809,6 +819,10 @@ describe('the on-premises installation', () => {
       // The identity provider mounts the Axis theme from artifacts/keycloak-theme, so it is built first.
       const theme = spawnSync('npm', ['run', 'build:keycloak-theme', '--prefix', 'web'], { cwd: root, encoding: 'utf8' })
       assert.equal(theme.status, 0, `npm run build:keycloak-theme\n${theme.stdout}${theme.stderr}`)
+
+      // The identity provider also mounts Axis's Keycloak provider from artifacts/keycloak-providers, built from source.
+      const provider = spawnSync('bash', ['scripts/lib/build-keycloak-provider.sh'], { cwd: root, encoding: 'utf8' })
+      assert.equal(provider.status, 0, `bash scripts/lib/build-keycloak-provider.sh\n${provider.stdout}${provider.stderr}`)
 
       // Step 1, the images. scripts/smoke.sh built the seven targets with the version that compose.yaml requires.
       version = smokeImages(targets)
@@ -1071,6 +1085,7 @@ describe('the on-premises installation', () => {
         AXIS_IDENTITY_TLS_DIR: identityTls,
         AXIS_IDENTITY_DB_CA_DIR: identityDbCa,
         AXIS_IDENTITY_THEME_DIR: join(root, 'artifacts/keycloak-theme'),
+        AXIS_IDENTITY_PROVIDERS_DIR: join(root, 'artifacts/keycloak-providers'),
         AXIS_SERVER_TLS_DIR: serverTls,
         AXIS_WORKER_HEALTH_PORT: String(workerPort),
         AXIS_AGENT_HEALTH_PORT: String(agentPort),
@@ -1541,7 +1556,7 @@ RETURNING id;`,
       // The approval journey of the purchase request sample on tenant one. The purchasing system stub serves https only, with
       // a certificate of the test authority, which the worker trusts. A request below the finance threshold needs its manager.
       assert.equal(creditorReference('539007547034'), 'RF18539007547034', 'the ISO 11649 example')
-      run(['build', 'purchasing'])
+      await runDocker(composeArgs(['build', 'purchasing']), { env, label: 'docker compose build purchasing' })
       await up(['purchasing'], async () => {
         purchasingPort = await freePort()
         env.AXIS_PURCHASING_PORT = String(purchasingPort)

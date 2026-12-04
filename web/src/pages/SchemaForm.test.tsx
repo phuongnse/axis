@@ -14,7 +14,17 @@ import { StudioNamesContext } from '../platform/studioNames'
 import { loadKindSchema, resolveSchema, type JsonSchema } from '../platform/studioSchemas'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
-import { chooseOption, emptyDescription, openDropdown, optionTexts } from '../test/antd'
+import {
+  buttonColor,
+  buttonVariant,
+  chooseOption,
+  clearSelect,
+  dialogBox,
+  emptyDescription,
+  openDropdown,
+  optionTexts,
+  selectRoot,
+} from '../test/antd'
 import { LabelTextsContext } from './labelTextsContext'
 import { SchemaForm, type ChangeHandler } from './SchemaForm'
 
@@ -356,17 +366,15 @@ describe('SchemaForm sections', () => {
     expect(screen.queryByRole('heading')).toBeNull()
   })
 
-  it('puts the Add module… of the Modules list in the section heading, with no toolbar in the table', async () => {
+  it('puts the Add module… of the Modules list on the table toolbar in the main role, not in the section heading', async () => {
     renderForm((await loadKindSchema('application'))!, applicationValue)
 
     const section = screen.getByTestId('studio-section-modules')
-    const add = within(section).getAllByRole('button', { name: 'Add module…' })
-    expect(add).toHaveLength(1)
-    expect(add[0]).toHaveClass('ant-btn-variant-outlined')
-    expect(add[0]).not.toHaveClass('ant-btn-variant-text')
-    expect(
-      within(screen.getByTestId('studio-field-/modules')).queryByRole('button', { name: 'Add module…' }),
-    ).toBeNull()
+    const actions = within(section).getByTestId('axis-table-actions')
+    const add = within(actions).getByRole('button', { name: 'Add module…' })
+    expect(buttonColor(add)).toBe('primary')
+    expect(buttonVariant(add)).toBe('outlined')
+    expect(within(section).getAllByRole('button', { name: 'Add module…' })).toHaveLength(1)
   })
 
   it('adds a module only on Done of the Add module dialog', async () => {
@@ -403,7 +411,7 @@ describe('SchemaForm sections', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Sales' }))
     const dialog = await screen.findByRole('dialog', { name: 'Edit module' })
 
-    expect(dialog.closest('.ant-modal')).toHaveStyle({ width: `${designTokensFor('light').size.dialog.large}px` })
+    expect(dialogBox(dialog)).toHaveStyle({ width: `${designTokensFor('light').size.dialog.large}px` })
     expect(within(dialog).queryByTestId('studio-field-/modules/0/relax')).toBeNull()
     expect(within(dialog).queryByTestId('studio-field-/modules/0/relax/0/point')).toBeNull()
     expect(within(dialog).queryByRole('button', { name: 'Add row' })).toBeNull()
@@ -592,7 +600,7 @@ describe('SchemaForm lists of objects', () => {
     expect(within(plain).queryByRole('table')).toBeNull()
     const add = within(screen.getByRole('group', { name: 'plain' })).getByRole('button', { name: 'Add' })
     expect(add.closest('legend')).not.toBeNull()
-    expect(add).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(add)).toBe('outlined')
     // Each row has a single Remove, drawn as the trash icon button rather than a "…" menu.
     const removes = within(plain).getAllByRole('button', { name: 'Remove' })
     expect(removes).toHaveLength(2)
@@ -1141,9 +1149,7 @@ describe('SchemaForm controls that know what they hold', () => {
 
     await userEvent.click(screen.getByRole('combobox', { name: 'Time zone' }))
 
-    expect(
-      Array.from(document.querySelectorAll('.ant-select-item-option-content'), (node) => node.textContent),
-    ).toEqual([
+    expect(optionTexts()).toEqual([
       '(UTC-03:00) America/Sao Paulo',
       '(UTC+05:30) Asia/Kolkata',
       '(UTC+07:00) Asia/Bangkok',
@@ -1163,9 +1169,7 @@ describe('SchemaForm controls that know what they hold', () => {
     await userEvent.click(screen.getByRole('option', { name: '(UTC+07:00) Asia/Ho Chi Minh' }))
     expect(onChange).toHaveBeenLastCalledWith('/timeZone', 'Asia/Ho_Chi_Minh')
 
-    const field = screen.getByTestId('studio-field-/timeZone')
-    await userEvent.hover(field)
-    await userEvent.click(field.querySelector('.ant-select-clear')!)
+    await clearSelect(screen.getByTestId('studio-field-/timeZone'))
     expect(onChange).toHaveBeenLastCalledWith('/timeZone', undefined)
   })
 
@@ -1233,7 +1237,7 @@ describe('SchemaForm field widths', () => {
 
     const status = within(screen.getByTestId('studio-field-/status')).getByRole('combobox')
     const title = within(screen.getByTestId('studio-field-/title')).getByRole('textbox')
-    expect(status.closest('.ant-select')).toHaveStyle({ width: '100%' })
+    expect(selectRoot(status)).toHaveStyle({ width: '100%' })
     expect(title).toHaveStyle({ width: '100%' })
   })
 })

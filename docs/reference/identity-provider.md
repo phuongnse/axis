@@ -4,7 +4,7 @@ Axis ships an identity provider of its own, so people sign in on one standard Ax
 identity provider their organization uses. Each application declares how its people sign in, each
 site picks from that, and the tenant's platform sign-in says how people reach the pages that belong to
 no site. This page covers the realm of each tenant, the `identityProvider` resource, sign-in per site
-and for the platform, how activation keeps the realm in step, and the Axis theme. The reasons are in
+and for the platform, how activation keeps the realm in step, the Axis theme, and Axis's Keycloak provider. The reasons are in
 [D99](../decisions/d99-axis-ships-its-own-identity-provider.md) and
 [D100](../decisions/d100-identity-providers-per-application-and-sign-in-per-site.md). Accounts, roles
 that an administrator gives and the users page are in [user administration](user-administration.md).
@@ -373,7 +373,10 @@ provider's admin rights over every realm, from the `IdentityProvider` settings o
   - lets an outside MCP client register itself without a token only when the tenant's
     `Ai:OutsideClients` setting allows it, with the client policy `axis-mcp-registration` and the
     realm's anonymous registration policies, under the rules of
-    [client registration](mcp-server.md#client-registration). A new tenant allows none.
+    [client registration](mcp-server.md#client-registration). A new tenant allows none;
+  - lets an outside client sign in by its Client ID Metadata Document, with the client policy
+    `axis-mcp-metadata-documents`, written off. The realm sync turns it on and fills it, see
+    [client registration](mcp-server.md#client-registration).
 
   A second run updates the realm, brings it up to the account rules and the token rules and sets its
   login theme and its email theme to `axis` again. When the identity provider answers a server error (5xx), the realm step
@@ -527,7 +530,7 @@ provider's admin rights over every realm, from the `IdentityProvider` settings o
     provider's admin API shows it masked.
   - The development realm `axis` has a mail server in `samples/keycloak/axis-realm.json` that points at
     Mailpit as `mailpit:1025`, see
-    [development realm and users](../development.md#development-realm-and-users).
+    [development realm and users](../development-services.md#development-realm-and-users).
 - **Brought in step by migrate:** the `realm` step of [`migrate`](administration.md#migrate) makes
   `kc-admin-api` a default client scope of `axis-activation` and `axis-users` in the realm of each tenant
   that has its own, where either lacks it. It changes nothing else in the realm, creates no scope and
@@ -773,6 +776,46 @@ applications' texts, which activation writes to the realm.
   [on premises](installation-on-premises.md#on-premises). The Helm chart loads it from the volume
   `identity.theme.volume`, see [in the cloud](installation-in-the-cloud.md#in-the-cloud).
 
+## Axis's Keycloak provider
+
+A provider is Keycloak's name for a plug-in jar that it loads from `/opt/keycloak/providers`. Axis builds one
+from its own source and calls it Axis's Keycloak provider. It is platform code that only Keycloak loads, so it is
+not an extension, a name that [extension packages](extension-packages.md) keep for customer code.
+
+- **What it holds.** The client policy executor `axis-redirect-addresses`. It accepts a redirect address
+  only when it is `https`, or `http` on `127.0.0.1` or `[::1]` with any port and path. It refuses a
+  wildcard and every other address, `http://localhost` included, with the error code `invalid_client_metadata`
+  that Keycloak's `secure-client-uris-pattern` executor gives, as
+  [client registration](mcp-server.md#client-registration) says. The rules live in its code and take no
+  configuration. It does nothing for an event or a context it cannot read. The profile `axis-mcp-registration`
+  of every realm that `tenant create` makes uses it in place of `secure-client-uris-pattern`, which throws for
+  a client that Keycloak makes from a Client ID Metadata Document. A rerun of `tenant create` or
+  `tenant restore` switches an older realm. Keycloak runs the executor for a client that it makes from a
+  metadata document too, so a document whose redirect address is `http` on another host gets no code and
+  Keycloak stores no client for it. It also refuses a client id that is an `http` address outside `127.0.0.1` and `[::1]`.
+- **The source.** `deploy/keycloak/provider/` holds the Java source and the service file that registers the
+  executor's factory.
+- **The build.** The `keycloak-provider` target of the root `Dockerfile` compiles it against the jars of the
+  pinned Keycloak image, on a JDK image that `scripts/docker-images.json` lists.
+  `scripts/lib/build-keycloak-provider.sh` runs that target and writes the jar to
+  `artifacts/keycloak-providers`. It needs Docker with BuildKit. `scripts/build.sh` does not run it, because
+  every script that starts Keycloak does.
+- **Where it is loaded.** Every Keycloak that Axis starts loads it at `/opt/keycloak/providers`, as it loads the
+  theme. Compose and `scripts/dev.sh`, the integration tests, the performance tests, the Compose smoke test, the
+  E2E run, the AI eval stack and load each build it first and mount it read-only. The Keycloak of the integration
+  tests loads it from the test output, and `KeycloakFixture` fails with a message that names the build script
+  when it is missing. The on-premises Compose example loads it from `AXIS_IDENTITY_PROVIDERS_DIR`, see
+  [on premises](installation-on-premises.md#on-premises). The Helm chart loads it from the required volume
+  `identity.providers.volume`, see [in the cloud](installation-in-the-cloud.md#in-the-cloud). An operator builds
+  it from the source of the release and provides it again on every upgrade, because it is compiled against the
+  pinned Keycloak, see [upgrade](upgrade.md#upgrade).
+- **What shows it.** An integration test finds the executor in Keycloak's `GET /admin/serverinfo`, and so does
+  the smoke test of the AI eval stack. The registration refusal tests and a profile test, which also switches
+  an older profile by a rerun, show its rules on real Keycloak. Another integration test adds a bare metadata
+  document policy to a realm. A loopback document gets a code, and its stored client requires consent and has
+  the full scope off. A document with the redirect address `http://client.example/callback` gets no code, and
+  the realm stores no client for it.
+
 ## Installation
 
 Axis's identity provider runs in every installation beside the server, and the development realm
@@ -782,16 +825,24 @@ serves local work and the tests.
   on the PostgreSQL server, behind the same TLS proxy as the server, on one host of its own for the
   installation. It pins the Keycloak version of development and the tests, and the operator upgrades it
   with Axis. See [on premises](installation-on-premises.md#on-premises).
-- **In the cloud.** The Helm chart runs it the same way: one Deployment and a Service, with the theme
-  and the password list from volumes that the operator names. See
+- **In the cloud.** The Helm chart runs it the same way: one Deployment and a Service, with the theme,
+  Axis's Keycloak provider and the password list from volumes that the operator names. See
   [in the cloud](installation-in-the-cloud.md#in-the-cloud).
+- **The metadata document feature.** Every Keycloak that Axis starts runs with Keycloak's Client ID Metadata
+  Document feature on, which Keycloak still marks as experimental. It is `KC_FEATURES` where Keycloak reads
+  its environment (Compose, the on-premises Compose example and the Helm chart) and `--features` where Axis
+  passes Keycloak's arguments (`scripts/e2e.sh`, the AI eval stack and the integration tests, which name it in
+  `KeycloakFixture.Features`). A realm's policy `axis-mcp-metadata-documents` uses it, and is on only under `all`.
+  A Keycloak that an operator runs outside the Compose example and the Helm chart must
+  turn the feature on too, or `tenant create` fails. A client that Keycloak makes from a document
+  gets the registration rules of [Axis's Keycloak provider](#axiss-keycloak-provider).
 - **The development realm.** The development realm `axis` is the `default` tenant's realm for
   `scripts/dev.sh` and the tests, see [development users](security.md#development-users). Under
   `scripts/dev.sh` and in the E2E run, the server's startup activation keeps it in step through its
   `axis-activation` client, so the realm holds a `site-` client for each sample site and the brokered
   provider `oidc-companyissuer`, which the purchase request sample's `company` provider names and which
   brokers to the `company` realm, see
-  [development realm and users](../development.md#development-realm-and-users). Under Docker Compose it
+  [development realm and users](../development-services.md#development-realm-and-users). Under Docker Compose it
   does not, because the server's container cannot reach Keycloak at `localhost:8080`.
 - **Backup and restore:** the identity provider's database holds the accounts and their credentials,
   and the operator backs it up with the installation. `tenant backup` carries the accounts and their

@@ -2,6 +2,7 @@ import { expect, test } from '../test'
 import type { Page } from '@playwright/test'
 import { chooseTheme } from '../shell'
 import { logInAtKeycloak, signInUsername } from '../keycloak'
+import { waitForOneOf } from '../states'
 
 // Opening the platform home page without a session goes straight to the identity provider's sign-in page. A card
 // shows only after a refused sign-in and after sign-out. Every application page needs a session and shows the
@@ -23,7 +24,7 @@ test('a person signs in on the Keycloak login page, returns to the home page, an
   await expect(page).toHaveURL(`${baseURL}/`)
   for (const mode of ['light', 'dark']) {
     if (mode === 'dark') {
-      await chooseTheme(page, 'Dark')
+      await chooseTheme(page, 'shell.theme.dark')
     }
     const shell = page.locator(`[data-theme-mode="${mode}"]`)
     await expect(shell.getByRole('banner').getByRole('button', { name: 'Requester User', exact: true })).toBeVisible()
@@ -64,8 +65,8 @@ test('after signing out from the header menu, no identity provider page shows, t
   await page.getByRole('main').getByRole('button', { name: 'Sign in again', exact: true }).click()
   // Keycloak keeps the language of the person who signed out in a cookie, and may show its page in Vietnamese.
   const gear = page.getByRole('button', { name: 'Ngôn ngữ và giao diện', exact: true })
-  await expect(signInUsername(page).or(gear)).toBeVisible()
-  if (await gear.isVisible()) {
+  const shown = await waitForOneOf({ english: signInUsername(page), vietnamese: gear })
+  if (shown === 'vietnamese') {
     await gear.click()
     await page.getByRole('menuitemradio', { name: 'Tiếng Anh (English)', exact: true }).click()
     await expect(signInUsername(page)).toBeVisible()

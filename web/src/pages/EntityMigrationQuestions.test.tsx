@@ -4,6 +4,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { designTokensFor } from '../platform/designTokens'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
+import { buttonVariant } from '../test/antd'
 import { EntityMigrationQuestions } from './EntityMigrationQuestions'
 
 describe('the rename question', () => {
@@ -22,9 +23,9 @@ describe('the rename question', () => {
 
     const buttons = ['Cancel', 'Drop data', 'Keep data'].map((name) => screen.getByRole('button', { name }))
     const [cancel, drop, keep] = buttons
-    expect(keep).toHaveClass('ant-btn-variant-solid')
-    expect(cancel).toHaveClass('ant-btn-variant-text')
-    expect(drop).toHaveClass('ant-btn-variant-text')
+    expect(buttonVariant(keep)).toBe('solid')
+    expect(buttonVariant(cancel)).toBe('text')
+    expect(buttonVariant(drop)).toBe('text')
     expect(drop).toHaveStyle({ color: designTokensFor('light').colour.dangerText })
   })
 })
@@ -45,8 +46,8 @@ describe('the removal question', () => {
 
     expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
     const [drop, keep] = ['Drop data', 'Keep field'].map((name) => screen.getByRole('button', { name }))
-    expect(keep).toHaveClass('ant-btn-variant-solid')
-    expect(drop).toHaveClass('ant-btn-variant-text')
+    expect(buttonVariant(keep)).toBe('solid')
+    expect(buttonVariant(drop)).toBe('text')
     expect(drop).toHaveStyle({ color: designTokensFor('light').colour.dangerText })
   })
 })

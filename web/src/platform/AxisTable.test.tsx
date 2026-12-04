@@ -1,19 +1,33 @@
-import { DeleteOutlined } from '@ant-design/icons'
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Button } from 'antd'
 import { useState, type HTMLAttributes } from 'react'
 import { MemoryRouter, useLocation, useNavigationType } from 'react-router'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { chooseOption, optionTexts, tabTo } from '../test/antd'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  buttonVariant,
+  chooseOption,
+  compactGroups,
+  dialogFooter,
+  emptyImage,
+  emptyState,
+  isDangerItem,
+  optionTexts,
+  pager,
+  searchRoot,
+  tableScroller,
+  tableWrapper,
+  tabTo,
+} from '../test/antd'
 import { withAntdStyles } from '../test/antdStyles'
 import { dialog, filterTexts } from '../test/tableFilter'
 import { AxisTable, RowActions, type AxisColumn, type AxisTableProps, type AxisTableToolbar } from './AxisTable'
-import { designTokensFor } from './designTokens'
+import { breakpointTokens, designTokensFor } from './designTokens'
 import type { AxisAction } from './menuActions'
 import { TextProvider } from './TextProvider'
 import type { TableQuery } from './tableQuery'
-import { narrowWidthQuery } from './useNarrowWidth'
+import { ThemeModeProvider } from './theme'
+import { stubWindowWidth } from '../test/windowWidth'
 import { useTableView } from './useTableView'
 
 interface Row {
@@ -64,6 +78,9 @@ const texts = {
   'row.open': 'Open',
   'row.close': 'Close',
   'row.revoke': 'Revoke',
+  'row.up': 'Move up',
+  'row.down': 'Move down',
+  'row.end': 'End',
   'shell.studio.openInStudio': 'Open in Studio',
   'shell.empty.noData': 'No data yet.',
   ...filterTexts,
@@ -108,13 +125,16 @@ function AddressProbe() {
 const deleteAction: AxisAction = {
   key: 'delete',
   labelKey: 'row.delete',
-  icon: <DeleteOutlined />,
+  meaning: 'remove',
   destructive: true,
   onClick: vi.fn(),
 }
 const openAction: AxisAction = { key: 'open', labelKey: 'row.open', onClick: vi.fn() }
 const closeAction: AxisAction = { key: 'close', labelKey: 'row.close', onClick: vi.fn() }
 const removeAction: AxisAction = { key: 'remove', labelKey: 'row.delete', meaning: 'remove', onClick: vi.fn() }
+const upAction: AxisAction = { key: 'up', labelKey: 'row.up', meaning: 'moveUp', onClick: vi.fn() }
+const downAction: AxisAction = { key: 'down', labelKey: 'row.down', meaning: 'moveDown', onClick: vi.fn() }
+const endAction: AxisAction = { key: 'end', labelKey: 'row.end', meaning: 'end', onClick: vi.fn() }
 
 /** Draws one list row's actions outside a table, as a list that is not a table does. */
 function renderRowActions(actions: AxisAction[], fold?: boolean) {
@@ -131,7 +151,7 @@ describe('AxisTable', () => {
 
     expect(screen.getByRole('columnheader', { name: 'Name' })).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'Amount' })).toBeInTheDocument()
-    expect(container.querySelector('.ant-table-tbody .ant-empty-image')).not.toBeNull()
+    expect(emptyImage(container.querySelector('tbody')!)).not.toBeNull()
     expect(screen.getByText('Nothing here')).toHaveStyle({ color: designTokensFor('light').colour.textMuted })
   })
 
@@ -352,7 +372,7 @@ describe('AxisTable', () => {
   it('makes the sideways-scrolling region of the table reachable by keyboard', () => {
     const { container } = renderTable()
 
-    expect(container.querySelector('.ant-table-content')).toHaveAttribute('tabindex', '0')
+    expect(tableScroller(container)).toHaveAttribute('tabindex', '0')
   })
 
   it('shows the empty text when there are no rows', () => {
@@ -466,41 +486,78 @@ describe('AxisTable', () => {
       actions: (row: Row) => (row.id === '2' ? null : actions),
     })
 
-    it('draws an icon action by its name and a configured action by its text', () => {
-      renderTable({ rowActions: actionsFor(deleteAction, openAction) })
+    it('draws one to three actions that all have a meaning as icon buttons only, with no Actions menu', () => {
+      renderTable({ rowActions: actionsFor(upAction, downAction, removeAction) })
 
       const row = screen.getByRole('row', { name: /Buy paper/ })
-      expect(within(row).getByRole('button', { name: 'Delete' })).toBeInTheDocument()
-      expect(within(row).getByRole('button', { name: 'Open' })).toHaveTextContent('Open')
+      expect(
+        within(row)
+          .getAllByRole('button')
+          .map((button) => button.getAttribute('aria-label')),
+      ).toEqual(['Move up', 'Move down', 'Delete'])
+      expect(within(row).getByRole('button', { name: 'Move up' }).querySelector('.anticon-arrow-up')).not.toBeNull()
+      expect(within(row).getByRole('button', { name: 'Move down' }).querySelector('.anticon-arrow-down')).not.toBeNull()
+      expect(within(row).getByRole('button', { name: 'Delete' }).querySelector('.anticon-delete')).not.toBeNull()
       expect(within(row).queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
     })
 
-    it('draws a text action as a subtle button, and a destructive one in dangerText with no border', () => {
-      const revokeAction: AxisAction = { key: 'revoke', labelKey: 'row.revoke', destructive: true, onClick: vi.fn() }
-      renderTable({ rowActions: actionsFor(openAction, revokeAction) })
+    it('draws a meaning that removes in dangerText with no border, and one that does not in the text colour', () => {
+      renderTable({ rowActions: actionsFor(upAction, endAction) })
 
       const row = screen.getByRole('row', { name: /Buy paper/ })
-      const open = within(row).getByRole('button', { name: 'Open' })
-      expect(open).toHaveClass('ant-btn-variant-text')
-      expect(open.style.color).toBe('')
-      const revoke = within(row).getByRole('button', { name: 'Revoke' })
-      expect(revoke).toHaveClass('ant-btn-variant-text')
-      expect(revoke).toHaveStyle({ color: designTokensFor('light').colour.dangerText })
-      expect(revoke.style.borderColor).toBe('')
+      const up = within(row).getByRole('button', { name: 'Move up' })
+      expect(buttonVariant(up)).toBe('text')
+      expect(up.style.color).toBe('')
+      const end = within(row).getByRole('button', { name: 'End' })
+      expect(buttonVariant(end)).toBe('text')
+      expect(end).toHaveStyle({ color: designTokensFor('light').colour.dangerText })
+      expect(end.style.borderColor).toBe('')
     })
 
-    it('draws an action with a path as a link button, which a plain click opens in the router', () => {
-      const studio: AxisAction = { key: 'studio', labelKey: 'shell.studio.openInStudio', href: '/studio?app=Leave' }
+    it('folds a lone action with no meaning into one Actions menu of one entry', async () => {
+      renderTable({ rowActions: actionsFor(openAction) })
+
+      const row = screen.getByRole('row', { name: /Buy paper/ })
+      expect(within(row).getAllByRole('button')).toHaveLength(1)
+      expect(within(row).queryByRole('button', { name: 'Open' })).not.toBeInTheDocument()
+      await userEvent.click(within(row).getByRole('button', { name: 'Actions' }))
+      expect(await screen.findAllByRole('menuitem')).toHaveLength(1)
+      await userEvent.click(screen.getByRole('menuitem', { name: 'Open' }))
+      expect(openAction.onClick).toHaveBeenCalled()
+    })
+
+    it('folds a row of one action with a meaning and one with none into one menu, never icons and a menu', () => {
+      renderTable({ rowActions: actionsFor(openAction, removeAction) })
+
+      const row = screen.getByRole('row', { name: /Buy paper/ })
+      expect(within(row).getAllByRole('button')).toHaveLength(1)
+      expect(within(row).getByRole('button', { name: 'Actions' })).toBeInTheDocument()
+    })
+
+    it('draws an action with a path as an icon link, which a plain click opens in the router', () => {
+      const studio: AxisAction = {
+        key: 'studio',
+        labelKey: 'shell.studio.openInStudio',
+        meaning: 'openElsewhere',
+        href: '/studio?app=Leave',
+      }
       renderTable({ rowActions: actionsFor(studio) }, '/leave')
 
       const row = screen.getByRole('row', { name: /Buy paper/ })
-      expect(within(row).getByRole('link', { name: 'Open in Studio' })).toHaveAttribute('href', '/studio?app=Leave')
-      expect(fireEvent.click(within(row).getByRole('link', { name: 'Open in Studio' }))).toBe(false)
+      const link = within(row).getByRole('link', { name: 'Open in Studio' })
+      expect(link).toHaveAttribute('href', '/studio?app=Leave')
+      expect(link.querySelector('.anticon-export')).not.toBeNull()
+      expect(fireEvent.click(link)).toBe(false)
       expect(screen.getByTestId('address')).toHaveTextContent('/studio?app=Leave')
     })
 
     it('leaves a Ctrl+click on an action with a path to the browser, which opens a new tab', () => {
-      const studio: AxisAction = { key: 'studio', labelKey: 'shell.studio.openInStudio', href: '/studio?app=Leave' }
+      const studio: AxisAction = {
+        key: 'studio',
+        labelKey: 'shell.studio.openInStudio',
+        meaning: 'openElsewhere',
+        href: '/studio?app=Leave',
+      }
       renderTable({ rowActions: actionsFor(studio) }, '/leave')
 
       const row = screen.getByRole('row', { name: /Buy paper/ })
@@ -531,8 +588,8 @@ describe('AxisTable', () => {
       expect(within(row).queryByRole('button')).not.toBeInTheDocument()
     })
 
-    it('folds three actions into one Actions menu, with Delete last after a divider', async () => {
-      renderTable({ rowActions: actionsFor(deleteAction, openAction, closeAction) })
+    it('folds four actions into one Actions menu, with Delete last after a divider', async () => {
+      renderTable({ rowActions: actionsFor(deleteAction, openAction, closeAction, upAction) })
 
       const row = screen.getByRole('row', { name: /Buy paper/ })
       const buttons = within(row).getAllByRole('button')
@@ -544,30 +601,51 @@ describe('AxisTable', () => {
       const entries = screen.getByRole('menu').querySelectorAll('[role="menuitem"], [role="separator"]')
       expect(
         Array.from(entries, (entry) => (entry.getAttribute('role') === 'separator' ? '---' : entry.textContent)),
-      ).toEqual(['Open', 'Close', '---', 'Delete'])
+      ).toEqual(['Open', 'Close', 'Move up', '---', 'Delete'])
       await userEvent.click(screen.getByRole('menuitem', { name: 'Close' }))
       expect(closeAction.onClick).toHaveBeenCalled()
     })
 
+    it('puts the destructive entry of a folded row last after a divider, also when the meaning makes it so', async () => {
+      renderTable({ rowActions: actionsFor(removeAction, openAction) })
+
+      await userEvent.click(screen.getByRole('button', { name: 'Actions' }))
+      await screen.findByRole('menuitem', { name: 'Delete' })
+      const entries = screen.getByRole('menu').querySelectorAll('[role="menuitem"], [role="separator"]')
+      expect(
+        Array.from(entries, (entry) => (entry.getAttribute('role') === 'separator' ? '---' : entry.textContent)),
+      ).toEqual(['Open', '---', 'Delete'])
+    })
+
     it('names the Actions button in a tooltip on keyboard focus', async () => {
-      renderTable({ rowActions: actionsFor(deleteAction, openAction, closeAction) })
+      renderTable({ rowActions: actionsFor(deleteAction, openAction, closeAction, upAction) })
 
       await tabTo(screen.getByRole('button', { name: 'Actions' }))
 
       expect(await screen.findByRole('tooltip')).toHaveTextContent('Actions')
     })
 
-    it('draws the one action of a row as a button in a table set up for three actions', () => {
-      renderTable({ rowActions: { configured: 3, actions: (row) => (row.id === '2' ? null : [openAction]) } })
+    it('draws the one action with a meaning of a row as an icon button in a table set up for three actions', () => {
+      renderTable({ rowActions: { configured: 3, actions: (row) => (row.id === '2' ? null : [removeAction]) } })
 
       const row = screen.getByRole('row', { name: /Buy paper/ })
-      expect(within(row).getByRole('button', { name: 'Open' })).toBeInTheDocument()
+      expect(within(row).getByRole('button', { name: 'Delete' })).toBeInTheDocument()
       expect(within(row).queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
     })
 
-    it('folds the two actions of a row in a table set up for three actions into one Actions menu', () => {
+    it('draws two actions with a meaning as icon buttons in a table set up for three actions', () => {
       renderTable({
-        rowActions: { configured: 3, actions: (row) => (row.id === '2' ? null : [openAction, closeAction]) },
+        rowActions: { configured: 3, actions: (row) => (row.id === '2' ? null : [upAction, downAction]) },
+      })
+
+      const row = screen.getByRole('row', { name: /Buy paper/ })
+      expect(within(row).getAllByRole('button')).toHaveLength(2)
+      expect(within(row).queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
+    })
+
+    it('folds the two actions of a row in a table set up for four actions into one Actions menu', () => {
+      renderTable({
+        rowActions: { configured: 4, actions: (row) => (row.id === '2' ? null : [upAction, downAction]) },
       })
 
       const row = screen.getByRole('row', { name: /Buy paper/ })
@@ -575,18 +653,17 @@ describe('AxisTable', () => {
       expect(within(row).getByRole('button', { name: 'Actions' })).toBeInTheDocument()
     })
 
+    it('keeps the one action with a meaning of a row in a table set up for four actions as an icon button', () => {
+      renderTable({ rowActions: { configured: 4, actions: (row) => (row.id === '2' ? null : [removeAction]) } })
+
+      const row = screen.getByRole('row', { name: /Buy paper/ })
+      expect(within(row).getByRole('button', { name: 'Delete' })).toBeInTheDocument()
+      expect(within(row).queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
+    })
+
     describe('at narrow width', () => {
       beforeEach(() => {
-        vi.stubGlobal('matchMedia', (query: string) => ({
-          matches: query === narrowWidthQuery,
-          media: query,
-          onchange: null,
-          addListener() {},
-          removeListener() {},
-          addEventListener() {},
-          removeEventListener() {},
-          dispatchEvent: () => false,
-        }))
+        stubWindowWidth(breakpointTokens.narrowWidth - 1)
       })
 
       it('folds two actions into one Actions menu', () => {
@@ -597,27 +674,27 @@ describe('AxisTable', () => {
         expect(within(row).getByRole('button', { name: 'Actions' })).toBeInTheDocument()
       })
 
-      it('draws the one action of a row as a button, with no Actions menu', () => {
-        renderTable({ rowActions: actionsFor(openAction) })
+      it('folds two actions with a meaning into one Actions menu', () => {
+        renderTable({ rowActions: actionsFor(upAction, downAction) })
 
         const row = screen.getByRole('row', { name: /Buy paper/ })
         expect(within(row).getAllByRole('button')).toHaveLength(1)
-        expect(within(row).getByRole('button', { name: 'Open' })).toBeInTheDocument()
-        expect(within(row).queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
+        expect(within(row).getByRole('button', { name: 'Actions' })).toBeInTheDocument()
       })
 
-      it('draws a lone action of a list row as a button, with no Actions menu', () => {
+      it('draws the one action with a meaning of a row as an icon button, with no Actions menu', () => {
+        renderTable({ rowActions: actionsFor(upAction) })
+
+        const row = screen.getByRole('row', { name: /Buy paper/ })
+        expect(within(row).getAllByRole('button')).toHaveLength(1)
+        expect(within(row).getByRole('button', { name: 'Move up' })).toBeInTheDocument()
+      })
+
+      it('draws a lone action with no meaning of a list row as an Actions menu of one entry', () => {
         renderRowActions([openAction])
 
-        expect(screen.getByRole('button', { name: 'Open' })).toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
-      })
-
-      it('draws a lone action as a button, with no Actions menu, even when the row is asked to fold', () => {
-        renderRowActions([openAction], true)
-
-        expect(screen.getByRole('button', { name: 'Open' })).toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
+        expect(screen.getByRole('button', { name: 'Actions' })).toBeInTheDocument()
+        expect(screen.queryByRole('button', { name: 'Open' })).not.toBeInTheDocument()
       })
 
       it('draws a lone known Remove as the trash icon, even when the row is asked to fold', () => {
@@ -643,7 +720,7 @@ describe('AxisTable', () => {
 
       await userEvent.click(screen.getByRole('button', { name: 'Actions' }))
       const entry = await screen.findByRole('menuitem', { name: 'Delete' })
-      expect(entry).toHaveClass('ant-dropdown-menu-item-danger')
+      expect(isDangerItem(entry)).toBe(true)
     })
   })
 
@@ -706,7 +783,7 @@ describe('AxisTable', () => {
       expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument()
     })
 
-    it('puts Search and Filter on the left, then Refresh, the secondary actions and the main action last', () => {
+    it('puts Search, Filter and Refresh last on the left, then the secondary actions and the main action on the right', () => {
       const searchable: AxisColumn<Row> = {
         ...nameColumn,
         searchText: (row) => row.name ?? '',
@@ -731,16 +808,27 @@ describe('AxisTable', () => {
       const search = screen.getByRole('searchbox', { name: 'Search' })
       const filter = screen.getByRole('button', { name: 'Filter' })
       const refresh = screen.getByRole('button', { name: 'Refresh' })
-      const right = refresh.parentElement!
-      expect(
-        within(right)
-          .getAllByRole('button')
-          .map((button) => button.textContent || button.getAttribute('aria-label')),
-      ).toEqual(['Refresh', 'Import', 'Export', 'Add'])
-      expect(within(right).queryByRole('searchbox')).not.toBeInTheDocument()
-      expect(within(right).queryByRole('button', { name: 'Filter' })).not.toBeInTheDocument()
+      // Refresh is the last control of the left group, after Search and Filter.
+      expect(refresh.parentElement!.lastElementChild).toBe(refresh)
       expect(search.compareDocumentPosition(filter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       expect(filter.compareDocumentPosition(refresh) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      // The right group holds the actions only, the secondary ones first and the main one last.
+      const actions = screen.getByTestId('axis-table-actions')
+      expect(
+        within(actions)
+          .getAllByRole('button')
+          .map((button) => button.textContent || button.getAttribute('aria-label')),
+      ).toEqual(['Import', 'Export', 'Add'])
+      expect(within(actions).queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument()
+      expect(within(actions).queryByRole('searchbox')).not.toBeInTheDocument()
+      expect(within(actions).queryByRole('button', { name: 'Filter' })).not.toBeInTheDocument()
+    })
+
+    it('draws no actions group for a table whose toolbar holds only Refresh', () => {
+      renderTable({ toolbar: { onRefresh: () => {} } })
+
+      expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument()
+      expect(screen.queryByTestId('axis-table-actions')).not.toBeInTheDocument()
     })
 
     describe('search box width', () => {
@@ -758,7 +846,7 @@ describe('AxisTable', () => {
           pagination: undefined,
         })
 
-        const search = screen.getByRole('searchbox', { name: 'Search' }).closest('.ant-input-search') as HTMLElement
+        const search = searchRoot(screen.getByRole('searchbox', { name: 'Search' }))
         expect(search).toHaveStyle({ width: '320px', maxWidth: '100%' })
         // Filter and Columns sit in the same wrapping container as the search box, so they wrap with it.
         const controls = search.parentElement as HTMLElement
@@ -924,26 +1012,39 @@ describe('AxisTable', () => {
     function Harness({ initial = first, onQuery }: { initial?: TableQuery; onQuery?: (query: TableQuery) => void }) {
       const [query, setQuery] = useState(initial)
       return (
-        <TextProvider catalogs={catalogs} development={false}>
-          <AxisTable<Row>
-            columns={arranged}
-            rowKey={(row) => row.id}
-            dataSource={noted}
-            view={{
-              query,
-              onChange: (next) => {
-                setQuery(next)
-                onQuery?.(next)
-              },
-              columns: true,
-            }}
-          />
-        </TextProvider>
+        <ThemeModeProvider>
+          <TextProvider catalogs={catalogs} development={false}>
+            <AxisTable<Row>
+              columns={arranged}
+              rowKey={(row) => row.id}
+              dataSource={noted}
+              view={{
+                query,
+                onChange: (next) => {
+                  setQuery(next)
+                  onQuery?.(next)
+                },
+                columns: true,
+              }}
+            />
+          </TextProvider>
+        </ThemeModeProvider>
       )
     }
 
     const headers = () => screen.getAllByRole('columnheader').map((header) => header.textContent)
     const columnsDialog = () => screen.getByRole('dialog', { name: 'Columns' })
+
+    it('draws the Move up and Move down buttons with the arrows of meaningLooks', async () => {
+      render(<Harness />)
+
+      await userEvent.click(screen.getByRole('button', { name: 'Columns' }))
+      const lines = within(columnsDialog())
+      expect(lines.getByRole('button', { name: 'Move up Note' }).querySelector('.anticon-arrow-up')).not.toBeNull()
+      expect(
+        lines.getByRole('button', { name: 'Move down Amount' }).querySelector('.anticon-arrow-down'),
+      ).not.toBeNull()
+    })
 
     it('hides a column and reorders the rest, keeping the identifying column first and always shown', async () => {
       render(<Harness />)
@@ -1000,11 +1101,11 @@ describe('AxisTable', () => {
       expect(headers()).toEqual(['Name', 'Amount', 'Note'])
     })
 
-    it('draws Reset, Cancel and Apply in the footer, and Cancel closes the dialog and keeps the columns', async () => {
+    it('draws Reset, Cancel and Apply in the footer, and Cancel keeps the columns', async () => {
       render(<Harness />)
 
       await userEvent.click(screen.getByRole('button', { name: 'Columns' }))
-      const footer = columnsDialog().querySelector('.ant-modal-footer') as HTMLElement
+      const footer = dialogFooter(columnsDialog())
       expect(Array.from(footer.querySelectorAll('button'), (button) => button.textContent)).toEqual([
         'Reset',
         'Cancel',
@@ -1013,8 +1114,7 @@ describe('AxisTable', () => {
       await userEvent.click(within(columnsDialog()).getByRole('checkbox', { name: 'Amount' }))
       await userEvent.click(within(columnsDialog()).getByRole('button', { name: 'Cancel' }))
 
-      // jsdom never ends the leave animation, so the dialog is seen leaving rather than gone.
-      expect(columnsDialog()).toHaveClass('ant-zoom-leave')
+      expect(screen.queryByRole('dialog')).toBeNull()
       expect(headers()).toEqual(['Name', 'Amount', 'Note'])
     })
 
@@ -1295,7 +1395,7 @@ describe('AxisTable', () => {
         const dialog = await openViews()
 
         expect(dialog.querySelector('[data-saved-items]')).not.toBeNull()
-        expect(dialog.querySelectorAll('.ant-space-compact')).toHaveLength(2)
+        expect(compactGroups(dialog)).toHaveLength(2)
         expect(
           within(dialog)
             .getAllByRole('button', { name: /^(Overwrite|More actions) / })
@@ -1307,8 +1407,8 @@ describe('AxisTable', () => {
         const menu = await screen.findByRole('menu', { name: 'More actions' })
         const entries = within(menu).getAllByRole('menuitem')
         expect(entries.map((entry) => entry.textContent)).toEqual(['Rename', 'Delete'])
-        expect(entries[0]).not.toHaveClass('ant-dropdown-menu-item-danger')
-        expect(entries[1]).toHaveClass('ant-dropdown-menu-item-danger')
+        expect(isDangerItem(entries[0])).toBe(false)
+        expect(isDangerItem(entries[1])).toBe(true)
         const divider = within(menu).getByRole('separator')
         expect(divider.compareDocumentPosition(entries[0]) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy()
         expect(divider.compareDocumentPosition(entries[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -1336,7 +1436,7 @@ describe('AxisTable', () => {
         await waitFor(() => expect(address().get('search')).toBe('pen'))
         expect(address().get('filter')).toBe(filter)
         expect(address().get('sort')).toBe('-amount')
-        expect(address().has('page')).toBe(false)
+        expect(address().get('page')).toBeNull()
         expect(address().get('pageSize')).toBe('50')
         expect(screen.getByTestId('navigation')).toHaveTextContent('PUSH')
       })
@@ -1358,7 +1458,7 @@ describe('AxisTable', () => {
         await userEvent.click(within(await openViews()).getByRole('button', { name: 'Old' }))
 
         await waitFor(() => expect(address().get('search')).toBe('pen'))
-        expect(address().has('filter')).toBe(false)
+        expect(address().get('filter')).toBeNull()
       })
 
       it('shows no Views button before the views have loaded', async () => {
@@ -1561,10 +1661,6 @@ describe('AxisTable', () => {
     const headerNames = () => screen.getAllByRole('columnheader').map((header) => header.textContent)
     const movedLines = (container: HTMLElement) => [...container.querySelectorAll('[data-moved-cells]')]
 
-    afterEach(() => {
-      vi.restoreAllMocks()
-    })
-
     it('moves a column under its row as "Title: value" and leaves out a moved cell with no value', () => {
       fakeWidth(450)
       const { container } = renderTable({ columns })
@@ -1682,7 +1778,7 @@ describe('AxisTable', () => {
       // Ant Design gives the padding through a CSS variable that a rule names by the classes of the table's wrapper.
       const paddings = (compact: boolean) => {
         const { container, unmount } = renderTable({ compact })
-        const wrapper = container.querySelector('.ant-table-wrapper') as HTMLElement
+        const wrapper = tableWrapper(container)
         const css = [...document.querySelectorAll('style')].map((style) => style.textContent ?? '').join('\n')
         const found = css
           .split('}')
@@ -1715,18 +1811,18 @@ describe('AxisTable', () => {
         pagination: { current: 1, pageSize: 20, total: manyRows.length, pageSizeOptions: [10, 20] },
       })
 
-      const pager = container.querySelector('.ant-pagination') as HTMLElement
-      expect(pager).not.toBeNull()
+      const paginator = pager(container) as HTMLElement
+      expect(paginator).not.toBeNull()
       // Ant Design's pager margin is `var(--ant-margin) 0`, which jsdom does not resolve. Only a bottom margin that the
       // pager's own style sets reads as 0px, so this is strict.
-      expect(getComputedStyle(pager).marginBottom).toBe('0px')
+      expect(getComputedStyle(paginator).marginBottom).toBe('0px')
     })
 
     it('gives the padding around the empty text of an empty table, so the table keeps its height', () => {
       const { spacing } = designTokensFor('light')
       const { container } = renderTable({ dataSource: [], pagination: false })
 
-      const padder = container.querySelector('.ant-empty')?.parentElement as HTMLElement
+      const padder = emptyState(container)?.parentElement as HTMLElement
       expect(padder).toBeTruthy()
       const style = getComputedStyle(padder)
       expect(style.paddingTop).toBe(`${spacing.xl}px`)

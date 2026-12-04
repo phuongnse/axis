@@ -17,6 +17,7 @@ import {
   saveResource,
   writeLabel,
 } from "../studio-resources";
+import { text } from "../texts";
 
 // A second server starts in beforeAll, which takes a few seconds.
 test.setTimeout(180_000);
@@ -114,15 +115,15 @@ test.describe("Studio edits a process in the process editor", () => {
     await page.goto(`${server.url}/studio?app=PurchaseRequests&resource=${id}`);
     await openFormTab(page);
     await pickAction(
-      page.getByRole("combobox", { name: "Add step", exact: true }),
+      page.getByRole("combobox", { name: text("shell.studio.process.addStep"), exact: true }),
       "decision",
       page.getByTestId("studio-step-12"),
     );
     const card = page.getByTestId("studio-step-12");
     await card
-      .getByRole("textbox", { name: "Step name", exact: true })
+      .getByRole("textbox", { name: text("shell.studio.field.process.steps.name"), exact: true })
       .fill("checkTotal");
-    await card.getByRole("button", { name: "Add branch", exact: true }).click();
+    await card.getByRole("button", { name: text("shell.studio.process.addBranch"), exact: true }).click();
     const when = page.getByTestId("studio-field-/steps/12/branches/0/when");
     await expect(when.locator(".cm-editor")).toBeVisible();
     await when.getByRole("textbox").fill("totalAmount > 0");
@@ -159,7 +160,7 @@ test.describe("Studio edits a process in the process editor", () => {
     const status = page.getByTestId("studio-field-/steps/10/set/status");
     await expect(status.locator(".cm-editor")).toBeVisible();
     const expression = status.getByRole("textbox", {
-      name: "Expression",
+      name: text("shell.studio.process.expression"),
       exact: true,
     });
     await expression.click();
@@ -218,16 +219,16 @@ test.describe("Studio edits a process in the process editor", () => {
     await page.goto(`${server.url}/studio?app=PurchaseRequests&resource=${id}`);
     await openFormTab(page);
     const card = page.getByTestId("studio-step-4");
-    const name = card.getByRole("textbox", { name: "Step name", exact: true });
+    const name = card.getByRole("textbox", { name: text("shell.studio.field.process.steps.name"), exact: true });
     await expect(name).toHaveValue("markApproved");
     // The release history loads in the band above the editor and moves it down, so a click during that shift can miss.
     // The journey waits for the band's release state, and clicks again only while the step is still there, so a second
     // step is never removed.
     await expect(page.getByTestId("studio-band")).toContainText(/is live|Changes not live|Not published yet/);
-    const save = page.getByRole("button", { name: "Save", exact: true });
+    const save = page.getByRole("button", { name: text("shell.studio.save"), exact: true });
     await expect(async () => {
       if ((await name.inputValue()) === "markApproved") {
-        await processStepAction(page, 4, "Delete", { timeout: 2_000 });
+        await processStepAction(page, 4, "shell.studio.delete", { timeout: 2_000 });
       }
       await expect(name).not.toHaveValue("markApproved", { timeout: 2_000 });
       await expect(save).toBeEnabled({ timeout: 2_000 });
@@ -271,15 +272,15 @@ test.describe("Studio edits a process in the process editor", () => {
         page.getByTestId(`studio-graph-node-${i}`),
       ).not.toHaveAttribute("data-marked");
 
-      await page.getByRole("tab", { name: "JSON", exact: true }).click();
-      const textarea = page.getByRole("textbox", { name: "JSON", exact: true });
+      await page.getByRole("tab", { name: text("shell.studio.json"), exact: true }).click();
+      const textarea = page.getByRole("textbox", { name: text("shell.studio.json"), exact: true });
       const draft = JSON.parse(await jsonViewText(textarea)) as {
         steps: { next?: string }[];
       };
       draft.steps[i].next = "noSuchStep";
       await textarea.fill(JSON.stringify(draft, null, 2));
       await saveResource(page);
-      await page.getByRole("tab", { name: "Design", exact: true }).click();
+      await page.getByRole("tab", { name: text("shell.studio.design"), exact: true }).click();
       const node = page.getByTestId(`studio-graph-node-${i}`);
       await expect(node).toHaveAttribute("data-marked", "true");
       await expect(node).toHaveAccessibleName(
@@ -338,7 +339,7 @@ test.describe("Studio edits a process in the process editor", () => {
         "AXC0070",
       );
 
-      await page.getByRole("tab", { name: "Design", exact: true }).click();
+      await page.getByRole("tab", { name: text("shell.studio.design"), exact: true }).click();
       // The save bar is gone after a save, so Undo is the key.
       await page.keyboard.press("Control+Z");
       // The save marked steps by the saved file's numbers, so the restored node may carry another node's mark.
@@ -373,7 +374,7 @@ test.describe("Studio edits a process in the process editor", () => {
       );
 
       await page.getByTestId(`studio-graph-node-${moved}`).click();
-      await processStepAction(page, moved, "Move up");
+      await processStepAction(page, moved, "shell.studio.process.moveUp");
       await expect(page.getByTestId("studio-process-announcement")).toHaveText(
         before,
       );
@@ -381,7 +382,7 @@ test.describe("Studio edits a process in the process editor", () => {
         "financeCheck",
       );
 
-      await page.getByRole("button", { name: "Undo", exact: true }).click();
+      await page.getByRole("button", { name: text("shell.studio.undo"), exact: true }).click();
       await expect(
         page.getByTestId(`studio-graph-node-${moved}`),
       ).toHaveAccessibleName(/^financeCheck, /);
@@ -399,8 +400,8 @@ test.describe("Studio edits a process in the process editor", () => {
     await page.goto(`${server.url}/studio?app=PurchaseRequests&resource=${id}`);
     await expect(page.getByTestId("studio-graph-node-0")).toBeVisible();
     const download = page.waitForEvent("download");
-    await page.getByRole("button", { name: "Download", exact: true }).click();
-    await page.getByRole("menuitem", { name: "PNG", exact: true }).click();
+    await page.getByRole("button", { name: text("shell.inspector.graph.download"), exact: true }).click();
+    await page.getByRole("menuitem", { name: text("shell.inspector.graph.downloadPng"), exact: true }).click();
     const saved = await download;
 
     // The process is named PurchaseRequestApproval.
@@ -540,9 +541,9 @@ test.describe("Studio edits a process in the process editor", () => {
         page.getByTestId("studio-process-announcement"),
       ).toContainText("now goes to done");
 
-      await page.getByRole("button", { name: "Undo", exact: true }).click();
+      await page.getByRole("button", { name: text("shell.studio.undo"), exact: true }).click();
       await expect(edge).toHaveAccessibleName(before!);
-      await page.getByRole("button", { name: "Redo", exact: true }).click();
+      await page.getByRole("button", { name: text("shell.studio.redo"), exact: true }).click();
       await expect(edge).toHaveAccessibleName(
         "managerApproval to done, approve",
       );
@@ -580,19 +581,19 @@ test.describe("Studio edits a process in the process editor", () => {
       );
       await openFormTab(page);
       await pickAction(
-        page.getByRole("combobox", { name: "Add step", exact: true }),
+        page.getByRole("combobox", { name: text("shell.studio.process.addStep"), exact: true }),
         "timer",
         page.getByTestId(`studio-step-${added}`),
       );
       const card = page.getByTestId(`studio-step-${added}`);
       await card
-        .getByRole("textbox", { name: "Step name", exact: true })
+        .getByRole("textbox", { name: text("shell.studio.field.process.steps.name"), exact: true })
         .fill("coolDown");
       await expect(
         card.getByRole("radio", { name: /^Wait/ }),
       ).toBeChecked();
       await card
-        .getByRole("textbox", { name: "Duration", exact: true })
+        .getByRole("textbox", { name: text("shell.studio.field.process.steps.wait"), exact: true })
         .fill("PT4H");
       await pick(page, `/steps/${added}/next`, "done");
       await pick(page, `/steps/${rejected}/next`, "coolDown");
@@ -639,34 +640,34 @@ test.describe("Studio edits a process in the process editor", () => {
       );
       await openFormTab(page);
       await pickAction(
-        page.getByRole("combobox", { name: "Add step", exact: true }),
+        page.getByRole("combobox", { name: text("shell.studio.process.addStep"), exact: true }),
         "timer",
         page.getByTestId(`studio-step-${timer}`),
       );
       const timerCard = page.getByTestId(`studio-step-${timer}`);
       await timerCard
-        .getByRole("textbox", { name: "Step name", exact: true })
+        .getByRole("textbox", { name: text("shell.studio.field.process.steps.name"), exact: true })
         .fill("chase");
       await timerCard
-        .getByRole("textbox", { name: "Duration", exact: true })
+        .getByRole("textbox", { name: text("shell.studio.field.process.steps.wait"), exact: true })
         .fill("PT1H");
       await pick(page, `/steps/${timer}/next`, "done");
 
       await pickAction(
-        page.getByRole("combobox", { name: "Add step", exact: true }),
+        page.getByRole("combobox", { name: text("shell.studio.process.addStep"), exact: true }),
         "waitEvent",
         page.getByTestId(`studio-step-${wait}`),
       );
       const card = page.getByTestId(`studio-step-${wait}`);
       await card
-        .getByRole("textbox", { name: "Step name", exact: true })
+        .getByRole("textbox", { name: text("shell.studio.field.process.steps.name"), exact: true })
         .fill("awaitPayment");
       await pick(page, `/steps/${wait}/event`, "PaymentReceived");
       await card
-        .getByRole("button", { name: "Add timeout", exact: true })
+        .getByRole("button", { name: text("shell.studio.process.addTimeout"), exact: true })
         .click();
       await card
-        .getByRole("textbox", { name: "After", exact: true })
+        .getByRole("textbox", { name: text("shell.studio.field.process.steps.timeout.after"), exact: true })
         .fill("P2D");
       await pick(page, `/steps/${wait}/timeout/next`, "chase");
       await pick(page, `/steps/${wait}/next`, "done");
@@ -723,26 +724,26 @@ test.describe("Studio edits a process in the process editor", () => {
       );
       await openFormTab(page);
       await pickAction(
-        page.getByRole("combobox", { name: "Add step", exact: true }),
+        page.getByRole("combobox", { name: text("shell.studio.process.addStep"), exact: true }),
         "operation",
         page.getByTestId(`studio-step-${added}`),
       );
       const card = page.getByTestId(`studio-step-${added}`);
       await card
-        .getByRole("textbox", { name: "Step name", exact: true })
+        .getByRole("textbox", { name: text("shell.studio.field.process.steps.name"), exact: true })
         .fill("tellRequester");
       await pick(page, `/steps/${added}/operation`, "notify");
 
       const to = page.getByTestId(`studio-field-/steps/${added}/to`);
       await to
-        .getByRole("button", { name: "Add recipient", exact: true })
+        .getByRole("button", { name: text("shell.studio.process.addRecipient"), exact: true })
         .click();
       const user = page.getByTestId(`studio-field-/steps/${added}/to/0/user`);
       await expect(user.locator(".cm-editor")).toBeVisible();
       await user.getByRole("textbox").fill("requester");
       await page
         .getByTestId(`studio-field-/steps/${added}/channels`)
-        .getByRole("checkbox", { name: "In-app", exact: true })
+        .getByRole("checkbox", { name: text("shell.studio.process.channelInApp"), exact: true })
         .check();
 
       await fillTexts(
@@ -760,14 +761,14 @@ test.describe("Studio edits a process in the process editor", () => {
       );
       await addMapping(values);
       await values
-        .getByRole("textbox", { name: "Placeholder", exact: true })
+        .getByRole("textbox", { name: text("shell.studio.process.placeholder"), exact: true })
         .fill("number");
       const value = page.getByTestId(
         `studio-field-/steps/${added}/message/values/number`,
       );
       await expect(value.locator(".cm-editor")).toBeVisible();
       await value
-        .getByRole("textbox", { name: "Expression", exact: true })
+        .getByRole("textbox", { name: text("shell.studio.process.expression"), exact: true })
         .fill("number");
 
       await pick(page, `/steps/${added}/next`, "done");
@@ -851,11 +852,11 @@ test.describe("Studio edits a process in the process editor", () => {
         `studio-field-/steps/${index}/deadline`,
       );
       const after = deadline.getByRole("textbox", {
-        name: "Deadline after",
+        name: text("shell.studio.field.process.steps.deadline.after"),
         exact: true,
       });
       await deadline
-        .getByRole("button", { name: "Add deadline", exact: true })
+        .getByRole("button", { name: text("shell.studio.process.addDeadline"), exact: true })
         .click();
       await after.fill("P5D");
       await pick(page, `/steps/${index}/deadline/next`, "markRejected");
@@ -863,20 +864,20 @@ test.describe("Studio edits a process in the process editor", () => {
       const row = `/steps/${index}/escalations/0`;
       await page
         .getByTestId(`studio-field-/steps/${index}/escalations`)
-        .getByRole("button", { name: "Add escalation", exact: true })
+        .getByRole("button", { name: text("shell.studio.process.addEscalation"), exact: true })
         .click();
       const escalation = page.getByTestId(`studio-field-${row}`);
       await escalation
-        .getByRole("textbox", { name: "Escalate after", exact: true })
+        .getByRole("textbox", { name: text("shell.studio.field.process.steps.escalations.after"), exact: true })
         .fill("P1D");
       await escalation
-        .getByRole("switch", { name: "Notify", exact: true })
+        .getByRole("switch", { name: text("shell.studio.field.process.steps.escalations.notify"), exact: true })
         .click();
 
       const notify = `${row}/notify`;
       await page
         .getByTestId(`studio-field-${notify}/to`)
-        .getByRole("button", { name: "Add recipient", exact: true })
+        .getByRole("button", { name: text("shell.studio.process.addRecipient"), exact: true })
         .click();
       // The radio input of a button group is not visible, so the click goes to its label.
       await page
@@ -892,7 +893,7 @@ test.describe("Studio edits a process in the process editor", () => {
       );
       await page
         .getByTestId(`studio-field-${notify}/channels`)
-        .getByRole("checkbox", { name: "In-app", exact: true })
+        .getByRole("checkbox", { name: text("shell.studio.process.channelInApp"), exact: true })
         .check();
       await fillTexts(
         `studio-field-${notify}/message/subject`,
@@ -968,7 +969,7 @@ test.describe("Studio edits a process in the process editor", () => {
       await addMapping(input);
       await page
         .getByTestId(`studio-field-/steps/${index}/input/`)
-        .getByRole("textbox", { name: "Name", exact: true })
+        .getByRole("textbox", { name: text("shell.studio.field.process.steps.input.name"), exact: true })
         .fill("lines");
 
       const row = page.getByTestId(`studio-field-/steps/${index}/input/lines`);
@@ -990,14 +991,14 @@ test.describe("Studio edits a process in the process editor", () => {
         await addMapping(nested);
         await page
           .getByTestId(`studio-field-/steps/${index}/input/lines/fields/`)
-          .getByRole("textbox", { name: "Name", exact: true })
+          .getByRole("textbox", { name: text("shell.studio.field.process.steps.input.name"), exact: true })
           .fill(name);
         const field = page.getByTestId(
           `studio-field-/steps/${index}/input/lines/fields/${name}`,
         );
         await expect(field.locator(".cm-editor")).toBeVisible();
         await field
-          .getByRole("textbox", { name: "Expression", exact: true })
+          .getByRole("textbox", { name: text("shell.studio.field.process.steps.input.value"), exact: true })
           .fill(name);
       }
       await expect(row.getByTestId("studio-json-only")).toHaveCount(0);

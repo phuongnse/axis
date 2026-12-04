@@ -75,7 +75,8 @@ function JsonOnly() {
  * is a row with a name, a type, a Required switch and a trash icon that removes it. A `reference` parameter
  * also has a target entity and an `enum` parameter has its values, and a type change removes the one the new type does
  * not take. The tree nests the widgets inside `columns`, `tabs` and `section`. Every list has an Add widget picker, and
- * every widget has a Move to picker that lists the other widget lists and a "…" menu with Move up, Move down and Delete.
+ * every widget has a Move to picker that lists the other widget lists, and three icon buttons, Move up, Move down and
+ * Delete, see docs/reference/tables.md#tables.
  * A new container starts with two columns of width 6, one tab, or an empty section. A container's type is fixed. Its panel
  * edits the width of each column, the label of each tab and the title and collapsed state of a section, and adds
  * or removes columns and tabs. The panel of a `table`, `form`, `taskInbox`, `processInspector`, `kpi`, `chart` or `detail` widget
@@ -399,8 +400,8 @@ function WidgetList({ pointer, widgets, tree }: { pointer: string; widgets: unkn
 }
 
 /**
- * One widget: the button that selects it, a Move to picker, a "…" menu with Move up, Move down and Delete, and the lists
- * inside a container. See docs/reference/studio-editors-by-kind.md#widget-tree.
+ * One widget: the button that selects it, a Move to picker, three icon buttons, Move up, Move down and Delete, and the
+ * lists inside a container. See docs/reference/studio-editors-by-kind.md#widget-tree and docs/reference/tables.md#tables.
  */
 function WidgetRow({
   listPointer,
@@ -487,12 +488,14 @@ function WidgetRow({
               {
                 key: 'moveUp',
                 labelKey: 'shell.studio.page.moveUp',
+                meaning: 'moveUp',
                 disabled: index === 0,
                 onClick: () => move(-1),
               },
               {
                 key: 'moveDown',
                 labelKey: 'shell.studio.page.moveDown',
+                meaning: 'moveDown',
                 disabled: index === widgets.length - 1,
                 onClick: () => move(1),
               },
@@ -1517,9 +1520,17 @@ function ParameterExpressions({
                     />
                   </AxisField>
                 </div>
-                <AxisButton role="secondary" destructive onClick={() => onChange(rowPointer, undefined)}>
-                  {t('shell.studio.process.removeMapping')}
-                </AxisButton>
+                <RowActions
+                  actions={[
+                    {
+                      key: 'remove',
+                      labelKey: 'shell.studio.process.removeMapping',
+                      meaning: 'remove',
+                      nameSuffix: key,
+                      onClick: () => onChange(rowPointer, undefined),
+                    },
+                  ]}
+                />
               </Flex>
               <WarningLine testId="studio-parameter-undeclared">
                 {t('shell.studio.page.undeclaredParameter')}

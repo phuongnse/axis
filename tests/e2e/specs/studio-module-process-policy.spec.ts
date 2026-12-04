@@ -76,7 +76,7 @@ test.describe("Studio opens a module's contracts with only added states and tran
     await expectLifecycleAndPoints();
     await expectNoViolations();
 
-    await chooseTheme(page, "Dark");
+    await chooseTheme(page, "shell.theme.dark");
     await page.reload();
     await openContract();
     await expectLifecycleAndPoints();

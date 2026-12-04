@@ -26,7 +26,17 @@ import { releasePage } from '../designSystem/studioFixtures'
 import { PlatformContext, type Platform } from './context'
 import { StudioPage } from './StudioPage'
 import { editJson, jsonText } from '../test/jsonView'
-import { chooseOption, isRequiredLabel } from '../test/antd'
+import {
+  chooseOption,
+  dialogBox,
+  formItem,
+  isRequiredLabel,
+  isSelectedItem,
+  isVerticalForm,
+  menuItems,
+  optionGroupTitles,
+  optionTexts,
+} from '../test/antd'
 import { openEntityField } from '../test/entityFields'
 
 vi.mock('../platform/navigation', () => ({ assignLocation: vi.fn() }))
@@ -154,9 +164,6 @@ function json(body: unknown, status = 200) {
 }
 
 const namesPath = `${folder}/names`
-
-// The first lookup waits for the schema chunk and two fetches, which is slow while other test files run.
-const slow = { timeout: 5000 }
 
 const applicationNames = {
   locales: ['en'],
@@ -347,6 +354,11 @@ function addShellRegions() {
   document.body.append(sidebar, aside)
 }
 
+/** Finds the delete dialog by its title, as an open field drawer is a dialog too. */
+async function deleteDialog() {
+  return dialogBox(await screen.findByText('Delete this resource?'))
+}
+
 /** Renders the page with a shell sidebar. The sidebar's content goes into `sidebar`, and the returned spy counts its claims. */
 function renderPage(entry = '/studio?app=PurchaseRequests', locale?: string) {
   const claim = vi.fn(() => () => {})
@@ -469,7 +481,7 @@ describe('StudioPage', () => {
 
     expect(await screen.findByText('Not published yet')).toBeInTheDocument()
     await waitFor(() =>
-      expect(fetchMock.mock.calls.some(([input]) => input === `${folder}/resources/${manifestId}`)).toBe(true),
+      expect(fetchMock.mock.calls.map(([input]) => input)).toContain(`${folder}/resources/${manifestId}`),
     )
     expect(screen.getByTestId('studio-band')).not.toHaveTextContent(/off-standard/i)
   })
@@ -942,7 +954,8 @@ describe('StudioPage', () => {
     await userEvent.click(await screen.findByTestId('studio-application-row'))
     await screen.findByRole('menuitem', { name: 'New application…' })
 
-    const items = [...document.querySelectorAll<HTMLElement>('.ant-dropdown-menu-item')]
+    const menu = screen.getByRole('menuitem', { name: 'New application…' }).closest<HTMLElement>('[role="menu"]')!
+    const items = menuItems(menu)
     expect(items.map((item) => item.textContent)).toEqual([
       'Purchase requests',
       'Leave requests',
@@ -1264,7 +1277,7 @@ describe('StudioPage', () => {
     renderPage(`/studio?app=PurchaseRequests&resource=${entityId}`)
     await screen.findByRole('tab', { name: 'Used by' })
 
-    expect(fetchMock.mock.calls.some(([input]) => String(input).endsWith('/references'))).toBe(false)
+    expect(fetchMock.mock.calls.filter(([input]) => String(input).endsWith('/references'))).toEqual([])
 
     await userEvent.click(screen.getByRole('tab', { name: 'Used by' }))
 
@@ -1367,10 +1380,7 @@ describe('StudioPage', () => {
     })
     renderPage(`/studio?app=PurchaseRequests&resource=${textId}&path=%2Ftexts%2Fa.b`)
 
-    await waitFor(
-      () => expect(screen.getByRole('tab', { name: 'JSON' })).toHaveAttribute('aria-selected', 'true'),
-      slow,
-    )
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'JSON' })).toHaveAttribute('aria-selected', 'true'))
     expect(await jsonText()).toBe(JSON.stringify(textContent, null, 2))
   })
 
@@ -1418,22 +1428,16 @@ describe('StudioPage', () => {
     try {
       stubServer()
       renderPage(`/studio?app=PurchaseRequests&resource=${entityId}&path=%2Funknown`)
-      await waitFor(
-        () => expect(screen.getByRole('tab', { name: 'JSON' })).toHaveAttribute('aria-selected', 'true'),
-        slow,
-      )
+      await waitFor(() => expect(screen.getByRole('tab', { name: 'JSON' })).toHaveAttribute('aria-selected', 'true'))
 
       const panel = await openProblems()
-      await userEvent.click(await within(panel).findByRole('link', { name: 'PurchaseRequest' }, slow))
+      await userEvent.click(await within(panel).findByRole('link', { name: 'PurchaseRequest' }))
 
       // The editor scrolls the row of the field, then the designer scrolls the setting inside the field's drawer.
-      const field = await screen.findByTestId('studio-field-/fields/0', {}, slow)
-      const setting = await screen.findByTestId('studio-field-/fields/0/type', {}, slow)
-      await waitFor(() => expect(scrollIntoView.mock.contexts).toEqual([field, setting]), slow)
-      await waitFor(
-        () => expect(screen.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true'),
-        slow,
-      )
+      const field = await screen.findByTestId('studio-field-/fields/0')
+      const setting = await screen.findByTestId('studio-field-/fields/0/type')
+      await waitFor(() => expect(scrollIntoView.mock.contexts).toEqual([field, setting]))
+      await waitFor(() => expect(screen.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true'))
     } finally {
       delete (Element.prototype as Partial<Element>).scrollIntoView
     }
@@ -1466,11 +1470,11 @@ describe('StudioPage', () => {
 
     outage.down = { status: null }
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await screen.findByTestId('studio-reconnecting', {}, { timeout: 3000 })
+    await screen.findByTestId('studio-reconnecting')
     expect(screen.getByRole('button', { name: 'Delete…' })).toBeDisabled()
 
     outage.down = null
-    await waitFor(() => expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument(), { timeout: 3000 })
+    await waitFor(() => expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument())
     expect(screen.getByRole('button', { name: 'Delete…' })).toBeEnabled()
   })
 
@@ -1482,11 +1486,8 @@ describe('StudioPage', () => {
     const dialog = await screen.findByRole('dialog')
     await userEvent.click(within(dialog).getByRole('button', { name: 'See what uses it' }))
 
-    await waitFor(
-      () => expect(screen.getByRole('tab', { name: 'Used by' })).toHaveAttribute('aria-selected', 'true'),
-      slow,
-    )
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument(), slow)
+    await waitFor(() => expect(screen.getByRole('tab', { name: 'Used by' })).toHaveAttribute('aria-selected', 'true'))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(screen.getByRole('tab', { name: 'Used by' })).toHaveAttribute('aria-selected', 'true')
   })
 
@@ -1506,10 +1507,10 @@ describe('StudioPage', () => {
     const fetchMock = stubServer()
     renderPage(`/studio?app=PurchaseRequests&resource=${entityId}`)
     await screen.findByTestId('studio-editor')
-    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     await openDeleteDialog()
 
-    const dialog = await screen.findByRole('dialog')
+    const dialog = await deleteDialog()
     expect(within(within(dialog).getByTestId('studio-delete-warning')).getByText('3')).toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
 
@@ -1535,8 +1536,8 @@ describe('StudioPage', () => {
     await waitFor(() => expect(loads()).toBe(2))
 
     await openDeleteDialog()
-    // The field drawer is open too, so the dialog is the one that holds Delete.
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+    const dialog = await deleteDialog()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
     await waitFor(() => expect(loads()).toBe(3))
   })
 
@@ -1544,13 +1545,13 @@ describe('StudioPage', () => {
     const outage: Outage = { down: { status: 503 } }
     const fetchMock = stubServer(undefined, undefined, outage)
     renderPage(`/studio?app=PurchaseRequests&resource=${entityId}`)
-    await screen.findByTestId('studio-reconnecting', {}, { timeout: 3000 })
+    await screen.findByTestId('studio-reconnecting')
     const loads = () => fetchMock.mock.calls.filter(([input]) => input === namesPath).length
     expect(loads()).toBe(1)
 
     outage.down = null
 
-    await waitFor(() => expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument(), { timeout: 3000 })
+    await waitFor(() => expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument())
     await waitFor(() => expect(loads()).toBe(2))
   })
 
@@ -1571,7 +1572,7 @@ describe('StudioPage', () => {
     stubServer(undefined, undefined, { down })
     renderPage(`/studio?app=PurchaseRequests&resource=${entityId}`)
 
-    expect(await screen.findByTestId('studio-reconnecting', {}, { timeout: 3000 })).toHaveTextContent(
+    expect(await screen.findByTestId('studio-reconnecting')).toHaveTextContent(
       'The server is restarting. Reconnecting…',
     )
     expect(screen.queryByTestId('studio-resource-load-error')).not.toBeInTheDocument()
@@ -1583,7 +1584,7 @@ describe('StudioPage', () => {
     stubServer(undefined, undefined, { down: { status: 500 } })
     renderPage(`/studio?app=PurchaseRequests&resource=${entityId}`)
 
-    expect(await screen.findByTestId('studio-resource-load-error', {}, { timeout: 3000 })).toBeInTheDocument()
+    expect(await screen.findByTestId('studio-resource-load-error')).toBeInTheDocument()
     expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument()
     warn.mockRestore()
   })
@@ -1592,7 +1593,7 @@ describe('StudioPage', () => {
     const outage: Outage = { down: { status: 503 } }
     const fetchMock = stubServer(undefined, undefined, outage)
     renderPage(`/studio?app=PurchaseRequests&resource=${entityId}`)
-    await screen.findByTestId('studio-reconnecting', {}, { timeout: 3000 })
+    await screen.findByTestId('studio-reconnecting')
 
     outage.down = null
 
@@ -1614,11 +1615,11 @@ describe('StudioPage', () => {
 
     outage.down = { status: null }
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await screen.findByTestId('studio-reconnecting', {}, { timeout: 3000 })
+    await screen.findByTestId('studio-reconnecting')
     expect(maxLength).toHaveValue('250')
 
     outage.down = null
-    await waitFor(() => expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument(), { timeout: 3000 })
+    await waitFor(() => expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument())
     expect(maxLength).toHaveValue('250')
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
 
@@ -1642,10 +1643,10 @@ describe('StudioPage', () => {
 
     outage.down = { status: null }
     await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await screen.findByTestId('studio-reconnecting', {}, { timeout: 3000 })
+    await screen.findByTestId('studio-reconnecting')
     outage.down = { status: 401 }
 
-    await waitFor(() => expect(isSignInNeeded()).toBe(true), { timeout: 3000 })
+    await waitFor(() => expect(isSignInNeeded()).toBe(true))
     expect(assignLocation).not.toHaveBeenCalled()
   })
 })
@@ -1746,8 +1747,8 @@ describe('StudioPage leaving unsaved changes', () => {
     await editMaxLength()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Delete…' }))
-    // The field drawer is open too, so the dialog is the one that holds Delete.
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete' }))
+    const dialog = await deleteDialog()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
 
     await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe(overview))
     expect(screen.queryByText('Leave without saving?')).not.toBeInTheDocument()
@@ -2117,7 +2118,7 @@ describe('StudioPage publishing', () => {
       const release = screen.getByTestId('studio-section-publish-release')
       expect(within(release).getByRole('group', { name: 'The release' })).toBeVisible()
       expect(release.previousElementSibling).toBeNull()
-      expect(fetchMock.mock.calls.some(([input]) => String(input).includes('/releases/live/diff'))).toBe(false)
+      expect(fetchMock.mock.calls.filter(([input]) => String(input).includes('/releases/live/diff'))).toEqual([])
     })
 
     it('shows no list when the server has no revision history', async () => {
@@ -2186,7 +2187,7 @@ describe('StudioPage publishing', () => {
     const fetchMock = stubPublishing(publisher, [], { folderContentHash: 'hash-3', active: true })
     renderPage('/studio?app=PurchaseRequests&view=releases')
     const publish = await screen.findByRole('button', { name: 'Publish…' })
-    await waitFor(() => expect(fetchMock.mock.calls.some(([input]) => input === `${folder}/releases`)).toBe(true))
+    await waitFor(() => expect(fetchMock.mock.calls.map(([input]) => input)).toContain(`${folder}/releases`))
 
     const loaded = fetchMock.getMockImplementation()!
     fetchMock.mockImplementation(async (input: string, init?: RequestInit) => {
@@ -2210,9 +2211,9 @@ describe('StudioPage publishing', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/studio\?app=PurchaseRequests&view=releases$/)
-    expect(fetchMock.mock.calls.some(([input, init]) => input === `${folder}/publish` && init?.method === 'POST')).toBe(
-      false,
-    )
+    expect(
+      fetchMock.mock.calls.filter(([input, init]) => input === `${folder}/publish` && init?.method === 'POST'),
+    ).toEqual([])
   })
 
   it('goes to the Overview from Cancel on a publish page opened from a link', async () => {
@@ -2389,11 +2390,9 @@ describe('StudioPage publishing', () => {
     await vi.advanceTimersByTimeAsync(1000)
     await waitFor(() => expect(screen.getByTestId('studio-request-status')).toHaveAttribute('data-status', 'succeeded'))
     await waitFor(async () => expect(await olderRow()).toHaveAttribute('data-active', 'true'))
-    expect(
-      fetchMock.mock.calls.some(
-        ([input, init]) => input === `${folder}/releases/older/activate` && init?.method === 'POST',
-      ),
-    ).toBe(true)
+    expect(fetchMock.mock.calls.map(([input, init]) => `${init?.method} ${input}`)).toContain(
+      `POST ${folder}/releases/older/activate`,
+    )
   })
 
   it('shows the quota title when a publish is refused past the storage quota', async () => {
@@ -2434,7 +2433,6 @@ describe('StudioPage publishing', () => {
         return onRow(this, 400)
       })
     })
-    afterEach(() => vi.restoreAllMocks())
 
     it.each([
       ['an author who may publish', true, ['New resource…', 'Publish…']],
@@ -2614,7 +2612,7 @@ describe('StudioPage publishing', () => {
       await userEvent.click(await screen.findByRole('menuitem', { name: 'New application…' }))
 
       const dialog = await screen.findByRole('dialog', { name: 'New application' })
-      expect(dialog.querySelector('form')).toHaveClass('ant-form-vertical')
+      expect(isVerticalForm(dialog.querySelector('form')!)).toBe(true)
     })
 
     it.each([
@@ -2709,11 +2707,9 @@ describe('StudioPage publishing', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'New resource…' }))
       await userEvent.click(screen.getByRole('combobox', { name: 'Kind' }))
 
-      const headings = [...document.querySelectorAll('.ant-select-item-group')].map((group) => group.textContent)
+      const headings = optionGroupTitles()
       expect(headings).toEqual(['Data', 'Pages', 'Logic', 'Access', 'Integration', 'Texts', 'Tests'])
-      const data = [...document.querySelectorAll('.ant-select-item-option')].map((option) =>
-        option.getAttribute('title'),
-      )
+      const data = optionTexts()
       expect(data.indexOf('Migration')).toBeGreaterThan(data.indexOf('Entity'))
       expect(data.indexOf('Migration')).toBeLessThan(data.indexOf('Site'))
       await userEvent.click(await screen.findByTitle('Migration'))
@@ -2737,7 +2733,7 @@ describe('StudioPage publishing', () => {
 
       expect(await screen.findByText('Choose a kind.')).toBeInTheDocument()
       expect(screen.getByRole('combobox', { name: 'Kind' })).toHaveFocus()
-      expect(fetchMock.mock.calls.some(([, call]) => call?.method === 'POST')).toBe(false)
+      expect(fetchMock.mock.calls.filter(([, call]) => call?.method === 'POST')).toEqual([])
 
       await userEvent.click(screen.getByRole('combobox', { name: 'Kind' }))
       await userEvent.click(await screen.findByTitle('Entity'))
@@ -2746,7 +2742,7 @@ describe('StudioPage publishing', () => {
 
       expect(await screen.findByText('Enter a name.')).toBeInTheDocument()
       expect(screen.getByRole('textbox', { name: 'Name' })).toHaveFocus()
-      expect(fetchMock.mock.calls.some(([, call]) => call?.method === 'POST')).toBe(false)
+      expect(fetchMock.mock.calls.filter(([, call]) => call?.method === 'POST')).toEqual([])
 
       await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'CostCentre')
 
@@ -2887,7 +2883,7 @@ describe('StudioPage publishing', () => {
 
       await fillDialog('Webhook', 'NoteClosedChat', 'Name')
 
-      await waitFor(() => expect(fetchMock.mock.calls.some(([, call]) => call?.method === 'POST')).toBe(true))
+      await waitFor(() => expect(fetchMock.mock.calls.map(([, call]) => call?.method)).toContain('POST'))
       const [, init] = fetchMock.mock.calls.find(([, call]) => call?.method === 'POST')!
       const body = JSON.parse(init!.body as string) as Record<string, unknown>
       expect(body).toMatchObject({
@@ -2989,7 +2985,7 @@ describe('StudioPage process graph marks', () => {
     ])
     renderPage(`/studio?app=PurchaseRequests&resource=${processItem.id}`)
 
-    const marked = await screen.findByTestId('studio-graph-node-1', {}, slow)
+    const marked = await screen.findByTestId('studio-graph-node-1')
     expect(marked).toHaveAccessibleName(/has problems$/)
     expect(marked).toHaveAttribute('data-marked', 'true')
     const unmarked = screen.getByTestId('studio-graph-node-0')
@@ -3010,7 +3006,7 @@ describe('StudioPage process graph marks', () => {
     ])
     renderPage(`/studio?app=PurchaseRequests&resource=${processItem.id}`)
 
-    await screen.findByTestId('studio-graph-node-0', {}, slow)
+    await screen.findByTestId('studio-graph-node-0')
     expect(screen.getByTestId('studio-process-graph').querySelector('[data-marked]')).toBeNull()
   })
 })
@@ -3087,7 +3083,7 @@ describe('StudioPage Packages', () => {
     expect(within(tree).getByText('axis-package.json', { exact: true })).toBeInTheDocument()
     expect(within(tree).getByText('index.js', { exact: true })).toBeInTheDocument()
     expect(screen.getByTestId('studio-package-read-only')).toBeInTheDocument()
-    expect(within(sidebar!).getByRole('link', { name: 'Packages' }).closest('li')).toHaveClass('ant-menu-item-selected')
+    expect(isSelectedItem(within(sidebar!).getByRole('link', { name: 'Packages' }).closest('li')!)).toBe(true)
   })
 
   it.each([
@@ -3109,15 +3105,12 @@ describe('StudioPage Packages', () => {
     expect(screen.queryByTestId('studio-package-new-tools')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'New package…' }))
     await userEvent.type(screen.getByRole('textbox', { name: 'ID' }), 'new-tools')
-    await chooseOption(
-      'TypeScript',
-      screen.getByRole('combobox', { name: 'Language' }).closest('.ant-form-item') as HTMLElement,
-    )
+    await chooseOption('TypeScript', formItem(screen.getByRole('combobox', { name: 'Language' })))
     await userEvent.click(screen.getByRole('button', { name: 'Create' }))
 
     expect(await screen.findByTestId('studio-package-new-tools')).toBeInTheDocument()
     expect(written[0].path).toBe('new-tools/axis-package.json')
-    expect(written.every((write) => write.ifNoneMatch === '*')).toBe(true)
+    expect(written.filter((write) => write.ifNoneMatch !== '*')).toEqual([])
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 })

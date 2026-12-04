@@ -264,7 +264,7 @@ public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixtur
         Assert.Equal("department-budgets/BudgetApproval", layer["target"]!.GetValue<string>());
         Assert.Equal(written.Output["version"]!.GetValue<string>(), Convert.ToHexStringLower(SHA256.HashData(bytes)));
         var expected = new JsonObject { ["steps"] = new JsonArray(step.DeepClone()) };
-        Assert.True(JsonNode.DeepEquals(expected, layer["changes"]), layer["changes"]!.ToJsonString());
+        JsonAssert.Equal(expected, layer["changes"]);
         Assert.Equal(before, FolderState());
         Assert.False(File.Exists(Path.Combine(Folder, LayerFile)));
         Assert.Equal(1L, await CountAsync(
@@ -415,7 +415,7 @@ public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixtur
             var next = await CallAsync("diff_draft", Arguments(("draft", draft), ("cursor", cursor.GetValue<string>())));
             Assert.False(next.IsError, next.Error);
             pages.Add(next.Output!);
-            Assert.True(pages.Count < 10);
+            Assert.True(pages.Count < 10, "The pages do not end.");
         }
 
         Assert.True(pages.Count > 1);

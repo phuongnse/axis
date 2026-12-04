@@ -1,7 +1,6 @@
 import { Flex, Modal } from 'antd'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
-import { AxisButton, TitleRowActions } from '../platform/AxisButton'
+import { AxisButton } from '../platform/AxisButton'
 import { AxisTable, type AxisColumn, type ColumnKind } from '../platform/AxisTable'
 import { focusFirstError } from '../platform/focusFirstError'
 import { setAt } from '../platform/jsonPatch'
@@ -61,7 +60,7 @@ function hasValue(value: unknown): boolean {
  * Done stays on. A click on it with a required field empty shows the field's message, focuses the first such field and
  * keeps the dialog open, see docs/reference/actions-and-controls.md#fields. The focus goes to the first box marked in
  * error, so a box the dialog draws after Done's render is focused once it is marked.
- * With `addIn`, Add… is drawn into that element and the table has no toolbar row.
+ * Add… is the table's main action, on its toolbar, see docs/reference/tables.md#tables.
  */
 export function ObjectListTable({
   pointer,
@@ -75,7 +74,6 @@ export function ObjectListTable({
   onChange,
   onDone,
   onCancel,
-  addIn,
   firstCellMark,
   testId,
 }: {
@@ -101,8 +99,6 @@ export function ObjectListTable({
   onDone?: () => void
   /** Called when the dialog closes without Done, so the caller can drop what it held for the copy. */
   onCancel?: () => void
-  /** The element that Add… is drawn into once it exists, in place of the toolbar. `null` is an element not yet drawn. */
-  addIn?: Element | null
   /** What the first cell of row `index` shows after its link, such as a layer's tag. */
   firstCellMark?: (index: number) => ReactNode
   testId?: string
@@ -170,7 +166,7 @@ export function ObjectListTable({
   }
 
   const addButton = (
-    <AxisButton role={addIn === undefined ? 'main' : 'secondary'} onClick={openAdd}>
+    <AxisButton role="main" onClick={openAdd}>
       {named(t('shell.studio.list.add'))}
     </AxisButton>
   )
@@ -209,7 +205,7 @@ export function ObjectListTable({
         columns={tableColumns}
         dataSource={rows}
         emptyText={t('shell.table.empty')}
-        toolbar={addIn === undefined ? { main: addButton } : {}}
+        toolbar={{ main: addButton }}
         rowActions={{
           configured: 1,
           actions: (row) => [
@@ -223,8 +219,6 @@ export function ObjectListTable({
           ],
         }}
       />
-      {/* The row wraps the button where the portal is made, as context follows the React tree, not the slot's DOM. */}
-      {addIn && createPortal(<TitleRowActions>{addButton}</TitleRowActions>, addIn)}
       <Modal
         open={editing !== null}
         width={large ? size.dialog.large : size.dialog.medium}

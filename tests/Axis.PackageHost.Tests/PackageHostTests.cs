@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axis.Configuration.Packages;
 using Axis.Configuration.Tests;
+using Axis.Server.Tests;
 using Json.Schema;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -188,7 +189,7 @@ public sealed class PackageHostTests : IAsyncLifetime
             ["dateTime"] = "2024-02-29T13:45:10.123456+07:00",
         };
         var echo = await connection.RunAsync("echo", JsonNode.Parse(echoed.ToJsonString())!.AsObject(), withBindings: false);
-        Assert.True(JsonNode.DeepEquals(echoed, Assert.IsType<ResultMessage>(echo.Answer).Output), echo.Line);
+        JsonAssert.Equal(echoed, Assert.IsType<ResultMessage>(echo.Answer).Output);
 
         var greet = await connection.RunAsync("greet", new JsonObject { ["name"] = "Axis" }, withBindings: false);
         Assert.Equal("Hello, Axis", Assert.IsType<ResultMessage>(greet.Answer).Output["greeting"]!.GetValue<string>());
@@ -435,11 +436,11 @@ public sealed class PackageHostTests : IAsyncLifetime
         using var connection = await StartFromFilesAsync(TestPackages.PythonId, "1.0.0", files);
         Assert.Equal(new ReadyMessage(), await connection.ReceiveAsync());
         var folder = Assert.Single(RunnerFolders().Except(before));
-        var deadline = DateTime.UtcNow + _deadline;
-        while (Directory.GetFiles(folder, "idle.done", SearchOption.AllDirectories).Length == 0 && DateTime.UtcNow < deadline)
-        {
-            await Task.Delay(50, TestContext.Current.CancellationToken);
-        }
+        await Polling.WaitForAsync(
+            () => Directory.GetFiles(folder, "idle.done", SearchOption.AllDirectories),
+            found => found.Length > 0,
+            "The runner did not finish its idle work.",
+            _deadline);
 
         using var runner = Process.GetProcessById(Assert.Single(_log.StartedRunners));
         Assert.True(runner.TotalProcessorTime > TimeSpan.FromSeconds(2));
@@ -466,13 +467,11 @@ public sealed class PackageHostTests : IAsyncLifetime
         Assert.True(File.Exists(Path.Combine(folder, TestPackages.PythonId, "1.0.0", "axis-package.json")));
 
         connection.Dispose();
-        var deadline = DateTime.UtcNow + _deadline;
-        while (Directory.Exists(folder) && DateTime.UtcNow < deadline)
-        {
-            await Task.Delay(50, TestContext.Current.CancellationToken);
-        }
-
-        Assert.False(Directory.Exists(folder));
+        await Polling.WaitForAsync(
+            () => Directory.Exists(folder),
+            exists => !exists,
+            $"Closing the connection did not delete {folder}.",
+            _deadline);
     }
 
     [Theory]
@@ -666,7 +665,7 @@ public sealed class PackageHostTests : IAsyncLifetime
         Assert.True(Assert.IsType<ResultMessage>(RunnerProtocol.Read(lines[1])).Output["done"]!.GetValue<bool>());
         Assert.DoesNotContain("axis-console-marker-4242424242", lines[1], StringComparison.Ordinal);
         Assert.Contains("axis-console-marker-4242424242", await error, StringComparison.Ordinal);
-        Assert.Equal(0, runner.ExitCode);
+        CommandAssert.Exit(0, runner.ExitCode, await error);
     }
 
     [Fact]
@@ -675,8 +674,8 @@ public sealed class PackageHostTests : IAsyncLifetime
     {
         SkipOnWindows();
         using var test = new BuildTest("""{ "Results": [] }""", node: true);
-        var (exitCode, _) = await test.RunAsync();
-        Assert.Equal(PackageBuildCommand.Built, exitCode);
+        var (exitCode, output) = await test.RunAsync();
+        CommandAssert.Exit(PackageBuildCommand.Built, exitCode, output);
         await using var host = new RunnerHost(test.Extensions.Path, TestRunnerCommand.Create(), _log);
         var endpoint = await host.StartAsync(new IPEndPoint(IPAddress.Loopback, 0), CancellationToken.None);
 

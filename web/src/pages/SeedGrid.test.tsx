@@ -10,7 +10,7 @@ import { TextProvider } from '../platform/TextProvider'
 import { seedProblems, type SeedField } from '../platform/seedValues'
 import { ThemeModeProvider } from '../platform/theme'
 import { useThemeMode } from '../platform/themeMode'
-import { chooseOption, optionTexts } from '../test/antd'
+import { buttonColor, buttonVariant, chooseOption, optionTexts } from '../test/antd'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { SeedGrid } from './SeedGrid'
 
@@ -207,17 +207,17 @@ describe('SeedGrid', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Delete$/)
   })
 
-  it('puts Add record on the right of the heading and nowhere else in the part', () => {
+  it('puts Add record on the records table toolbar in the main role, and nowhere else in the part', () => {
     renderGrid()
 
     const part = screen.getByTestId('studio-section-records')
     const body = screen.getByTestId('studio-field-/records')
+    const actions = within(body).getByTestId('axis-table-actions')
+    const add = within(actions).getByRole('button', { name: 'Add record' })
+    expect(buttonColor(add)).toBe('primary')
+    expect(buttonVariant(add)).toBe('outlined')
     expect(within(part).getAllByRole('button', { name: 'Add record' })).toHaveLength(1)
-    expect(within(body).queryByRole('button', { name: 'Add record' })).toBeNull()
-    expect(
-      within(part).getByRole('button', { name: 'Add record' }).compareDocumentPosition(body) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy()
+    expect(within(part).queryByRole('heading', { name: /Add record/ })).toBeNull()
   })
 
   it('keeps Add record off when the editor is read-only', () => {

@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Axis.Configuration.Tests;
 using Axis.Data.Naming;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.RecordApiFixture;
@@ -95,14 +96,14 @@ public sealed class DataChangeTriggerTests(TriggerApiFixture fixture) : IClassFi
         var details = await fixture.ScalarAsync(
             "SELECT details::text FROM axis.audit_records WHERE record_id = @record AND action = 'process.started'",
             ("record", id));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             new JsonObject
             {
                 ["processId"] = fixture.ProcessId("Review"),
                 ["releaseId"] = fixture.ReleaseId,
                 ["trigger"] = "ReviewNewTickets",
             },
-            JsonNode.Parse((string)details!)));
+            JsonNode.Parse((string)details!));
         Assert.Equal(1L, await fixture.CountAsync(
             "SELECT count(*) FROM axis.audit_records WHERE record_id = @record AND action = 'process.started' AND actor = 'system' AND actor_name IS NULL",
             ("record", id)));

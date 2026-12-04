@@ -115,7 +115,8 @@ internal sealed class AuthoringRealm(
 
         // A test that runs the checks can outlast the master realm's 60-second token, and SendAsync takes a fresh one.
         using var response = await SendAsync(HttpMethod.Delete, $"admin/realms/{_realm}");
-        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+            $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
         _http.Dispose();
     }
 
@@ -171,12 +172,8 @@ internal sealed class AuthoringRealm(
     // The realm accepts only the code of the current 30 seconds, so the sign-in waits for a window with time left in it.
     private static async Task<string> NextAuthenticatorCodeAsync()
     {
-        while (DateTimeOffset.UtcNow.ToUnixTimeSeconds() % 30 >= 27)
-        {
-            await Task.Delay(TimeSpan.FromMilliseconds(500), CancellationToken);
-        }
-
-        return DevelopmentTotp.CodeFromSecret(AuthenticatorSecret, DateTimeOffset.UtcNow);
+        var at = await DevelopmentTotp.CodeWindowAsync();
+        return DevelopmentTotp.CodeFromSecret(AuthenticatorSecret, at);
     }
 
     // The realm role goes into the roles claim of both clients. The agent client's full scope is off, so each client gets a scope mapping for the role.

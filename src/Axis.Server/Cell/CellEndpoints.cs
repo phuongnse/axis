@@ -110,6 +110,10 @@ namespace Axis.Server.CellApi;
 /// and writes nothing.
 /// </para>
 /// <para>
+/// <c>PUT /api/cell/tenants/{id}/subscription</c> stores the cell's copy of a tenant's plan name, subscription state and next date, see
+/// <see cref="CellSubscriptions"/>. It applies at once with no job and writes no platform audit record, because the cell only shows the copy.
+/// </para>
+/// <para>
 /// <c>POST /api/cell/tenants/{id}/suspend</c>, <c>/resume</c> and <c>/read-only</c>, <c>DELETE /api/cell/tenants/{id}</c> and
 /// <c>POST /api/cell/tenants/{id}/deletion/cancel</c> queue a job in <c>platform.jobs</c> and answer <c>202</c> with
 /// <c>{ id, kind, tenantId, state, createdAt }</c> and a <c>Location</c> header of the job. The publisher's job runner changes the
@@ -220,6 +224,7 @@ internal static partial class CellEndpoints
         cell.MapPut("/tenants/{id}/operator-terms", (string id, CellOperatorTermsRequest? request, HttpContext http, CellPlatformWriter writer, TimeProvider time, CancellationToken cancellationToken) =>
             CellOperatorTerms.SetAsync(id, request, http.User.FindFirst(CellOperator.IdClaim)!.Value, http, writer, time, cancellationToken));
         cell.MapGet("/tenants/{id}/operator-terms/acceptances", CellOperatorTerms.ListAcceptancesAsync);
+        cell.MapPut("/tenants/{id}/subscription", CellSubscriptions.SetAsync);
         cell.MapPost("/tenants", CreateTenantAsync);
         cell.MapPost("/tenants/{id}/suspend", (string id, HttpContext http, NpgsqlDataSource dataSource, CancellationToken cancellationToken) =>
             QueueJobAsync("suspend", id, http, dataSource, cancellationToken));

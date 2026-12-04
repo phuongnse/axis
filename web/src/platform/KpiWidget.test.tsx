@@ -2,6 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
+import { cards } from '../test/antd'
 import { designTokensFor } from './designTokens'
 import { KpiWidget } from './KpiWidget'
 import type { KpiMetadata, NavigateAction, WidgetMetadata } from './site'
@@ -294,7 +295,7 @@ describe('KpiWidget', () => {
 
     const tile = await screen.findByTestId('kpi-tile')
     expect(tile.tagName).not.toBe('A')
-    expect(tile.querySelector('.ant-card')).toBeNull()
+    expect(cards(tile)).toEqual([])
     expect(tile).toHaveStyle({ borderStyle: 'solid', borderWidth: '1px' })
   })
 

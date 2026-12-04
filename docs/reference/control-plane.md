@@ -86,7 +86,9 @@ over a private network with mutual TLS.
   errors, and keeps each tenant's id and hosts. It reads every page of 100 tenants, because the
   directory's [correction](region-directory.md#picking-a-cell) removes any tenant that the list leaves
   out. A total that changes between pages, or ids that do not add up to the total, fails the read like
-  any other failed call. The correction uses the list.
+  any other failed call. The correction uses the list. The client also reads
+  `GET /api/cell/deleted-tenants/{id}` for a tombstone's `deletedAt`, which is empty when the cell
+  answers `404`. The correction uses it to [hold](region-directory.md#picking-a-cell) a purged tenant.
 - **One tenant.** The client also sends `DELETE /api/cell/tenants/{id}` with an `Idempotency-Key`
   and no body, and reads `GET /api/cell/tenants/{id}` for the tenant's `status`, which is empty when
   the cell answers `404`. The [subscription clock](subscriptions.md#one-clock) uses them.
@@ -212,7 +214,8 @@ The platform operator, who runs the cells, runs the control plane too, from the 
   next date of the tenant's `trialing` subscription, and prints the subscription's id and its new
   dates. `n` is a whole number from 1 to 365. A tenant whose subscription is not `trialing`, or that
   has none, is refused and nothing changes. The audit record has the action
-  `subscription.trialExtended` and the subscription as its subject. See
+  `subscription.trialExtended` and the subscription as its subject. The command also queues
+  `writeSubscription`, so the trial's end that the tenant sees moves with it. See
   [one clock](subscriptions.md#one-clock) for what the extension does to the emails.
 - **`email resend <job id> --operator <name>`.** Queues the email of a `sendEmail` job again as a
   new job, through the same helper as any email, so the payload is checked again against today's

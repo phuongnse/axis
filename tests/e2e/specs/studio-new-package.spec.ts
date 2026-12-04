@@ -3,6 +3,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { chromium, type Browser, type Page } from '@playwright/test'
 import { expect, test } from '../test'
+import { packageLabel } from '../../../web/src/platform/packageStarters.ts'
+import { text } from '../texts'
 import { startSpecPublisher } from '../ai-authoring'
 import { runAdmin } from '../admin-tool'
 import { waitForDialog } from '../dialogs'
@@ -29,6 +31,7 @@ const host = `${tenant}.localhost`
 const application = 'PackageTools'
 const packageId = 'purchasing-tools'
 const checksId = 'checks'
+const checksLabel = packageLabel(checksId)
 
 // The failing assertion is on line 10. The line numbers stay as they are, because the spec checks that line.
 const testChecks = [
@@ -99,7 +102,7 @@ test('a developer creates a package in Studio, opens its workspace, saves a file
     await expect.poll(() => studioDeveloper(developerPage), { timeout: 30_000 }).toBe(true)
 
     await newApplication(developerPage, host, application)
-    await newPackage(developerPage, packageId, 'TypeScript')
+    await newPackage(developerPage, packageId, 'shell.studio.packages.language.node')
 
     const row = developerPage
       .getByTestId('studio-packages')
@@ -126,9 +129,9 @@ test('a developer creates a package in Studio, opens its workspace, saves a file
     await developerPage.keyboard.type('// edited')
     // Escape closes the word completion, so Ctrl+S does not follow a picked word.
     await developerPage.keyboard.press('Escape')
-    await expect(developerPage.getByTestId('studio-package-status')).toContainText('1 unsaved file')
+    await expect(developerPage.getByTestId('studio-package-status')).toContainText(text('shell.studio.packages.unsavedOne'))
     await developerPage.keyboard.press('Control+S')
-    await expect(developerPage.getByTestId('studio-package-status')).toContainText('No unsaved files')
+    await expect(developerPage.getByTestId('studio-package-status')).toContainText(text('shell.studio.packages.unsavedNone'))
 
     // An invalid manifest saves, and the folder's check answers AXC0132 at its file in the Problems tab.
     await tree.getByText('axis-package.json', { exact: true }).click()
@@ -142,29 +145,29 @@ test('a developer creates a package in Studio, opens its workspace, saves a file
 
     // A folder and a file in it are made from the explorer's menus. Renaming the folder moves the file with it.
     await developerPage
-      .getByRole('region', { name: 'Files', exact: true })
-      .getByRole('button', { name: 'New', exact: true })
+      .getByRole('region', { name: text('shell.studio.packages.files'), exact: true })
+      .getByRole('button', { name: text('shell.studio.packages.new'), exact: true })
       .click()
-    await developerPage.getByRole('menuitem', { name: 'New folder…', exact: true }).click()
-    const newFolder = await waitForDialog(developerPage, 'New folder')
-    await newFolder.getByRole('textbox', { name: 'Name', exact: true }).fill('lib')
-    await newFolder.getByRole('button', { name: 'Create', exact: true }).click()
+    await developerPage.getByRole('menuitem', { name: text('shell.studio.packages.newFolder'), exact: true }).click()
+    const newFolder = await waitForDialog(developerPage, text('shell.studio.packages.newFolderTitle'))
+    await newFolder.getByRole('textbox', { name: text('shell.studio.packages.name'), exact: true }).fill('lib')
+    await newFolder.getByRole('button', { name: text('shell.studio.packages.create'), exact: true }).click()
 
     // The folder is made from its own menu, not F2: a click on a folder also folds it, and F2 acts on the clicked node.
     await tree.getByText('lib', { exact: true }).click({ button: 'right' })
-    await developerPage.getByRole('menuitem', { name: 'New file…', exact: true }).click()
-    const newFile = await waitForDialog(developerPage, 'New file')
-    await newFile.getByRole('textbox', { name: 'Name', exact: true }).fill('util.js')
-    await newFile.getByRole('button', { name: 'Create', exact: true }).click()
+    await developerPage.getByRole('menuitem', { name: text('shell.studio.packages.newFile'), exact: true }).click()
+    const newFile = await waitForDialog(developerPage, text('shell.studio.packages.newFileTitle'))
+    await newFile.getByRole('textbox', { name: text('shell.studio.packages.name'), exact: true }).fill('util.js')
+    await newFile.getByRole('button', { name: text('shell.studio.packages.create'), exact: true }).click()
     await expect(developerPage.getByRole('textbox', { name: 'lib/util.js', exact: true })).toBeVisible()
 
     await tree.getByText('lib', { exact: true }).click({ button: 'right' })
-    await developerPage.getByRole('menuitem', { name: 'Rename…', exact: true }).click()
+    await developerPage.getByRole('menuitem', { name: text('shell.studio.packages.rename'), exact: true }).click()
     const rename = await waitForDialog(developerPage, 'Rename lib')
-    const renameField = rename.getByRole('textbox', { name: 'Name', exact: true })
+    const renameField = rename.getByRole('textbox', { name: text('shell.studio.packages.name'), exact: true })
     await renameField.clear()
     await renameField.fill('shared')
-    await rename.getByRole('button', { name: 'Rename', exact: true }).click()
+    await rename.getByRole('button', { name: text('shell.studio.packages.renameOk'), exact: true }).click()
 
     await expect(tree.getByText('shared', { exact: true })).toBeVisible()
     await expect(tree.getByText('util.js', { exact: true })).toBeVisible()
@@ -179,16 +182,16 @@ test('a developer creates a package in Studio, opens its workspace, saves a file
 
     // A Python package with a test file. The file is written from the page, through the files route, so its session is used.
     await developerPage
-      .getByRole('navigation', { name: 'Menu', exact: true })
-      .getByRole('link', { name: 'Packages', exact: true })
+      .getByRole('navigation', { name: text('shell.navigation.menu'), exact: true })
+      .getByRole('link', { name: text('shell.studio.nav.packages'), exact: true })
       .click()
     await expect(developerPage).toHaveURL(/[?&]view=packages(&|$)/)
 
-    await developerPage.getByRole('button', { name: 'New package…', exact: true }).click()
-    const newPython = await waitForDialog(developerPage, 'New package')
-    await newPython.getByRole('textbox', { name: 'ID', exact: true }).fill(checksId)
-    await pickOption(newPython.getByRole('combobox', { name: 'Language', exact: true }), 'Python')
-    await newPython.getByRole('button', { name: 'Create', exact: true }).click()
+    await developerPage.getByRole('button', { name: text('shell.studio.newPackage.button'), exact: true }).click()
+    const newPython = await waitForDialog(developerPage, text('shell.studio.newPackage.title'))
+    await newPython.getByRole('textbox', { name: text('shell.studio.newPackage.id'), exact: true }).fill(checksId)
+    await pickOption(newPython.getByRole('combobox', { name: text('shell.studio.newPackage.language'), exact: true }), 'Python')
+    await newPython.getByRole('button', { name: text('shell.studio.newResource.create'), exact: true }).click()
     await expect(newPython).toBeHidden({ timeout: 30_000 })
 
     const written = await developerPage.evaluate(
@@ -206,9 +209,9 @@ test('a developer creates a package in Studio, opens its workspace, saves a file
       .getByTestId('studio-packages')
       .getByRole('row')
       .filter({ has: developerPage.getByTestId(`studio-package-${checksId}`) })
-    await checksRow.getByRole('link', { name: 'Checks', exact: true }).click()
+    await checksRow.getByRole('link', { name: checksLabel, exact: true }).click()
     await expect(developerPage).toHaveURL(new RegExp(`[?&]package=${checksId}(&|$)`))
-    await expect(developerPage.getByRole('heading', { name: 'Checks', exact: true })).toBeVisible()
+    await expect(developerPage.getByRole('heading', { name: checksLabel, exact: true })).toBeVisible()
     await expect(
       developerPage.getByTestId('studio-package-tree').getByText('test_checks.py', { exact: true }),
     ).toBeVisible()
@@ -228,14 +231,14 @@ test('a developer creates a package in Studio, opens its workspace, saves a file
         Extensions__Runners__ProxyPort: '0',
       })
 
-      await developerPage.getByRole('button', { name: 'Build', exact: true }).click()
+      await developerPage.getByRole('button', { name: text('shell.studio.packages.build'), exact: true }).click()
       // The publisher may wait for the other publishers' locks first, so the build waits longer than a page's usual wait.
-      await expect(developerPage.getByTestId('studio-package-build-state')).toHaveText('Built', { timeout: 180_000 })
+      await expect(developerPage.getByTestId('studio-package-build-state')).toHaveText(text('shell.studio.packages.buildSucceeded'), { timeout: 180_000 })
       await expect(developerPage.getByTestId('studio-package-build-output')).toContainText(
         `Checked the manifest of ${checksId} 0.1.0.`,
       )
 
-      await developerPage.getByRole('button', { name: 'Run tests', exact: true }).click()
+      await developerPage.getByRole('button', { name: text('shell.studio.runTests'), exact: true }).click()
       await expect(passed).toHaveCount(1, { timeout: 180_000 })
       await expect(failed).toHaveCount(1)
       await expect(passed).toContainText('test_checks.ChecksCase.test_passes')
@@ -252,9 +255,9 @@ test('a developer creates a package in Studio, opens its workspace, saves a file
       )
       expect(broken).toBe(200)
 
-      await developerPage.getByRole('button', { name: 'Build', exact: true }).click()
-      await expect(developerPage.getByTestId('studio-package-build-state')).toHaveText('Failed', { timeout: 180_000 })
-      await output.getByRole('tab', { name: 'Problems', exact: true }).click()
+      await developerPage.getByRole('button', { name: text('shell.studio.packages.build'), exact: true }).click()
+      await expect(developerPage.getByTestId('studio-package-build-state')).toHaveText(text('shell.studio.packages.buildFailed'), { timeout: 180_000 })
+      await output.getByRole('tab', { name: text('shell.studio.problems.title'), exact: true }).click()
       await output.getByRole('link', { name: 'packages/checks/broken.py', exact: true }).click()
       await expect(developerPage).toHaveURL(/[?&]file=broken\.py&line=2(&|$)/)
       await expect(developerPage.getByTestId('studio-package-status')).toContainText('Line 2, column 1')
@@ -269,7 +272,7 @@ test('a developer creates a package in Studio, opens its workspace, saves a file
 
     // The failed test's place is a link to its file at that line. The Tests tab holds the last test run, so the build's
     // Output tab is left first.
-    await output.getByRole('tab', { name: 'Tests', exact: true }).click()
+    await output.getByRole('tab', { name: text('shell.studio.packages.tests'), exact: true }).click()
     await failed.getByRole('link', { name: 'packages/checks/test_checks.py, line 10', exact: true }).click()
     await expect(developerPage).toHaveURL(/[?&]file=test_checks\.py&line=10(&|$)/)
     await expect(developerPage.getByTestId('studio-package-status')).toContainText('Line 10, column 1')

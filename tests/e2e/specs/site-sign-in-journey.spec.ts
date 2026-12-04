@@ -1,6 +1,7 @@
 import type { Browser, Page } from '@playwright/test'
 import { expect, test } from '../test'
 import { logInAtKeycloak, signInUsername } from '../keycloak'
+import { escapeRegExp, signInText, text } from '../texts'
 
 // A site lists the sign-ins it allows. Purchasing allows accounts and the company provider, which brokers to the
 // `company` realm that plays the organization's own identity provider. The Service desk allows only accounts, and the
@@ -25,7 +26,7 @@ async function inFreshContext(browser: Browser, baseURL: string, body: (page: Pa
 /** Opens `address` while signed out and clicks **Sign in** on the prompt. */
 async function startSignIn(page: Page, address: string) {
   await page.goto(address)
-  await page.getByTestId('sign-in-prompt').getByRole('button', { name: 'Sign in', exact: true }).click()
+  await page.getByTestId('sign-in-prompt').getByRole('button', { name: text('shell.account.signIn'), exact: true }).click()
 }
 
 /** Signs Pat in on the default Keycloak login page of the `company` realm. Pat has no code. */
@@ -43,7 +44,7 @@ test('Pat signs in to Purchasing through the organization, an account signs in t
 
   await inFreshContext(browser, base, async (page) => {
     await startSignIn(page, '/purchasing')
-    await page.getByRole('button', { name: 'Continue with Example Company', exact: true }).click()
+    await page.getByRole('button', { name: signInText('axisContinueWith', { 0: 'Example Company' }), exact: true }).click()
     await logInAtCompany(page)
 
     await expect(page).toHaveURL((url) => url.href.startsWith(`${base}/purchasing`))
@@ -58,7 +59,7 @@ test('Pat signs in to Purchasing through the organization, an account signs in t
   await inFreshContext(browser, base, async (page) => {
     await startSignIn(page, '/service-desk')
     await expect(signInUsername(page)).toBeVisible()
-    await expect(page.getByRole('button', { name: /^Continue with/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: new RegExp('^' + escapeRegExp(signInText('axisContinueWith', { 0: '' }))) })).toHaveCount(0)
     await logInAtKeycloak(page, 'agent')
 
     await expect(page).toHaveURL((url) => url.href.startsWith(`${base}/service-desk`))
@@ -78,6 +79,6 @@ test('Pat signs in to Purchasing through the organization, an account signs in t
     await logInAtCompany(page)
 
     await expect(page).toHaveURL(`${base}/?signIn=failed`)
-    await expect(page.getByRole('alert').filter({ hasText: 'Sign-in did not finish.' })).toBeVisible()
+    await expect(page.getByRole('alert').filter({ hasText: text('shell.home.signInFailed') })).toBeVisible()
   })
 })

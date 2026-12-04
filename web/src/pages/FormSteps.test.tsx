@@ -4,12 +4,13 @@ import { ConfigProvider } from 'antd'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
+import { designTokensFor } from '../platform/designTokens'
 import { TextProvider } from '../platform/TextProvider'
 import type { StudioNames } from '../platform/studio'
 import { StudioNamesContext } from '../platform/studioNames'
 import { ThemeModeProvider } from '../platform/theme'
 import { useThemeMode } from '../platform/themeMode'
-import { chooseOption, emptyDescription, optionTexts, shownDropdown, shownMenu } from '../test/antd'
+import { buttonVariant, chooseOption, emptyDescription, optionTexts, shownDropdown } from '../test/antd'
 import { FormSteps } from './FormSteps'
 import { LabelTextsContext } from './labelTextsContext'
 
@@ -65,12 +66,9 @@ function renderSteps(value: unknown, onChange = vi.fn(), available: unknown = se
   return onChange
 }
 
-/** Opens the "…" menu of the step at `index` and returns the menu. */
-async function openStepMenu(index: number) {
-  await userEvent.click(
-    within(screen.getByTestId(`studio-field-/steps/${index}`)).getByRole('button', { name: 'Actions' }),
-  )
-  return within(await shownMenu('Actions'))
+/** The icon button `name` of the step at `index`: Move up, Move down or Delete step, named by its tooltip. */
+function stepButton(index: number, name: string): HTMLElement {
+  return within(screen.getByTestId(`studio-field-/steps/${index}`)).getByRole('button', { name })
 }
 
 afterEach(() => localStorage.clear())
@@ -78,7 +76,7 @@ afterEach(() => localStorage.clear())
 describe.each(['light', 'dark'])('FormSteps in %s mode', (mode) => {
   beforeEach(() => localStorage.setItem('axis.themeMode', mode))
 
-  it('renders inside the theme root with a row per step and a "…" menu on each', () => {
+  it('renders inside the theme root with a row per step and three icon buttons on each', () => {
     renderSteps(steps)
 
     const root = screen.getByTestId('studio-field-/steps')
@@ -87,7 +85,10 @@ describe.each(['light', 'dark'])('FormSteps in %s mode', (mode) => {
     for (const index of [0, 1]) {
       const row = screen.getByTestId(`studio-field-/steps/${index}`)
       expect(row).toBeVisible()
-      expect(within(row).getByRole('button', { name: 'Actions' })).toBeVisible()
+      for (const name of ['Move up', 'Move down', 'Delete step']) {
+        expect(within(row).getByRole('button', { name })).toBeVisible()
+      }
+      expect(within(row).queryByRole('button', { name: 'Actions' })).toBeNull()
     }
     expect(screen.getByRole('button', { name: 'Add step' })).toBeVisible()
   })
@@ -127,38 +128,33 @@ describe('FormSteps', () => {
     renderSteps(steps)
 
     const part = screen.getByTestId('studio-section-steps')
-    expect(within(part).getByRole('button', { name: 'Add step' })).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(within(part).getByRole('button', { name: 'Add step' }))).toBe('outlined')
   })
 
-  it('keeps no step button of its own in a row: each step moves and deletes from its menu', () => {
+  it('shows Move up, Move down and Delete step as three icon buttons in that order, with no Actions menu', () => {
     renderSteps(steps)
 
-    for (const index of [0, 1]) {
-      const row = within(screen.getByTestId(`studio-field-/steps/${index}`))
-      expect(row.queryByRole('button', { name: 'Move up' })).toBeNull()
-      expect(row.queryByRole('button', { name: 'Move down' })).toBeNull()
-      expect(row.queryByRole('button', { name: 'Delete step' })).toBeNull()
-    }
-  })
-
-  it('lists Move up, Move down, a divider and a destructive Delete step last in each step menu', async () => {
-    renderSteps(steps)
-
-    await userEvent.click(within(screen.getByTestId('studio-field-/steps/0')).getByRole('button', { name: 'Actions' }))
-    const menu = await shownMenu('Actions')
-    const entries = menu.querySelectorAll('[role="menuitem"], [role="separator"]')
+    const row = screen.getByTestId('studio-field-/steps/0')
     expect(
-      Array.from(entries, (entry) => (entry.getAttribute('role') === 'separator' ? '---' : entry.textContent)),
-    ).toEqual(['Move up', 'Move down', '---', 'Delete step'])
-    expect(within(menu).getByRole('menuitem', { name: 'Delete step' })).toHaveClass('ant-dropdown-menu-item-danger')
+      within(row)
+        .getAllByRole('button', { name: /^(Move up|Move down|Delete step)$/ })
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Move up', 'Move down', 'Delete step'])
+    expect(stepButton(0, 'Move up').querySelector('.anticon-arrow-up')).not.toBeNull()
+    expect(stepButton(0, 'Move down').querySelector('.anticon-arrow-down')).not.toBeNull()
+    expect(stepButton(0, 'Delete step').querySelector('.anticon-delete')).not.toBeNull()
+    expect(stepButton(0, 'Delete step')).toHaveStyle({ color: designTokensFor('light').colour.dangerText })
+    expect(within(row).queryByRole('button', { name: 'Actions' })).toBeNull()
   })
 
-  it('hides Add step and every step menu when the editor is read-only', () => {
+  it('hides Add step and every step button when the editor is read-only', () => {
     renderSteps(steps, vi.fn(), sections, true)
 
     expect(screen.getByTestId('studio-field-/steps/0')).toBeVisible()
     expect(screen.queryByRole('button', { name: 'Add step' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Actions' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Move up' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Delete step' })).toBeNull()
   })
 
   it('adds the first step by creating the steps', async () => {
@@ -195,25 +191,20 @@ describe('FormSteps', () => {
   it('moves a step down and up by swapping it with its neighbour', async () => {
     const onChange = renderSteps(steps)
 
-    await userEvent.click((await openStepMenu(0)).getByRole('menuitem', { name: 'Move down' }))
+    await userEvent.click(stepButton(0, 'Move down'))
     expect(onChange).toHaveBeenLastCalledWith('/steps', [steps[1], steps[0]])
 
-    await userEvent.click((await openStepMenu(1)).getByRole('menuitem', { name: 'Move up' }))
+    await userEvent.click(stepButton(1, 'Move up'))
     expect(onChange).toHaveBeenLastCalledWith('/steps', [steps[1], steps[0]])
   })
 
-  it('cannot move the first step up or the last step down', async () => {
+  it('cannot move the first step up or the last step down', () => {
     renderSteps(steps)
 
-    expect(await (await openStepMenu(0)).findByRole('menuitem', { name: 'Move up' })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    )
-    await userEvent.click(document.body)
-    expect(await (await openStepMenu(1)).findByRole('menuitem', { name: 'Move down' })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    )
+    expect(stepButton(0, 'Move up')).toBeDisabled()
+    expect(stepButton(1, 'Move down')).toBeDisabled()
+    expect(stepButton(0, 'Move down')).toBeEnabled()
+    expect(stepButton(1, 'Move up')).toBeEnabled()
   })
 
   it('lists only the named sections and gives the step the one picked', async () => {
@@ -232,7 +223,7 @@ describe('FormSteps', () => {
   it('removes one step by its place and removes the steps when the last one goes', async () => {
     const onChange = renderSteps(steps)
 
-    await userEvent.click((await openStepMenu(1)).getByRole('menuitem', { name: 'Delete step' }))
+    await userEvent.click(stepButton(1, 'Delete step'))
 
     expect(onChange).toHaveBeenLastCalledWith('/steps/1', undefined)
   })
@@ -240,7 +231,7 @@ describe('FormSteps', () => {
   it('removes /steps when the only step is removed', async () => {
     const onChange = renderSteps([steps[0]])
 
-    await userEvent.click((await openStepMenu(0)).getByRole('menuitem', { name: 'Delete step' }))
+    await userEvent.click(stepButton(0, 'Delete step'))
 
     expect(onChange).toHaveBeenLastCalledWith('/steps', undefined)
   })

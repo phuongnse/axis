@@ -11,11 +11,12 @@ namespace Axis.Server.Tests;
 /// Each instrument of the <c>Axis</c> meter records only the attribute keys that the
 /// <see href="../../docs/reference/process-execution.md#worker-metrics">worker metrics</see> table lists for it, or the
 /// <see href="../../docs/reference/health-checks.md">health checks</see> section for the server's gauge, or the
-/// <see href="../../docs/reference/tenant-backup-and-restore.md#backups-in-a-cell">backups in a cell</see> section for the backup gauge.
+/// <see href="../../docs/reference/tenant-backup-and-restore.md#backups-in-a-cell">backups in a cell</see> section for the backup gauge, or
+/// <see href="../../docs/reference/publisher.md#publisher">the publisher</see> for its round counter.
 /// </summary>
 public sealed class AxisMetricsTests
 {
-    // The table in docs/reference/process-execution.md and the health checks section of docs/architecture.md and the backups in a cell section of docs/reference/tenant-backup-and-restore.md, as metric name to the attribute keys it may carry.
+    // The table in docs/reference/process-execution.md and the health checks section of docs/architecture.md and the backups in a cell section of docs/reference/tenant-backup-and-restore.md and docs/reference/publisher.md#publisher, as metric name to the attribute keys it may carry.
     private static readonly Dictionary<string, string[]> _allowed = new(StringComparer.Ordinal)
     {
         ["axis.work_items.duration"] = ["axis.tenant", "axis.work_item.kind", "axis.outcome"],
@@ -32,6 +33,7 @@ public sealed class AxisMetricsTests
         ["axis.backup.last_success"] = ["axis.tenant"],
         ["axis.worker.active_tenants"] = [],
         ["axis.worker.polls"] = ["axis.poll.found"],
+        ["axis.publisher.rounds"] = ["axis.publisher.loop"],
         ["axis.backup.restore_check"] = ["axis.tenant"],
     };
 
@@ -57,6 +59,7 @@ public sealed class AxisMetricsTests
         var tenantDatabases = new TenantDatabaseGauge(services.GetRequiredService<IMeterFactory>());
         var rateLimitRefusals = new RateLimitRefusals(services.GetRequiredService<IMeterFactory>());
         var workerPolls = new WorkerPollMetrics(services.GetRequiredService<IMeterFactory>());
+        var publisherRounds = new PublisherRoundMetrics(services.GetRequiredService<IMeterFactory>());
 
         void Record<T>(Instrument instrument, T measurement, ReadOnlySpan<KeyValuePair<string, object?>> tags, object? state)
             where T : struct
@@ -93,6 +96,8 @@ public sealed class AxisMetricsTests
         workerPolls.ObserveActiveTenants(() => 2);
         workerPolls.RecordPoll(true);
         workerPolls.RecordPoll(false);
+        publisherRounds.RecordRound(false);
+        publisherRounds.RecordRound(true);
         listener.RecordObservableInstruments();
 
         Assert.Equal([.. _allowed.Keys.Order(StringComparer.Ordinal)], [.. published.Order(StringComparer.Ordinal)]);

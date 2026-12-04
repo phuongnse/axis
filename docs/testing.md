@@ -18,15 +18,17 @@ Every acceptance criterion maps to at least one of these levels. The commands th
 
 These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a machine can check.
 
-- **Locators.** Playwright specs find elements by role, accessible name and ARIA state, and never
-  select a class of the UI library. `scripts/lint.sh` fails when a file under `tests/` names a class
-  that starts with `ant-`.
-- **Exact names.** A string name or text passed to `getByRole`, `getByLabel`, `getByText` or
-  `getByTitle` comes with `exact: true`, and only a pattern matches part of a name: a regular
-  expression, `new RegExp(...)`, `fieldLabel(...)` or a `const` that holds one. The oxlint rule
-  `axis/exact-locators` of Axis's plugin enforces this on `tests/e2e`, and `scripts/lint.sh` runs it. A
-  name or options that the rule cannot see, such as a function parameter, need `exact: true` where
-  the call shows it.
+- **Locators.** Tests find elements by role, accessible name and ARIA state, and never select a class
+  of the UI library. A Vitest test that needs a part no role tells finds it through a helper of
+  `web/src/test/antd.ts`, the one file that may name a class. `scripts/check-ant-classes.mjs`, which
+  `scripts/lint.sh` runs, refuses a class that starts with `ant-` in any other file under `tests/` and in
+  the code and styles of `web/`, and ignores the package name `@ant-design/`.
+- **Exact names.** A string name or text passed to `getByRole`, `getByLabel`, `getByText`,
+  `getByTitle` or `getByPlaceholder` comes with `exact: true`, and only a pattern matches part of a
+  name: a regular expression, `new RegExp(...)`, `fieldLabel(...)`, `textPattern(...)` or a `const`
+  that holds one. The oxlint rule `axis/exact-locators` of Axis's plugin enforces this on
+  `tests/e2e`, and `scripts/lint.sh` runs it. A name or options that the rule cannot see, such as a
+  function parameter, need `exact: true` where the call shows it.
 - **Selects.** Specs pick select options only through the helpers in `tests/e2e/select.ts`. The
   helpers never click an option, because a click can land without choosing it when the open list is
   placed again between the mouse going down and up. They type the option into an editable select,
@@ -42,13 +44,16 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
   `tests/e2e/dialogs.ts`. A dialog zooms in when it opens, and a click during the zoom is lost, so
   `waitForDialog` returns the dialog once it is fully opaque and its opening animation has ended.
   `confirmDialog` waits the same way before it clicks its button, and retries until the dialog
-  closes. The same rule fails when a file under `tests/e2e/specs/` calls `getByRole('dialog')`
+  closes. The same rule fails when a file under `tests/e2e/specs/` or `tests/e2e/ui/` calls `getByRole('dialog')`
   itself.
 - **Elapsed time.** Only `*PerformanceTests` classes may assert on elapsed time, because they run
   alone. Other tests prove a bound with a count, such as the steps used or the nodes inlined, and show
   that nothing waited through an outcome. `scripts/lint.sh` fails when a test file that is not named
   `*PerformanceTests.cs` uses `Stopwatch`, `.Elapsed` or `GetElapsedTime`. A polling deadline built on
   `DateTime.UtcNow` only ends a wait and is allowed.
+- **Object store.** A test reaches MinIO only through the helpers of `MinioFixture`, which wait for
+  the final server and retry a dropped connection. `scripts/lint.sh` fails when a test file other than
+  `MinioFixture.cs` names `IAmazonS3`, `AmazonS3Client` or `AmazonS3Config`, or calls `.NewClient()`.
 - **Absent values.** A test that asserts a value is absent from a log entry or a message uses a
   marker that cannot appear there by chance. Record ids are UUIDv7 hex, so a short number or a hex
   word can match one: use a number of ten or more digits.
@@ -86,6 +91,116 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
      test whose section or decision asks for one whole flow keeps it.
   4. **Otherwise the owner decides.** When none of these fits, the owner decides, and the test keeps what it
      proves rather than being narrowed.
+- **Texts by key.** A test of the platform finds and checks each screen text by
+  its key in the text resources, through `text()` or `textPattern()` of its runner's helper, so a
+  reworded text changes no test and a removed key fails the type check. The texts of an application,
+  which a test or a sample writes, stay as written.
+  - **Playwright specs.** `text(key, values?)` and `textPattern(key, values?)` of
+    `tests/e2e/texts.ts` give a platform text by its key in `en.json`, and a wrong key fails the type
+    check of `tests/e2e`. The oxlint rule `axis/platform-texts` of Axis's plugin refuses a string that
+    equals a platform text in a spec or a helper under `tests/e2e`. It checks the `getByRole` name,
+    the first argument of `getByText`, `getByLabel`, `getByTitle`, `getByPlaceholder` and
+    `fieldLabel`, the text of `toHaveText`, `toContainText` and `toHaveAccessibleName`, and the name
+    given to `waitForDialog` and `confirmDialog`. `tests/e2e/platform-texts-baseline.json` lists, per
+    file, the platform texts not moved yet. Lint fails on a text the baseline does not list, and on a
+    listed text the file no longer uses, so the list only shrinks. An application's text that equals a
+    platform text comes through `pickerLabel`, or through `applicationText(folder, key)` of
+    `tests/e2e/picker-labels.ts`. `applicationText` reads the key from the application's or module's own
+    `texts/en.json`. `signInText(key, values?)` gives a text of the Keycloak sign-in pages by its key in
+    `web/keycloak-theme/messages/messages_en.properties`, and fills its `{0}` placeholders from `values` as `text()` does, and `signUpPageText(key)` gives a sign-up page
+    text by its key in `web/sign-up/texts.ts`. Application data that is not a text, such as a package input
+    field name, is read from the file that defines it.
+    - **Shared helpers.** The shared helpers of `tests/e2e`, outside `specs/`, `ui/` and the `*.test.ts`
+      files, hold no platform text written out. A test in `tests/e2e/texts.test.ts` fails when the
+      baseline names any other file.
+  - **Vitest tests.** _(planned, #5465)_ Lint refuses a platform text written out in a Vitest test.
+- **Errors by type.** _(planned, #5481)_ A .NET test checks a problem answer by its `type`, not its
+  title, through a shared assertion that prints the whole answer when it fails.
+- **Waits.** A test waits for a state through the shared helpers of its runner,
+  never for a time. In every .NET test project, waits go through `Polling`. `scripts/lint.sh` runs
+  `scripts/check-test-waits.mjs`, which refuses `Task.Delay` and `Thread.Sleep` in every `.cs` file under
+  `tests/` and `controlplane/tests/`. Only the shared helpers `tests/Axis.Server.Tests/Polling.cs` and the
+  retry pause in `tests/Axis.Integration.Tests/MinioFixture.cs` may call them.
+  - **.NET waits.** A .NET test waits on a value through `Polling.WaitForAsync` in
+    `tests/Axis.Server.Tests/Polling.cs`. It reads the value every 50 ms, for up to 30 seconds unless the
+    caller gives a time-out, and returns the first value that meets the condition. On a time-out the test
+    fails with one line: the caller's text, then `Last value:` and the last value read. A string prints as
+    it is, a sequence as its items in brackets, such as `[a, b]`, and null as `null`.
+  - **Nothing happened.** A check that something did not happen first waits for the signal that the
+    step it watches has run. A .NET test counts one host's counter through `ScopedCounter`, and for the
+    publisher the signal is `axis.publisher.rounds`, see [the publisher](reference/publisher.md#publisher).
+    A .NET worker test waits through `WorkerPolls.WaitForRoundAsync` in
+    `tests/Axis.Integration.Tests/WorkerPolls.cs` until the host's `axis.worker.polls` count has risen by
+    two for each ready tenant it polls, so a whole round ran after the step. A test that listens on `axis_work` checks the
+    signals that came before its own marker, through `WorkSignalListener.SignalsBeforeMarkerAsync`. A bound
+    on elapsed time stays in a `*PerformanceTests` class.
+  - **Leases.** A test that waits out a work item's lease waits through `WorkItemLeases.WaitUntilEndedAsync` in
+    `tests/Axis.Integration.Tests/WorkItemLeases.cs`, until the lease has passed by the database clock.
+    Oxlint's `axis/wait-for-state` refuses `waitForTimeout` in every Playwright spec and helper under
+    `tests/e2e`.
+  - **Page states.** A Playwright step that picks between page states waits until one of them shows,
+    through `waitForOneOf` in `tests/e2e/states.ts`. It returns the state's key, and an earlier key wins
+    when several show. A step that must reach an end state retries inside `toPass`.
+  - **Reads that decide.** A read that decides what a Playwright step does next is a retrying assertion,
+    a `toPass` block or `waitForOneOf`. Oxlint's `axis/wait-for-state` refuses `isVisible()`, `isHidden()`
+    or `count()` written directly in the condition of an `if`, a ternary or a loop. It accepts such a read
+    in the callback of `toPass` or `expect.poll`, because that block retries.
+  - **Vitest waits.** A Vitest test shows that nothing happened through `expectNothingHappened` in
+    `web/src/test/nothingHappened.ts`. With fake timers it runs the pending timers and the promises
+    they start, and with real timers it waits for the signal that the watched step has run. Then it
+    runs the check. A test that waits for something to happen waits for that state with `waitFor`.
+    Testing Library's `asyncUtilTimeout` is set once in `web/src/test/setup.ts`, below Vitest's `testTimeout`, so a
+    failed wait reports its last state before the test times out. A wait passes no time-out of its own, so every
+    wait uses that one. Only the design system's state previews under `web/src/designSystem/` keep a longer one.
+    `web/src/test/waitTimeouts.test.ts` fails when a Vitest test file or a helper in `web/src/test/` defines a
+    constant that holds a wait time-out, or when a test file outside `web/src/designSystem/` passes one to a wait.
+    Oxlint's `axis/no-sleep` refuses a sleep built on `setTimeout` in every `*.test.ts` and
+    `*.test.tsx` file under `web/`. The shared helpers in `web/src/test/` stay outside the rule.
+  - **Today's date.** A .NET test that needs today's date takes it from a fixed clock or from the
+    server. `scripts/lint.sh` runs `scripts/check-test-clock.mjs`, which fails when a `.cs` file of a
+    `*.Tests` project under `tests/`, `controlplane/tests/` or `samples/packages/` takes a year, a date
+    or a `yyyy`, `MM` or `dd` format from `DateTime.UtcNow`, `DateTime.Now`, `DateTime.Today`,
+    `DateTimeOffset.UtcNow`, `DateTimeOffset.Now` or `TimeProvider.System.GetUtcNow()`. A polling
+    deadline, a full timestamp such as `"O"` and a test clock that starts at the real time stay allowed.
+- **Failure messages.** An assertion prints its expected and actual values.
+  - **JSON comparisons.** In every .NET test project, a JSON comparison goes through `JsonAssert.Equal` in
+    `tests/Axis.Configuration.Tests/JsonAssert.cs`. It passes exactly when `JsonNode.DeepEquals` does, so
+    the order of an object's properties does not count. A failure names the path of the first difference,
+    such as `$.items[1].name`, and prints both documents. `scripts/check-test-assertions.mjs` refuses
+    `Assert.True` and `Assert.False` over `DeepEquals`, with or without a message.
+  - **Exit codes.** A .NET test checks the exit code of a command through `CommandAssert.Exit` in
+    `tests/Axis.Configuration.Tests/CommandAssert.cs`, or through `AdminResult.AssertExit`. A failure prints
+    both codes and the command's output and error text. `scripts/check-test-assertions.mjs` refuses
+    `Assert.Equal` or `Assert.NotEqual` against `Exit`, `ExitCode`, `exit` or `exitCode`, and `==` or `!=` on
+    them in `Assert.True` or `Assert.False`.
+  - **Compound conditions.** In every .NET test project, `scripts/check-test-assertions.mjs` refuses
+    `Assert.True` or `Assert.False` with no message over `&&`, `||` or a LINQ call. Assert the values with
+    `Assert.Contains`, `Assert.Equal` or `Assert.Empty`, split the condition, or add a message that prints them.
+  - **Vitest failures.** A failed Vitest query or a timed-out `waitFor` shows the focused element and
+    each open dialog, menu or list with its accessible tree, in place of a page dump, through
+    `web/src/test/queryErrors.ts`. The oxlint rule `axis/no-compound-boolean-assertion` refuses
+    `expect` over `&&`, `||`, `.some(`, `.every(`, `.includes(` or `.has(` with a boolean matcher, and
+    `scripts/lint.sh` runs it.
+- **Test levels.** Each level proves what it alone can, as
+  [D176](decisions/d176-tests-find-what-they-check-by-stable-handles-a-browser-test-runs-once-more-before-it-fails-and-every-failure-shows-its-cause.md)
+  says. The design system's previews and contrast, and the select helper's own test, run in the
+  [`ui` check](development.md#ui-tests), with no server.
+  - **Integration classes.** Every class of an integration test project reaches a test container, except a
+    `*PerformanceTests` class, which only `scripts/performance.sh` runs. A class that needs none lives in the
+    unit test project of the code it tests. `scripts/check-integration-classes.mjs` fails and names each test
+    class whose file leads to no file that builds a container, and each `*PerformanceTests` class that is
+    outside the `PerformanceTiming` collection.
+  - **Vitest motion.** Every Vitest test runs under reduced motion: the default `matchMedia` stub in
+    `web/src/test/setup.ts` answers `(prefers-reduced-motion: reduce)` as matched, so under
+    `ThemeModeProvider` dialogs, menus and dropdowns close at once. Most `matchMedia` stubs go through
+    `stubMatchMedia` in `web/src/test/matchMedia.ts`, and a test that proves an animation asks for
+    motion there with `reducedMotion: false`. The theme test in `web/src/platform/theme.test.tsx` keeps
+    its own stubs as the exception.
+  - **Vitest state.** After each Vitest test, `web/src/test/setup.ts` resets keyboard-focus tracking, the host
+    site of site links, the API guard and the side panel width kept in memory, and puts back the address the
+    file started at. It also restores every function that `vi.spyOn` replaced, so a test creates its spies in
+    the test or in `beforeEach`. `web/src/test/cleanState.test.tsx` shows each one back at its start in the
+    next test.
 
 ## Shared test services
 
@@ -103,6 +218,11 @@ The integration tests share their containers, so a run starts each service at mo
   `pg_stat_activity` filter on `current_database()`, so they neither see nor end other classes'
   sessions. Tests that count or drop scenario databases use the scenario role `axis_scenario_counted`,
   act only on its databases, and share one collection, so they never drop each other's.
+- **Control plane.** The control plane's integration tests use the same shared PostgreSQL container
+  through the same fixture. Each test gets new databases of its own on it, because those tests expect
+  empty tables. `scripts/lint.sh` fails when a file under `controlplane/tests` builds a PostgreSQL
+  container. Their test hosts come from one builder, which registers no recurring job unless a test
+  passes one in.
 - **Models.** No test calls a paid model. Tests that need a model's answer use the scripted adapter,
   see [model bindings](reference/model-bindings.md#bindings).
 - **Scenarios.** `scripts/integration.sh` runs the scenarios of every application under
@@ -118,7 +238,8 @@ The integration tests share their containers, so a run starts each service at mo
 ## The E2E stack
 
 `scripts/e2e.sh` starts the whole stack that the Playwright journeys run against: a main server, a
-journey server, the worker, the publisher, the purchasing system stub and the control plane.
+journey server, the worker, the publisher, the purchasing system stub and the control plane. The specs that
+need no server live in `tests/e2e/ui/` and run in the [`ui` check](development.md#ui-tests).
 
 The main E2E server activates these applications in `ActivateOnStartup`, see
 [startup activation](reference/host-settings.md#startup-activation), so the journeys run against real
@@ -254,7 +375,8 @@ its browser and its server when the test ends. Its sign-in, Ask AI and publisher
 `tests/e2e/ai-authoring.ts`, and it holds the AI authoring lock for its whole run, see the AI authoring journey spec.
 
 **The AI authoring journey spec** runs on the tenant `ai-journey`, on the host `ai-journey.eval.localhost`, with its
-server on the port offset 10. It has the same agent host, certificate and proxy as the Ask AI agent spec. Its author has
+server on the port offset 10. It proves the director flow, from the request to the publish. It has the same agent host,
+certificate and proxy as the Ask AI agent spec. Its author has
 the author role and the publisher role, which `Studio:PublisherRole` reads, so the author may publish. The spec makes an
 application from the built-in `approvals` template and gives the first test's scripted answers, in order: a plan, a read of the
 employee role, a `write_layer` that adds the approver kind `director` to the module's `ApprovalStep` with its label, two
@@ -265,16 +387,24 @@ and the review `PASSED`. The label's text key is `approvalStep.approver.director
 request of 500 needs the line manager alone. The diff marks whole fields of a keyed list, not the values of an enum, so
 the layer marks `approver` Changed and not `director`. The spec checks that mark, that `director` is in the opened diff
 of that field, and that the scenario has its own block. It checks these in light mode and, after a reload, in dark mode,
-on the same request, so the request runs once. The first three tests are: the author asks for the plan, approves it, and
+on the same request, so the request runs once. The three tests are: the author asks for the plan, approves it, and
 the request reaches Ready with Checks Passed; a colleague changes the employee role, and the author's Accept shows the
 conflict and the colleague's revision stays the newest; the colleague undoes the change, and the author accepts and
-publishes one active release. The fourth test lets a requester decide their own request. A second agent host, with
-`Ai:FixRounds` 1, answers a plan, a `write_layer` that sets the `route` step's `toAdmin` branch of the module's
+publishes one active release. The refused request and the outside MCP client are in the AI authoring refusals spec, below.
+
+**The AI authoring refusals spec** runs on the tenant `ai-refusals`, on the host `ai-refusals.eval.localhost`, with its
+server on the port offset 16. It proves that the approvals contract refuses a request, and that an outside client's draft
+cannot be accepted. It has the same setup as the journey spec, from `startAuthoringTenant`, and shares no state with it. Its `beforeAll` makes an application of its own, `AiRefusals`, from the built-in `approvals` template. Its author
+has the author role alone, so the author asks for requests and approves their plans. A `developer@` account has the author
+role. A new application has no revision until its first write, and the tests compare the newest revision, so the
+`beforeAll` first writes the employee role's label with the value it already has. That write changes nothing, but it
+records the template as the start of history. The first test lets a requester decide their own request. A second agent
+host, with `Ai:FixRounds` 1, answers a plan, a `write_layer` that sets the `route` step's `toAdmin` branch of the module's
 `RequestApproval` to `approverUser == null`, the end of the work and a fix round that changes nothing. The contract
 scenario `RequesterCannotDecideOwnRequest` fails in the checks, so the request reads Failed, with its failure and its
 checks, in light and dark mode, and it offers no Accept. The newest revision stays the same, and `RequestApproval` has no
-customization layer in the application. The fifth test is an outside MCP client. `tenant create` makes the first
-administrator, `first-admin@ai-journey.test`, and a `developer@` account has the author role, so no other account's code
+customization layer in the application. The second test is an outside MCP client. `tenant create` makes the first
+administrator, `first-admin@ai-refusals.test`, and the `developer@` account has the author role, so no other account's code
 is reused. A registration at the realm's `clients-registrations/openid-connect`, as a public client for the code flow and
 the scope `axis:authoring`, answers 403 under the default `Ai:OutsideClients` value `none`. The administrator signs in,
 chooses All in Connected apps and saves, and a reload in dark mode still shows All. The same registration then answers
@@ -286,8 +416,9 @@ the MCP tools: `create_draft`, a `write_layer` of `ApprovalStep` that adds the a
 and `run_scenarios`. `validate_draft` reports no error. The scenario run goes through the spec's publisher and ends
 `succeeded`, with every scenario `passed`, the module's contract scenarios included. Its `accept_draft` is refused,
 because no ready authoring request owns an outside client's draft, and the newest revision stays the same. The spec stops
-each agent host once its request reads Ready or Failed, because the scripted answers are used up by then. Both AI authoring specs hold one exclusive lock, `holdAiSpecLock`, for their
-whole run, because an agent host serves every directory tenant, so the two specs run one after the other in a shard.
+each agent host once its request reads Ready or Failed, because the scripted answers are used up by then. All three AI
+authoring specs hold one exclusive lock, `holdAiSpecLock`, for their whole run, because an agent host serves every
+directory tenant, so these specs run one after the other.
 
 **The package run spec** runs on the tenant `packages-run`, on the host `packages-run.localhost`, with its server on the
 port offset 12. The shared publisher of the E2E stack has application packages off and reads no directory tenant, so the
@@ -336,6 +467,22 @@ and backdates the last `advanceSubscriptions` job, so the control plane's clock 
 shows the read-only banner, a save of a new request is refused with the banner's title in the form's error area, and
 the administrator starts an export on the users page and downloads its ZIP.
 
+**The billing journey** serves a cell on the port offset 15 and starts a control plane of its own, with the databases
+`axis_cp_billing` and `axis_dir_billing`, the same cell link as the sign-up journey and a paid plan `team` beside the
+trial. It signs up and takes the invitation through the same helpers as the sign-up journey, in `tests/e2e/trial-tenant.ts`.
+The control plane's billing API and events point at a fake billing system, `tests/e2e/billing-system.ts`. That is one https
+server on the run's certificate. It is the operator's identity provider, with its own OpenID discovery document and signing
+key, because the E2E Keycloak serves only http and the control plane needs https sign-in metadata. It signs the billing
+client's tokens itself, and it receives the control plane's events, keeping each one only when its Standard Webhooks
+signature checks. The control plane trusts the run's certificate through `SSL_CERT_FILE`, and it gets the events secret
+through the environment, as the cell's secret does. The spec waits for the signed `tenant.created` event of the new trial
+tenant and submits a request. It then calls the billing API as the billing system does: it sets the `team` plan and a
+paid-through date 30 days ahead, and the Plan and usage section shows Team with the plan's users quota, while the request
+of the trial is still listed. The clock moves by SQL, as in the sign-up journey: the spec moves the subscription's
+`paid_through` and `next_at` into the past and backdates the last `advanceSubscriptions` job, once for past due and once
+for read-only. The billing system has received a state change for each move, the tenant shows the read-only banner, and a
+save is refused. A new paid-through date makes the subscription active, the banner goes and a new request saves.
+
 **The operator's new terms journey** serves its tenant `new-terms-made` from a directory server on the port offset 14, with
 the cell settings, `Cell:InternalUrl` set to `https://localhost:<its https port>` and a 2-second refresh of the tenant
 directory. The spec creates the tenant with `tenant create` and a member who is not an administrator. It sets a newer terms
@@ -368,7 +515,7 @@ subdomain check finds a taken name.
 **Logs.** The worker output goes to `artifacts/logs/e2e-worker.log`, the journey server output to
 `artifacts/logs/e2e-journey-server.log`, the stub output to `artifacts/logs/e2e-purchasing.log` and the control
 plane output to `artifacts/logs/e2e-controlplane.log`. The sign-up journey's control plane writes to
-`artifacts/logs/e2e-controlplane-journey.log`.
+`artifacts/logs/e2e-controlplane-journey.log`, and the billing journey's to `artifacts/logs/e2e-controlplane-billing.log`. Each spec's directory server writes to `artifacts/logs/e2e-directory-server-<offset>.log`, by its port offset.
 
 ## Journeys on the journey tenant
 

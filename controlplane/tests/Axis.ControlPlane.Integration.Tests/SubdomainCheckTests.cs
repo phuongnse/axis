@@ -4,27 +4,25 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace Axis.ControlPlane.Integration.Tests;
 
-/// <summary>The subdomain check of sign-up on a real PostgreSQL. Each test class instance has a container of its own.</summary>
+/// <summary>The subdomain check of sign-up on a real PostgreSQL. Each test class instance has a control plane database and a directory database of its own on the run's shared PostgreSQL.</summary>
 public sealed class SubdomainCheckTests(MailpitFixture mailpit) : IAsyncLifetime
 {
-    private const string DirectoryDatabase = "axis_directory";
-
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    private readonly PostgreSqlFixture _postgreSql = new();
+    private string _connectionString = null!;
+    private string _directoryDatabase = null!;
 
     public async ValueTask InitializeAsync()
     {
-        await _container.StartAsync(TestContext.Current.CancellationToken);
-        await using var connection = new NpgsqlConnection(_container.GetConnectionString());
-        await connection.OpenAsync(TestContext.Current.CancellationToken);
-        await using var command = new NpgsqlCommand($"CREATE DATABASE {DirectoryDatabase}", connection);
-        await command.ExecuteNonQueryAsync(TestContext.Current.CancellationToken);
+        await _postgreSql.InitializeAsync();
+        _connectionString = await PostgreSqlServer.SuperuserConnectionStringAsync(_postgreSql.ConnectionString);
+        var directory = await ControlPlaneDatabase.CreateAsync(_postgreSql, "directory", TestContext.Current.CancellationToken);
+        _directoryDatabase = new NpgsqlConnectionStringBuilder(directory).Database!;
     }
 
-    public async ValueTask DisposeAsync() => await _container.DisposeAsync();
+    public async ValueTask DisposeAsync() => await _postgreSql.DisposeAsync();
 
     [Fact]
     public async Task The_route_answers_free_taken_reserved_held_and_invalid_for_the_seeded_directory()
@@ -72,18 +70,17 @@ public sealed class SubdomainCheckTests(MailpitFixture mailpit) : IAsyncLifetime
         }
     }
 
-    private string ControlPlaneConnectionString => $"{_container.GetConnectionString()};Timeout=5;Command Timeout=5";
+    private string ControlPlaneConnectionString => $"{_connectionString};Timeout=5;Command Timeout=5";
 
     private string DirectoryConnectionString =>
-        new NpgsqlConnectionStringBuilder(ControlPlaneConnectionString) { Database = DirectoryDatabase, Pooling = false }.ConnectionString;
+        new NpgsqlConnectionStringBuilder(ControlPlaneConnectionString) { Database = _directoryDatabase, Pooling = false }.ConnectionString;
 
     private async Task<WebApplicationFactory<Program>> FactoryAsync()
     {
         var host = await mailpit.SmtpHostAsync();
         var port = await mailpit.SmtpPortAsync();
-        return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        return ControlPlaneHost.Create(builder =>
         {
-            builder.UseEnvironment("Testing");
             builder.UseSetting("ControlPlane:Region", "vn");
             builder.UseSetting("ControlPlane:TenantDomain", "vn.example.com");
             builder.UseSetting("ControlPlane:ConnectionString", ControlPlaneConnectionString);

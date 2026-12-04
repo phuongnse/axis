@@ -1,3 +1,6 @@
+using System.Text;
+using DotNet.Testcontainers.Builders;
+using DotNet.Testcontainers.Containers;
 using Npgsql;
 using Testcontainers.Keycloak;
 using Testcontainers.PostgreSql;
@@ -10,7 +13,9 @@ namespace Axis.Integration.Tests;
 /// One real Keycloak container with the development realm, shared by the whole run. It starts the
 /// first time a test needs it, so a run that needs no Keycloak never starts one. It loads the Axis theme, which the
 /// realm uses as its login theme, from the test output. Build the theme first with
-/// <c>npm run build:keycloak-theme --prefix web</c>. It also holds the breached-password list that the realms made by <c>TenantRealm</c> name in their password policy. The fixture removes
+/// <c>npm run build:keycloak-theme --prefix web</c>. It loads Axis's Keycloak provider from the test output too, see
+/// docs/reference/identity-provider.md#axiss-keycloak-provider. Build it first with <c>bash scripts/lib/build-keycloak-provider.sh</c>.
+/// It also holds the breached-password list that the realms made by <c>TenantRealm</c> name in their password policy. The fixture removes
 /// the container when the run ends. It joins the <see cref="IntegrationNetwork"/>, so it reaches the Mailpit servers of <see cref="MailpitFixture"/> by their network aliases. It also holds the organization realm <c>company</c>, which plays an
 /// organization's own identity provider. A test may create and delete a realm of its own, but must not change the
 /// <c>axis</c> or <c>company</c> realm. Keycloak keeps its data in a PostgreSQL container of its own, on the same network, so that a test reads its
@@ -19,6 +24,13 @@ namespace Axis.Integration.Tests;
 public sealed class KeycloakFixture : IAsyncDisposable
 {
     public const string Image = "quay.io/keycloak/keycloak:26.8.2";
+
+    /// <summary>
+    /// The Keycloak feature that every Keycloak Axis starts turns on, the Client ID Metadata Document feature, see
+    /// docs/reference/identity-provider.md#installation. The scripts' tests read it from here, as they read <see cref="Image"/>.
+    /// </summary>
+    public const string Features = "cimd";
+
     public const string ClientId = "axis";
     public const string ClientSecret = "axis-development-secret";
     public const string Password = "axis";
@@ -104,6 +116,48 @@ public sealed class KeycloakFixture : IAsyncDisposable
         }.ConnectionString;
     }
 
+    /// <summary>
+    /// Serves <paramref name="files"/>, by name, over <c>http</c> on <c>127.0.0.1:<paramref name="port"/></c> inside Keycloak's own network namespace, so that Keycloak
+    /// fetches a Client ID Metadata Document from its own loopback. Dispose the result to stop the server.
+    /// </summary>
+    public async Task<IAsyncDisposable> ServeOnKeycloakLoopbackAsync(int port, IReadOnlyDictionary<string, string> files)
+    {
+        var containers = await _container.Value;
+        var caddyfile = $$"""
+            {
+                admin off
+                auto_https off
+            }
+            http://127.0.0.1:{{port}}, http://localhost:{{port}} {
+                bind 127.0.0.1
+                root * /srv
+                file_server
+            }
+
+            """;
+        var builder = new ContainerBuilder("caddy:2.10.2-alpine")
+            .WithResourceMapping(Encoding.UTF8.GetBytes(caddyfile), "/etc/caddy/Caddyfile")
+            .WithCommand("caddy", "run", "--config", "/etc/caddy/Caddyfile", "--adapter", "caddyfile")
+            .WithCreateParameterModifier(parameters => parameters.HostConfig!.NetworkMode = $"container:{containers.Keycloak.Id}")
+            .WithWaitStrategy(Wait.ForUnixContainer().UntilCommandIsCompleted("wget", "-q", "-O", "/dev/null", $"http://127.0.0.1:{port}/{files.Keys.First()}"));
+        foreach (var (name, content) in files)
+        {
+            builder = builder.WithResourceMapping(Encoding.UTF8.GetBytes(content), $"/srv/{name}");
+        }
+
+        var server = builder.Build();
+        try
+        {
+            await server.StartAsync();
+            return server;
+        }
+        catch
+        {
+            await server.DisposeAsync();
+            throw;
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         // A failed start already removed its container.
@@ -120,6 +174,13 @@ public sealed class KeycloakFixture : IAsyncDisposable
         {
             throw new InvalidOperationException(
                 "The Axis Keycloak theme is missing from the test output. Run 'npm run build:keycloak-theme --prefix web' and build the tests again.");
+        }
+
+        var providers = new DirectoryInfo(Path.Combine(AppContext.BaseDirectory, "KeycloakProviders"));
+        if (!File.Exists(Path.Combine(providers.FullName, "axis-keycloak-provider.jar")))
+        {
+            throw new InvalidOperationException(
+                "Axis's Keycloak provider is missing from the test output. Run 'bash scripts/lib/build-keycloak-provider.sh' and build the tests again.");
         }
 
         var network = await IntegrationNetwork.GetAsync();
@@ -140,7 +201,8 @@ public sealed class KeycloakFixture : IAsyncDisposable
             .WithResourceMapping(new FileInfo(Path.Combine(AppContext.BaseDirectory, "Keycloak", "company-realm.json")), "/opt/keycloak/data/import/")
             .WithResourceMapping(new FileInfo(Path.Combine(AppContext.BaseDirectory, "Keycloak", "axis-breached-passwords.txt")), "/opt/keycloak/data/password-blacklists/")
             .WithResourceMapping(theme, "/opt/keycloak/themes/")
-            .WithCommand("--import-realm", "--spi-password-policy-password-blacklist-false-positive-probability=0.0000001")
+            .WithResourceMapping(providers, "/opt/keycloak/providers/")
+            .WithCommand("--import-realm", $"--features={Features}", "--spi-password-policy-password-blacklist-false-positive-probability=0.0000001")
             .WithEnvironment("KC_BOOTSTRAP_ADMIN_CLIENT_ID", AdminClientId)
             .WithEnvironment("KC_BOOTSTRAP_ADMIN_CLIENT_SECRET", AdminClientSecret)
             .WithEnvironment("KC_DB", "postgres")

@@ -1,8 +1,13 @@
 // Axis's lint rules, run by oxlint through `jsPlugins`. The rules for the SPA's source are on in
-// web/.oxlintrc.json. The rule for the end-to-end tests, exact-locators, is on in tests/e2e/.oxlintrc.json.
+// web/.oxlintrc.json, which includes no-compound-boolean-assertion for the Vitest files. The rules for the end-to-end
+// tests, exact-locators, platform-texts and wait-for-state, are on in tests/e2e/.oxlintrc.json.
 //
 // They are written against ESLint's rule API only, so ESLint can run them if oxlint's JS plugins change.
 // Each rule reads the syntax tree, so a comment or a string that names a forbidden call is not reported.
+
+import { readFileSync } from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
 const isString = (node) => node?.type === 'Literal' && typeof node.value === 'string'
 const isLiteralKey = (node) =>
@@ -280,7 +285,7 @@ const fieldLabelThroughAxisField = {
   },
 }
 
-const locatorMethods = new Set(['getByRole', 'getByLabel', 'getByText', 'getByTitle'])
+const locatorMethods = new Set(['getByRole', 'getByLabel', 'getByText', 'getByTitle', 'getByPlaceholder'])
 const wrappers = new Set(['TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression', 'ParenthesizedExpression'])
 const scopes = new Set(['BlockStatement', 'StaticBlock', 'Program'])
 const maxHops = 5
@@ -303,12 +308,15 @@ function resolve(node, hops = 0) {
   return current
 }
 
-// A regular expression, new RegExp(...) or fieldLabel(...), which state on purpose how much they match.
+// A regular expression, new RegExp(...), fieldLabel(...) or textPattern(...), which state on purpose how much they match.
 function isPattern(node) {
   const value = resolve(node)
   if (value?.type === 'Literal') return Boolean(value.regex)
   if ((value?.type === 'NewExpression' || value?.type === 'CallExpression') && value.callee?.type === 'Identifier') {
-    return value.callee.name === 'RegExp' || (value.type === 'CallExpression' && value.callee.name === 'fieldLabel')
+    return (
+      value.callee.name === 'RegExp' ||
+      (value.type === 'CallExpression' && (value.callee.name === 'fieldLabel' || value.callee.name === 'textPattern'))
+    )
   }
   return false
 }
@@ -391,6 +399,317 @@ const exactLocators = {
   },
 }
 
+const booleanMatchers = new Set(['toBe', 'toEqual', 'toStrictEqual'])
+const truthMatchers = new Set(['toBeTruthy', 'toBeFalsy'])
+const matcherModifiers = new Set(['not', 'resolves', 'rejects'])
+const conditionMethods = new Set(['some', 'every', 'includes', 'has'])
+
+// The call of `expect(...)` or `expect.soft(...)` that a matcher chain such as `expect(x).not.` starts from.
+function expectCall(node) {
+  let current = node
+  while (
+    current?.type === 'MemberExpression' &&
+    !current.computed &&
+    matcherModifiers.has(propertyName(current.property))
+  ) {
+    current = current.object
+  }
+  if (current?.type !== 'CallExpression') return undefined
+  const callee = current.callee
+  const isExpect =
+    (callee.type === 'Identifier' && callee.name === 'expect') ||
+    (callee.type === 'MemberExpression' &&
+      !callee.computed &&
+      callee.object.type === 'Identifier' &&
+      callee.object.name === 'expect' &&
+      propertyName(callee.property) === 'soft')
+  return isExpect ? current : undefined
+}
+
+// Whether the value is `a && b`, `a || b` or a call to `.some(`, `.every(`, `.includes(` or `.has(`, through casts and `!`.
+function isCompoundCondition(node) {
+  let current = node
+  while (current && (wrappers.has(current.type) || (current.type === 'UnaryExpression' && current.operator === '!'))) {
+    current = current.type === 'UnaryExpression' ? current.argument : current.expression
+  }
+  if (current?.type === 'ChainExpression') current = current.expression
+  if (current?.type === 'LogicalExpression') return current.operator === '&&' || current.operator === '||'
+  return (
+    current?.type === 'CallExpression' &&
+    current.callee.type === 'MemberExpression' &&
+    !current.callee.computed &&
+    conditionMethods.has(propertyName(current.callee.property))
+  )
+}
+
+// A boolean matcher over a compound condition fails with only "expected true", see docs/testing.md#rules-for-tests.
+const noCompoundBooleanAssertion = {
+  meta: {
+    type: 'problem',
+    messages: {
+      compound:
+        'expect(<compound condition>).toBe(true|false) fails with only "expected true". Assert on the values, such as toContain or toEqual over a filter.',
+    },
+    schema: [],
+  },
+  create(context) {
+    return {
+      CallExpression(node) {
+        const callee = node.callee
+        if (callee.type !== 'MemberExpression' || callee.computed) return
+        const matcher = propertyName(callee.property)
+        const [argument] = node.arguments
+        const isBoolean =
+          booleanMatchers.has(matcher) && argument?.type === 'Literal' && typeof argument.value === 'boolean'
+        if (!isBoolean && !truthMatchers.has(matcher)) return
+        const subject = expectCall(callee.object)?.arguments[0]
+        if (isCompoundCondition(subject)) context.report({ node, messageId: 'compound' })
+      },
+    }
+  },
+}
+
+const repoRoot = fileURLToPath(new URL('../../', import.meta.url))
+
+// The platform texts of the SPA, each value with its first key, see docs/testing.md#rules-for-tests.
+const platformTexts = new Map()
+for (const [key, value] of Object.entries(
+  JSON.parse(readFileSync(path.join(repoRoot, 'src/Axis.Presentation/Texts/en.json'), 'utf8')),
+)) {
+  if (typeof value === 'string' && !platformTexts.has(value)) platformTexts.set(value, key)
+}
+
+const baselines = new Map()
+// The texts that each file may still write out, by the file's path from the baseline's folder.
+function readBaseline(file) {
+  if (!baselines.has(file)) baselines.set(file, JSON.parse(readFileSync(file, 'utf8')))
+  return baselines.get(file)
+}
+
+// The string a literal or a template with no value holds.
+const stringValue = (node) =>
+  isString(node)
+    ? node.value
+    : node?.type === 'TemplateLiteral' && node.expressions.length === 0
+      ? node.quasis[0]?.value.cooked
+      : undefined
+
+const textLocators = new Set(['getByText', 'getByLabel', 'getByTitle', 'getByPlaceholder', 'fieldLabel'])
+const textAssertions = new Set(['toHaveText', 'toContainText', 'toHaveAccessibleName'])
+const dialogHelpers = new Set(['waitForDialog', 'confirmDialog'])
+
+// A platform text is taken by its key through text() or textPattern(), see docs/testing.md#rules-for-tests.
+const platformTextsRule = {
+  meta: {
+    type: 'problem',
+    messages: {
+      platformText: '"{{text}}" is a platform text ({{key}}). Use text() or textPattern() from tests/e2e/texts.ts.',
+      staleBaseline:
+        '"{{text}}" is listed for this file in the platform texts baseline but no longer used. Remove it from the baseline.',
+    },
+    schema: [{ type: 'object', properties: { baseline: { type: 'string' } }, additionalProperties: false }],
+  },
+  create(context) {
+    const option = context.options[0]?.baseline
+    const baselineFile = option === undefined ? undefined : path.resolve(repoRoot, option)
+    const key = baselineFile
+      ? path.relative(path.dirname(baselineFile), path.resolve(context.filename)).split(path.sep).join('/')
+      : undefined
+    const entries = baselineFile ? readBaseline(baselineFile) : {}
+    const listed = new Set(key !== undefined && Object.hasOwn(entries, key) ? entries[key] : [])
+    const used = new Set()
+
+    function check(node) {
+      const value = stringValue(resolve(node))
+      if (value === undefined || !platformTexts.has(value)) return
+      used.add(value)
+      if (!listed.has(value))
+        context.report({ node, messageId: 'platformText', data: { text: value, key: platformTexts.get(value) } })
+    }
+
+    return {
+      CallExpression(node) {
+        const callee = node.callee
+        const method =
+          callee.type === 'Identifier'
+            ? callee.name
+            : callee.type === 'MemberExpression' && !callee.computed
+              ? propertyName(callee.property)
+              : undefined
+        if (!method) return
+        const [first, second] = node.arguments
+        if (method === 'getByRole') {
+          const options = resolve(second)
+          if (options?.type !== 'ObjectExpression') return
+          const name = lastProperty(options, 'name')
+          if (name) check(name.value)
+        } else if (textLocators.has(method)) {
+          if (first) check(first)
+        } else if (textAssertions.has(method)) {
+          const expected = resolve(first)
+          if (expected?.type === 'ArrayExpression') {
+            for (const element of expected.elements) if (element) check(element)
+          } else if (first) check(first)
+        } else if (dialogHelpers.has(method)) {
+          if (second) check(second)
+        }
+      },
+      'Program:exit'(node) {
+        for (const value of listed) {
+          if (!used.has(value)) context.report({ node, messageId: 'staleBaseline', data: { text: value } })
+        }
+      },
+    }
+  },
+}
+
+// A test waits for a state, never for a time, see docs/testing.md#rules-for-tests. A sleep is a `setTimeout` inside the
+// executor of a `new Promise(...)`, or a call of `setTimeout` from `node:timers/promises`. A timer that a component under
+// test starts is not a sleep.
+const timerGlobals = new Set(['window', 'globalThis', 'self'])
+const isSetTimeoutCallee = (callee) =>
+  (callee.type === 'Identifier' && callee.name === 'setTimeout') ||
+  (callee.type === 'MemberExpression' &&
+    !callee.computed &&
+    callee.object.type === 'Identifier' &&
+    timerGlobals.has(callee.object.name) &&
+    propertyName(callee.property) === 'setTimeout')
+
+function insidePromiseExecutor(node) {
+  for (let current = node.parent; current; current = current.parent) {
+    const parent = current.parent
+    if (
+      (current.type === 'ArrowFunctionExpression' || current.type === 'FunctionExpression') &&
+      parent?.type === 'NewExpression' &&
+      parent.callee.type === 'Identifier' &&
+      parent.callee.name === 'Promise' &&
+      parent.arguments[0] === current
+    )
+      return true
+  }
+  return false
+}
+
+const noSleep = {
+  meta: {
+    type: 'problem',
+    messages: {
+      sleep:
+        'A test waits for a state, never for a time. Use expectNothingHappened from web/src/test/nothingHappened.ts, or waitFor the state.',
+    },
+    schema: [],
+  },
+  create(context) {
+    const promisesTimers = new Set()
+    return {
+      ImportDeclaration(node) {
+        if (node.source.value !== 'node:timers/promises' && node.source.value !== 'timers/promises') return
+        for (const specifier of node.specifiers) {
+          if (specifier.type === 'ImportSpecifier' && specifier.imported.name === 'setTimeout')
+            promisesTimers.add(specifier.local.name)
+        }
+      },
+      CallExpression(node) {
+        const callee = node.callee
+        if (callee.type === 'Identifier' && promisesTimers.has(callee.name)) {
+          context.report({ node, messageId: 'sleep' })
+          return
+        }
+        if (isSetTimeoutCallee(callee) && insidePromiseExecutor(node)) context.report({ node, messageId: 'sleep' })
+      },
+    }
+  },
+}
+
+// The name a member call calls, as in `page.waitForTimeout` or `page['waitForTimeout']`, or undefined for any other key.
+const calledName = (callee) =>
+  callee.computed ? (isString(callee.property) ? callee.property.value : undefined) : propertyName(callee.property)
+
+const readMethods = new Set(['isVisible', 'isHidden', 'count'])
+const branchTypes = new Set([
+  'IfStatement',
+  'ConditionalExpression',
+  'WhileStatement',
+  'DoWhileStatement',
+  'ForStatement',
+])
+const functionTypes = new Set(['ArrowFunctionExpression', 'FunctionExpression', 'FunctionDeclaration'])
+
+// Whether the read sits in the test of a branch or a loop, and not in a function that the test starts.
+function inBranchTest(node) {
+  for (
+    let child = node, current = node.parent;
+    current && !functionTypes.has(current.type);
+    child = current, current = current.parent
+  ) {
+    if (branchTypes.has(current.type) && current.test === child) return true
+  }
+  return false
+}
+
+const isExpect = (node) => node?.type === 'Identifier' && node.name === 'expect'
+
+// Whether `fn` is the callback of `expect(fn).toPass(...)` or of `expect.poll(fn)`, which retry until they pass.
+function isRetryingCallback(fn) {
+  const call = fn.parent
+  if (call?.type !== 'CallExpression' || call.arguments[0] !== fn) return false
+  const callee = call.callee
+  if (callee.type === 'MemberExpression' && isExpect(callee.object) && propertyName(callee.property) === 'poll')
+    return true
+  const member = call.parent
+  return (
+    isExpect(callee) &&
+    member?.type === 'MemberExpression' &&
+    member.object === call &&
+    propertyName(member.property) === 'toPass' &&
+    member.parent?.type === 'CallExpression' &&
+    member.parent.callee === member
+  )
+}
+
+// Whether any function around the read is a retrying callback, so a read in a callback nested in one is accepted too.
+function insideRetryingBlock(node) {
+  for (let current = node.parent; current; current = current.parent) {
+    if (functionTypes.has(current.type) && isRetryingCallback(current)) return true
+  }
+  return false
+}
+
+// A Playwright test waits for a state, never for a time, see docs/testing.md#rules-for-tests. A call of
+// `waitForTimeout` on a page or a frame is a fixed wait, whichever object it is called on. A string key counts
+// too, as in `page['waitForTimeout']`, so that the spelling does not hide it.
+//
+// A read that decides the next step is refused too: `isVisible()`, `isHidden()` or `count()` written in the test of an
+// `if`, a ternary or a loop. A read inside the callback of `expect(fn).toPass(...)` or `expect.poll(fn)` is accepted,
+// because that block retries. The rule reads only the test itself: a read in a function written inside the test, or a
+// read kept in a variable first, is not reported.
+const waitForState = {
+  meta: {
+    type: 'problem',
+    messages: {
+      fixedWait:
+        'A test waits for a state, never for a time. Wait for the response, event or element that shows the step has run.',
+      readBranch:
+        'A single read cannot decide what a test does next. Wait for the state with a retrying assertion, toPass or waitForOneOf from tests/e2e/states.ts.',
+    },
+    schema: [],
+  },
+  create(context) {
+    return {
+      CallExpression(node) {
+        const callee = node.callee
+        if (callee.type !== 'MemberExpression') return
+        const name = calledName(callee)
+        if (name === 'waitForTimeout') {
+          context.report({ node, messageId: 'fixedWait' })
+        } else if (readMethods.has(name) && inBranchTest(node) && !insideRetryingBlock(node)) {
+          context.report({ node, messageId: 'readBranch' })
+        }
+      },
+    }
+  },
+}
+
 export default {
   meta: { name: 'axis' },
   rules: {
@@ -404,5 +723,9 @@ export default {
     'no-card-panel': noCardPanel,
     'field-label-through-axis-field': fieldLabelThroughAxisField,
     'exact-locators': exactLocators,
+    'no-compound-boolean-assertion': noCompoundBooleanAssertion,
+    'platform-texts': platformTextsRule,
+    'no-sleep': noSleep,
+    'wait-for-state': waitForState,
   },
 }

@@ -10,6 +10,7 @@ using Axis.Tenancy.Platform;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Npgsql;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -146,19 +147,14 @@ public sealed class StudioAuthoringPerformanceTests(PostgreSqlFixture database) 
         TimeSpan elapsed;
         try
         {
-            while (true)
-            {
-                status = (string?)await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'");
-                elapsed = stopwatch.Elapsed;
-                if (status is "succeeded" or "failed")
-                {
-                    break;
-                }
-
-                Assert.False(publisher.IsCompleted, "The publisher stopped before the request was final.");
-                Assert.True(elapsed < _testDeadline, $"The request was still {status} after {elapsed}.");
-                await Task.Delay(200, CancellationToken);
-            }
+            var last = await WaitForAsync(
+                async () => (Status: (string?)await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"), Elapsed: stopwatch.Elapsed),
+                value => publisher.IsCompleted || value.Status is "succeeded" or "failed",
+                "The test request did not end in time.",
+                _testDeadline);
+            status = last.Status;
+            elapsed = last.Elapsed;
+            Assert.True(status is "succeeded" or "failed", "The publisher stopped before the request was final.");
         }
         finally
         {
@@ -168,7 +164,7 @@ public sealed class StudioAuthoringPerformanceTests(PostgreSqlFixture database) 
         var result = await publisher;
         TestContext.Current.TestOutputHelper?.WriteLine($"The test request took {elapsed}.");
         Assert.True(status == "succeeded", string.Join('\n', result.Output));
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         var results = JsonNode.Parse((string)(await ScalarAsync(scenario, tenant, $"SELECT scenario_results::text FROM axis.publish_requests WHERE id = '{request}'"))!)!.AsArray();
         Assert.Equal(names.Order(StringComparer.Ordinal), results.Select(item => item!["name"]!.GetValue<string>()).Order(StringComparer.Ordinal));
         Assert.All(results, item => Assert.Equal("passed", item!["outcome"]!.GetValue<string>()));

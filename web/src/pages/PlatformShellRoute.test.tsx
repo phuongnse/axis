@@ -113,7 +113,7 @@ describe('PlatformShellRoute', () => {
     expect(await screen.findByRole('button', { name: /Ada Admin/ })).toBeInTheDocument()
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/sites', expect.anything()))
     expect(screen.queryByRole('button', { name: /^Notifications/ })).toBeNull()
-    expect(fetchMock.mock.calls.some(([input]) => String(input).startsWith('/api/notifications'))).toBe(false)
+    expect(fetchMock.mock.calls.filter(([input]) => String(input).startsWith('/api/notifications'))).toEqual([])
   })
 
   it('asks GET /api/me once for a page, as the header widgets and the bell check share it', async () => {

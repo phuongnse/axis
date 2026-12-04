@@ -99,7 +99,7 @@ const actionTexts = {
  * The Tenant view of the cell console, headed by the tenant's id with its status as a tag, its kind as the line and its
  * actions on the right, see docs/reference/shell.md#page-header. Its parts are a rule apart, see
  * docs/reference/shell.md#layout: the facts of the application and the hosts, then Host verification with the state of each host that was asked for,
- * Quotas with the ones it overrides, Usage of the last 13 months by day in the table of the users page's "Usage" section, paged on the server from the tenant's own usage days route,
+ * Quotas with the ones it overrides, Usage of the last 13 months by day in `TenantUsageDayTable`, paged on the server from the tenant's own usage days route,
  * and Jobs in the shared job table. A `deleting` tenant shows its purge date after its status. An id that is no tenant
  * but a purged one shows only Deleted, the date of the purge, the date its deletion is complete and its jobs, with no
  * action, see docs/reference/cell-console.md#views. An id that is neither shows the not-found page. An `active` or `readOnly` tenant offers

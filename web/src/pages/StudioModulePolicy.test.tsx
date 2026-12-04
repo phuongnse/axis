@@ -59,20 +59,24 @@ describe('StudioModulePolicy', () => {
     ).toBeVisible()
   })
 
-  it('deletes a grant with its Delete button, and leaves the others', async () => {
+  it('deletes a grant with its trash icon, and leaves the others', async () => {
     const onChange = renderPolicy()
+    const remove = within(screen.getByTestId('studio-module-policy-grant-0')).getByRole('button', {
+      name: 'Delete grant',
+    })
+    expect(remove.querySelector('.anticon-delete')).not.toBeNull()
 
-    await userEvent.click(
-      within(screen.getByTestId('studio-module-policy-grant-0')).getByRole('button', { name: 'Delete grant' }),
-    )
+    await userEvent.click(remove)
 
     expect(onChange).toHaveBeenCalledWith('/grants', [policy.grants[1]])
   })
 
-  it('turns off the Delete button when the policy has one grant left', () => {
+  it('turns off the trash icon when the policy has one grant left', () => {
     renderPolicy({ ...policy, grants: [policy.grants[0]] })
 
-    expect(screen.getByRole('button', { name: 'Delete grant' })).toBeDisabled()
+    const remove = screen.getByRole('button', { name: 'Delete grant' })
+    expect(remove).toBeDisabled()
+    expect(remove.querySelector('.anticon-delete')).not.toBeNull()
   })
 
   it('says "No grants yet." where the grants would be, when the policy has none', () => {

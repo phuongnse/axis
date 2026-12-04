@@ -92,6 +92,31 @@ describe("decideSafe", () => {
     assert.equal(runs("playwright", ["tests/e2e/specs/x.spec.ts"]), true);
   });
 
+  test("skips the ui check for a change outside the user interface", () => {
+    for (const paths of [
+      ["src/Axis.Server/Program.cs"],
+      ["docs/delivery.md"],
+      ["scripts/e2e.sh"],
+      ["tests/Axis.Integration.Tests/Foo.cs"],
+    ]) {
+      assert.equal(runs("ui", paths), false, paths.join(" "));
+    }
+  });
+
+  test("runs the ui check when a change touches the SPA, the texts, the configuration schemas, the specs or the scripts that run it", () => {
+    for (const filePath of [
+      "web/src/App.tsx",
+      "src/Axis.Presentation/Texts/en.json",
+      "src/Axis.Configuration/Schemas/entity.schema.json",
+      "tests/e2e/ui/select.spec.ts",
+      "scripts/ui.sh",
+      "scripts/design-system.sh",
+      "scripts/lib/affected.mjs",
+    ]) {
+      assert.equal(runs("ui", ["src/Axis.Server/Program.cs", filePath]), true, filePath);
+    }
+  });
+
   test("runs every suite with no base, an empty base, a listing error or no changed path", () => {
     const listError = () => {
       throw new Error("bad revision");
@@ -372,9 +397,10 @@ describe("check scripts", () => {
       "git",
       `[ "$1" = diff ] && printf '%s\\n' "$FAKE_CHANGED"\nexit 0\n`,
     );
+    // A docker build succeeds, as the provider build that integration.sh and performance.sh run needs. Every other call fails.
     writeExecutable(
       "docker",
-      `printf '%s\\n' "$*" >>"$FAKE_DOCKER_LOG"\nexit 1\n`,
+      `printf '%s\\n' "$*" >>"$FAKE_DOCKER_LOG"\n[ "$1" = build ] && exit 0\nexit 1\n`,
     );
     // Logs each call and writes a passing JUnit file where the call asks for one.
     writeExecutable(
@@ -509,13 +535,13 @@ exit 0
   });
 
   test("integration.sh runs only the control plane suite in a shard 1 that the split gives no class", () => {
-    // With 40 shards, the control plane suite's seconds alone outweigh a shard's share, so shard 1 gets no class.
+    // With 100 shards, the control plane suite's seconds alone outweigh a shard's share, so shard 1 gets no class.
     assert.equal(
-      execFileSync("node", ["scripts/lib/integration-shard.mjs", "--classes", "1/40"], { cwd: root, encoding: "utf8" }).trim(),
+      execFileSync("node", ["scripts/lib/integration-shard.mjs", "--classes", "1/100"], { cwd: root, encoding: "utf8" }).trim(),
       "",
     );
     const result = run("scripts/integration.sh", "src/Axis.Engine/Foo.cs", {
-      AXIS_INTEGRATION_SHARD: "1/40",
+      AXIS_INTEGRATION_SHARD: "1/100",
     });
 
     assert.equal(result.status, 0, result.stdout + result.stderr);

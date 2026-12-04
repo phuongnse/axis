@@ -13,10 +13,16 @@ be kept right.
   users page are all drawn by one shared table, `AxisTable` in `web/src/platform/`, on Ant Design's
   table, and the shared-widgets check refuses an import of `Table` from `antd` anywhere but
   `AxisTable.tsx`, see [what the build checks](shared-widgets.md#what-the-build-checks).
-- **Toolbar.** One toolbar holds for every table: the view controls, search and filters on the left,
-  and Refresh, the secondary actions such as Import and Export, and the main action last on the right.
-  Their places and looks are fixed, and whether a table has each depends on what it needs, so a short
-  list has no search. An action on the page as a whole, such as New entity… on a kind's list, sits on the
+- **Toolbar**. One toolbar holds for every table. Its left holds what reads the table, in
+  this order: its title, Search, Filter, Columns and Views, and Refresh last, each when the table has it. Refresh
+  only reads the rows again, so it ends the view controls. Its right holds only actions on the whole table: the
+  secondary ones, such as Import, Export or End all other sessions, in the destructive tone where one removes,
+  then the main one last, such as Add, Create or Invite, in the main role. A toolbar with no action draws nothing
+  on its right. Each table's actions sit on its toolbar, wherever the table sits, a section with a title row
+  included. No table action sits in a section's title row, above the table outside its toolbar, or under it.
+  `AxisTable` draws Refresh through `toolbar.onRefresh` and the actions through `toolbar.secondary` and
+  `toolbar.main`. Whether a table has each control depends on what it needs, so a short list has no search. An
+  action on the page as a whole, such as New entity… on a kind's list, sits on the
   [page heading](studio-workspace.md#page-heading), not the toolbar. A `table` widget keeps the toolbar
   actions its author configures.
 - **A title on the toolbar**. A table may have a `title` at the left end of its toolbar, before the view
@@ -59,10 +65,13 @@ be kept right.
     column of the [AI requests table](ai-authoring-in-studio.md#the-request-panel) has no Filter either.
   - **A table with no Filter.** A child collection on a [form or detail](form-widget.md#child-collections) and a
     list of objects in a [Studio form](studio-form-editors.md) have none. So do the publishing releases table of the
-    [operator console](operator-console.md#views), and the Hosts and Usage tables of the
-    [users page](platform-pages.md#export-data-and-usage). The DNS records of a host request dialog have none too.
+    [operator console](operator-console.md#views), and the Hosts table and the Usage section's quota table of
+    the [users page](platform-pages.md#export-data-and-usage). The DNS records of a host request dialog have none too.
     A [reference lookup](form-widget.md#lookup) on a target with no display field has none. The cell console's job
     table, on a tenant's view and in Create a tenant, has none, see [the cell console](cell-console.md).
+- **A column of numbers.** `numberColumn` in `web/src/platform/numberColumn.ts` puts a column of numbers on the
+  right in digits of equal width. The `table` widget, a child collection's table, the users page's quota table and the
+  cell console's usage days spread it.
 - **Columns control.** A table whose view turns it on has Columns, an icon button after Search and Filter. It
   opens a dialog that shows, hides and orders the columns, with Reset, Cancel and Apply. Reset sets the dialog
   back to every column in its first order, and nothing takes effect until Apply. The identifying column, the
@@ -103,21 +112,27 @@ be kept right.
   text share the width left in equal parts, and their text wraps. A table with no free text gives the
   width left to its last column. Every cell keeps `spacing-lg` on each side. Numbers sit on the right
   in tabular figures.
+- **A table fills its part**. A table fills the width of the part that holds it. Nothing around
+  it shrinks it to its content.
 - **Rows.** Every row and the header are of the `tableRow` height, whatever they hold, icon buttons
   included: `spacing-xs` above and below a `smallControl` line. A row of more lines grows and reads
   from the same first line.
 - **Compact tables**. A table in a side panel is `compact`, with `spacing-sm` on each side of a cell.
 - **A table with no header row**. A table of names and values is `headless`, with no header row, see
   [text](actions-and-controls.md#text).
-- **Row actions.** An action on one row sits on the row. One whose meaning the platform knows, such as
-  open, delete or activate a release, is an icon button, and one an author configured keeps its text.
-  From three actions on, or at narrow width from two on, they fold into one "…" menu of text entries. A table
-  set up for three or more actions folds each row that has two or more. A row with one action shows it as a
-  button, even at narrow width. A known Remove or Delete is the trash icon in `dangerText`, named by a tooltip.
-  An action that opens another site, such as Open in Studio, is a text button with a real address, so Ctrl+click
-  opens it in a new tab. See [menus](actions-and-controls.md#menus).
-- **A known action is its icon wherever its row is**. A row's Remove or Delete that is a button is the
-  trash icon in `dangerText`, named by a tooltip, in a list's row as in a table's.
+- **Row actions.** An action on one row sits on the row. See [menus](actions-and-controls.md#menus).
+- **The platform picks a row action's icon**. Every row action the platform defines has an icon,
+  named by its tooltip, from `@ant-design/icons`' outlined set. The platform picks each icon from one closed list,
+  `meaningLooks` in `web/src/platform/menuActions.tsx`, keyed by the action's `meaning`. The Columns dialog's arrows
+  come from that list too. Configuration names no icon, so an action an author configures, such as a table widget's
+  `navigate` or `startProcess`, has none. Remove and Delete are the trash icon in `dangerText`. Open in Studio is the
+  export icon, and it stays a link with a real address, so Ctrl+click opens it in a new tab.
+- **A row shows icons only, or one "…" menu**. A row, in a table or a list, never mixes icon
+  buttons with a "…" menu. It shows only icon buttons when every action has an icon and the row has fewer than four.
+  Otherwise it shows one "…" menu of text entries: when any action has no icon, even when it is the row's only one;
+  from four actions on; at narrow width from two on; and, in a table set up for four or more actions, on every row
+  with two or more, so the rows keep one layout. A destructive entry comes last, see
+  [menus](actions-and-controls.md#menus).
 - **A column of row controls has no header text** _(planned, #5087)_. The column of a row's "…" or icon buttons, and the
   column of drag handles, show no header words, as their icons say what they are. Each header still has a name for
   screen readers alone, such as Actions or Drag to reorder, because a header with no name fails the accessibility
@@ -174,7 +189,7 @@ be kept right.
 - **Reordering by dragging** _(planned, #5049)_. A table whose rows have an order that means something takes `reorder` in
   `AxisTable`, on `@dnd-kit/sortable`. Each row starts with a handle named Drag to reorder, and the rows between make
   room while a row is dragged. The keyboard uses the same handle: Space picks the row up, the arrow keys move it, Space
-  drops it and Escape cancels. Move up and Move down stay in the row's menu, as the way to move a row without a drag.
+  drops it and Escape cancels. Move up and Move down stay among the row's actions, as icon buttons, as the way to move a row without a drag.
   While a search or a filter hides rows, the handles are off, with the tooltip "Clear the search and the filter to
   reorder", as the rows shown are then not the list's order. What a screen reader hears names the item and its new
   place, in the page's language. A form's child collection rows take the same.

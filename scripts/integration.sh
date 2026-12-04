@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Integration tests against real PostgreSQL and Keycloak containers (requires Docker).
 # The integration tests also run the test scenarios of every application under samples/apps/.
-# The Keycloak theme is built first, because the tests' Keycloak loads it. The Python sample package is installed first too,
+# The Keycloak theme and Axis's Keycloak provider are built first, because the tests' Keycloak loads them. The Python sample package is installed first too,
 # because the tests copy it from artifacts/extensions.
 # Before that, scripts/lib/docker-images.mjs loads the container images that setup saved in ~/.cache/axis-docker, so the
 # tests pull none that the cache holds, see docs/development.md#integration-tests. Testcontainers' cleanup helper is
@@ -25,8 +25,8 @@
 # is unset, and AXIS_INTEGRATION_SHARD wins when both are set. scripts/lib/integration-shard.mjs gives each shard its
 # test classes by their durations in tests/Axis.Integration.Tests/class-durations.json. A shard expects
 # the scenario suites only when it holds the class that writes them: ScenarioRunnerTests. Shard 1 also
-# runs the control plane suite, and runs only that suite when the split gives it no class, since that
-# suite alone outweighs a shard's share. The shard cannot be combined with arguments.
+# runs the control plane suite, and runs only that suite when the split gives it no class, which happens
+# when that suite alone outweighs a shard's share. The shard cannot be combined with arguments.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source scripts/lib/test-results.sh
@@ -77,11 +77,15 @@ fi
 
 # The integration tests' Keycloak loads the Axis theme from the test output, which copies artifacts/keycloak-theme.
 build_theme() { npm run build:keycloak-theme --prefix web; }
+# It also loads Axis's Keycloak provider from the test output, which copies artifacts/keycloak-providers. The build needs the JDK and
+# Keycloak images, which docker-images.mjs load has restored, see docs/reference/identity-provider.md#axiss-keycloak-provider.
+build_provider() { bash scripts/lib/build-keycloak-provider.sh; }
 install_sample_packages() { bash scripts/lib/install-sample-packages.sh; }
 
 if [ "$#" -gt 0 ]; then
   node scripts/lib/docker-images.mjs load
   build_theme
+  build_provider
   install_sample_packages
   run_suite Axis.Integration.Tests tests/Axis.Integration.Tests dotnet test --project tests/Axis.Integration.Tests -c Release \
     --report-xunit-junit --report-xunit-junit-filename Axis.Integration.Tests.xml --results-directory "$results_dir" "$@"
@@ -91,6 +95,7 @@ fi
 if affected integration; then
   node scripts/lib/docker-images.mjs load
   build_theme
+  build_provider
   install_sample_packages
   for suite in "${scenario_suites[@]}"; do expect_suite "$suite" .; done
   if [ "$control_plane" = true ]; then

@@ -13,7 +13,10 @@ Docker, .NET and Node, and works on a fresh clone.
 1. It installs the SPA packages when `web/node_modules` is missing or `web/package-lock.json` changed
    since the last install. It installs no Playwright browser.
 2. It builds the Keycloak theme into `artifacts/keycloak-theme`, which the Compose `keycloak` service
-   mounts, and copies the email theme with it. It fails when one of the theme's files is missing.
+   mounts, and copies the email theme with it. It fails when one of the theme's files is missing. It also builds
+   [Axis's Keycloak provider](reference/identity-provider.md#axiss-keycloak-provider) into
+   `artifacts/keycloak-providers` with `scripts/lib/build-keycloak-provider.sh`, which the Compose `keycloak`
+   service mounts at `/opt/keycloak/providers`. That build needs Docker with BuildKit.
 3. **Sample themes and licences.** It copies the sample themes of
    `samples/keycloak/themes` beside the Axis theme. It restores the server, worker and publisher
    projects, because the list reads their restored packages, and writes the list of
@@ -25,7 +28,7 @@ Docker, .NET and Node, and works on a fresh clone.
    `scripts/lib/development-realm.mjs`, and prints `[dev] Adding the axis first login flow to the axis realm`.
    The realm sync names that flow on every brokered provider, and the import of `axis-realm.json` cannot
    hold it. A Keycloak container that the script reuses gets the flow here too, see
-   [development realm and users](development.md#development-realm-and-users).
+   [development realm and users](development-services.md#development-realm-and-users).
 6. It installs the TypeScript sample extension package, `samples/packages/payment-terms`, offline, and builds the sample extension package, `samples/packages/PaymentReferences`, into
    `artifacts/extensions`, where the Development settings of the server and the worker point
    `Extensions:Path`. The purchase request sample declares the package, so it does not activate
@@ -70,7 +73,7 @@ messages start with `[dev]`.
   to `artifacts/studio-apps`, which `artifacts/` keeps out of git. An exported
   `Studio__ApplicationsPath` replaces that folder. E2E's journey server sets it to a temporary folder.
 - **Email.** The worker sends the emails of `notify` steps to Mailpit, as under
-  [Docker Compose](development.md#docker-compose). The script sets `Email__Smtp__Host` to `localhost`,
+  [Docker Compose](development-services.md#docker-compose). The script sets `Email__Smtp__Host` to `localhost`,
   `Email__Smtp__Port` to Mailpit's SMTP port, `Email__Smtp__UseTls` to `false` and `Email__From` to
   `axis@localhost` for the worker's process only. An exported `Email__*` setting replaces each one, so
   a developer can try a real mail server. The script gives the publisher `Email__*` settings for

@@ -2,6 +2,7 @@ import { cp, mkdtemp, readFile, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test } from '../test'
+import { text } from '../texts'
 import type { Locator, Page } from '@playwright/test'
 import { startServer } from '../activate'
 import { pickAction, pickOption } from '../select'
@@ -40,12 +41,12 @@ test.describe('Studio edits a scenario in the typed editor', () => {
   }
 
   async function addStep(page: Page, index: number, type: string) {
-    await page.getByRole('button', { name: 'Add step', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.scenario.addStep'), exact: true }).click()
     await choose(page, page.getByTestId(`studio-field-/steps/${index}/type`), type)
   }
 
   async function save(page: Page) {
-    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
     await expect(page.getByTestId('studio-saved')).toBeVisible()
   }
 
@@ -76,7 +77,7 @@ test.describe('Studio edits a scenario in the typed editor', () => {
     await choose(page, page.getByTestId('studio-field-/steps/0/as'), 'author')
     await page.getByTestId('studio-field-/steps/0/save').getByRole('textbox').fill('request')
     await pickAction(
-      page.getByTestId('studio-field-/steps/0/values').getByRole('combobox', { name: 'Add value', exact: true }),
+      page.getByTestId('studio-field-/steps/0/values').getByRole('combobox', { name: text('shell.studio.scenario.addValue'), exact: true }),
       'title',
       page.getByTestId('studio-field-/steps/0/values/title'),
     )

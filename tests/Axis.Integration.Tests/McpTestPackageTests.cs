@@ -14,6 +14,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -314,24 +315,24 @@ public sealed class McpTestPackageTests(KeycloakFixture keycloak, PostgreSqlFixt
     private async Task WritePackageInDraftAsync(string draft, string package = "tools") =>
         Assert.Null((await Drafts(_user!).WritePackageFileAsync(draft, $"packages/{package}/axis-package.json", Encoding.UTF8.GetBytes(Manifest), null, false, CancellationToken)).Refusal);
 
-    // Polls the call with the request until the publisher has finished it.
+    // Polls the call with the request until the publisher has finished it, then returns the answer of a final call.
     private async Task<JsonNode> WaitForFinalAsync(string draft, string request)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(180);
-        while (DateTime.UtcNow < deadline)
-        {
-            var answer = await CallAsync("test_package", Arguments(draft, request: request));
-            Assert.False(answer.IsError, answer.Error);
-            if (answer.Output!["status"]!.GetValue<string>() is "succeeded" or "failed")
-            {
-                return answer.Output;
-            }
+        await WaitForAsync(
+            () => StatusAsync(draft, request),
+            status => status is "succeeded" or "failed",
+            "The request did not end. Is the publisher running?",
+            TimeSpan.FromSeconds(180));
+        var answer = await CallAsync("test_package", Arguments(draft, request: request));
+        Assert.False(answer.IsError, answer.Error);
+        return answer.Output!;
+    }
 
-            await Task.Delay(200, CancellationToken);
-        }
-
-        Assert.Fail("The request did not end in time. Is the publisher running?");
-        return null!;
+    private async Task<string> StatusAsync(string draft, string request)
+    {
+        var answer = await CallAsync("test_package", Arguments(draft, request: request));
+        Assert.False(answer.IsError, answer.Error);
+        return answer.Output!["status"]!.GetValue<string>();
     }
 
     // The arguments of a tool: the application, the draft, the package, and the request, the path and the content when given.

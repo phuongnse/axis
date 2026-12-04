@@ -9,7 +9,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using static Axis.Integration.Tests.AgentPlanningTests;
 using static Axis.Integration.Tests.AuthoringRealm;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -163,9 +163,10 @@ public sealed class AgentPackageTests(KeycloakFixture keycloak, PostgreSqlFixtur
             AgentPlanningTests.Json(new JsonObject { ["application"] = "PurchaseRequests", ["package"] = "tools", ["path"] = path, ["content"] = content }.ToJsonString()));
 
     // The step's row is finished in the transaction that moves the request on.
-    private Task StepFinishedAsync(Guid id, string kind, TimeSpan timeout) =>
-        WaitUntilAsync(
-            async () => await ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = '{kind}' AND finished_at IS NOT NULL") == "1",
+    private async Task StepFinishedAsync(Guid id, string kind, TimeSpan timeout) =>
+        await WaitForAsync(
+            () => ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = '{kind}' AND finished_at IS NOT NULL"),
+            count => count == "1",
             $"The host did not finish the {kind} step.",
             timeout);
 

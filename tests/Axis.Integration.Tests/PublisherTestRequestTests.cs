@@ -6,6 +6,7 @@ using Axis.Configuration.Tests;
 using Axis.Tenancy.Platform;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -60,7 +61,7 @@ public sealed class PublisherTestRequestTests(PostgreSqlFixture database) : ICla
 
         var result = await RunPublisherAsync(scenario, tenant, request, withScenarioServer: true);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         var status = (string?)await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'");
         Assert.True(status == "succeeded", string.Join('\n', result.Output));
         var results = await ResultsAsync(scenario, tenant, request);
@@ -138,7 +139,7 @@ public sealed class PublisherTestRequestTests(PostgreSqlFixture database) : ICla
 
         var result = await RunPublisherAsync(scenario, tenant, request, withScenarioServer: true);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         var item = Assert.Single(await ResultsAsync(scenario, tenant, request))!;
         Assert.Equal("Failing", item["name"]!.GetValue<string>());
@@ -194,7 +195,7 @@ public sealed class PublisherTestRequestTests(PostgreSqlFixture database) : ICla
 
         var result = await RunPublisherAsync(scenario, tenant, request, withScenarioServer: false);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         var error = Assert.Single(await DiagnosticsAsync(scenario, tenant, request));
         Assert.Equal("AXC0217", error["code"]!.GetValue<string>());
@@ -217,7 +218,7 @@ public sealed class PublisherTestRequestTests(PostgreSqlFixture database) : ICla
 
         var result = await RunPublisherAsync(scenario, tenant, request, withScenarioServer: true);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         var error = Assert.Single(await DiagnosticsAsync(scenario, tenant, request), diagnostic => diagnostic["severity"]!.GetValue<string>() == "error");
         Assert.Equal("AXC0218", error["code"]!.GetValue<string>());
@@ -282,7 +283,7 @@ public sealed class PublisherTestRequestTests(PostgreSqlFixture database) : ICla
 
         var result = await RunPublisherAsync(scenario, tenant, request, withScenarioServer: true, testLimit: TimeSpan.FromSeconds(3));
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         var error = Assert.Single(await DiagnosticsAsync(scenario, tenant, request), diagnostic => diagnostic["severity"]!.GetValue<string>() == "error");
         Assert.Equal("AXC0219", error["code"]!.GetValue<string>());
@@ -291,7 +292,8 @@ public sealed class PublisherTestRequestTests(PostgreSqlFixture database) : ICla
 
         // The scenarios that finished keep their outcomes. The one that was cut is the last, failed and with no step.
         var results = await ResultsAsync(scenario, tenant, request);
-        Assert.True(results.Count < Directory.EnumerateFiles(Path.Combine(_sample, "scenarios"), "*.json").Count());
+        var scenarios = Directory.EnumerateFiles(Path.Combine(_sample, "scenarios"), "*.json").Count();
+        Assert.True(results.Count < scenarios, $"{results.Count} results for {scenarios} scenarios.");
         var cut = results[^1]!;
         Assert.Equal("failed", cut["outcome"]!.GetValue<string>());
         Assert.Null(cut["step"]);
@@ -316,11 +318,11 @@ public sealed class PublisherTestRequestTests(PostgreSqlFixture database) : ICla
         var run = scenario.RunAsync(["publisher"], stop: stop, extra: settings);
         try
         {
-            var deadline = DateTime.UtcNow + _limit;
-            while (!run.IsCompleted && await PostgreSqlServer.CountedScenarioDatabasesAsync(CancellationToken) == 0 && DateTime.UtcNow < deadline)
-            {
-                await Task.Delay(20, CancellationToken);
-            }
+            await WaitForAsync(
+                () => PostgreSqlServer.CountedScenarioDatabasesAsync(CancellationToken),
+                count => run.IsCompleted || count > 0,
+                "The test request made no scenario database.",
+                _limit);
         }
         finally
         {
@@ -329,7 +331,7 @@ public sealed class PublisherTestRequestTests(PostgreSqlFixture database) : ICla
 
         var result = await run;
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         var error = Assert.Single(await DiagnosticsAsync(scenario, tenant, request), diagnostic => diagnostic["severity"]!.GetValue<string>() == "error");
         Assert.Equal("AXC0220", error["code"]!.GetValue<string>());
@@ -341,7 +343,7 @@ public sealed class PublisherTestRequestTests(PostgreSqlFixture database) : ICla
     internal static async Task<string> CreateTenantAsync(AdminScenario scenario)
     {
         var tenant = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(tenant, $"{tenant}.example.test")).Exit);
+        (await scenario.CreateAsync(tenant, $"{tenant}.example.test")).AssertExit(0);
         await using var context = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(scenario.Platform).Options);
         context.TenantBindings.Add(new TenantBindingRow { TenantId = tenant, Name = UrlBinding, Kind = "url", Url = "https://purchasing.example.test" });
         context.TenantBindings.AddRange(PurchasingBindings.Rows(tenant));
@@ -363,17 +365,11 @@ public sealed class PublisherTestRequestTests(PostgreSqlFixture database) : ICla
         var run = scenario.RunAsync(["publisher"], stop: stop, extra: settings, publisherTestLimit: testLimit);
         try
         {
-            var deadline = DateTime.UtcNow + _limit;
-            while (!run.IsCompleted && DateTime.UtcNow < deadline)
-            {
-                var status = await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'");
-                if (status is "succeeded" or "failed")
-                {
-                    break;
-                }
-
-                await Task.Delay(200, CancellationToken);
-            }
+            await WaitForAsync(
+                async () => (string?)await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"),
+                status => run.IsCompleted || status is "succeeded" or "failed",
+                "The publish request did not end while the publisher ran.",
+                _limit);
         }
         finally
         {

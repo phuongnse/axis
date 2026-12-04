@@ -30,7 +30,8 @@ public sealed class AdminCellOperatorClientTests(KeycloakFixture keycloak, Mailp
     {
         using var http = new HttpClient(_handler, disposeHandler: false);
         using var response = await SendAsync(http, await MasterTokenAsync(http), HttpMethod.Delete, $"admin/realms/{_realm}");
-        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+            $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
         _handler.Dispose();
     }
 
@@ -40,11 +41,11 @@ public sealed class AdminCellOperatorClientTests(KeycloakFixture keycloak, Mailp
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         await mailpit.SmtpHostAsync();
         var invite = await scenario.RunAsync(["cell", "operator", "invite", $"{Guid.NewGuid():N}@example.test"], identityProvider: _handler, extra: Settings());
-        Assert.Equal(0, invite.Exit);
+        invite.AssertExit(0);
 
         var first = await scenario.RunAsync(AddArgs, identityProvider: _handler, extra: Settings());
 
-        Assert.Equal(0, first.Exit);
+        first.AssertExit(0);
         Assert.Equal(2, first.Output.Length);
         Assert.Equal($"{_realm} client ok", first.Output[0]);
         var prefix = $"{_realm} client-secret ";
@@ -55,7 +56,7 @@ public sealed class AdminCellOperatorClientTests(KeycloakFixture keycloak, Mailp
 
         var second = await scenario.RunAsync(AddArgs, identityProvider: _handler, extra: Settings());
 
-        Assert.Equal(0, second.Exit);
+        second.AssertExit(0);
         Assert.Equal([$"{_realm} client ok"], second.Output);
         Assert.DoesNotContain(second.Output.Concat(second.Error), line => line.Contains("client-secret", StringComparison.Ordinal));
         Assert.Single((await GetJsonAsync($"admin/realms/{_realm}/clients?clientId={ClientName}")).EnumerateArray());
@@ -76,7 +77,7 @@ public sealed class AdminCellOperatorClientTests(KeycloakFixture keycloak, Mailp
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         await mailpit.SmtpHostAsync();
-        Assert.Equal(0, (await scenario.RunAsync(["cell", "operator", "invite", $"{Guid.NewGuid():N}@example.test"], identityProvider: _handler, extra: Settings())).Exit);
+        (await scenario.RunAsync(["cell", "operator", "invite", $"{Guid.NewGuid():N}@example.test"], identityProvider: _handler, extra: Settings())).AssertExit(0);
         var first = await scenario.RunAsync(AddArgs, identityProvider: _handler, extra: Settings());
         var secret = first.Output[1][(first.Output[1].LastIndexOf(' ') + 1)..];
         var client = (await GetJsonAsync($"admin/realms/{_realm}/clients?clientId={ClientName}")).EnumerateArray().Single();
@@ -94,7 +95,7 @@ public sealed class AdminCellOperatorClientTests(KeycloakFixture keycloak, Mailp
 
         var second = await scenario.RunAsync(AddArgs, identityProvider: _handler, extra: Settings());
 
-        Assert.Equal(0, second.Exit);
+        second.AssertExit(0);
         Assert.Contains(await TokenRolesAsync(secret), role => role == Role);
     }
 
@@ -105,7 +106,7 @@ public sealed class AdminCellOperatorClientTests(KeycloakFixture keycloak, Mailp
 
         var result = await scenario.RunAsync(AddArgs, identityProvider: _handler, extra: Settings());
 
-        Assert.Equal(1, result.Exit);
+        result.AssertExit(1);
         var line = Assert.Single(result.Output);
         Assert.StartsWith($"{_realm} client failed:", line, StringComparison.Ordinal);
         Assert.Contains("cell operator invite", line, StringComparison.Ordinal);

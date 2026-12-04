@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
-import { tabTo } from '../test/antd'
+import { tabTo, tagOf } from '../test/antd'
 import { clickInDialog, pick } from '../test/tableFilter'
 import { designTokensFor } from './designTokens'
 import { isSignInNeeded } from './signInNeeded'
@@ -234,7 +234,7 @@ describe('ProcessInspectorWidget', () => {
     const rows = screen.getAllByRole('row').slice(1)
     states.forEach(([, tone, words], index) => {
       const tag = within(within(rows[index]).getAllByRole('cell')[1]).getByText(words)
-      expect(tag.closest('.ant-tag')).toHaveAttribute('data-tone', tone)
+      expect(tagOf(tag)).toHaveAttribute('data-tone', tone)
     })
   })
 
@@ -290,7 +290,7 @@ describe('ProcessInspectorWidget', () => {
     )
     const address = new URLSearchParams(screen.getByTestId('search').textContent ?? '')
     expect(JSON.parse(address.get('filter')!)).toEqual({ all: [{ field: 'state', op: 'eq', value: 'failed' }] })
-    expect(address.has('page')).toBe(false)
+    expect(address.get('page')).toBeNull()
     expect(address.get('pageSize')).toBe('10')
   })
 
@@ -445,7 +445,7 @@ describe('ProcessInspectorWidget', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('Redeliver')
     await user.click(discard)
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText('Discard', { selector: '.ant-modal-title' })).toBeInTheDocument()
+    expect(within(dialog).getByText('Discard')).toBeInTheDocument()
   })
 
   it('draws Discard in dangerText and names it on keyboard focus in dark mode', async () => {
@@ -491,7 +491,7 @@ describe('ProcessInspectorWidget', () => {
 
     await user.click(await screen.findByTestId(`inspector-dead-letter-redeliver-${retryableId}`))
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText('Redeliver', { selector: '.ant-modal-title' })).toBeInTheDocument()
+    expect(within(dialog).getByText('Redeliver')).toBeInTheDocument()
     await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'The trigger is back')
     await user.click(within(dialog).getByRole('button', { name: 'Send' }))
 
@@ -518,7 +518,7 @@ describe('ProcessInspectorWidget', () => {
     const params = new URL(requests.deadLetterRequests()[0].url, 'http://localhost').searchParams
     expect(params.get('state')).toBe('open')
     expect(params.get('filter')).toBe(filter)
-    expect(params.has('page')).toBe(false)
+    expect(params.get('page')).toBeNull()
     const instanceParams = new URL(requests()[0], 'http://localhost').searchParams
     expect(JSON.parse(instanceParams.get('filter')!)).toEqual({ all: [{ field: 'step', op: 'eq', value: 'x' }] })
   })
@@ -590,7 +590,7 @@ describe('ProcessInspectorWidget', () => {
 
     await user.click(await screen.findByTestId(`inspector-dead-letter-discard-${retryableId}`))
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText('Discard', { selector: '.ant-modal-title' })).toBeInTheDocument()
+    expect(within(dialog).getByText('Discard')).toBeInTheDocument()
     await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Not needed')
     await user.click(within(dialog).getByRole('button', { name: 'Send' }))
 

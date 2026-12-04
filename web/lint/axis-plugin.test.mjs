@@ -15,9 +15,9 @@ let count = 0
 afterAll(() => rmSync(folder, { recursive: true, force: true }))
 
 /** Lints the source as a fixture and returns the reports as `rule:line`. */
-function lint(source, { rules, config, extension = 'tsx', args = [] }) {
+function lint(source, { rules, config, extension = 'tsx', args = [], name }) {
   const id = count++
-  const file = path.join(folder, `fixture-${id}.${extension}`)
+  const file = path.join(folder, name ?? `fixture-${id}.${extension}`)
   const configFile = path.join(folder, `config-${id}.json`)
   writeFileSync(file, source)
   writeFileSync(
@@ -359,6 +359,86 @@ describe('axis/field-label-through-axis-field', () => {
   })
 })
 
+describe('axis/no-compound-boolean-assertion', () => {
+  const rules = { 'axis/no-compound-boolean-assertion': 'error' }
+  const report = 'axis(no-compound-boolean-assertion)'
+
+  it('reports a boolean matcher over && and ||', () => {
+    const source = 'expect(a && b).toBe(true)\nexpect(a || b).toBe(false)\n'
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([`${report}:1`, `${report}:2`])
+  })
+
+  it('reports a boolean matcher over some, every, includes and has', () => {
+    const source = [
+      'expect(list.some(f)).toBe(true)',
+      'expect(list.every(f)).toBe(true)',
+      'expect(list.includes(x)).toBe(false)',
+      'expect(set.has(x)).toBe(true)',
+      '',
+    ].join('\n')
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([
+      `${report}:1`,
+      `${report}:2`,
+      `${report}:3`,
+      `${report}:4`,
+    ])
+  })
+
+  it('reports the other matchers that a swap would use, and .not', () => {
+    const source = [
+      'expect(set.has(x)).not.toBe(false)',
+      'expect(set.has(x)).toEqual(true)',
+      'expect(set.has(x)).toStrictEqual(false)',
+      'expect(set.has(x)).toBeTruthy()',
+      'expect(set.has(x)).toBeFalsy()',
+      'expect.soft(set.has(x)).toBe(true)',
+      '',
+    ].join('\n')
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([
+      `${report}:1`,
+      `${report}:2`,
+      `${report}:3`,
+      `${report}:4`,
+      `${report}:5`,
+      `${report}:6`,
+    ])
+  })
+
+  it('reports a condition inside a cast, a negation or a waitFor', () => {
+    const source = [
+      'expect(!set.has(x)).toBe(true)',
+      'expect((a && b) as boolean).toBe(true)',
+      'await waitFor(() => expect(calls.some(f)).toBe(true))',
+      '',
+    ].join('\n')
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([`${report}:1`, `${report}:2`, `${report}:3`])
+  })
+
+  it('reports a call that spans lines on the line of the matcher call', () => {
+    const source = 'expect(\n  list.some((item) => item.id === 1),\n)\n  .toBe(true)\n'
+    expect(lint(source, { rules, extension: 'ts' })).toHaveLength(1)
+  })
+
+  it('allows a matcher that prints values and a plain function result', () => {
+    const source = [
+      'expect(list).toContain(x)',
+      'expect(list).not.toContain(x)',
+      'expect(list.filter(f)).toEqual([])',
+      'expect(isValid(x)).toBe(true)',
+      'expect(set.has(x)).toBe(value)',
+      'expect(a && b).toBe(value)',
+      'expect(list.some(f)).toBeDefined()',
+      '',
+    ].join('\n')
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([])
+  })
+
+  it('does not report a comment or a string that names the pattern', () => {
+    const source = '// expect(list.some(f)).toBe(true)\nconst a = "expect(a && b).toBe(true)"\n'
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([])
+  })
+})
+
 describe('axis/exact-locators', () => {
   const rules = { 'axis/exact-locators': 'error' }
   const reported = (source, options = rules) => lint(source, { rules: options, extension: 'ts' })
@@ -384,9 +464,11 @@ describe('axis/exact-locators', () => {
       "page.getByLabel('x', { exact: false })",
       "page.getByTitle('x')",
       'page.getByText(`Row ${f(a, b)}`)',
+      "page.getByPlaceholder('x')",
+      "page.getByPlaceholder('x', { exact: false })",
       '',
     ].join('\n')
-    expect(reported(source)).toEqual([1, 2, 3, 4, 5].map((line) => `${rule}:${line}`))
+    expect(reported(source)).toEqual([1, 2, 3, 4, 5, 6, 7].map((line) => `${rule}:${line}`))
   })
 
   it('reports a multi-line call on the line of the call', () => {
@@ -413,6 +495,9 @@ describe('axis/exact-locators', () => {
       "page.getByRole('row', { name: new RegExp(title, 'i') })",
       'page.getByLabel(fieldLabel(label))',
       "page.getByRole('row')",
+      "page.getByRole('button', { name: textPattern('k') })",
+      "page.getByPlaceholder('x', { exact: true })",
+      'page.getByPlaceholder(textPattern(k))',
       "page.getByRole('row', { exact: true })",
       "page.getByTitle('x', { exact: true })",
       "page.getByText('x', { 'exact': true })",
@@ -441,7 +526,6 @@ describe('axis/exact-locators', () => {
       'const s = "page.getByText(\'x\')"',
       "const t = `getByLabel('w')`",
       "page.getByRoleX('x')",
-      "page.getByPlaceholder('x')",
       '',
     ].join('\n')
     expect(reported(source)).toEqual([])
@@ -479,6 +563,243 @@ describe('axis/exact-locators', () => {
       ).diagnostics.map((diagnostic) => diagnostic.code)
     expect(run('specs/a.spec.ts')).toEqual([rule])
     expect(run('helper.ts')).toEqual([])
+  })
+})
+
+describe('axis/platform-texts', () => {
+  const english = JSON.parse(readFileSync(path.join(webRoot, '../src/Axis.Presentation/Texts/en.json'), 'utf8'))
+  // Real platform texts, so that rewording one does not break the test.
+  const home = english['shell.nav.home']
+  const goTo = english['shell.record.goToList']
+  const rule = 'axis(platform-texts)'
+  const file = 'a.spec.ts'
+  const baselineFile = path.join(folder, 'platform-texts-baseline.json')
+  const reported = (source, baseline) => {
+    writeFileSync(baselineFile, JSON.stringify(baseline ?? {}))
+    return lint(source, {
+      rules: { 'axis/platform-texts': ['error', { baseline: baselineFile }] },
+      extension: 'ts',
+      name: file,
+    })
+  }
+
+  it('reports a platform text as a getByRole name and in toHaveText', () => {
+    const source = [
+      `page.getByRole('button', { name: '${home}', exact: true })`,
+      `await expect(locator).toHaveText('${home}')`,
+      '',
+    ].join('\n')
+    expect(reported(source)).toEqual([`${rule}:1`, `${rule}:2`])
+  })
+
+  it('reports a platform text in each checked position', () => {
+    const source = [
+      `page.getByText('${home}', { exact: true })`,
+      `page.getByLabel('${home}', { exact: true })`,
+      `page.getByTitle('${home}', { exact: true })`,
+      `page.getByPlaceholder('${home}', { exact: true })`,
+      `page.getByLabel(fieldLabel('${home}'))`,
+      `await expect(locator).toContainText(['x', '${home}'])`,
+      `await expect(locator).toHaveAccessibleName(\`${home}\`)`,
+      `await waitForDialog(page, '${home}')`,
+      `await confirmDialog(page, '${home}')`,
+      `const name = '${home}'\npage.getByRole('button', { name, exact: true })`,
+      '',
+    ].join('\n')
+    expect(reported(source)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 11].map((line) => `${rule}:${line}`))
+  })
+
+  it('accepts text(), textPattern() and a text that is not a platform text', () => {
+    const source = [
+      "page.getByRole('button', { name: text('shell.nav.home'), exact: true })",
+      "page.getByRole('button', { name: textPattern('shell.nav.home') })",
+      "await expect(locator).toHaveText(text('shell.nav.home'))",
+      "await waitForDialog(page, text('shell.nav.home'))",
+      "page.getByText('A text that no screen of the platform shows', { exact: true })",
+      `await waitForDialog(page)`,
+      `await expect(locator).toHaveText(/${home}/)`,
+      `await expect(page).toHaveTitle('${home}')`,
+      '',
+    ].join('\n')
+    expect(reported(source)).toEqual([])
+  })
+
+  it('treats the text of a template with a value as built from parts', () => {
+    expect(reported(`page.getByText(\`${home} \${x}\`, { exact: true })\n`)).toEqual([])
+  })
+
+  it('accepts a listed text, and refuses one the baseline does not list', () => {
+    const source = `page.getByText('${home}', { exact: true })\npage.getByText('${goTo}', { exact: true })\n`
+    expect(reported(source, { [file]: [home, goTo] })).toEqual([])
+    expect(reported(source, { [file]: [home] })).toEqual([`${rule}:2`])
+    expect(reported(source, { 'b.spec.ts': [home, goTo] })).toEqual([`${rule}:1`, `${rule}:2`])
+  })
+
+  it('reports a listed text that the file no longer uses', () => {
+    const source = `page.getByText('${home}', { exact: true })\n`
+    expect(reported(source, { [file]: [home, goTo] })).toEqual([`${rule}:1`])
+    expect(reported("page.getByText(text('shell.nav.home'), { exact: true })\n", { [file]: [home] })).toEqual([
+      `${rule}:1`,
+    ])
+  })
+
+  it('keys a file by its path from the baseline, with / separators', () => {
+    mkdirSync(path.join(folder, 'specs'), { recursive: true })
+    const source = `page.getByText('${home}', { exact: true })\n`
+    writeFileSync(baselineFile, JSON.stringify({ 'specs/b.spec.ts': [home] }))
+    const rules = { 'axis/platform-texts': ['error', { baseline: baselineFile }] }
+    expect(lint(source, { rules, extension: 'ts', name: 'specs/b.spec.ts' })).toEqual([])
+    expect(lint(source, { rules, extension: 'ts', name: 'specs/c.spec.ts' })).toEqual([`${rule}:1`])
+  })
+
+  it('refuses every platform text with no baseline option', () => {
+    const source = `page.getByText('${home}', { exact: true })\n`
+    expect(lint(source, { rules: { 'axis/platform-texts': 'error' }, extension: 'ts' })).toEqual([`${rule}:1`])
+  })
+})
+
+describe('axis/no-sleep', () => {
+  const rules = { 'axis/no-sleep': 'error' }
+
+  it('reports a sleep built on a promise and setTimeout', () => {
+    const source = [
+      'await new Promise((resolve) => setTimeout(resolve, 50))',
+      "new Promise((r) => setTimeout(() => r('pending'), 0))",
+      'function pause(ms) {',
+      '  return new Promise((r) => window.setTimeout(r, ms))',
+      '}',
+      'await act(() => new Promise(function (r) { globalThis.setTimeout(r, 0) }))',
+      '',
+    ].join('\n')
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([
+      'axis(no-sleep):1',
+      'axis(no-sleep):2',
+      'axis(no-sleep):4',
+      'axis(no-sleep):6',
+    ])
+  })
+
+  it('reports a sleep from node:timers/promises under any local name', () => {
+    const source = "import { setTimeout as sleep } from 'node:timers/promises'\nawait sleep(10)\n"
+    expect(lint(source, { rules, extension: 'ts' })).toEqual(['axis(no-sleep):2'])
+  })
+
+  it('allows a timer that a component starts', () => {
+    const source = 'useEffect(() => {\n  setTimeout(() => setWidth(1), 400)\n}, [])\n'
+    expect(lint(source, { rules })).toEqual([])
+  })
+
+  it('allows fake timers, a comment and a string that name setTimeout', () => {
+    const source =
+      "// await new Promise((r) => setTimeout(r, 5))\nconst a = 'setTimeout'\nawait vi.advanceTimersByTimeAsync(400)\n"
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([])
+  })
+})
+
+describe('axis/wait-for-state', () => {
+  const rules = { 'axis/wait-for-state': 'error' }
+
+  it('reports a fixed wait on a page or a frame, optional or not', () => {
+    const source = [
+      'await page.waitForTimeout(100)',
+      'await frame.waitForTimeout(5)',
+      'await page?.waitForTimeout(1)',
+      '',
+    ].join('\n')
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([
+      'axis(wait-for-state):1',
+      'axis(wait-for-state):2',
+      'axis(wait-for-state):3',
+    ])
+  })
+
+  it('reports a fixed wait written with a string key', () => {
+    expect(lint("await page['waitForTimeout'](100)\n", { rules, extension: 'ts' })).toEqual(['axis(wait-for-state):1'])
+  })
+
+  it('allows a wait for an event, a response or a retrying assertion', () => {
+    const source = [
+      "await page.waitForEvent('download')",
+      'await page.waitForResponse(() => true)',
+      'await expect(x).toBeVisible()',
+      '',
+    ].join('\n')
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([])
+  })
+
+  it('does not report a comment or a string that names waitForTimeout', () => {
+    const source = "// await page.waitForTimeout(100)\nconst a = 'waitForTimeout'\n"
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([])
+  })
+
+  it('reports a fixed wait in a spec and in a helper, with the config of tests/e2e', () => {
+    const source = 'export const pause = (page) => page.waitForTimeout(100)\n'
+    const copy = path.join(folder, 'e2e-wait')
+    mkdirSync(path.join(copy, 'specs'), { recursive: true })
+    const configFile = path.join(copy, '.oxlintrc.json')
+    // The copy sits outside tests/e2e, so the plugin is named by its path.
+    writeFileSync(configFile, JSON.stringify(readConfig(path.join(webRoot, '../tests/e2e/.oxlintrc.json'))))
+    writeFileSync(path.join(copy, 'specs/a.spec.ts'), source)
+    writeFileSync(path.join(copy, 'helper.ts'), source)
+    const run = (file) =>
+      JSON.parse(
+        spawnSync(oxlint, ['-c', configFile, '--format', 'json', file], { cwd: copy, encoding: 'utf8' }).stdout,
+      ).diagnostics.map((diagnostic) => diagnostic.code)
+    expect(run('specs/a.spec.ts')).toEqual(['axis(wait-for-state)'])
+    expect(run('helper.ts')).toEqual(['axis(wait-for-state)'])
+  })
+
+  it('reports a branch on a read in an if, a ternary, a loop and a do-while', () => {
+    const source = [
+      'if (await x.isVisible()) {}',
+      'const a = (await x.count()) > 0 ? 1 : 2',
+      'while (!(await x.isHidden())) {}',
+      'for (let i = 0; (await next.count()) > 0; i++) {}',
+      'do {} while (await x.isVisible())',
+      "test('t', async () => { if (await x.isVisible()) {} })",
+      "if (await x['isHidden']()) {}",
+      '',
+    ].join('\n')
+    expect(lint(source, { rules, extension: 'ts' })).toEqual(
+      [1, 2, 3, 4, 5, 6, 7].map((line) => `axis(wait-for-state):${line}`),
+    )
+  })
+
+  it('allows a retrying assertion, a read inside toPass or expect.poll, and a read that is not a branch', () => {
+    const source = [
+      'await expect(x).toBeVisible()',
+      'await expect(x).toHaveCount(0)',
+      'await expect(async () => {',
+      '  if (await x.isVisible()) await x.click()',
+      '}).toPass()',
+      'await expect.poll(async () => ((await x.count()) > 0 ? 1 : 0)).toBe(1)',
+      'const n = await x.count()',
+      "if (state === 'vietnamese') {}",
+      '',
+    ].join('\n')
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([])
+  })
+
+  it('does not report a comment or a string that names a branch on a read', () => {
+    const source = "// if (await x.isVisible()) {}\nconst s = 'if (await x.count() > 0) {}'\n"
+    expect(lint(source, { rules, extension: 'ts' })).toEqual([])
+  })
+
+  it('reports a branch on a read in a spec and in a helper, with the config of tests/e2e', () => {
+    const source = 'export const pick = async (x) => ((await x.isVisible()) ? 1 : 2)\n'
+    const copy = path.join(folder, 'e2e-read')
+    mkdirSync(path.join(copy, 'specs'), { recursive: true })
+    const configFile = path.join(copy, '.oxlintrc.json')
+    // The copy sits outside tests/e2e, so the plugin is named by its path.
+    writeFileSync(configFile, JSON.stringify(readConfig(path.join(webRoot, '../tests/e2e/.oxlintrc.json'))))
+    writeFileSync(path.join(copy, 'specs/a.spec.ts'), source)
+    writeFileSync(path.join(copy, 'helper.ts'), source)
+    const run = (file) =>
+      JSON.parse(
+        spawnSync(oxlint, ['-c', configFile, '--format', 'json', file], { cwd: copy, encoding: 'utf8' }).stdout,
+      ).diagnostics.map((diagnostic) => diagnostic.code)
+    expect(run('specs/a.spec.ts')).toEqual(['axis(wait-for-state)'])
+    expect(run('helper.ts')).toEqual(['axis(wait-for-state)'])
   })
 })
 
@@ -577,6 +898,32 @@ describe('the rules of web/.oxlintrc.json', () => {
     expect(run('src/pages/Panel.test.tsx')).toEqual([])
     expect(run('src/platform/ConsoleMonitor.tsx')).toEqual(['axis(no-card-panel)'])
     expect(run('src/platform/Chart.tsx')).toEqual([])
+  })
+
+  it('refuses a compound boolean assertion in a test file', () => {
+    const source = 'expect(list.some(f)).toBe(true)\n'
+    expect(lint(source, { config: realConfig, extension: 'test.tsx' })).toEqual([
+      'axis(no-compound-boolean-assertion):1',
+    ])
+  })
+
+  it('refuses a sleep in a test file and allows it in a shared test helper', () => {
+    const copy = path.join(folder, 'real-config-sleep')
+    mkdirSync(path.join(copy, 'src/test'), { recursive: true })
+    mkdirSync(path.join(copy, 'src/pages'), { recursive: true })
+    const configFile = path.join(copy, '.oxlintrc.json')
+    const source = 'export const pause = () => new Promise((resolve) => setTimeout(resolve, 5))\n'
+    writeFileSync(configFile, JSON.stringify(realConfig))
+    writeFileSync(path.join(copy, 'src/pages/Page.test.tsx'), source)
+    writeFileSync(path.join(copy, 'src/pages/helper.test.ts'), source)
+    writeFileSync(path.join(copy, 'src/test/setup.ts'), source)
+    const run = (file) =>
+      JSON.parse(
+        spawnSync(oxlint, ['-c', configFile, '--format', 'json', file], { cwd: copy, encoding: 'utf8' }).stdout,
+      ).diagnostics.map((diagnostic) => diagnostic.code)
+    expect(run('src/pages/Page.test.tsx')).toEqual(['axis(no-sleep)'])
+    expect(run('src/pages/helper.test.ts')).toEqual(['axis(no-sleep)'])
+    expect(run('src/test/setup.ts')).toEqual([])
   })
 
   it('reports Object.assign, DOMParser and a Table imported from antd', () => {

@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -76,7 +77,7 @@ public sealed class PublishingPerformanceTests(PostgreSqlFixture database) : ICl
         string[] ids = [scenario.NewTenantId(), scenario.NewTenantId()];
         foreach (var id in ids)
         {
-            Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+            (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         }
 
         var applicationId = Guid.NewGuid();
@@ -91,7 +92,7 @@ public sealed class PublishingPerformanceTests(PostgreSqlFixture database) : ICl
         stopwatch.Stop();
         var activateElapsed = stopwatch.Elapsed;
         TestContext.Current.TestOutputHelper?.WriteLine($"Activate took {activateElapsed}.");
-        Assert.Equal(0, activate.Exit);
+        activate.AssertExit(0);
         Assert.Empty(activate.Error);
         Assert.Equal(_steps.Select(step => $"{ids[0]} {step} ok"), activate.Output);
 
@@ -104,29 +105,21 @@ public sealed class PublishingPerformanceTests(PostgreSqlFixture database) : ICl
         {
             request = await QueueAsync(scenario, ids[1], applicationId, snapshot);
             stopwatch.Restart();
-            string? status;
-            while (true)
-            {
-                status = (string?)await ScalarAsync(scenario, ids[1], $"SELECT status FROM axis.publish_requests WHERE id = '{request}'");
-                publishElapsed = stopwatch.Elapsed;
-                if (status is "succeeded" or "failed")
-                {
-                    break;
-                }
-
-                Assert.False(publisher.IsCompleted, "The publisher stopped before the request was final.");
-                Assert.True(publishElapsed < _publishDeadline, $"The request was still {status} after {publishElapsed}.");
-                await Task.Delay(100, CancellationToken);
-            }
-
-            Assert.Equal("succeeded", status);
+            var last = await WaitForAsync(
+                async () => (Status: (string?)await ScalarAsync(scenario, ids[1], $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"), Elapsed: stopwatch.Elapsed),
+                value => publisher.IsCompleted || value.Status is "succeeded" or "failed",
+                "The publish request did not end in time.",
+                _publishDeadline);
+            publishElapsed = last.Elapsed;
+            Assert.True(last.Status is "succeeded" or "failed", "The publisher stopped before the request was final.");
+            Assert.Equal("succeeded", last.Status);
         }
         finally
         {
             await stop.CancelAsync();
         }
 
-        Assert.Equal(0, (await publisher).Exit);
+        (await publisher).AssertExit(0);
         TestContext.Current.TestOutputHelper?.WriteLine($"The publish took {publishElapsed}.");
         var release = await ScalarAsync(scenario, ids[1], $"SELECT release_id FROM axis.publish_requests WHERE id = '{request}'");
         Assert.NotNull(release);

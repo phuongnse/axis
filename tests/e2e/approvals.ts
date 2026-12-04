@@ -7,8 +7,11 @@ import { csrfHeaders } from './csrf'
 import { waitForDialog } from './dialogs'
 import { confirmPublish } from './studio-resources'
 import { fieldLabel } from './fields'
-import { journeyApplications, journeyURL } from './server-settings'
+import { applicationText } from './picker-labels'
+import { chooseRowAction } from './rows'
+import { approvalsModule, journeyApplications, journeyURL } from './server-settings'
 import { useJourneySession } from './sessions'
+import { escapeRegExp, text } from './texts'
 
 interface ResourceItem {
   id: string
@@ -46,9 +49,13 @@ async function expectNoErrors(page: Page, app: string) {
 
 /** Opens the lookup of the reference field `field`, searches for `name` and picks the row. */
 export async function choose(page: Page, field: string, label: string, name: string) {
-  await page.getByTestId(`reference-${field}`).getByRole('button', { name: /^Choose…/ }).click()
+  // A button in a table cell is also named by its row, as in "Choose… Employee 1", so the name only starts with the text.
+  await page
+    .getByTestId(`reference-${field}`)
+    .getByRole('button', { name: new RegExp(`^${escapeRegExp(text('shell.form.choose'))}`) })
+    .click()
   const dialog = await waitForDialog(page)
-  const search = dialog.getByRole('searchbox', { name: 'Search', exact: true })
+  const search = dialog.getByRole('searchbox', { name: text('shell.table.search'), exact: true })
   await search.fill(name)
   await search.press('Enter')
   await dialog.getByRole('row', { name: new RegExp(name) }).click()
@@ -73,11 +80,11 @@ export async function applicationFolder(name: string): Promise<string> {
 /** Creates the application `name` from the built-in Approvals application and returns the path of its site. */
 export async function createFromBuiltIn(page: Page, name: string): Promise<string> {
   await page.goto(`${journeyURL}/studio`)
-  await page.getByRole('button', { name: 'New application…', exact: true }).click()
+  await page.getByRole('button', { name: text('shell.studio.newApplication.button'), exact: true }).click()
   const dialog = await waitForDialog(page)
-  await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
+  await dialog.getByRole('textbox', { name: text('shell.studio.newApplication.name'), exact: true }).fill(name)
   await dialog.getByRole('radio', { name: new RegExp('^Approvals') }).click()
-  await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+  await dialog.getByRole('button', { name: text('shell.studio.newApplication.create'), exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`app=${name}$`))
 
   const site = (await resources(page, name)).find((item) => item.kind === 'site')!
@@ -128,7 +135,7 @@ export async function remapAdmin(page: Page, name: string) {
 /** Opens Studio on the application `name` and confirms on the publish page, without waiting for the outcome. */
 export async function startPublish(page: Page, name: string) {
   await page.goto(`${journeyURL}/studio?app=${name}&view=releases`)
-  await page.getByRole('button', { name: 'Publish…', exact: true }).click()
+  await page.getByRole('button', { name: text('shell.studio.publish'), exact: true }).click()
   await confirmPublish(page)
 }
 
@@ -241,7 +248,9 @@ export async function openNewRequest(
   await page.getByRole('button', { name: 'New request', exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/${sitePath}/approvals/requestform/new$`))
   await choose(page, 'type', 'Type', typeName)
-  await page.getByRole('textbox', { name: 'Title', exact: true }).fill(title)
+  await page
+    .getByRole('textbox', { name: await applicationText(approvalsModule, 'approvals.request.title'), exact: true })
+    .fill(title)
   await page.getByLabel(fieldLabel('Amount')).fill(amount)
 }
 
@@ -258,7 +267,7 @@ export async function submitRequest(
   baseUrl = journeyURL,
 ) {
   await openNewRequest(page, sitePath, typeName, title, amount, baseUrl)
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
   await expect(page).toHaveURL(new RegExp(`/${sitePath}/approvals/myrequests$`))
 
   await page
@@ -268,16 +277,13 @@ export async function submitRequest(
     .click()
   await expect(page).toHaveURL(new RegExp(`/${sitePath}/approvals/requestform/[0-9a-f-]{36}$`))
   await page.getByRole('button', { name: 'Submit', exact: true }).click()
-  await expect(page.getByTestId('form-started')).toHaveText('The process has started.')
+  await expect(page.getByTestId('form-started')).toHaveText(text('shell.form.processStarted'))
 }
 
 /** Opens the detail page of the request `title` from My requests, as the current user. */
 export async function openRequestDetail(page: Page, sitePath: string, title: string) {
   await page.goto(`${journeyURL}/${sitePath}/approvals/myrequests`)
-  await page
-    .getByRole('row', { name: new RegExp(title) })
-    .getByRole('button', { name: 'View', exact: true })
-    .click()
+  await chooseRowAction(page.getByRole('row', { name: new RegExp(title) }), 'View')
   await expect(page).toHaveURL(new RegExp(`/${sitePath}/approvals/requestdetail\\?request=[0-9a-f-]{36}$`))
 }
 

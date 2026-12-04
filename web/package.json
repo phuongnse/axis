@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "dev:design-system": "vite --config vite.design-system.config.ts",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && npm run build:bundle",
+    "build:bundle": "vite build",
     "build:design-system": "vite build --config vite.design-system.config.ts",
     "build:sign-up": "vite build --config vite.sign-up.config.ts",
     "build:keycloak-theme": "vite build --config vite.keycloak-theme.config.ts",
@@ -54,6 +55,7 @@
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.7",
     "@vitejs/plugin-react": "^6.1.1",
+    "dom-accessibility-api": "^0.5.16",
     "jsdom": "^30.1.2",
     "oxlint": "^1.81.0",
     "prettier": "^3.9.9",

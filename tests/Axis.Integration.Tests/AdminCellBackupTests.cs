@@ -37,32 +37,36 @@ public sealed class AdminCellBackupTests(PostgreSqlFixture database, MinioFixtur
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         using var tools = await PostgresClientTools.CreateAsync();
-        using var s3 = minio.NewClient();
         var cellKey = WriteCellKey();
-        var bucket = await NewBucketAsync(s3);
+        var bucket = await NewBucketAsync();
         var cell = CellSettings(bucket);
         var (a, b, provisioning) = (scenario.NewTenantId(), scenario.NewTenantId(), scenario.NewTenantId());
         foreach (var id in new[] { a, b, provisioning })
         {
-            Assert.Equal(0, (await scenario.RunAsync(AdminScenario.CreateArgs(id, $"{id}.example.test"), extra: cell)).Exit);
+            (await scenario.RunAsync(AdminScenario.CreateArgs(id, $"{id}.example.test"), extra: cell)).AssertExit(0);
         }
 
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "suspend", b], extra: cell)).Exit);
+        (await scenario.RunAsync(["tenant", "suspend", b], extra: cell)).AssertExit(0);
         await scenario.SetStatusAsync(provisioning, "provisioning");
 
-        var before = Today();
         var result = await scenario.RunAsync(["cell", "backup"], path: tools.PathSetting, extra: cell);
-        var after = Today();
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Empty(result.Error);
-        var keys = await KeysAsync(s3, bucket);
+        var keys = await KeysAsync(bucket);
         Assert.Equal(Sorted(a, b), keys.Select(key => key.Split('/')[0]).Order(StringComparer.Ordinal));
+        // The command writes the date of its own clock into each key, so the test reads the date from the key, see docs/testing.md#rules-for-tests.
         foreach (var id in new[] { a, b })
         {
-            Assert.Contains(keys, key => key == $"{id}/{before}.axisbak" || key == $"{id}/{after}.axisbak");
+            var archive = Assert.Single(keys, name => name.StartsWith($"{id}/", StringComparison.Ordinal));
+            Assert.Matches($"^{id}/[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}\\.axisbak$", archive);
+            var date = archive[(id.Length + 1)..^".axisbak".Length];
+            Assert.True(DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _), date);
             Assert.Contains($"{id} upload ok", result.Output);
         }
+
+        // One run uses one date for every archive it uploads.
+        Assert.Single(keys.Select(name => name.Split('/')[1]).Distinct());
 
         Assert.DoesNotContain(result.Output, line => line.StartsWith(provisioning, StringComparison.Ordinal));
 
@@ -70,11 +74,11 @@ public sealed class AdminCellBackupTests(PostgreSqlFixture database, MinioFixtur
         var keyOfB = await UnwrapAsync(scenario, b, cellKey);
         foreach (var (id, key) in new[] { (a, keyOfA), (b, keyOfB) })
         {
-            await DecryptAsync(s3, bucket, keys.Single(name => name.StartsWith($"{id}/", StringComparison.Ordinal)), key);
+            await DecryptAsync(bucket, keys.Single(name => name.StartsWith($"{id}/", StringComparison.Ordinal)), key);
         }
 
         await Assert.ThrowsAsync<BackupArchiveException>(
-            () => DecryptAsync(s3, bucket, keys.Single(name => name.StartsWith($"{a}/", StringComparison.Ordinal)), keyOfB));
+            () => DecryptAsync(bucket, keys.Single(name => name.StartsWith($"{a}/", StringComparison.Ordinal)), keyOfB));
 
         Assert.Equal(Sorted(a, b), (await AuditedAsync(scenario)).Order(StringComparer.Ordinal));
         Assert.DoesNotContain(result.Output.Concat(result.Error), line => line.Contains(minio.SecretKey, StringComparison.Ordinal));
@@ -86,25 +90,24 @@ public sealed class AdminCellBackupTests(PostgreSqlFixture database, MinioFixtur
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         using var tools = await PostgresClientTools.CreateAsync();
-        using var s3 = minio.NewClient();
         WriteCellKey();
-        var bucket = await NewBucketAsync(s3);
+        var bucket = await NewBucketAsync();
         var cell = CellSettings(bucket);
         var (a, b, c) = (scenario.NewTenantId(), scenario.NewTenantId(), scenario.NewTenantId());
         foreach (var id in new[] { a, b, c })
         {
-            Assert.Equal(0, (await scenario.RunAsync(AdminScenario.CreateArgs(id, $"{id}.example.test"), extra: cell)).Exit);
+            (await scenario.RunAsync(AdminScenario.CreateArgs(id, $"{id}.example.test"), extra: cell)).AssertExit(0);
         }
 
         await PostgreSqlServer.DropDatabaseAsync($"axis_{b}", CancellationToken);
 
         var result = await scenario.RunAsync(["cell", "backup"], path: tools.PathSetting, extra: cell);
 
-        Assert.Equal(1, result.Exit);
+        result.AssertExit(1);
         Assert.Empty(result.Error);
         Assert.Equal(2, result.Output.Count(line => line.StartsWith($"{b} dump failed:", StringComparison.Ordinal)));
         Assert.DoesNotContain(result.Output, line => line.StartsWith($"{b} upload", StringComparison.Ordinal));
-        Assert.Equal(Sorted(a, c), (await KeysAsync(s3, bucket)).Select(key => key.Split('/')[0]).Order(StringComparer.Ordinal));
+        Assert.Equal(Sorted(a, c), (await KeysAsync(bucket)).Select(key => key.Split('/')[0]).Order(StringComparer.Ordinal));
         foreach (var id in new[] { a, c })
         {
             Assert.Contains($"{id} upload ok", result.Output);
@@ -124,11 +127,11 @@ public sealed class AdminCellBackupTests(PostgreSqlFixture database, MinioFixtur
         WriteCellKey();
         var id = scenario.NewTenantId();
         var cell = CellSettings($"missing-{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6))}");
-        Assert.Equal(0, (await scenario.RunAsync(AdminScenario.CreateArgs(id, $"{id}.example.test"), extra: cell)).Exit);
+        (await scenario.RunAsync(AdminScenario.CreateArgs(id, $"{id}.example.test"), extra: cell)).AssertExit(0);
 
         var result = await scenario.RunAsync(["cell", "backup"], path: tools.PathSetting, extra: cell);
 
-        Assert.Equal(1, result.Exit);
+        result.AssertExit(1);
         Assert.Equal(2, result.Output.Count(line => line == $"{id} upload failed: NoSuchBucket"));
         Assert.Equal([id], await AuditedAsync(scenario));
         var text = string.Join('\n', result.Output.Concat(result.Error));
@@ -142,14 +145,13 @@ public sealed class AdminCellBackupTests(PostgreSqlFixture database, MinioFixtur
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         using var tools = await PostgresClientTools.CreateAsync();
-        using var s3 = minio.NewClient();
         WriteCellKey();
-        var bucket = await NewBucketAsync(s3);
+        var bucket = await NewBucketAsync();
         var cell = CellSettings(bucket);
         var (a, b, c) = (scenario.NewTenantId(), scenario.NewTenantId(), scenario.NewTenantId());
         foreach (var id in new[] { a, b, c })
         {
-            Assert.Equal(0, (await scenario.RunAsync(AdminScenario.CreateArgs(id, $"{id}.example.test"), extra: cell)).Exit);
+            (await scenario.RunAsync(AdminScenario.CreateArgs(id, $"{id}.example.test"), extra: cell)).AssertExit(0);
         }
 
         await PostgreSqlServer.DropDatabaseAsync($"axis_{b}", CancellationToken);
@@ -157,7 +159,7 @@ public sealed class AdminCellBackupTests(PostgreSqlFixture database, MinioFixtur
         using var gauge = new GaugeCapture(a, b, c);
         var result = await scenario.RunAsync(["cell", "backup"], path: tools.PathSetting, extra: cell);
 
-        Assert.Equal(1, result.Exit);
+        result.AssertExit(1);
         var stored = await StoredAsync(scenario);
         Assert.Equal(Sorted(a, c), stored.Keys.Order(StringComparer.Ordinal));
         Assert.Equal(Sorted(a, c), gauge.Points.Keys.Order(StringComparer.Ordinal));
@@ -176,17 +178,16 @@ public sealed class AdminCellBackupTests(PostgreSqlFixture database, MinioFixtur
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         using var tools = await PostgresClientTools.CreateAsync();
-        using var s3 = minio.NewClient();
         WriteCellKey();
-        var bucket = await NewBucketAsync(s3);
+        var bucket = await NewBucketAsync();
         var cell = CellSettings(bucket);
         var (a, b) = (scenario.NewTenantId(), scenario.NewTenantId());
         foreach (var id in new[] { a, b })
         {
-            Assert.Equal(0, (await scenario.RunAsync(AdminScenario.CreateArgs(id, $"{id}.example.test"), extra: cell)).Exit);
+            (await scenario.RunAsync(AdminScenario.CreateArgs(id, $"{id}.example.test"), extra: cell)).AssertExit(0);
         }
 
-        Assert.Equal(0, (await scenario.RunAsync(["cell", "backup"], path: tools.PathSetting, extra: cell)).Exit);
+        (await scenario.RunAsync(["cell", "backup"], path: tools.PathSetting, extra: cell)).AssertExit(0);
         var first = await StoredAsync(scenario);
         Assert.Equal(Sorted(a, b), first.Keys.Order(StringComparer.Ordinal));
 
@@ -194,7 +195,7 @@ public sealed class AdminCellBackupTests(PostgreSqlFixture database, MinioFixtur
         using var gauge = new GaugeCapture(a, b);
         var second = await scenario.RunAsync(["cell", "backup"], path: tools.PathSetting, extra: cell);
 
-        Assert.Equal(1, second.Exit);
+        second.AssertExit(1);
         var stored = await StoredAsync(scenario);
         Assert.Equal(first[b], stored[b]);
         Assert.True(stored[a] >= first[a]);
@@ -207,22 +208,21 @@ public sealed class AdminCellBackupTests(PostgreSqlFixture database, MinioFixtur
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         using var tools = await PostgresClientTools.CreateAsync();
-        using var s3 = minio.NewClient();
         WriteCellKey();
-        var bucket = await NewBucketAsync(s3);
+        var bucket = await NewBucketAsync();
         var cell = CellSettings(bucket);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.RunAsync(AdminScenario.CreateArgs(id, $"{id}.example.test"), extra: cell)).Exit);
+        (await scenario.RunAsync(AdminScenario.CreateArgs(id, $"{id}.example.test"), extra: cell)).AssertExit(0);
 
         var result = await scenario.RunAsync(
             ["cell", "backup"],
             path: tools.PathSetting,
             extra: new Dictionary<string, string?>(cell) { ["OTEL_EXPORTER_OTLP_ENDPOINT"] = "http://collector.example.test:4318" });
 
-        Assert.Equal(2, result.Exit);
+        result.AssertExit(2);
         Assert.Equal(["'OTEL_EXPORTER_OTLP_ENDPOINT' must be an https URL outside Development."], result.Error);
         Assert.Empty(result.Output);
-        Assert.Empty(await KeysAsync(s3, bucket));
+        Assert.Empty(await KeysAsync(bucket));
         Assert.Empty(await AuditedAsync(scenario));
         Assert.Empty(await StoredAsync(scenario));
     }
@@ -232,12 +232,11 @@ public sealed class AdminCellBackupTests(PostgreSqlFixture database, MinioFixtur
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         using var tools = await PostgresClientTools.CreateAsync();
-        using var s3 = minio.NewClient();
         WriteCellKey();
-        var bucket = await NewBucketAsync(s3);
+        var bucket = await NewBucketAsync();
         var cell = CellSettings(bucket);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.RunAsync(AdminScenario.CreateArgs(id, $"{id}.example.test"), extra: cell)).Exit);
+        (await scenario.RunAsync(AdminScenario.CreateArgs(id, $"{id}.example.test"), extra: cell)).AssertExit(0);
         var empty = Directory.CreateTempSubdirectory("axis-no-tools-");
         try
         {
@@ -255,7 +254,7 @@ public sealed class AdminCellBackupTests(PostgreSqlFixture database, MinioFixtur
             Assert.StartsWith("Usage:", extraArgument.Error[0], StringComparison.Ordinal);
             foreach (var refused in new[] { outside, noBucket, noSecret, noPgDump, extraArgument })
             {
-                Assert.Equal(2, refused.Exit);
+                refused.AssertExit(2);
                 Assert.Empty(refused.Output);
             }
         }
@@ -264,14 +263,12 @@ public sealed class AdminCellBackupTests(PostgreSqlFixture database, MinioFixtur
             empty.Delete(recursive: true);
         }
 
-        Assert.Empty(await KeysAsync(s3, bucket));
+        Assert.Empty(await KeysAsync(bucket));
         Assert.Empty(await AuditedAsync(scenario));
         await scenario.AssertNoSecretsAsync();
     }
 
     private static string[] Sorted(params string[] ids) => [.. ids.Order(StringComparer.Ordinal)];
-
-    private static string Today() => DateTime.UtcNow.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
     private Dictionary<string, string?> CellSettings(string bucket) => new()
     {
@@ -296,31 +293,20 @@ public sealed class AdminCellBackupTests(PostgreSqlFixture database, MinioFixtur
     }
 
     /// <summary>A bucket with object lock and a default compliance retention, as the backup storage of a cell has.</summary>
-    private static async Task<string> NewBucketAsync(IAmazonS3 s3)
+    private async Task<string> NewBucketAsync()
     {
         var bucket = $"backups-{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6))}";
-        await MinioFixture.CreateBucketAsync(s3, bucket, CancellationToken, objectLock: true);
-        await s3.PutObjectLockConfigurationAsync(
-            new PutObjectLockConfigurationRequest
-            {
-                BucketName = bucket,
-                ObjectLockConfiguration = new ObjectLockConfiguration
-                {
-                    ObjectLockEnabled = ObjectLockEnabled.Enabled,
-                    Rule = new ObjectLockRule { DefaultRetention = new DefaultRetention { Mode = ObjectLockRetentionMode.Compliance, Days = 1 } },
-                },
-            },
-            CancellationToken);
+        await minio.CreateBucketAsync(bucket, CancellationToken, retentionDays: 1);
         return bucket;
     }
 
-    private static Task<List<string>> KeysAsync(IAmazonS3 s3, string bucket) =>
-        MinioFixture.ListKeysAsync(s3, bucket, CancellationToken);
+    private Task<List<string>> KeysAsync(string bucket) =>
+        minio.ListKeysAsync(bucket, CancellationToken);
 
     /// <summary>Reads the whole archive with the key. A wrong key or a damaged chunk throws.</summary>
-    private static async Task DecryptAsync(IAmazonS3 s3, string bucket, string key, byte[] backupKey)
+    private async Task DecryptAsync(string bucket, string key, byte[] backupKey)
     {
-        var bytes = await MinioFixture.ReadObjectAsync(s3, bucket, key, CancellationToken);
+        var bytes = await minio.ReadObjectAsync(bucket, key, CancellationToken);
         await using var plain = BackupArchive.Decrypt(new MemoryStream(bytes), backupKey);
         await plain.CopyToAsync(Stream.Null, CancellationToken);
     }

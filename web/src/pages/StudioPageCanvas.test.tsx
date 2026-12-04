@@ -14,10 +14,11 @@ import { newWidget } from '../platform/pageWidgets'
 import { loadKindSchema } from '../platform/studioSchemas'
 import { ThemeModeProvider } from '../platform/theme'
 import { TextProvider } from '../platform/TextProvider'
-import { chooseOption } from '../test/antd'
+import { chooseOption, selectRoot } from '../test/antd'
 import { StudioEditor } from './StudioEditor'
 import { StudioPageCanvas } from './StudioPageCanvas'
 import { editJson, jsonText } from '../test/jsonView'
+import { expectNothingHappened } from '../test/nothingHappened'
 
 // The drag library draws as it is, and the test calls the drop handler that the page designer gives it, because jsdom
 // has no layout to hit-test.
@@ -215,10 +216,8 @@ function renderEditor(provided: StudioNames = names) {
   )
 }
 
-const slow = { timeout: 5000 }
-
 async function openTab(name: string) {
-  await userEvent.click(await screen.findByRole('tab', { name }, slow))
+  await userEvent.click(await screen.findByRole('tab', { name }))
 }
 
 function appRequests(fetchMock: ReturnType<typeof vi.fn>) {
@@ -228,8 +227,8 @@ function appRequests(fetchMock: ReturnType<typeof vi.fn>) {
 beforeAll(() => loadKindSchema('page'))
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('a module page', () => {
@@ -262,9 +261,9 @@ describe('a module page', () => {
       </MemoryRouter>,
     )
 
-    expect(await screen.findByTestId('kpi-tile', {}, slow)).toBeInTheDocument()
+    expect(await screen.findByTestId('kpi-tile')).toBeInTheDocument()
     expect(fetchMock.mock.calls.map(([input]) => String(input))).toEqual([moduleRoute])
-    expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false)
+    expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toEqual([])
   })
 })
 
@@ -273,8 +272,8 @@ describe('the Design tab of a page', () => {
     stub(content([{ type: 'kpi' }]))
     renderEditor()
 
-    await screen.findByTestId('studio-page-canvas', {}, slow)
-    const design = await screen.findByTestId('studio-design-panel', {}, slow)
+    await screen.findByTestId('studio-page-canvas')
+    const design = await screen.findByTestId('studio-design-panel')
     expect(within(design).getByRole('group', { name: 'Widgets' })).toHaveAccessibleDescription(
       platformEnglish['shell.studio.field.page.widgets.help'],
     )
@@ -284,33 +283,25 @@ describe('the Design tab of a page', () => {
     const { fetchMock, posts } = stub(content([{ type: 'kpi' }]))
     renderEditor()
 
-    const canvas = await screen.findByTestId('studio-page-canvas', {}, slow)
+    const canvas = await screen.findByTestId('studio-page-canvas')
     expect(screen.queryByTestId('studio-page-editor')).not.toBeInTheDocument()
-    expect(await within(canvas).findByTestId('kpi-tile', {}, slow)).toBeInTheDocument()
-    await waitFor(
-      () => expect(within(canvas).getByTestId('kpi-value')).toHaveTextContent('Total amount: 1,250.50'),
-      slow,
-    )
+    expect(await within(canvas).findByTestId('kpi-tile')).toBeInTheDocument()
+    await waitFor(() => expect(within(canvas).getByTestId('kpi-value')).toHaveTextContent('Total amount: 1,250.50'))
     expect(within(canvas).getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument()
     expect(posts).toEqual([content([{ type: 'kpi' }])])
     expect(within(canvas).queryByTestId('chart-widget')).not.toBeInTheDocument()
 
     await openTab('Form')
-    await chooseOption(
-      'chart',
-      await screen
-        .findByRole('combobox', { name: 'Add widget' })
-        .then((box) => box.closest<HTMLElement>('.ant-select')!),
-    )
+    await chooseOption('chart', await screen.findByRole('combobox', { name: 'Add widget' }).then(selectRoot))
     await openTab('Design')
-    expect(await screen.findByTestId('chart-widget', {}, slow)).toHaveTextContent('Requests by status')
+    expect(await screen.findByTestId('chart-widget')).toHaveTextContent('Requests by status')
     expect(posts.at(-1)!.widgets.map((widget) => widget.type)).toEqual(['kpi', 'chart'])
 
     await openTab('JSON')
     await editJson(JSON.stringify(content([{ type: 'kpi' }])))
     await openTab('Design')
-    await waitFor(() => expect(posts.at(-1)!.widgets).toEqual([{ type: 'kpi' }]), slow)
-    await waitFor(() => expect(screen.queryByTestId('chart-widget')).not.toBeInTheDocument(), slow)
+    await waitFor(() => expect(posts.at(-1)!.widgets).toEqual([{ type: 'kpi' }]))
+    await waitFor(() => expect(screen.queryByTestId('chart-widget')).not.toBeInTheDocument())
     expect(screen.getByTestId('kpi-tile')).toBeInTheDocument()
 
     expect(appRequests(fetchMock)).toEqual([])
@@ -321,10 +312,10 @@ describe('the Design tab of a page', () => {
     renderEditor()
 
     await openTab('Form')
-    await screen.findByTestId('studio-page-editor', {}, slow)
+    await screen.findByTestId('studio-page-editor')
     await openTab('Design')
     const canvas = await screen.findByTestId('studio-page-canvas')
-    const button = await within(canvas).findByRole('button', { name: 'Show tickets' }, slow)
+    const button = await within(canvas).findByRole('button', { name: 'Show tickets' })
     expect(within(canvas).queryByRole('link')).not.toBeInTheDocument()
     const before = screen.getByTestId('location').textContent
     expect(before).toBe('/studio?app=Shop&resource=dashboard')
@@ -341,9 +332,9 @@ describe('the Design tab of a page', () => {
     renderEditor()
 
     await openTab('Form')
-    await screen.findByTestId('studio-page-editor', {}, slow)
+    await screen.findByTestId('studio-page-editor')
     await openTab('Design')
-    const box = await screen.findByTestId('studio-canvas-placeholder', {}, slow)
+    const box = await screen.findByTestId('studio-canvas-placeholder')
     expect(box).toHaveTextContent('This widget has errors')
     expect(within(box).getByTestId('studio-canvas-placeholder-type')).toHaveTextContent('columns')
     expect(box).toHaveAttribute('data-path', '/widgets/1')
@@ -358,9 +349,9 @@ describe('the Design tab of a page', () => {
     renderEditor()
 
     await openTab('Form')
-    await screen.findByTestId('studio-page-editor', {}, slow)
+    await screen.findByTestId('studio-page-editor')
     await openTab('Design')
-    expect(await screen.findByTestId('studio-canvas-cannot-draw', {}, slow)).toHaveTextContent(
+    expect(await screen.findByTestId('studio-canvas-cannot-draw')).toHaveTextContent(
       'The page cannot show until its errors are fixed.',
     )
     expect(screen.queryByTestId('kpi-tile')).not.toBeInTheDocument()
@@ -372,11 +363,9 @@ describe('the Design tab of a page', () => {
     renderEditor()
 
     await openTab('Form')
-    await screen.findByTestId('studio-page-editor', {}, slow)
+    await screen.findByTestId('studio-page-editor')
     await openTab('Design')
-    expect(await screen.findByTestId('studio-canvas-failed', {}, slow)).toHaveTextContent(
-      'The page could not be shown.',
-    )
+    expect(await screen.findByTestId('studio-canvas-failed')).toHaveTextContent('The page could not be shown.')
   })
 
   it('marks the widget that a diagnostic names, and no other', async () => {
@@ -386,10 +375,10 @@ describe('the Design tab of a page', () => {
     renderEditor()
 
     await openTab('Form')
-    await screen.findByTestId('studio-page-editor', {}, slow)
+    await screen.findByTestId('studio-page-editor')
     await openTab('Design')
-    const canvas = await screen.findByTestId('studio-page-canvas', {}, slow)
-    await within(canvas).findByTestId('chart-widget', {}, slow)
+    const canvas = await screen.findByTestId('studio-page-canvas')
+    await within(canvas).findByTestId('chart-widget')
     const marked = within(canvas).getByRole('group', { name: 'chart, has problems' })
     expect(marked).toHaveAttribute('data-path', '/widgets/1')
     expect(marked).toHaveAttribute('data-marked', 'true')
@@ -409,10 +398,10 @@ describe('the Design tab of a page', () => {
     renderEditor()
 
     await openTab('Form')
-    await screen.findByTestId('studio-page-editor', {}, slow)
+    await screen.findByTestId('studio-page-editor')
     await openTab('Design')
-    const canvas = await screen.findByTestId('studio-page-canvas', {}, slow)
-    const box = await within(canvas).findByTestId('studio-canvas-placeholder', {}, slow)
+    const canvas = await screen.findByTestId('studio-page-canvas')
+    const box = await within(canvas).findByTestId('studio-canvas-placeholder')
     expect(box).toHaveTextContent('This widget has errors')
     expect(within(box).getByTestId('studio-canvas-placeholder-type')).toHaveTextContent('chart')
     expect(within(box).getByTestId('studio-canvas-placeholder-diagnostic')).toHaveTextContent(
@@ -435,10 +424,10 @@ describe('the Design tab of a page', () => {
     renderEditor()
 
     await openTab('Form')
-    await screen.findByTestId('studio-page-editor', {}, slow)
+    await screen.findByTestId('studio-page-editor')
     await openTab('Design')
-    const canvas = await screen.findByTestId('studio-page-canvas', {}, slow)
-    const cells = await within(canvas).findAllByTestId('column', {}, slow)
+    const canvas = await screen.findByTestId('studio-page-canvas')
+    const cells = await within(canvas).findAllByTestId('column')
     expect(cells[0]).toHaveStyle({ gridColumn: 'span 4' })
     expect(cells[1]).toHaveStyle({ gridColumn: 'span 8' })
 
@@ -455,10 +444,10 @@ describe('the Design tab of a page', () => {
       const stubbed = stub(content(widgets))
       renderEditor()
       await openTab('Form')
-      await screen.findByTestId('studio-page-editor', {}, slow)
+      await screen.findByTestId('studio-page-editor')
       await openTab('Design')
-      const design = await screen.findByTestId('studio-page-design', {}, slow)
-      await within(design).findByTestId('kpi-tile', {}, slow)
+      const design = await screen.findByTestId('studio-page-design')
+      await within(design).findByTestId('kpi-tile')
       return { ...stubbed, design }
     }
 
@@ -470,7 +459,7 @@ describe('the Design tab of a page', () => {
 
     it('selects the widget that is clicked on the canvas in the tree and opens its panel', async () => {
       const { design } = await openDesign([{ type: 'kpi' }, { type: 'chart' }])
-      await screen.findByTestId('chart-widget', {}, slow)
+      await screen.findByTestId('chart-widget')
       expect(within(design).getByTestId('studio-widget-/widgets/0')).toHaveAttribute('aria-pressed', 'true')
       expect(within(design).queryByTestId('studio-field-/widgets/1')).not.toBeInTheDocument()
 
@@ -485,7 +474,7 @@ describe('the Design tab of a page', () => {
 
     it('outlines the canvas widget that is picked in the tree, and no other', async () => {
       const { design } = await openDesign([{ type: 'kpi' }, { type: 'chart' }])
-      await screen.findByTestId('chart-widget', {}, slow)
+      await screen.findByTestId('chart-widget')
 
       await userEvent.click(within(design).getByTestId('studio-widget-/widgets/1'))
 
@@ -497,18 +486,15 @@ describe('the Design tab of a page', () => {
       const { design, posts } = await openDesign([{ type: 'kpi' }])
       expect(within(design).queryByTestId('chart-widget')).not.toBeInTheDocument()
 
-      await chooseOption(
-        'chart',
-        within(design).getByRole('combobox', { name: 'Widget type' }).closest<HTMLElement>('.ant-select')!,
-      )
+      await chooseOption('chart', selectRoot(within(design).getByRole('combobox', { name: 'Widget type' })))
 
-      expect(await screen.findByTestId('chart-widget', {}, slow)).toBeInTheDocument()
+      expect(await screen.findByTestId('chart-widget')).toBeInTheDocument()
       expect(posts.at(-1)!.widgets[0].type).toBe('chart')
     })
 
     it('moves between the widgets with Tab and selects one with Enter', async () => {
       const { design } = await openDesign([{ type: 'kpi' }, { type: 'chart' }])
-      await screen.findByTestId('chart-widget', {}, slow)
+      await screen.findByTestId('chart-widget')
 
       frame(design, '/widgets/0').focus()
       await userEvent.tab()
@@ -531,14 +517,14 @@ describe('the Design tab of a page', () => {
 
     it('keeps the selection when the author goes to the Form tab and back', async () => {
       const { design } = await openDesign([{ type: 'kpi' }, { type: 'chart' }])
-      await screen.findByTestId('chart-widget', {}, slow)
+      await screen.findByTestId('chart-widget')
       await userEvent.click(within(design).getByTestId('chart-widget'))
 
       await openTab('Form')
       await openTab('Design')
 
-      const again = await screen.findByTestId('studio-page-design', {}, slow)
-      await within(again).findByTestId('chart-widget', {}, slow)
+      const again = await screen.findByTestId('studio-page-design')
+      await within(again).findByTestId('chart-widget')
       expect(frame(again, '/widgets/1')).toHaveAttribute('aria-current', 'true')
     })
   })
@@ -551,10 +537,10 @@ describe('the Design tab of a page', () => {
       const stubbed = stub(content(widgets), answer)
       renderEditor()
       await openTab('Form')
-      await screen.findByTestId('studio-page-editor', {}, slow)
+      await screen.findByTestId('studio-page-editor')
       await openTab('Design')
-      const design = await screen.findByTestId('studio-page-design', {}, slow)
-      await within(design).findByTestId('chart-widget', {}, slow)
+      const design = await screen.findByTestId('studio-page-design')
+      await within(design).findByTestId('chart-widget')
       return { ...stubbed, design }
     }
 
@@ -671,11 +657,11 @@ describe('the Design tab of a page', () => {
         })
         renderEditor()
         await openTab('Form')
-        await screen.findByTestId('studio-page-editor', {}, slow)
+        await screen.findByTestId('studio-page-editor')
         await openTab('Design')
-        const design = await screen.findByTestId('studio-page-design', {}, slow)
+        const design = await screen.findByTestId('studio-page-design')
         const canvas = within(design).getByTestId('studio-page-canvas')
-        await within(design).findByTestId('chart-widget', {}, slow)
+        await within(design).findByTestId('chart-widget')
 
         await userEvent.click(within(design).getByTestId('chart-widget'))
         const title = within(design.querySelector('[data-testid="studio-field-/widgets/1/title"]') as HTMLElement)
@@ -694,7 +680,7 @@ describe('the Design tab of a page', () => {
         // The text lands, then the patch changes the saved version: the canvas posts again and is busy until it draws.
         holdAnswers = true
         releaseText()
-        await screen.findByTestId('studio-saved', {}, slow)
+        await screen.findByTestId('studio-saved')
         expect(canvas).toHaveAttribute('aria-busy', 'true')
         await act(() => vi.advanceTimersByTimeAsync(300))
         await waitFor(() => expect(posts).toHaveLength(before + 1))
@@ -752,12 +738,12 @@ describe('the Design tab of a page', () => {
       const stubbed = stub(content(draftWidgets), answer)
       renderEditor()
       await openTab('Form')
-      await screen.findByTestId('studio-page-editor', {}, slow)
+      await screen.findByTestId('studio-page-editor')
       await openTab('Design')
-      const design = await screen.findByTestId('studio-page-design', {}, slow)
-      await within(design).findByTestId('kpi-tile', {}, slow)
-      await waitFor(() => expect(design.querySelector('[data-action="rowActions/0"]')).not.toBeNull(), slow)
-      await waitFor(() => expect(design.querySelector('[data-action="actions/0"]')).not.toBeNull(), slow)
+      const design = await screen.findByTestId('studio-page-design')
+      await within(design).findByTestId('kpi-tile')
+      await waitFor(() => expect(design.querySelector('[data-action="rowActions/0"]')).not.toBeNull())
+      await waitFor(() => expect(design.querySelector('[data-action="actions/0"]')).not.toBeNull())
       return { ...stubbed, design }
     }
 
@@ -885,7 +871,7 @@ describe('the Design tab of a page', () => {
       }
 
       expect(screen.getByTestId('location')).toHaveTextContent(before!)
-      expect(document.querySelector('.ant-modal')).toBeNull()
+      expect(screen.queryByRole('dialog', { hidden: true })).toBeNull()
       expect(screen.queryByTestId('table-action-error')).not.toBeInTheDocument()
       expect(appRequests(fetchMock)).toEqual([])
     })
@@ -896,7 +882,7 @@ describe('the Design tab of a page', () => {
 
       await userEvent.click(within(within(design).getByTestId('studio-palette')).getByTestId('studio-palette-kpi'))
 
-      await waitFor(() => expect(posts.at(-1)!.widgets).toHaveLength(5), slow)
+      await waitFor(() => expect(posts.at(-1)!.widgets).toHaveLength(5))
       const saved = posts.at(-1)!.widgets
       expect(saved[0].rowActions).toHaveLength(2)
       expect(saved[1]).toEqual({ ...newWidget('kpi'), name: 'kpi1' })
@@ -909,7 +895,7 @@ describe('the Design tab of a page', () => {
 
       await userEvent.click(within(within(design).getByTestId('studio-palette')).getByTestId('studio-palette-kpi'))
 
-      await waitFor(() => expect(posts.at(-1)!.widgets).toHaveLength(5), slow)
+      await waitFor(() => expect(posts.at(-1)!.widgets).toHaveLength(5))
       expect(posts.at(-1)!.widgets[4]).toEqual({ ...newWidget('kpi'), name: 'kpi1' })
       expect(within(design).getByTestId('studio-widget-/widgets/4')).toHaveAttribute('aria-pressed', 'true')
     })
@@ -920,10 +906,10 @@ describe('the Design tab of a page', () => {
       const stubbed = stub(content(widgets))
       renderEditor()
       await openTab('Form')
-      await screen.findByTestId('studio-page-editor', {}, slow)
+      await screen.findByTestId('studio-page-editor')
       await openTab('Design')
-      const design = await screen.findByTestId('studio-design-panel', {}, slow)
-      await screen.findByTestId('studio-page-canvas', {}, slow)
+      const design = await screen.findByTestId('studio-design-panel')
+      await screen.findByTestId('studio-page-canvas')
       return { ...stubbed, design, palette: within(within(design).getByTestId('studio-palette')) }
     }
 
@@ -935,7 +921,7 @@ describe('the Design tab of a page', () => {
       palette.getByTestId('studio-palette-kpi').focus()
       await userEvent.keyboard('{Enter}')
 
-      await waitFor(() => expect(posts.at(-1)!.widgets).toHaveLength(3), slow)
+      await waitFor(() => expect(posts.at(-1)!.widgets).toHaveLength(3))
       expect(posts.at(-1)!.widgets[1]).toEqual({ ...newWidget('kpi'), name: 'kpi1' })
       expect(within(design).getByTestId('studio-widget-/widgets/1')).toHaveAttribute('aria-pressed', 'true')
       const announcement = palette.getByTestId('studio-palette-announcement')
@@ -946,16 +932,13 @@ describe('the Design tab of a page', () => {
       const { design, palette } = await openDesign([{ type: 'kpi' }, { type: 'chart' }])
       palette.getByTestId('studio-palette-kpi').focus()
       await userEvent.keyboard('{Enter}')
-      await waitFor(() => expect(within(design).getByTestId('studio-widget-/widgets/2')).toBeInTheDocument(), slow)
+      await waitFor(() => expect(within(design).getByTestId('studio-widget-/widgets/2')).toBeInTheDocument())
 
       await userEvent.keyboard('{Control>}z{/Control}')
 
-      await waitFor(
-        () => expect(within(design).queryByTestId('studio-widget-/widgets/2')).not.toBeInTheDocument(),
-        slow,
-      )
+      await waitFor(() => expect(within(design).queryByTestId('studio-widget-/widgets/2')).not.toBeInTheDocument())
       await userEvent.keyboard('{Control>}{Shift>}z{/Shift}{/Control}')
-      await waitFor(() => expect(within(design).getByTestId('studio-widget-/widgets/2')).toBeInTheDocument(), slow)
+      await waitFor(() => expect(within(design).getByTestId('studio-widget-/widgets/2')).toBeInTheDocument())
     })
 
     it('inserts the type at the end of the selected section and selects it', async () => {
@@ -964,9 +947,8 @@ describe('the Design tab of a page', () => {
 
       await userEvent.click(palette.getByTestId('studio-palette-kpi'))
 
-      await waitFor(
-        () => expect(posts.at(-1)!.widgets[1]).toMatchObject({ widgets: [{ type: 'chart' }, newWidget('kpi')] }),
-        slow,
+      await waitFor(() =>
+        expect(posts.at(-1)!.widgets[1]).toMatchObject({ widgets: [{ type: 'chart' }, newWidget('kpi')] }),
       )
       expect(within(design).getByTestId('studio-widget-/widgets/1/widgets/1')).toHaveAttribute('aria-pressed', 'true')
       expect(palette.getByTestId('studio-palette-announcement')).toHaveTextContent(
@@ -978,12 +960,12 @@ describe('the Design tab of a page', () => {
       const { design, palette, posts } = await openDesign([{ type: 'kpi' }, section([{ type: 'chart' }])])
       await userEvent.click(within(design).getByTestId('studio-widget-/widgets/0'))
       await userEvent.click(palette.getByTestId('studio-palette-kpi'))
-      await waitFor(() => expect(posts.at(-1)!.widgets).toHaveLength(3), slow)
+      await waitFor(() => expect(posts.at(-1)!.widgets).toHaveLength(3))
 
       await userEvent.click(within(design).getByTestId('studio-widget-/widgets/2'))
       await userEvent.click(palette.getByTestId('studio-palette-kpi'))
 
-      await waitFor(() => expect(posts.at(-1)!.widgets[2]).toMatchObject({ widgets: [{}, {}] }), slow)
+      await waitFor(() => expect(posts.at(-1)!.widgets[2]).toMatchObject({ widgets: [{}, {}] }))
       const saved = posts.at(-1)!.widgets
       expect(saved[1]).toMatchObject({ type: 'kpi', name: 'kpi1' })
       expect(saved[2]).toMatchObject({ widgets: [{ type: 'chart' }, { type: 'kpi', name: 'kpi2' }] })
@@ -1018,10 +1000,10 @@ describe('the Design tab of a page', () => {
       const stubbed = stub(content(widgets))
       renderEditor()
       await openTab('Form')
-      await screen.findByTestId('studio-page-editor', {}, slow)
+      await screen.findByTestId('studio-page-editor')
       await openTab('Design')
-      const design = await screen.findByTestId('studio-design-panel', {}, slow)
-      await screen.findByTestId('studio-page-canvas', {}, slow)
+      const design = await screen.findByTestId('studio-design-panel')
+      await screen.findByTestId('studio-page-canvas')
       return { ...stubbed, design, palette: within(within(design).getByTestId('studio-palette')) }
     }
 
@@ -1058,7 +1040,7 @@ describe('the Design tab of a page', () => {
 
       dropOn('detail', { kind: 'widget', pointer: '/widgets/0' }, 90)
 
-      await waitFor(() => expect(posts.at(-1)!.widgets).toHaveLength(3), slow)
+      await waitFor(() => expect(posts.at(-1)!.widgets).toHaveLength(3))
       expect(posts.at(-1)!.widgets[1]).toEqual({ ...newWidget('detail'), name: 'detail1' })
       expect(within(design).getByTestId('studio-widget-/widgets/1')).toHaveAttribute('aria-pressed', 'true')
       const announcement = palette.getByTestId('studio-palette-announcement')
@@ -1070,24 +1052,22 @@ describe('the Design tab of a page', () => {
 
       dropOn('detail', { kind: 'widget', pointer: '/widgets/1' }, 10)
 
-      await waitFor(
-        () => expect(posts.at(-1)!.widgets.map((widget) => widget.type)).toEqual(['kpi', 'detail', 'chart']),
-        slow,
+      await waitFor(() =>
+        expect(posts.at(-1)!.widgets.map((widget) => widget.type)).toEqual(['kpi', 'detail', 'chart']),
       )
     })
 
     it('appends to the list of a section it is dropped on', async () => {
       const { design, palette, posts } = await openDesign([{ type: 'kpi' }, section([{ type: 'chart' }])])
       // The stub draws the section as a placeholder, which still has a drop area for its list.
-      await screen.findByTestId('studio-canvas-placeholder', {}, slow)
+      await screen.findByTestId('studio-canvas-placeholder')
       const lists = screen.getAllByTestId('studio-canvas-list').map((list) => list.getAttribute('data-list'))
       expect(lists).toEqual(['/widgets', '/widgets/1/widgets'])
 
       dropOn('kpi', { kind: 'list', pointer: '/widgets/1/widgets' })
 
-      await waitFor(
-        () => expect(posts.at(-1)!.widgets[1]).toMatchObject({ widgets: [{ type: 'chart' }, newWidget('kpi')] }),
-        slow,
+      await waitFor(() =>
+        expect(posts.at(-1)!.widgets[1]).toMatchObject({ widgets: [{ type: 'chart' }, newWidget('kpi')] }),
       )
       expect(within(design).getByTestId('studio-widget-/widgets/1/widgets/1')).toHaveAttribute('aria-pressed', 'true')
       expect(palette.getByTestId('studio-palette-announcement')).toHaveTextContent(
@@ -1096,16 +1076,16 @@ describe('the Design tab of a page', () => {
     })
 
     it('does nothing when the draft has no such target', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
       const { palette, posts } = await openDesign([{ type: 'kpi' }])
-      await screen.findByTestId('kpi-tile', {}, slow)
+      await screen.findByTestId('kpi-tile')
       const before = posts.length
 
       dropOn('kpi', { kind: 'widget', pointer: '/widgets/4' })
       dropOn('kpi', { kind: 'list', pointer: '/widgets/0/widgets' })
 
       expect(palette.getByTestId('studio-palette-announcement')).toBeEmptyDOMElement()
-      await new Promise((resolve) => setTimeout(resolve, 500))
-      expect(posts).toHaveLength(before)
+      await expectNothingHappened(() => expect(posts).toHaveLength(before))
     })
   })
 
@@ -1140,10 +1120,10 @@ describe('the Design tab of a page', () => {
       const stubbed = stub(content(widgets))
       renderEditor(provided)
       await openTab('Form')
-      await screen.findByTestId('studio-page-editor', {}, slow)
+      await screen.findByTestId('studio-page-editor')
       await openTab('Design')
-      const design = await screen.findByTestId('studio-design-panel', {}, slow)
-      await screen.findByTestId('studio-page-canvas', {}, slow)
+      const design = await screen.findByTestId('studio-design-panel')
+      await screen.findByTestId('studio-page-canvas')
       return { ...stubbed, design, data: within(within(design).getByTestId('studio-data-panel')) }
     }
 
@@ -1205,7 +1185,7 @@ describe('the Design tab of a page', () => {
       expect(within(choice).queryByTestId('studio-binding-kpi')).not.toBeInTheDocument()
       await userEvent.click(within(choice).getByTestId('studio-binding-chart'))
 
-      await waitFor(() => expect(posts.at(-1)!.widgets).toHaveLength(3), slow)
+      await waitFor(() => expect(posts.at(-1)!.widgets).toHaveLength(3))
       expect(posts.at(-1)!.widgets[1]).toEqual({
         type: 'chart',
         name: 'chart1',
@@ -1222,16 +1202,18 @@ describe('the Design tab of a page', () => {
     })
 
     it('inserts nothing when the choice is cancelled', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
       const { posts } = await openDesign([{ type: 'kpi' }])
-      await screen.findByTestId('kpi-tile', {}, slow)
+      await screen.findByTestId('kpi-tile')
       const before = posts.length
 
       dropBinding({ kind: 'dataSource', name: 'Totals' }, '/widgets/0', 10)
       await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
 
-      await new Promise((resolve) => setTimeout(resolve, 300))
-      expect(posts).toHaveLength(before)
-      expect(screen.getByTestId('studio-palette-announcement')).toBeEmptyDOMElement()
+      await expectNothingHappened(() => {
+        expect(posts).toHaveLength(before)
+        expect(screen.getByTestId('studio-palette-announcement')).toBeEmptyDOMElement()
+      })
     })
 
     it('opens the choice on Enter and inserts the bound widget after the selection', async () => {
@@ -1241,7 +1223,7 @@ describe('the Design tab of a page', () => {
       await userEvent.keyboard('{Enter}')
       await userEvent.click(await screen.findByTestId('studio-binding-table'))
 
-      await waitFor(() => expect(posts.at(-1)!.widgets).toHaveLength(3), slow)
+      await waitFor(() => expect(posts.at(-1)!.widgets).toHaveLength(3))
       expect(posts.at(-1)!.widgets[1]).toEqual({ type: 'table', name: 'table1', entity: 'Ticket' })
       expect(within(design).getByTestId('studio-widget-/widgets/1')).toHaveAttribute('aria-pressed', 'true')
       const announcement = screen.getByTestId('studio-palette-announcement')
@@ -1268,10 +1250,10 @@ describe('the Design tab of a page', () => {
       const stubbed = stub(content(widgets))
       renderEditor()
       await openTab('Form')
-      await screen.findByTestId('studio-page-editor', {}, slow)
+      await screen.findByTestId('studio-page-editor')
       await openTab('Design')
-      const design = await screen.findByTestId('studio-design-panel', {}, slow)
-      await screen.findByTestId('studio-page-canvas', {}, slow)
+      const design = await screen.findByTestId('studio-design-panel')
+      await screen.findByTestId('studio-page-canvas')
       return { ...stubbed, design, palette: within(within(design).getByTestId('studio-palette')) }
     }
 
@@ -1312,22 +1294,21 @@ describe('the Design tab of a page', () => {
 
     it('moves a widget after another on its lower half and into an empty section, and selects it each time', async () => {
       const { design, palette, posts } = await openDesign([{ type: 'kpi' }, { type: 'chart' }, section([])])
-      await screen.findByTestId('studio-canvas-placeholder', {}, slow)
+      await screen.findByTestId('studio-canvas-placeholder')
 
       drag('/widgets/0', { kind: 'widget', pointer: '/widgets/1' }, { clientY: 90 })
 
-      await waitFor(
-        () => expect(posts.at(-1)!.widgets.map((widget) => widget.type)).toEqual(['chart', 'kpi', 'section']),
-        slow,
+      await waitFor(() =>
+        expect(posts.at(-1)!.widgets.map((widget) => widget.type)).toEqual(['chart', 'kpi', 'section']),
       )
-      await waitFor(() => expect(frame('/widgets/1')).toHaveAttribute('aria-current', 'true'), slow)
+      await waitFor(() => expect(frame('/widgets/1')).toHaveAttribute('aria-current', 'true'))
       expect(within(frame('/widgets/1')).getByTestId('kpi-tile')).toBeInTheDocument()
       const announcement = palette.getByTestId('studio-palette-announcement')
       expect(announcement).toHaveTextContent(/^Moved kpi to Page, position 2\.$/)
 
       drag('/widgets/1', { kind: 'list', pointer: '/widgets/2/widgets' })
 
-      await waitFor(() => expect(posts.at(-1)!.widgets).toEqual([{ type: 'chart' }, section([{ type: 'kpi' }])]), slow)
+      await waitFor(() => expect(posts.at(-1)!.widgets).toEqual([{ type: 'chart' }, section([{ type: 'kpi' }])]))
       expect(within(design).getByTestId('studio-widget-/widgets/1/widgets/0')).toHaveAttribute('aria-pressed', 'true')
       expect(announcement).toHaveTextContent(/^Moved kpi to Page › section 2, position 1\.$/)
     })
@@ -1337,12 +1318,12 @@ describe('the Design tab of a page', () => {
 
       drag('/widgets/1', { kind: 'widget', pointer: '/widgets/0' }, { clientY: 10 })
 
-      await waitFor(() => expect(posts.at(-1)!.widgets.map((widget) => widget.type)).toEqual(['chart', 'kpi']), slow)
+      await waitFor(() => expect(posts.at(-1)!.widgets.map((widget) => widget.type)).toEqual(['chart', 'kpi']))
     })
 
     it('draws the chart no more for repeated drag-over events on the same target', async () => {
       await openDesign([{ type: 'kpi' }, { type: 'chart' }])
-      await screen.findByTestId('chart-widget', {}, slow)
+      await screen.findByTestId('chart-widget')
       const event = dragEvent('/widgets/0', { kind: 'widget', pointer: '/widgets/1' })
       act(() => dnd.props!.onDragStart!(event))
       act(() => dnd.props!.onDragOver!(event))
@@ -1358,28 +1339,29 @@ describe('the Design tab of a page', () => {
 
     it('moves the selected widget with Alt+ArrowDown and Alt+ArrowUp, keeps it selected and focused, and says where it landed', async () => {
       const { design, palette, posts } = await openDesign([{ type: 'kpi' }, { type: 'chart' }])
-      await screen.findByTestId('chart-widget', {}, slow)
+      await screen.findByTestId('chart-widget')
       const announcement = palette.getByTestId('studio-palette-announcement')
 
       act(() => frame('/widgets/0').focus())
       await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}')
 
-      await waitFor(() => expect(posts.at(-1)!.widgets.map((widget) => widget.type)).toEqual(['chart', 'kpi']), slow)
+      await waitFor(() => expect(posts.at(-1)!.widgets.map((widget) => widget.type)).toEqual(['chart', 'kpi']))
       expect(within(design).getByTestId('studio-widget-/widgets/1')).toHaveAttribute('aria-pressed', 'true')
       expect(announcement).toHaveTextContent(/^Moved kpi to Page, position 2\.$/)
-      await waitFor(() => expect(frame('/widgets/1')).toHaveFocus(), slow)
+      await waitFor(() => expect(frame('/widgets/1')).toHaveFocus())
 
       await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}')
 
-      await waitFor(() => expect(posts.at(-1)!.widgets.map((widget) => widget.type)).toEqual(['kpi', 'chart']), slow)
+      await waitFor(() => expect(posts.at(-1)!.widgets.map((widget) => widget.type)).toEqual(['kpi', 'chart']))
       expect(within(design).getByTestId('studio-widget-/widgets/0')).toHaveAttribute('aria-pressed', 'true')
       expect(announcement).toHaveTextContent(/^Moved kpi to Page, position 1\.$/)
-      await waitFor(() => expect(frame('/widgets/0')).toHaveFocus(), slow)
+      await waitFor(() => expect(frame('/widgets/0')).toHaveFocus())
     })
 
     it('says the widget cannot move further at the end of the page and posts no new draft', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
       const { design, palette, posts } = await openDesign([{ type: 'kpi' }, { type: 'chart' }])
-      await screen.findByTestId('chart-widget', {}, slow)
+      await screen.findByTestId('chart-widget')
       await userEvent.click(within(design).getByTestId('studio-widget-/widgets/1'))
       const before = posts.length
 
@@ -1387,21 +1369,22 @@ describe('the Design tab of a page', () => {
       await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}')
 
       expect(palette.getByTestId('studio-palette-announcement')).toHaveTextContent('The widget cannot move further.')
-      await new Promise((resolve) => setTimeout(resolve, 500))
-      expect(posts).toHaveLength(before)
+      await expectNothingHappened(() => expect(posts).toHaveLength(before))
     })
 
     it('does not move a widget with Alt+Arrow when another widget is selected', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
       const { design, posts } = await openDesign([{ type: 'kpi' }, { type: 'chart' }])
-      await screen.findByTestId('chart-widget', {}, slow)
+      await screen.findByTestId('chart-widget')
       const before = posts.length
 
       act(() => frame('/widgets/1').focus())
       await userEvent.keyboard('{Alt>}{ArrowUp}{/Alt}')
 
-      await new Promise((resolve) => setTimeout(resolve, 500))
-      expect(posts).toHaveLength(before)
-      expect(within(design).getByTestId('studio-widget-/widgets/0')).toHaveAttribute('aria-pressed', 'true')
+      await expectNothingHappened(() => {
+        expect(posts).toHaveLength(before)
+        expect(within(design).getByTestId('studio-widget-/widgets/0')).toHaveAttribute('aria-pressed', 'true')
+      })
     })
 
     it('flags a section dragged over its own list while dragging, and the drop changes nothing', async () => {
@@ -1452,16 +1435,16 @@ describe('the Design tab of a page', () => {
     })
 
     it('changes nothing and says nothing when a widget is dropped on itself', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
       const { palette, posts } = await openDesign([{ type: 'kpi' }, { type: 'chart' }])
-      await screen.findByTestId('chart-widget', {}, slow)
+      await screen.findByTestId('chart-widget')
       const before = posts.length
 
       drag('/widgets/0', { kind: 'widget', pointer: '/widgets/0' }, { clientY: 90 })
       drag('/widgets/0', { kind: 'widget', pointer: '/widgets/1' }, { clientY: 10 })
 
       expect(palette.getByTestId('studio-palette-announcement')).toBeEmptyDOMElement()
-      await new Promise((resolve) => setTimeout(resolve, 500))
-      expect(posts).toHaveLength(before)
+      await expectNothingHappened(() => expect(posts).toHaveLength(before))
     })
   })
 })

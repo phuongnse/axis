@@ -7,7 +7,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
 import { useThemeMode } from '../platform/themeMode'
-import { chooseOption, optionTexts } from '../test/antd'
+import { chooseOption, hasErrorStatus, optionTexts } from '../test/antd'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { TextTable, type TextColumn } from './TextTable'
 
@@ -214,7 +214,7 @@ describe('TextTable', () => {
     await userEvent.click(within(add).getByRole('button', { name: 'Add key' }))
 
     expect(key).toHaveAttribute('aria-invalid', 'true')
-    expect(key).toHaveClass('ant-input-status-error')
+    expect(hasErrorStatus(key)).toBe(true)
     expect(key).toHaveFocus()
     expect(key).toHaveAccessibleDescription('This key exists.')
     expect(within(add).getByRole('textbox', { name: 'en' })).not.toHaveAttribute('aria-invalid')
@@ -223,7 +223,7 @@ describe('TextTable', () => {
     await userEvent.type(key, 's')
 
     expect(key).not.toHaveAttribute('aria-invalid')
-    expect(key).not.toHaveClass('ant-input-status-error')
+    expect(hasErrorStatus(key)).toBe(false)
     expect(key).not.toHaveAccessibleDescription('This key exists.')
     expect(within(add).queryByTestId('studio-text-add-problem')).toBeNull()
     expect(onAdd).not.toHaveBeenCalled()
@@ -261,6 +261,6 @@ describe('TextTable', () => {
       expect(wrapper.style.flex).toBe(wrappers[0].style.flex)
     }
     const button = within(add).getByRole('button', { name: 'Add key' })
-    expect(wrappers.some((wrapper) => wrapper.parentElement?.contains(button))).toBe(false)
+    expect(wrappers.filter((wrapper) => wrapper.parentElement?.contains(button))).toEqual([])
   })
 })

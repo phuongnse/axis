@@ -10,7 +10,7 @@ describe('buildProcessGraph', () => {
 
     expect(graph.steps).toHaveLength(12)
     expect(graph.start).toBe(0)
-    expect(graph.steps.some((step) => step.marked)).toBe(false)
+    expect(graph.steps.filter((step) => step.marked)).toEqual([])
     expect(graph.transitions.map((t) => [t.source, t.target, t.kind, t.label])).toEqual([
       [0, 1, 'next', null],
       [1, 2, 'outcome', 'approve'],

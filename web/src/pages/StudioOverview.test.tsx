@@ -77,7 +77,6 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  vi.restoreAllMocks()
   localStorage.clear()
 })
 

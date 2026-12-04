@@ -10,6 +10,7 @@ import { pickAction, pickOption } from "../select";
 import { e2eApp } from "../server-settings";
 import { useSession } from "../sessions";
 import { confirmPublish, createResource, openFormTab, openNewApplication, writeLabel } from "../studio-resources";
+import { text } from "../texts";
 
 // A second server starts in beforeAll, and the journey creates an application and publishes it. Publishing Approvals
 // runs the contract scenarios of both built-in modules, which takes longer than the other Studio journeys.
@@ -86,7 +87,7 @@ test.describe("Studio declares a page parameter and links to the page", () => {
   }
 
   async function save(page: Page) {
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: text("shell.studio.save"), exact: true }).click();
     await expect(page.getByTestId("studio-saved")).toBeVisible();
   }
 
@@ -100,9 +101,9 @@ test.describe("Studio declares a page parameter and links to the page", () => {
 
     await openNewApplication(page);
     const dialog = await waitForDialog(page);
-    await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+    await dialog.getByRole("textbox", { name: text("shell.studio.newApplication.name"), exact: true }).fill(name);
     await dialog.getByRole("radio", { name: /^Approvals/ }).click();
-    await dialog.getByRole("button", { name: "Create", exact: true }).click();
+    await dialog.getByRole("button", { name: text("shell.studio.newApplication.create"), exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`app=${name}$`));
     await expect(dialog).toBeHidden();
 
@@ -140,14 +141,14 @@ test.describe("Studio declares a page parameter and links to the page", () => {
     await createResource(page, "page", "DepartmentDetail");
     await openFormTab(page);
     const editor = page.getByTestId("studio-page-editor");
-    await expect(editor.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(
+    await expect(editor.getByRole("textbox", { name: text("shell.studio.field.page.name"), exact: true })).toHaveValue(
       "DepartmentDetail",
     );
 
     // The names load again, so the entities of the new application are offered below.
     await page.reload();
     await openFormTab(page);
-    await expect(editor.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(
+    await expect(editor.getByRole("textbox", { name: text("shell.studio.field.page.name"), exact: true })).toHaveValue(
       "DepartmentDetail",
     );
     await fillTexts(
@@ -157,11 +158,11 @@ test.describe("Studio declares a page parameter and links to the page", () => {
       `Chi tiết phòng ban ${stamp}`,
     );
 
-    await page.getByRole("button", { name: "Add parameter", exact: true }).click();
-    await page.getByRole("textbox", { name: "Parameter name", exact: true }).fill("department");
+    await page.getByRole("button", { name: text("shell.studio.page.addParameter"), exact: true }).click();
+    await page.getByRole("textbox", { name: text("shell.studio.field.page.parameters.name"), exact: true }).fill("department");
     await pick(page, "studio-field-/parameters/0/type", "reference");
     await pick(page, "studio-field-/parameters/0/target", "Department", "organization/Department");
-    await page.getByRole("switch", { name: "Required", exact: true }).click();
+    await page.getByRole("switch", { name: text("shell.studio.field.page.parameters.required"), exact: true }).click();
     await save(page);
 
     await createResource(page, "page", "DepartmentList");
@@ -170,7 +171,7 @@ test.describe("Studio declares a page parameter and links to the page", () => {
     // The names load again, so the parameter of DepartmentDetail is offered by the row action below.
     await page.reload();
     await openFormTab(page);
-    await expect(editor.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(
+    await expect(editor.getByRole("textbox", { name: text("shell.studio.field.page.name"), exact: true })).toHaveValue(
       "DepartmentList",
     );
     await fillTexts(
@@ -190,7 +191,7 @@ test.describe("Studio declares a page parameter and links to the page", () => {
 
     await page
       .getByTestId("studio-field-/widgets/1/rowActions")
-      .getByRole("button", { name: "Add navigate action", exact: true })
+      .getByRole("button", { name: text("shell.studio.page.addNavigateAction"), exact: true })
       .click();
     const action = "studio-field-/widgets/1/rowActions/0";
     await pick(page, `${action}/page`, `Department detail ${stamp}`, "DepartmentDetail");
@@ -203,7 +204,7 @@ test.describe("Studio declares a page parameter and links to the page", () => {
         { exact: true },
       ),
     ).toBeVisible();
-    await parameter.getByRole("textbox", { name: "Expression", exact: true }).fill("id");
+    await parameter.getByRole("textbox", { name: text("shell.studio.process.expression"), exact: true }).fill("id");
     await save(page);
 
     const detail = JSON.parse(
@@ -219,7 +220,7 @@ test.describe("Studio declares a page parameter and links to the page", () => {
     };
     expect(list.widgets[1].rowActions?.[0].parameters).toEqual({ department: "id" });
 
-    await page.getByRole("button", { name: "Publish…", exact: true }).click();
+    await page.getByRole("button", { name: text("shell.studio.publish"), exact: true }).click();
     await confirmPublish(page);
     await expect(page.getByTestId("studio-request-status")).toHaveAttribute(
       "data-status",

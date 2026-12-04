@@ -9,7 +9,7 @@ using static Axis.Integration.Tests.AgentCheckingTests;
 using static Axis.Integration.Tests.AgentPlanningTests;
 using static Axis.Integration.Tests.AgentWorkingTests;
 using static Axis.Integration.Tests.AuthoringRealm;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -53,7 +53,7 @@ public sealed class AgentFixingTests(KeycloakFixture keycloak, PostgreSqlFixture
         await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
         await using var publisher = StudioPublishTests.RunPublisher(Tenant, Host, _realm.SchemaConnection);
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "ready", "The host did not make the request ready.", _runs);
+        await WaitForAsync(() => StateAsync(id), state => state == "ready", "The host did not make the request ready.", _runs);
         await host.StopAsync(CancellationToken);
 
         Assert.Equal("1", await ScalarAsync($"SELECT round FROM axis.authoring_requests WHERE id = '{id}'"));
@@ -95,7 +95,7 @@ public sealed class AgentFixingTests(KeycloakFixture keycloak, PostgreSqlFixture
         var settings = new Dictionary<string, string?> { ["Ai:FixRounds"] = "1" };
         await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()), settings);
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "failed", "The host did not stop the request as failed.");
+        await WaitForAsync(() => StateAsync(id), state => state == "failed", "The host did not stop the request as failed.");
         await host.StopAsync(CancellationToken);
 
         Assert.Equal("1", await ScalarAsync($"SELECT round FROM axis.authoring_requests WHERE id = '{id}'"));

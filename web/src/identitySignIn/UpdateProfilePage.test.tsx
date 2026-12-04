@@ -1,8 +1,9 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { identityUpdateProfileContext } from '../designSystem/fixtures'
 import { ThemeModeProvider } from '../platform/theme'
+import { formItem } from '../test/antd'
 import type { UpdateProfileContext } from './signInContext'
 import { UpdateProfilePage } from './UpdateProfilePage'
 
@@ -13,10 +14,6 @@ const context: UpdateProfileContext = {
 }
 
 describe('UpdateProfilePage', () => {
-  afterEach(() => {
-    vi.restoreAllMocks()
-  })
-
   it('shows one field per user profile field with its current value under the title', () => {
     render(<UpdateProfilePage context={context} />, { wrapper: ThemeModeProvider })
 
@@ -75,7 +72,7 @@ describe('UpdateProfilePage', () => {
       wrapper: ThemeModeProvider,
     })
 
-    const item = container.querySelector('input[name="email"]')?.closest('.ant-form-item') as HTMLElement
+    const item = formItem(container.querySelector<HTMLElement>('input[name="email"]')!)
     await waitFor(() => expect(within(item).getByText('Invalid email address.')).toBeInTheDocument())
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })

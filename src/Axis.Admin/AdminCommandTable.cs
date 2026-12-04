@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using Axis.Tenancy;
 using Microsoft.Extensions.Configuration;
 
@@ -35,4 +36,5 @@ internal sealed record AdminRun(
     CancellationToken CancellationToken,
     IDnsTxtResolver? DnsResolver = null,
     ICertificateWriter? CertificateWriter = null,
-    IRouteWriter? RouteWriter = null);
+    IRouteWriter? RouteWriter = null,
+    IMeterFactory? MeterFactory = null);

@@ -570,12 +570,14 @@ export function ScenarioStep({
                     {
                       key: 'moveUp',
                       labelKey: 'shell.studio.scenario.moveUp',
+                      meaning: 'moveUp',
                       disabled: index === 0,
                       onClick: () => swap(index - 1),
                     },
                     {
                       key: 'moveDown',
                       labelKey: 'shell.studio.scenario.moveDown',
+                      meaning: 'moveDown',
                       disabled: index === steps.length - 1,
                       onClick: () => swap(index + 1),
                     },

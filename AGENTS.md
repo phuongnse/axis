@@ -13,8 +13,9 @@ the frontend React, TypeScript and Ant Design, and the storage PostgreSQL.
 - [Concepts](docs/domain/concepts.md) is the vocabulary. Use its terms in code, APIs and UI.
 - [Knowledge](docs/domain/knowledge.md) says why the design rules exist. Check it before you change
   configuration, execution, storage or security behaviour.
-- [Development](docs/development.md) covers running Axis locally, the ports, the samples and their
-  development users, and the test data.
+- [Development](docs/development.md) covers running Axis locally, the ports and the scripts.
+  [Development services](docs/development-services.md) covers the samples and their development
+  users, and the test data.
 
 ## Working rules
 
@@ -42,7 +43,7 @@ the frontend React, TypeScript and Ant Design, and the storage PostgreSQL.
 ### Tests
 
 - Build in vertical slices. Every behaviour change needs a test, and a removal needs none, see
-  [testing](docs/testing.md#rules-for-tests). Test denied access as well as allowed access.
+  [testing](docs/testing.md#rules-for-tests). Test denied access as well as allowed access. On a `design/` prototype branch, no test is written or run, see [design changes](docs/delivery.md#design-changes).
 
 ### GitHub and NexKit
 
@@ -57,7 +58,7 @@ the frontend React, TypeScript and Ant Design, and the storage PostgreSQL.
 ## Commands
 
 Run from the repository root. NexKit and CI run `setup`, then `build`, `lint`, `test`, `smoke`,
-`integration` and `e2e` as their checks. What each script starts and writes is in
+`integration`, `e2e` and `ui` as their checks. What each script starts and writes is in
 [development](docs/development.md#scripts).
 
 | Script                   | What it does                                                               | Needs                  |
@@ -68,6 +69,7 @@ Run from the repository root. NexKit and CI run `setup`, then `build`, `lint`, `
 | `scripts/test.sh`        | .NET unit tests, Vitest and the scripts' own tests                         | Python 3, pip          |
 | `scripts/integration.sh` | .NET tests and sample scenarios on real PostgreSQL and Keycloak            | Docker, Python 3, pip  |
 | `scripts/e2e.sh`         | Playwright against the full stack                                          | Docker                 |
+| `scripts/ui.sh`          | The Playwright specs that need no server, such as the design system's      |                        |
 | `scripts/smoke.sh`       | Smoke tests of `scripts/dev.sh`, Compose, the images and on-premises       | Docker                 |
 | `scripts/performance.sh` | The `*PerformanceTests` classes alone, as the performance workflow runs    | Docker                 |
 | `scripts/dev.sh`         | The local stack with hot reload                                            | Docker                 |
@@ -77,11 +79,11 @@ While you work, run only the tests that cover your change:
 - .NET unit tests: `dotnet test --project tests/<project> -c Release --filter-class '<pattern>'`
 - Vitest: `npm test --prefix web -- <file>`
 - Integration tests: `scripts/integration.sh --filter-class '<pattern>'`
-- Playwright: `scripts/e2e.sh <spec>`
+- Playwright: `scripts/e2e.sh <spec>`, or `scripts/ui.sh <spec>` for a spec under `tests/e2e/ui/`
 
 Run `scripts/build.sh` and `scripts/lint.sh` before you finish. Run `scripts/test.sh`,
 `scripts/integration.sh` or `scripts/e2e.sh` without arguments at most once, at the end, and only
 when the change can reach tests you did not run. NexKit's checks run every suite in full after the
-session, in parallel jobs.
+session, in parallel jobs. None of this holds on a `design/` prototype branch, whose rules [design changes](docs/delivery.md#design-changes) gives.
 
 Formatting fixes: `dotnet format Axis.slnx` and `npm run format --prefix web`.

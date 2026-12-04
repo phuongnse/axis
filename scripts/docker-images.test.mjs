@@ -243,7 +243,6 @@ describe('the repository', () => {
       'deploy/compose/compose.yaml',
       'tests/Axis.Integration.Tests/PostgreSqlServer.cs',
       'controlplane/tests/Axis.ControlPlane.Integration.Tests/BindFixture.cs',
-      'controlplane/tests/Axis.ControlPlane.Integration.Tests/SignUpTests.cs',
       'scripts/e2e.sh',
       'scripts/integration.sh',
     ]) {
@@ -329,6 +328,7 @@ describe('scripts/integration.sh with arguments', () => {
         'scripts/lib/install-sample-packages.sh',
         'scripts/lib/python-wheels.sh',
         'scripts/lib/retry.sh',
+        'scripts/lib/build-keycloak-provider.sh',
         'scripts/docker-images.json',
         'scripts/test-report.mjs',
         '.nexkit/config.json',
@@ -395,6 +395,18 @@ echo '<testsuites><testsuite name="s" tests="1"><testcase name="t" time="0"/></t
     assert.ok(theme > load, run.calls.join('\n'))
     assert.ok(test > theme, run.calls.join('\n'))
     assert.ok(!run.calls.some((call) => call.startsWith('docker pull ')), run.calls.join('\n'))
+  })
+
+  test("builds Axis's Keycloak provider after the saved images load and before dotnet test", () => {
+    const run = runIntegration()
+
+    assert.equal(run.status, 0, run.stdout + run.stderr)
+    const load = run.calls.indexOf(`docker load -i ${path.join(run.cache, 'images.tar')}`)
+    const provider = run.calls.findIndex((call) => call.startsWith('docker build --target keycloak-provider '))
+    const test = run.calls.findIndex((call) => call.startsWith('dotnet test '))
+    assert.ok(load >= 0, run.calls.join('\n'))
+    assert.ok(provider > load, run.calls.join('\n'))
+    assert.ok(test > provider, run.calls.join('\n'))
   })
 
   test('pins the Testcontainers cleanup helper to the listed image', () => {

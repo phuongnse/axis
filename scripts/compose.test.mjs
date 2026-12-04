@@ -3,7 +3,7 @@
 // Requires Docker. Run from scripts/smoke.sh.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve as resolvePath } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -75,6 +75,10 @@ test('the stack runs from source', { timeout }, async () => {
   // Keycloak mounts the Axis theme from artifacts/keycloak-theme, so it is built first.
   const theme = spawnSync('npm', ['run', 'build:keycloak-theme', '--prefix', 'web'], { cwd: root, encoding: 'utf8' })
   assert.equal(theme.status, 0, `the Keycloak theme build exited with ${theme.status}\n${tail(`${theme.stdout}${theme.stderr}`)}`)
+
+  // Keycloak mounts Axis's Keycloak provider from artifacts/keycloak-providers, so it is built first too.
+  const provider = spawnSync('bash', ['scripts/lib/build-keycloak-provider.sh'], { cwd: root, encoding: 'utf8' })
+  assert.equal(provider.status, 0, `the Keycloak provider build exited with ${provider.status}\n${tail(`${provider.stdout}${provider.stderr}`)}`)
 
   // The build runs on its own, so a failed build is not reported as a failed start.
   await runDocker(['compose', '-p', project, 'build'], { env })
@@ -284,6 +288,17 @@ test('the default ports are 5206, 5432, 8080, 5207, 1025 and 8025 on 127.0.0.1',
   assert.deepEqual(published('keycloak'), ['127.0.0.1:8080->8080'])
   assert.deepEqual(published('purchasing'), ['127.0.0.1:5207->8080'])
   assert.deepEqual(published('mailpit'), ['127.0.0.1:1025->1025', '127.0.0.1:8025->8025'])
+})
+
+test('Keycloak runs with its Client ID Metadata Document feature on', () => {
+  // The name is the one that the fixture holds, see docs/reference/identity-provider.md#installation.
+  const features = readFileSync(join(root, 'tests/Axis.Integration.Tests/KeycloakFixture.cs'), 'utf8').match(
+    /public const string Features = "([^"]+)";/,
+  )?.[1]
+  assert.ok(features, 'KeycloakFixture.cs has no Features constant')
+  const config = compose(['config', '--format', 'json'])
+  assert.equal(config.status, 0, config.stderr)
+  assert.equal(JSON.parse(config.stdout).services.keycloak.environment.KC_FEATURES, features)
 })
 
 test('the worker sends email to mailpit', () => {

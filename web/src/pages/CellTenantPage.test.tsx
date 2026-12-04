@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent, { type UserEvent } from '@testing-library/user-event'
 import { MemoryRouter, Outlet, Route, Routes, useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -14,7 +14,7 @@ import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
 import { CellTenantPage } from './CellTenantPage'
 import { PlatformContext, type Platform } from './context'
-import { hasFieldError, isRequiredLabel, shownMenu } from '../test/antd'
+import { cards, formItem, hasFieldError, isRequiredLabel, shownMenu } from '../test/antd'
 import { clickInDialog, pick } from '../test/tableFilter'
 
 const platform: Platform = {
@@ -374,7 +374,7 @@ describe('CellTenantPage', () => {
       .map(([input]) => String(input))
       .filter((url) => url.startsWith('/api/cell/tenants/acme'))
     expect(tenantUrls.length).toBeGreaterThan(0)
-    expect(tenantUrls.some((url) => new URL(url, 'http://localhost').searchParams.has('filter'))).toBe(false)
+    expect(tenantUrls.filter((url) => new URL(url, 'http://localhost').searchParams.has('filter'))).toEqual([])
   })
 
   it('filters the host verification on the day its request expires, and no other state has one', async () => {
@@ -446,9 +446,38 @@ describe('CellTenantPage', () => {
 
     const table = await screen.findByTestId('cell-tenant-usage')
     expect(await within(table).findByText('4,321')).toBeVisible()
+    expect(within(table).getByRole('cell', { name: '4,321' })).toHaveStyle({
+      textAlign: 'right',
+      fontVariantNumeric: 'tabular-nums',
+    })
     const rows = within(table).getAllByRole('row')
     expect(rows).toHaveLength(2)
     expect(rows[1]).toHaveTextContent('4,321')
+  })
+
+  it('writes the day of the usage table in the one date format of the locale', async () => {
+    const day = {
+      day: '2026-11-06',
+      databaseBytes: 0,
+      fileBytes: 0,
+      users: null,
+      applications: null,
+      emailsSent: 0,
+      connectorCalls: 0,
+      workItemsRun: 0,
+    }
+    stubRoutes(ok(acme), undefined, undefined, { ...noDays, items: [day], totalCount: 1 })
+    renderPage('/tenants/acme')
+
+    const table = await screen.findByTestId('cell-tenant-usage')
+    expect(await within(table).findByRole('cell', { name: '11/06/2026' })).toBeVisible()
+
+    cleanup()
+    stubRoutes(ok(acme), undefined, undefined, { ...noDays, items: [day], totalCount: 1 })
+    renderPage('/tenants/acme', vi.fn(), true)
+
+    const vietnameseTable = await screen.findByTestId('cell-tenant-usage')
+    expect(await within(vietnameseTable).findByRole('cell', { name: '06/11/2026' })).toBeVisible()
   })
 
   it('shows the empty text when the usage days route has no days', async () => {
@@ -479,9 +508,7 @@ describe('CellTenantPage', () => {
 
     await waitFor(() => expect(screen.getByTestId('address').textContent).toContain('pageSize=50'))
     await waitFor(() =>
-      expect(requests().some((url) => new URL(url, 'http://localhost').searchParams.get('pageSize') === '50')).toBe(
-        true,
-      ),
+      expect(requests().map((url) => new URL(url, 'http://localhost').searchParams.get('pageSize'))).toContain('50'),
     )
   })
 
@@ -658,7 +685,7 @@ describe('CellTenantPage', () => {
       expect(within(region).getByRole('heading', { level: 2, name })).toBeInTheDocument()
     }
     expect(screen.getAllByRole('separator')).toHaveLength(4)
-    expect(document.querySelector('.ant-card')).toBeNull()
+    expect(cards()).toEqual([])
   })
 
   it('shows only the Jobs part, with no rule, when the tenant fails to load', async () => {
@@ -868,7 +895,7 @@ describe('CellTenantPage', () => {
     await user.click(save)
 
     const message = await within(dialog).findByText('Enter a value.')
-    expect(users.closest('.ant-form-item')).toContainElement(message)
+    expect(formItem(users)).toContainElement(message)
     expect(users.compareDocumentPosition(message) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(hasFieldError(users)).toBe(true)
     await waitFor(() => expect(users).toHaveFocus())

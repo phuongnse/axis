@@ -611,7 +611,7 @@ describe('the Axis Helm chart', () => {
     }
   })
 
-  test('the identity Deployment runs the pinned Keycloak with start, the theme and the password list read-only', () => {
+  test("the identity Deployment runs the pinned Keycloak with start, the theme, Axis's Keycloak provider and the password list read-only", () => {
     const fixture = readFileSync(new URL('../tests/Axis.Integration.Tests/KeycloakFixture.cs', import.meta.url), 'utf8')
     const pinned = fixture.match(/public const string Image = "([^"]+)";/)?.[1]
     assert.ok(pinned, 'KeycloakFixture.Image not found')
@@ -623,12 +623,18 @@ describe('the Axis Helm chart', () => {
     assert.match(identity, /exec \/opt\/keycloak\/bin\/kc\.sh "\$@"/)
     assert.match(identity, /- name: theme\n\s+mountPath: \/opt\/keycloak\/themes\n\s+readOnly: true\n/)
     assert.match(identity, /- name: theme\n\s+persistentVolumeClaim:\n\s+claimName: axis-keycloak-theme\n/)
+    assert.match(identity, /- name: providers\n\s+mountPath: \/opt\/keycloak\/providers\n\s+readOnly: true\n/)
+    assert.match(identity, /- name: providers\n\s+persistentVolumeClaim:\n\s+claimName: axis-keycloak-providers\n/)
     assert.match(identity, /- name: password-blacklists\n\s+mountPath: \/opt\/keycloak\/data\/password-blacklists\n\s+readOnly: true\n/)
     assert.match(identity, /- name: password-blacklists\n\s+configMap:\n\s+name: axis-password-blacklists\n/)
     assert.match(identity, /- name: KC_HOSTNAME\n\s+value: "https:\/\/id\.example\.com"\n/)
     assert.match(identity, /- name: KC_HTTPS_CERTIFICATE_FILE\n\s+value: \/identity-tls\/tls\.crt\n/)
     assert.match(identity, /- name: KC_HTTPS_CERTIFICATE_KEY_FILE\n\s+value: \/identity-tls\/tls\.key\n/)
     assert.doesNotMatch(identity, /KC_HTTP_ENABLED/)
+    // Keycloak's Client ID Metadata Document feature is on, by the name that the fixture holds, see docs/reference/identity-provider.md#installation.
+    const features = fixture.match(/public const string Features = "([^"]+)";/)?.[1]
+    assert.ok(features, 'KeycloakFixture.Features not found')
+    assert.match(identity, new RegExp(`- name: KC_FEATURES\\n\\s+value: "?${features}"?\\n`))
   })
 
   test('the identity Deployment has startup, liveness and readiness probes over HTTPS on its management port', () => {
@@ -889,6 +895,7 @@ describe('the Axis Helm chart', () => {
     ['identity.hostname', 'identity.hostname='],
     ['secrets.identityCertificate.name', 'secrets.identityCertificate.name='],
     ['identity.theme.volume', 'identity.theme.volume=null'],
+    ['identity.providers.volume', 'identity.providers.volume=null'],
     ['identity.passwordBlacklists.volume', 'identity.passwordBlacklists.volume=null'],
     ['secrets.identityDatabaseUrl.name', 'secrets.identityDatabaseUrl.name='],
     ['secrets.identityAdminClientSecret.name', 'secrets.identityAdminClientSecret.name='],

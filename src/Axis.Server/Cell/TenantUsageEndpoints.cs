@@ -7,6 +7,7 @@ using Axis.Studio;
 using Axis.Tenancy;
 using Axis.Tenancy.Platform;
 using Axis.Tenancy.Realms;
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
 namespace Axis.Server.CellApi;
@@ -21,6 +22,12 @@ namespace Axis.Server.CellApi;
 /// What a tenant uses now is the latest storage sample, the enabled users of the realm, Studio's application count, the emails
 /// sent today and the package CPU seconds counted today. A concurrency quota, <c>workerWeight</c> and <c>authoringRequests</c> have no use to count and answer <c>null</c>. When
 /// the identity provider cannot count the users, <c>users</c> answers <c>null</c> and the server logs a warning.
+/// </para>
+/// <para>
+/// <c>subscription</c> is the cell's copy of the tenant's subscription, see <see cref="CellSubscriptions"/> and
+/// <c>docs/reference/subscriptions.md#what-a-tenant-administrator-sees</c>: its plan name, state and <c>nextAt</c> as the control plane sent
+/// them, or <c>null</c> for a tenant with no copy. The copy keeps no read-only flag, so while the tenant's own status is <c>readOnly</c> the
+/// state answers <c>readOnly</c>, as <c>tenantStatus</c> of <c>GET /api/me</c> does.
 /// </para>
 /// </summary>
 internal static partial class TenantUsageEndpoints
@@ -40,6 +47,7 @@ internal static partial class TenantUsageEndpoints
         TenantUsageStore usage,
         TenantDailyCounterStore counters,
         TenantDatabase database,
+        NpgsqlDataSource dataSource,
         StudioOptions options,
         IHttpClientFactory httpClients,
         TimeProvider time,
@@ -69,12 +77,15 @@ internal static partial class TenantUsageEndpoints
         long emails;
         long packageCpu;
         IReadOnlyList<TenantUsageRow> rows;
+        TenantSubscriptionRow? copy;
         try
         {
             storage = await usage.LatestStorageBytesAsync(tenantId, cancellationToken);
             emails = await counters.ValueAsync(tenantId, TenantDailyCounterStore.Emails, today, cancellationToken);
             packageCpu = await counters.ValueAsync(tenantId, TenantDailyCounterStore.PackageCpuSeconds, today, cancellationToken);
             rows = await usage.ListDaysAsync(tenantId, today.AddDays(1 - Days), cancellationToken);
+            await using var platform = CellEndpoints.Open(dataSource);
+            copy = await platform.TenantSubscriptions.AsNoTracking().FirstOrDefaultAsync(row => row.TenantId == tenantId, cancellationToken);
         }
         catch (NpgsqlException exception)
         {
@@ -98,7 +109,13 @@ internal static partial class TenantUsageEndpoints
                 quota => new TenantQuotaUseResponse(limits[quota], used.GetValueOrDefault(quota)),
                 StringComparer.Ordinal),
             [.. rows.Select(row => new TenantUsageDayResponse(
-                row.Day, row.DatabaseBytes, row.FileBytes, row.Users, row.Applications, row.EmailsSent, row.ConnectorCalls, row.WorkItemsRun))]));
+                row.Day, row.DatabaseBytes, row.FileBytes, row.Users, row.Applications, row.EmailsSent, row.ConnectorCalls, row.WorkItemsRun))],
+            copy is null
+                ? null
+                : new CellSubscriptionResponse(
+                    CellSubscriptions.PlanName(copy.PlanNameEn, copy.PlanNameVi),
+                    tenant.ReadOnly ? "readOnly" : copy.State,
+                    copy.NextAt)));
     }
 
     private static async Task<long?> CountUsersAsync(
@@ -126,8 +143,14 @@ internal static partial class TenantUsageEndpoints
 /// <summary>The category of the log of <see cref="TenantUsageEndpoints"/>.</summary>
 internal sealed class TenantUsageLog;
 
-/// <summary>The answer of <c>GET /api/tenant/usage</c>: each quota by key, and the day rows, newest first.</summary>
-internal sealed record TenantUsageResponse(IReadOnlyDictionary<string, TenantQuotaUseResponse> Quotas, IReadOnlyList<TenantUsageDayResponse> Days);
+/// <summary>
+/// The answer of <c>GET /api/tenant/usage</c>: each quota by key, the day rows, newest first, and the cell's copy of the tenant's
+/// subscription, <c>null</c> for a tenant with none.
+/// </summary>
+internal sealed record TenantUsageResponse(
+    IReadOnlyDictionary<string, TenantQuotaUseResponse> Quotas,
+    IReadOnlyList<TenantUsageDayResponse> Days,
+    CellSubscriptionResponse? Subscription);
 
 /// <summary>A quota's <c>limit</c>, <c>null</c> for no limit, and what the tenant <c>used</c> now, <c>null</c> when nothing counts it.</summary>
 internal sealed record TenantQuotaUseResponse(long? Limit, long? Used);

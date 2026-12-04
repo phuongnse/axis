@@ -212,7 +212,7 @@ that holds it.
 ### NexKit's checks
 
 - **The checks run in parallel jobs,** with `parallel_checks` on: the build and lint share one job,
-  the group `build-lint`, and the unit, integration, smoke and E2E tests get one per
+  the group `build-lint`, the UI tests get one, and the unit, integration, smoke and E2E tests get one per
   shard, as many as their split counts up to its cap, as [the shards section](development.md#shards)
   says. A check round then takes about as long as its slowest job, instead of all of them in a row. A
   check gets a job of its own when sharing one made that job the slowest, and a suite splits into
@@ -228,14 +228,14 @@ that holds it.
 - **A check skips the suites that a change cannot affect,** so a round after a small change is short.
   A suite runs unless no file changed since the check last passed can affect it, and any doubt runs
   it. In the automatic review that brings a branch up to date, NexKit goes further: the smoke,
-  integration and E2E checks name the paths they never read in NexKit's
+  integration, E2E and UI checks name the paths they never read in NexKit's
   [`unaffected_by`][nexkit-unaffected] setting, and a check whose paths did not change since it passed
   gets no job at all. CI on `main` sets no base and runs every suite, so a slowdown shows at its next
   run. Which suite skips when, and the commit it compares with, are in
   [test runs and reports](development.md#skipped-suites).
 - **The performance tests run on `main` only,** in the performance workflow, and neither in NexKit's
   checks nor in CI's integration jobs, because they depend on the runner's load, as
-  [D97](decisions/d97-reliable-test-runs.md) says.
+  [D176](decisions/d176-tests-find-what-they-check-by-stable-handles-a-browser-test-runs-once-more-before-it-fails-and-every-failure-shows-its-cause.md) says.
 - **NexKit restores the dependency caches that CI on `main` saves:** NuGet, npm, the Playwright
   browsers, the pinned chart tools and schemas of [setup](development.md#setup), the container images
   of the integration, E2E and smoke checks, and the PostgreSQL tools layer of the
@@ -435,7 +435,7 @@ change, a design review and a sync are in the
   tag. Before the branch is made, the session lists each `_(planned…)_` marker in the docs of the subject's
   pages and widgets, and each earlier `design-review/*` tag of the same widgets. A review waits for the build
   of an earlier agreed design of what it touches, not only for a screen that an earlier review's issues have
-  not built. It changes no server code. What a screen needs from an API is a fixture in the prototype and a contract in the
+  not built. It changes no server code. It also writes, changes and runs no tests, so a test the prototype breaks stays as it is. The build issue brings the tests, for the behaviour the review's rule comments state. What a screen needs from an API is a fixture in the prototype and a contract in the
   review's rule comments on the design issue, and NexKit builds it. At the start of every session and
   before each step, the session merges `origin/main` into the branch and never rebases it. So the
   previews differ from `main` only by what the review changes. `main` stays the standard for behaviour
@@ -570,7 +570,7 @@ issues, pull requests and sub-issues.
 [nexkit-checklist]: https://github.com/phuongnse/nexkit/blob/main/docs/configuration.md#review-checklist
 [nexkit-app]: https://github.com/phuongnse/nexkit/blob/main/docs/configuration.md#the-github-app
 [nexkit-trust]: https://github.com/phuongnse/nexkit/blob/main/docs/autopilot.md#vouching-for-an-issue
-[nexkit-dependabot]: https://github.com/phuongnse/nexkit/blob/main/docs/autopilot.md#dependabot-advisories
+[nexkit-dependabot]: https://github.com/phuongnse/nexkit/blob/main/docs/dependabot-advisories.md
 [nexkit-person-review]: https://github.com/phuongnse/nexkit/blob/main/docs/own-pull-requests.md#reviewing-your-own-pull-requests
 [nexkit-branches]: https://github.com/phuongnse/nexkit/blob/main/docs/stages.md#branches-of-closed-work
 [nexkit-labels]: https://github.com/phuongnse/nexkit/blob/main/docs/autopilot.md#order-issues-and-steer-them-with-labels

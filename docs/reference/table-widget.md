@@ -24,17 +24,18 @@ label. A child collection and a `references` field have no column.
 
 ### Toolbar
 
-The toolbar always shows, also when the table has no search and no toolbar action. What changes the view sits on the
-left: the search box, the Filter button and, on a data source table, its filter inputs. On the right
-is a Refresh icon button, named by the platform text `shell.table.refresh` ("Refresh", in `vi` "Làm mới"), which loads
-the current page of rows again. Then come the secondary actions, Import, Export and the toolbar actions after the first,
-and last the first shown toolbar action, as the table's main action, see [buttons](actions-and-controls.md#buttons).
-Toolbar actions sit above the table.
+The toolbar always shows, also when the table has no search and no toolbar action. Its own controls are the search box,
+the Filter button and, on a data source table, its filter inputs, with the view controls. Refresh is named by the
+platform text `shell.table.refresh` ("Refresh", in `vi` "Làm mới"), and it loads the current page of rows again.
+Import, Export and the toolbar actions after the first are secondary actions. The first shown toolbar action is the
+table's main action, see [buttons](actions-and-controls.md#buttons). Toolbar actions sit above the table.
+
+**The order**. The controls of the toolbar follow the order of [tables](tables.md#tables).
 
 ### Search
 
-A table whose rows can be searched shows a search box above the rows, on the left, with the toolbar buttons on the
-right.
+A table whose rows can be searched shows a search box above the rows, on the left, with the toolbar's actions on the
+right, see [tables](tables.md#tables).
 
 - **When.** An entity table has a search box when the entity's display field is among the fields the user may read,
   that is in the widget's `entity.fields`. A data source table has one when the data source's metadata has
@@ -236,13 +237,13 @@ read, each with its `parameters`, `record`, `opensForm` and `paths`. It lists a 
 with a `start` grant on its process. A `navigate` action may sit in either list, and `startProcess` and `delete` are
 row actions only. A row of a data source acts on its root record, and a group row has no actions.
 
-- **In the row.** Row actions are buttons in the row, unless the row folds, see below. A `delete` is a trash icon in
-  `dangerText`, named by its label, and any other action a small text button.
-- **Folded.** With three or more configured actions, a row with two or more of them folds at any width. At narrow
-  width a row with two or more folds too. They fold into one "…" icon button named by the platform text
-  `shell.table.rowActions`, which opens a menu of text entries, a delete entry in `dangerText`. The count is of the
-  actions the widget configures besides the open link. A row that `visibleWhen` leaves with one action shows it as a
-  button, so the rows of one table can differ.
+- **In the row**. A row's actions show as [row actions](tables.md#tables) say. A `delete` is Delete,
+  named by its label. A `navigate` or `startProcess` has no icon, so a row with one of them shows one
+  "…" menu, with Delete last, and no icon buttons.
+- **Folded.** A row's actions fold into one "…" icon button named by the platform text `shell.table.rowActions`, which
+  opens a menu of text entries, a delete entry in `dangerText`. The count is of the actions the widget configures
+  besides the open link. A row that `visibleWhen` leaves with fewer actions can show a different look, so the rows of
+  one table can differ.
 
 ### Navigate
 

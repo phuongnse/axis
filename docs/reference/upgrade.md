@@ -21,6 +21,9 @@ an operator upgrades to get one, see [D108](../decisions/d108-reporting-a-vulner
    keys and the new images out together, because an old host does not read a wrapped key.
 3. Move the identity provider to the image that the new release pins. The `realm` step of `migrate` gives the clients of
    each tenant realm the scope `kc-admin-api`, which only that release's Keycloak has, see [migrate](administration.md#migrate).
+   Build Axis's Keycloak provider from the new release's source with `bash scripts/lib/build-keycloak-provider.sh` and put it
+   in the folder or volume that the identity provider mounts at `/opt/keycloak/providers`, because it is compiled against
+   the Keycloak that the release pins, see [Axis's Keycloak provider](identity-provider.md#axiss-keycloak-provider).
    - With Helm, the migrate Job is a `pre-upgrade` hook of the same run that rolls out the hosts, so upgrade twice. First
      run `helm upgrade axis <the installed chart> --reuse-values --set identity.image=<the new image>`, and wait until the
      identity provider is ready. The second run is step 4.

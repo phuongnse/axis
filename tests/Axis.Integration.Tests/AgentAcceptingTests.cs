@@ -13,7 +13,7 @@ using Microsoft.Extensions.DependencyInjection;
 using static Axis.Integration.Tests.AgentPlanningTests;
 using static Axis.Integration.Tests.AgentWorkingTests;
 using static Axis.Integration.Tests.AuthoringRealm;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -50,9 +50,9 @@ public sealed class AgentAcceptingTests(KeycloakFixture keycloak, PostgreSqlFixt
         await using var publisher = RunPublisher();
         await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(
-            async () => await ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'accept' AND outcome = 'accepted'") == "1"
-                || await StateAsync(id) == "failed",
+        await WaitForAsync(
+            async () => (Accepted: await ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'accept' AND outcome = 'accepted'"), State: await StateAsync(id)),
+            value => value.Accepted == "1" || value.State == "failed",
             "The host did not accept the request or stop it.",
             _runs);
         await host.StopAsync(CancellationToken);
@@ -82,8 +82,9 @@ public sealed class AgentAcceptingTests(KeycloakFixture keycloak, PostgreSqlFixt
         await using var publisher = RunPublisher();
         await using var host = BuildAgent(_realm, new ScriptedModelAdapter([]), new RecordingHandler(_realm.Factory.Server.CreateHandler()));
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(
-            async () => await ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'accept' AND finished_at IS NOT NULL") == "1",
+        await WaitForAsync(
+            () => ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'accept' AND finished_at IS NOT NULL"),
+            count => count == "1",
             "The host did not finish the accept step.",
             _runs);
         await host.StopAsync(CancellationToken);
@@ -104,8 +105,9 @@ public sealed class AgentAcceptingTests(KeycloakFixture keycloak, PostgreSqlFixt
         await ScalarAsync($"UPDATE axis.application_settings SET auto_accept = false WHERE application_id = (SELECT application_id FROM axis.authoring_requests WHERE id = '{id}') RETURNING 1");
         await using var host = BuildAgent(_realm, new ScriptedModelAdapter([]), new RecordingHandler(_realm.Factory.Server.CreateHandler()));
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(
-            async () => await ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'accept' AND finished_at IS NOT NULL") == "1",
+        await WaitForAsync(
+            () => ScalarAsync($"SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'accept' AND finished_at IS NOT NULL"),
+            count => count == "1",
             "The host did not finish the accept step.");
         await host.StopAsync(CancellationToken);
 
@@ -127,7 +129,7 @@ public sealed class AgentAcceptingTests(KeycloakFixture keycloak, PostgreSqlFixt
         await using var publisher = RunPublisher();
         await using var host = BuildAgent(_realm, new ScriptedModelAdapter([]), new RecordingHandler(_realm.Factory.Server.CreateHandler()));
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await StateAsync(id) == "failed", "The host did not stop the request as failed.", _runs);
+        await WaitForAsync(() => StateAsync(id), state => state == "failed", "The host did not stop the request as failed.", _runs);
         await host.StopAsync(CancellationToken);
 
         Assert.Equal("notAccepted", await ScalarAsync($"SELECT outcome FROM axis.authoring_request_steps WHERE request_id = '{id}' AND kind = 'accept'"));
@@ -261,7 +263,7 @@ public sealed class AgentAcceptingTests(KeycloakFixture keycloak, PostgreSqlFixt
         await using (var host = BuildAgent(_realm, new ScriptedModelAdapter(work), new RecordingHandler(_realm.Factory.Server.CreateHandler()), without: ["CheckingStep"]))
         {
             await host.StartAsync(CancellationToken);
-            await WaitUntilAsync(async () => await StateAsync(id) == "checking", "The host did not make the draft.");
+            await WaitForAsync(() => StateAsync(id), state => state == "checking", "The host did not make the draft.");
             await host.StopAsync(CancellationToken);
         }
 

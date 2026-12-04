@@ -78,7 +78,7 @@ public sealed class LayerMergerTests
         Assert.Equal(
             ["title", "owner", "amount"],
             sections[0]!["fields"]!.AsArray().Select(field => field!["field"]!.GetValue<string>()));
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(module.RootElement.GetProperty("sections")[1].GetRawText()), sections[1]));
+        JsonAssert.Equal(JsonNode.Parse(module.RootElement.GetProperty("sections")[1].GetRawText()), sections[1]);
         Assert.DoesNotContain("after", result.Merged.ToJsonString());
         Assert.Equal("/changes/sections/0/fields/0", result.ChangedPathByMergedPath["/sections/0/fields/1"]);
     }

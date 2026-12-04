@@ -119,14 +119,12 @@ public sealed class RuntimeRoleCheckTests(PostgreSqlFixture database) : IClassFi
         var workerLogs = new LogCollector();
         using var worker = BuildWorker(schemaConnection, role, workerLogs);
         await worker.StartAsync(CancellationToken);
-        var deadline = DateTime.UtcNow.AddSeconds(30);
-        while (!workerLogs.Entries.Any(entry => entry.Contains("Tenant a is ready for work.", StringComparison.Ordinal)) && DateTime.UtcNow < deadline)
-        {
-            await Task.Delay(50, CancellationToken);
-        }
+        await Polling.WaitForAsync(
+            () => workerLogs.Entries.ToList(),
+            entries => entries.Any(entry => entry.Contains("Tenant a is ready for work.", StringComparison.Ordinal)),
+            "The worker never logged that tenant a is ready.");
 
         await worker.StopAsync(CancellationToken);
-        Assert.Contains(workerLogs.Entries, entry => entry.Contains("Tenant a is ready for work.", StringComparison.Ordinal));
     }
 
     private static void AssertNames(string text, params string[] parts)
@@ -182,7 +180,7 @@ public sealed class RuntimeRoleCheckTests(PostgreSqlFixture database) : IClassFi
         using var registration = worker.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping.Register(() => stopping.TrySetResult());
 
         await worker.StartAsync(CancellationToken);
-        Assert.Same(stopping.Task, await Task.WhenAny(stopping.Task, Task.Delay(TimeSpan.FromSeconds(30), CancellationToken)));
+        await stopping.Task.WaitAsync(TimeSpan.FromSeconds(30), CancellationToken);
         await worker.StopAsync(CancellationToken);
         return logs;
     }

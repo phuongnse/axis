@@ -11,22 +11,23 @@ using Axis.ControlPlane.Jobs;
 using Axis.ControlPlane.Plans;
 using Axis.ControlPlane.RegionDirectory;
 using Axis.ControlPlane.SignUp;
+using Axis.ControlPlane.Subscriptions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace Axis.ControlPlane.Integration.Tests;
 
 /// <summary>
 /// The <c>provisionTenant</c> job on a real PostgreSQL, against cells that a message handler stands in for and the in-memory DNS,
-/// see <c>docs/reference/sign-up.md#provisioning</c>. Each test class instance has a container of its own, with the region <c>vn</c>, the
+/// see <c>docs/reference/sign-up.md#provisioning</c>. Each test class instance has a database of its own on the run's shared PostgreSQL, with the region <c>vn</c>, the
 /// cells <c>vn-1</c> (10 of 100 tenants) and <c>vn-2</c> (20 of 100), and the verified sign-up of the subdomain <c>acme</c>.
 /// </summary>
 public sealed class ProvisionTenantJobTests : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    private readonly PostgreSqlFixture _postgreSql = new();
+    private string _connectionString = null!;
     private readonly CellHandler _cells = new();
     private readonly InMemoryDnsRecords _dns = new();
     private readonly LogCollector _logs = new();
@@ -40,17 +41,18 @@ public sealed class ProvisionTenantJobTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         var token = TestContext.Current.CancellationToken;
-        await _container.StartAsync(token);
+        await _postgreSql.InitializeAsync();
+        _connectionString = await PostgreSqlServer.SuperuserConnectionStringAsync(_postgreSql.ConnectionString);
         var options = new DbContextOptionsBuilder<DirectoryDbContext>()
-            .UseNpgsql(new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Pooling = false }.ConnectionString)
+            .UseNpgsql(new NpgsqlConnectionStringBuilder(_connectionString) { Pooling = false }.ConnectionString)
             .Options;
         await using (var context = new DirectoryDbContext(options))
         {
             await context.Database.MigrateAsync(token);
         }
 
-        await ControlPlaneDatabase.MigrateAsync(_container.GetConnectionString(), token);
-        _dataSource = NpgsqlDataSource.Create(_container.GetConnectionString());
+        await ControlPlaneDatabase.MigrateAsync(_connectionString, token);
+        _dataSource = NpgsqlDataSource.Create(_connectionString);
         await Execute("INSERT INTO directory.regions (code, tenant_domain, api_url) VALUES ('vn', 'vn.example.com', 'https://api.vn.example.com')");
         await Execute("INSERT INTO directory.cells (id, region_code, internal_url, cap, tenant_count) VALUES ('vn-1', 'vn', 'https://vn-1.test', 100, 10), ('vn-2', 'vn', 'https://vn-2.test', 100, 20)");
         await SeedSignUpAsync();
@@ -80,7 +82,7 @@ public sealed class ProvisionTenantJobTests : IAsyncLifetime
         _loggers.Dispose();
         _cells.Dispose();
         await _dataSource.DisposeAsync();
-        await _container.DisposeAsync();
+        await _postgreSql.DisposeAsync();
     }
 
     [Fact]
@@ -249,6 +251,48 @@ public sealed class ProvisionTenantJobTests : IAsyncLifetime
         Assert.Equal(0, await Scalar<long>("SELECT count(*) FROM directory.tenants"));
     }
 
+    [Fact]
+    public async Task A_sign_up_that_becomes_ready_queues_one_writeSubscription_job_and_running_it_puts_trialing_with_the_trial_plans_name_and_the_trials_end()
+    {
+        var trialEnd = new DateTimeOffset(2026, 12, 20, 9, 30, 0, TimeSpan.Zero);
+        await Execute($"""
+            INSERT INTO control_plane.subscriptions (id, tenant_id, sign_up_id, state, trial_ends_at, next_at, step_id)
+            VALUES ('{Guid.CreateVersion7()}', 'acme', '{_signUpId}', 'trialing', '2026-12-20T09:30:00Z', '2026-12-20T09:30:00Z', '{Guid.CreateVersion7()}')
+            """);
+
+        await RunAsync();
+        await RunAsync();
+
+        Assert.Equal(1, await Scalar<long>("SELECT count(*) FROM control_plane.jobs WHERE kind = 'writeSubscription'"));
+        Assert.Empty(_cells.SubscriptionPuts);
+        var copy = new SubscriptionCopy(_dataSource, _dataSource, _clients, TrialCatalogue(1), _loggers.CreateLogger<SubscriptionCopy>());
+        await copy.RunAsync(await ClaimAsync(SubscriptionCopy.JobKind), TestContext.Current.CancellationToken);
+
+        var (tenant, body) = Assert.Single(_cells.SubscriptionPuts);
+        Assert.Equal("acme", tenant);
+        using var document = JsonDocument.Parse(body);
+        var root = document.RootElement;
+        Assert.Equal("trialing", root.GetProperty("state").GetString());
+        Assert.Equal("Trial", root.GetProperty("planName").GetProperty("en").GetString());
+        Assert.Equal("Dùng thử", root.GetProperty("planName").GetProperty("vi").GetString());
+        Assert.Equal(trialEnd, root.GetProperty("nextAt").GetDateTimeOffset());
+    }
+
+    [Fact]
+    public async Task A_sign_up_that_is_delayed_or_has_no_subscription_queues_no_writeSubscription_job()
+    {
+        await Execute($"""
+            INSERT INTO control_plane.subscriptions (id, tenant_id, sign_up_id, state, trial_ends_at, next_at, step_id)
+            VALUES ('{Guid.CreateVersion7()}', 'acme', '{_signUpId}', 'trialing', now(), now(), '{Guid.CreateVersion7()}')
+            """);
+        _cells.JobState = "failed";
+
+        await RunAsync();
+
+        Assert.Equal("delayed", await Scalar<string>($"SELECT provisioning FROM control_plane.sign_ups WHERE id = '{_signUpId}'"));
+        Assert.Equal(0, await Scalar<long>("SELECT count(*) FROM control_plane.jobs WHERE kind = 'writeSubscription'"));
+    }
+
     private Task RunAsync() => _handler.RunAsync(Job(), TestContext.Current.CancellationToken);
 
     private ClaimedJob Job() => new(Guid.CreateVersion7(), ProvisionTenantJobHandler.JobKind, new JsonObject { ["signUpId"] = _signUpId.ToString() }, 1);
@@ -322,17 +366,21 @@ public sealed class ProvisionTenantJobTests : IAsyncLifetime
     /// <summary>
     /// Stands in for the cells <c>vn-1</c> and <c>vn-2</c>: a token endpoint, the create route, which records each call and answers a
     /// queued job, or <c>409</c> "This cell is full." for a host in <see cref="Full"/>, and the job read, which answers
-    /// <see cref="JobState"/>.
+    /// <see cref="JobState"/>. <c>PUT /api/cell/tenants/{id}/subscription</c> records its body in <see cref="SubscriptionPuts"/> and answers <c>200</c>.
     /// </summary>
     private sealed class CellHandler : HttpMessageHandler
     {
         private readonly ConcurrentQueue<Post> _posts = new();
+        private readonly ConcurrentQueue<(string TenantId, string Body)> _subscriptionPuts = new();
 
         public ConcurrentBag<string> Full { get; } = [];
 
         public string JobState { get; set; } = "succeeded";
 
         public IReadOnlyList<Post> Posts => [.. _posts];
+
+        /// <summary>The tenant and the JSON body of each <c>PUT /api/cell/tenants/{id}/subscription</c>, in the order it came.</summary>
+        public IReadOnlyList<(string TenantId, string Body)> SubscriptionPuts => [.. _subscriptionPuts];
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -354,6 +402,13 @@ public sealed class ProvisionTenantJobTests : IAsyncLifetime
                 return Full.Contains(host)
                     ? Json(new { title = CellClient.FullTitle, status = 409 }, HttpStatusCode.Conflict)
                     : Json(new { id = Guid.NewGuid(), kind = "create", tenantId = "acme", state = "queued", createdAt = DateTimeOffset.UnixEpoch }, HttpStatusCode.Accepted);
+            }
+
+            const string TenantsPrefix = "/api/cell/tenants/";
+            if (request.Method == HttpMethod.Put && path.StartsWith(TenantsPrefix, StringComparison.Ordinal) && path.EndsWith("/subscription", StringComparison.Ordinal))
+            {
+                _subscriptionPuts.Enqueue((path[TenantsPrefix.Length..^"/subscription".Length], await request.Content!.ReadAsStringAsync(cancellationToken)));
+                return Json(new { });
             }
 
             return new HttpResponseMessage(HttpStatusCode.NotFound);

@@ -91,8 +91,23 @@ public sealed partial class RecordSequenceEndpointTests(RecordApiFixture fixture
         using var created = await PostAsync(host, values, HttpStatusCode.Created);
         var match = NumberPattern().Match(NumberText(created));
         Assert.True(match.Success, $"'{NumberText(created)}' is not a ticket number.");
-        Assert.Equal(DateTime.UtcNow.Year, int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture));
+        Assert.Equal(await CreatedYearAsync(host, created), int.Parse(match.Groups[1].Value, CultureInfo.InvariantCulture));
         return long.Parse(match.Groups[2].Value, CultureInfo.InvariantCulture);
+    }
+
+    // The sequence takes the year of the write's transaction time, and the create's audit record holds that time too
+    // (docs/reference/record-audit.md). RecordsApp has no time zone setting, so that year is the UTC year.
+    private async Task<int> CreatedYearAsync(string host, JsonDocument created)
+    {
+        var id = created.RootElement.GetProperty("id").GetString()!;
+        using var request = Request(HttpMethod.Get, $"{Tickets}/{id}/history", host);
+        using var response = await fixture.Client.SendAsync(request, CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var history = await ReadJsonAsync(response);
+        var create = Assert.Single(
+            history.RootElement.GetProperty("items").EnumerateArray(),
+            item => item.GetProperty("action").GetString() == "record.created");
+        return create.GetProperty("occurredAt").GetDateTimeOffset().UtcDateTime.Year;
     }
 
     private static string NumberText(JsonDocument record) =>

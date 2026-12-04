@@ -110,14 +110,14 @@ describe('scanJson', () => {
     const { spans } = scanJson(text)
 
     expect(text.slice(spans.get('/a')!.value.from, spans.get('/a')!.value.to)).toBe('2')
-    expect(spans.has('/a/x')).toBe(false)
+    expect(spans.get('/a/x')).toBeUndefined()
   })
 
   it('holds the values before an error', () => {
     const { error, spans } = scanJson('{"a": 1, "b": }')
 
     expect(error).toBe(14)
-    expect(spans.has('/a')).toBe(true)
-    expect(spans.has('/b')).toBe(false)
+    expect(spans.get('/a')).toBeDefined()
+    expect(spans.get('/b')).toBeUndefined()
   })
 })

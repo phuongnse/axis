@@ -288,6 +288,7 @@ public sealed class OperatorTermsGateTests(PostgreSqlFixture database, KeycloakF
         using var request = new HttpRequestMessage(HttpMethod.Delete, new Uri(_baseAddress, $"admin/realms/{realm}"));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", access);
         using var response = await _http.SendAsync(request, CancellationToken);
-        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+            $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
     }
 }

@@ -77,7 +77,9 @@ public sealed class ServiceAccountBearerOptionsTests
     [Theory]
     [InlineData("endpoint-a")]
     [InlineData("service-a")]
-    public void Both_bearer_schemes_accept_only_asymmetric_signature_algorithms(string scheme)
+    [InlineData("mcp-a")]
+    [InlineData("runner-a")]
+    public void Every_bearer_scheme_accepts_only_asymmetric_signature_algorithms(string scheme)
     {
         var options = Configure(scheme, new TenantOidcSettings
         {

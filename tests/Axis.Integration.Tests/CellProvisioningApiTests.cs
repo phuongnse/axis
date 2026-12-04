@@ -94,7 +94,8 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
         using var request = new HttpRequestMessage(HttpMethod.Delete, new Uri(_baseAddress, $"admin/realms/{_realm}"));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", admin);
         using var response = await _http.SendAsync(request, CancellationToken);
-        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+            $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
         _http.Dispose();
     }
 
@@ -280,7 +281,8 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
         var days = (await tenant.Content.ReadFromJsonAsync<JsonElement>(CancellationToken)).GetProperty("days");
         Assert.Equal([333L, 222L], days.EnumerateArray().Select(day => day.GetProperty("workItemsRun").GetInt64()));
         var newest = days[0];
-        Assert.Equal(DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-1)).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), newest.GetProperty("day").GetString());
+        var seeded = (string)(await ScalarAsync("SELECT day::text FROM platform.tenant_usage WHERE tenant_id = 'a' AND work_items_run = 333"))!;
+        Assert.Equal(seeded, newest.GetProperty("day").GetString());
         Assert.Equal((30L, 31L, 3, 2, 32, 33L), (
             newest.GetProperty("databaseBytes").GetInt64(),
             newest.GetProperty("fileBytes").GetInt64(),
@@ -862,6 +864,68 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, preview.StatusCode);
         Assert.Equal(0, await CountAsync("platform.tenant_quotas"));
+        Assert.Equal(0, await CountAsync("platform.audit_records"));
+    }
+
+    [Fact]
+    public async Task A_subscription_copy_with_a_bad_body_answers_400_and_stores_nothing()
+    {
+        await using var factory = await StartAsync();
+        using var client = CreateClient(factory, _console);
+        var token = await TokenAsync(_realm, CallerClientId, ClientSecret);
+        var name = new Dictionary<string, string> { ["en"] = "Team", ["vi"] = "Nhóm" };
+        const string path = "/api/cell/tenants/b/subscription";
+        const string next = "2026-12-16T00:00:00Z";
+
+        var bodies = new object?[]
+        {
+            new { planName = name, state = "deleting", nextAt = next },
+            new { planName = name, state = "nope", nextAt = next },
+            new { planName = new Dictionary<string, string> { ["en"] = "Team" }, state = "active", nextAt = next },
+            new { planName = new Dictionary<string, string> { ["en"] = "Team", ["vi"] = " " }, state = "active", nextAt = next },
+            new { planName = new Dictionary<string, string> { ["en"] = "Team", ["vi"] = "Nhóm", ["fr"] = "Équipe" }, state = "active", nextAt = next },
+            new { planName = name, state = "active" },
+            new { planName = name, nextAt = next },
+            null,
+        };
+        foreach (var body in bodies)
+        {
+            using var response = await SendAsync(client, HttpMethod.Put, path, token, body);
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        }
+
+        // The body is checked before the tenant is looked up.
+        using var unknownTenant = await SendAsync(client, HttpMethod.Put, "/api/cell/tenants/nobody/subscription", token, new { planName = name, state = "nope", nextAt = next });
+        Assert.Equal(HttpStatusCode.BadRequest, unknownTenant.StatusCode);
+        Assert.Equal(0, await CountAsync("platform.tenant_subscriptions"));
+        Assert.Equal(0, await CountAsync("platform.audit_records"));
+    }
+
+    [Fact]
+    public async Task Setting_a_subscription_copy_without_the_role_answers_403_and_an_unknown_or_preview_tenant_answers_404()
+    {
+        await using var factory = await StartAsync();
+        using var client = CreateClient(factory, _console);
+        var operatorToken = await TokenAsync(_realm, CallerClientId, ClientSecret);
+        var noRoleToken = await TokenAsync(_realm, NoRoleClientId, ClientSecret);
+        var body = new
+        {
+            planName = new Dictionary<string, string> { ["en"] = "Team", ["vi"] = "Nhóm" },
+            state = "active",
+            nextAt = "2026-12-16T00:00:00Z",
+        };
+
+        using var noRole = await SendAsync(client, HttpMethod.Put, "/api/cell/tenants/b/subscription", noRoleToken, body);
+        using var none = await SendAsync(client, HttpMethod.Put, "/api/cell/tenants/b/subscription", token: null, body);
+        using var unknown = await SendAsync(client, HttpMethod.Put, "/api/cell/tenants/nobody/subscription", operatorToken, body);
+        using var preview = await SendAsync(client, HttpMethod.Put, "/api/cell/tenants/a-preview/subscription", operatorToken, body);
+
+        Assert.Equal(HttpStatusCode.Forbidden, noRole.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, none.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, preview.StatusCode);
+        Assert.Equal(0, await CountAsync("platform.tenant_subscriptions"));
         Assert.Equal(0, await CountAsync("platform.audit_records"));
     }
 
@@ -2204,18 +2268,13 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
             """);
         if (_exportStorage is { } storage)
         {
-            using var s3 = storage.NewClient();
-            await MinioFixture.UploadObjectAsync(s3, storage.Bucket, TenantExports.Key(tenant, id), bytes, CancellationToken);
+            await minio.UploadObjectAsync(storage.Bucket, TenantExports.Key(tenant, id), bytes, CancellationToken);
         }
 
         return (id, bytes);
     }
 
-    private async Task<List<string>> KeysAsync()
-    {
-        using var s3 = _exportStorage!.NewClient();
-        return await MinioFixture.ListKeysAsync(s3, _exportStorage.Bucket, CancellationToken);
-    }
+    private Task<List<string>> KeysAsync() => minio.ListKeysAsync(_exportStorage!.Bucket, CancellationToken);
 
     private async Task<long> DownloadRecordsAsync() =>
         (long)(await ScalarAsync($"SELECT count(*) FROM platform.audit_records WHERE command = '{TenantExports.DownloadCommand}'"))!;
@@ -2357,7 +2416,7 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
         return records;
     }
 
-    private static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string path, string? token, object body)
+    private static async Task<HttpResponseMessage> SendAsync(HttpClient client, HttpMethod method, string path, string? token, object? body)
     {
         using var request = new HttpRequestMessage(method, new Uri(path, UriKind.Relative)) { Content = JsonContent.Create(body) };
         if (token is not null)
@@ -2501,8 +2560,7 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
             // A bucket of its own, so no test sees another's objects.
             var bucket = $"exports-{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6))}";
             _exportStorage = new CellBackupStorage(minio.ServiceUrl, "us-east-1", bucket, minio.AccessKey, minio.SecretKey);
-            using var s3 = _exportStorage.NewClient();
-            await MinioFixture.CreateBucketAsync(s3, bucket, CancellationToken);
+            await minio.CreateBucketAsync(bucket, CancellationToken);
         }
 
         return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>

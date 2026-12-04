@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Axis.Configuration.Tests;
 using Axis.Data.Audit;
 using Axis.Processes.Instances;
 using Axis.Processes.Work;
@@ -8,8 +9,6 @@ namespace Axis.Integration.Tests;
 public sealed class ProcessConnectorStepTests(ProcessStepFixture fixture) : IClassFixture<ProcessStepFixture>
 {
     private static readonly TimeSpan _shortLease = TimeSpan.FromSeconds(1);
-
-    private static readonly TimeSpan _afterShortLease = TimeSpan.FromSeconds(1.5);
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
@@ -50,19 +49,19 @@ public sealed class ProcessConnectorStepTests(ProcessStepFixture fixture) : ICla
         var callId = Assert.Single(await CallsAsync(instanceId)).Id;
         var row = Assert.Single(await fixture.HistoryAsync(instanceId));
         Assert.Equal(("createOrder", 1L, (string?)null, (string?)null), (row.Step, row.Revision, row.Decision, row.Error));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             new JsonObject { ["state"] = ProcessStarts.Waiting, ["operationId"] = callId },
-            JsonNode.Parse(row.Output!)));
-        Assert.True(JsonNode.DeepEquals(
+            JsonNode.Parse(row.Output!));
+        JsonAssert.Equal(
             new JsonObject { ["subjectId"] = subjectId, ["subjectVersion"] = 1 },
-            JsonNode.Parse(row.Input)));
+            JsonNode.Parse(row.Input));
 
         Assert.Equal([AuditActions.ConnectorCallStaged], await fixture.SystemAuditActionsAsync(instanceId));
         var details = (string?)await fixture.ScalarAsync(
             "SELECT details::text FROM axis.audit_records WHERE process_instance_id = @id AND action = @action AND actor = 'system'",
             ("id", instanceId),
             ("action", AuditActions.ConnectorCallStaged));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             new JsonObject
             {
                 ["step"] = "createOrder",
@@ -70,7 +69,7 @@ public sealed class ProcessConnectorStepTests(ProcessStepFixture fixture) : ICla
                 ["operation"] = "createOrder",
                 ["operationId"] = callId,
             },
-            JsonNode.Parse(details!)));
+            JsonNode.Parse(details!));
         Assert.DoesNotContain($"Request {subjectId:N}", details, StringComparison.Ordinal);
     }
 
@@ -86,7 +85,7 @@ public sealed class ProcessConnectorStepTests(ProcessStepFixture fixture) : ICla
         Assert.Empty(await CallsAsync(instanceId));
         Assert.Equal((ProcessStarts.Running, 1L, "createOrder", false), await fixture.InstanceAsync(instanceId));
 
-        await Task.Delay(_afterShortLease, CancellationToken);
+        await WorkItemLeases.WaitUntilEndedAsync(fixture.DataSource, crashed!.Id);
         Assert.True(await fixture.RunNextStepAsync(CancellationToken));
 
         var call = Assert.Single(await CallsAsync(instanceId));

@@ -16,6 +16,7 @@ import {
   submit,
 } from '../purchase-requests'
 import { sessionFile, useSession, type SampleUser } from '../sessions'
+import { text } from '../texts'
 import { chooseTheme } from '../shell'
 
 // The employee requester starts the approval. The operator or the finance-reviewer user inspects it.
@@ -99,21 +100,21 @@ test('the operator opens an instance waiting for the manager and sees the path a
 
   for (const mode of ['light', 'dark']) {
     if (mode === 'dark') {
-      await chooseTheme(page, 'Dark')
+      await chooseTheme(page, 'shell.theme.dark')
     }
     const shell = page.locator(`[data-theme-mode="${mode}"]`)
-    await shell.getByRole('tab', { name: 'Diagram', exact: true }).click()
-    await expect(shell.getByTestId('rf__node-submit').getByRole('img', { name: 'Done', exact: true })).toBeVisible()
+    await shell.getByRole('tab', { name: text('shell.inspector.tabs.diagram'), exact: true }).click()
+    await expect(shell.getByTestId('rf__node-submit').getByRole('img', { name: text('shell.inspector.runStates.done'), exact: true })).toBeVisible()
     const approval = shell.getByTestId('rf__node-managerApproval')
     await expect(approval.getByRole('button', { name: 'Manager approval', exact: true })).toHaveAttribute(
       'aria-current',
       'true',
     )
-    await expect(approval.getByRole('img', { name: 'Waiting for a person', exact: true })).toBeVisible()
-    await shell.getByRole('tab', { name: 'History', exact: true }).click()
+    await expect(approval.getByRole('img', { name: text('shell.inspector.runStates.waitingForPerson'), exact: true })).toBeVisible()
+    await shell.getByRole('tab', { name: text('shell.inspector.tabs.history'), exact: true }).click()
     await shell
       .getByRole('row', { name: /Manager approval/ })
-      .getByRole('button', { name: 'Show the rows in it', exact: true })
+      .getByRole('button', { name: text('shell.table.showRows'), exact: true })
       .click()
     await expect(shell.getByRole('row', { name: /Task Waits for Manager 2 User\..*Open/ })).toBeVisible()
   }
@@ -168,10 +169,10 @@ test('a finance reviewer cancels a waiting request in the inspector and its task
   await expect(page.getByTestId('inspector-command-retry')).toHaveCount(0)
   await page.getByTestId('inspector-command-cancel').click()
   const dialog = await waitForDialog(page)
-  await dialog.getByLabel(fieldLabel('Reason')).fill('The request was raised by mistake')
-  await dialog.getByRole('button', { name: 'Send', exact: true }).click()
+  await dialog.getByLabel(fieldLabel(text('shell.inspector.commands.reason'))).fill('The request was raised by mistake')
+  await dialog.getByRole('button', { name: text('shell.inspector.commands.send'), exact: true }).click()
 
-  await expect(page.getByTestId('page-heading')).toContainText('Cancelled')
+  await expect(page.getByTestId('page-heading')).toContainText(text('shell.inspector.states.cancelled'))
   await expect(page.getByTestId('inspector-command-cancel')).toHaveCount(0)
 
   await useSession(page, 'manager-2')
@@ -240,15 +241,15 @@ test('a finance reviewer resolves an unknown purchase order call in the inspecto
   // The call waits at the instance's current step, so it is in the newest run, the first row of History.
   await page
     .getByTestId('inspector-history')
-    .getByRole('button', { name: 'Show the rows in it', exact: true })
+    .getByRole('button', { name: text('shell.table.showRows'), exact: true })
     .first()
     .click()
   await page.getByTestId(`inspector-resolve-${callId}`).click()
   const dialog = await waitForDialog(page)
-  await dialog.getByLabel(fieldLabel('Reason')).fill('The order exists in the purchasing system')
-  await dialog.getByLabel(fieldLabel('Succeeded')).check()
+  await dialog.getByLabel(fieldLabel(text('shell.inspector.commands.reason'))).fill('The order exists in the purchasing system')
+  await dialog.getByLabel(fieldLabel(text('shell.inspector.commands.outcomeSucceeded'))).check()
   await dialog.getByLabel(fieldLabel('orderNumber (text)')).fill(orderNumber)
-  await dialog.getByRole('button', { name: 'Send', exact: true }).click()
+  await dialog.getByRole('button', { name: text('shell.inspector.commands.send'), exact: true }).click()
   await expect(dialog).toHaveCount(0)
 
   await expect(async () => {
@@ -279,8 +280,8 @@ test('a finance reviewer is refused a redeliver and discards a dead letter, and 
 
   await row.getByTestId(`inspector-dead-letter-redeliver-${id}`).click()
   let dialog = await waitForDialog(page)
-  await dialog.getByLabel(fieldLabel('Reason')).fill('The trigger is back')
-  await dialog.getByRole('button', { name: 'Send', exact: true }).click()
+  await dialog.getByLabel(fieldLabel(text('shell.inspector.commands.reason'))).fill('The trigger is back')
+  await dialog.getByRole('button', { name: text('shell.inspector.commands.send'), exact: true }).click()
   await expect(dialog.getByTestId('inspector-command-error')).toHaveText(
     'The trigger of the dead letter is not in the active release.',
   )
@@ -290,8 +291,8 @@ test('a finance reviewer is refused a redeliver and discards a dead letter, and 
 
   await row.getByTestId(`inspector-dead-letter-discard-${id}`).click()
   dialog = await waitForDialog(page)
-  await dialog.getByLabel(fieldLabel('Reason')).fill('The delivery is not needed')
-  await dialog.getByRole('button', { name: 'Send', exact: true }).click()
+  await dialog.getByLabel(fieldLabel(text('shell.inspector.commands.reason'))).fill('The delivery is not needed')
+  await dialog.getByRole('button', { name: text('shell.inspector.commands.send'), exact: true }).click()
   await expect(dialog).toHaveCount(0)
   await expect(row).toHaveCount(0)
 })

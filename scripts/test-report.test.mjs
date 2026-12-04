@@ -7,9 +7,11 @@ import { after, before, describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import {
   buildReport,
+  errorText,
   formatAnnotations,
-  formatFailedTests,
+  formatFailureBlock,
   formatSummary,
+  pageSnapshot,
   parseJunit,
 } from './test-report.mjs'
 
@@ -27,6 +29,18 @@ before(() => {
   copyFileSync(path.join(fixtures, 'results/passing.xml'), path.join(resultsDir, 'passing.xml'))
   const failing = readFileSync(path.join(fixtures, 'results/failing.xml'), 'utf8')
   writeFileSync(path.join(resultsDir, 'failing.xml'), failing.replaceAll('__ROOT__', root))
+  // The Playwright file names its error-context.md relative to itself, as Playwright does.
+  const playwright = readFileSync(path.join(fixtures, 'results/playwright.xml'), 'utf8').replaceAll('__ROOT__', root)
+  const errorContext = path.relative(resultsDir, path.join(root, 'tests/e2e/results/sample/error-context.md'))
+  writeFileSync(
+    path.join(resultsDir, 'playwright.xml'),
+    playwright.replaceAll('__ERROR_CONTEXT__', errorContext),
+  )
+  // The same failure without its attachment line, so the snapshot is found from the error text alone.
+  writeFileSync(
+    path.join(resultsDir, 'playwright-no-attachment.xml'),
+    playwright.replace('[[ATTACHMENT|__ERROR_CONTEXT__]]', ''),
+  )
   // A suite whose JUnit time (1,297.8 s) is longer than the time measured for its command (462 s).
   writeFileSync(
     path.join(resultsDir, 'measured.xml'),
@@ -125,27 +139,26 @@ describe('buildReport', () => {
     ])
   })
 
-  test('lists each failed test as plain text and cuts a long message to 20 lines', () => {
-    const report = {
-      suites: [
-        {
-          name: 's',
-          failures: [
-            {
-              suite: 's',
-              name: 't',
-              message: Array.from({ length: 25 }, (_, i) => `line ${i + 1}`).join('\n'),
-            },
-          ],
-        },
-      ],
-    }
+  test('reads the error of a failed Playwright test and the start of its page snapshot', () => {
+    const [failure] = buildReport({ suites: ['playwright:tests/e2e'], resultsDir, root }).suites[0].failures
 
-    const lines = formatFailedTests(report)
-    assert.ok(lines.includes('    line 20'))
-    assert.ok(!lines.includes('    line 21'))
-    assert.equal(lines.at(-1), '    ... 5 more lines, see the job summary')
-    assert.deepEqual(formatFailedTests(buildReport({ suites: ['passing:tests/Sample.Tests'], resultsDir, root })), [])
+    assert.deepEqual([failure.file, failure.line], ['tests/e2e/specs/sample.spec.ts', 3])
+    assert.ok(failure.error.includes('Expected: visible'))
+    assert.ok(failure.error.includes('Received: <element(s) not found>'))
+    assert.ok(failure.error.every((line) => !/^\s*at /.test(line)))
+    assert.deepEqual([failure.snapshot.file, failure.snapshot.lines.length], ['tests/e2e/results/sample/error-context.md', 50])
+  })
+
+  test('finds the page snapshot from the error text when the attachment line is missing', () => {
+    const [failure] = buildReport({ suites: ['playwright-no-attachment:tests/e2e'], resultsDir, root }).suites[0].failures
+
+    assert.equal(failure.snapshot.file, 'tests/e2e/results/sample/error-context.md')
+  })
+
+  test('gives a failed test no snapshot when it attaches no error context', () => {
+    const [failure] = buildReport({ suites: ['failing:web'], resultsDir, root }).suites[0].failures
+
+    assert.equal(failure.snapshot, undefined)
   })
 
   test('marks a suite without a results file as missing', () => {
@@ -235,6 +248,75 @@ describe('buildReport', () => {
   })
 })
 
+describe('errorText, pageSnapshot and formatFailureBlock', () => {
+  test('keeps the assertion and drops the stack frames, the failure header and the attachments', () => {
+    const lines = errorText({
+      message: 'Error: boom',
+      details:
+        '\u001b[31m  1) [chromium] › a.spec.ts:1:1 › t\u001b[39m\n  Error: boom\n  Expected: 1\n    at x.ts:1:1\n' +
+        '  Received: 2\n\nattachment #1: trace\nError Context: results/x.md',
+    })
+
+    assert.deepEqual(lines, ['Error: boom', 'Expected: 1', 'Received: 2'])
+  })
+
+  test('uses the message of a .NET failure, whose details hold only stack frames', () => {
+    const lines = errorText({
+      message: 'Assert.Equal() Failure\nExpected: 1',
+      details: '   at Sample.Tests.Run() in /x/Sample.cs:line 3',
+    })
+
+    assert.deepEqual(lines, ['Assert.Equal() Failure', 'Expected: 1'])
+  })
+
+  test('reads the body of the fenced block under the page snapshot heading', () => {
+    assert.deepEqual(pageSnapshot('# Error details\n\n```\nx\n```\n\n# Page snapshot\n\n```yaml\n- a\n- b\n```\n'), [
+      '- a',
+      '- b',
+    ])
+    assert.deepEqual(pageSnapshot('plain\ntext'), ['plain', 'text'])
+  })
+
+  test('lists each failed test with its error as plain text and cuts a long error to 20 lines', () => {
+    const failures = [{ suite: 's', name: 't', error: Array.from({ length: 25 }, (_, i) => `line ${i + 1}`) }]
+    const lines = formatFailureBlock({ suites: [{ name: 's', missing: false, failures }] })
+
+    assert.equal(lines[0], 'Failed tests, with their causes:')
+    assert.equal(lines[1], '- s: t')
+    assert.ok(lines.includes('    line 20'))
+    assert.ok(!lines.includes('    line 21'))
+    assert.equal(lines.at(-1), '    ... 5 more lines')
+    assert.deepEqual(formatFailureBlock(buildReport({ suites: ['passing:tests/Sample.Tests'], resultsDir, root })), [])
+  })
+
+  test('keeps the block under 12,000 characters and counts the failed tests it leaves out', () => {
+    const failures = Array.from({ length: 60 }, (_, i) => ({ suite: 's', name: `test ${i}`, error: ['x'.repeat(400)] }))
+    const lines = formatFailureBlock({ suites: [{ name: 's', missing: false, failures }] })
+
+    assert.ok(lines.join('\n').length <= 12000)
+    const shown = lines.filter((line) => line.startsWith('- s: ')).length
+    const left = /^\.\.\. (\d+) more failed tests left out to keep this block under 12000 characters/.exec(lines.at(-1))
+    assert.ok(shown > 1)
+    assert.equal(shown + Number(left[1]), 60)
+  })
+
+  test('cuts a first failed test that is longer than the block, and shows it', () => {
+    const failure = {
+      suite: 's',
+      name: 't',
+      error: Array.from({ length: 20 }, () => 'e'.repeat(200)),
+      snapshot: { file: 'tests/e2e/results/x.md', lines: Array.from({ length: 40 }, () => 's'.repeat(200)) },
+    }
+    const lines = formatFailureBlock({ suites: [{ name: 's', missing: false, failures: [failure] }] })
+    const block = lines.join('\n')
+
+    assert.ok(block.length <= 12000)
+    assert.deepEqual(lines.slice(0, 2), ['Failed tests, with their causes:', '- s: t'])
+    assert.ok(block.endsWith('...'))
+    assert.doesNotMatch(block, /left out/)
+  })
+})
+
 describe('command line', () => {
   test('prints the summary and exits 0 when every suite passed', () => {
     const result = runCli(['passing:tests/Sample.Tests'])
@@ -298,9 +380,10 @@ describe('command line', () => {
         'Assert.Equal() Failure: Strings differ%0AExpected: "a<b&c"%0AActual:   "x"',
       '::error title=Sample.Tests.SampleTests.Throws::Boom, 100%25 broken',
       '::error title=absent::absent wrote no test results.',
-      'Failed tests:',
+      'Failed tests, with their causes:',
+      '- absent: wrote no test results',
       '- failing: Sample > subtracts numbers (web/src/sample.test.ts:3)',
-      '    expected 1 to be 2 // Object.is equality',
+      '    AssertionError: expected 1 to be 2 // Object.is equality',
       '- failing: Sample.Tests.SampleTests.Compares_text (tests/Sample.Tests/SampleTests.cs:12)',
       '    Assert.Equal() Failure: Strings differ',
       '    Expected: "a<b&c"',
@@ -308,6 +391,49 @@ describe('command line', () => {
       '- failing: Sample.Tests.SampleTests.Throws',
       '    Boom, 100% broken',
     ])
+  })
+
+  test('ends the output with the causes of a failed xUnit test and a failed Vitest test', () => {
+    const result = runCli(['failing:web'])
+
+    assert.equal(result.status, 1, result.stderr)
+    const lines = result.stdout.trimEnd().split('\n')
+    assert.deepEqual(lines.slice(lines.indexOf('Failed tests, with their causes:')), [
+      'Failed tests, with their causes:',
+      '- failing: Sample > subtracts numbers (web/src/sample.test.ts:3)',
+      '    AssertionError: expected 1 to be 2 // Object.is equality',
+      '- failing: Sample.Tests.SampleTests.Compares_text (tests/Sample.Tests/SampleTests.cs:12)',
+      '    Assert.Equal() Failure: Strings differ',
+      '    Expected: "a<b&c"',
+      '    Actual:   "x"',
+      '- failing: Sample.Tests.SampleTests.Throws',
+      '    Boom, 100% broken',
+    ])
+    assert.doesNotMatch(result.stdout, /System\.Reflection/)
+  })
+
+  test('ends the output with the block of a failed Playwright test, which holds its snapshot', () => {
+    const result = runCli(['playwright:tests/e2e'])
+
+    assert.equal(result.status, 1, result.stderr)
+    const lines = result.stdout.trimEnd().split('\n')
+    const start = lines.indexOf('Failed tests, with their causes:')
+    assert.ok(start > lines.findIndex((line) => line.startsWith('| Suite |')), result.stdout)
+    const block = lines.slice(start)
+    assert.ok(block.includes('    Expected: visible'), result.stdout)
+    assert.ok(block.includes('    Received: <element(s) not found>'), result.stdout)
+    assert.ok(block.includes('    Page snapshot (tests/e2e/results/sample/error-context.md):'), result.stdout)
+    assert.ok(block.includes('      - main [ref=e1]:'), result.stdout)
+    assert.ok(block.includes('        - row "Request 39" [ref=e39]'), result.stdout)
+    assert.ok(!block.includes('        - row "Request 40" [ref=e40]'), result.stdout)
+    assert.equal(lines.at(-1), '      ... 10 more lines')
+    assert.ok(block.every((line) => !/^\s*at /.test(line)), result.stdout)
+  })
+
+  test('finds the snapshot of a failed Playwright test from its error text when the attachment is missing', () => {
+    const result = runCli(['playwright-no-attachment:tests/e2e'])
+
+    assert.ok(result.stdout.includes('    Page snapshot (tests/e2e/results/sample/error-context.md):'), result.stdout)
   })
 
   test('prints no failed tests list when every test passed on GitHub Actions', () => {

@@ -1,4 +1,3 @@
-import { PlayCircleOutlined } from '@ant-design/icons'
 import { Flex, Modal, Spin, Typography } from 'antd'
 import { useContext, useEffect, useState, type HTMLAttributes } from 'react'
 import { Link } from 'react-router'
@@ -359,7 +358,7 @@ export function StudioReleasesList({
                             key: 'activate',
                             labelKey: 'shell.studio.activate',
                             nameSuffix: String(row.number),
-                            icon: <PlayCircleOutlined />,
+                            meaning: 'activate',
                             disabled: busy,
                             onClick: () => setPending(row),
                           },

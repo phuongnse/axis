@@ -70,8 +70,11 @@ as `docker compose up` always starts the identity provider too.
   has no read-only root file system.
 - **Its settings.** Its database settings and the `axis-admin` client secret are secret files, which a
   small script in the container command turns into Keycloak's variables, because Keycloak has no
-  `_FILE` variables. The Axis theme and the breached-password list come from volumes that you name,
+  `_FILE` variables. The Axis theme, Axis's Keycloak provider and the breached-password list come from volumes that you name,
   see the values table.
+- **The metadata document feature.** The pod sets `KC_FEATURES` to turn on Keycloak's Client ID Metadata
+  Document feature, which a tenant's realm uses under `all`, see [Installation](identity-provider.md#installation). A Keycloak
+  that you run yourself must turn it on too.
 - **Probes and Service.** The pod has a startup, liveness and readiness probe over HTTPS on Keycloak's
   management port, 9000. The Service has port 443, named `https`, which forwards to port 8443, and it
   does not expose the management port. The chart renders no Ingress, so your own Ingress sends the
@@ -205,6 +208,10 @@ identity:
     volume:
       persistentVolumeClaim:
         claimName: axis-keycloak-theme
+  providers:
+    volume:
+      persistentVolumeClaim:
+        claimName: axis-keycloak-providers
   passwordBlacklists:
     volume:
       persistentVolumeClaim:
@@ -279,6 +286,7 @@ The values of the chart, with their defaults:
 | `identity.resources` | none | Kubernetes resource requests and limits of the identity provider. |
 | `identity.service.type`, `identity.service.port` | `ClusterIP`, 443 | The Service of the identity provider. Its port is named `https` and forwards to Keycloak's HTTPS port, 8443. Put your own Ingress in front of it. |
 | `identity.theme.volume` | none, required | A Kubernetes volume source with the built Axis theme, the output of `npm run build:keycloak-theme --prefix web`, mounted read-only at `/opt/keycloak/themes`. A release does not ship the built theme. Rendering fails with a message that names the value when it is missing. |
+| `identity.providers.volume` | none, required | A Kubernetes volume source with Axis's Keycloak provider, the output of `bash scripts/lib/build-keycloak-provider.sh` built from the source of the release, mounted read-only at `/opt/keycloak/providers`. A release does not ship the built provider. Rendering fails with a message that names the value when it is missing. An upgrade must set it with the provider of the new release, see [upgrade](upgrade.md#upgrade). |
 | `identity.passwordBlacklists.volume` | none, required | A Kubernetes volume source with the breached-password list of `deploy/keycloak/password-blacklists`, mounted read-only at `/opt/keycloak/data/password-blacklists`. Without it `tenant create` fails at its realm step. Rendering fails with a message that names the value when it is missing. |
 | `identity.databaseAuthority.volume` | empty | Optional. A volume source with `root.crt`, the authority certificate of the PostgreSQL server, mounted read-only at `/db-ca`. A database with a public certificate can use `sslfactory=org.postgresql.ssl.DefaultJavaSSLFactory` in the JDBC URL instead. |
 | `secrets.identityDatabaseUrl`, `secrets.identityDatabaseUsername`, `secrets.identityDatabasePassword` | keys `KC_DB_URL`, `KC_DB_USERNAME`, `KC_DB_PASSWORD` | Identity provider only. Secret `name` and `key` of Keycloak's database settings. All three names are required. |

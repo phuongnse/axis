@@ -320,9 +320,9 @@ are checked at the action's pointer, and so are a table's other row actions.
   entity, is `AXC0235` at `/record`. A parse error or an unknown name keeps the expression's own
   code.
 - **Where actions sit.** `rowActions` on a table over a grouped data source, and `rowActions` or
-  `toolbarActions` on a `form`, `taskInbox` or `processInspector` widget, are `AXC0060` at that
-  property. `rowActions` accepts `navigate`, `startProcess` and `delete` entries, and
-  `toolbarActions` accepts `navigate` entries only (`AXC0004` for another type).
+  `toolbarActions` on a `form`, `detail`, `taskInbox`, `processInspector`, `chart` or `kpi` widget,
+  are `AXC0060` at that property. `rowActions` accepts `navigate`, `startProcess` and `delete`
+  entries, and `toolbarActions` accepts `navigate` entries only (`AXC0004` for another type).
 - **Start process.** A row `startProcess` is checked like a form's: a label text key, a loaded
   process (`AXC0087`) over the table's root entity (`AXC0088`), both at
   `/widgets/{i}/rowActions/{j}/process`.

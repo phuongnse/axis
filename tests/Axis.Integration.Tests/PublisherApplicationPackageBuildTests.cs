@@ -10,6 +10,7 @@ using Axis.Configuration.Tests;
 using Axis.Server.Tests;
 using Axis.Tenancy.Platform;
 using Npgsql;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -78,7 +79,7 @@ public sealed class PublisherApplicationPackageBuildTests(PostgreSqlFixture data
 
         var result = await RunPublisherAsync(scenario, tenant, request, host.Address);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("succeeded", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         Assert.Equal(1L, await ScalarAsync(scenario, tenant, "SELECT count(*) FROM axis.active_releases"));
         Assert.Equal([("tools", "1.0.0")], host.Builds());
@@ -101,13 +102,13 @@ public sealed class PublisherApplicationPackageBuildTests(PostgreSqlFixture data
             "SELECT string_agg(path || ' ' || encode(sha256(content), 'hex'), E'\n' ORDER BY path) FROM axis.release_package_files " +
             "WHERE release_id = (SELECT id FROM axis.releases ORDER BY created_at, id LIMIT 1)";
         var first = await QueueAsync(scenario, tenant, NoDependencies);
-        Assert.Equal(0, (await RunPublisherAsync(scenario, tenant, first, host.Address)).Exit);
+        (await RunPublisherAsync(scenario, tenant, first, host.Address)).AssertExit(0);
         Assert.Equal("succeeded", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{first}'"));
         var before = (string)(await ScalarAsync(scenario, tenant, firstFiles))!;
         Assert.Contains("packages/tools/adapter.py ", before, StringComparison.Ordinal);
 
         var second = await QueueAsync(scenario, tenant, NoDependencies, adapter: "import os\n");
-        Assert.Equal(0, (await RunPublisherAsync(scenario, tenant, second, host.Address)).Exit);
+        (await RunPublisherAsync(scenario, tenant, second, host.Address)).AssertExit(0);
 
         Assert.Equal("succeeded", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{second}'"));
         Assert.Equal(2L, await ScalarAsync(scenario, tenant, "SELECT count(*) FROM axis.releases"));
@@ -130,7 +131,7 @@ public sealed class PublisherApplicationPackageBuildTests(PostgreSqlFixture data
 
         var result = await RunPublisherAsync(scenario, tenant, request, host.Address);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         await AssertRefusedAsync(scenario, tenant, request, result, DiagnosticCodes.ApplicationPackageBuildRefused);
         Assert.True(trivy.Ran);
         Assert.Empty(host.Builds());
@@ -149,7 +150,7 @@ public sealed class PublisherApplicationPackageBuildTests(PostgreSqlFixture data
 
         var result = await RunPublisherAsync(scenario, tenant, request, host.Address);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         await AssertRefusedAsync(scenario, tenant, request, result, DiagnosticCodes.ApplicationPackageBuildRefused);
         Assert.False(trivy.Ran);
         Assert.Empty(host.Builds());
@@ -166,7 +167,7 @@ public sealed class PublisherApplicationPackageBuildTests(PostgreSqlFixture data
 
         var result = await RunPublisherAsync(scenario, tenant, request, address);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         var diagnostic = Assert.Single(await DiagnosticsAsync(scenario, tenant, request))!;
         Assert.Equal(DiagnosticCodes.ApplicationPackageBuildNoAnswer, diagnostic["code"]!.GetValue<string>());
@@ -186,7 +187,7 @@ public sealed class PublisherApplicationPackageBuildTests(PostgreSqlFixture data
 
         var result = await RunPublisherAsync(scenario, tenant, request, TestPackageHost.ClosedAddress());
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("succeeded", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         Assert.Equal(1L, await ScalarAsync(scenario, tenant, "SELECT count(*) FROM axis.active_releases"));
         Assert.Equal(0L, await ScalarAsync(scenario, tenant, "SELECT count(*) FROM axis.audit_records WHERE action = 'release.publishFailed'"));
@@ -205,7 +206,7 @@ public sealed class PublisherApplicationPackageBuildTests(PostgreSqlFixture data
 
         var result = await RunPublisherAsync(scenario, tenant, request, host.Address);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         var tests = await PackageTestsAsync(scenario, tenant, request);
         Assert.Equal(2, tests.Count);
@@ -244,7 +245,7 @@ public sealed class PublisherApplicationPackageBuildTests(PostgreSqlFixture data
 
         var result = await RunPublisherAsync(scenario, tenant, request, host.Address);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("succeeded", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         var test = Assert.Single(await PackageTestsAsync(scenario, tenant, request))!;
         Assert.Equal("passed", test["outcome"]!.GetValue<string>());
@@ -267,7 +268,7 @@ public sealed class PublisherApplicationPackageBuildTests(PostgreSqlFixture data
 
         var result = await RunPublisherAsync(scenario, tenant, request, host.Address);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         var diagnostic = Assert.Single(await DiagnosticsAsync(scenario, tenant, request))!;
         Assert.Equal(DiagnosticCodes.ApplicationPackageBuildRefused, diagnostic["code"]!.GetValue<string>());
@@ -290,7 +291,7 @@ public sealed class PublisherApplicationPackageBuildTests(PostgreSqlFixture data
 
         var result = await RunPublisherAsync(scenario, tenant, request, address, applicationPackages: false);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         var diagnostic = Assert.Single(await DiagnosticsAsync(scenario, tenant, request))!;
         Assert.Equal(DiagnosticCodes.ApplicationPackagesOff, diagnostic["code"]!.GetValue<string>());
@@ -323,7 +324,7 @@ public sealed class PublisherApplicationPackageBuildTests(PostgreSqlFixture data
             await stop.CancelAsync();
         }
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         var diagnostic = Assert.Single(await DiagnosticsAsync(scenario, tenant, request))!;
         Assert.Equal(DiagnosticCodes.ScenarioStopped, diagnostic["code"]!.GetValue<string>());
@@ -342,7 +343,7 @@ public sealed class PublisherApplicationPackageBuildTests(PostgreSqlFixture data
 
         var result = await RunPublisherAsync(scenario, tenant, request, address);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         var diagnostic = Assert.Single(await DiagnosticsAsync(scenario, tenant, request))!;
         Assert.Equal(DiagnosticCodes.ApplicationPackageBuildNoAnswer, diagnostic["code"]!.GetValue<string>());
@@ -382,7 +383,7 @@ public sealed class PublisherApplicationPackageBuildTests(PostgreSqlFixture data
     private static async Task<string> CreateTenantAsync(AdminScenario scenario)
     {
         var tenant = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(tenant, $"{tenant}.example.test")).Exit);
+        (await scenario.CreateAsync(tenant, $"{tenant}.example.test")).AssertExit(0);
         return tenant;
     }
 
@@ -459,17 +460,11 @@ public sealed class PublisherApplicationPackageBuildTests(PostgreSqlFixture data
         var run = scenario.RunAsync(["publisher"], stop: stop, extra: settings);
         try
         {
-            var deadline = DateTime.UtcNow.AddSeconds(60);
-            while (!run.IsCompleted && DateTime.UtcNow < deadline)
-            {
-                var status = await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'");
-                if (status is "succeeded" or "failed")
-                {
-                    break;
-                }
-
-                await Task.Delay(200, CancellationToken);
-            }
+            await WaitForAsync(
+                async () => (string?)await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"),
+                status => run.IsCompleted || status is "succeeded" or "failed",
+                "The publish request did not end while the publisher ran.",
+                TimeSpan.FromSeconds(60));
         }
         finally
         {

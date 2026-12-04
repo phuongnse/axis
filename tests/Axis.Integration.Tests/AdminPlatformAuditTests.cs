@@ -25,17 +25,15 @@ public sealed class AdminPlatformAuditTests(PostgreSqlFixture database) : IClass
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.tar");
 
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         await AddBindingsAsync(scenario, id);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "read-only", id])).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "suspend", id])).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "resume", id])).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["migrate", "--tenant", id])).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["activate", _sample, "--tenant", id])).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "backup", id, "--out", file, .. AdminScenario.BackupKeyArgs], path: tools.PathSetting)).Exit);
-        Assert.Equal(
-            0,
-            (await scenario.RunAsync(["tenant", "restore", file, "--tenant", restored, "--host", $"{restored}.example.test", .. AdminScenario.BackupKeyArgs], path: tools.PathSetting)).Exit);
+        (await scenario.RunAsync(["tenant", "read-only", id])).AssertExit(0);
+        (await scenario.RunAsync(["tenant", "suspend", id])).AssertExit(0);
+        (await scenario.RunAsync(["tenant", "resume", id])).AssertExit(0);
+        (await scenario.RunAsync(["migrate", "--tenant", id])).AssertExit(0);
+        (await scenario.RunAsync(["activate", _sample, "--tenant", id])).AssertExit(0);
+        (await scenario.RunAsync(["tenant", "backup", id, "--out", file, .. AdminScenario.BackupKeyArgs], path: tools.PathSetting)).AssertExit(0);
+        (await scenario.RunAsync(["tenant", "restore", file, "--tenant", restored, "--host", $"{restored}.example.test", .. AdminScenario.BackupKeyArgs], path: tools.PathSetting)).AssertExit(0);
 
         var records = await RecordsAsync(scenario);
         Assert.Equal(
@@ -66,11 +64,11 @@ public sealed class AdminPlatformAuditTests(PostgreSqlFixture database) : IClass
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         var before = (await RecordsAsync(scenario)).Count;
 
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "list"])).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["version"])).Exit);
+        (await scenario.RunAsync(["tenant", "list"])).AssertExit(0);
+        (await scenario.RunAsync(["version"])).AssertExit(0);
 
         Assert.Equal(before, (await RecordsAsync(scenario)).Count);
     }
@@ -81,7 +79,7 @@ public sealed class AdminPlatformAuditTests(PostgreSqlFixture database) : IClass
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
         var other = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         var before = (await RecordsAsync(scenario)).Count;
 
         var usage = await scenario.RunAsync(["tenant", "suspend"]);
@@ -89,7 +87,7 @@ public sealed class AdminPlatformAuditTests(PostgreSqlFixture database) : IClass
         var unknownMigrate = await scenario.RunAsync(["migrate", "--tenant", "t-unknown"]);
         var held = await scenario.CreateAsync(other, $"{id}.example.test");
 
-        Assert.All([usage, unknownSuspend, unknownMigrate, held], result => Assert.Equal(2, result.Exit));
+        Assert.All([usage, unknownSuspend, unknownMigrate, held], result => result.AssertExit(2));
         Assert.StartsWith("Usage:", usage.Error[0], StringComparison.Ordinal);
         Assert.Equal(["The tenant does not exist."], unknownSuspend.Error);
         Assert.Equal($"{other} entry failed: a host belongs to another tenant", Assert.Single(held.Output));
@@ -101,7 +99,7 @@ public sealed class AdminPlatformAuditTests(PostgreSqlFixture database) : IClass
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         await PostgreSqlServer.AdminScalarAsync(
             scenario.Platform,
             """
@@ -118,7 +116,7 @@ public sealed class AdminPlatformAuditTests(PostgreSqlFixture database) : IClass
 
         var result = await scenario.RunAsync(["tenant", "suspend", id]);
 
-        Assert.Equal(1, result.Exit);
+        result.AssertExit(1);
         Assert.Equal([$"{id} audit failed: audit is down"], result.Output);
         var row = await scenario.RowAsync(id);
         Assert.Equal(("active", version), (row.Status, row.Version));
@@ -131,7 +129,7 @@ public sealed class AdminPlatformAuditTests(PostgreSqlFixture database) : IClass
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         await using (var context = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql(scenario.Platform).Options))
         {
             await context.GetService<IMigrator>().MigrateAsync("20261020024803_AddDataProtectionKeys", CancellationToken);
@@ -141,7 +139,7 @@ public sealed class AdminPlatformAuditTests(PostgreSqlFixture database) : IClass
 
         var result = await scenario.RunAsync(["migrate"]);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.NotNull(await PostgreSqlServer.AdminScalarAsync(scenario.Platform, "SELECT to_regclass('platform.audit_records')::text", CancellationToken));
         var record = Assert.Single(await RecordsAsync(scenario));
         Assert.Equal(("migrate", id), (record.Command, record.TenantId));

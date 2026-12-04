@@ -1,6 +1,34 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { confirmDialog, waitForDialog } from './dialogs'
 import { pickOption, pickOptions } from './select'
+import { waitForOneOf } from './states'
+import { escapeRegExp, text, textPattern, type TextKey } from './texts'
+
+/** The keys of the tabs of a Studio editor, as the editor draws them. */
+export type EditorTab = 'shell.studio.design' | 'shell.studio.form' | 'shell.studio.json' | 'shell.studio.usedBy'
+
+/** The keys of the row actions of an entity's fields, as the entity editor draws them. */
+export type EntityFieldAction =
+  | 'shell.studio.entity.moveUp'
+  | 'shell.studio.entity.moveDown'
+  | 'shell.studio.entity.removeField'
+
+/** The keys of the row actions of a process's steps, as the process editor draws them. */
+export type ProcessStepAction = 'shell.studio.process.moveUp' | 'shell.studio.process.moveDown' | 'shell.studio.delete'
+
+/** The keys of the row actions of a page's widgets, as the page editor draws them. */
+export type WidgetRowAction = 'shell.studio.page.moveUp' | 'shell.studio.page.moveDown' | 'shell.studio.delete'
+
+/** The keys of the buttons of the "Leave without saving?" dialog. */
+export type LeaveAnswer = 'shell.studio.leave.stay' | 'shell.studio.leave.leave'
+
+/** The keys of the options of a field's "Value comes from" group, as the field drawer draws them. */
+export type ValueSource =
+  | 'shell.studio.field.entity.fields.valueSource.entered'
+  | 'shell.studio.field.entity.fields.valueSource.computed'
+  | 'shell.studio.field.entity.fields.valueSource.sequence'
+  | 'shell.studio.field.entity.fields.valueSource.creator'
+  | 'shell.studio.field.entity.fields.valueSource.matched'
 
 /**
  * Opens the Problems panel from the band's problems button, unless it is open, and returns the panel. The button
@@ -17,17 +45,33 @@ export async function openProblems(page: Page): Promise<Locator> {
   return panel
 }
 
-/** Like `openProblems`, but without waiting for a problem: with none, the band has no button and the panel is absent, so test it with `filter` and `toHaveCount`. */
+/**
+ * Like `openProblems`, but without waiting for a problem. It waits for the Studio band, then retries until the Problems
+ * panel is open. When the band has no problems button, the wait ends at once, so a problem that is not drawn yet is
+ * missed. Callers must first wait for the save or the validation that draws the problems. Test the returned panel with
+ * `filter` and `toHaveCount`, as it is absent when there are no problems. See docs/testing.md#rules-for-tests.
+ */
 export async function openProblemsIfAny(page: Page): Promise<Locator> {
-  if ((await page.getByTestId('studio-problems').count()) > 0) {
-    return openProblems(page)
-  }
-  return page.getByTestId('studio-diagnostics')
+  await expect(page.getByTestId('studio-band')).toBeVisible()
+  const button = page.getByTestId('studio-problems')
+  const panel = page.getByTestId('studio-diagnostics')
+  await expect(async () => {
+    if ((await button.count()) === 0) {
+      return
+    }
+    if ((await button.getAttribute('aria-expanded')) !== 'true') {
+      await button.click({ timeout: 2_000 })
+    }
+    await expect(panel).toBeVisible({ timeout: 2_000 })
+  }).toPass({ timeout: 10_000 })
+  return panel
 }
 
 /** The sidebar entry of a kind. Its address ends in `&kind=<kind>`, so it is found by that and not by its label. */
 function kindEntry(page: Page, kind: string) {
-  return page.getByRole('navigation', { name: 'Menu', exact: true }).locator(`a[href$="&kind=${kind}"]`)
+  return page
+    .getByRole('navigation', { name: text('shell.navigation.menu'), exact: true })
+    .locator(`a[href$="&kind=${kind}"]`)
 }
 
 /** Opens a kind's list from its entry in the sidebar, and waits until the address shows the kind. */
@@ -50,28 +94,28 @@ export async function openModuleResource(page: Page, kind: string, module: strin
     .click()
 }
 
-/** The English singular name of each kind, as the New resource dialog lists it. */
-const kindNames: Record<string, string> = {
-  entity: 'Entity',
-  seed: 'Seed',
-  sequence: 'Sequence',
-  dataSource: 'Data source',
-  migration: 'Migration',
-  site: 'Site',
-  page: 'Page',
-  form: 'Form',
-  process: 'Process',
-  rule: 'Rule',
-  event: 'Event',
-  trigger: 'Trigger',
-  role: 'Role',
-  policy: 'Policy',
-  identityProvider: 'Identity provider',
-  connector: 'Connector',
-  endpoint: 'Endpoint',
-  webhook: 'Webhook',
-  text: 'Language',
-  scenario: 'Test scenario',
+/** The key of the singular name of each kind, as the New resource dialog lists it. */
+const kindKeys: Record<string, TextKey> = {
+  entity: 'shell.studio.nav.kindOne.entity',
+  seed: 'shell.studio.nav.kindOne.seed',
+  sequence: 'shell.studio.nav.kindOne.sequence',
+  dataSource: 'shell.studio.nav.kindOne.dataSource',
+  migration: 'shell.studio.nav.kindOne.migration',
+  site: 'shell.studio.nav.kindOne.site',
+  page: 'shell.studio.nav.kindOne.page',
+  form: 'shell.studio.nav.kindOne.form',
+  process: 'shell.studio.nav.kindOne.process',
+  rule: 'shell.studio.nav.kindOne.rule',
+  event: 'shell.studio.nav.kindOne.event',
+  trigger: 'shell.studio.nav.kindOne.trigger',
+  role: 'shell.studio.nav.kindOne.role',
+  policy: 'shell.studio.nav.kindOne.policy',
+  identityProvider: 'shell.studio.nav.kindOne.identityProvider',
+  connector: 'shell.studio.nav.kindOne.connector',
+  endpoint: 'shell.studio.nav.kindOne.endpoint',
+  webhook: 'shell.studio.nav.kindOne.webhook',
+  text: 'shell.studio.nav.kindOne.text',
+  scenario: 'shell.studio.nav.kindOne.scenario',
 }
 
 /**
@@ -79,11 +123,15 @@ const kindNames: Record<string, string> = {
  * address holds the new resource, and the kind's entry in the sidebar is marked. `value` is typed into the dialog.
  */
 export async function createResource(page: Page, kind: string, value: string) {
-  await page.getByRole('button', { name: 'New resource…', exact: true }).click()
-  const dialog = await waitForDialog(page, 'New resource')
-  await pickOption(dialog.getByRole('combobox', { name: 'Kind', exact: true }), kindNames[kind] ?? kind)
-  await dialog.getByRole('textbox', { name: kind === 'text' ? 'Locale' : 'Name', exact: true }).fill(value)
-  const create = dialog.getByRole('button', { name: 'Create', exact: true })
+  await page.getByRole('button', { name: text('shell.studio.newResource.button'), exact: true }).click()
+  const dialog = await waitForDialog(page, text('shell.studio.newResource.title'))
+  await pickOption(
+    dialog.getByRole('combobox', { name: text('shell.studio.newResource.kind'), exact: true }),
+    kindKeys[kind] ? text(kindKeys[kind]) : kind,
+  )
+  const nameKey = text(kind === 'text' ? 'shell.studio.newResource.locale' : 'shell.studio.newResource.name')
+  await dialog.getByRole('textbox', { name: nameKey, exact: true }).fill(value)
+  const create = dialog.getByRole('button', { name: text('shell.studio.newResource.create'), exact: true })
   await expect(create).toBeEnabled()
   await create.click()
   await expect(dialog).toBeHidden()
@@ -92,12 +140,28 @@ export async function createResource(page: Page, kind: string, value: string) {
 }
 
 /**
- * Deletes the open resource: it clicks Delete… on the page heading and confirms the dialog. It returns once the dialog is
- * gone.
+ * Deletes the open resource: it clicks Delete… on the page heading and confirms the dialog. It returns once the server has
+ * answered 200 and Studio has left the resource. Any other answer fails with its status and text, so a refused delete
+ * shows at the delete and not in a later check of the folder.
  */
 export async function deleteResource(page: Page) {
-  await page.getByRole('button', { name: 'Delete…', exact: true }).click()
-  await confirmDialog(page, 'Delete')
+  const answer = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'DELETE' &&
+      /\/api\/studio\/apps\/[^/]+\/resources\/[^/]+$/.test(new URL(response.url()).pathname),
+    { timeout: 60_000 },
+  )
+  // The answer promise is attached to a handler now, so it never rejects unhandled when the dialog step throws first.
+  answer.catch(() => {})
+  await page.getByRole('button', { name: text('shell.studio.delete.button'), exact: true }).click()
+  await confirmDialog(page, text('shell.studio.delete'))
+  const response = await answer
+  if (response.status() !== 200) {
+    throw new Error(
+      `The delete of ${new URL(response.url()).pathname} answered ${response.status()}: ${await response.text()}`,
+    )
+  }
+  await expect(page).not.toHaveURL(/[?&]resource=/)
 }
 
 /**
@@ -107,7 +171,7 @@ export async function deleteResource(page: Page) {
 export async function confirmPublish(page: Page, label?: string) {
   await expect(page).toHaveURL(/view=publish/)
   if (label !== undefined) {
-    await page.getByRole('textbox', { name: 'Label', exact: true }).fill(label)
+    await page.getByRole('textbox', { name: text('shell.studio.publish.label'), exact: true }).fill(label)
   }
   const publish = page.getByTestId('studio-publish-confirm')
   await expect(publish).toBeEnabled()
@@ -121,8 +185,8 @@ export async function confirmPublish(page: Page, label?: string) {
  */
 export async function openReleases(page: Page) {
   await page
-    .getByRole('navigation', { name: 'Menu', exact: true })
-    .getByRole('link', { name: 'Releases', exact: true })
+    .getByRole('navigation', { name: text('shell.navigation.menu'), exact: true })
+    .getByRole('link', { name: text('shell.studio.releases'), exact: true })
     .click()
   await expect(page.getByTestId('studio-releases')).toBeVisible()
 }
@@ -130,7 +194,7 @@ export async function openReleases(page: Page) {
 /** Opens the New application… dialog from the application row of the sidebar, on a page that has an application open. */
 export async function openNewApplication(page: Page) {
   await page.getByTestId('studio-application-row').click()
-  await page.getByRole('menuitem', { name: 'New application…', exact: true }).click()
+  await page.getByRole('menuitem', { name: text('shell.studio.newApplication.button'), exact: true }).click()
 }
 
 /**
@@ -138,8 +202,8 @@ export async function openNewApplication(page: Page) {
  * tab. The layout can shift just before or during the click, as the web font arrives or as the release history above
  * the editor loads, and a click that lands during the shift can miss.
  */
-export async function openTab(page: Page, name: 'Design' | 'Form' | 'JSON' | 'Used by') {
-  const tab = page.getByRole('tab', { name, exact: true })
+export async function openTab(page: Page, key: EditorTab) {
+  const tab = page.getByRole('tab', { name: text(key), exact: true })
   await page.evaluate(() => document.fonts.ready)
   await expect(async () => {
     await tab.click()
@@ -169,7 +233,7 @@ export async function jsonViewText(json: Locator): Promise<string> {
  * selects Form first. It does no harm when Form is selected.
  */
 export async function openFormTab(page: Page) {
-  await openTab(page, 'Form')
+  await openTab(page, 'shell.studio.form')
   await waitForExpressions(page)
 }
 
@@ -195,11 +259,14 @@ function fieldDrawer(page: Page): Locator {
  */
 export async function closeEntityField(page: Page) {
   const drawer = page.getByTestId('studio-field-drawer')
-  if (!(await drawer.isVisible())) {
-    return
-  }
-  await fieldDrawer(page).getByRole('button', { name: 'Close', exact: true }).click()
-  await expect(drawer).toBeHidden()
+  await expect(async () => {
+    if (await drawer.isVisible()) {
+      await fieldDrawer(page)
+        .getByRole('button', { name: text('shell.studio.close'), exact: true })
+        .click({ timeout: 2_000 })
+    }
+    await expect(drawer).toBeHidden({ timeout: 2_000 })
+  }).toPass({ timeout: 10_000 })
 }
 
 /**
@@ -229,17 +296,18 @@ export async function openEntityFieldByAddress(page: Page, name: string): Promis
 }
 
 /**
- * Moves from the open entity to the kind `kind` by its sidebar entry and answers "Leave without saving?" with `answer`.
- * The open field's drawer is closed first, because `confirmDialog` needs a single dialog. Stay keeps the address on the
- * entity with its draft, and Leave moves to the kind's list, see docs/reference/studio.md#editor.
+ * Moves from the open entity to the kind `kind` by its sidebar entry and answers "Leave without saving?" with `answer`, the
+ * key of the Stay or Leave button. The open field's drawer is closed first, because `confirmDialog` needs a single dialog.
+ * Stay keeps the address on the entity with its draft, and Leave moves to the kind's list, see
+ * docs/reference/studio.md#editor.
  */
-export async function answerLeave(page: Page, kind: string, answer: 'Stay' | 'Leave') {
+export async function answerLeave(page: Page, kind: string, answer: LeaveAnswer) {
   await closeEntityField(page)
   await kindEntry(page, kind).click()
-  await waitForDialog(page, 'Leave without saving?')
-  await confirmDialog(page, answer)
+  await waitForDialog(page, text('shell.studio.leave.title'))
+  await confirmDialog(page, text(answer))
   const onKind = new RegExp(`[?&]kind=${kind}(&|$)`)
-  if (answer === 'Stay') {
+  if (answer === 'shell.studio.leave.stay') {
     await expect(page).not.toHaveURL(onKind)
   } else {
     await expect(page).toHaveURL(onKind)
@@ -253,68 +321,64 @@ export async function answerLeave(page: Page, kind: string, answer: 'Stay' | 'Le
  */
 export async function addEntityField(page: Page, index: number): Promise<Locator> {
   await closeEntityField(page)
-  await page.getByRole('button', { name: 'Add field', exact: true }).click()
+  await page.getByRole('button', { name: text('shell.studio.entity.addField'), exact: true }).click()
   await expect(page.getByTestId(`studio-field-/fields/${index}`)).toBeVisible()
-  await waitForDialog(page, 'Unnamed field')
+  await waitForDialog(page, text('shell.studio.entity.unnamedField'))
   return fieldDrawer(page)
 }
 
 /**
- * Chooses where the open field's value comes from, such as "Computed", "Sequence" or "Creator", in its drawer's Value
- * group, and waits until the choice shows as made, see docs/reference/entity-designer.md#settings. The field's other ways
- * and the settings of an entered value go with the choice.
+ * Chooses where the open field's value comes from, by the key of its option in the drawer's Value group, such as
+ * `shell.studio.field.entity.fields.valueSource.sequence`, and waits until the choice shows as made, see
+ * docs/reference/entity-designer.md#settings. The field's other ways and the settings of an entered value go with the
+ * choice.
  */
-export async function chooseValueSource(page: Page, way: string) {
-  const radio = fieldDrawer(page).getByRole('radio', { name: new RegExp(`^${way}`) })
+export async function chooseValueSource(page: Page, way: ValueSource) {
+  const radio = fieldDrawer(page).getByRole('radio', { name: new RegExp(`^${escapeRegExp(text(way))}`) })
   await radio.check()
   await expect(radio).toBeChecked()
 }
 
 /**
- * Chooses Move up, Move down or Remove in the "…" menu of the row of field `index` of the open entity. It closes an open
- * field first. It presses Enter on the entry instead of clicking it: the row's expression checks finish after the menu
- * opens, add lines and move the menu, so a click can miss the entry. It waits until the menu has closed, so its entries
- * do not match the next action. The fields after a removed one move up an index.
+ * Clicks the row action of field `index` of the open entity whose key is `action`, such as Move up, Move down or Delete,
+ * as the entity editor's icon button of that row. It closes an open field first. It presses Enter on the button instead
+ * of clicking it: the row's expression checks finish after the row draws, add lines and move it, so a click can miss the
+ * button. The fields after a removed one move up an index.
  */
-export async function entityFieldAction(page: Page, index: number, action: 'Move up' | 'Move down' | 'Remove') {
+export async function entityFieldAction(page: Page, index: number, action: EntityFieldAction) {
   await closeEntityField(page)
-  await page.getByTestId(`studio-field-/fields/${index}`).getByRole('button', { name: 'Actions', exact: true }).click()
   await page
-    .getByRole('menu', { name: 'Actions', exact: true })
-    .getByRole('menuitem', { name: action, exact: true })
+    .getByTestId(`studio-field-/fields/${index}`)
+    .getByRole('button', { name: text(action), exact: true })
     .press('Enter')
-  await expect(page.getByRole('menu', { name: 'Actions', exact: true })).toHaveCount(0)
 }
 
 /**
- * Chooses Move up, Move down or Delete in the "…" menu of the process step at `index`, on the Form tab or in the Design
- * tab's step panel. It presses Enter on the entry, as `entityFieldAction` does, and waits until the menu has closed.
- * `timeout` limits each wait, for a caller that retries the action inside `toPass`.
+ * Clicks the row action of the process step at `index` whose key is `action`, such as Move up or Delete, as the icon
+ * buttons of that step, on the Form tab or in the Design tab's step panel. `timeout` limits each wait, for a caller that
+ * retries the action inside `toPass`.
  */
 export async function processStepAction(
   page: Page,
   index: number,
-  action: 'Move up' | 'Move down' | 'Delete',
+  action: ProcessStepAction,
   { timeout }: { timeout?: number } = {},
 ) {
   await page
     .getByTestId(`studio-step-actions-${index}`)
-    .getByRole('button', { name: 'Actions', exact: true })
+    .getByRole('button', { name: text(action), exact: true })
     .click({ timeout })
-  const menu = page.getByRole('menu', { name: 'Actions', exact: true })
-  await menu.getByRole('menuitem', { name: action, exact: true }).press('Enter', { timeout })
-  await expect(menu).toHaveCount(0, { timeout })
 }
 
 /**
- * Chooses Move up, Move down or Delete in the "…" menu of the widget row at `pointer` in `scope`, such as a page's design
- * panel. It presses Enter on the entry, as `entityFieldAction` does, and waits until the menu has closed.
+ * Clicks the row action of the widget row at `pointer` in `scope` whose key is `action`, such as Move up or Delete, as
+ * the icon buttons of that row in a page's design panel. Each row shows its three buttons, so no menu opens first.
  */
-export async function widgetRowAction(scope: Locator, pointer: string, action: 'Move up' | 'Move down' | 'Delete') {
-  await scope.getByTestId(`studio-widget-row-${pointer}`).getByRole('button', { name: 'Actions', exact: true }).click()
-  const menu = scope.page().getByRole('menu', { name: 'Actions', exact: true })
-  await menu.getByRole('menuitem', { name: action, exact: true }).press('Enter')
-  await expect(menu).toHaveCount(0)
+export async function widgetRowAction(scope: Locator, pointer: string, action: WidgetRowAction) {
+  await scope
+    .getByTestId(`studio-widget-row-${pointer}`)
+    .getByRole('button', { name: text(action), exact: true })
+    .click()
 }
 
 /**
@@ -324,32 +388,29 @@ export async function widgetRowAction(scope: Locator, pointer: string, action: '
  */
 export async function saveResource(page: Page) {
   await closeEntityField(page)
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
-  const saved = page.getByTestId('studio-saved')
-  const error = page.getByTestId('studio-save-error')
-  const conflict = page.getByTestId('studio-conflict')
-  await expect(saved.or(error).or(conflict)).toBeVisible({ timeout: 30_000 })
-  for (const failure of [error, conflict]) {
-    if (await failure.isVisible()) {
-      throw new Error(`The save failed: ${await failure.textContent()}`)
-    }
+  await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
+  // A failure is listed before Saved, so it wins when both show.
+  const states = {
+    error: page.getByTestId('studio-save-error'),
+    conflict: page.getByTestId('studio-conflict'),
+    saved: page.getByTestId('studio-saved'),
+  }
+  const state = await waitForOneOf(states, { timeout: 30_000 })
+  if (state !== 'saved') {
+    throw new Error(`The save failed: ${await states[state].textContent()}`)
   }
 }
 
 /**
- * Opens the dialog that adds an item to a list of objects, by the list's Add…, such as Add module…, and returns the
- * dialog. `list` is the list's JSON Pointer. A list that is the only one in its section has its Add… in the section's
- * heading, and any other list has it above its table. The fields of the new item sit at the pointer after the last row.
+ * Opens the dialog that adds an item to a list of objects, by the list's Add…, such as Add module…, on the list's table
+ * toolbar, and returns the dialog. `list` is the list's JSON Pointer. The fields of the new item sit at the pointer after
+ * the last row.
  */
 export async function addListItem(page: Page, list: string): Promise<Locator> {
-  const field = page.getByTestId(`studio-field-${list}`)
-  const add = /^Add .+…$/
-  const inList = field.getByRole('button', { name: add })
-  const button =
-    (await inList.count()) > 0
-      ? inList
-      : field.locator('xpath=ancestor::section[1]').getByRole('button', { name: add })
-  await button.click()
+  await page
+    .getByTestId(`studio-field-${list}`)
+    .getByRole('button', { name: textPattern('shell.studio.list.add') })
+    .click()
   return waitForDialog(page)
 }
 
@@ -365,18 +426,21 @@ export async function openListItem(page: Page, list: string, index: number): Pro
 
 /** Clicks Done in the open item dialog, which writes the item and closes the dialog. */
 export async function doneListItem(page: Page) {
-  await confirmDialog(page, 'Done')
+  await confirmDialog(page, text('shell.studio.list.done'))
 }
 
 /** Clicks Add row in the open item dialog, for the nested list at `list`, a JSON Pointer. */
 export async function addListRow(page: Page, list: string) {
-  await page.getByTestId(`studio-field-${list}`).getByRole('button', { name: 'Add row', exact: true }).click()
+  await page
+    .getByTestId(`studio-field-${list}`)
+    .getByRole('button', { name: text('shell.studio.list.addRow'), exact: true })
+    .click()
 }
 
 /** Clicks Add row in `scope`, which adds a mapping row, once the expression editors are still. */
 export async function addMapping(scope: Locator) {
   await waitForExpressions(scope.page())
-  await scope.getByRole('button', { name: 'Add row', exact: true }).click()
+  await scope.getByRole('button', { name: text('shell.studio.process.addMapping'), exact: true }).click()
 }
 
 /**
@@ -390,22 +454,22 @@ export async function writeLabel(scope: Page | Locator, field: string, texts: Re
   const languages = new Intl.DisplayNames(['en'], { type: 'language' })
   await expect(async () => {
     // A label can sit in an item dialog, such as a form's section title, so only a leftover Translations is closed.
-    const leftover = page.getByRole('dialog', { name: 'Translations', exact: true })
+    const leftover = page.getByRole('dialog', { name: text('shell.studio.label.translationsTitle'), exact: true })
     if ((await leftover.count()) > 0) {
       await page.keyboard.press('Escape')
       await expect(leftover).toHaveCount(0, { timeout: 2_000 })
     }
-    await label.getByRole('button', { name: 'Translations…', exact: true }).click()
-    const dialog = await waitForDialog(page, 'Translations')
+    await label.getByRole('button', { name: text('shell.studio.label.translations'), exact: true }).click()
+    const dialog = await waitForDialog(page, text('shell.studio.label.translationsTitle'))
     for (const [locale, text] of Object.entries(texts)) {
       const box = dialog.getByRole('textbox', { name: languages.of(locale), exact: true })
       await box.fill(text)
       await expect(box).toHaveValue(text, { timeout: 2_000 })
     }
-    await dialog.getByRole('button', { name: 'Done', exact: true }).click()
+    await dialog.getByRole('button', { name: text('shell.studio.label.done'), exact: true }).click()
     await expect(dialog).toHaveCount(0, { timeout: 2_000 })
     if (texts.en !== undefined) {
-      await expect(label.getByRole('textbox', { name: 'English', exact: true })).toHaveValue(texts.en, {
+      await expect(label.getByRole('textbox', { name: languages.of('en'), exact: true })).toHaveValue(texts.en, {
         timeout: 2_000,
       })
     }
@@ -422,7 +486,7 @@ export async function grantIn(
   const cell = page.getByTestId(`studio-matrix-cell-${role}-${kind}-${target}`)
   await cell.click()
   for (const [index, grant] of grants.entries()) {
-    await page.getByRole('button', { name: 'Add grant', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.matrix.addGrant'), exact: true }).click()
     const own = page.getByTestId('studio-matrix-own-grant').nth(index)
     for (const action of grant.actions) {
       // The matrix ticks the box a moment after the click, which check() would report as no change.
@@ -432,13 +496,17 @@ export async function grantIn(
     }
     if (grant.filter !== undefined) {
       await expect(own.locator('.cm-editor')).toBeVisible()
-      await own.getByRole('textbox', { name: 'Record filter', exact: true }).fill(grant.filter)
+      const filter = own.getByRole('textbox', { name: text('shell.studio.field.policy.grants.filter'), exact: true })
+      await filter.fill(grant.filter)
     }
     if (grant.fields !== undefined) {
       await pickOptions(own.getByRole('combobox'), grant.fields)
     }
   }
-  await page.getByTestId('studio-matrix-own-grants').getByRole('button', { name: 'Save', exact: true }).click()
+  await page
+    .getByTestId('studio-matrix-own-grants')
+    .getByRole('button', { name: text('shell.studio.matrix.save'), exact: true })
+    .click()
   await expect(page.getByTestId('studio-matrix-saved')).toBeVisible()
   // The matrix loads again after a save. A cell clicked before that could lose its new draft.
   for (const action of grants.flatMap((grant) => grant.actions)) {

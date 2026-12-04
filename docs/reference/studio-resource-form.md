@@ -19,8 +19,8 @@ with no heading. A property that no section names goes to a last section with no
 
 - **One field in a section.** A section that holds one field names it in its heading, so the field has
   no label of its own. A section that holds one object shows the object's fields itself.
-- **One list in a section.** In the generic form's sections, a section that holds one list puts the list's Add…
-  on the right of its heading, and the table has no toolbar row.
+- **One list in a section**. A section that holds one list of objects, which is a table, puts the
+  list's Add… on the table's toolbar in the main role, not on the section's heading, see [tables](tables.md#tables).
 - **One rhythm.** There is `spacing-md` on each side of the rule.
 - **One shared part.** The section is `SectionPart`, in `SectionParts`, one shared part that the generic form
   draws and the typed editors draw too.
@@ -30,8 +30,10 @@ with no heading. A property that no section names goes to a last section with no
 - **Used by the generic form, most editors and the Overview.** The generic form, the seed, page, process, connector,
   identity provider, entity designer and scenario editors and the Studio Overview draw their sections through it.
   A module data source, rule, trigger, sequence, event, seed or entity draws the same parts, under its Customized tag and Reset all.
-- **Add… in the heading of every list part**. The records, values, sign-in providers and steps
-  parts put their Add… on the right of their heading.
+- **Add… in the heading of a list that is not a table**. An endpoint's values, a site's sign-in providers and a
+  form's steps are not tables, so their Add… sits on the right of their heading, see [buttons](actions-and-controls.md#buttons).
+- **A seed's records**. The records grid is a table, so its Add record sits on the table's toolbar
+  in the main role, see [tables](tables.md#tables).
 - **Every Studio form is built from it.** The entity designer draws its sections through it too.
 
 ## Fields
@@ -75,7 +77,8 @@ away instead.
 
 A list of objects is a table with one column per property, named by its field text. A list of plain
 values and a map with marked keys are rows of inputs, with no box round a row, and spacing sets the
-rows apart. Add, or Add row in a dialog, sits on the list's title row. Each row's Remove is its row action, see
+rows apart. Add, or Add row in a dialog, of a list of plain values or a map sits on the list's title row, see
+[buttons](actions-and-controls.md#buttons). Each row's Remove is its row action, see
 [tables](tables.md#tables). A field in `readOnlyNames` shows none of them.
 
 - **A cell shows content, never a bare count.** A cell shows the value, Yes or No, a label's text, a
@@ -83,7 +86,7 @@ rows apart. Add, or Add row in a dialog, sits on the list's title row. Each row'
   author's language, else in `en`, as [one language rule](studio.md#label-texts) says.
 - **Columns.** A column that would be empty on every row, such as Connectors when no module has any, is
   left out, while the opened item shows every field. A column of a boolean, a number or a choice is as wide as
-  its content.
+  its content, as [tables](tables.md#tables) says.
 - **Add… and the row** _(planned, #5059)_. Add…, such as Add module…, is the list's main action. The first cell is a link to
   `&item=<pointer>`, such as `&item=/modules/0`, which opens the item in the side panel. Each row keeps Remove alone,
   as an icon, see [undo rather than confirm](actions-and-controls.md#undo-rather-than-confirm).

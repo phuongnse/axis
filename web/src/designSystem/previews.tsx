@@ -3,6 +3,7 @@ import type { InitialEntry } from 'react-router'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { SignInCard } from '../pages/HomePage'
 import { ChartWidget } from '../platform/ChartWidget'
+import type { CurrentUser } from '../platform/currentUser'
 import { resetCurrentUser } from '../platform/currentUserCache'
 import { DetailWidget } from '../platform/DetailWidget'
 import { FormWidget } from '../platform/FormWidget'
@@ -13,6 +14,7 @@ import type { EntityWidgetMetadata, WidgetMetadata } from '../platform/site'
 import { studioRequestAddress } from '../platform/studioAddress'
 import { TableWidget } from '../platform/TableWidget'
 import { TaskInboxWidget } from '../platform/TaskInboxWidget'
+import type { TenantUsage } from '../platform/tenantUsage'
 import { WidgetTree } from '../platform/WidgetTree'
 import { FieldPreview } from './FieldPreview'
 import type { FixtureRoute } from './fixtureFetch'
@@ -82,6 +84,10 @@ import {
   tabsWidget,
   taskId,
   taskInboxWidget,
+  readOnlyUsageUser,
+  tenantUsageByState,
+  tenantUsageWithoutPlan,
+  usageUser,
   wizardFormRoutes,
   wizardRequestForm,
 } from './fixtures'
@@ -207,6 +213,21 @@ function studioDesignerStates(resourceId: string): readonly PreviewState[] {
 
 /** The least height of every `shell` state's frame, so more of each page shows in a short window. */
 const shellFrameHeight = 800
+
+/**
+ * A `shell` state of the users page's Usage section over the usage of a tenant, with the administrator whose `/api/me`
+ * holds a billing page. The state shows the section's heading, plan strip and billing link for that subscription, see
+ * docs/reference/shell.md#design-system-previews.
+ */
+function usageState(caption: string, usage: TenantUsage, user: CurrentUser = usageUser): PreviewState {
+  return {
+    caption,
+    draw: () => <ShellPreview />,
+    fixtures: { '/api/tenant/usage': () => usage, '/api/me': () => user },
+    entry: '/users',
+    frameHeight: shellFrameHeight,
+  }
+}
 
 /** What a preview draws: its states, each the shared widget component over fixture metadata. */
 export const previews: Record<string, readonly PreviewState[]> = {
@@ -450,6 +471,12 @@ export const previews: Record<string, readonly PreviewState[]> = {
       entry: `/users/${shellUserId}`,
       frameHeight: shellFrameHeight,
     },
+    usageState('Usage', tenantUsageByState.trialing),
+    usageState('Usage active', tenantUsageByState.active),
+    usageState('Usage payment overdue', tenantUsageByState.pastDue),
+    usageState('Usage read-only', tenantUsageByState.readOnly, readOnlyUsageUser),
+    usageState('Usage cancelled', tenantUsageByState.cancelled),
+    usageState('Usage without a plan', tenantUsageWithoutPlan),
     {
       caption: 'New terms',
       draw: () => <ShellPreview />,

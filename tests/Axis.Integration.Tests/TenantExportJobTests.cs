@@ -63,19 +63,17 @@ public sealed class TenantExportJobTests(AdminBackupFixture fixture, MinioFixtur
         var request = await AdminBackupFixture.CreateRequestAsync(client);
         var reason = $"Flu {Guid.NewGuid():N}";
         var leave = await CreateLeaveRequestAsync(client, reason);
-        using var s3 = minio.NewClient();
-        var bucket = await NewBucketAsync(s3);
+        var bucket = await NewBucketAsync();
 
         var (job, output) = await RunExportAsync(fixture.TenantId, bucket);
 
         Assert.Contains($"{fixture.TenantId} export ok", output);
         Assert.Equal("succeeded", await StateAsync(job));
         var key = $"exports/{fixture.TenantId}/{job:D}.zip";
-        Assert.Equal([key], await KeysAsync(s3, bucket));
-        var metadata = await s3.GetObjectMetadataAsync(bucket, key, CancellationToken);
-        Assert.Equal(ServerSideEncryptionMethod.AES256, metadata.ServerSideEncryptionMethod);
+        Assert.Equal([key], await KeysAsync(bucket));
+        Assert.Equal(ServerSideEncryptionMethod.AES256, await minio.EncryptionAsync(bucket, key, CancellationToken));
 
-        var files = await ReadZipAsync(s3, bucket, key);
+        var files = await ReadZipAsync(bucket, key);
         Assert.DoesNotContain("users.csv", files.Keys);
         using var manifest = JsonDocument.Parse(files["export.json"]);
         var root = manifest.RootElement;
@@ -115,13 +113,12 @@ public sealed class TenantExportJobTests(AdminBackupFixture fixture, MinioFixtur
     [Fact]
     public async Task A_module_entity_with_a_slash_in_its_name_is_written_with_an_underscore_and_the_manifest_lists_its_original_name()
     {
-        using var s3 = minio.NewClient();
-        var bucket = await NewBucketAsync(s3);
+        var bucket = await NewBucketAsync();
 
         var (job, output) = await RunExportAsync(fixture.TenantId, bucket);
 
         Assert.Contains($"{fixture.TenantId} export ok", output);
-        var files = await ReadZipAsync(s3, bucket, $"exports/{fixture.TenantId}/{job:D}.zip");
+        var files = await ReadZipAsync(bucket, $"exports/{fixture.TenantId}/{job:D}.zip");
         Assert.Contains("data/PurchaseRequests/organization_Department.jsonl", files.Keys);
         Assert.Contains("data/PurchaseRequests/organization_Department.csv", files.Keys);
         Assert.DoesNotContain(files.Keys, name => name.Contains("organization/", StringComparison.Ordinal));
@@ -138,16 +135,15 @@ public sealed class TenantExportJobTests(AdminBackupFixture fixture, MinioFixtur
     {
         var scenario = fixture.Scenario;
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         await scenario.SetStatusAsync(id, "provisioning");
-        using var s3 = minio.NewClient();
-        var bucket = await NewBucketAsync(s3);
+        var bucket = await NewBucketAsync();
 
         var (job, output) = await RunExportAsync(id, bucket);
 
         Assert.Equal("failed", await StateAsync(job));
         Assert.Contains($"{id} export failed: {TenantStatusMessage}", output);
-        Assert.Empty(await KeysAsync(s3, bucket));
+        Assert.Empty(await KeysAsync(bucket));
     }
 
     [Fact]
@@ -168,13 +164,12 @@ public sealed class TenantExportJobTests(AdminBackupFixture fixture, MinioFixtur
     {
         var (tenant, record) = await NewFilesTenantAsync();
         using var studio = StudioFolder(tenant);
-        using var s3 = minio.NewClient();
-        var bucket = await NewBucketAsync(s3);
+        var bucket = await NewBucketAsync();
 
         var (job, output) = await RunExportAsync(tenant, bucket, studio.Path);
 
         Assert.Contains($"{tenant} export ok", output);
-        var files = await ReadZipAsync(s3, bucket, $"exports/{tenant}/{job:D}.zip");
+        var files = await ReadZipAsync(bucket, $"exports/{tenant}/{job:D}.zip");
         Assert.Equal(
             ["applications/files-app/application.json", "applications/files-app/customizations/x.json", "applications/second-app/application.json"],
             files.Keys.Where(name => name.StartsWith("applications/", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
@@ -197,14 +192,13 @@ public sealed class TenantExportJobTests(AdminBackupFixture fixture, MinioFixtur
         using var studio = StudioFolder(tenant);
         var commits = await TenantRevisions.BuildAsync(Path.Combine(studio.Path, tenant), "files-app", CancellationToken);
         Assert.Equal(2, commits.Count);
-        using var s3 = minio.NewClient();
-        var bucket = await NewBucketAsync(s3);
+        var bucket = await NewBucketAsync();
 
         var (job, output) = await RunExportAsync(tenant, bucket, studio.Path);
 
         Assert.Contains($"{tenant} export ok", output);
         using var extracted = new TemporaryFolder();
-        var names = await ExtractAsync(s3, bucket, $"exports/{tenant}/{job:D}.zip", "applications/.revisions/", extracted.Path);
+        var names = await ExtractAsync(bucket, $"exports/{tenant}/{job:D}.zip", "applications/.revisions/", extracted.Path);
         Assert.Contains("applications/.revisions/files-app.git/HEAD", names);
         Assert.DoesNotContain(names, name => name.StartsWith("applications/.revisions/second-app.git/", StringComparison.Ordinal));
         var repository = Path.Combine(extracted.Path, "applications", ".revisions", "files-app.git");
@@ -216,13 +210,12 @@ public sealed class TenantExportJobTests(AdminBackupFixture fixture, MinioFixtur
     public async Task A_file_with_an_unsafe_name_is_written_with_underscores_and_the_manifest_lists_its_original_name_with_its_zip_path()
     {
         var (tenant, record) = await NewFilesTenantAsync();
-        using var s3 = minio.NewClient();
-        var bucket = await NewBucketAsync(s3);
+        var bucket = await NewBucketAsync();
 
         var (job, output) = await RunExportAsync(tenant, bucket);
 
         Assert.Contains($"{tenant} export ok", output);
-        var files = await ReadZipAsync(s3, bucket, $"exports/{tenant}/{job:D}.zip");
+        var files = await ReadZipAsync(bucket, $"exports/{tenant}/{job:D}.zip");
         Assert.DoesNotContain(files.Keys, name => name.StartsWith("applications/", StringComparison.Ordinal));
         using var manifest = JsonDocument.Parse(files["export.json"]);
         var applications = manifest.RootElement.GetProperty("applications").EnumerateArray().ToList();
@@ -265,8 +258,7 @@ public sealed class TenantExportJobTests(AdminBackupFixture fixture, MinioFixtur
     [Fact]
     public async Task An_export_whose_first_upload_fails_is_claimed_again_and_stores_the_zip()
     {
-        using var s3 = minio.NewClient();
-        var bucket = await NewBucketAsync(s3);
+        var bucket = await NewBucketAsync();
         var first = 1;
 
         var (job, output) = await RunExportAsync(
@@ -286,14 +278,13 @@ public sealed class TenantExportJobTests(AdminBackupFixture fixture, MinioFixtur
         var done = output.IndexOf($"{fixture.TenantId} export ok", StringComparison.Ordinal);
         Assert.True(failed >= 0 && released > failed && done > released, output);
         Assert.Equal("succeeded", await StateAsync(job));
-        Assert.Equal([$"exports/{fixture.TenantId}/{job:D}.zip"], await KeysAsync(s3, bucket));
+        Assert.Equal([$"exports/{fixture.TenantId}/{job:D}.zip"], await KeysAsync(bucket));
     }
 
     [Fact]
     public async Task A_second_export_of_a_tenant_waits_for_the_first_and_then_succeeds()
     {
-        using var s3 = minio.NewClient();
-        var bucket = await NewBucketAsync(s3);
+        var bucket = await NewBucketAsync();
         var storage = new CellBackupStorage(minio.ServiceUrl, "us-east-1", bucket, minio.AccessKey, minio.SecretKey);
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -353,14 +344,13 @@ public sealed class TenantExportJobTests(AdminBackupFixture fixture, MinioFixtur
         var done = output.IndexOf($"{fixture.TenantId} export ok", StringComparison.Ordinal);
         Assert.True(failed >= 0 && released > failed && done > released, output);
         Assert.True(await StateAsync(jobB) == "succeeded", output);
-        Assert.Equal(new[] { $"exports/{fixture.TenantId}/{jobA:D}.zip", $"exports/{fixture.TenantId}/{jobB:D}.zip" }.Order(StringComparer.Ordinal), await KeysAsync(s3, bucket));
+        Assert.Equal(new[] { $"exports/{fixture.TenantId}/{jobA:D}.zip", $"exports/{fixture.TenantId}/{jobB:D}.zip" }.Order(StringComparer.Ordinal), await KeysAsync(bucket));
     }
 
     [Fact]
     public async Task An_export_waits_while_an_import_holds_the_only_concurrentImports_lease_and_runs_after_it_is_freed()
     {
-        using var s3 = minio.NewClient();
-        var bucket = await NewBucketAsync(s3);
+        var bucket = await NewBucketAsync();
         var storage = new CellBackupStorage(minio.ServiceUrl, "us-east-1", bucket, minio.AccessKey, minio.SecretKey);
         var first = 1;
 
@@ -386,7 +376,7 @@ public sealed class TenantExportJobTests(AdminBackupFixture fixture, MinioFixtur
         {
             Assert.True(await runner.RunNextAsync(output, CancellationToken));
             Assert.Equal("running", await StateAsync(job));
-            Assert.Empty(await KeysAsync(s3, bucket));
+            Assert.Empty(await KeysAsync(bucket));
         }
 
         Assert.Equal(4, Regex.Count(output.ToString(), $"{fixture.TenantId} export waiting"));
@@ -403,14 +393,13 @@ public sealed class TenantExportJobTests(AdminBackupFixture fixture, MinioFixtur
         var done = text.IndexOf($"{fixture.TenantId} export ok", StringComparison.Ordinal);
         Assert.True(failed >= 0 && released > failed && done > released, text);
         Assert.True(await StateAsync(job) == "succeeded", text);
-        Assert.Equal([$"exports/{fixture.TenantId}/{job:D}.zip"], await KeysAsync(s3, bucket));
+        Assert.Equal([$"exports/{fixture.TenantId}/{job:D}.zip"], await KeysAsync(bucket));
     }
 
     [Fact]
     public async Task A_job_left_claimable_by_an_earlier_test_is_failed_before_the_next_export_so_the_runner_claims_that_export()
     {
-        using var s3 = minio.NewClient();
-        var bucket = await NewBucketAsync(s3);
+        var bucket = await NewBucketAsync();
         var storage = new CellBackupStorage(minio.ServiceUrl, "us-east-1", bucket, minio.AccessKey, minio.SecretKey);
         var failing = Kinds(JobSetting<CellBackupStorage>.Of(storage), wrap: step => step with { RunAsync = (_, _, _, _) => throw new InvalidOperationException("left") });
         var left = await ProvisioningJobs.QueueAsync(fixture.Scenario.Platform, failing, "export", fixture.TenantId, "operator-1", null, null, CancellationToken);
@@ -424,7 +413,7 @@ public sealed class TenantExportJobTests(AdminBackupFixture fixture, MinioFixtur
         Assert.Contains($"{fixture.TenantId} export ok", output);
         Assert.Equal("succeeded", await StateAsync(job));
         Assert.Equal("failed", await StateAsync(left));
-        Assert.Equal([$"exports/{fixture.TenantId}/{job:D}.zip"], await KeysAsync(s3, bucket));
+        Assert.Equal([$"exports/{fixture.TenantId}/{job:D}.zip"], await KeysAsync(bucket));
     }
 
     // A Studio folder with two applications of the tenant, a customization and an application of another tenant.
@@ -440,7 +429,7 @@ public sealed class TenantExportJobTests(AdminBackupFixture fixture, MinioFixtur
     {
         var scenario = fixture.Scenario;
         var tenant = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(tenant, $"{tenant}.example.test")).Exit);
+        (await scenario.CreateAsync(tenant, $"{tenant}.example.test")).AssertExit(0);
         await scenario.ForgetRealmUsersAsync(tenant);
         var row = await scenario.RowAsync(tenant);
         var password = AdminScenario.Cipher.Decrypt(tenant, TenantSecretFields.SchemaPassword, row.SchemaPassword).Reveal();
@@ -573,19 +562,19 @@ public sealed class TenantExportJobTests(AdminBackupFixture fixture, MinioFixtur
         return json.RootElement.GetProperty("id").GetGuid();
     }
 
-    private static async Task<string> NewBucketAsync(IAmazonS3 s3)
+    private async Task<string> NewBucketAsync()
     {
         var bucket = $"exports-{Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(6))}";
-        await MinioFixture.CreateBucketAsync(s3, bucket, CancellationToken);
+        await minio.CreateBucketAsync(bucket, CancellationToken);
         return bucket;
     }
 
-    private static Task<List<string>> KeysAsync(IAmazonS3 s3, string bucket) =>
-        MinioFixture.ListKeysAsync(s3, bucket, CancellationToken);
+    private Task<List<string>> KeysAsync(string bucket) =>
+        minio.ListKeysAsync(bucket, CancellationToken);
 
-    private static async Task<Dictionary<string, string>> ReadZipAsync(IAmazonS3 s3, string bucket, string key)
+    private async Task<Dictionary<string, string>> ReadZipAsync(string bucket, string key)
     {
-        using var memory = new MemoryStream(await MinioFixture.ReadObjectAsync(s3, bucket, key, CancellationToken));
+        using var memory = new MemoryStream(await minio.ReadObjectAsync(bucket, key, CancellationToken));
         using var zip = new ZipArchive(memory, ZipArchiveMode.Read);
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var entry in zip.Entries)
@@ -599,9 +588,9 @@ public sealed class TenantExportJobTests(AdminBackupFixture fixture, MinioFixtur
     }
 
     // The entries of the ZIP under the prefix, written as bytes below the folder. Git objects are not text, so ReadZipAsync cannot read them.
-    private static async Task<List<string>> ExtractAsync(IAmazonS3 s3, string bucket, string key, string prefix, string folder)
+    private async Task<List<string>> ExtractAsync(string bucket, string key, string prefix, string folder)
     {
-        using var memory = new MemoryStream(await MinioFixture.ReadObjectAsync(s3, bucket, key, CancellationToken));
+        using var memory = new MemoryStream(await minio.ReadObjectAsync(bucket, key, CancellationToken));
         using var zip = new ZipArchive(memory, ZipArchiveMode.Read);
         var names = new List<string>();
         foreach (var entry in zip.Entries.Where(entry => entry.FullName.StartsWith(prefix, StringComparison.Ordinal)))

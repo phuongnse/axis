@@ -91,7 +91,10 @@ public sealed class AgentHostKeyTests(PostgreSqlFixture database) : IClassFixtur
         await agent.StartAsync(CancellationToken);
 
         // The agent host has had time to read the empty directory, and it published nothing.
-        await Polling.WaitUntilAsync(() => agent.Services.GetRequiredService<BackgroundTenantCatalog>().IsLoaded, "The agent host did not read the directory.");
+        await Polling.WaitForAsync(
+            () => agent.Services.GetRequiredService<BackgroundTenantCatalog>().IsLoaded,
+            loaded => loaded,
+            "The agent host did not read the directory.");
         using var response = await StudioPublishTests.SendAsync(client, HttpMethod.Get, Path, StudioPublishTests.HostA);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
@@ -102,22 +105,21 @@ public sealed class AgentHostKeyTests(PostgreSqlFixture database) : IClassFixtur
 
     private static async Task<JsonDocument> FetchWhenPublishedAsync(HttpClient client)
     {
-        JsonDocument? answer = null;
-        await Polling.WaitUntilAsync(
+        var published = await Polling.WaitForAsync(
             async () =>
             {
                 using var response = await StudioPublishTests.SendAsync(client, HttpMethod.Get, Path, StudioPublishTests.HostA);
                 if (response.StatusCode != HttpStatusCode.OK)
                 {
                     Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-                    return false;
+                    return (Status: response.StatusCode, Answer: (JsonDocument?)null);
                 }
 
-                answer = await StudioPublishTests.ReadAsync(response);
-                return true;
+                return (Status: response.StatusCode, Answer: await StudioPublishTests.ReadAsync(response));
             },
+            result => result.Answer is not null,
             "The agent host did not publish its key.");
-        return answer!;
+        return published.Answer!;
     }
 
     private string KeyFile()

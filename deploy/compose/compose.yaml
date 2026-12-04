@@ -36,6 +36,8 @@
 #                       sslrootcert=/db-ca/root.crt. UID 1000 must read it. Default ./db-ca.
 # AXIS_IDENTITY_THEME_DIR  The built Axis login theme, the output of `npm run build:keycloak-theme --prefix web`,
 #                       mounted read-only at /opt/keycloak/themes. Default ./keycloak-theme.
+# AXIS_IDENTITY_PROVIDERS_DIR  Axis's Keycloak provider, the output of `bash scripts/lib/build-keycloak-provider.sh` built
+#                       from the release's source, mounted read-only at /opt/keycloak/providers. Default ./keycloak-providers.
 # AXIS_PASSWORD_BLACKLISTS_DIR  The breached-password list that every realm checks, mounted read-only at
 #                       /opt/keycloak/data/password-blacklists. Default ../keycloak/password-blacklists.
 # AXIS_SERVER_2_PORT    The host port of the second server replica, on 127.0.0.1 only. Default 8081.
@@ -167,9 +169,12 @@ services:
       KC_PROXY_HEADERS: xforwarded
       KC_PROXY_TRUSTED_ADDRESSES: ${AXIS_PROXY_ADDRESS:-172.31.250.10}
       KC_BOOTSTRAP_ADMIN_CLIENT_ID: axis-admin
+      # Keycloak's Client ID Metadata Document feature, see docs/reference/identity-provider.md#installation.
+      KC_FEATURES: cimd
     volumes:
       - ./identity-entrypoint.sh:/opt/axis/identity-entrypoint.sh:ro
       - ${AXIS_IDENTITY_THEME_DIR:-./keycloak-theme}:/opt/keycloak/themes:ro
+      - ${AXIS_IDENTITY_PROVIDERS_DIR:-./keycloak-providers}:/opt/keycloak/providers:ro
       - ${AXIS_PASSWORD_BLACKLISTS_DIR:-../keycloak/password-blacklists}:/opt/keycloak/data/password-blacklists:ro
       # The certificate and the private key of the identity provider. No other service mounts them.
       - ${AXIS_IDENTITY_TLS_DIR:-./identity-tls}:/identity-tls:ro

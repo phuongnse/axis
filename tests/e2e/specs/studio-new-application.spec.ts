@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test } from '../test'
+import { text } from '../texts'
 import type { Page } from '@playwright/test'
 import { startServer } from '../activate'
 import { waitForDialog } from '../dialogs'
@@ -93,11 +94,11 @@ test.describe('Studio creates an application', () => {
   async function createApplication(page: Page, name: string, template?: string) {
     await openNewApplication(page)
     const dialog = await waitForDialog(page)
-    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill(name)
+    await dialog.getByRole('textbox', { name: text('shell.studio.newApplication.name'), exact: true }).fill(name)
     if (template !== undefined) {
       await dialog.getByRole('radio', { name: new RegExp(`^${template}`) }).click()
     }
-    await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+    await dialog.getByRole('button', { name: text('shell.studio.newApplication.create'), exact: true }).click()
   }
 
   test('an author creates a blank application, and Studio picks it', async ({ page }) => {
@@ -138,10 +139,10 @@ test.describe('Studio creates an application', () => {
 
     await openNewApplication(page)
     const dialog = await waitForDialog(page)
-    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('PurchaseRequests')
-    await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+    await dialog.getByRole('textbox', { name: text('shell.studio.newApplication.name'), exact: true }).fill('PurchaseRequests')
+    await dialog.getByRole('button', { name: text('shell.studio.newApplication.create'), exact: true }).click()
 
-    await expect(dialog).toContainText('An application with this name already exists.')
+    await expect(dialog).toContainText(text('shell.studio.newApplication.exists'))
     await expect(dialog).toBeVisible()
     await expect(page).toHaveURL(/app=PurchaseRequests$/)
     expect(await readdir(applications)).toEqual(before)
@@ -152,7 +153,7 @@ test.describe('Studio creates an application', () => {
     await page.goto(`${server.url}/studio?app=PurchaseRequests`)
 
     await expectBuiltInTemplateFirst(page)
-    await chooseTheme(page, 'Dark')
+    await chooseTheme(page, 'shell.theme.dark')
     await page.reload()
     await expect(page.locator('[data-theme-mode="dark"]')).toBeVisible()
     await expectBuiltInTemplateFirst(page)
@@ -165,7 +166,7 @@ test.describe('Studio creates an application', () => {
     await expect(dialog.getByRole('radio').nth(0)).toHaveAccessibleName(/^Blank/)
     await expect(dialog.getByRole('radio').nth(1)).toHaveAccessibleName(/^Approvals.*Built in/)
     await expect(dialog.getByRole('radio').nth(2)).toHaveAccessibleName(/^Tracker test.*Built in/)
-    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await dialog.getByRole('button', { name: text('shell.studio.cancel'), exact: true }).click()
   }
 
   test('the main E2E server offers no New application button to an author', async ({ page }) => {

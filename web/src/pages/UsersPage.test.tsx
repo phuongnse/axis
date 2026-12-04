@@ -1,4 +1,4 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -6,8 +6,18 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import platformVietnamese from '../../../src/Axis.Presentation/Texts/vi.json'
 import type { UserList, UserRoles } from '../platform/users'
 import { TextProvider } from '../platform/TextProvider'
-import { chooseRowAction, isRequiredLabel, openDropdown, optionTexts } from '../test/antd'
+import {
+  chooseRowAction,
+  datePicker,
+  formItems,
+  hasFieldError,
+  isRequiredLabel,
+  isVerticalForm,
+  openDropdown,
+  optionTexts,
+} from '../test/antd'
 import { expectTitleAloneInBand } from '../test/pageBand'
+import { expectNothingHappened } from '../test/nothingHappened'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { PlatformContext, type Platform } from './context'
 import { UsersPage } from './UsersPage'
@@ -127,7 +137,7 @@ function isList(input: string) {
   return /^\/api\/users(\?|$)/.test(input)
 }
 
-/** Chooses the command of a row, from its "…" menu or as its button when the row has one command. */
+/** Chooses the command of a row, which is an icon button named by its tooltip. */
 async function chooseCommand(row: HTMLElement, name: string) {
   await chooseRowAction(row, name)
 }
@@ -183,8 +193,8 @@ function renderPage(initialEntry = '/users', vietnamese = false) {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('UsersPage', () => {
@@ -293,6 +303,7 @@ describe('UsersPage', () => {
   })
 
   it('shows none of the five parts and no rule when their routes refuse', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     const fetchMock = vi.fn(async (input: string) => {
       switch (input) {
         case '/api/me':
@@ -323,10 +334,11 @@ describe('UsersPage', () => {
         expect(fetchMock).toHaveBeenCalledWith(path, expect.anything())
       }
     })
-    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
 
-    expect(screen.queryByRole('region')).toBeNull()
-    expect(screen.queryByRole('separator')).toBeNull()
+    await expectNothingHappened(() => {
+      expect(screen.queryByRole('region')).toBeNull()
+      expect(screen.queryByRole('separator')).toBeNull()
+    })
   })
 
   it('searches from page 1 and pages from the server', async () => {
@@ -383,11 +395,7 @@ describe('UsersPage', () => {
 
     await vi.waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('pageSize=50'))
     await vi.waitFor(() =>
-      expect(
-        requested(fetchMock)
-          .filter(isList)
-          .some((input) => input.includes('pageSize=50')),
-      ).toBe(true),
+      expect(requested(fetchMock).filter(isList)).toContainEqual(expect.stringContaining('pageSize=50')),
     )
   })
 
@@ -410,7 +418,7 @@ describe('UsersPage', () => {
     await pick('Column', 0, 'Status')
     expect(within(dialog()).getByRole('combobox', { name: 'Value' })).toBeInTheDocument()
     await pick('Column', 0, 'Last sign-in')
-    expect(dialog().querySelector('.ant-picker')).not.toBeNull()
+    expect(datePicker(dialog())).not.toBeNull()
   })
 
   it('sends the filter built in Filter to the server as filter, from page 1', async () => {
@@ -427,7 +435,7 @@ describe('UsersPage', () => {
     await vi.waitFor(() => {
       const query = new URLSearchParams(requested(fetchMock).filter(isList).at(-1)!.split('?')[1])
       expect(query.get('filter')).toBe(filter)
-      expect(query.has('page')).toBe(false)
+      expect(query.get('page')).toBeNull()
     })
     expect(new URLSearchParams(screen.getByTestId('location').textContent!).get('filter')).toBe(filter)
   })
@@ -586,7 +594,7 @@ describe('UsersPage', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Invite…' }))
     const form = await confirmation('Invite a person')
 
-    expect(form.querySelector('form')).toHaveClass('ant-form-vertical')
+    expect(isVerticalForm(form.querySelector('form')!)).toBe(true)
   })
 
   it('gives the email and the display name of the invite form their help', async () => {
@@ -624,8 +632,8 @@ describe('UsersPage', () => {
     await userEvent.type(within(form).getByLabelText(/^Email\*?$/), 'not-an-email')
     await userEvent.click(within(form).getByRole('button', { name: 'Invite' }))
 
-    await vi.waitFor(() => expect(form.querySelectorAll('.ant-form-item-explain-error').length).toBe(2))
-    expect(within(form).getByText('Enter a display name.')).toBeInTheDocument()
+    await vi.waitFor(() => expect(formItems(form).filter(hasFieldError)).toHaveLength(2))
+    expect(await within(form).findByText('Enter a display name.')).toBeInTheDocument()
     expect(screen.queryByText('Invite this person?')).toBeNull()
     expect(posts(fetchMock)).toHaveLength(0)
   })
@@ -678,7 +686,8 @@ describe('UsersPage', () => {
     const fetchMock = stubInvitations()
     renderPage()
     const row = (await screen.findByText('Ann Invited')).closest('tr')!
-    expect(screen.queryByRole('button', { name: 'Resend invitation' })).toBeNull()
+    expect(screen.getAllByRole('button', { name: 'Resend invitation' })).toHaveLength(1)
+    expect(within(row).getByRole('button', { name: 'Resend invitation' })).toBeInTheDocument()
 
     await chooseCommand(row, 'Resend invitation')
     const dialog = await confirmation('Resend the invitation?')
@@ -712,24 +721,26 @@ describe('UsersPage', () => {
     expect(screen.queryByTestId('users-done')).toBeNull()
   })
 
-  it('offers Disable, Enable and Reset authenticator by status and by how the person signs in', async () => {
+  it('offers Resend invitation, Disable, Enable and Reset authenticator as icon buttons, by status and sign-in', async () => {
     stubInvitations()
     renderPage()
     await screen.findByText('Ann Invited')
-    const names = async (person: string) => {
-      await userEvent.click(within(screen.getByText(person).closest('tr')!).getByRole('button', { name: 'Actions' }))
-      // A menu that was closed stays in the page, so the newest one is the open one.
-      const menu = (await screen.findAllByRole('menu', { name: 'Actions' })).at(-1)!
-      const entries = within(menu)
-        .getAllByRole('menuitem')
-        .map((item) => item.textContent)
-      await userEvent.keyboard('{Escape}')
-      return entries
+    const icons = (person: string) => {
+      const row = within(screen.getByText(person).closest('tr')!)
+      expect(row.queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
+      return row.getAllByRole('button').filter((button) => button.querySelector('.anticon') !== null)
     }
+    const named = (buttons: HTMLElement[]) => buttons.map((button) => button.getAttribute('aria-label'))
 
-    expect(await names('Ann Invited')).toEqual(['Resend invitation', 'Disable', 'Reset authenticator'])
-    expect(await names('Cid Disabled')).toEqual(['Enable', 'Reset authenticator'])
-    // A person who signs in through a provider has one command, so it is a button and not a menu of one.
+    const ann = icons('Ann Invited')
+    expect(named(ann)).toEqual(['Resend invitation', 'Disable', 'Reset authenticator'])
+    expect(ann[0].querySelector('.anticon-mail')).not.toBeNull()
+    expect(ann[1].querySelector('.anticon-stop')).not.toBeNull()
+    expect(ann[2].querySelector('.anticon-key')).not.toBeNull()
+    const cid = icons('Cid Disabled')
+    expect(named(cid)).toEqual(['Enable', 'Reset authenticator'])
+    expect(cid[0].querySelector('.anticon-check-circle')).not.toBeNull()
+    // A person who signs in through a provider has one command, which is an icon button and no menu.
     const bob = within(screen.getByText('Bob Active').closest('tr')!)
     expect(bob.getByRole('button', { name: 'Disable' })).toBeInTheDocument()
     expect(bob.queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()

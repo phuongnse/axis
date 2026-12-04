@@ -23,7 +23,7 @@ test.describe('the sign-up page', () => {
       await expect(page.getByRole('heading', { name: 'Đăng ký', exact: true })).toBeVisible()
       await expect(page.locator('html')).toHaveAttribute('lang', 'vi')
 
-      await chooseLanguage(page, 'English', 'Ngôn ngữ và giao diện', page)
+      await chooseLanguage(page, 'shell.locale.en', 'Ngôn ngữ và giao diện', page)
       await expect(page.getByRole('heading', { name: 'Sign up', exact: true })).toBeVisible()
       await expect(page.locator('html')).toHaveAttribute('lang', 'en')
     })

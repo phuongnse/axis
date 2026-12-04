@@ -156,6 +156,12 @@ describe('design-system previews', () => {
         'Account secrets remove',
         'Users page',
         'User page',
+        'Usage',
+        'Usage active',
+        'Usage payment overdue',
+        'Usage read-only',
+        'Usage cancelled',
+        'Usage without a plan',
         'New terms',
         'New data processing agreement',
         'Accepting the new terms failed',
@@ -306,7 +312,10 @@ describe('design-system previews', () => {
     expect(paths.length).toBeGreaterThan(0)
     for (const path of paths) {
       expect(stateOwn).not.toContain(path)
-      expect(fixtureScopes.some((scope) => path.startsWith(scope))).toBe(true)
+      expect(
+        fixtureScopes.filter((scope) => path.startsWith(scope)),
+        path,
+      ).not.toEqual([])
     }
   })
 
@@ -442,7 +451,10 @@ describe('design-system previews', () => {
     expect(new Set(paths).size).toBe(paths.length)
     for (const path of paths) {
       expect(Object.keys(routes)).not.toContain(path)
-      expect(fixtureScopes.some((scope) => path.startsWith(scope))).toBe(true)
+      expect(
+        fixtureScopes.filter((scope) => path.startsWith(scope)),
+        path,
+      ).not.toEqual([])
     }
   })
 })

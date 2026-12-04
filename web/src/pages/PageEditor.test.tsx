@@ -14,6 +14,7 @@ import { StudioNamesContext } from '../platform/studioNames'
 import { ThemeModeProvider } from '../platform/theme'
 import { useThemeMode } from '../platform/themeMode'
 import {
+  buttonVariant,
   chooseOption,
   clearButton,
   clearSelect,
@@ -21,7 +22,6 @@ import {
   optionTexts,
   selectRoot,
   shownDropdown,
-  shownMenu,
   tabTo,
 } from '../test/antd'
 import { withAntdStyles } from '../test/antdStyles'
@@ -826,7 +826,7 @@ describe('PageEditor navigate actions', () => {
     for (const name of ['Add navigate action', 'Add delete action']) {
       const add = within(group).getByRole('button', { name })
       expect(add.closest('legend')).not.toBeNull()
-      expect(add).toHaveClass('ant-btn-variant-outlined')
+      expect(buttonVariant(add)).toBe('outlined')
     }
   })
 
@@ -989,7 +989,10 @@ describe('PageEditor navigate actions', () => {
       platformEnglish['shell.studio.page.undeclaredParameter.help'],
     )
     expect(within(row).getByRole('textbox', { name: 'Expression' })).toHaveValue('id')
-    await userEvent.click(within(row).getByRole('button', { name: 'Remove' }))
+    // The undeclared value's Remove is the trash icon, named with its parameter's key.
+    const remove = within(row).getByRole('button', { name: 'Remove extra' })
+    expect(remove.querySelector('.anticon-delete')).not.toBeNull()
+    await userEvent.click(remove)
 
     expect(firstAction(saved).parameters).toEqual({ request: 'id' })
   })
@@ -1089,7 +1092,7 @@ describe('PageEditor parameters', () => {
     renderEditor(page(table, { parameters: [{ name: 'request', type: 'text' }] }))
 
     const section = screen.getByTestId('studio-section-parameters')
-    expect(within(section).getByRole('button', { name: 'Add parameter' })).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(within(section).getByRole('button', { name: 'Add parameter' }))).toBe('outlined')
     const remove = within(screen.getByTestId(`${parameters}/0`)).getByRole('button', { name: 'Remove parameter' })
     expect(remove.querySelector('.anticon-delete')).not.toBeNull()
   })
@@ -1341,37 +1344,41 @@ describe('PageEditor widget tree', () => {
     expect(within(screen.getByTestId('studio-widget-list-/widgets')).getAllByTestId('studio-json-only')).toHaveLength(2)
   })
 
-  /** Opens the "…" menu of a widget row and returns its entry named `name`. */
-  async function rowAction(pointer: string, name: string) {
-    await userEvent.click(row(pointer).getByRole('button', { name: 'Actions' }))
-    return within(await shownMenu('Actions')).getByRole('menuitem', { name })
+  /** The icon button `name` of a widget row, named by its tooltip, see docs/reference/tables.md#tables. */
+  function rowButton(pointer: string, name: string) {
+    return row(pointer).getByRole('button', { name })
   }
 
-  it('draws Delete as a danger entry of the row menu in dark mode, so it passes contrast on a dark surface', async () => {
-    localStorage.setItem('axis.themeMode', 'dark')
+  it('draws Delete in dangerText with the trash icon, and the row shows no Actions menu', () => {
     renderEditor(tree())
 
-    expect(await rowAction('/widgets/1', 'Delete')).toHaveClass('ant-dropdown-menu-item-danger')
+    const remove = rowButton('/widgets/1', 'Delete')
+    expect(remove.querySelector('.anticon-delete')).not.toBeNull()
+    expect(remove).toHaveStyle({ color: designTokensFor('light').colour.dangerText })
+    expect(row('/widgets/1').queryByRole('button', { name: 'Actions' })).toBeNull()
   })
 
-  it('lists Move up, Move down and Delete in the "…" menu of a row, in that order', async () => {
+  it('shows Move up, Move down and Delete as three icon buttons in that order, with no Actions menu', () => {
     renderEditor(tree())
 
-    await userEvent.click(row('/widgets/0').getByRole('button', { name: 'Actions' }))
     expect(
-      within(await shownMenu('Actions'))
-        .getAllByRole('menuitem')
-        .map((entry) => entry.textContent),
+      row('/widgets/0')
+        .getAllByRole('button', { name: /^(Move up|Move down|Delete)$/ })
+        .map((button) => button.getAttribute('aria-label')),
     ).toEqual(['Move up', 'Move down', 'Delete'])
+    expect(rowButton('/widgets/0', 'Move up').querySelector('.anticon-arrow-up')).not.toBeNull()
+    expect(rowButton('/widgets/0', 'Move down').querySelector('.anticon-arrow-down')).not.toBeNull()
+    expect(row('/widgets/0').queryByRole('button', { name: 'Actions' })).toBeNull()
   })
 
-  it('keeps no button of its own for Move up, Move down or Delete in any row', () => {
+  it('shows the three icon buttons on every row, and no Actions menu', () => {
     renderEditor(tree())
 
     for (const pointer of ['/widgets/0', '/widgets/1', '/widgets/0/columns/0/widgets/0']) {
-      expect(row(pointer).queryByRole('button', { name: 'Move up' })).toBeNull()
-      expect(row(pointer).queryByRole('button', { name: 'Move down' })).toBeNull()
-      expect(row(pointer).queryByRole('button', { name: 'Delete' })).toBeNull()
+      for (const name of ['Move up', 'Move down', 'Delete']) {
+        expect(rowButton(pointer, name)).toBeInTheDocument()
+      }
+      expect(row(pointer).queryByRole('button', { name: 'Actions' })).toBeNull()
     }
   })
 
@@ -1391,34 +1398,30 @@ describe('PageEditor widget tree', () => {
     expect(screen.getByTestId('studio-widget-/widgets/0')).not.toHaveStyle({ background: tint })
   })
 
-  it('moves up, moves down and deletes in the list that holds the widget, from the row menu', async () => {
+  it('moves up, moves down and deletes in the list that holds the widget, from its own buttons', async () => {
     const onChange = renderEditor(tree())
 
-    expect(await rowAction('/widgets/0', 'Move up')).toHaveAttribute('aria-disabled', 'true')
-    await userEvent.click(document.body)
-    expect(await rowAction('/widgets/1', 'Move down')).toHaveAttribute('aria-disabled', 'true')
-    await userEvent.click(document.body)
-    expect(await rowAction('/widgets/0/columns/0/widgets/0', 'Move up')).toHaveAttribute('aria-disabled', 'true')
-    await userEvent.click(document.body)
-    expect(await rowAction('/widgets/0/columns/0/widgets/0', 'Move down')).toHaveAttribute('aria-disabled', 'true')
-    await userEvent.click(document.body)
+    expect(rowButton('/widgets/0', 'Move up')).toBeDisabled()
+    expect(rowButton('/widgets/1', 'Move down')).toBeDisabled()
+    expect(rowButton('/widgets/0/columns/0/widgets/0', 'Move up')).toBeDisabled()
+    expect(rowButton('/widgets/0/columns/0/widgets/0', 'Move down')).toBeDisabled()
 
-    await userEvent.click(await rowAction('/widgets/0', 'Move down'))
+    await userEvent.click(rowButton('/widgets/0', 'Move down'))
     expect(onChange).toHaveBeenLastCalledWith('/widgets', [inbox, columns])
-    await userEvent.click(await rowAction('/widgets/1', 'Move up'))
+    await userEvent.click(rowButton('/widgets/1', 'Move up'))
     expect(onChange).toHaveBeenLastCalledWith('/widgets', [inbox, columns])
-    await userEvent.click(await rowAction('/widgets/1', 'Delete'))
+    await userEvent.click(rowButton('/widgets/1', 'Delete'))
     expect(onChange).toHaveBeenLastCalledWith('/widgets', [columns])
-    await userEvent.click(await rowAction('/widgets/0/columns/1/widgets/0', 'Delete'))
+    await userEvent.click(rowButton('/widgets/0/columns/1/widgets/0', 'Delete'))
     expect(onChange).toHaveBeenLastCalledWith('/widgets/0/columns/1/widgets', [])
   })
 
-  it('reorders the widgets of a list inside a container from the row menu', async () => {
+  it('reorders the widgets of a list inside a container from its own buttons', async () => {
     const onChange = renderEditor(
       page(columns, { widgets: [{ type: 'section', title: { textKey: '' }, widgets: [table, noted] }] }),
     )
 
-    await userEvent.click(await rowAction('/widgets/0/widgets/0', 'Move down'))
+    await userEvent.click(rowButton('/widgets/0/widgets/0', 'Move down'))
     expect(onChange).toHaveBeenLastCalledWith('/widgets/0/widgets', [noted, table])
   })
 
@@ -1647,6 +1650,8 @@ describe('PageEditor kpi and chart panels', () => {
     await chooseOption('openCount')
     expect(saved()).toMatchObject({ widgets: [{ comparison: { measure: 'openCount' } }] })
 
+    // Remove comparison removes one setting, so it stays a text button, not the trash icon.
+    expect(screen.getByRole('button', { name: 'Remove comparison' }).querySelector('.anticon-delete')).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'Remove comparison' }))
     expect(saved()).not.toHaveProperty('widgets.0.comparison')
   })
@@ -1694,7 +1699,7 @@ describe('PageEditor kpi and chart panels', () => {
 
     const add = screen.getByRole('button', { name: 'Add measure' })
     expect(add.closest('legend')).not.toBeNull()
-    expect(add).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(add)).toBe('outlined')
     const remove = within(screen.getByTestId('studio-measure-0')).getByRole('button', { name: 'Remove measure' })
     expect(remove.querySelector('.anticon-delete')).not.toBeNull()
   })
@@ -1871,7 +1876,7 @@ describe('PageEditor container panels', () => {
 
     const addColumn = screen.getByRole('button', { name: 'Add column' })
     expect(addColumn.closest('legend')).not.toBeNull()
-    expect(addColumn).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(addColumn)).toBe('outlined')
     const removeColumn = within(screen.getByTestId('studio-column-0')).getByRole('button', { name: 'Remove column' })
     expect(removeColumn.querySelector('.anticon-delete')).not.toBeNull()
     cleanup()
@@ -1879,7 +1884,7 @@ describe('PageEditor container panels', () => {
     await open(tabs)
     const addTab = screen.getByRole('button', { name: 'Add tab' })
     expect(addTab.closest('legend')).not.toBeNull()
-    expect(addTab).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(addTab)).toBe('outlined')
     const removeTab = within(screen.getByTestId('studio-tab-0')).getByRole('button', { name: 'Remove tab' })
     expect(removeTab.querySelector('.anticon-delete')).not.toBeNull()
   })
@@ -1974,7 +1979,7 @@ describe('PageEditor container panels', () => {
     await userEvent.click(await itemAction(screen.getByTestId('studio-column-0'), 'Remove column'))
 
     const pointers = onChange.mock.calls.map(([pointer]) => pointer)
-    expect(pointers.every((pointer) => pointer.startsWith('/widgets/0/columns'))).toBe(true)
+    expect(pointers.filter((pointer) => !pointer.startsWith('/widgets/0/columns'))).toEqual([])
     const lists = onChange.mock.calls.filter(([pointer]) => pointer === '/widgets/0/columns')
     expect(lists).toHaveLength(2)
     for (const [, list] of lists) {
@@ -1998,7 +2003,7 @@ describe('PageEditor container panels', () => {
       within(screen.getByTestId('studio-field-/widgets/0/collapsed')).getByRole('switch', { name: 'Collapsed' }),
     )
     const pointers = sectionChange.mock.calls.map(([pointer]) => pointer)
-    expect(pointers.every((pointer) => pointer.startsWith('/widgets/0/') && pointer !== '/widgets/0')).toBe(true)
+    expect(pointers.filter((pointer) => !pointer.startsWith('/widgets/0/'))).toEqual([])
     expect(pointers).toContain('/widgets/0/collapsed')
   })
 

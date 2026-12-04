@@ -4,6 +4,7 @@ using Axis.Configuration.Tests;
 using Axis.Server.Tests;
 using Axis.Tenancy.Platform;
 using Npgsql;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -37,7 +38,7 @@ public sealed class PublisherActivateTests(PostgreSqlFixture database) : IClassF
 
         var result = await RunPublisherAsync(scenario, tenant, request);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         Assert.Equal([$"{tenant} claim ok", $"{tenant} version ok", $"{tenant} load ok"], result.Output.Take(3));
         Assert.DoesNotContain(result.Output, line => line.Contains(" rollback ", StringComparison.Ordinal));
@@ -70,7 +71,7 @@ public sealed class PublisherActivateTests(PostgreSqlFixture database) : IClassF
 
         var result = await RunPublisherAsync(scenario, tenant, request, new Dictionary<string, string?> { ["Extensions:Path"] = older.Path });
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         Assert.Contains(result.Output, line => line.StartsWith($"{tenant} load failed: {DiagnosticCodes.PinnedPackageVersionMissing} application.json /packages/0/version: ", StringComparison.Ordinal));
         var diagnostics = JsonNode.Parse((string)(await ScalarAsync(scenario, tenant, $"SELECT diagnostics::text FROM axis.publish_requests WHERE id = '{request}'"))!)!.AsArray();
@@ -94,7 +95,7 @@ public sealed class PublisherActivateTests(PostgreSqlFixture database) : IClassF
 
         var result = await RunPublisherAsync(scenario, tenant, request);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("failed", await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"));
         Assert.Contains(result.Output, line => line == $"{tenant} load failed: The release to activate is not stored for this application.");
         Assert.Equal(active, await ActiveReleaseAsync(scenario, tenant));
@@ -116,12 +117,12 @@ public sealed class PublisherActivateTests(PostgreSqlFixture database) : IClassF
     private static async Task<string> CreateTenantAsync(AdminScenario scenario)
     {
         var tenant = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(tenant, $"{tenant}.example.test")).Exit);
+        (await scenario.CreateAsync(tenant, $"{tenant}.example.test")).AssertExit(0);
         return tenant;
     }
 
     private static async Task ActivateAsync(AdminScenario scenario, string tenant, string folder, IReadOnlyDictionary<string, string?>? extra = null) =>
-        Assert.Equal(0, (await scenario.RunAsync(["activate", folder, "--tenant", tenant], extra: extra)).Exit);
+        (await scenario.RunAsync(["activate", folder, "--tenant", tenant], extra: extra)).AssertExit(0);
 
     private static async Task<Guid> ReleaseOfNumberAsync(AdminScenario scenario, string tenant, int number) =>
         (Guid)(await ScalarAsync(scenario, tenant, $"SELECT release_id FROM axis.release_activations WHERE number = {number} ORDER BY activated_at LIMIT 1"))!;
@@ -163,17 +164,11 @@ public sealed class PublisherActivateTests(PostgreSqlFixture database) : IClassF
         var run = scenario.RunAsync(["publisher"], stop: stop, extra: settings);
         try
         {
-            var deadline = DateTime.UtcNow.AddSeconds(60);
-            while (!run.IsCompleted && DateTime.UtcNow < deadline)
-            {
-                var status = await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'");
-                if (status is "succeeded" or "failed")
-                {
-                    break;
-                }
-
-                await Task.Delay(200, CancellationToken);
-            }
+            await WaitForAsync(
+                async () => (string?)await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"),
+                status => run.IsCompleted || status is "succeeded" or "failed",
+                "The publish request did not end while the publisher ran.",
+                TimeSpan.FromSeconds(60));
         }
         finally
         {

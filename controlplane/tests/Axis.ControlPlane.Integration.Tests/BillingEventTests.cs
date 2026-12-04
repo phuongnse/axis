@@ -16,14 +16,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace Axis.ControlPlane.Integration.Tests;
 
 /// <summary>
 /// The signed events to the operator's billing system on a real PostgreSQL, see <c>docs/reference/billing-api.md#events</c>. A stub receiver stands in for
 /// the billing system, given through the client factory as the cell tests do, so the signature, the retries and the failure are checked without a TLS
-/// server. Each test has a container of its own and waits for the hosted job runner with a deadline, or runs the job runner itself with no backoff.
+/// server. Each test has a database of its own on the run's shared PostgreSQL and waits for the hosted job runner with a deadline, or runs the job runner itself with no backoff.
 /// </summary>
 public sealed class BillingEventTests(MailpitFixture mailpit) : IAsyncLifetime
 {
@@ -35,20 +34,22 @@ public sealed class BillingEventTests(MailpitFixture mailpit) : IAsyncLifetime
     private static readonly string _firstSecret = "whsec_" + Convert.ToBase64String(Encoding.UTF8.GetBytes(FirstKey));
     private static readonly string _secrets = $"{_firstSecret} {SecondSecret}";
 
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    private readonly PostgreSqlFixture _postgreSql = new();
+    private string _connectionString = null!;
     private NpgsqlDataSource _dataSource = null!;
 
     public async ValueTask InitializeAsync()
     {
-        await _container.StartAsync(TestContext.Current.CancellationToken);
-        await ControlPlaneDatabase.MigrateAsync(_container.GetConnectionString(), TestContext.Current.CancellationToken);
-        _dataSource = NpgsqlDataSource.Create(_container.GetConnectionString());
+        await _postgreSql.InitializeAsync();
+        _connectionString = await PostgreSqlServer.SuperuserConnectionStringAsync(_postgreSql.ConnectionString);
+        await ControlPlaneDatabase.MigrateAsync(_connectionString, TestContext.Current.CancellationToken);
+        _dataSource = NpgsqlDataSource.Create(_connectionString);
     }
 
     public async ValueTask DisposeAsync()
     {
         await _dataSource.DisposeAsync();
-        await _container.DisposeAsync();
+        await _postgreSql.DisposeAsync();
     }
 
     [Fact]
@@ -63,8 +64,8 @@ public sealed class BillingEventTests(MailpitFixture mailpit) : IAsyncLifetime
         var confirm = await client.PostAsJsonAsync("/api/sign-up/confirm", new { token }, cancellation);
 
         Assert.Equal(HttpStatusCode.OK, confirm.StatusCode);
-        await WaitAsync(() => Task.FromResult(!receiver.Requests.IsEmpty), cancellation);
-        await WaitAsync(async () => await Scalar<long>("SELECT count(*) FROM control_plane.jobs WHERE kind = 'sendBillingEvent' AND state = 'succeeded'") == 1, cancellation);
+        await Polling.WaitForAsync(() => receiver.Requests.Count, count => count > 0, "The receiver got no billing event.", TimeSpan.FromSeconds(60));
+        await Polling.WaitForAsync(() => Scalar<long>("SELECT count(*) FROM control_plane.jobs WHERE kind = 'sendBillingEvent' AND state = 'succeeded'"), count => count == 1, "The sendBillingEvent job did not succeed.", TimeSpan.FromSeconds(60));
         var request = Assert.Single(receiver.Requests);
         Assert.Equal(HttpMethod.Post, request.Method);
         Assert.Equal(Url, request.Uri);
@@ -188,17 +189,16 @@ public sealed class BillingEventTests(MailpitFixture mailpit) : IAsyncLifetime
     }
 
     // The control plane without a directory, a cell or a DNS server, as the sign-up tests have it but with the mail relay that the ready check asks for.
-    // The recurring jobs are removed and the runner polls fast, so a test waits only for the event job.
+    // The runner polls fast, so a test waits only for the event job.
     private async Task<WebApplicationFactory<Program>> FactoryAsync(ReceiverStub receiver, bool billingEvents)
     {
         var host = await mailpit.SmtpHostAsync();
         var port = await mailpit.SmtpPortAsync();
-        return new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        return ControlPlaneHost.Create(builder =>
         {
-            builder.UseEnvironment("Testing");
             builder.UseSetting("ControlPlane:Region", "vn");
             builder.UseSetting("ControlPlane:TenantDomain", "VN.example.com");
-            builder.UseSetting("ControlPlane:ConnectionString", $"{_container.GetConnectionString()};Timeout=5;Command Timeout=5");
+            builder.UseSetting("ControlPlane:ConnectionString", $"{_connectionString};Timeout=5;Command Timeout=5");
             builder.UseSetting("ControlPlane:MailFrom", "no-reply@vn.example.com");
             builder.UseSetting("ControlPlane:Mail:Host", host);
             builder.UseSetting("ControlPlane:Mail:Port", port.ToString(CultureInfo.InvariantCulture));
@@ -211,7 +211,6 @@ public sealed class BillingEventTests(MailpitFixture mailpit) : IAsyncLifetime
 
             builder.ConfigureServices(services =>
             {
-                services.RemoveAll<RecurringJob>();
                 services.AddSingleton(new JobRunnerOptions { PollInterval = TimeSpan.FromMilliseconds(20) });
                 services.AddHttpClient(SendBillingEventJobHandler.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => receiver);
             });
@@ -251,14 +250,4 @@ public sealed class BillingEventTests(MailpitFixture mailpit) : IAsyncLifetime
     private static string Base64UrlToken(byte[] bytes) => System.Buffers.Text.Base64Url.EncodeToString(bytes);
 
     private Task<T> Scalar<T>(string sql) => ControlPlaneDatabase.ScalarAsync<T>(_dataSource, sql, TestContext.Current.CancellationToken);
-
-    private static async Task WaitAsync(Func<Task<bool>> condition, CancellationToken cancellationToken)
-    {
-        var deadline = DateTime.UtcNow.AddSeconds(60);
-        while (!await condition())
-        {
-            Assert.True(DateTime.UtcNow < deadline, "The condition did not hold within 60 seconds.");
-            await Task.Delay(50, cancellationToken);
-        }
-    }
 }

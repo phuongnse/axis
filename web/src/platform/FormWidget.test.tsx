@@ -7,7 +7,23 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import platformVietnamese from '../../../src/Axis.Presentation/Texts/vi.json'
 import { followLink, renderGuarded } from '../test/leaveGuard'
-import { chooseOption, formItem, formMessages, hasFieldError, isRequiredLabel, tabTo } from '../test/antd'
+import {
+  buttonVariant,
+  cards,
+  chooseOption,
+  compactGroupOf,
+  endFlexOf,
+  flexOf,
+  formItem,
+  formItemLabel,
+  formItems,
+  formMessages,
+  hasFieldError,
+  isCompactItem,
+  isLastCompactItem,
+  isRequiredLabel,
+  tabTo,
+} from '../test/antd'
 import { filterTexts } from '../test/tableFilter'
 import { CanvasActionsContext } from './canvasActions'
 import { designTokensFor } from './designTokens'
@@ -22,6 +38,7 @@ import { NarrowWidthOverride } from './useNarrowWidth'
 import type { ThemeMode } from './themeMode'
 import { hostileMarkup } from '../test/hostile'
 import { withAntdStyles } from '../test/antdStyles'
+import { expectNothingHappened } from '../test/nothingHappened'
 
 function field(name: string, type: FieldType, labelKey: string | null): FieldMetadata {
   return {
@@ -374,7 +391,6 @@ const texts = {
   'shell.form.addRow': 'Add row',
   'shell.form.removeRow': 'Delete row',
   'shell.form.removeReference': 'Remove',
-  'shell.form.removeReferenceNamed': 'Remove {name}',
   'shell.form.add': 'Add',
   'shell.form.addNamed': 'Add {field}',
   'shell.form.added': 'Added {name}',
@@ -675,8 +691,11 @@ describe('FormWidget', () => {
     const group = screen.getByTestId('reference-category')
     const choose = within(group).getByRole('button', { name: 'Choose…' })
     const clear = within(group).getByRole('button', { name: 'Clear' })
-    expect(choose).toHaveClass('ant-btn-variant-outlined', 'ant-btn-compact-item')
-    expect(clear).toHaveClass('ant-btn-variant-outlined', 'ant-btn-compact-item', 'ant-btn-compact-last-item')
+    expect(buttonVariant(choose)).toBe('outlined')
+    expect(isCompactItem(choose)).toBe(true)
+    expect(buttonVariant(clear)).toBe('outlined')
+    expect(isCompactItem(clear)).toBe(true)
+    expect(isLastCompactItem(clear)).toBe(true)
   })
 
   it('names Choose on keyboard focus', async () => {
@@ -816,7 +835,7 @@ describe('FormWidget', () => {
       submitForm()
       await screen.findByTestId('field-error-title')
 
-      const items = Array.from(container.querySelectorAll<HTMLElement>('form .ant-form-item'))
+      const items = formItems(container.querySelector('form')!)
       expect(items.length).toBeGreaterThan(1)
       for (const item of items) {
         expect(getComputedStyle(item).getPropertyValue('--ant-form-item-margin-bottom')).toBe('0px')
@@ -857,7 +876,7 @@ describe('FormWidget', () => {
     expect(within(history).getByRole('heading', { level: 2 })).toHaveTextContent('History')
     expect(history.previousElementSibling).toHaveAttribute('role', 'separator')
     expect(history.nextElementSibling).toBeNull()
-    expect(document.querySelector('.ant-card')).toBeNull()
+    expect(cards()).toEqual([])
   })
 
   it('shows field errors under their field and other errors above the form', async () => {
@@ -1178,17 +1197,20 @@ describe('FormWidget', () => {
   })
 
   it('does not search the lookup until Enter is pressed', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     const requests = stubFetch({ status: 200, body: categoryPageJson })
     renderForm()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Choose…' }))
+    await user.click(screen.getByRole('button', { name: 'Choose…' }))
     const dialog = await screen.findByRole('dialog')
     await within(dialog).findByText('Office')
-    await userEvent.type(within(dialog).getByRole('searchbox', { name: 'Search' }), 'off')
+    await user.type(within(dialog).getByRole('searchbox', { name: 'Search' }), 'off')
 
-    await new Promise((resolve) => setTimeout(resolve, 400))
-    expect(requests()).toHaveLength(1)
-    expect(requests().some(({ url }) => url.includes('search='))).toBe(false)
+    await expectNothingHappened(() => {
+      expect(requests()).toHaveLength(1)
+      expect(requests().filter(({ url }) => url.includes('search='))).toEqual([])
+    })
   })
 
   it('shows the lookup error when the target records cannot be loaded', async () => {
@@ -1269,7 +1291,8 @@ describe('FormWidget', () => {
       within(list)
         .getAllByRole('listitem')
         .map((item) => item.firstChild?.textContent),
-    ).toEqual(['WordRemove', 'ExcelRemove'])
+    ).toEqual(['Word', 'Excel'])
+    expect(screen.getByRole('button', { name: 'Remove Word' }).querySelector('.anticon-delete')).not.toBeNull()
 
     await userEvent.click(screen.getByRole('button', { name: 'Remove Word' }))
     expect(announcement).toHaveTextContent('Removed Word')
@@ -1360,7 +1383,8 @@ describe('FormWidget', () => {
       const open = within(group).getByRole('link', { name: 'Open Office' })
       expect(open).toHaveAttribute('href', `/e2e/records/category/${categoryId}`)
       expect(open.querySelector('.anticon-export')).not.toBeNull()
-      expect(open).toHaveClass('ant-btn-variant-outlined', 'ant-btn-compact-item')
+      expect(buttonVariant(open)).toBe('outlined')
+      expect(isCompactItem(open)).toBe(true)
 
       await userEvent.click(open)
 
@@ -1656,9 +1680,9 @@ describe('FormWidget', () => {
     expect(title.getByText('*')).toHaveAttribute('aria-hidden', 'true')
     expect(title.getByText('One line per item.')).toHaveAttribute('id', 'lines-help')
     expect(screen.getAllByText('Lines')).toHaveLength(1)
-    expect(screen.getByTestId('field-column-lines').querySelector('.ant-form-item-label')).toBeNull()
+    expect(formItemLabel(screen.getByTestId('field-column-lines'))).toBeNull()
     // The title and Add row sit in the same toolbar, so they share one row.
-    const toolbar = screen.getByTestId('axis-table-title').closest('.ant-flex')?.parentElement
+    const toolbar = flexOf(screen.getByTestId('axis-table-title')).parentElement
     expect(toolbar).toContainElement(screen.getByRole('button', { name: 'Add row' }))
   })
 
@@ -1667,7 +1691,7 @@ describe('FormWidget', () => {
     renderForm(noteId, sectionsWidget)
 
     await screen.findByTestId('cell-lines-0-description')
-    expect(screen.getByTestId('field-column-lines').querySelector('.ant-form-item-label')).toHaveTextContent('Lines')
+    expect(formItemLabel(screen.getByTestId('field-column-lines'))).toHaveTextContent('Lines')
     expect(screen.queryByTestId('axis-table-title')).toBeNull()
     expect(screen.queryByRole('button', { name: 'Add row' })).not.toBeInTheDocument()
   })
@@ -1680,7 +1704,8 @@ describe('FormWidget', () => {
     const choose = screen.getByRole('button', { name: 'Choose… Category 1' })
     expect(choose.textContent).toBe('')
     expect(choose.querySelector('.anticon-search')).not.toBeNull()
-    expect(choose).toHaveClass('ant-btn-variant-outlined', 'ant-btn-compact-item')
+    expect(buttonVariant(choose)).toBe('outlined')
+    expect(isCompactItem(choose)).toBe(true)
   })
 
   it('draws the Clear of a child collection reference cell as a bordered button joined to its input', async () => {
@@ -1692,7 +1717,9 @@ describe('FormWidget', () => {
 
     const clear = await screen.findByRole('button', { name: 'Clear Category 1' })
     expect(clear.textContent).toBe('')
-    expect(clear).toHaveClass('ant-btn-variant-outlined', 'ant-btn-compact-item', 'ant-btn-compact-last-item')
+    expect(buttonVariant(clear)).toBe('outlined')
+    expect(isCompactItem(clear)).toBe(true)
+    expect(isLastCompactItem(clear)).toBe(true)
   })
 
   it('shows each child collection row remove button as a danger button with a trash icon', async () => {
@@ -1780,7 +1807,7 @@ describe('FormWidget', () => {
 
     const amount = await screen.findByLabelText('Amount')
     expect(amount).toHaveValue('1.50')
-    expect(within(amount.closest('.ant-space-compact') as HTMLElement).getByText('USD')).toBeInTheDocument()
+    expect(within(compactGroupOf(amount)).getByText('USD')).toBeInTheDocument()
 
     await userEvent.clear(amount)
     await userEvent.type(amount, '1250.50')
@@ -1799,7 +1826,7 @@ describe('FormWidget', () => {
     renderForm(noteId, moneyWidget)
 
     const amount = await screen.findByLabelText('Amount')
-    expect(amount.closest('.ant-space-compact')).toBeNull()
+    expect(() => compactGroupOf(amount)).toThrow()
   })
 
   it('leaves computed fields out of a create body', async () => {
@@ -1923,7 +1950,7 @@ describe('FormWidget', () => {
       },
     })
 
-    const column = (field: HTMLElement) => field.closest('.ant-form-item')?.parentElement
+    const column = (field: HTMLElement) => formItem(field).parentElement
     expect(column(await screen.findByRole('textbox', { name: 'Title' }))).toHaveStyle({ gridColumn: 'span 6' })
     expect(column(await screen.findByLabelText('Status'))).toHaveStyle({ gridColumn: 'span 6' })
     expect(column(await screen.findByTestId('field-value-code'))).toHaveStyle({ gridColumn: 'span 12' })
@@ -1953,7 +1980,7 @@ describe('FormWidget', () => {
       true,
     )
 
-    const column = (field: HTMLElement) => field.closest('.ant-form-item')?.parentElement
+    const column = (field: HTMLElement) => formItem(field).parentElement
     expect(column(await screen.findByRole('textbox', { name: 'Title' }))).toHaveStyle({ gridColumn: 'span 12' })
     expect(column(await screen.findByLabelText('Status'))).toHaveStyle({ gridColumn: 'span 12' })
   })
@@ -2263,11 +2290,12 @@ describe('FormWidget', () => {
     })
 
     it('makes no state call for a widget that names an entity, or when the user cannot save', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       stubFetch()
       renderForm(null, noteWidget)
-      await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), 'Pen')
-      await act(() => new Promise((resolve) => setTimeout(resolve, 400)))
-      expect(stateRequests()).toEqual([])
+      await user.type(screen.getByRole('textbox', { name: 'Title' }), 'Pen')
+      await expectNothingHappened(() => expect(stateRequests()).toEqual([]))
       cleanup()
 
       renderForm(null, {
@@ -2275,8 +2303,7 @@ describe('FormWidget', () => {
         access: { actions: ['read', 'update'], createFields: [], updateFields: ['title'] },
       })
       expect(screen.getByTestId('field-value-title')).toHaveTextContent('Not set')
-      await act(() => new Promise((resolve) => setTimeout(resolve, 400)))
-      expect(stateRequests()).toEqual([])
+      await expectNothingHappened(() => expect(stateRequests()).toEqual([]))
     })
 
     it('keeps the last states when a state call fails', async () => {
@@ -2328,7 +2355,7 @@ describe('FormWidget', () => {
     await userEvent.type(title, 'Buy ink')
     const bar = await screen.findByTestId('form-save-bar')
     expect(within(bar).getByText('Unsaved changes')).toBeInTheDocument()
-    expect(within(bar).getByTestId('form-save')).toHaveClass('ant-btn-variant-solid')
+    expect(buttonVariant(within(bar).getByTestId('form-save'))).toBe('solid')
     await userEvent.click(within(bar).getByTestId('form-save'))
 
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/e2e/notes?pageSize=10'))
@@ -2769,9 +2796,9 @@ describe('FormWidget', () => {
       const heading = await screen.findByTestId('page-actions')
       const action = await within(heading).findByRole('button', { name: 'Close note' })
       const open = within(heading).getByRole('button', { name: 'note.open' })
-      expect(action).toHaveClass('ant-btn-variant-outlined')
+      expect(buttonVariant(action)).toBe('outlined')
       expect(action).toHaveStyle({ borderColor: designTokensFor('light').colour.primaryText })
-      expect(open).toHaveClass('ant-btn-variant-outlined')
+      expect(buttonVariant(open)).toBe('outlined')
       expect(open).not.toHaveStyle({ borderColor: designTokensFor('light').colour.primaryText })
       expect(within(heading).queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
@@ -2843,9 +2870,9 @@ describe('FormWidget', () => {
       const { container } = renderForm(noteId, actionWidget)
 
       const action = await screen.findByRole('button', { name: 'Close note' })
-      expect(action).toHaveClass('ant-btn-variant-outlined')
+      expect(buttonVariant(action)).toBe('outlined')
       expect(screen.queryByTestId('page-actions')).not.toBeInTheDocument()
-      const row = action.closest<HTMLElement>('.ant-flex-justify-end')!
+      const row = endFlexOf(action)
       expect(row).toBeInTheDocument()
       expect(
         container.querySelector('form')!.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_PRECEDING,
@@ -2865,7 +2892,7 @@ describe('FormWidget', () => {
       stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
       renderForm(noteId, { ...actionWidget, access: { actions: ['read'], createFields: [], updateFields: [] } })
 
-      expect(await screen.findByRole('button', { name: 'Close note' })).toHaveClass('ant-btn-variant-outlined')
+      expect(buttonVariant(await screen.findByRole('button', { name: 'Close note' }))).toBe('outlined')
     })
 
     it('shows a navigate button on a saved record that opens the target with the record values', async () => {

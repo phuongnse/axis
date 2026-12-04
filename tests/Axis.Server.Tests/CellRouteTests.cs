@@ -98,6 +98,7 @@ public sealed class CellRouteTests
                 "POST /api/cell/tenants/{id}/suspend",
                 "PUT /api/cell/tenants/{id}/operator-terms",
                 "PUT /api/cell/tenants/{id}/quotas",
+                "PUT /api/cell/tenants/{id}/subscription",
             ],
             names);
     }

@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
+import { buttonVariant } from '../test/antd'
 import { ActionBar } from './ActionBar'
 import { AxisButton } from './AxisButton'
 import { SaveBar } from './SaveBar'
@@ -45,7 +46,6 @@ function fakeWidths(box: number, content: number) {
 }
 
 afterEach(() => {
-  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -96,8 +96,8 @@ describe('ActionBar with pane', () => {
     renderIn(<ActionBar pane end={<AxisButton role="main">Run</AxisButton>} />)
 
     const button = screen.getByRole('button', { name: 'Run' })
-    expect(button).toHaveClass('ant-btn-variant-outlined')
-    expect(button).not.toHaveClass('ant-btn-variant-text')
+    expect(buttonVariant(button)).toBe('outlined')
+    expect(buttonVariant(button)).not.toBe('text')
     expect(barOf(button).getAttribute('style')).toContain('padding-inline: 16px')
   })
 
@@ -105,8 +105,8 @@ describe('ActionBar with pane', () => {
     renderIn(<ActionBar end={<AxisButton role="main">Run</AxisButton>} />)
 
     const button = screen.getByRole('button', { name: 'Run' })
-    expect(button).toHaveClass('ant-btn-variant-outlined')
-    expect(button).not.toHaveClass('ant-btn-variant-text')
+    expect(buttonVariant(button)).toBe('outlined')
+    expect(buttonVariant(button)).not.toBe('text')
     expect(barOf(button).getAttribute('style')).toContain('padding-inline: 24px')
   })
 
@@ -120,8 +120,8 @@ describe('ActionBar with pane', () => {
       />,
     )
 
-    expect(screen.getByRole('button', { name: 'Start' })).not.toHaveClass('ant-btn-variant-text')
-    expect(screen.getByRole('button', { name: 'Validate' })).not.toHaveClass('ant-btn-variant-text')
+    expect(buttonVariant(screen.getByRole('button', { name: 'Start' }))).not.toBe('text')
+    expect(buttonVariant(screen.getByRole('button', { name: 'Validate' }))).not.toBe('text')
   })
 })
 

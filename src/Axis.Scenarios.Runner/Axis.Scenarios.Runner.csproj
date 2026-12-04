@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Axis.Integration.Tests" />
+    <InternalsVisibleTo Include="Axis.Processes.Tests" />
   </ItemGroup>
 
 </Project>

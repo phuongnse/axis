@@ -11,9 +11,9 @@ import { findImages } from './lib/images.mjs'
 // a high or critical one, and on any build, pull or scan that cannot complete. A high or critical
 // finding that scripts/scan-images-accepted.json records with the date it was found passes until its
 // time frame ends, with the same rules as the dependency scan, including the owner's acceptance past
-// the time frame, which ends when Trivy names a fixed version in an image Axis builds, and on its date
-// alone in the identity provider image that Axis pulls (D173). TRIVY names the scanner,
-// SCAN_IMAGES_ACCEPTED the accepted list and SCAN_TODAY (YYYY-MM-DD) the date, so the tests can
+// the time frame, which ends when Trivy names a fixed version of a package that an image Axis builds
+// installs directly, and on its date alone in a package that another component bundles and in the
+// identity provider image that Axis pulls (D174). TRIVY names the scanner, SCAN_IMAGES_ACCEPTED the accepted list and SCAN_TODAY (YYYY-MM-DD) the date, so the tests can
 // replace them. AXIS_RETRY_DELAY_SECONDS sets the wait between retries.
 const root = fileURLToPath(new URL('..', import.meta.url))
 const trivy = process.env.TRIVY ?? 'trivy'
@@ -52,9 +52,19 @@ async function scanImage(reference) {
   throw new Error(`${problem} (after ${attempts} attempts)`)
 }
 
+// A package that another component bundles: a module or the standard library of a Go binary, or an npm
+// package inside another npm package's folder. Its fix reaches Axis only in that component's release,
+// so the finding carries no fixed version and its acceptance ends on `until` alone (D174,
+// docs/development.md#dependency-updates). Only Trivy's report decides this, never the accepted list.
+function bundled(result, vulnerability) {
+  if (result.Type === 'gobinary') return true
+  if (result.Type !== 'node-pkg') return false
+  return (String(vulnerability.PkgPath ?? '').match(/(?:^|\/)node_modules\//g) ?? []).length > 1
+}
+
 // A vendor image is one that the scan pulls instead of building. A fix in a package of it reaches Axis
 // only in a new release of the vendor's image, which Trivy cannot see, so the finding carries no fixed
-// version and its acceptance ends on `until` alone (D173, docs/development.md#dependency-updates).
+// version and its acceptance ends on `until` alone (D174, docs/development.md#dependency-updates).
 function collect(reference, report, vendor) {
   const seen = new Set()
   for (const result of report.Results ?? []) {
@@ -70,7 +80,7 @@ function collect(reference, report, vendor) {
         advisory: vulnerability.VulnerabilityID,
         url: vulnerability.PrimaryURL,
         title: vulnerability.Title,
-        fixedVersion: vendor ? undefined : vulnerability.FixedVersion || undefined,
+        fixedVersion: vendor || bundled(result, vulnerability) ? undefined : vulnerability.FixedVersion || undefined,
       })
     }
   }

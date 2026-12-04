@@ -36,7 +36,7 @@ public sealed class AdminTenantSessionEndTests(PostgreSqlFixture database) : ICl
 
         var result = await scenario.RunAsync(["tenant", "session", "end", a, "--user", "requester"], extra: AdminScenario.Directory);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal([$"{a} sessions ok: 2 ended"], result.Output);
         Assert.Empty(result.Error);
         Assert.Equal(HttpStatusCode.Unauthorized, await MeAsync(server, a, requester));
@@ -61,7 +61,7 @@ public sealed class AdminTenantSessionEndTests(PostgreSqlFixture database) : ICl
 
         var result = await scenario.RunAsync(["tenant", "session", "end", a, "--all"], extra: AdminScenario.Directory);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal([$"{a} sessions ok: 2 ended"], result.Output);
         Assert.Equal(HttpStatusCode.Unauthorized, await MeAsync(server, a, annaOnA));
         Assert.Equal(HttpStatusCode.Unauthorized, await MeAsync(server, a, manager2OnA));
@@ -84,7 +84,7 @@ public sealed class AdminTenantSessionEndTests(PostgreSqlFixture database) : ICl
 
         var result = await scenario.RunAsync(["tenant", "session", "end", a, "--user", "Requester"], extra: AdminScenario.Directory);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal([$"{a} sessions ok: 0 ended"], result.Output);
         Assert.Equal(HttpStatusCode.OK, await MeAsync(server, a, requester));
         Assert.Single(await scenario.AuditRecordsAsync(), record => record.Command == "tenant session end");
@@ -119,7 +119,7 @@ public sealed class AdminTenantSessionEndTests(PostgreSqlFixture database) : ICl
         {
             var result = await scenario.RunAsync(args, extra: settings);
 
-            Assert.Equal(2, result.Exit);
+            result.AssertExit(2);
             Assert.Empty(result.Output);
             Assert.NotEmpty(result.Error);
         }
@@ -132,7 +132,7 @@ public sealed class AdminTenantSessionEndTests(PostgreSqlFixture database) : ICl
     private static async Task<string> CreateTenantAsync(AdminScenario scenario)
     {
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, Host(id))).Exit);
+        (await scenario.CreateAsync(id, Host(id))).AssertExit(0);
         return id;
     }
 

@@ -2,6 +2,7 @@ import { Flex } from 'antd'
 import { useRef, useState } from 'react'
 import { Announcement } from './Announcement'
 import { AxisButton } from './AxisButton'
+import { RowActions } from './AxisTable'
 import { fillText } from './fillText'
 import { RecordLink } from './RecordLink'
 import { ReferenceLookup } from './ReferenceLookup'
@@ -27,7 +28,7 @@ interface ReferencesInputProps {
 
 /**
  * The input of a references field: the chosen records as a list of labels in their order, each with
- * a Remove button, and an Add button that opens the reference lookup to pick one more record. A pick
+ * a Remove row action, see docs/reference/tables.md#tables, and an Add button that opens the reference lookup to pick one more record. A pick
  * appends the record and closes the lookup, and a record that is in the set already is left out. A
  * polite live region announces each addition and removal. A label that is missing shows the id.
  */
@@ -75,15 +76,17 @@ export function ReferencesInput({
             <li key={id} style={{ marginBottom: 4 }}>
               <Flex align="center" gap="small">
                 <RecordLink entity={field.target?.entity ?? ''} id={id} label={labels[index] ?? null} />
-                <AxisButton
-                  role="secondary"
-                  destructive
-                  size="small"
-                  aria-label={fillText(t('shell.form.removeReferenceNamed'), { name: labelAt(index) })}
-                  onClick={() => remove(index)}
-                >
-                  {t('shell.form.removeReference')}
-                </AxisButton>
+                <RowActions
+                  actions={[
+                    {
+                      key: 'remove',
+                      labelKey: 'shell.form.removeReference',
+                      meaning: 'remove',
+                      nameSuffix: labelAt(index),
+                      onClick: () => remove(index),
+                    },
+                  ]}
+                />
               </Flex>
             </li>
           ))}

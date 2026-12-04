@@ -28,6 +28,7 @@ import {
   type ValueSource,
 } from '../platform/entityFields'
 import type { FieldOrigin, FieldWarning } from '../platform/entityMigrations'
+import type { AxisAction } from '../platform/menuActions'
 import { escapePointerSegment } from '../platform/jsonPatch'
 import { PartBoundary, SectionPart, SectionParts } from '../platform/SectionParts'
 import { withoutModulePrefix, type StudioNames } from '../platform/studio'
@@ -375,8 +376,8 @@ const noParameters: string[] = []
  * A filter only hides rows: every row shows on one page, an edit to a hidden row stays in the draft, and
  * a field whose origin is `null`, one added since the last save, stays shown. Add field opens the new field's drawer.
  * Move up and Move down keep the open drawer on its field at the field's new index, and Remove closes the drawer only
- * when it removes that field, see docs/reference/entity-designer.md#field-drawer. A read-only designer has no "…" menu,
- * see docs/reference/entity-designer.md#fields.
+ * when it removes that field, see docs/reference/entity-designer.md#field-drawer. A read-only designer shows no row
+ * buttons, see docs/reference/entity-designer.md#fields.
  *
  * The open drawer's field is in the address as `field=<name>`, see docs/reference/studio.md#route-and-address. Opening
  * and closing it add a history entry, and a rename or a removal replaces the entry. A `field` that names no field opens
@@ -694,12 +695,14 @@ const Fields = memo(function Fields({
                       {
                         key: 'moveUp',
                         labelKey: 'shell.studio.entity.moveUp',
+                        meaning: 'moveUp',
                         disabled: index === 0,
                         onClick: () => onMove(index, -1),
                       },
                       {
                         key: 'moveDown',
                         labelKey: 'shell.studio.entity.moveDown',
+                        meaning: 'moveDown',
                         disabled: index === fields.length - 1,
                         onClick: () => onMove(index, 1),
                       },
@@ -954,6 +957,8 @@ const FieldDrawer = memo(function FieldDrawer({
       // The save bar shows as soon as there is an edit, so the drawer always leaves its height free.
       rootStyle={{ bottom: size.bar }}
       title={name || t('shell.studio.entity.unnamedField')}
+      // The Close button's name is a platform text, not Ant Design's locale, see docs/testing.md#rules-for-tests.
+      closable={{ 'aria-label': t('shell.studio.close') }}
       onClose={onClose}
     >
       <PartBoundary>
@@ -1711,12 +1716,14 @@ const Indexes = memo(function Indexes({
                         {
                           key: 'moveUp',
                           labelKey: 'shell.studio.entity.moveUp',
+                          meaning: 'moveUp',
                           disabled: position === 0,
                           onClick: () => move(position, -1),
                         },
                         {
                           key: 'moveDown',
                           labelKey: 'shell.studio.entity.moveDown',
+                          meaning: 'moveDown',
                           disabled: position === list.length - 1,
                           onClick: () => move(position, 1),
                         },
@@ -1843,9 +1850,9 @@ const Validations = memo(function Validations({
 /**
  * One validation of the entity, which draws again only when its own validation or the field names change. With
  * `atField`, as in the field drawer's Validation group, it has no field picker and its message is typed as label texts,
- * see docs/reference/entity-designer.md#settings. Its "…" menu holds Remove validation, and Move up and Move down too
- * when the section gives `onMove`, as the drawer does not, see docs/reference/entity-designer.md#validations. `last` is
- * the validation at the end of the section, where Move down is off.
+ * see docs/reference/entity-designer.md#settings. Its row holds icon buttons: Remove validation, and Move up and Move
+ * down too when the section gives `onMove`, as the drawer does not. See docs/reference/entity-designer.md#validations and
+ * docs/reference/tables.md#tables. `last` is the validation at the end of the section, where Move down is off.
  */
 const ValidationRow = memo(function ValidationRow({
   index,
@@ -1872,6 +1879,25 @@ const ValidationRow = memo(function ValidationRow({
   const pointer = `/validations/${index}`
   const content = isContent(validation) ? validation : {}
   const expression = fieldTexts(t, 'validations.expression')
+  const moves: AxisAction[] =
+    onMove === undefined
+      ? []
+      : [
+          {
+            key: 'moveUp',
+            labelKey: 'shell.studio.entity.moveUp',
+            meaning: 'moveUp',
+            disabled: index === 0,
+            onClick: () => onMove(index, -1),
+          },
+          {
+            key: 'moveDown',
+            labelKey: 'shell.studio.entity.moveDown',
+            meaning: 'moveDown',
+            disabled: last,
+            onClick: () => onMove(index, 1),
+          },
+        ]
   return (
     <Flex vertical gap="small" data-testid={`studio-field-${pointer}`}>
       <Flex gap="small" align="center" justify="space-between">
@@ -1884,22 +1910,7 @@ const ValidationRow = memo(function ValidationRow({
         {readOnly ? null : (
           <RowActions
             actions={[
-              ...(onMove === undefined
-                ? []
-                : [
-                    {
-                      key: 'moveUp',
-                      labelKey: 'shell.studio.entity.moveUp',
-                      disabled: index === 0,
-                      onClick: () => onMove(index, -1),
-                    },
-                    {
-                      key: 'moveDown',
-                      labelKey: 'shell.studio.entity.moveDown',
-                      disabled: last,
-                      onClick: () => onMove(index, 1),
-                    },
-                  ]),
+              ...moves,
               {
                 key: 'remove',
                 labelKey: 'shell.studio.entity.removeValidation',

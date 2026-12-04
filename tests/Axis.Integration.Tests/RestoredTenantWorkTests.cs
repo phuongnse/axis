@@ -61,7 +61,7 @@ public sealed class RestoredTenantWorkTests(AdminBackupFixture fixture) : IClass
         var first = await BuildWorkerAsync(scenario.Platform, fixture.NodeRunner);
         try
         {
-            await Polling.WaitUntilAsync(async () => await StateAsync(original, instanceA) == Waiting, "The original instance did not wait.");
+            await Polling.WaitForAsync(() => StateAsync(original, instanceA), state => state == Waiting, "The original instance did not wait.");
         }
         finally
         {
@@ -75,34 +75,30 @@ public sealed class RestoredTenantWorkTests(AdminBackupFixture fixture) : IClass
 
         using var folder = new TemporaryFolder();
         var file = Path.Combine(folder.Path, "backup.tar");
-        Assert.Equal(0, (await fixture.BackupAsync(file)).Exit);
+        (await fixture.BackupAsync(file)).AssertExit(0);
         var newId = scenario.NewTenantId();
         const string newHost = "restored.example.test";
         var restore = await scenario.RunAsync(RestoreArgs(file, newId, newHost), path: fixture.Tools.PathSetting);
-        Assert.Equal(0, restore.Exit);
+        restore.AssertExit(0);
         var restored = await scenario.RowAsync(newId);
 
         // The operator sets the bindings that the archive cannot carry: the purchasing system stub stands for the real one.
         await using var stub = PurchasingStubApp.Create(["--urls", "http://127.0.0.1:0"]);
         await stub.StartAsync(CancellationToken);
         var stubAddress = stub.Services.GetRequiredService<IServer>().Features.GetRequiredFeature<IServerAddressesFeature>().Addresses.Single();
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "binding", "set", newId, UrlBinding, "--url", stubAddress], extra: AdminScenario.Directory)).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "binding", "set", newId, PurchasingBindings.TokenUrl, "--url", $"{stubAddress}/oauth/token"], extra: AdminScenario.Directory)).Exit);
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "binding", "set", newId, PurchasingBindings.WebhookUrl, "--url", $"{stubAddress}/webhooks/purchase-request-approved"], extra: AdminScenario.Directory)).Exit);
+        (await scenario.RunAsync(["tenant", "binding", "set", newId, UrlBinding, "--url", stubAddress], extra: AdminScenario.Directory)).AssertExit(0);
+        (await scenario.RunAsync(["tenant", "binding", "set", newId, PurchasingBindings.TokenUrl, "--url", $"{stubAddress}/oauth/token"], extra: AdminScenario.Directory)).AssertExit(0);
+        (await scenario.RunAsync(["tenant", "binding", "set", newId, PurchasingBindings.WebhookUrl, "--url", $"{stubAddress}/webhooks/purchase-request-approved"], extra: AdminScenario.Directory)).AssertExit(0);
         foreach (var (name, value) in new[] { (PurchasingBindings.ClientId, PurchasingStubApp.DefaultClientId), (PurchasingBindings.ClientSecret, PurchasingStubApp.DefaultClientSecret), (PurchasingBindings.WebhookSecret, PurchasingStubApp.DefaultWebhookSecret) })
         {
-            Assert.Equal(
-                0,
-                (await scenario.RunAsync(["tenant", "binding", "set", newId, name, "--secret"], input: value, extra: AdminScenario.Directory)).Exit);
+            (await scenario.RunAsync(["tenant", "binding", "set", newId, name, "--secret"], input: value, extra: AdminScenario.Directory)).AssertExit(0);
         }
         foreach (var name in new[] { CompanyBindings.ClientId, CompanyBindings.ClientSecret })
         {
-            Assert.Equal(
-                0,
-                (await scenario.RunAsync(["tenant", "binding", "set", newId, name, "--secret"], input: $"{name}-restored", extra: AdminScenario.Directory)).Exit);
+            (await scenario.RunAsync(["tenant", "binding", "set", newId, name, "--secret"], input: $"{name}-restored", extra: AdminScenario.Directory)).AssertExit(0);
         }
 
-        Assert.Equal(0, (await scenario.RunAsync(["tenant", "resume", newId])).Exit);
+        (await scenario.RunAsync(["tenant", "resume", newId])).AssertExit(0);
 
         await using var server = CreateDirectoryServer(scenario.Platform);
         await RefreshAsync(server);
@@ -110,7 +106,7 @@ public sealed class RestoredTenantWorkTests(AdminBackupFixture fixture) : IClass
         try
         {
             // B was due at backup time: it only reaches the manager if the worker of the new tenant claims its work item.
-            await Polling.WaitUntilAsync(async () => await StateAsync(restored, instanceB) == Waiting, "The restored instance did not wait.");
+            await Polling.WaitForAsync(() => StateAsync(restored, instanceB), state => state == Waiting, "The restored instance did not wait.");
 
             var task = (Guid)(await PostgreSqlServer.AdminScalarAsync(
                 DatabaseOf(restored),
@@ -124,7 +120,7 @@ public sealed class RestoredTenantWorkTests(AdminBackupFixture fixture) : IClass
                 Assert.Equal(HttpStatusCode.OK, complete.StatusCode);
             }
 
-            await Polling.WaitUntilAsync(async () => (await StateAsync(restored, instanceA))?.StartsWith("completed:", StringComparison.Ordinal) == true, "The restored instance did not complete.");
+            await Polling.WaitForAsync(() => StateAsync(restored, instanceA), state => state?.StartsWith("completed:", StringComparison.Ordinal) == true, "The restored instance did not complete.");
 
             using var read = await manager2.SendAsync(Request($"{App}/entities/PurchaseRequest/records/{requestA:D}", newHost), CancellationToken);
             Assert.Equal(HttpStatusCode.OK, read.StatusCode);
@@ -176,7 +172,7 @@ public sealed class RestoredTenantWorkTests(AdminBackupFixture fixture) : IClass
 
     // A worker on the tenant directory. It runs as Development, the only environment that lets a connector call an http URL.
     // It sends node calls to the package host at nodeRunner, and its egress proxy takes a free port.
-    internal static async Task<WebApplication> BuildWorkerAsync(string platform, string nodeRunner, TimeSpan? pollInterval = null, TimeSpan? idlePollCeiling = null)
+    internal static async Task<WebApplication> BuildWorkerAsync(string platform, string nodeRunner, TimeSpan? pollInterval = null, TimeSpan? idlePollCeiling = null, LogCollector? logs = null)
     {
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
@@ -194,6 +190,13 @@ public sealed class RestoredTenantWorkTests(AdminBackupFixture fixture) : IClass
             ["Worker:IdlePollCeiling"] = (idlePollCeiling ?? pollInterval ?? TimeSpan.FromMilliseconds(50)).ToString("c", CultureInfo.InvariantCulture),
         });
         builder.Logging.ClearProviders();
+        if (logs is not null)
+        {
+            // The configuration's default level is Information and overrides SetMinimumLevel, so the worker's own category gets Debug.
+            builder.Logging.AddProvider(logs);
+            builder.Logging.AddFilter("Axis.Worker", LogLevel.Debug);
+        }
+
         builder.Services.AddAxisWorker(
             builder.Configuration,
             new HostingEnvironment { EnvironmentName = Environments.Development, ContentRootPath = AppContext.BaseDirectory });

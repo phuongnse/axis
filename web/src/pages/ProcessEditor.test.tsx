@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ConfigProvider } from 'antd'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -14,11 +14,13 @@ import { loadKindSchema, type JsonSchema } from '../platform/studioSchemas'
 import { ThemeModeProvider } from '../platform/theme'
 import { useThemeMode } from '../platform/themeMode'
 import {
+  buttonVariant,
+  cards,
   chooseOption,
   chooseRowAction,
   emptyDescription,
+  isVerticalFlex,
   openDropdown,
-  openRowMenu,
   optionTexts,
   selectRoot,
 } from '../test/antd'
@@ -528,7 +530,7 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
     const field = (pointer: string) => within(screen.getByTestId(`studio-field-${pointer}`))
 
     const add = field('/steps/1/deadline').getByRole('button', { name: 'Add deadline' })
-    expect(add).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(add)).toBe('outlined')
     expect(add.closest('legend')).not.toBeNull()
     await userEvent.click(add)
     expect(stepOf(latest, 1).deadline).toEqual({ after: '', next: '' })
@@ -537,7 +539,7 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
     expect(stepOf(latest, 1).deadline).toEqual({ after: 'P5D', next: 'submit' })
 
     const remove = field('/steps/1/deadline').getByRole('button', { name: 'Remove deadline' })
-    expect(remove).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(remove)).toBe('outlined')
     expect(remove.closest('legend')).not.toBeNull()
     await userEvent.click(remove)
     expect(stepOf(latest, 1)).not.toHaveProperty('deadline')
@@ -637,7 +639,7 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
   })
 
   it('offers every step type of the process schema in the type picker and the Add step choice', async () => {
-    const types = schema.$defs!.step.properties!.type.enum
+    const types = schema.$defs!.step.properties!.type.enum as string[]
     renderEditor()
 
     await userEvent.click(within(screen.getByTestId('studio-field-/steps/0/type')).getByRole('combobox'))
@@ -645,13 +647,7 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
     await userEvent.keyboard('{Escape}')
 
     await userEvent.click(screen.getByRole('combobox', { name: 'Add step' }))
-    const dropdown = await waitFor(() => {
-      const open = [...document.querySelectorAll<HTMLElement>('.ant-select-dropdown')].find(
-        (candidate) => !candidate.classList.contains('ant-select-dropdown-hidden') && optionTexts(candidate).length > 0,
-      )
-      expect(open).toBeDefined()
-      return open!
-    })
+    const dropdown = await openDropdown(types[0])
     expect(types).toContain('timer')
     expect(types).toContain('subProcess')
     expect(optionTexts(dropdown)).toEqual(types)
@@ -752,14 +748,14 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
     expect(within(card).getByRole('textbox', { name: label('steps.timeout.after') })).toHaveValue('P2D')
 
     const remove = within(card).getByRole('button', { name: 'Remove timeout' })
-    expect(remove).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(remove)).toBe('outlined')
     expect(remove.closest('legend')).not.toBeNull()
     await userEvent.click(remove)
 
     expect(stepOf(latest, 0)).not.toHaveProperty('timeout')
     expect(within(card).queryByRole('textbox', { name: label('steps.timeout.after') })).toBeNull()
     const add = within(card).getByRole('button', { name: 'Add timeout' })
-    expect(add).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(add)).toBe('outlined')
     expect(add.closest('legend')).not.toBeNull()
     await userEvent.click(add)
     expect(stepOf(latest, 0).timeout).toEqual({ after: '', next: '' })
@@ -1196,7 +1192,7 @@ describe('ProcessEditor choices, rows and required fields', () => {
     renderEditor({ ...complete, entity: undefined, parameters: [{ name: 'daysOverdue', type: 'integer' }] })
 
     const column = screen.getByTestId('studio-field-/steps/0/deadline/after').parentElement!
-    expect(column).toHaveClass('ant-flex-vertical')
+    expect(isVerticalFlex(column)).toBe(true)
     for (const field of ['/steps/0/deadline/after', '/steps/0/deadline/next']) {
       expect(screen.getByTestId(`studio-field-${field}`).parentElement).toBe(column)
     }
@@ -1228,9 +1224,9 @@ describe('ProcessEditor choices, rows and required fields', () => {
       ],
     ]
     for (const [row, name, fields] of rows) {
-      expect(row).not.toHaveClass('ant-flex-vertical')
+      expect(isVerticalFlex(row)).toBe(false)
       const column = row.firstElementChild as HTMLElement
-      expect(column).toHaveClass('ant-flex-vertical')
+      expect(isVerticalFlex(column)).toBe(true)
       for (const field of fields) {
         expect(screen.getByTestId(`studio-field-${field}`).parentElement).toBe(column)
       }
@@ -1283,16 +1279,32 @@ describe('ProcessEditor choices, rows and required fields', () => {
 })
 
 describe('ProcessEditor step actions', () => {
-  it("keeps a step's Move up, Move down and Delete in its menu, Delete last after a divider, with Move up off on the first step", async () => {
+  it("shows a step's Move up, Move down and Delete as three icon buttons with no Actions menu", () => {
     renderEditor()
-    const menu = await openRowMenu(screen.getByTestId('studio-step-actions-0'))
+    const buttons = screen.getByTestId('studio-step-actions-0')
 
-    const entries = menu.querySelectorAll('[role="menuitem"], [role="separator"]')
     expect(
-      Array.from(entries, (entry) => (entry.getAttribute('role') === 'separator' ? '---' : entry.textContent)),
-    ).toEqual(['Move up', 'Move down', '---', 'Delete'])
-    expect(within(menu).getByRole('menuitem', { name: 'Move up' })).toHaveAttribute('aria-disabled', 'true')
-    expect(within(menu).getByRole('menuitem', { name: 'Move down' })).not.toHaveAttribute('aria-disabled', 'true')
+      within(buttons)
+        .getAllByRole('button')
+        .map((button) => button.getAttribute('aria-label')),
+    ).toEqual(['Move up', 'Move down', 'Delete'])
+    expect(within(buttons).getByRole('button', { name: 'Move up' }).querySelector('.anticon-arrow-up')).not.toBeNull()
+    expect(
+      within(buttons).getByRole('button', { name: 'Move down' }).querySelector('.anticon-arrow-down'),
+    ).not.toBeNull()
+    expect(within(buttons).getByRole('button', { name: 'Delete' }).querySelector('.anticon-delete')).not.toBeNull()
+    expect(within(buttons).queryByRole('button', { name: 'Actions' })).toBeNull()
+  })
+
+  it('disables Move up on the first step and Move down on the last', () => {
+    renderEditor()
+
+    expect(within(screen.getByTestId('studio-step-actions-0')).getByRole('button', { name: 'Move up' })).toBeDisabled()
+    expect(within(screen.getByTestId('studio-step-actions-0')).getByRole('button', { name: 'Move down' })).toBeEnabled()
+    expect(within(screen.getByTestId('studio-step-actions-4')).getByRole('button', { name: 'Move up' })).toBeEnabled()
+    expect(
+      within(screen.getByTestId('studio-step-actions-4')).getByRole('button', { name: 'Move down' }),
+    ).toBeDisabled()
   })
 
   it("removes that step when Delete is chosen in the step's menu", async () => {
@@ -1307,11 +1319,12 @@ describe('ProcessEditor step actions', () => {
     ])
   })
 
-  it('shows no step menu while the editor is read-only', () => {
+  it('shows no step buttons while the editor is read-only', () => {
     renderEditor(process, false, true)
 
     expect(screen.queryAllByTestId(/^studio-step-actions-/)).toHaveLength(0)
     expect(screen.queryAllByRole('button', { name: 'Actions' })).toHaveLength(0)
+    expect(screen.queryAllByRole('button', { name: 'Move up' })).toHaveLength(0)
   })
 })
 
@@ -1321,7 +1334,7 @@ describe('ProcessEditor lists', () => {
     const outcomes = screen.getByTestId('studio-field-/steps/1/outcomes')
     const add = within(outcomes).getByRole('button', { name: 'Add outcome' })
 
-    expect(add).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(add)).toBe('outlined')
     expect(add.closest('legend')).not.toBeNull()
 
     await chooseRowAction(screen.getByTestId('studio-field-/steps/1/outcomes/1'), 'Remove outcome')
@@ -1347,6 +1360,7 @@ describe('ProcessEditor lists', () => {
       expect(screen.queryByRole('button', { name })).toBeNull()
     }
     expect(screen.queryAllByRole('button', { name: 'Actions' })).toHaveLength(0)
+    expect(screen.queryAllByRole('button', { name: 'Move up' })).toHaveLength(0)
     expect(screen.getByRole('group', { name: label('steps.timeout') })).toBeInTheDocument()
   })
 
@@ -1357,6 +1371,7 @@ describe('ProcessEditor lists', () => {
       expect(screen.queryByRole('button', { name })).toBeNull()
     }
     expect(screen.queryAllByRole('button', { name: 'Actions' })).toHaveLength(0)
+    expect(screen.queryAllByRole('button', { name: 'Move up' })).toHaveLength(0)
     expect(screen.getByTestId('studio-field-/steps/0/escalations/0')).toBeInTheDocument()
   })
 
@@ -1374,6 +1389,7 @@ describe('ProcessEditor lists', () => {
       expect(screen.queryByRole('button', { name })).toBeNull()
     }
     expect(screen.queryAllByRole('button', { name: 'Actions' })).toHaveLength(0)
+    expect(screen.queryAllByRole('button', { name: 'Move up' })).toHaveLength(0)
   })
 })
 
@@ -1449,7 +1465,7 @@ describe('ProcessEditor blocks', () => {
   it('draws each step as a block under its title row, parted from the next by a rule, with no card', () => {
     renderEditor()
 
-    expect(document.querySelector('.ant-card')).toBeNull()
+    expect(cards()).toEqual([])
     const first = screen.getByTestId('studio-step-0')
     const second = screen.getByTestId('studio-step-1')
     for (const block of [first, second]) {
@@ -1470,11 +1486,9 @@ describe('ProcessEditor blocks', () => {
     renderEditor()
 
     for (const index of [0, 1]) {
-      const root = within(screen.getByTestId(`studio-field-/steps/${index}/type`))
-        .getByRole('combobox')
-        .closest('.ant-select')
+      const root = selectRoot(within(screen.getByTestId(`studio-field-/steps/${index}/type`)).getByRole('combobox'))
       expect(root).toHaveStyle({ width: '100%' })
-      expect((root as HTMLElement).style.minWidth).toBe('')
+      expect(root.style.minWidth).toBe('')
     }
   })
 })

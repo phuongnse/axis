@@ -1,4 +1,5 @@
 import { expect, test } from '../test'
+import { text } from '../texts'
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
@@ -16,7 +17,7 @@ const point = 'Budget/transitions/approve'
 
 async function openFromMenu(page: Page, link: string) {
   await page
-    .getByRole('navigation', { name: 'Menu', exact: true })
+    .getByRole('navigation', { name: text('shell.navigation.menu'), exact: true })
     .getByRole('link', { name: link, exact: true })
     .click()
 }
@@ -54,7 +55,7 @@ test.describe('Settings in Studio', () => {
   }) => {
     await useSession(page, 'author')
     await page.goto(`${server.url}/studio?app=PurchaseRequests`)
-    await openFromMenu(page, 'Settings')
+    await openFromMenu(page, text('shell.studio.nav.settings'))
 
     // The Modules table says what each module holds in words, and a relaxed point is a link, not an input.
     const modules = page.getByTestId('studio-field-/modules')
@@ -70,7 +71,7 @@ test.describe('Settings in Studio', () => {
     const dialog = await openListItem(page, '/modules', 1)
     await expect(dialog.getByTestId('studio-field-/modules/1/version')).toBeVisible()
     await expect(dialog.getByTestId('studio-field-/modules/1/relax')).toHaveCount(0)
-    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await dialog.getByRole('button', { name: text('shell.studio.cancel'), exact: true }).click()
     await expect(dialog).toHaveCount(0)
 
     await pickOption(
@@ -80,38 +81,40 @@ test.describe('Settings in Studio', () => {
     )
 
     // JSON that does not parse turns the form read-only. Save stays on, and a click sends nothing and keeps the JSON view.
-    await openTab(page, 'JSON')
-    const json = page.getByRole('textbox', { name: 'JSON', exact: true })
+    await openTab(page, 'shell.studio.json')
+    const json = page.getByRole('textbox', { name: text('shell.studio.json'), exact: true })
     await json.fill('{ "name": ')
-    const save = page.getByRole('button', { name: 'Save', exact: true })
+    const save = page.getByRole('button', { name: text('shell.studio.save'), exact: true })
     await expect(save).toBeEnabled()
     await save.click()
     await expect(json).toBeVisible()
-    await openTab(page, 'Form')
+    await openTab(page, 'shell.studio.form')
     await expect(page.getByTestId('studio-form-read-only')).toBeVisible()
 
     // Repaired JSON brings the form back, and Save writes it.
     const manifest = JSON.parse(await readFile(path.join(copy, 'application.json'), 'utf8'))
-    await openTab(page, 'JSON')
+    await openTab(page, 'shell.studio.json')
     await json.fill(JSON.stringify({ ...manifest, timeZone: 'Asia/Ho_Chi_Minh' }, null, 2))
-    await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled()
-    await openTab(page, 'Form')
+    await expect(page.getByRole('button', { name: text('shell.studio.save'), exact: true })).toBeEnabled()
+    await openTab(page, 'shell.studio.form')
     await expect(page.getByTestId('studio-form-read-only')).toHaveCount(0)
     await saveResource(page)
     // The saved relax entry is still shown.
     await expect(modules.getByTestId('studio-relaxed-point')).toHaveCount(1)
 
     // A release's number opens its page.
-    await openFromMenu(page, 'Releases')
+    await openFromMenu(page, text('shell.studio.releases'))
     await expect(page.getByTestId('studio-releases')).toBeVisible()
     const release = page.getByTestId('studio-release-row').first()
     const number = await release.getAttribute('data-number')
     await release.getByRole('link', { name: `${number}`, exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`view=release&release=${number}`))
-    await expect(page.getByRole('heading', { name: `Release ${number}`, exact: true })).toBeVisible()
+    await expect(
+      page.getByRole('heading', { name: text('shell.studio.release.title', { release: number! }), exact: true }),
+    ).toBeVisible()
 
     // The relaxed point's link opens its contract's page.
-    await openFromMenu(page, 'Settings')
+    await openFromMenu(page, text('shell.studio.nav.settings'))
     const href = await page.getByTestId('studio-relaxed-point').getByRole('link').getAttribute('href')
     await page.getByTestId('studio-relaxed-point').getByRole('link').click()
     await expect(page).toHaveURL(new RegExp(`resource=${new URL(href!, server.url).searchParams.get('resource')}`))

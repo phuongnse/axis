@@ -146,7 +146,7 @@ empty, and its branch or outcome stays. A transition left naming a missing step 
 graph draws no edge for it. The designer never invents a step or a transition, and one Undo reverses each
 removal.
 
-- **A step** is removed by Delete in its block's "…" menu, or by Delete or Backspace in the canvas.
+- **A step** is removed by its Delete action, see [the step's actions](#step-panel), or by Delete or Backspace in the canvas.
   Removing the selected step clears the selection.
 - **An edge.** With an edge selected, the panel shows a Remove line button above the step's panel,
   and Delete or Backspace in the canvas clears that transition instead of removing the step.
@@ -157,11 +157,15 @@ removal.
 
 ## Step panel
 
-Selecting a node opens the step's block of the Form tab beside the canvas, with a "…" menu that holds Move up,
-Move down and Delete, with Delete last after a divider. A read-only tab shows no menu. Each move is one change of `steps`, so one Undo reverses it,
-and an edit in the panel redraws the graph. With no step selected, the panel says "Select a step on the canvas."
-The panel is drawn in [`SidePanel`](shell.md#layout), titled Step, with no close button, and it gives way while the
-Problems or Ask AI panel is open and comes back when that panel closes.
+Selecting a node opens the step's block of the Form tab beside the canvas. Each move is one change of `steps`, so one Undo
+reverses it, and an edit in the panel redraws the graph.
+
+- **The step's actions**. The block's title row holds three icon buttons, Move up, Move down and
+  Delete, see [row actions](tables.md#tables). A read-only tab shows none of them.
+
+With no step selected, the panel says "Select a step on the canvas." The panel is drawn in
+[`SidePanel`](shell.md#layout), titled Step, with no close button, and it gives way while the Problems or Ask AI
+panel is open and comes back when that panel closes.
 
 The type picker in the panel and the Add step choice list every type in
 `$defs.step.properties.type.enum` of the process schema. Changing a step's type removes the keys that the
@@ -186,8 +190,8 @@ field of the picked entity, as the `updateRecord` panel has for the subject enti
 
 ### Notify
 
-The operation picker offers `notify`. Its recipients are rows, with Add recipient on the recipients' title row and each row's Remove recipient as the trash icon, named by its
-tooltip, and a read-only tab shows neither. Each row stacks
+The operation picker offers `notify`. Its recipients are rows, with Add recipient on the recipients' title row and each row's Remove recipient, see [row actions](tables.md#tables),
+and a read-only tab shows neither. Each row stacks
 a Recipient type choice of User, Role or Email, with a help line under each option, then the one field of that
 type: a user expression, a role picker or an email expression. Each field has its label and help, one field to
 a line, and the required fields are marked. Its `inApp` and `email` channels are two checkboxes, and
@@ -227,7 +231,7 @@ from the step names. Remove deadline is on the same title row, in the danger col
 [Lists](studio-editors-by-kind.md#process-editor) bullet says where these actions sit, and a read-only tab shows none.
 
 Add escalation is on the Escalations title row and appends an escalation with the first free name `escalation1`,
-`escalation2` and so on, and an empty `after`. Each escalation's Remove escalation is the trash icon, named by its tooltip, at the end
+`escalation2` and so on, and an empty `after`. Each escalation's Remove escalation is a row action, see [row actions](tables.md#tables), at the end
 of its first line beside Escalate after. Each escalation has a Reassign switch, which adds
 `reassign` with the task's assignee editor, and a Notify switch, which adds `notify` with the
 [notify](#notify) editor. Turning a switch off removes its key, and removing the last escalation removes

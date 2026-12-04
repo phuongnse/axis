@@ -266,6 +266,10 @@
           "type": "object",
           "properties": { "volume": { "$ref": "#/definitions/volume" } }
         },
+        "providers": {
+          "type": "object",
+          "properties": { "volume": { "$ref": "#/definitions/volume" } }
+        },
         "passwordBlacklists": {
           "type": "object",
           "properties": { "volume": { "$ref": "#/definitions/volume" } }

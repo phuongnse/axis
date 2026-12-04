@@ -6,7 +6,8 @@
 # realm at the address the browser uses. This script then adds the axis first login flow to the axis realm through the
 # admin API, before the server starts. The server signs people in through that realm at
 # /api/auth/sign-in. The SPA does not offer it yet. The realm signs people in on the Axis theme, which this script
-# builds into artifacts/keycloak-theme and mounts read-only before Keycloak starts.
+# builds into artifacts/keycloak-theme and mounts read-only before Keycloak starts. Keycloak also loads Axis's Keycloak
+# provider, which this script builds into artifacts/keycloak-providers and mounts read-only the same way.
 # The axis realm sends its emails, such as a password reset link, to Mailpit. This script starts Mailpit on a Docker
 # network of its own with the alias mailpit, joins Keycloak to that network, and removes both at the end. Mailpit also
 # publishes its SMTP and API ports on 127.0.0.1: the control plane sends its emails to the SMTP port, and Playwright
@@ -89,15 +90,15 @@
 # through tests/e2e/cell.ts. The sign-up journey serves a cell on the offset 13 and starts a control plane of its own, which
 # provisions its tenant in that cell, see docs/testing.md.
 # The operator's new terms journey serves its tenant on the offset 14, from a directory server with the cell settings.
-# The Ask AI agent spec serves its directory tenant on the offset 9, and the AI authoring journey spec on the offset 10. Each
-# makes its own certificate for `*.eval.localhost` and starts its own agent host and tunnel proxy, and stops them when it
-# ends, see docs/testing.md.
+# The billing journey serves a cell on the offset 15 and starts a control plane of its own, see docs/testing.md.
+# The Ask AI agent spec serves its directory tenant on the offset 9, the AI authoring journey spec on the offset 10 and the AI
+# authoring refusals spec on the offset 16. Each makes its own certificate for `*.eval.localhost` and starts its own agent host
+# and tunnel proxy, and stops them when it ends. The three AI authoring specs hold one lock, see docs/testing.md.
 # Before the first container starts, scripts/lib/docker-images.mjs loads the container images that setup saved in
 # ~/.cache/axis-docker, so the run pulls none that the cache holds, see docs/development.md#end-to-end-tests.
 # Playwright and the services it starts are skipped when every path changed since NexKit's commit is in the
 # `unaffected_by` lists of .nexkit/config.json, which scripts/lib/affected.mjs reads. The smoke tests run in scripts/smoke.sh.
-# The design-system bundle is built and checked into artifacts/design-system before Playwright runs. Its spec
-# serves the harness page and the bundle from disk and needs no server.
+# The specs that need no server, such as the design system's, run in scripts/ui.sh.
 # Arguments go to Playwright, for example tests/e2e/specs/studio.spec.ts or --grep 'publishes'. A spec path
 # is relative to the repository root. With arguments only the matching specs run, after the setup project.
 # A change is checked in minutes, and the full run stays the check.
@@ -226,8 +227,9 @@ if affected playwright; then
   port="$(docker port "$container" 5432/tcp | head -n1 | sed 's/.*://')"
 
   # Keycloak starts now and imports the realm while PostgreSQL and the build get ready. It mounts the folder of the
-  # theme, so the rebuild in scripts/build.sh later is fine.
+  # theme, so the rebuild in scripts/build.sh later is fine. Axis's Keycloak provider is mounted the same way.
   npm run build:keycloak-theme --prefix web
+  bash scripts/lib/build-keycloak-provider.sh
   keycloak_port="${AXIS_E2E_KEYCLOAK_PORT:-8180}"
   # The realm names Mailpit by its alias, so both containers join a network of their own.
   docker network create "$network" >/dev/null
@@ -250,8 +252,9 @@ if affected playwright; then
     -e KC_BOOTSTRAP_ADMIN_CLIENT_ID=axis-admin -e KC_BOOTSTRAP_ADMIN_CLIENT_SECRET="$identity_admin_secret" \
     -v "$PWD/deploy/keycloak/password-blacklists:/opt/keycloak/data/password-blacklists:ro" \
     -v "$PWD/samples/keycloak:/opt/keycloak/data/import:ro" \
-    -v "$PWD/artifacts/keycloak-theme:/opt/keycloak/themes:ro" -p "127.0.0.1:$keycloak_port:$keycloak_port" \
-    "$keycloak_image" start-dev --import-realm --http-port="$keycloak_port" \
+    -v "$PWD/artifacts/keycloak-theme:/opt/keycloak/themes:ro" \
+    -v "$PWD/artifacts/keycloak-providers:/opt/keycloak/providers:ro" -p "127.0.0.1:$keycloak_port:$keycloak_port" \
+    "$keycloak_image" start-dev --import-realm --features=cimd --http-port="$keycloak_port" \
     --spi-password-policy-password-blacklist-false-positive-probability=0.0000001 >/dev/null
 
   # Check over TCP: the image's initialization server listens only on the Unix socket, so the check
@@ -301,9 +304,8 @@ if affected playwright; then
   export AXIS_E2E_TLS_CERT="$tls_dir/tls.crt" AXIS_E2E_TLS_KEY="$tls_dir/tls.key"
   export AXIS_E2E_TENANT_HTTPS_PORT="${AXIS_E2E_TENANT_HTTPS_PORT:-5283}"
 
-  scripts/build.sh
-  # The design-system spec mounts the bundle, which the server never ships.
-  scripts/design-system.sh
+  # The type check belongs to the build and lint checks, which run it on every change, so the E2E run bundles without it (D176).
+  scripts/build.sh --no-type-check
 
   mkdir -p artifacts/logs
   purchasing_log="$root/artifacts/logs/e2e-purchasing.log"

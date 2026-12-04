@@ -16,7 +16,7 @@ commerce.
 - **The cell knows no commerce.** The control plane changes a tenant through the
   [provisioning API](tenant-lifecycle.md#provisioning-api): its quotas, its read-only state, a resume
   and a deletion. A cell never counts days for billing.
-- **The cell's copy of the subscription** _(planned for M34)_. The cell keeps the plan, the state and the next
+- **The cell's copy of the subscription.** The cell keeps the plan, the state and the next
   date that the control plane sends it, only to show them. It counts no day with them, see
   [what a tenant administrator sees](#what-a-tenant-administrator-sees).
 - **Runs as jobs.** A job checks each subscription's next date every hour, so a restart or an outage
@@ -80,12 +80,16 @@ A subscription is in one of these states, and each state says how the tenant wor
   the audit record `subscription.pastDue` and gives 14 days of grace. `pastDue` ends in `readOnly` after
   those 14 days, and `cancelled` ends in `readOnly` at its next date.
 - **A past-due banner** _(planned for M34)_. A `pastDue` tenant's administrators see a banner that links the operator's billing page.
+- **Expired on screen**. A subscription's `readOnly` state means its term ended unpaid, so its tag reads
+  Expired / Hết hạn. Read-only names the tenant's own status, which keeps its words and its `attention` tone in
+  the cell console and in the shell's banner. The state keeps the name `readOnly` in code and docs.
 - **A paid-through date makes the tenant active.** A date set through the
   [billing API](billing-api.md#setting-the-paid-through-date) makes a `trialing`, `pastDue`, `readOnly` or
   `cancelled` subscription `active` at once, in the call's own transaction, see
   [D168](../decisions/d168-billing-is-the-operators-own-system-and-axis-keeps-plans-as-quotas-the-clock-and-a-billing-api.md).
   The move writes the audit record `subscription.active`, with the billing client as its actor, and queues
-  `writeQuotas`, so the tenant gets the plan's quotas. From `pastDue` or `readOnly` it also queues
+  `writeQuotas`, so the tenant gets the plan's quotas, and `writeSubscription`, so the cell's copy shows the
+  new state. From `pastDue` or `readOnly` it also queues
   `resumeTenant`, which calls the cell's resume with the key `resume:<step id>`. The job queue retries a failed
   call with the same key. The job does nothing once a later move has changed the step id. The move sets
   `paid_through` and sets `next_at` to the start of the day after that date in UTC. An `active` subscription
@@ -153,25 +157,56 @@ and `POST /api/cell/tenants/{id}/read-only` set and `resume` clears.
 
 ## What a tenant administrator sees
 
-_(planned for M34)_
-
-A tenant administrator sees the tenant's plan and subscription in the tenant's administration. They see what
+A tenant administrator can read the tenant's plan and subscription from the tenant's own host, so they see what
 the tenant has and when its next step comes, without asking the operator.
 
-- **Where.** The Usage section of the users page, see
+- **Where**. The Usage section of the users page, see
   [export data and usage](platform-pages.md#export-data-and-usage).
-- **What.** The plan's name in the person's language. Each quota with its use, as
-  [the usage route](tenant-quotas.md#usage) answers. The state, and the next date. The next date is the
-  trial's end, the day after the paid-through date, or the next step of the clock.
-- **From the control plane.** A cell never calls the control plane. The control plane sends the plan, the
-  state and the next date through the [provisioning API](tenant-lifecycle.md#provisioning-api). It sends them
-  with each move of the clock, each [plan call](billing-api.md#setting-the-plan-and-add-ons) and the nightly
-  [quota sync](plans.md#from-a-plan-to-the-quotas).
-- **The billing page.** A link to the operator's billing page, the `billingUrl` of `GET /api/me`. The link
+- **The plan**. A strip of two facts, a `TermList` with `row`. **Plan** / **Gói dịch vụ** shows the plan's name
+  in the person's language, through `localized`, with the state's `StatusTag` beside it. The next date follows,
+  under the term that the state names. It reads as a date that is data, through `formatValue` with
+  `type: 'date'` and no relative words, see [shown values](frontend.md#shown-values). Each quota with its use
+  comes below the strip, as [the usage route](tenant-quotas.md#usage) answers.
+- **Each state**. The tag and the next date's term depend on the state:
+
+  | State | Tag | Tone | Next date's term | The date |
+  | --- | --- | --- | --- | --- |
+  | `trialing` | Trial / Dùng thử | `neutral` | Trial ends / Hết dùng thử | The trial's end |
+  | `active` | Active / Đang hoạt động | `success` | Paid through / Đã thanh toán đến | The paid-through date |
+  | `pastDue` | Payment overdue / Quá hạn thanh toán | `attention` | Read-only from / Chỉ xem từ | The end of the 14 days of grace |
+  | `readOnly` | Expired / Hết hạn | `danger` | Deleted unless paid by / Bị xóa nếu chưa thanh toán trước | The deletion |
+  | `cancelled` | Cancelled / Đã hủy | `muted` | Read-only from / Chỉ xem từ | The day after the paid-through date |
+
+  A read-only tenant's shell also shows its banner, see [the read-only tenant](#the-read-only-tenant). The
+  section adds nothing to it.
+- **The route.** `GET /api/tenant/usage` also answers `subscription`:
+  `{ planName: { <locale>: <name> }, state: 'trialing' | 'active' | 'pastDue' | 'readOnly' | 'cancelled', nextAt }`,
+  or `null` for a tenant with no copy, see [the route that stores it](tenant-lifecycle.md#routes). `nextAt` is the date
+  that the state's term names: the paid-through date for `active`, and the next date of the clock for the others. The
+  route passes it on as sent, and the SPA counts no day. The copy keeps no read-only flag of its own: while the tenant's
+  status is `readOnly`, the route answers the state `readOnly`, so it never disagrees with `tenantStatus` of `GET /api/me`.
+- **From the control plane.** A cell never calls the control plane. The `writeSubscription` job sends the plan,
+  the state and the next date with one `PUT /api/cell/tenants/{id}/subscription` through the
+  [provisioning API](tenant-lifecycle.md#provisioning-api). The call sets the whole copy, so a repeat writes the same row.
+  - **The plan's name** is the pinned plan's, in each locale. A subscription that pins no plan, such as a trial,
+    sends the name of the newest trial plan, as [the trial's quotas](plans.md#from-a-plan-to-the-quotas) says.
+  - **The date** is the paid-through date at 00:00 UTC for `active`, and the subscription's next date for every
+    other state: the trial's end, the end of the grace, the deletion, or the day after the paid-through date.
+  - **When it is queued**, in the transaction of the change: when provisioning marks the sign-up `ready`, because the
+    tenant is in its cell then, each move of the clock, the billing API's
+    [paid-through, end](billing-api.md#setting-the-paid-through-date) and [plan](billing-api.md#setting-the-plan-and-add-ons)
+    calls, `trial extend`, and each night the [quota sync](plans.md#from-a-plan-to-the-quotas), so a lost call is
+    corrected within a day.
+  - **No call** for a subscription that is `deleting` or `deleted`, so a move into either sends nothing, and for a
+    tenant with no row in the region directory, whose job succeeds because the copy has nowhere to go yet.
+  - **A failed call** fails the job and the job queue retries it. The warning names the subscription and the cell,
+    never the tenant. The job changes no subscription, so it writes no audit record.
+- **The billing page**. A link to the operator's billing page, the `billingUrl` of `GET /api/me`. The link
   comes from the cell setting `Cell:BillingPageUrl`, see [cell settings](host-settings.md#cell-settings).
   Without that setting, no billing link shows.
-- **No subscription.** A tenant with no subscription in the control plane shows no plan, state, next date or
-  link.
+- **No subscription**. A tenant with no subscription in the control plane, such as one that an operator creates
+  in the cell console, has `subscription: null`. Its section is headed Usage and shows the quotas and the charts
+  only, with no plan, next date or billing link.
 
 ## Emails
 

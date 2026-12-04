@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Axis.Configuration.Tests;
 using Axis.Data.Audit;
 using Axis.Processes.Instances;
 using Axis.Processes.Work;
@@ -8,8 +9,6 @@ namespace Axis.Integration.Tests;
 public sealed class ProcessRaiseEventStepTests(ProcessStepFixture fixture) : IClassFixture<ProcessStepFixture>
 {
     private static readonly TimeSpan _shortLease = TimeSpan.FromSeconds(1);
-
-    private static readonly TimeSpan _afterShortLease = TimeSpan.FromSeconds(1.5);
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
@@ -70,9 +69,9 @@ public sealed class ProcessRaiseEventStepTests(ProcessStepFixture fixture) : ICl
         Assert.Equal(["announce", "done"], history.Select(row => row.Step));
         var row = history[0];
         Assert.Equal((1L, (string?)null, (string?)null), (row.Revision, row.Decision, row.Error));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             new JsonObject { ["next"] = "done", ["eventId"] = occurrence.Id },
-            JsonNode.Parse(row.Output!)));
+            JsonNode.Parse(row.Output!));
 
         // The occurrence was raised at the start of the step's transaction, as its history row started.
         Assert.Equal(
@@ -90,7 +89,7 @@ public sealed class ProcessRaiseEventStepTests(ProcessStepFixture fixture) : ICl
             "SELECT details::text FROM axis.audit_records WHERE process_instance_id = @id AND action = @action AND actor = 'system'",
             ("id", instanceId),
             ("action", AuditActions.ProcessStepCompleted));
-        Assert.True(JsonNode.DeepEquals(new JsonObject { ["step"] = "announce", ["next"] = "done" }, JsonNode.Parse(details!)));
+        JsonAssert.Equal(new JsonObject { ["step"] = "announce", ["next"] = "done" }, JsonNode.Parse(details!));
     }
 
     [Fact]
@@ -133,7 +132,7 @@ public sealed class ProcessRaiseEventStepTests(ProcessStepFixture fixture) : ICl
         Assert.Equal(instanceId, stalled?.ProcessInstanceId);
         Assert.Empty(await EventsAsync(instanceId));
 
-        await Task.Delay(_afterShortLease, CancellationToken);
+        await WorkItemLeases.WaitUntilEndedAsync(fixture.DataSource, stalled!.Id);
         await fixture.RunUntilIdleAsync(CancellationToken);
 
         var occurrence = Assert.Single(await EventsAsync(instanceId));

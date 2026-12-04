@@ -84,7 +84,7 @@ public sealed class StudioModuleLayerTests(PostgreSqlFixture database) : IClassF
             }
             """)!;
         ((JsonArray)expected["steps"]!).Add(step.DeepClone());
-        Assert.True(JsonNode.DeepEquals(expected, layer["changes"]), layer["changes"]!.ToJsonString());
+        JsonAssert.Equal(expected, layer["changes"]);
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public sealed class StudioModuleLayerTests(PostgreSqlFixture database) : IClassF
         var body = JsonNode.Parse(await response.Content.ReadAsStringAsync(CancellationToken))!;
         Assert.Null(body["file"]);
         Assert.Null(body["version"]);
-        Assert.False(response.Headers.Contains("ETag"));
+        Assert.DoesNotContain(response.Headers, header => string.Equals(header.Key, "ETag", StringComparison.OrdinalIgnoreCase));
         Assert.False(File.Exists(Path.Combine(folder.Path, LayerFile)));
     }
 
@@ -237,7 +237,7 @@ public sealed class StudioModuleLayerTests(PostgreSqlFixture database) : IClassF
             { "steps": [ { "name": "review", "outcomes": [ { "name": "approve", "next": "financeReview" } ] } ] }
             """)!;
         var layer = JsonNode.Parse(layerBytes)!;
-        Assert.True(JsonNode.DeepEquals(expected, layer["changes"]), layer["changes"]!.ToJsonString());
+        JsonAssert.Equal(expected, layer["changes"]);
     }
 
     [Fact]
@@ -286,7 +286,7 @@ public sealed class StudioModuleLayerTests(PostgreSqlFixture database) : IClassF
         var body = JsonNode.Parse(await response.Content.ReadAsStringAsync(CancellationToken))!;
         Assert.Null(body["file"]);
         Assert.Null(body["version"]);
-        Assert.False(response.Headers.Contains("ETag"));
+        Assert.DoesNotContain(response.Headers, header => string.Equals(header.Key, "ETag", StringComparison.OrdinalIgnoreCase));
         Assert.False(File.Exists(Path.Combine(folder.Path, LayerFile)));
     }
 
@@ -310,7 +310,7 @@ public sealed class StudioModuleLayerTests(PostgreSqlFixture database) : IClassF
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var body = JsonNode.Parse(await response.Content.ReadAsStringAsync(CancellationToken))!;
         Assert.Null(body["file"]);
-        Assert.False(response.Headers.Contains("ETag"));
+        Assert.DoesNotContain(response.Headers, header => string.Equals(header.Key, "ETag", StringComparison.OrdinalIgnoreCase));
         Assert.False(File.Exists(path));
     }
 
@@ -409,7 +409,7 @@ public sealed class StudioModuleLayerTests(PostgreSqlFixture database) : IClassF
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var layer = JsonNode.Parse(File.ReadAllBytes(Path.Combine(folder.Path, TextLayerFile)))!;
         var expected = JsonNode.Parse($$"""{ "texts": { "{{NameKey}}": "Title" } }""")!;
-        Assert.True(JsonNode.DeepEquals(expected, layer["changes"]), layer["changes"]!.ToJsonString());
+        JsonAssert.Equal(expected, layer["changes"]);
         using var read = await client.GetAsync(new Uri($"{Url}/{TextId}", UriKind.Relative), CancellationToken);
         var answer = JsonNode.Parse(await read.Content.ReadAsStringAsync(CancellationToken))!;
         Assert.Equal("Budget", (string?)answer["content"]!["texts"]![LabelKey]);

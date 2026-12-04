@@ -45,7 +45,8 @@ public sealed class AdminTenantPurgeTests(KeycloakFixture keycloak, PostgreSqlFi
         foreach (var realm in _realms)
         {
             using var response = await SendAsync(http, token, HttpMethod.Delete, $"admin/realms/{realm}");
-            Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+            Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+                $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
         }
 
         _handler.Dispose();
@@ -287,7 +288,7 @@ public sealed class AdminTenantPurgeTests(KeycloakFixture keycloak, PostgreSqlFi
         _realms.Add(id);
         var created = await scenario.RunAsync(
             AdminScenario.CreateArgs(id, $"{id}.example.test", $"extra-{id}.example.test"), identityProvider: _handler, extra: Settings(studio));
-        Assert.Equal(0, created.Exit);
+        created.AssertExit(0);
         await WriteStudioFileAsync(studio, id);
         return id;
     }
@@ -298,7 +299,7 @@ public sealed class AdminTenantPurgeTests(KeycloakFixture keycloak, PostgreSqlFi
         var preview = scenario.NewTenantId();
         var created = await scenario.RunAsync(
             AdminScenario.PreviewArgs(preview, id, $"{preview}.example.test"), identityProvider: _handler, extra: Settings(studio));
-        Assert.Equal(0, created.Exit);
+        created.AssertExit(0);
         await WriteStudioFileAsync(studio, preview);
         return (id, preview);
     }
@@ -315,6 +316,7 @@ public sealed class AdminTenantPurgeTests(KeycloakFixture keycloak, PostgreSqlFi
         string[] statements =
         [
             $"INSERT INTO platform.tenant_quotas (tenant_id, quota, value) VALUES ('{id}', 'users', 5)",
+            $"INSERT INTO platform.tenant_subscriptions (tenant_id, plan_name_en, plan_name_vi, state, next_at, updated_at) VALUES ('{id}', 'Team', 'Nhóm', 'active', now(), now())",
             $"INSERT INTO platform.tenant_leases (lease_id, tenant_id, quota, holder, expires_at) VALUES (gen_random_uuid(), '{id}', 'work-items', 'host-1', now() + interval '1 hour')",
             $"INSERT INTO platform.tenant_usage (tenant_id, day) VALUES ('{id}', current_date)",
             $"INSERT INTO platform.tenant_token_usage (tenant_id, day, binding, model, own_key, input_tokens, output_tokens) VALUES ('{id}', current_date, 'main', 'model-1', false, 3, 4)",

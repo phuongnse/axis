@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using Axis.Configuration.Tests;
 using Axis.Data.Audit;
 using Axis.Processes.Instances;
 using Axis.Server.Tests;
@@ -64,9 +65,9 @@ public sealed class TaskEscalationTests(TaskApiFixture fixture) : IClassFixture<
 
         var (actor, actorName, details) = Assert.Single(await fixture.AuditRecordsAsync(TenantA, instance, AuditActions.TaskReassigned));
         Assert.Equal((AuditActors.System, null), (actor, actorName));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             JsonNode.Parse($$"""{ "taskId": "{{task:D}}", "from": { "user": "maria" }, "to": { "role": "reviewer" }, "escalation": 0 }"""),
-            JsonNode.Parse(details)));
+            JsonNode.Parse(details));
 
         var history = await fixture.HistoryAsync(TenantA, instance);
         Assert.Equal(["decide", "decide"], history.Select(row => row.Step));
@@ -75,10 +76,10 @@ public sealed class TaskEscalationTests(TaskApiFixture fixture) : IClassFixture<
         Assert.Null(escalated.Decision);
         Assert.Null(escalated.Error);
         Assert.True(escalated.FinishedAfterStart);
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             JsonNode.Parse($$"""{ "subjectId": "{{subject:D}}", "subjectVersion": null }"""),
-            JsonNode.Parse(escalated.Input)));
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse("""{ "escalation": 0 }"""), JsonNode.Parse(escalated.Output!)));
+            JsonNode.Parse(escalated.Input));
+        JsonAssert.Equal(JsonNode.Parse("""{ "escalation": 0 }"""), JsonNode.Parse(escalated.Output!));
     }
 
     [Fact]
@@ -92,9 +93,9 @@ public sealed class TaskEscalationTests(TaskApiFixture fixture) : IClassFixture<
         Assert.Equal(("user", "maria"), await AssigneeAsync(task));
         var (actor, _, details) = Assert.Single(await fixture.AuditRecordsAsync(TenantA, instance, AuditActions.TaskReassigned));
         Assert.Equal(AuditActors.System, actor);
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             JsonNode.Parse($$"""{ "taskId": "{{task:D}}", "from": { "role": "finance" }, "to": { "user": "maria" }, "escalation": 0 }"""),
-            JsonNode.Parse(details)));
+            JsonNode.Parse(details));
     }
 
     [Theory]
@@ -166,18 +167,18 @@ public sealed class TaskEscalationTests(TaskApiFixture fixture) : IClassFixture<
 
         // The escalation gives no kind, so its notification is information.
         Assert.Equal("info", await fixture.ScalarAsync(TenantA, "SELECT kind FROM axis.notifications WHERE id = @id", ("id", notification.Id)));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             JsonNode.Parse($$"""{ "title": "{{RequestTitle(subject)}}", "amount": null }"""),
-            JsonNode.Parse(notification.Values)));
+            JsonNode.Parse(notification.Values));
         Assert.Equal(("user", "maria"), await AssigneeAsync(task));
         Assert.Equal(ProcessTasks.Open, await StateAsync(task));
         Assert.Empty(await fixture.AuditRecordsAsync(TenantA, instance, AuditActions.TaskReassigned));
         var after = await fixture.SnapshotAsync(TenantA, instance);
         Assert.Equal((ProcessStarts.Waiting, "decide", waiting.Revision), (after.State, after.Step, after.Revision));
         var escalated = Assert.Single(await fixture.HistoryAsync(TenantA, instance), row => row.Output is not null && row.Output.Contains("escalation", StringComparison.Ordinal));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             JsonNode.Parse($$"""{ "escalation": 0, "notificationId": "{{notification.Id:D}}" }"""),
-            JsonNode.Parse(escalated.Output!)));
+            JsonNode.Parse(escalated.Output!));
 
         await MakeEscalationDueAsync(task, 1);
 
@@ -187,9 +188,9 @@ public sealed class TaskEscalationTests(TaskApiFixture fixture) : IClassFixture<
         Assert.Equal(ProcessTasks.Open, await StateAsync(task));
         var (actor, _, details) = Assert.Single(await fixture.AuditRecordsAsync(TenantA, instance, AuditActions.TaskReassigned));
         Assert.Equal(AuditActors.System, actor);
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             JsonNode.Parse($$"""{ "taskId": "{{task:D}}", "from": { "user": "maria" }, "to": { "role": "finance" }, "escalation": 1 }"""),
-            JsonNode.Parse(details)));
+            JsonNode.Parse(details));
         Assert.Equal(1L, (long)(await fixture.ScalarAsync(TenantA, "SELECT count(*) FROM axis.notifications WHERE \"values\"->>'title' = @title", ("title", RequestTitle(subject))))!);
         Assert.Equal(["task.deadline"], (await ItemsAsync(task)).Select(item => item.Kind));
     }

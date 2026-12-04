@@ -77,6 +77,13 @@ async function openRevoke(user: ReturnType<typeof userEvent.setup>, clientId: st
   return screen.findByRole('dialog')
 }
 
+/** The Revoke… button of the row of `clientId`, which is an icon button named by its tooltip. */
+async function revokeButton(clientId: string) {
+  const row = (await screen.findByText(clientId)).closest('tr')!
+  expect(within(row).queryByRole('button', { name: 'Actions' })).toBeNull()
+  return within(row).getByRole('button', { name: 'Revoke…' })
+}
+
 const none: TenantOutsideClients = { outsideClients: 'none', allowedClients: [], clientDocumentDomains: [] }
 
 function renderTab(initial: TenantOutsideClients, address = '/users') {
@@ -99,7 +106,6 @@ async function allowClient(user: ReturnType<typeof userEvent.setup>, clientId: s
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('ConnectedAppsTab', () => {
@@ -281,6 +287,16 @@ describe('ConnectedAppsTab', () => {
     expect(
       await screen.findByText('No app has consent yet. People give consent when they connect an MCP client.'),
     ).toBeVisible()
+  })
+
+  it('draws Revoke… as the disconnect icon in dangerText, with no Actions menu', async () => {
+    stubServer({ apps: [() => json({ items: [draftHelper] }), noApps] })
+    renderTab(none)
+
+    const revoke = await revokeButton('claude/desktop')
+
+    expect(revoke.querySelector('.anticon-disconnect')).not.toBeNull()
+    expect(revoke).toHaveStyle({ color: designTokensFor('light').colour.dangerText })
   })
 
   it('finishes the Revoke dialog in a solid red Revoke', async () => {

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- __ROOT__ and __ERROR_CONTEXT__ are replaced before the report reads this file. -->
+<testsuites name="e2e" tests="1" failures="1" time="3.2">
+    <testsuite name="specs/sample.spec.ts" tests="1" failures="1" errors="0" skipped="0" time="3.2">
+        <testcase name="shows the page" classname="specs/sample.spec.ts" file="specs/sample.spec.ts" line="3" time="3.2">
+            <failure message="Error: expect(locator).toBeVisible() failed"><![CDATA[  1) [chromium] › specs/sample.spec.ts:3:5 › shows the page
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('heading', { name: 'Requests' })
+    Expected: visible
+    Received: <element(s) not found>
+    Timeout: 5000ms
+
+    Call log:
+      - Expect "toBeVisible" with timeout 5000ms
+      - waiting for getByRole('heading', { name: 'Requests' })
+
+      3 |   await page.goto('/requests')
+    > 4 |   await expect(page.getByRole('heading', { name: 'Requests' })).toBeVisible()
+        |                                                                ^
+      5 |
+
+        at __ROOT__/tests/e2e/specs/sample.spec.ts:3:5
+
+    attachment #1: trace (application/zip) ---------------------------------------
+    results/sample/trace.zip
+    Error Context: results/sample/error-context.md]]></failure>
+            <system-out>[[ATTACHMENT|__ERROR_CONTEXT__]]</system-out>
+        </testcase>
+    </testsuite>
+</testsuites>

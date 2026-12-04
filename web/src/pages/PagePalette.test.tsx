@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
+import { buttonVariant } from '../test/antd'
 import { PagePalette } from './PagePalette'
 
 function renderPalette(value: Record<string, unknown>) {
@@ -30,8 +31,8 @@ describe('PagePalette', () => {
   it('draws each widget type as a secondary button', () => {
     renderPalette({ widgets: [{ type: 'taskInbox' }] })
 
-    expect(screen.getByTestId('studio-palette-table')).toHaveClass('ant-btn-variant-outlined')
-    expect(screen.getByTestId('studio-palette-table')).not.toHaveClass('ant-btn-variant-text')
+    expect(buttonVariant(screen.getByTestId('studio-palette-table'))).toBe('outlined')
+    expect(buttonVariant(screen.getByTestId('studio-palette-table'))).not.toBe('text')
   })
 
   it('inserts a type after the selected widget and selects it, on a click', async () => {

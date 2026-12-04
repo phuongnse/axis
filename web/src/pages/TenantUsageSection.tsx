@@ -1,19 +1,52 @@
 import { Flex, Progress, Typography } from 'antd'
-import { useEffect, useState } from 'react'
-import { TenantUsageDayTable } from '../platform/TenantUsageDayTable'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { AxisButton } from '../platform/AxisButton'
+import { AxisTable, type AxisColumn } from '../platform/AxisTable'
+import { Chart } from '../platform/Chart'
+import { useCurrentUser } from '../platform/currentUser'
+import { EmptyDash } from '../platform/EmptyValue'
+import { EmptyState } from '../platform/EmptyState'
+import { formatValue } from '../platform/formatValue'
+import { numberColumn } from '../platform/numberColumn'
 import { SectionPart } from '../platform/SectionParts'
-import { useText } from '../platform/texts'
+import { localized } from '../platform/site'
 import { StatusTag } from '../platform/StatusTag'
-import { fetchTenantUsage, formatBytes, type TenantQuotaUse, type TenantUsage } from '../platform/tenantUsage'
+import { TermList } from '../platform/TermList'
+import { useText } from '../platform/texts'
+import { useDesignTokens } from '../platform/themeMode'
+import {
+  fetchTenantUsage,
+  formatBytes,
+  formatQuotaAmount,
+  nextDay,
+  quotaLevel,
+  subscriptionStateTones,
+  type TenantSubscription,
+  type TenantQuotaUse,
+  type TenantUsage,
+  type TenantUsageDay,
+} from '../platform/tenantUsage'
 import { usePlatform } from './context'
+
+/** A quota of the usage table, keyed by the quota's key. */
+type QuotaRow = { key: string } & TenantQuotaUse
+
+/** The bytes in a megabyte. The storage chart plots megabytes, so its axis steps fall on round sizes. */
+const megabyte = 1024 ** 2
 
 /**
  * The "Usage" section of the users page for an administrator in a cell tenant. It renders nothing unless
- * `GET /api/tenant/usage` answers `200`, so it stays hidden outside a cell and for a non-administrator.
+ * `GET /api/tenant/usage` answers `200`, so it stays hidden outside a cell and for a non-administrator. Its quota table
+ * and its last 30 days follow docs/reference/platform-pages.md#export-data-and-usage. With a subscription it is headed
+ * "Plan and usage", opens with the plan strip, and carries Open billing page when `GET /api/me` gives a `billingUrl`. A
+ * tenant with no subscription keeps the heading "Usage", with no plan and no link, see
+ * docs/reference/subscriptions.md#what-a-tenant-administrator-sees.
  */
 export function TenantUsageSection() {
   const t = useText()
   const { locale } = usePlatform().current
+  const { colour } = useDesignTokens()
+  const user = useCurrentUser()
   const [usage, setUsage] = useState<TenantUsage | null>(null)
 
   useEffect(() => {
@@ -37,48 +70,178 @@ export function TenantUsageSection() {
     return null
   }
 
-  const amount = (key: string, value: number) =>
-    key === 'storage' ? formatBytes(value, locale) : value.toLocaleString(locale)
+  const quotas: QuotaRow[] = Object.entries(usage.quotas).map(([key, quota]) => ({ key, ...quota }))
+  const columns: AxisColumn<QuotaRow>[] = [
+    {
+      key: 'quota',
+      kind: 'fixed',
+      title: t('shell.users.usage.quotas.quota'),
+      render: (_value, row) => t(`shell.users.usage.quota.${row.key}`),
+    },
+    {
+      key: 'used',
+      kind: 'fixed',
+      ...numberColumn,
+      title: t('shell.users.usage.quotas.used'),
+      render: (_value, row) => (row.used === null ? <EmptyDash /> : formatQuotaAmount(row.key, row.used, locale)),
+    },
+    {
+      key: 'limit',
+      kind: 'fixed',
+      ...numberColumn,
+      title: t('shell.users.usage.quotas.limit'),
+      render: (_value, row) =>
+        row.limit === null ? t('shell.users.usage.noLimit') : formatQuotaAmount(row.key, row.limit, locale),
+    },
+    {
+      // The last column takes the width the others leave, since the table has no free text.
+      key: 'share',
+      kind: 'fixed',
+      title: t('shell.users.usage.quotas.share'),
+      render: (_value, row) => {
+        const level = quotaLevel(row)
+        if (level === null || row.limit === null || row.used === null) {
+          return <EmptyDash />
+        }
+        return (
+          <Progress
+            percent={row.limit === 0 ? 100 : Math.min(100, (row.used / row.limit) * 100)}
+            showInfo={false}
+            size={{ height: 6 }}
+            strokeColor={colour[level]}
+            aria-label={t(`shell.users.usage.quota.${row.key}`)}
+            data-tone={level}
+          />
+        )
+      },
+    },
+  ]
 
-  function quotaRow(key: string, { limit, used }: TenantQuotaUse) {
-    const name = t(`shell.users.usage.quota.${key}`)
-    const atLimit = limit !== null && used !== null && used >= limit
-    let lines: string[]
-    if (limit === null) {
-      lines = used === null ? [t('shell.users.usage.noLimit')] : [t('shell.users.usage.noLimit'), amount(key, used)]
-    } else if (used === null) {
-      lines = [amount(key, limit)]
-    } else {
-      lines = [
-        t('shell.users.usage.usedOfLimit').replace('{used}', amount(key, used)).replace('{limit}', amount(key, limit)),
-      ]
-    }
-    return (
-      <Flex key={key} vertical gap="small" data-testid={`tenant-usage-quota-${key}`}>
-        <Typography.Text strong>{name}</Typography.Text>
-        {limit !== null && used !== null && (
-          <Progress percent={atLimit ? 100 : (used / limit) * 100} showInfo={false} aria-label={name} />
-        )}
-        <Flex gap="small" align="center" wrap>
-          <Flex vertical>
-            {lines.map((line, index) => (
-              <Typography.Text key={index}>{line}</Typography.Text>
-            ))}
-          </Flex>
-          {atLimit && <StatusTag tone="attention">{t('shell.users.usage.atLimit')}</StatusTag>}
-        </Flex>
-      </Flex>
-    )
-  }
+  const { subscription } = usage
+  const billingUrl = subscription ? user?.billingUrl : null
 
   return (
-    <SectionPart testName="tenant-usage" heading={{ title: t('shell.users.usage.title') }}>
+    <SectionPart
+      testName="tenant-usage"
+      heading={{ title: t(subscription ? 'shell.users.usage.titleWithPlan' : 'shell.users.usage.title') }}
+      action={
+        billingUrl ? (
+          <AxisButton role="secondary" href={billingUrl}>
+            {t('shell.users.usage.billing')}
+          </AxisButton>
+        ) : undefined
+      }
+    >
       <Flex vertical gap="middle">
-        <Flex vertical gap="middle">
-          {Object.entries(usage.quotas).map(([key, quota]) => quotaRow(key, quota))}
-        </Flex>
-        <TenantUsageDayTable days={usage.days} locale={locale} testId="tenant-usage-days" />
+        {subscription && <TenantPlan subscription={subscription} locale={locale} />}
+        <AxisTable<QuotaRow>
+          testId="tenant-usage-quotas"
+          rowKey={(row) => row.key}
+          dataSource={quotas}
+          columns={columns}
+        />
+        <TenantUsageDays days={usage.days} locale={locale} />
       </Flex>
     </SectionPart>
+  )
+}
+
+/**
+ * The plan strip: Plan, the plan's name with its state's tag, and the next date under the term that the state names, see
+ * docs/reference/subscriptions.md#what-a-tenant-administrator-sees. The date is the UTC day of `nextAt`, shown as data
+ * through `formatValue`. `data-testid` is `tenant-usage-plan`.
+ */
+function TenantPlan({ subscription, locale }: { subscription: TenantSubscription; locale: string }) {
+  const t = useText()
+  const { state } = subscription
+  return (
+    <div data-testid="tenant-usage-plan">
+      <TermList
+        row
+        terms={[
+          {
+            key: 'plan',
+            term: t('shell.users.usage.plan'),
+            value: (
+              <Flex gap="small" align="center">
+                {localized(subscription.planName, locale)}
+                <StatusTag tone={subscriptionStateTones[state]}>{t(`shell.users.usage.state.${state}`)}</StatusTag>
+              </Flex>
+            ),
+          },
+          {
+            key: 'next',
+            term: t(`shell.users.usage.next.${state}`),
+            value: formatValue({ name: 'nextAt', type: 'date' }, nextDay(subscription.nextAt), {}, { locale, text: t }),
+          },
+        ]}
+      />
+    </div>
+  )
+}
+
+/**
+ * The last 30 days of the usage, under the quotas: two line charts, Storage and Activity, with their names muted above,
+ * or the empty state when no day is recorded, see docs/reference/platform-pages.md#export-data-and-usage. The API sends
+ * the newest day first, and the charts run oldest first. `data-testid` is `tenant-usage-days`, which holds the heading,
+ * the charts and the empty state.
+ */
+function TenantUsageDays({ days, locale }: { days: TenantUsageDay[]; locale: string }) {
+  const t = useText()
+  const { colour, spacing } = useDesignTokens()
+  const chart = useMemo(() => {
+    const oldest = [...days].reverse()
+    return {
+      categories: oldest.map((day) => formatValue({ name: 'day', type: 'date' }, day.day, {}, { locale, text: t })),
+      storage: [
+        {
+          label: t('shell.users.usage.day.databaseBytes'),
+          values: oldest.map((day) => day.databaseBytes / megabyte),
+        },
+        { label: t('shell.users.usage.day.fileBytes'), values: oldest.map((day) => day.fileBytes / megabyte) },
+      ],
+      activity: [
+        { label: t('shell.users.usage.day.emailsSent'), values: oldest.map((day) => day.emailsSent) },
+        { label: t('shell.users.usage.day.connectorCalls'), values: oldest.map((day) => day.connectorCalls) },
+        { label: t('shell.users.usage.day.workItemsRun'), values: oldest.map((day) => day.workItemsRun) },
+      ],
+    }
+  }, [days, locale, t])
+  // The formats are stable per locale, so the chart does not redraw on each render.
+  const storageFormat = useCallback((megabytes: number) => formatBytes(megabytes * megabyte, locale), [locale])
+  const countFormat = useCallback((value: number) => value.toLocaleString(locale), [locale])
+
+  return (
+    <Flex vertical gap={spacing.lg} data-testid="tenant-usage-days">
+      <Typography.Text strong>{t('shell.users.usage.days.title')}</Typography.Text>
+      {days.length === 0 ? (
+        <EmptyState text={t('shell.users.usage.noDays')} />
+      ) : (
+        <>
+          <div>
+            <span style={{ color: colour.textMuted }}>{t('shell.users.usage.days.storage')}</span>
+            <Chart
+              kind="line"
+              title={t('shell.users.usage.days.storage')}
+              categories={chart.categories}
+              series={chart.storage}
+              format={storageFormat}
+              categoryTitle={t('shell.users.usage.day.date')}
+            />
+          </div>
+          <div>
+            <span style={{ color: colour.textMuted }}>{t('shell.users.usage.days.activity')}</span>
+            <Chart
+              kind="line"
+              title={t('shell.users.usage.days.activity')}
+              categories={chart.categories}
+              series={chart.activity}
+              format={countFormat}
+              categoryTitle={t('shell.users.usage.day.date')}
+            />
+          </div>
+        </>
+      )}
+    </Flex>
   )
 }

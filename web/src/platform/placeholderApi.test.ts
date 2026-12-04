@@ -8,7 +8,8 @@ import {
   tableWidget,
   taskInboxWidget,
 } from '../designSystem/fixtures'
-import { apiFetch, setApiGuard } from './api'
+import { apiFetch } from './api'
+import { setApiGuard } from './apiGuard'
 import { fetchFormState } from './formState'
 import { fetchDeadLetters, fetchInstances } from './inspection'
 import { placeholderApi, placeholderPageValues } from './placeholderApi'
@@ -40,7 +41,6 @@ beforeEach(() => {
 })
 
 afterEach(() => {
-  setApiGuard(null)
   vi.unstubAllGlobals()
 })
 
@@ -136,7 +136,7 @@ describe('placeholderApi', () => {
       { name: 'details', visible: true },
     ])
     expect(Object.keys(state.fields)).toEqual(entity.fields.map((field) => field.name))
-    expect(Object.values(state.fields).every((field) => field.visible && !field.readOnly)).toBe(true)
+    expect(Object.values(state.fields).filter((field) => !field.visible || field.readOnly)).toEqual([])
     expect(state.errors).toEqual({})
   })
 

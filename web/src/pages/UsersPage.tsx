@@ -79,7 +79,7 @@ const userCommands: Record<Exclude<Command, 'resend'>, UserCommand> = {
  * the address, so reload and Back keep them, and a new search, filter or sort goes back to page 1, see
  * docs/reference/platform-pages.md#the-list and docs/reference/tables.md#tables. The display name is drawn by `PersonName`: a link
  * to the person's page, which shows their roles, followed by (you) on the administrator's own row. The Invite button opens the form that invites a person. A row's commands
- * are entries of its "…" row-actions menu. An invited account has Resend invitation. A row that is not disabled has Disable,
+ * are icon buttons named by their tooltips, see docs/reference/tables.md#tables. An invited account has Resend invitation. A row that is not disabled has Disable,
  * a disabled row has Enable, and an account has Reset authenticator. Each of these asks for a confirmation, then reloads
  * the list, because a resend gives the person a new id. Refresh, in the People table's toolbar, loads the list again. The page has two tabs. People holds the list and, below it, the
  * Export data and Usage sections for an administrator in a cell tenant and the Model key section where the installation
@@ -233,6 +233,7 @@ export function UsersPage() {
     return commands.map((command) => ({
       key: command,
       labelKey: `shell.users.${command}`,
+      meaning: command,
       onClick: () => setPending({ command, user: row }),
     }))
   }

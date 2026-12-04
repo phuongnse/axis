@@ -15,16 +15,17 @@ import {
   sitePath,
   tableWidget,
 } from '../designSystem/fixtures'
-import type { ChartProps } from './Chart'
+import type { ChartDrawingProps } from './ChartDrawing'
 import { FilterBar } from './FilterBar'
 import { PageLeaf } from './PageLeaf'
 import type { DataSourceParameter, EntityWidgetMetadata, FieldMetadata, WidgetMetadata } from './site'
 import { TextProvider } from './TextProvider'
 
-// The chart library is not under test here. The mock records what the widget hands to the chart.
+// The chart library is not under test here. The mock stands in for the drawing, so the real `Chart` and its data
+// table render, and it records what the widget hands to the chart.
 const drawn = vi.hoisted(() => ({ props: [] as unknown[] }))
-vi.mock('./Chart', () => ({
-  Chart: (props: ChartProps) => {
+vi.mock('./ChartDrawing', () => ({
+  default: (props: ChartDrawingProps) => {
     drawn.props.push(props)
     return <div role="img" aria-label={props.title} />
   },
@@ -186,7 +187,9 @@ describe('enum labels in widgets', () => {
         }
       }
       if (type === 'chart') {
-        const props = drawn.props[drawn.props.length - 1] as ChartProps
+        // The data table shows at once, and the lazily loaded drawing arrives after it.
+        await waitFor(() => expect(drawn.props.length).toBeGreaterThan(0))
+        const props = drawn.props[drawn.props.length - 1] as ChartDrawingProps
         expect(props.categories).toEqual(labels)
       }
     },

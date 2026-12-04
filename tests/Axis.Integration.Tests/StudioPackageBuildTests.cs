@@ -13,6 +13,7 @@ using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -461,24 +462,21 @@ public sealed class StudioPackageBuildTests(PostgreSqlFixture database) : IClass
     private static async Task<JsonDocument> ReadAsync(HttpResponseMessage response) =>
         JsonDocument.Parse(await response.Content.ReadAsStringAsync(CancellationToken));
 
-    // Polls the request through the API until it is succeeded or failed.
+    // Polls the request through the API until it is succeeded or failed, then returns its document.
     private static async Task<JsonDocument> WaitForFinalAsync(HttpClient client, string location)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(180);
-        while (DateTime.UtcNow < deadline)
-        {
-            var status = await GetAsync(client, location);
-            if (status.RootElement.GetProperty("status").GetString() is "succeeded" or "failed")
-            {
-                return status;
-            }
+        await WaitForAsync(
+            () => StatusAsync(client, location),
+            status => status is "succeeded" or "failed",
+            "The request did not end. Is the publisher running?",
+            TimeSpan.FromSeconds(180));
+        return await GetAsync(client, location);
+    }
 
-            status.Dispose();
-            await Task.Delay(200, CancellationToken);
-        }
-
-        Assert.Fail("The request did not end in time. Is the publisher running?");
-        return null!;
+    private static async Task<string?> StatusAsync(HttpClient client, string location)
+    {
+        using var status = await GetAsync(client, location);
+        return status.RootElement.GetProperty("status").GetString();
     }
 
     private static async Task<JsonDocument> GetAsync(HttpClient client, string location)

@@ -3,8 +3,12 @@ import type { APIRequest, APIRequestContext, Page } from "@playwright/test";
 import { csrfHeaders } from "../csrf";
 import { waitForDialog } from "../dialogs";
 import { expectShown, fieldLabel, fieldValue } from "../fields";
+import { applicationText } from "../picker-labels";
+import { chooseRowAction } from "../rows";
 import { expectChosen, pickOption } from "../select";
+import { serviceDesk } from "../server-settings";
 import { sessionFile, useSession, type SampleUser } from "../sessions";
+import { escapeRegExp, text, textPattern } from "../texts";
 
 // The service desk sample runs on the same platform as the other samples, with no platform code of its
 // own. Specs run in parallel against one database, so each test looks only for the tickets it creates.
@@ -104,15 +108,18 @@ test("requester submits a ticket, lead triages it to agent, agent resolves it, a
   baseURL,
 }) => {
   const title = `Zz Close ${runId()}`;
+  const titleLabel = await applicationText(serviceDesk, "ticket.title");
+  const statusLabel = await applicationText(serviceDesk, "ticket.status");
+  const resolveLabel = await applicationText(serviceDesk, "task.resolve");
   const id = await asUser(playwright.request, baseURL, "requester", (requester) =>
     createTicket(requester, title),
   );
 
   await useSession(page, "requester");
   await page.goto(`/service-desk/ticketform/${id}`);
-  await expect(page.getByLabel(fieldLabel("Title"))).toHaveValue(title);
+  await expect(page.getByLabel(fieldLabel(titleLabel))).toHaveValue(title);
   // Submit shows on the last step only.
-  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await page.getByRole("button", { name: text("shell.form.next"), exact: true }).click();
   await page.getByRole("button", { name: "Submit", exact: true }).click();
   await expect(page.getByTestId("form-started")).toBeVisible();
 
@@ -126,7 +133,7 @@ test("requester submits a ticket, lead triages it to agent, agent resolves it, a
   await useSession(page, "agent");
   await openTask(page, title, "Resolve ticket");
   await page.getByRole("textbox", { name: fieldLabel("Resolution") }).fill("Replaced the battery.");
-  await page.getByRole("button", { name: "Resolve", exact: true }).click();
+  await page.getByRole("button", { name: resolveLabel, exact: true }).click();
   await expect(page).toHaveURL(/\/service-desk\/mytasks$/);
 
   await useSession(page, "requester");
@@ -138,8 +145,8 @@ test("requester submits a ticket, lead triages it to agent, agent resolves it, a
   // The worker ends the process some time after the decision.
   await expect(async () => {
     await page.goto(`/service-desk/ticketform/${id}`);
-    await page.getByRole("button", { name: "Next", exact: true }).click();
-    await expectChosen(page.getByRole('combobox', { name: 'Status', exact: true }), "closed", { timeout: 1_000 });
+    await page.getByRole("button", { name: text("shell.form.next"), exact: true }).click();
+    await expectChosen(page.getByRole('combobox', { name: statusLabel, exact: true }), "closed", { timeout: 1_000 });
   }).toPass({ timeout: 30_000 });
 });
 
@@ -161,15 +168,15 @@ test("lead claims a triage task so lead-2 no longer lists it, then reassigns it 
   await openTask(page, title, "Triage ticket");
   // The outcomes stay on the heading, so Claim, Release and Reassign… fold into its More actions menu.
   const heading = page.getByTestId("page-actions");
-  const more = page.getByRole("menu", { name: "More actions", exact: true });
-  await heading.getByRole("button", { name: "More actions", exact: true }).click();
-  await more.getByRole("menuitem", { name: "Claim", exact: true }).click();
+  const more = page.getByRole("menu", { name: text("shell.actionRow.more"), exact: true });
+  await heading.getByRole("button", { name: text("shell.actionRow.more"), exact: true }).click();
+  await more.getByRole("menuitem", { name: text("shell.task.claim"), exact: true }).click();
   // After the claim the menu holds Release and Reassign…, and no Claim in the menu or on the page.
-  await heading.getByRole("button", { name: "More actions", exact: true }).click();
-  await expect(more.getByRole("menuitem", { name: "Release", exact: true })).toBeVisible();
-  await expect(more.getByRole("menuitem", { name: "Reassign…", exact: true })).toBeVisible();
-  await expect(more.getByRole("menuitem", { name: "Claim", exact: true })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Claim", exact: true })).toHaveCount(0);
+  await heading.getByRole("button", { name: text("shell.actionRow.more"), exact: true }).click();
+  await expect(more.getByRole("menuitem", { name: text("shell.task.release"), exact: true })).toBeVisible();
+  await expect(more.getByRole("menuitem", { name: text("shell.task.reassign"), exact: true })).toBeVisible();
+  await expect(more.getByRole("menuitem", { name: text("shell.task.claim"), exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: text("shell.task.claim"), exact: true })).toHaveCount(0);
   await page.keyboard.press("Escape");
 
   // The claim hides the task from the other lead.
@@ -196,20 +203,22 @@ test("lead claims a triage task so lead-2 no longer lists it, then reassigns it 
     await page.goto("/service-desk/mytasks?pageSize=100");
     await expect(row).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 30_000 });
-  await expect(row.getByText(/^Claimed by .+ \(you\)$/)).toBeVisible();
+  // The pattern keeps the "(you)" tag that the claimer's name is followed by.
+  const claimedByYou = new RegExp(`${textPattern("shell.tasks.claimedBy").source.slice(0, -1)} ${escapeRegExp(text("shell.person.you"))}$`);
+  await expect(row.getByText(claimedByYou)).toBeVisible();
   await row.getByRole("link", { name: "Triage ticket", exact: true }).click();
-  await page.getByTestId("page-actions").getByRole("button", { name: "More actions", exact: true }).click();
+  await page.getByTestId("page-actions").getByRole("button", { name: text("shell.actionRow.more"), exact: true }).click();
   await page
-    .getByRole("menu", { name: "More actions", exact: true })
-    .getByRole("menuitem", { name: "Reassign…", exact: true })
+    .getByRole("menu", { name: text("shell.actionRow.more"), exact: true })
+    .getByRole("menuitem", { name: text("shell.task.reassign"), exact: true })
     .click();
 
   const dialog = await waitForDialog(page);
-  await dialog.getByRole("radio", { name: "Person", exact: true }).check();
+  await dialog.getByRole("radio", { name: text("shell.task.reassignPerson"), exact: true }).check();
   await pickOption(dialog.getByRole("combobox"), "Agent User", "Agent");
-  await dialog.getByLabel(fieldLabel("Reason")).fill("The agent knows this printer.");
+  await dialog.getByLabel(fieldLabel(text("shell.task.reassignReason"))).fill("The agent knows this printer.");
   // The page has a button with the same name, so the click stays in the dialog.
-  await dialog.getByRole("button", { name: "Reassign", exact: true }).click();
+  await dialog.getByRole("button", { name: text("shell.task.reassignSend"), exact: true }).click();
   await expect(page).toHaveURL(/\/service-desk\/mytasks$/);
 
   // The triage form does not load for agent, whose ticket grant hides a ticket with no agent. So agent only finds the task.
@@ -265,32 +274,37 @@ test("an agent cannot open a ticket that is assigned to another agent, by its fo
 });
 
 test("the ticket form guides the requester through two steps", async ({ page }) => {
+  const titleLabel = await applicationText(serviceDesk, "ticket.title");
+  const descriptionLabel = await applicationText(serviceDesk, "ticket.description");
+  const statusLabel = await applicationText(serviceDesk, "ticket.status");
   await useSession(page, "requester");
   await page.goto("/service-desk/ticketform/new");
-  await expect(page.getByLabel(fieldLabel("Title"))).toBeVisible();
-  await expect(page.getByLabel(fieldLabel("Description"))).toBeVisible();
-  await expect(page.getByRole("combobox", { name: "Status", exact: true })).toHaveCount(0);
+  await expect(page.getByLabel(fieldLabel(titleLabel))).toBeVisible();
+  await expect(page.getByLabel(fieldLabel(descriptionLabel))).toBeVisible();
+  await expect(page.getByRole("combobox", { name: statusLabel, exact: true })).toHaveCount(0);
   const steps = page.getByTestId("steps-bar");
   await expect(steps).toContainText("Describe the problem");
   await expect(steps).toContainText("Add details");
 
-  await page.getByLabel(fieldLabel("Title")).fill(`Zz Steps ${runId()}`);
-  await page.getByRole("button", { name: "Next", exact: true }).click();
-  for (const name of ["Category", "Priority", "Status"]) {
-    const control = page.getByLabel(fieldLabel(name));
+  await page.getByLabel(fieldLabel(titleLabel)).fill(`Zz Steps ${runId()}`);
+  await page.getByRole("button", { name: text("shell.form.next"), exact: true }).click();
+  for (const key of ["ticket.category", "ticket.priority", "ticket.status"]) {
+    const control = page.getByLabel(fieldLabel(await applicationText(serviceDesk, key)));
     await expect(control).toBeVisible();
     await expect(control).toBeEnabled();
   }
-  await expect(page.getByLabel(fieldLabel("Title"))).toHaveCount(0);
+  await expect(page.getByLabel(fieldLabel(titleLabel))).toHaveCount(0);
 });
 
 test("the ticket form shows the resolution, marked required, only while the status is resolved", async ({ page }) => {
+  const titleLabel = await applicationText(serviceDesk, "ticket.title");
+  const statusLabel = await applicationText(serviceDesk, "ticket.status");
   await useSession(page, "requester");
   await page.goto("/service-desk/ticketform/new");
-  await page.getByLabel(fieldLabel("Title")).fill(`Zz Resolution ${runId()}`);
-  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await page.getByLabel(fieldLabel(titleLabel)).fill(`Zz Resolution ${runId()}`);
+  await page.getByRole("button", { name: text("shell.form.next"), exact: true }).click();
 
-  const status = page.getByRole("combobox", { name: "Status", exact: true });
+  const status = page.getByRole("combobox", { name: statusLabel, exact: true });
   // The requester cannot write resolution, so the form shows it as plain text. Its label has no input to point to.
   const resolution = fieldValue(page, "resolution");
   const requiredMark = page.locator("label", { hasText: "Resolution" }).locator('span[aria-hidden="true"]').last();
@@ -360,10 +374,7 @@ test("requester presses View on their ticket in My tickets and sees it read-only
 
   await useSession(page, "requester");
   await page.goto("/service-desk/mytickets?pageSize=100");
-  await page
-    .getByRole("row", { name: new RegExp(title) })
-    .getByRole("button", { name: "View", exact: true })
-    .click();
+  await chooseRowAction(page.getByRole("row", { name: new RegExp(title) }), "View");
 
   await expect(page).toHaveURL(`/service-desk/ticketdetail?ticket=${id}`);
   await expect(page.getByTestId("detail")).toContainText(title);

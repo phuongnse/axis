@@ -28,7 +28,11 @@ public sealed class TaskListQueryTests(TaskApiFixture fixture) : IClassFixture<T
         using var ascending = await ListAsync(maria, $"{search}&sort=subject");
         Assert.Equal([alpha, bravo, charlie], Ids(ascending));
 
-        var today = DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        // The due date filters by its UTC day. Bravo's own day is the edge of the filter, so the test takes it from the list.
+        var bravoDue = ascending.RootElement.GetProperty("items").EnumerateArray()
+            .Single(item => item.GetProperty("id").GetGuid() == bravo)
+            .GetProperty("dueAt").GetDateTimeOffset().UtcDateTime;
+        var today = DateOnly.FromDateTime(bravoDue).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         var filter = Filter(("dueAt", "gte", today), ("subject", "contains", "Bravo"));
         using var filtered = await ListAsync(maria, $"{search}&filter={filter}");
         Assert.Equal([bravo], Ids(filtered));

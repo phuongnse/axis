@@ -15,6 +15,8 @@
 # credential. Build one with `docker build --target axis-server --build-arg AXIS_VERSION=<version> .`.
 # AXIS_VERSION is the Axis version, which the images carry as the OCI label
 # org.opencontainers.image.version and which `axis-admin version` prints.
+# The keycloak-provider target holds only the jar of Axis's Keycloak provider. It is not an image to run, and scripts/lib/build-keycloak-provider.sh
+# writes it to artifacts/keycloak-providers.
 
 # The Axis version. It sets only the informational version of the assemblies, not their assembly version.
 ARG AXIS_VERSION=0.0.0-dev
@@ -26,12 +28,9 @@ WORKDIR /src/web
 COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web/ ./
-# The build bundles the configuration schemas, and the type check also reads the platform texts, the sample process and the Studio test fixture that web tests import.
+# The build bundles the configuration schemas. It runs no type check, which belongs to the build and lint checks (D176), see docs/development.md#build.
 COPY src/Axis.Configuration/Schemas/ /src/src/Axis.Configuration/Schemas/
-COPY src/Axis.Presentation/Texts/ /src/src/Axis.Presentation/Texts/
-COPY samples/apps/purchase-requests/processes/purchase-request-approval.json /src/samples/apps/purchase-requests/processes/
-COPY tests/e2e/fixtures/studio-connector-oauth2.json /src/tests/e2e/fixtures/
-RUN npm run build && npm run build:sign-up
+RUN npm run build:bundle && npm run build:sign-up
 
 # The built-in and sample modules, installed in /src/artifacts/modules/<id>/<version> by the script that
 # scripts/build.sh runs. The id and the version come from each module.json.
@@ -301,6 +300,25 @@ COPY --from=production-build /out/package-host .
 RUN mkdir /extensions
 USER $APP_UID
 ENTRYPOINT ["dotnet", "Axis.PackageHost.dll"]
+
+# The jars of the pinned Keycloak image, which Axis's Keycloak provider compiles against, so that it is built for exactly the
+# Keycloak that loads it. It is the image that scripts/keycloak-image.test.mjs pins, see docs/development.md#keeping-keycloak-pinned.
+FROM quay.io/keycloak/keycloak:26.8.2 AS keycloak-lib
+
+# Compiles Axis's Keycloak provider from deploy/keycloak/provider/ against the Keycloak jars on a JDK image. Keycloak 26 runs on
+# Java 21. The provider is described in docs/reference/identity-provider.md#axiss-keycloak-provider.
+FROM eclipse-temurin:21-jdk AS keycloak-provider-build
+COPY --from=keycloak-lib /opt/keycloak/lib/lib/main/ /keycloak-lib/
+WORKDIR /src
+COPY deploy/keycloak/provider/ ./
+RUN javac --release 21 -cp '/keycloak-lib/*' -d /classes $(find src/main/java -name '*.java') \
+    && cp -R src/main/resources/. /classes/ \
+    && mkdir /out && jar --create --file /out/axis-keycloak-provider.jar -C /classes .
+
+# Holds only the jar of Axis's Keycloak provider, so that `docker build --target keycloak-provider --output` writes it to a folder.
+# scripts/lib/build-keycloak-provider.sh does that.
+FROM scratch AS keycloak-provider
+COPY --from=keycloak-provider-build /out/ /
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0
 # The runtime image has no HTTP client, and Compose uses curl for the server health check.

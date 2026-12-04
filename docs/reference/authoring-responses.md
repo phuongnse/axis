@@ -5,6 +5,9 @@ The answers that the routes of the [authoring API](authoring.md) share.
 Every error is problem details (`application/problem+json`). The titles are fixed and never contain
 text from the request.
 
+**Problem types.** _(planned, #5480)_ Each answer's `type` names its kind of problem, see
+[errors](../architecture.md#errors).
+
 Every route answers `401` with no session and `403` with no author role or with Studio off, and every
 `POST`, `PUT`, `PATCH` and `DELETE` also answers `403` with no CSRF header. `publish`, `activate` and
 the settings `PUT` also answer `403` with no publisher role, titled "You do not hold the publisher role.", and creating

@@ -1,8 +1,9 @@
-import { act, render, screen, within } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { TextProvider } from '../platform/TextProvider'
+import { expectNothingHappened } from '../test/nothingHappened'
 import { PlatformContext, type Platform } from './context'
 import { TenantApplicationPackagesSection } from './TenantApplicationPackagesSection'
 
@@ -58,18 +59,20 @@ function renderSection() {
 
 async function expectHidden(fetchMock: ReturnType<typeof stubServer>) {
   await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith(path, expect.anything()))
-  await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
-  expect(screen.queryByRole('region', { name: 'Application packages' })).toBeNull()
-  expect(screen.queryByText('Application packages')).toBeNull()
+  await expectNothingHappened(() => {
+    expect(screen.queryByRole('region', { name: 'Application packages' })).toBeNull()
+    expect(screen.queryByText('Application packages')).toBeNull()
+  })
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('TenantApplicationPackagesSection', () => {
   it.each([403, 404])('renders nothing and logs nothing when the route answers %i', async (status) => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const fetchMock = stubServer([new Response(null, { status })])
     renderSection()
@@ -79,6 +82,7 @@ describe('TenantApplicationPackagesSection', () => {
   })
 
   it('renders nothing and logs a warning when the route answers 503', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const fetchMock = stubServer([new Response(null, { status: 503 })])
     renderSection()

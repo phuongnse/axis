@@ -41,7 +41,8 @@ esac
 exec sleep 60
 `,
   // The theme build exits at once. Playwright waits until the worker and the publisher have reported
-  // ready, as the real run does, then writes one passing test to its JUnit file.
+  // ready, as the real run does, then writes one test to its JUnit file. With STUB_PLAYWRIGHT_FAIL
+  // the test fails with the message "Expected: visible" and Playwright exits 1.
   npm: `#!/usr/bin/env bash
 ${log('npm')}if [ "$1 $2" = "run build:keycloak-theme" ]; then exit 0; fi
 if [ "$1" = "test" ]; then echo "playwright-env AXIS_E2E_MAILPIT_URL=$AXIS_E2E_MAILPIT_URL" >> "$STUB_LOG"; fi
@@ -50,6 +51,10 @@ for _ in $(seq 1 100); do
     grep -q 'journey ready' "$PWD/artifacts/logs/e2e-publisher.log" 2>/dev/null; then break; fi
   sleep 0.1
 done
+if [ -n "$STUB_PLAYWRIGHT_FAIL" ]; then
+  echo '<testsuites><testsuite name="s" tests="1"><testcase name="t" time="0"><failure message="Expected: visible"/></testcase></testsuite></testsuites>' > "$AXIS_E2E_JUNIT"
+  exit 1
+fi
 echo '<testsuites><testsuite name="s" tests="1"><testcase name="t" time="0"/></testsuite></testsuites>' > "$AXIS_E2E_JUNIT"
 `,
 }
@@ -60,6 +65,8 @@ function runE2e(shard, args = [], extraEnv = {}) {
     for (const file of [
       'scripts/e2e.sh',
       'scripts/lib/test-results.sh',
+      'scripts/lib/build-keycloak-provider.sh',
+      'scripts/lib/retry.sh',
       'scripts/lib/affected.mjs',
       '.nexkit/config.json',
       'scripts/lib/e2e-shard.mjs',
@@ -88,9 +95,10 @@ function runE2e(shard, args = [], extraEnv = {}) {
       join(dir, 'tests/e2e/spec-durations.json'),
       JSON.stringify({ 'specs/journey.spec.ts': 300, 'specs/a.spec.ts': 10, 'specs/b.spec.ts': 10 }),
     )
-    for (const file of ['scripts/build.sh', 'scripts/design-system.sh']) {
-      writeFileSync(join(dir, file), '#!/usr/bin/env bash\nexit 0\n', { mode: 0o755 })
-    }
+    // The build logs its arguments, so a test can see the mode that the E2E run asks for.
+    writeFileSync(join(dir, 'scripts/build.sh'), '#!/usr/bin/env bash\necho "build.sh $*" >> "$STUB_LOG"\nexit 0\n', {
+      mode: 0o755,
+    })
     for (const suite of ['compose', 'images', 'onprem']) {
       writeFileSync(
         join(dir, `scripts/${suite}.test.mjs`),
@@ -177,6 +185,18 @@ describe('scripts/e2e.sh loads the saved container images', () => {
   })
 })
 
+describe('scripts/e2e.sh ends a failed run with the failure block after the logs', () => {
+  test('prints the server log before the failure block, and the block ends the output', () => {
+    const run = runE2e(undefined, [], { STUB_PLAYWRIGHT_FAIL: '1' })
+
+    assert.equal(run.status, 1, run.stdout + run.stderr)
+    const log = run.stdout.indexOf('Axis server log')
+    const block = run.stdout.indexOf('Failed tests, with their causes:')
+    assert.ok(log !== -1 && log < block, run.stdout)
+    assert.equal(run.stdout.trimEnd().split('\n').at(-1), '    Expected: visible', run.stdout)
+  })
+})
+
 describe('scripts/e2e.sh runs Playwright, or one shard of it with AXIS_E2E_SHARD', () => {
   test('a shard runs the specs that the split by duration gives it, and no smoke test', () => {
     const run = runE2e('2/3')
@@ -243,6 +263,27 @@ describe('scripts/e2e.sh runs Playwright, or one shard of it with AXIS_E2E_SHARD
     assert.ok(keycloak > build, run.calls.join('\n'))
   })
 
+  test("Axis's Keycloak provider is built before Keycloak starts, and Keycloak mounts it read-only", () => {
+    const run = runE2e()
+
+    assert.equal(run.status, 0, run.stdout + run.stderr)
+    const build = run.calls.findIndex((call) => call.startsWith('docker build --target keycloak-provider '))
+    const keycloak = run.calls.findIndex(
+      (call) => call.startsWith('docker run ') && call.includes('/opt/keycloak/themes:ro'),
+    )
+    assert.ok(build >= 0, run.calls.join('\n'))
+    assert.ok(keycloak > build, run.calls.join('\n'))
+    assert.match(run.calls[keycloak], /artifacts\/keycloak-providers:\/opt\/keycloak\/providers:ro/)
+  })
+
+  test('the build bundles the SPA without the type check, which the build and lint checks run', () => {
+    const run = runE2e()
+
+    assert.equal(run.status, 0, run.stdout + run.stderr)
+    const builds = run.calls.filter((call) => call.startsWith('build.sh '))
+    assert.deepEqual(builds, ['build.sh --no-type-check'], run.calls.join('\n'))
+  })
+
   test('Keycloak mounts the breached-password list and gets the axis-admin client, and PostgreSQL gets the role axis_admin', () => {
     const run = runE2e()
 
@@ -253,6 +294,10 @@ describe('scripts/e2e.sh runs Playwright, or one shard of it with AXIS_E2E_SHARD
     assert.match(keycloak, /--spi-password-policy-password-blacklist-false-positive-probability=0\.0000001/)
     assert.match(keycloak, /KC_BOOTSTRAP_ADMIN_CLIENT_ID=axis-admin/)
     assert.match(keycloak, /KC_BOOTSTRAP_ADMIN_CLIENT_SECRET=\S+/)
+    // Keycloak's Client ID Metadata Document feature is on, by the name that the fixture holds, see docs/reference/identity-provider.md#installation.
+    const features = readFileSync(join(root, 'tests/Axis.Integration.Tests/KeycloakFixture.cs'), 'utf8').match(/public const string Features = "([^"]+)";/)?.[1]
+    assert.ok(features, 'KeycloakFixture.cs has no Features constant')
+    assert.match(keycloak, new RegExp(` --features=${features} `))
     const role = run.calls.find((call) => call.startsWith('docker exec ') && call.includes('CREATE ROLE axis_admin'))
     assert.ok(role, run.calls.join('\n'))
     assert.match(role, /CREATE ROLE axis_admin LOGIN PASSWORD 'axis' CREATEDB CREATEROLE/)

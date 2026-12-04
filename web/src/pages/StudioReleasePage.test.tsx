@@ -284,7 +284,7 @@ describe('StudioReleasePage', () => {
     expect(activations[0]).toHaveTextContent('Author User')
     const address = new URLSearchParams(screen.getByTestId('location').textContent!)
     expect(address.get('activations.filter')).toContain('"by"')
-    expect(address.has('filter')).toBe(false)
+    expect(address.get('filter')).toBeNull()
     expect(section('Modules and packages').getByText('Department budgets')).toBeInTheDocument()
     expect(section('Modules and packages').getByText('PDF export')).toBeInTheDocument()
   })

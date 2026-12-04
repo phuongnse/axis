@@ -7,6 +7,7 @@ import { TextProvider } from '../platform/TextProvider'
 import type { StudioNames } from '../platform/studio'
 import { StudioNamesContext } from '../platform/studioNames'
 import { ThemeModeProvider } from '../platform/theme'
+import { buttonVariant } from '../test/antd'
 import { BindingChoice, PageDataPanel } from './PageDataPanel'
 
 const names = {
@@ -31,7 +32,7 @@ describe('PageDataPanel', () => {
     render(withTexts(<PageDataPanel onPick={onPick} />))
 
     const name = screen.getByTestId('studio-data-entity-Supplier')
-    expect(name).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(name)).toBe('outlined')
 
     await userEvent.click(name)
     expect(onPick).toHaveBeenLastCalledWith({ kind: 'entity', name: 'Supplier' })
@@ -54,12 +55,12 @@ describe('BindingChoice', () => {
       ),
     )
 
-    expect(screen.getByTestId('studio-binding-table')).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(screen.getByTestId('studio-binding-table'))).toBe('outlined')
     await userEvent.click(screen.getByTestId('studio-binding-form'))
     expect(onChoose).toHaveBeenLastCalledWith('form')
 
     const cancel = screen.getByRole('button', { name: 'Cancel' })
-    expect(cancel).toHaveClass('ant-btn-variant-outlined')
+    expect(buttonVariant(cancel)).toBe('outlined')
     await userEvent.click(cancel)
     expect(onCancel).toHaveBeenCalled()
   })

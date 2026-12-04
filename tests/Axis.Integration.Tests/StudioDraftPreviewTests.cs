@@ -103,7 +103,7 @@ public sealed class StudioDraftPreviewTests : IAsyncLifetime
         // The snapshot is the draft's files, not the working folder's.
         var files = (await drafts.FilesAsync(draft, CancellationToken)).Value!;
         var stored = (string)(await PostgreSqlServer.AdminScalarAsync(main, $"SELECT snapshot::text FROM axis.publish_requests WHERE id = '{id}'", CancellationToken))!;
-        Assert.True(JsonNode.DeepEquals(JsonNode.Parse(StudioPublishEndpoints.SnapshotJson(StudioFolder.Snapshot(files))), JsonNode.Parse(stored)));
+        JsonAssert.Equal(JsonNode.Parse(StudioPublishEndpoints.SnapshotJson(StudioFolder.Snapshot(files))), JsonNode.Parse(stored));
         Assert.DoesNotContain(
             StudioFolder.Snapshot(folder.Path),
             file => file.File == "entities/supplier.json" && stored.Contains(file.Version, StringComparison.Ordinal));

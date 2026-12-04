@@ -12,7 +12,7 @@ import type { FieldMetadata, FieldType } from './site'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
 import type { ThemeMode } from './themeMode'
-import { formMessages } from '../test/antd'
+import { formItem, formMessages } from '../test/antd'
 import { withAntdStyles } from '../test/antdStyles'
 
 const texts = {
@@ -176,8 +176,8 @@ describe('the cells of a child collection', () => {
       const message = screen.getByTestId('field-error-lines-0-quantity')
       expect(message).toHaveStyle({ display: 'block', textAlign: 'left' })
       expect(formMessages(message)).toHaveStyle({ marginTop: '4px', fontSize: '14px', lineHeight: '20px' })
-      const item = message.closest('.ant-form-item')
-      expect(item && getComputedStyle(item).getPropertyValue('--ant-form-item-margin-bottom')).toBe('0px')
+      const item = formItem(message)
+      expect(getComputedStyle(item).getPropertyValue('--ant-form-item-margin-bottom')).toBe('0px')
     })
   })
 
@@ -199,6 +199,19 @@ describe('the cells of a child collection', () => {
     expect(screen.getByRole('textbox', { name: 'Description 1' }).closest('td')).toHaveStyle({
       verticalAlign: 'top',
     })
+  })
+
+  it('puts a number column on the right in tabular figures, in its header and its cells, and leaves text alone', () => {
+    renderIn('light', <Harness initial={oneRow} />)
+
+    expect(screen.getByRole('textbox', { name: 'Quantity 1' }).closest('td')).toHaveStyle({
+      textAlign: 'right',
+      fontVariantNumeric: 'tabular-nums',
+    })
+    expect(screen.getByRole('columnheader', { name: 'Quantity' })).toHaveStyle({ textAlign: 'right' })
+    const description = screen.getByRole('textbox', { name: 'Description 1' }).closest('td')
+    expect(description).not.toHaveStyle({ fontVariantNumeric: 'tabular-nums' })
+    expect(screen.getByRole('columnheader', { name: 'Description' })).not.toHaveStyle({ textAlign: 'right' })
   })
 
   it('shows the em dash in an empty cell of a read-only collection', () => {

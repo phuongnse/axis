@@ -8,6 +8,7 @@ import type { CurrentUser, OperatorTerms } from './currentUser'
 import { Shell } from './Shell'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
+import { expectNothingHappened } from '../test/nothingHappened'
 
 vi.mock('./navigation', () => ({ assignLocation: vi.fn(), reloadLocation: vi.fn() }))
 
@@ -99,6 +100,7 @@ describe('The operator terms in the shell', () => {
     vi.mocked(assignLocation).mockReset()
   })
   afterEach(() => {
+    vi.useRealTimers()
     vi.unstubAllGlobals()
   })
 
@@ -128,7 +130,7 @@ describe('The operator terms in the shell', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
     expect(await screen.findByText('Accept the new terms to go on.')).toBeInTheDocument()
-    expect(fetchMock.mock.calls.some(([input]) => String(input) === '/api/me/operator-terms')).toBe(false)
+    expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/me/operator-terms')).toEqual([])
 
     await userEvent.click(box)
     await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
@@ -225,15 +227,17 @@ describe('The operator terms in the shell', () => {
   })
 
   it('draws nothing before GET /api/me answers', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
     vi.stubGlobal(
       'fetch',
       vi.fn(() => new Promise<Response>(() => {})),
     )
     renderShell()
 
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(screen.queryByText('the page')).toBeNull()
-    expect(screen.queryByRole('heading', { name: 'Accept the new terms' })).toBeNull()
+    await expectNothingHappened(() => {
+      expect(screen.queryByText('the page')).toBeNull()
+      expect(screen.queryByRole('heading', { name: 'Accept the new terms' })).toBeNull()
+    })
   })
 
   it('draws the frame when GET /api/me fails', async () => {

@@ -1,5 +1,6 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { expectShown, fieldLabel, fieldValue } from '../fields'
+import { applicationText } from '../picker-labels'
 import { expect, test } from '../test'
 import type { Page } from '@playwright/test'
 import {
@@ -15,7 +16,9 @@ import {
   submit,
   waitForTask,
 } from '../purchase-requests'
+import { purchaseRequests } from '../server-settings'
 import { useSession } from '../sessions'
+import { waitForOneOf } from '../states'
 
 /**
  * Stops the E2E worker process and waits until scripts/e2e.sh has started another one and it is
@@ -89,22 +92,28 @@ async function countHistory(page: Page, ...texts: string[]) {
   const matching = texts.reduce((locator, text) => locator.filter({ hasText: text }), entries)
   const next = history.getByTitle('Next Page', { exact: true })
   await expect(entries.first()).toBeVisible()
-  // An earlier count leaves the panel on its last page.
-  const first = history.getByTitle('1', { exact: true })
-  if ((await first.count()) > 0) {
-    await first.click()
-    await expect(history.locator('[aria-current="page"]')).toHaveText('1')
-    await expect(history).toHaveAttribute('aria-busy', 'false')
+  await expect(history).toHaveAttribute('aria-busy', 'false')
+  // The pager is drawn in the same render as the entries, and only when they take more than one page.
+  const pager = await waitForOneOf({
+    paged: next,
+    single: history.filter({ hasNot: page.getByTitle('Next Page', { exact: true }) }),
+  })
+  if (pager === 'single') {
+    return await matching.count()
   }
-  let count = await matching.count()
-  for (let current = 2; (await next.count()) > 0; current++) {
+  // An earlier count leaves the panel on its last page.
+  await history.getByTitle('1', { exact: true }).click()
+  await expect(history.locator('[aria-current="page"]')).toHaveText('1')
+  await expect(history).toHaveAttribute('aria-busy', 'false')
+  let count = 0
+  for (let current = 2; ; current++) {
+    count += await matching.count()
     if ((await next.getAttribute('aria-disabled')) === 'true') {
       break
     }
     await next.click()
     await expect(history.locator('[aria-current="page"]')).toHaveText(String(current))
     await expect(history).toHaveAttribute('aria-busy', 'false')
-    count += await matching.count()
   }
   return count
 }
@@ -217,6 +226,7 @@ test('a returned request is edited and submitted again, and the manager then app
 test('a rejected request cannot be submitted again, and the manager gets no new task', async ({ page }) => {
   await useSession(page, 'requester')
   const { title, id } = await createRequest(page, 'Reject', 500)
+  const titleLabel = await applicationText(purchaseRequests, 'purchaseRequest.title')
   await submit(page, id, title)
 
   await useSession(page, 'manager-2')
@@ -228,7 +238,7 @@ test('a rejected request cannot be submitted again, and the manager gets no new 
 
   await useSession(page, 'requester')
   await page.goto(`/purchasing/purchaserequestform/${id}`)
-  await expect(page.getByRole('textbox', { name: 'Title', exact: true })).toHaveValue(title)
+  await expect(page.getByRole('textbox', { name: titleLabel, exact: true })).toHaveValue(title)
   const start = page.waitForResponse((response) =>
     response.url().endsWith('/processes/PurchaseRequestApproval/instances'),
   )

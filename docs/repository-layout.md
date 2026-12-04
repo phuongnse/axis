@@ -48,6 +48,7 @@ tests/
   Axis.LoadData/          generator of the load test's typical-size application with seeds
   Axis.OpenApiDocument/   console that writes the server's OpenAPI document with the unit tests' host settings
   Axis.PurchasingStub/    purchasing system stub for tests, scripts/dev.sh and Docker Compose
+  Axis.PurchasingStub.Tests/ tests of the purchasing system stub
   ai-eval/                the cases of the authoring eval, and the JSON Schemas that they and the supported models list follow
   alerts/                 tests of the alert rules in deploy/helm/axis/alerts, run with promtool
   packages/               test-only extension packages:
@@ -87,7 +88,7 @@ deploy/
   compose/                production Compose example
   helm/axis/              Helm chart for Kubernetes
   helm/axis-controlplane/ Helm chart that installs the Axis control plane of a region on Kubernetes
-  keycloak/               the breached-password list that tenant realms check
+  keycloak/               the breached-password list that tenant realms check and the source of Axis's Keycloak provider
 docs/                     the docs, and the map of them in README.md
 scripts/                  the scripts of AGENTS.md and the checks that lint runs
 ```

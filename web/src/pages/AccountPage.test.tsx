@@ -9,7 +9,7 @@ import type { OwnNotificationPreferences } from '../platform/ownNotificationPref
 import type { OwnSessions } from '../platform/ownSessions'
 import { designTokensFor } from '../platform/designTokens'
 import { assignLocation } from '../platform/navigation'
-import { chooseOption } from '../test/antd'
+import { buttonColor, buttonVariant, chooseOption, isStartAlignedFlex, selectRoot } from '../test/antd'
 import { expectTitleAloneInBand } from '../test/pageBand'
 import { TextProvider } from '../platform/TextProvider'
 import { AccountPage } from './AccountPage'
@@ -178,6 +178,9 @@ describe('AccountPage', () => {
     expect(within(row).getAllByRole('button')).toEqual([end])
     expect(end.closest('td')).toBe(within(row).getAllByRole('cell').at(-1))
     expect(end).toHaveStyle({ color: designTokensFor('light').colour.dangerText })
+    // End is the sign-out icon named by its tooltip, with no Actions menu.
+    expect(end.querySelector('.anticon-logout')).not.toBeNull()
+    expect(within(row).queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
   })
 
   it('ends one session with the CSRF header, then loads the list again', async () => {
@@ -364,6 +367,35 @@ describe('AccountPage', () => {
     expect(screen.getAllByRole('separator')).toHaveLength(2)
   })
 
+  it('puts Add on the Authenticators toolbar and End all other sessions on the Sessions toolbar, and fills each part', async () => {
+    stubServer(() => json(sessions(true)))
+    renderPage()
+
+    const authenticators = await screen.findByRole('region', { name: 'Authenticators' })
+    const add = within(within(authenticators).getByTestId('axis-table-actions')).getByRole('button', { name: 'Add' })
+    expect(buttonColor(add)).toBe('primary')
+    expect(buttonVariant(add)).toBe('outlined')
+    expect(within(authenticators).getAllByRole('button', { name: 'Add' })).toHaveLength(1)
+
+    const active = screen.getByRole('region', { name: 'Active sessions' })
+    const end = within(within(active).getByTestId('axis-table-actions')).getByRole('button', {
+      name: 'End all other sessions',
+    })
+    expect(buttonVariant(end)).toBe('outlined')
+    expect(end).toHaveStyle({ color: designTokensFor('light').colour.dangerText })
+    expect(within(active).getAllByRole('button', { name: 'End all other sessions' })).toHaveLength(1)
+
+    // No wrapper between a table and its part sizes the table to its content.
+    for (const part of [authenticators, active]) {
+      const table = within(part).getByRole('table')
+      const wrappers: Element[] = []
+      for (let node = table.parentElement; node && node !== part; node = node.parentElement) {
+        wrappers.push(node)
+      }
+      expect(wrappers.filter(isStartAlignedFlex)).toEqual([])
+    }
+  })
+
   it('shows only Active sessions, with no rule, to a user who is not an account', async () => {
     stubServer(
       () => json(sessions(true)),
@@ -492,9 +524,7 @@ describe('AccountPage', () => {
 
       expect(await screen.findByRole('alert')).toHaveTextContent('it was put back')
       expect(screen.getByRole('combobox', { name: 'Tasks: Email' })).toBeEnabled()
-      expect(screen.getByRole('combobox', { name: 'Tasks: Email' }).closest('.ant-select')).toHaveTextContent(
-        'Right away',
-      )
+      expect(selectRoot(screen.getByRole('combobox', { name: 'Tasks: Email' }))).toHaveTextContent('Right away')
     })
 
     it('disables the other controls while a save runs, and shows only the changed one busy', async () => {
@@ -509,7 +539,7 @@ describe('AccountPage', () => {
 
       await waitFor(() => expect(screen.getByRole('switch', { name: 'Tasks: In the application' })).toBeDisabled())
       expect(screen.getByRole('combobox', { name: 'Mentions: Email' })).toBeDisabled()
-      expect(screen.getByRole('switch', { name: 'Mentions: In the application' })).toHaveClass('ant-switch-loading')
+      expect(screen.getByRole('switch', { name: 'Mentions: In the application' })).toHaveAttribute('aria-busy', 'true')
 
       finish(new Response(null, { status: 204 }))
 

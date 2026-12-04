@@ -116,7 +116,6 @@ function renderPage(search = '') {
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('ConsoleInstancePage', () => {
@@ -137,7 +136,7 @@ describe('ConsoleInstancePage', () => {
     )
     renderPage()
 
-    const step = await screen.findByTestId('rf__node-managerApproval', undefined, { timeout: 5000 })
+    const step = await screen.findByTestId('rf__node-managerApproval')
     expect(fetchMock.mock.calls[0]).toEqual([`/api/console/instances/${instanceId}`, expect.anything()])
     expect(within(step).getByText('managerApproval')).toBeVisible()
     expect(within(step).getByRole('img', { name: 'Failed' })).toHaveAttribute('data-tone', 'danger')

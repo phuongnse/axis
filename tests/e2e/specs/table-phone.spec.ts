@@ -23,15 +23,16 @@ test("at phone width, the title link opens the row and the row's one action is a
 
   await page.goto("/e2e/noterows");
   const row = page.getByRole("row", { name: new RegExp(title) });
-  // A row with one action shows it as a button at phone width, not as a menu of one.
+  // An author's action has no icon, so the row holds it in one Actions menu, a menu of one entry.
   await expect(row.getByRole("button")).toHaveCount(1);
 
-  // The title link opens the row, so focus it and let the next Tab reach the Edit button.
+  // The title link opens the row, so focus it and let the next Tab reach the Actions button.
   await row.getByRole("link", { name: title, exact: true }).focus();
   await page.keyboard.press("Tab");
-  await expect(row.getByRole("button", { name: "Edit", exact: true })).toBeFocused();
+  await expect(row.getByRole("button", { name: "Actions", exact: true })).toBeFocused();
 
   await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).press("Enter");
 
   await expect(page).toHaveURL(new RegExp(`/e2e/noteform/${id}$`));
 });

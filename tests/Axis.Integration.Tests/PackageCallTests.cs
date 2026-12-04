@@ -1,5 +1,6 @@
 using System.Text.Json.Nodes;
 using Axis.Configuration.Model;
+using Axis.Configuration.Tests;
 using Axis.Data.Audit;
 using Axis.Processes.Instances;
 using Axis.Processes.Work;
@@ -75,15 +76,15 @@ public sealed class PackageCallTests(PackageCallFixture fixture) : IClassFixture
         Assert.Equal((PackageCalls.Succeeded, 1, (string?)null, (string?)null), await CallAsync(callId));
 
         // The call keeps the values its operation returned, though its input is cleared.
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             JsonNode.Parse("""{"total":"5"}"""),
-            JsonNode.Parse((string)(await tenant.ScalarAsync("SELECT returned::text FROM axis.package_calls WHERE id = @id", ("id", callId)))!)));
+            JsonNode.Parse((string)(await tenant.ScalarAsync("SELECT returned::text FROM axis.package_calls WHERE id = @id", ("id", callId)))!));
 
         var row = (await tenant.HistoryAsync(instanceId))[1];
         Assert.Equal(("sum", 2L, (string?)null), (row.Step, row.Revision, row.Error));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             new JsonObject { ["operationId"] = callId, ["outcome"] = "succeeded", ["next"] = "done", ["subjectVersion"] = 2 },
-            JsonNode.Parse(row.Output!)));
+            JsonNode.Parse(row.Output!));
 
         // The next step's item was queued, and it completes the instance.
         Assert.Equal(WorkItemOutcome.Completed, await fixture.RunStepAsync(CancellationToken));
@@ -123,11 +124,11 @@ public sealed class PackageCallTests(PackageCallFixture fixture) : IClassFixture
 
         var row = Assert.Single(await tenant.HistoryAsync(instanceId));
         Assert.Equal(("sum", 1L, (string?)null), (row.Step, row.Revision, row.Error));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             new JsonObject { ["state"] = "waiting", ["operationId"] = callId },
-            JsonNode.Parse(row.Output!)));
+            JsonNode.Parse(row.Output!));
         Assert.Equal(AuditActions.OperationStaged, Assert.Single(await tenant.SystemAuditActionsAsync(instanceId)));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             new JsonObject
             {
                 ["step"] = "sum",
@@ -136,7 +137,7 @@ public sealed class PackageCallTests(PackageCallFixture fixture) : IClassFixture
                 ["operation"] = "sum",
                 ["operationId"] = callId,
             },
-            JsonNode.Parse(await AuditDetailsAsync(instanceId, AuditActions.OperationStaged))));
+            JsonNode.Parse(await AuditDetailsAsync(instanceId, AuditActions.OperationStaged)));
     }
 
     [Fact]
@@ -197,7 +198,7 @@ public sealed class PackageCallTests(PackageCallFixture fixture) : IClassFixture
         Assert.Equal(
             new[] { AuditActions.OperationStaged, AuditActions.RecordUpdated, AuditActions.OperationCalled }.Order(StringComparer.Ordinal),
             (await tenant.SystemAuditActionsAsync(instanceId)).Order(StringComparer.Ordinal));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             new JsonObject
             {
                 ["package"] = "test-package",
@@ -207,7 +208,7 @@ public sealed class PackageCallTests(PackageCallFixture fixture) : IClassFixture
                 ["attempts"] = 1,
                 ["outcome"] = "succeeded",
             },
-            JsonNode.Parse(await AuditDetailsAsync(instanceId, AuditActions.OperationCalled))));
+            JsonNode.Parse(await AuditDetailsAsync(instanceId, AuditActions.OperationCalled)));
     }
 
     [Fact]
@@ -230,15 +231,15 @@ public sealed class PackageCallTests(PackageCallFixture fixture) : IClassFixture
 
         // An exception type is the code exception, with no values and no text.
         var exception = new JsonObject { ["code"] = "exception", ["values"] = new JsonObject() };
-        Assert.True(JsonNode.DeepEquals(exception, JsonNode.Parse(row.Problem!)));
-        Assert.True(JsonNode.DeepEquals(exception, JsonNode.Parse(await AttemptProblemAsync(callId))));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(exception, JsonNode.Parse(row.Problem!));
+        JsonAssert.Equal(exception, JsonNode.Parse(await AttemptProblemAsync(callId)));
+        JsonAssert.Equal(
             new JsonObject { ["operationId"] = callId, ["outcome"] = "failed" },
-            JsonNode.Parse(row.Output!)));
+            JsonNode.Parse(row.Output!));
         Assert.Equal(
             new[] { AuditActions.OperationStaged, AuditActions.OperationCalled, AuditActions.ProcessFailed }.Order(StringComparer.Ordinal),
             (await tenant.SystemAuditActionsAsync(instanceId)).Order(StringComparer.Ordinal));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             new JsonObject
             {
                 ["package"] = "test-package",
@@ -248,7 +249,7 @@ public sealed class PackageCallTests(PackageCallFixture fixture) : IClassFixture
                 ["attempts"] = 1,
                 ["outcome"] = "failed",
             },
-            JsonNode.Parse(await AuditDetailsAsync(instanceId, AuditActions.OperationCalled))));
+            JsonNode.Parse(await AuditDetailsAsync(instanceId, AuditActions.OperationCalled)));
     }
 
     [Fact]
@@ -301,9 +302,9 @@ public sealed class PackageCallTests(PackageCallFixture fixture) : IClassFixture
 
         var row = (await tenant.HistoryAsync(instanceId))[1];
         Assert.Equal(("sum", 2L, (string?)PackageCallHandler.UnknownOutcome), (row.Step, row.Revision, row.Error));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             new JsonObject { ["operationId"] = callId, ["outcome"] = "unknown" },
-            JsonNode.Parse(row.Output!)));
+            JsonNode.Parse(row.Output!));
         Assert.Equal(AuditActions.OperationStaged, Assert.Single(await tenant.SystemAuditActionsAsync(instanceId)));
 
         // The lost attempt gets its row, with the outcome unknown and the fixed text.
@@ -512,10 +513,10 @@ public sealed class PackageCallTests(PackageCallFixture fixture) : IClassFixture
         var problem = JsonNode.Parse(row.Problem!)!;
         Assert.Equal("timeout", (string?)problem["code"]);
         Assert.True((double)problem["values"]!["seconds"]! > 0);
-        Assert.True(JsonNode.DeepEquals(problem, JsonNode.Parse(await AttemptProblemAsync(callId))));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(problem, JsonNode.Parse(await AttemptProblemAsync(callId)));
+        JsonAssert.Equal(
             new JsonObject { ["operationId"] = callId, ["outcome"] = "unknown" },
-            JsonNode.Parse(row.Output!)));
+            JsonNode.Parse(row.Output!));
         Assert.Equal(AuditActions.OperationStaged, Assert.Single(await tenant.SystemAuditActionsAsync(instanceId)));
         Assert.Null(await fixture.RunCallAsync(CancellationToken));
     }
@@ -570,11 +571,11 @@ public sealed class PackageCallTests(PackageCallFixture fixture) : IClassFixture
 
         var row = Assert.Single(await tenant.HistoryAsync(instanceId));
         Assert.Equal(("sum", 1L, (string?)null), (row.Step, row.Revision, row.Error));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             new JsonObject { ["state"] = "waiting", ["operationId"] = callId },
-            JsonNode.Parse(row.Output!)));
+            JsonNode.Parse(row.Output!));
         Assert.Equal(AuditActions.OperationStaged, Assert.Single(await tenant.SystemAuditActionsAsync(instanceId)));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             new JsonObject
             {
                 ["step"] = "sum",
@@ -583,7 +584,7 @@ public sealed class PackageCallTests(PackageCallFixture fixture) : IClassFixture
                 ["operation"] = "sum",
                 ["operationId"] = callId,
             },
-            JsonNode.Parse(await AuditDetailsAsync(instanceId, AuditActions.OperationStaged))));
+            JsonNode.Parse(await AuditDetailsAsync(instanceId, AuditActions.OperationStaged)));
     }
 
     private async Task<Guid> CallIdAsync(Guid instanceId) =>

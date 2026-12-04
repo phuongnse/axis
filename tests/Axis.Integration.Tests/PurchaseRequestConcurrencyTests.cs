@@ -2,8 +2,8 @@ using System.Net;
 using System.Text.Json;
 using Axis.Data.Naming;
 using Axis.Server.Tests;
-using static Axis.Integration.Tests.Polling;
 using static Axis.Integration.Tests.SampleAppFixture;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -114,8 +114,11 @@ public sealed class PurchaseRequestConcurrencyTests(SampleAppFixture fixture) : 
         }
 
         var start = PostStartAsync(requester, subject);
-        await WaitUntilAsync(async () => start.IsCompleted || await fixture.AdminCountAsync(
-            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'") == 1, "The start did not wait on the lock.");
+        await WaitForAsync(
+            async () => (StartEnded: start.IsCompleted, LockWaits: await fixture.AdminCountAsync(
+                "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'")),
+            state => state.StartEnded || state.LockWaits == 1,
+            "The start did not wait on the lock.");
         await transaction.CommitAsync(CancellationToken);
 
         using var response = await start;
@@ -140,7 +143,7 @@ public sealed class PurchaseRequestConcurrencyTests(SampleAppFixture fixture) : 
 
             var start = PostStartAsync(requester, subject);
             var edit = SendAsync(editor, HttpMethod.Patch, $"{Records}/{subject:D}", $$"""{ "version": 1, "values": { "title": "{{title}}" } }""");
-            await Task.WhenAll(start, edit, RunWorkerAsync());
+            await RunWorkerUntilAsync(start, edit);
             await fixture.RunUntilIdleAsync(CancellationToken);
 
             using var started = await start;
@@ -247,14 +250,17 @@ public sealed class PurchaseRequestConcurrencyTests(SampleAppFixture fixture) : 
         }
     }
 
-    /// <summary>Runs the worker a few times while a race is in flight, as a running worker would.</summary>
-    private async Task RunWorkerAsync()
+    /// <summary>Runs the worker while a race is in flight, as a running worker would, until every call of the race answers.</summary>
+    private async Task RunWorkerUntilAsync(params Task[] calls)
     {
-        for (var i = 0; i < 10; i++)
-        {
-            await fixture.RunUntilIdleAsync(CancellationToken);
-            await Task.Delay(TimeSpan.FromMilliseconds(10), CancellationToken);
-        }
+        await Polling.WaitForAsync(
+            async () =>
+            {
+                await fixture.RunUntilIdleAsync(CancellationToken);
+                return calls.Select(call => call.Status).ToList();
+            },
+            statuses => statuses.All(status => status is TaskStatus.RanToCompletion or TaskStatus.Faulted or TaskStatus.Canceled),
+            "The racing calls did not answer while the worker ran.");
     }
 
     /// <summary>The instance's state and revision, its task rows and its audit record count, as one text.</summary>

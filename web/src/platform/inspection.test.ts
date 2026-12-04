@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import {
   attemptOutcomeText,
   attemptOutcomeTone,
   callStateText,
   callStateTone,
+  deadLetterActions,
   historyStateRank,
   inspectTarget,
   processTitle,
@@ -21,6 +22,7 @@ import {
   transitionId,
   runParts,
   runProblem,
+  type DeadLetterItem,
   type InstanceCall,
   type InstanceTask,
   type InstanceDetail,
@@ -330,7 +332,7 @@ describe('stepRuns', () => {
       ['approve', 1, 'done', '2026-10-10T02:05:00Z', '2026-10-10T02:05:01Z'],
       ['register', 1, 'waitingForEvent', null, null],
     ])
-    expect(runStates.has('done')).toBe(false)
+    expect(runStates.get('done')).toBeUndefined()
   })
 
   it("marks the transition that a run's decision took when two lead to the same step", () => {
@@ -481,5 +483,50 @@ describe('stepRuns', () => {
 
     expect(takenTransition(detail, runs[0]!, 'done')?.on).toBe('otherwise')
     expect(takenTransition(detail, runs[0]!, 'nowhere')).toBeUndefined()
+  })
+})
+
+describe('deadLetterActions', () => {
+  const item = (commands: string[]): DeadLetterItem => ({
+    id: 'd1',
+    kind: 'event',
+    eventId: null,
+    triggerId: null,
+    processInstanceId: null,
+    emailId: null,
+    webhookId: null,
+    occurrenceAt: null,
+    attempts: 1,
+    lastError: 'boom',
+    state: 'open',
+    reason: null,
+    settledBy: null,
+    createdAt: '2026-01-01T00:00:00Z',
+    settledAt: null,
+    commands,
+  })
+
+  it('gives Redeliver and Discard a meaning and no icon', () => {
+    const actions = deadLetterActions(item(['redeliver', 'discard']), vi.fn(), 'inspector')
+
+    expect(actions.map((action) => action.key)).toEqual(['redeliver', 'discard'])
+    expect(actions.map((action) => action.meaning)).toEqual(['redeliver', 'remove'])
+    for (const action of actions) {
+      expect(action).not.toHaveProperty('icon')
+    }
+    expect(actions[0].attributes).toEqual({ 'data-testid': 'inspector-dead-letter-redeliver-d1' })
+  })
+
+  it('reports the command of the action that is clicked', () => {
+    const onCommand = vi.fn()
+    deadLetterActions(item(['redeliver', 'discard']), onCommand, 'console')[1].onClick?.()
+
+    expect(onCommand).toHaveBeenCalledWith('discard')
+  })
+
+  it('keeps only the commands the item lists', () => {
+    const actions = deadLetterActions(item(['discard']), vi.fn(), 'console')
+
+    expect(actions.map((action) => action.key)).toEqual(['discard'])
   })
 })

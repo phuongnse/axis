@@ -142,7 +142,8 @@ nothing:
   under `packages/` is refused the same way, after the manifest check.
 - **The provisioning API.** The platform operator's `PUT /api/cell/tenants/{id}/quotas` is never
   refused over the `storage` quota. It writes platform rows and no tenant data, so the operator can
-  raise a quota that a tenant has reached.
+  raise a quota that a tenant has reached. `PUT /api/cell/tenants/{id}/subscription` writes a platform row
+  too, so it is never refused either.
 - **The operator's terms.** The platform operator's `PUT /api/cell/tenants/{id}/operator-terms` and a tenant
   administrator's `POST /api/me/operator-terms` are never refused over the `storage` quota. They write platform
   rows and no tenant data, and a tenant over its quota must still be able to accept the operator's new terms.
@@ -329,7 +330,7 @@ user name.
   read also answers the day rows of the last 13 months. A tenant's administrator reads it through
   [the usage route](#usage).
 - **The usage route.** `GET /api/tenant/usage` on a tenant's own host answers
-  `{ quotas, days }` to an administrator. `quotas` holds every quota by its key as `{ limit, used }`,
+  `{ quotas, days, subscription }` to an administrator. `quotas` holds every quota by its key as `{ limit, used }`,
   with a `null` limit for no limit. `used` is the latest storage sample, the realm's enabled users,
   Studio's application count, the emails sent today and the package CPU seconds counted today.
   `storage.used` is `null` until the worker has taken the tenant's first sample, and
@@ -340,6 +341,9 @@ user name.
   `platform.tenant_usage` and nothing else. The route checks in the order of the
   [read routes](user-administration.md#read-routes) and answers `503` when the platform database
   cannot be read.
+- **The subscription.** `subscription` is the cell's copy of the tenant's subscription, see
+  [what a tenant administrator sees](subscriptions.md#what-a-tenant-administrator-sees), or `null` for a tenant with
+  no copy. The control plane writes the copy through [the provisioning API](tenant-lifecycle.md#routes).
 - **Plans.** The [plans](plans.md) read the usage, so that a downgrade is refused while the tenant's use is over the smaller plan.
 - **The tenant's own usage.** A tenant administrator sees the tenant's own quotas and its usage of the last 30 days
   in the users page's "Usage" section, see [platform pages](platform-pages.md#export-data-and-usage).
@@ -350,4 +354,4 @@ A tenant's administrator reads the usage through one route of the tenant's own h
 
 | Route                   | What it does                                              |
 | ----------------------- | --------------------------------------------------------- |
-| `GET /api/tenant/usage` | Answers `{ quotas, days }`, see [the usage route](#usage) |
+| `GET /api/tenant/usage` | Answers `{ quotas, days, subscription }`, see [the usage route](#usage) |

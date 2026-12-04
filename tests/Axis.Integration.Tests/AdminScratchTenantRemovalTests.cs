@@ -50,7 +50,8 @@ public sealed class AdminScratchTenantRemovalTests(KeycloakFixture keycloak, Pos
         foreach (var realm in _realms)
         {
             using var response = await SendAsync(http, token, HttpMethod.Delete, $"admin/realms/{realm}", null);
-            Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+            Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+                $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
         }
 
         _handler.Dispose();
@@ -104,7 +105,7 @@ public sealed class AdminScratchTenantRemovalTests(KeycloakFixture keycloak, Pos
         _realms.Add(id);
         var created = await scenario.RunAsync(
             AdminScenario.CreateArgs(id, $"{id}.example.test"), identityProvider: _handler, extra: Settings(studio));
-        Assert.Equal(0, created.Exit);
+        created.AssertExit(0);
         var folder = Path.Combine(studio.Path, id, "app-a");
         Directory.CreateDirectory(folder);
         await File.WriteAllTextAsync(Path.Combine(folder, "application.json"), "{}", CancellationToken);
@@ -136,7 +137,7 @@ public sealed class AdminScratchTenantRemovalTests(KeycloakFixture keycloak, Pos
         _realms.Add(source);
         var created = await scenario.RunAsync(
             AdminScenario.CreateArgs(source, $"{source}.example.test"), identityProvider: _handler, extra: settings);
-        Assert.Equal(0, created.Exit);
+        created.AssertExit(0);
         var file = Path.Combine(studio.Path, source, "app-a", "application.json");
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
         await File.WriteAllTextAsync(file, "{\"name\":\"a\"}", CancellationToken);
@@ -144,7 +145,7 @@ public sealed class AdminScratchTenantRemovalTests(KeycloakFixture keycloak, Pos
         using var archive = new TemporaryFolder();
         var backup = Path.Combine(archive.Path, "backup.tar");
         var backedUp = await scenario.RunAsync(["tenant", "backup", source, "--out", backup], path: _tools.PathSetting, identityProvider: _handler, extra: settings);
-        Assert.Equal(0, backedUp.Exit);
+        backedUp.AssertExit(0);
 
         // The realm is gone, so the restore makes a new one named after the scratch tenant.
         await DeleteRealmAsync(source);
@@ -155,7 +156,7 @@ public sealed class AdminScratchTenantRemovalTests(KeycloakFixture keycloak, Pos
             path: _tools.PathSetting,
             identityProvider: _handler,
             extra: settings);
-        Assert.Equal(0, restored.Exit);
+        restored.AssertExit(0);
         Assert.Empty(restored.Error);
 
         Assert.Equal(1, await CountTenantsAsync(scenario, ScratchId));

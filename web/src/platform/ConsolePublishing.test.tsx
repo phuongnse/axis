@@ -123,7 +123,6 @@ function renderView(address = '/console') {
 
 afterEach(() => {
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('ConsolePublishing', () => {
@@ -247,6 +246,9 @@ describe('ConsolePublishing', () => {
     expect(within(releases).queryByRole('link', { name: '#2' })).toBeNull()
     expect(within(releases).queryByRole('link', { name: '#1' })).toBeNull()
     const openLinks = within(releases).getAllByRole('link', { name: 'Open in Studio' })
+    // Each is a link with the export icon and no Actions menu.
+    expect(openLinks.filter((link) => link.querySelector('.anticon-export') === null)).toEqual([])
+    expect(within(releases).queryByRole('button', { name: 'Actions' })).toBeNull()
     expect(openLinks.map((link) => link.getAttribute('href'))).toEqual([
       '/studio?app=Leave&view=release&release=2',
       '/studio?app=Leave&view=release&release=1',
@@ -327,7 +329,7 @@ describe('ConsolePublishing', () => {
     await within(view).findByText('Back again')
 
     expect(within(view).queryByRole('button', { name: /publish|activate|roll ?back|redeliver|discard/i })).toBeNull()
-    expect(calls.every((call) => call.method === 'GET')).toBe(true)
+    expect(calls.filter((call) => call.method !== 'GET')).toEqual([])
   })
 
   it.each([

@@ -966,7 +966,8 @@ public sealed class StartupActivationTests(PostgreSqlFixture database, KeycloakF
         using var request = new HttpRequestMessage(HttpMethod.Delete, new Uri(baseAddress, $"admin/realms/{realm}"));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await MasterTokenAsync(http, baseAddress));
         using var response = await http.SendAsync(request, CancellationToken);
-        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+            $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
     }
 
     /// <summary>Starts the server once with <paramref name="folder"/> and returns the active release ids in both tenants.</summary>

@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Axis.Admin;
 using Axis.Server.Tests;
+using Axis.Tenancy.Realms;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Npgsql;
@@ -14,7 +15,7 @@ namespace Axis.Integration.Tests;
 /// A tenant administrator's outside MCP client switch and connected apps on the tenant's own host, see
 /// <c>docs/reference/user-administration.md#outside-mcp-clients</c>, with real PostgreSQL and Keycloak. Each test makes the realm
 /// of a tenant with a unique name, with two public clients, <c>listed</c> and <c>other</c>, and deletes it at the end. A person's
-/// consents are made through Keycloak's partial import, because the route only reads what Keycloak stores.
+/// consents are made through Keycloak's partial import, because the route only reads what Keycloak stores. A `PUT` writes the client document domains into the realm's metadata document policy, on under `all` and off under `none`.
 /// </summary>
 public sealed class TenantOutsideClientsTests(PostgreSqlFixture database, KeycloakFixture keycloak) : IClassFixture<PostgreSqlFixture>, IDisposable
 {
@@ -90,6 +91,32 @@ public sealed class TenantOutsideClientsTests(PostgreSqlFixture database, Keyclo
             var body = await read.Content.ReadFromJsonAsync<JsonElement>(CancellationToken);
             Assert.Equal("allowList", body.GetProperty("outsideClients").GetString());
             Assert.Equal([Listed], body.GetProperty("allowedClients").EnumerateArray().Select(item => item.GetString()).ToArray());
+        }
+        finally
+        {
+            await DeleteRealmAsync(id);
+        }
+    }
+
+    [Fact]
+    public async Task An_administrators_PUT_writes_the_client_document_domains_into_the_realms_metadata_document_policy_and_turns_it_on_under_all_and_off_under_none()
+    {
+        var tenant = await PrepareAsync();
+        var (id, _) = await AddRealmTenantAsync(tenant, ActivationSecret);
+        try
+        {
+            await using var factory = Start();
+            using var client = Client(factory, id).SignedInAs("admin");
+
+            using var all = await SendAsync(client, HttpMethod.Put, new { outsideClients = "all", clientDocumentDomains = _oneDomain });
+            Assert.Equal(HttpStatusCode.NoContent, all.StatusCode);
+            Assert.Equal(_oneDomain, await DocumentDomainsAsync(id));
+            Assert.True(await DocumentPolicyEnabledAsync(id));
+
+            using var none = await SendAsync(client, HttpMethod.Put, new { outsideClients = "none", clientDocumentDomains = _oneDomain });
+            Assert.Equal(HttpStatusCode.NoContent, none.StatusCode);
+            Assert.Equal(_oneDomain, await DocumentDomainsAsync(id));
+            Assert.False(await DocumentPolicyEnabledAsync(id));
         }
         finally
         {
@@ -569,6 +596,27 @@ public sealed class TenantOutsideClientsTests(PostgreSqlFixture database, Keyclo
         return body.GetProperty("access_token").GetString()!;
     }
 
+    // The domains of the realm's metadata document executor, the one that the sync writes (docs/reference/identity-provider.md#keeping-the-realm-in-step).
+    private async Task<string[]> DocumentDomainsAsync(string realm)
+    {
+        var profile = (await GetPolicyListAsync(realm, "profiles")).Single(entry => entry.GetProperty("name").GetString() == RealmSync.MetadataDocumentsPolicy);
+        var configuration = profile.GetProperty("executors").EnumerateArray().Single(executor => executor.GetProperty("executor").GetString() == "client-id-metadata-document")
+            .GetProperty("configuration");
+        return configuration.GetProperty("cimd-allow-permitted-domains").EnumerateArray().Select(domain => domain.GetString()!).ToArray();
+    }
+
+    private async Task<bool> DocumentPolicyEnabledAsync(string realm) =>
+        (await GetPolicyListAsync(realm, "policies")).Single(entry => entry.GetProperty("name").GetString() == RealmSync.MetadataDocumentsPolicy).GetProperty("enabled").GetBoolean();
+
+    private async Task<List<JsonElement>> GetPolicyListAsync(string realm, string property)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_baseAddress, $"admin/realms/{realm}/client-policies/{property}"));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await MasterTokenAsync());
+        using var response = await _http.SendAsync(request, CancellationToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return (await response.Content.ReadFromJsonAsync<JsonElement>(CancellationToken)).GetProperty(property).EnumerateArray().ToList();
+    }
+
     private async Task<bool> EnabledAsync(string realm, string clientId)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(_baseAddress, $"admin/realms/{realm}/clients?clientId={clientId}"));
@@ -584,7 +632,8 @@ public sealed class TenantOutsideClientsTests(PostgreSqlFixture database, Keyclo
         using var request = new HttpRequestMessage(HttpMethod.Delete, new Uri(_baseAddress, $"admin/realms/{realm}"));
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", await MasterTokenAsync());
         using var response = await _http.SendAsync(request, CancellationToken);
-        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+            $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
     }
 
     private async Task<(string Mode, string Allowed, string Domains)> StoredAsync(string id)

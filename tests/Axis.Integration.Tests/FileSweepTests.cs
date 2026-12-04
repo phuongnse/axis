@@ -7,7 +7,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Npgsql;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -60,7 +60,7 @@ public sealed class FileSweepTests(PostgreSqlFixture database) : IClassFixture<P
 
         // The real time is months after the clock, so a worker that used the database's time would purge the young file too.
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => (await FileIdsAsync(tenant, "files")).Count == 2, "The files were not swept.");
+        await WaitForAsync(() => FileIdsAsync(tenant, "files"), ids => ids.Count == 2, "The files were not swept.");
         await host.StopAsync(CancellationToken);
 
         Assert.Equal(new[] { files.Young, files.Attached }.Order(), await FileIdsAsync(tenant, "files"));
@@ -76,8 +76,12 @@ public sealed class FileSweepTests(PostgreSqlFixture database) : IClassFixture<P
         using var host = BuildHost(new TestClock(), logs, tenant);
 
         await host.StartAsync(CancellationToken);
-        await WaitUntilAsync(() => logs.Entries.Any(entry => entry.Contains("is ready for work", StringComparison.Ordinal)), "The tenant did not become ready.");
-        await Task.Delay(TimeSpan.FromMilliseconds(500), CancellationToken);
+        await WaitForAsync(
+            () => logs.Entries.FirstOrDefault(entry => entry.Contains("is ready for work", StringComparison.Ordinal)),
+            entry => entry is not null,
+            "The tenant did not become ready.");
+        using var polls = new WorkerPolls(host.Services);
+        await polls.WaitForRoundAsync();
         await host.StopAsync(CancellationToken);
 
         Assert.DoesNotContain(logs.Entries, entry => entry.Contains("Sweeping the files", StringComparison.Ordinal));

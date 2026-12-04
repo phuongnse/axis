@@ -36,14 +36,7 @@ another.
    [the life of an issue](../../../docs/delivery.md#the-life-of-an-issue) says. Before the branch
    is made, list the `_(planned…)_` markers and earlier `design-review/*` tags of the subject's
    pages and widgets. If an earlier agreed design of them is not built, say so and stop.
-2. Check the issue's scope against the one-subject rule in
-   [Design changes](../../../docs/delivery.md#design-changes). If it holds more than one subject,
-   propose the split to the owner. When the owner agrees, open each other subject with
-   `gh issue create ... --label design,on-hold` and no milestone, and mark it *blocked by* this issue
-   only when it builds on what this one agrees, as
-   [Writing an issue](../axis-nexkit/SKILL.md#writing-an-issue) step 4 says. Then edit this issue's
-   title and body to its own subject with `gh issue edit`, and comment it if it has a plan, as step
-   1 says.
+2. Check the issue's scope against the one-subject rule, as [changing-a-part.md](changing-a-part.md#a-reviews-scope) says.
 3. Put the prototype branch on the current `origin/main`, named as
    [writing on GitHub](../../../docs/delivery.md#writing-on-github) says. Work
    only on that branch. It gets no pull request, no CI and no `/nexkit review`,
@@ -66,7 +59,7 @@ another.
 Take one change at a time. Start the next only after the owner has seen it.
 What the build must do beyond the docs goes in the design issue's body, with
 `gh issue edit`, and is commented if the issue has a plan. A change outside the subject goes
-where the owner chooses, as Start step 2 says. The step goes on without it.
+where the owner chooses, as Start step 2 says. The step goes on without it. A step changes no test file and runs no test suite, as [Design changes](../../../docs/delivery.md#design-changes) says. A test its change breaks stays as it is. Its checks are steps 8 and 9.
 
 1. Follow [merging-main.md](merging-main.md), so the prototype stands on the
    current `main`.
@@ -88,8 +81,10 @@ where the owner chooses, as Start step 2 says. The step goes on without it.
    `src/Axis.Server/Processes/ProcessInspectionEndpoints.cs`. A value no API gives
    is a field marked `Proposed:`, named in the build notes. Open no issue for other
    missing fixtures.
-8. Run `scripts/design-system.sh`, which writes
-   `artifacts/design-system/axis-design-system.js` and checks it.
+8. Run `npx tsc -b --noEmit` in `web/`. Its errors in a `*.test.ts` or `*.test.tsx`
+   file are expected when the change breaks such a test, and do not fail this step: the
+   test stays as it is. Any other error fails it. Then run `scripts/design-system.sh`,
+   which writes `artifacts/design-system/axis-design-system.js` and checks it.
 9. Check every changed card as [checking-a-card.md](checking-a-card.md) says,
    including the rules for every screen.
 10. Commit with a message that says what it shows, and push the branch.

@@ -117,8 +117,7 @@ tenant button of the Tenants view and the actions of the Tenant view.
   The view is headed by the tenant's id, with its status as a `StatusTag` in the tones of the Tenants view and Tenant as
   its line, and with its actions on the heading's right, see [page header](shell.md#page-header). It shows its parts in
   this order: the facts, the application and the hosts, with no heading, then Host verification, Quotas, Usage and Jobs.
-  - **Usage.** The tenant's usage of the last 13 months by day, in the same table as the users page's "Usage"
-    section, read from [the usage days route](tenant-lifecycle.md#routes) and newest first until the table is sorted.
+  - **Usage.** The tenant's usage of the last 13 months by day, read from [the usage days route](tenant-lifecycle.md#routes) and newest first until the table is sorted.
     The table has Filter on every column, Columns, a sort on every header and a pager with a page size, 20 days by
     default. The `filter`, `columns`, `sort`, `page` and `pageSize` live in the address under their plain names, see
     [tables](tables.md#tables). It has no Search, because a day holds no text. If the days fail to load,
@@ -149,8 +148,8 @@ operator's session. Suspend, Resume, Export, Delete, Cancel deletion, Create a t
 Set quotas and Add a host apply at once.
 
 - **The heading.** The Tenant view's first shown action that is not destructive is a button on the heading. From
-  three actions on, the others fold into the More actions menu in their order, with Suspend and Delete last, behind a
-  divider. A `provisioning` tenant shows only Set quotas and Add a host, so both stay buttons and there is no menu.
+  three actions on, the others fold into the More actions menu in their order, with Suspend and Delete last, see
+  [a destructive entry comes last](actions-and-controls.md#menus). A `provisioning` tenant shows only Set quotas and Add a host, so both stay buttons and there is no menu.
   See [one threshold on a heading](actions-and-controls.md#menus).
 - **Suspend and Resume.** The Tenant view shows Suspend for an `active` or a `readOnly` tenant and Resume for
   a `suspended` or a `readOnly` one, the statuses that [`tenant suspend`](tenant-status-commands.md#tenant-suspend)

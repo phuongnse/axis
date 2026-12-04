@@ -12,7 +12,7 @@ public sealed class SlowOperation : IOperation
     {
         ArgumentNullException.ThrowIfNull(input);
 
-        await Task.Delay(Timeout.Infinite, cancellationToken);
+        await new TaskCompletionSource().Task.WaitAsync(cancellationToken);
         return new Dictionary<string, object?>();
     }
 }

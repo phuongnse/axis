@@ -34,7 +34,8 @@ public sealed class AdminMigrateRealmTests(KeycloakFixture keycloak, PostgreSqlF
         foreach (var realm in _realms)
         {
             using var response = await SendAsync(http, token, HttpMethod.Delete, $"admin/realms/{realm}");
-            Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+            Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+                $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
         }
 
         _handler.Dispose();
@@ -45,7 +46,7 @@ public sealed class AdminMigrateRealmTests(KeycloakFixture keycloak, PostgreSqlF
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = NewTenantId(scenario);
-        Assert.Equal(0, (await RunAsync(scenario, AdminScenario.CreateArgs(id, $"{id}.example.test"))).Exit);
+        (await RunAsync(scenario, AdminScenario.CreateArgs(id, $"{id}.example.test"))).AssertExit(0);
         using var http = new HttpClient(_handler, disposeHandler: false);
         var admin = await TokenAsync(http, "master", KeycloakFixture.AdminClientId, KeycloakFixture.AdminClientSecret);
 
@@ -71,7 +72,7 @@ public sealed class AdminMigrateRealmTests(KeycloakFixture keycloak, PostgreSqlF
 
         var first = await RunAsync(scenario, ["migrate", "--tenant", id]);
 
-        Assert.Equal(0, first.Exit);
+        first.AssertExit(0);
         Assert.Contains($"{id} realm ok", first.Output);
         var after = new Dictionary<string, string[]>();
         foreach (var clientId in clients)
@@ -87,7 +88,7 @@ public sealed class AdminMigrateRealmTests(KeycloakFixture keycloak, PostgreSqlF
 
         var second = await RunAsync(scenario, ["migrate", "--tenant", id]);
 
-        Assert.Equal(0, second.Exit);
+        second.AssertExit(0);
         Assert.Contains($"{id} realm ok", second.Output);
         foreach (var clientId in clients)
         {
@@ -105,7 +106,7 @@ public sealed class AdminMigrateRealmTests(KeycloakFixture keycloak, PostgreSqlF
         var sound = NewTenantId(scenario);
         foreach (var id in new[] { broken, sound })
         {
-            Assert.Equal(0, (await RunAsync(scenario, AdminScenario.CreateArgs(id, $"{id}.example.test"))).Exit);
+            (await RunAsync(scenario, AdminScenario.CreateArgs(id, $"{id}.example.test"))).AssertExit(0);
             await scenario.SetSchemaVersionAsync(id, OldVersion);
         }
 
@@ -116,7 +117,7 @@ public sealed class AdminMigrateRealmTests(KeycloakFixture keycloak, PostgreSqlF
 
         var result = await RunAsync(scenario, ["migrate"]);
 
-        Assert.Equal(1, result.Exit);
+        result.AssertExit(1);
         var failed = Assert.Single(result.Output, line => line.StartsWith($"{broken} ", StringComparison.Ordinal));
         Assert.StartsWith($"{broken} realm failed: ", failed, StringComparison.Ordinal);
         Assert.Equal(OldVersion, (await scenario.RowAsync(broken)).SchemaVersion);

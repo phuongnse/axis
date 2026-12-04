@@ -98,6 +98,7 @@ function Chooser({ states }: { states: readonly PreviewState[] }) {
         <span style={{ color: colour.textMuted }}>State</span>
         <Segmented
           className={stateControlClass}
+          data-testid="design-system-state"
           aria-label="State"
           style={{ maxWidth: '100%' }}
           options={states.map(({ caption }) => caption)}

@@ -5,19 +5,19 @@ using Axis.ControlPlane.Jobs;
 using Axis.ControlPlane.SignUp;
 using Microsoft.Extensions.Logging;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace Axis.ControlPlane.Integration.Tests;
 
 /// <summary>
 /// The refresh of the disposable mailbox domains on a real PostgreSQL, against a download that a message handler stands in for, see
-/// <c>docs/reference/sign-up.md#bots-and-abuse</c>. Each test class instance has a container of its own, seeded with <c>old.example</c>.
+/// <c>docs/reference/sign-up.md#bots-and-abuse</c>. Each test class instance has a database of its own on the run's shared PostgreSQL, seeded with <c>old.example</c>.
 /// </summary>
 public sealed class DisposableDomainRefreshTests : IAsyncLifetime
 {
     private const string List = "# comment\n\nMailinator.com\r\nyopmail.com\nYOPMAIL.com\n";
 
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    private readonly PostgreSqlFixture _postgreSql = new();
+    private string _connectionString = null!;
     private readonly LogCollector _logs = new();
     private readonly ListHandler _handler = new();
     private NpgsqlDataSource _dataSource = null!;
@@ -25,9 +25,10 @@ public sealed class DisposableDomainRefreshTests : IAsyncLifetime
 
     public async ValueTask InitializeAsync()
     {
-        await _container.StartAsync(TestContext.Current.CancellationToken);
-        await ControlPlaneDatabase.MigrateAsync(_container.GetConnectionString(), TestContext.Current.CancellationToken);
-        _dataSource = NpgsqlDataSource.Create(_container.GetConnectionString());
+        await _postgreSql.InitializeAsync();
+        _connectionString = await PostgreSqlServer.SuperuserConnectionStringAsync(_postgreSql.ConnectionString);
+        await ControlPlaneDatabase.MigrateAsync(_connectionString, TestContext.Current.CancellationToken);
+        _dataSource = NpgsqlDataSource.Create(_connectionString);
         _loggers = LoggerFactory.Create(builder => builder.AddProvider(_logs));
         await ControlPlaneDatabase.ExecuteAsync(_dataSource, "INSERT INTO control_plane.disposable_domains (domain) VALUES ('old.example')", TestContext.Current.CancellationToken);
     }
@@ -37,7 +38,7 @@ public sealed class DisposableDomainRefreshTests : IAsyncLifetime
         _loggers.Dispose();
         _handler.Dispose();
         await _dataSource.DisposeAsync();
-        await _container.DisposeAsync();
+        await _postgreSql.DisposeAsync();
     }
 
     [Fact]

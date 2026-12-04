@@ -241,6 +241,16 @@ and the tests pin, and the operator upgrades it with Axis.
   `npm run build:keycloak-theme --prefix web`, and set `AXIS_IDENTITY_THEME_DIR` to the output folder,
   `artifacts/keycloak-theme`. Compose mounts it read-only at `/opt/keycloak/themes`, so sign-in pages
   show the Axis theme. A release does not carry the built theme.
+- **Axis's Keycloak provider.** Build it from the release's source with
+  `bash scripts/lib/build-keycloak-provider.sh`, which needs Docker with BuildKit, and set
+  `AXIS_IDENTITY_PROVIDERS_DIR` to the output folder, `artifacts/keycloak-providers`. It defaults to
+  `./keycloak-providers`. Compose mounts it read-only at `/opt/keycloak/providers`, see
+  [Axis's Keycloak provider](identity-provider.md#axiss-keycloak-provider). It is compiled against the pinned Keycloak,
+  so every upgrade builds it again from the new release's source and provides it, see
+  [upgrade](upgrade.md#upgrade). A release does not carry the built provider.
+- **The metadata document feature.** The `identity` service sets `KC_FEATURES` to turn on Keycloak's Client ID
+  Metadata Document feature, which a tenant's realm uses under `all`, see
+  [Installation](identity-provider.md#installation). A Keycloak that you run yourself must turn it on too.
 - **The breached-password list.** Compose mounts `deploy/keycloak/password-blacklists` read-only at
   `/opt/keycloak/data/password-blacklists`, and realms made by `tenant create` check new passwords
   against it. Set `AXIS_PASSWORD_BLACKLISTS_DIR` to use another folder.

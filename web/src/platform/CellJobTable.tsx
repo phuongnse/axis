@@ -1,4 +1,3 @@
-import { RedoOutlined } from '@ant-design/icons'
 import { Flex, Typography } from 'antd'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
@@ -159,7 +158,7 @@ export function CellJobTable({
                   {
                     key: 'runAgain',
                     labelKey: 'shell.cell.jobs.runAgain',
-                    icon: <RedoOutlined />,
+                    meaning: 'retry',
                     onClick: () => onRunAgain(job),
                   },
                 ]

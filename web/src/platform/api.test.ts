@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { accountActionUrl, apiFetch, setApiGuard, startSignIn } from './api'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { accountActionUrl, apiFetch, startSignIn } from './api'
+import { setApiGuard } from './apiGuard'
 import { fetchCurrentUser } from './currentUser'
 import { assignLocation } from './navigation'
 import { isSignInNeeded, subscribeSignInNeeded } from './signInNeeded'
@@ -95,7 +96,7 @@ describe('apiFetch', () => {
     await apiFetch('/api/x', init)
 
     expect(fetchMock).toHaveBeenCalledWith('/api/x', init)
-    expect(new Headers(fetchMock.mock.calls[0][1]?.headers).has('X-Axis-Csrf')).toBe(false)
+    expect(new Headers(fetchMock.mock.calls[0][1]?.headers).get('X-Axis-Csrf')).toBeNull()
   })
 
   it('passes a call without options through unchanged, as a GET', async () => {
@@ -154,8 +155,6 @@ describe('apiFetch', () => {
 })
 
 describe('setApiGuard', () => {
-  afterEach(() => setApiGuard(null))
-
   it('answers an /api/apps/ request with the guard and never calls fetch', async () => {
     const fetchMock = stubFetch()
     const guard = vi.fn(() => new Response('guarded', { status: 200 }))

@@ -1,8 +1,9 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { escapeRegExp } from './texts.ts';
 
 /** Matches a form field's label, with or without the required mark `*` that follows it. */
 export function fieldLabel(label: string): RegExp {
-  return new RegExp(`^\\s*${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\*?\\s*$`);
+  return new RegExp(`^\\s*${escapeRegExp(label)}\\s*\\*?\\s*$`);
 }
 
 /** A read-only form value, found by its field name. */

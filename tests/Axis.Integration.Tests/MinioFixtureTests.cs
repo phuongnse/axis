@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Net.Sockets;
 using Amazon.S3;
 using Amazon.S3.Model;
+using Xunit.Sdk;
 
 namespace Axis.Integration.Tests;
 
@@ -10,6 +11,7 @@ namespace Axis.Integration.Tests;
 /// The helpers that create a bucket, read an object from MinIO, upload one to it and list a bucket's keys try again when MinIO drops a connection or answers that the client
 /// disconnected, and fail when every try does. The waits between tries grow from half a second. A create, an upload or a list that fails with any other S3 error
 /// fails at once. A bucket create that finds the bucket already owned fails on its first try, but counts as created on a retry.
+/// The fixture counts the container as ready only after the image logs the line before its final server starts and that server answers.
 /// </summary>
 public sealed class MinioFixtureTests
 {
@@ -381,6 +383,74 @@ public sealed class MinioFixtureTests
 
         Assert.Equal("NoSuchBucket", exception.ErrorCode);
         Assert.Equal(1, calls);
+    }
+
+    [Fact]
+    public async Task Readiness_waits_past_an_answer_of_the_setup_server_and_returns_after_the_final_server_answers()
+    {
+        // The image logs its setup lines, and the setup server answers. Then it stops, the final-start line follows, connections are refused
+        // while the final server starts, and the final server answers at last.
+        string[] logs =
+        [
+            "** Starting MinIO setup **\nStarting MinIO in background...\nStopping MinIO...",
+            "** Starting MinIO setup **\n** MinIO setup finished! **\n** Starting MinIO **",
+            "** Starting MinIO setup **\n** MinIO setup finished! **\n** Starting MinIO **",
+            "** Starting MinIO setup **\n** MinIO setup finished! **\n** Starting MinIO **\nAPI: http://localhost:9000",
+        ];
+        var reads = 0;
+        var answers = new List<int>();
+
+        await MinioFixture.WaitUntilReadyAsync(
+            _ => Task.FromResult(logs[Math.Min(reads++, logs.Length - 1)]),
+            _ =>
+            {
+                // The index of the log that the latest read showed. Only the logs with the final-start line are answered, so index 0 never is.
+                answers.Add(reads - 1);
+                return reads - 1 < 3 ? throw new HttpRequestException("Connection refused") : Task.CompletedTask;
+            },
+            CancellationToken);
+
+        Assert.Equal([1, 2, 3], answers);
+    }
+
+    [Fact]
+    public async Task Readiness_retries_an_answer_whose_connection_the_server_reset_and_returns_once_one_succeeds()
+    {
+        // MinIO's final server can reset the connection while it starts. The raw IOException is not wrapped in an S3 error.
+        var answers = 0;
+
+        await MinioFixture.WaitUntilReadyAsync(
+            _ => Task.FromResult("** Starting MinIO **\nAPI: http://localhost:9000"),
+            _ =>
+            {
+                answers++;
+                return answers < 2
+                    ? throw new IOException("Unable to read data from the transport connection: Connection reset by peer.")
+                    : Task.CompletedTask;
+            },
+            CancellationToken);
+
+        Assert.Equal(2, answers);
+    }
+
+    [Fact]
+    public async Task Readiness_fails_naming_the_final_start_line_and_the_last_state_when_the_log_never_holds_it_even_though_the_server_answers()
+    {
+        var answers = 0;
+
+        var exception = await Assert.ThrowsAnyAsync<XunitException>(() => MinioFixture.WaitUntilReadyAsync(
+            _ => Task.FromResult("** Starting MinIO setup **\nStarting MinIO in background..."),
+            _ =>
+            {
+                answers++;
+                return Task.CompletedTask;
+            },
+            CancellationToken,
+            timeout: TimeSpan.FromMilliseconds(200)));
+
+        Assert.Contains("** Starting MinIO **", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Last value: no final-start line", exception.Message, StringComparison.Ordinal);
+        Assert.Equal(0, answers);
     }
 
     private static Func<TimeSpan, CancellationToken, Task> Recording(List<TimeSpan> waits) =>

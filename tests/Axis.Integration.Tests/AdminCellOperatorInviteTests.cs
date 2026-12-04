@@ -30,7 +30,8 @@ public sealed class AdminCellOperatorInviteTests(KeycloakFixture keycloak, Mailp
     {
         using var http = new HttpClient(_handler, disposeHandler: false);
         using var response = await SendAsync(http, await MasterTokenAsync(http), HttpMethod.Delete, $"admin/realms/{_realm}");
-        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound);
+        Assert.True(response.IsSuccessStatusCode || response.StatusCode == HttpStatusCode.NotFound,
+            $"{response.RequestMessage?.Method} {response.RequestMessage?.RequestUri} returned {(int)response.StatusCode} {response.StatusCode}.");
         _handler.Dispose();
     }
 
@@ -43,7 +44,7 @@ public sealed class AdminCellOperatorInviteTests(KeycloakFixture keycloak, Mailp
 
         var first = await scenario.RunAsync(InviteArgs(email), identityProvider: _handler, extra: Settings());
 
-        Assert.Equal(0, first.Exit);
+        first.AssertExit(0);
         Assert.Equal([$"{_realm} realm ok", $"{_realm} account ok", $"{_realm} invitation ok"], first.Output);
 
         // A provider that someone added between the runs is removed by the second one.
@@ -52,7 +53,7 @@ public sealed class AdminCellOperatorInviteTests(KeycloakFixture keycloak, Mailp
 
         var second = await scenario.RunAsync(InviteArgs(email), identityProvider: _handler, extra: Settings());
 
-        Assert.Equal(0, second.Exit);
+        second.AssertExit(0);
         var realms = await GetJsonAsync("admin/realms");
         Assert.Single(realms.EnumerateArray(), realm => realm.GetProperty("realm").GetString() == _realm);
         Assert.Empty((await GetJsonAsync($"admin/realms/{_realm}/identity-provider/instances")).EnumerateArray());
@@ -84,7 +85,7 @@ public sealed class AdminCellOperatorInviteTests(KeycloakFixture keycloak, Mailp
 
         var first = await scenario.RunAsync(InviteArgs(email), identityProvider: _handler, extra: Settings());
 
-        Assert.Equal(0, first.Exit);
+        first.AssertExit(0);
         var user = await OperatorAsync(email);
         var userId = user.GetProperty("id").GetString()!;
         var actions = user.GetProperty("requiredActions").EnumerateArray().Select(action => action.GetString()).ToList();
@@ -97,7 +98,7 @@ public sealed class AdminCellOperatorInviteTests(KeycloakFixture keycloak, Mailp
 
         var second = await scenario.RunAsync(InviteArgs(email), identityProvider: _handler, extra: Settings());
 
-        Assert.Equal(0, second.Exit);
+        second.AssertExit(0);
         Assert.Equal(userId, (await OperatorAsync(email)).GetProperty("id").GetString());
         await scenario.AssertNoSecretsAsync();
     }

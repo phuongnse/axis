@@ -92,7 +92,9 @@ The control plane turns a subscription's plan and add-ons into the tenant's quot
   other. A quota set on the cell directly is put back at the next sync.
 - **Sync.** Each night the recurring `syncQuotas` job queues one `writeQuotas` job for every
   subscription that pins a plan and is not `deleting` or `deleted`, so a lost call is corrected within
-  a day.
+  a day. It also queues one `writeSubscription` job for every subscription that is not `deleting` or
+  `deleted`, trials included, which sends the cell's copy of the subscription, see
+  [from the control plane](subscriptions.md#what-a-tenant-administrator-sees).
 
 ## Add-ons
 

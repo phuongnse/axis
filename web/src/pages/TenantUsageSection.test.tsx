@@ -1,16 +1,28 @@
-import { act, render, screen, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { render, screen, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
-import { TenantUsageDayTable } from '../platform/TenantUsageDayTable'
+import type { ChartDrawingProps } from '../platform/ChartDrawing'
 import { TextProvider } from '../platform/TextProvider'
-import type { TenantUsage } from '../platform/tenantUsage'
+import type { CurrentUser } from '../platform/currentUser'
+import {
+  subscriptionStateTones,
+  type SubscriptionState,
+  type TenantSubscription,
+  type TenantUsage,
+} from '../platform/tenantUsage'
+import { expectNothingHappened } from '../test/nothingHappened'
 import { PlatformContext, type Platform } from './context'
 import { TenantUsageSection } from './TenantUsageSection'
 
-vi.mock('../platform/TenantUsageDayTable', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../platform/TenantUsageDayTable')>()
-  return { TenantUsageDayTable: vi.fn(original.TenantUsageDayTable) }
-})
+// The chart library is not under test here. The mock stands in for the drawing, so the real `Chart` and its data table
+// render, and it records what each chart is given.
+const drawn = vi.hoisted(() => ({ props: [] as unknown[] }))
+vi.mock('../platform/ChartDrawing', () => ({
+  default: (props: ChartDrawingProps) => {
+    drawn.props.push(props)
+    return <div role="img" aria-label={props.title} />
+  },
+}))
 
 const platform: Platform = {
   site: {
@@ -32,7 +44,7 @@ const usage: TenantUsage = {
   quotas: {
     storage: { limit: gigabyte, used: megabyte * 512 },
     users: { limit: 5, used: 5 },
-    applications: { limit: 10, used: 3 },
+    applications: { limit: 10, used: 8 },
     emailsPerDay: { limit: 100, used: 0 },
     concurrentImports: { limit: 2, used: null },
     concurrentConnectorCalls: { limit: null, used: null },
@@ -40,6 +52,7 @@ const usage: TenantUsage = {
     workerWeight: { limit: null, used: null },
     authoringRequests: { limit: null, used: 12 },
   },
+  subscription: null,
   days: [
     {
       day: '2026-11-06',
@@ -64,14 +77,54 @@ const usage: TenantUsage = {
   ],
 }
 
+/** The row of a quota in the quota table, once the answer has loaded. */
+async function quotaRow(key: string): Promise<HTMLElement> {
+  const table = await screen.findByTestId('tenant-usage-quotas')
+  const row = table.querySelector<HTMLElement>(`tbody tr[data-row-key="${key}"]`)
+  if (!row) {
+    throw new Error(`No row for the quota ${key}`)
+  }
+  return row
+}
+
+/** The props of the last drawing of each chart, by the chart's title. */
+function lastDrawings(): Map<string, ChartDrawingProps> {
+  const byTitle = new Map<string, ChartDrawingProps>()
+  for (const props of drawn.props as ChartDrawingProps[]) {
+    byTitle.set(props.title, props)
+  }
+  return byTitle
+}
+
+/** The text of each cell of a row, in order. */
+function cellTexts(row: HTMLElement): string[] {
+  return within(row)
+    .getAllByRole('cell')
+    .map((cell) => cell.textContent ?? '')
+}
+
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
 
-function stubServer(answer: Response) {
-  const fetchMock = vi.fn(async () => answer)
+/** The `GET /api/me` answer of an administrator: only `billingUrl` matters here. */
+function administrator(billingUrl: string | null): CurrentUser {
+  return { id: 'u1', displayName: 'Alex', roles: [], billingUrl } as unknown as CurrentUser
+}
+
+/** Answers each request by its address, with a fresh `Response` each time, since a body is read once. */
+function stubServer(usageAnswer: () => Response, billingUrl: string | null = null) {
+  const fetchMock = vi.fn(async (input: RequestInfo | URL) =>
+    String(input) === '/api/me' ? json(administrator(billingUrl)) : usageAnswer(),
+  )
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
+}
+
+const trial: TenantSubscription = {
+  planName: { en: 'Trial', vi: 'Dùng thử' },
+  state: 'trialing',
+  nextAt: '2026-12-16T00:00:00+00:00',
 }
 
 function renderSection() {
@@ -84,72 +137,208 @@ function renderSection() {
   )
 }
 
+beforeEach(() => {
+  drawn.props.length = 0
+})
+
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllGlobals()
-  vi.restoreAllMocks()
 })
 
 describe('TenantUsageSection', () => {
-  it('shows each quota with its limit and use', async () => {
-    stubServer(json(usage))
+  it('lists every quota in one table, in the order of the answer', async () => {
+    stubServer(() => json(usage))
     renderSection()
 
-    const section = await screen.findByRole('region', { name: 'Usage' })
-    expect(within(section).getByRole('heading', { name: 'Usage', level: 2 })).toBeVisible()
-    expect(within(screen.getByTestId('tenant-usage-quota-storage')).getByText('512 MB of 1 GB')).toBeVisible()
-    expect(within(screen.getByTestId('tenant-usage-quota-applications')).getByText('3 of 10')).toBeVisible()
-    expect(within(screen.getByTestId('tenant-usage-quota-emailsPerDay')).getByText('0 of 100')).toBeVisible()
-    expect(within(screen.getByTestId('tenant-usage-quota-workerWeight')).getByText('No limit')).toBeVisible()
-    expect(within(screen.getByTestId('tenant-usage-quota-concurrentQueries')).getByText('8')).toBeVisible()
-    const authoring = screen.getByTestId('tenant-usage-quota-authoringRequests')
-    expect(within(authoring).getByText('No limit')).toBeVisible()
-    expect(within(authoring).getByText('12')).toBeVisible()
-    expect(within(screen.getByTestId('tenant-usage-quota-concurrentQueries')).queryByRole('progressbar')).toBeNull()
+    const table = await screen.findByTestId('tenant-usage-quotas')
+    const headers = within(table)
+      .getAllByRole('columnheader')
+      .map((header) => header.textContent)
+    expect(headers).toEqual(['Quota', 'Used', 'Limit', 'Share of limit'])
+    const keys = Array.from(table.querySelectorAll('tbody tr[data-row-key]')).map((row) =>
+      row.getAttribute('data-row-key'),
+    )
+    expect(keys).toEqual(Object.keys(usage.quotas))
   })
 
-  it('marks a quota at its limit in words and leaves the others unmarked', async () => {
-    stubServer(json(usage))
+  it('shows the use and the limit of each quota, with a bar at its level', async () => {
+    stubServer(() => json(usage))
     renderSection()
 
-    const users = await screen.findByTestId('tenant-usage-quota-users')
-    expect(within(users).getByText('5 of 5')).toBeVisible()
-    expect(within(users).getByText('At limit')).toBeVisible()
-    expect(within(users).getByText('At limit').closest('[data-tone]')).toHaveAttribute('data-tone', 'attention')
-    expect(screen.getAllByText('At limit')).toHaveLength(1)
-    expect(within(screen.getByTestId('tenant-usage-quota-applications')).queryByText('At limit')).toBeNull()
+    const storage = await quotaRow('storage')
+    expect(cellTexts(storage).slice(0, 3)).toEqual(['Storage', '512 MB', '1 GB'])
+    expect(within(storage).getByRole('progressbar', { name: 'Storage' })).toHaveAttribute('data-tone', 'primary')
+
+    const applications = await quotaRow('applications')
+    expect(cellTexts(applications).slice(0, 3)).toEqual(['Applications', '8', '10'])
+    expect(within(applications).getByRole('progressbar', { name: 'Applications' })).toHaveAttribute(
+      'data-tone',
+      'warning',
+    )
+
+    const users = await quotaRow('users')
+    expect(cellTexts(users).slice(0, 3)).toEqual(['Users', '5', '5'])
+    expect(within(users).getByRole('progressbar', { name: 'Users' })).toHaveAttribute('data-tone', 'danger')
   })
 
-  it('lists one row per day of the answer', async () => {
-    stubServer(json(usage))
+  it('shows the bars at all three levels and no tag for a quota at its limit', async () => {
+    stubServer(() => json(usage))
+    renderSection()
+
+    await screen.findByTestId('tenant-usage-quotas')
+    const tones = Array.from(document.querySelectorAll('[role="progressbar"]')).map((bar) =>
+      bar.getAttribute('data-tone'),
+    )
+    expect(tones).toEqual(['primary', 'danger', 'warning', 'primary'])
+    expect(screen.queryByText('At limit')).toBeNull()
+    expect(screen.queryByText('512 MB of 1 GB')).toBeNull()
+  })
+
+  it('shows "No limit" under Limit and an em dash for a quota with no limit or no use', async () => {
+    stubServer(() => json(usage))
+    renderSection()
+
+    const workerWeight = await quotaRow('workerWeight')
+    expect(cellTexts(workerWeight)).toEqual(['Share of background work', '—', 'No limit', '—'])
+    expect(within(workerWeight).queryByRole('progressbar')).toBeNull()
+
+    const authoring = await quotaRow('authoringRequests')
+    expect(cellTexts(authoring)).toEqual(['AI authoring requests a month', '12', 'No limit', '—'])
+    expect(within(authoring).queryByRole('progressbar')).toBeNull()
+  })
+
+  it('shows an em dash under Used for a use the server does not count', async () => {
+    stubServer(() => json(usage))
+    renderSection()
+
+    const queries = await quotaRow('concurrentQueries')
+    expect(cellTexts(queries)).toEqual(['Queries at once', '—', '8', '—'])
+    expect(within(queries).queryByRole('progressbar')).toBeNull()
+  })
+
+  it('draws the days as Storage and Activity charts, oldest first', async () => {
+    stubServer(() => json(usage))
     renderSection()
 
     const days = await screen.findByTestId('tenant-usage-days')
-    const rows = within(days).getAllByRole('row')
-    expect(rows).toHaveLength(3)
-    expect(within(rows[1]).getByText('3 MB')).toBeVisible()
-    expect(vi.mocked(TenantUsageDayTable)).toHaveBeenCalledWith(
-      expect.objectContaining({ days: usage.days, locale: 'en', testId: 'tenant-usage-days' }),
-      undefined,
-    )
+    expect(within(days).getByText('Daily usage, last 30 days')).toBeVisible()
+    await vi.waitFor(() => expect(lastDrawings().size).toBe(2))
+
+    const drawings = lastDrawings()
+    const storage = drawings.get('Storage')
+    const activity = drawings.get('Activity')
+    expect(storage?.kind).toBe('line')
+    expect(activity?.kind).toBe('line')
+
+    const oldestFirst = ['11/05/2026', '11/06/2026']
+    expect(storage?.categories).toEqual(oldestFirst)
+    expect(activity?.categories).toEqual(oldestFirst)
+
+    expect(storage?.series.map((series) => series.label)).toEqual(['Database', 'Files'])
+    expect(storage?.series[0].values).toEqual([3, 3])
+    expect(storage?.format?.(3)).toBe('3 MB')
+
+    expect(activity?.series.map((series) => series.label)).toEqual([
+      'Emails sent',
+      'Connector calls',
+      'Background jobs run',
+    ])
+    expect(activity?.series[0].values).toEqual([0, 4])
+  })
+
+  it('shows the empty state and no chart when there are no days', async () => {
+    stubServer(() => json({ ...usage, days: [] }))
+    renderSection()
+
+    await quotaRow('storage')
+    const days = screen.getByTestId('tenant-usage-days')
+    expect(within(days).getByText('Daily usage, last 30 days')).toBeVisible()
+    expect(within(days).getByText('No usage recorded yet.')).toBeVisible()
+    expect(screen.queryAllByRole('img')).toHaveLength(0)
+    expect(drawn.props).toHaveLength(0)
   })
 
   it('renders nothing when the route answers 404', async () => {
-    const fetchMock = stubServer(new Response(null, { status: 404 }))
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    const fetchMock = stubServer(() => new Response(null, { status: 404 }))
     renderSection()
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/tenant/usage', expect.anything()))
-    await act(() => new Promise((resolve) => setTimeout(resolve, 0)))
-    expect(screen.queryByRole('region', { name: 'Usage' })).toBeNull()
-    expect(screen.queryByText('Usage')).toBeNull()
+
+    await expectNothingHappened(() => {
+      expect(screen.queryByRole('region', { name: 'Usage' })).toBeNull()
+      expect(screen.queryByText('Usage')).toBeNull()
+    })
   })
 
   it('renders nothing and logs a warning when the route answers 503', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const fetchMock = stubServer(new Response(null, { status: 503 }))
+    const fetchMock = stubServer(() => new Response(null, { status: 503 }))
     renderSection()
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/tenant/usage', expect.anything()))
     await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('Reading the usage failed with status 503.'))
     expect(screen.queryByRole('region', { name: 'Usage' })).toBeNull()
+  })
+
+  it.each([
+    ['trialing', 'Trial', 'Trial ends', '12/16/2026'],
+    ['active', 'Active', 'Paid through', '12/31/2026'],
+    ['pastDue', 'Payment overdue', 'Read-only from', '12/14/2026'],
+    ['readOnly', 'Expired', 'Deleted unless paid by', '02/28/2027'],
+    ['cancelled', 'Cancelled', 'Read-only from', '01/01/2027'],
+  ] as const)('shows a %s subscription as the tag %s with %s over its date', async (state, tag, term, date) => {
+    const nextAt = `${date.slice(6)}-${date.slice(0, 2)}-${date.slice(3, 5)}T00:00:00+00:00`
+    stubServer(() => json({ ...usage, subscription: { ...trial, planName: { en: 'Business' }, state, nextAt } }))
+    renderSection()
+
+    expect(await screen.findByRole('heading', { name: 'Plan and usage' })).toBeVisible()
+    const plan = await screen.findByTestId('tenant-usage-plan')
+    expect(within(plan).getByText('Plan')).toBeVisible()
+    expect(within(plan).getByText('Business')).toBeVisible()
+    const tagged = within(plan).getByText(tag)
+    expect(tagged).toHaveAttribute('data-tone', subscriptionStateTones[state satisfies SubscriptionState])
+    expect(within(plan).getByText(term)).toBeVisible()
+    expect(within(plan).getByText(date)).toBeVisible()
+  })
+
+  it('tones the Expired tag danger, not the attention of a tenant that is read-only', async () => {
+    stubServer(() => json({ ...usage, subscription: { ...trial, state: 'readOnly' } }))
+    renderSection()
+
+    const plan = await screen.findByTestId('tenant-usage-plan')
+    expect(within(plan).getByText('Expired')).toHaveAttribute('data-tone', 'danger')
+  })
+
+  it('heads the section Usage with no plan and no billing link for a tenant with no subscription', async () => {
+    stubServer(() => json(usage), 'https://billing.example.com/tenants/t1')
+    renderSection()
+
+    expect(await screen.findByRole('heading', { name: 'Usage' })).toBeVisible()
+    await quotaRow('storage')
+    expect(screen.queryByTestId('tenant-usage-plan')).toBeNull()
+    expect(screen.queryByText('Plan')).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Open billing page' })).toBeNull()
+  })
+
+  it('shows Open billing page with the billing address when there is a subscription and a billing address', async () => {
+    stubServer(() => json({ ...usage, subscription: trial }), 'https://billing.example.com/tenants/t1')
+    renderSection()
+
+    expect(await screen.findByRole('link', { name: 'Open billing page' })).toHaveAttribute(
+      'href',
+      'https://billing.example.com/tenants/t1',
+    )
+  })
+
+  it('shows no billing link for a subscription when the user has no billing address', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    stubServer(() => json({ ...usage, subscription: trial }), null)
+    renderSection()
+
+    await screen.findByTestId('tenant-usage-plan')
+    // The current user has loaded, because the page's own request for it has been answered.
+    await expectNothingHappened(() => expect(screen.queryByRole('link', { name: 'Open billing page' })).toBeNull())
   })
 })

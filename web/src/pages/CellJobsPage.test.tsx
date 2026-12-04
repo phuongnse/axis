@@ -6,6 +6,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import type { CellJob } from '../platform/cell'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
+import { cards } from '../test/antd'
 import { CellJobsPage } from './CellJobsPage'
 import { PlatformContext, type Platform } from './context'
 
@@ -175,7 +176,7 @@ describe('CellJobsPage', () => {
     await user.click(await screen.findByTitle('50 / page'))
 
     await waitFor(() => expect(address()).toContain('pageSize=50'))
-    await waitFor(() => expect(urls.some((url) => queryOf(url).get('pageSize') === '50')).toBe(true))
+    await waitFor(() => expect(urls.map((url) => queryOf(url).get('pageSize'))).toContain('50'))
   })
 
   it('sorts by a header and keeps the sort in the address', async () => {
@@ -186,7 +187,7 @@ describe('CellJobsPage', () => {
     await userEvent.click(screen.getByRole('columnheader', { name: 'Kind' }))
 
     await waitFor(() => expect(queryOf(urls.at(-1)!).get('sort')).toBe('kind'))
-    expect(queryOf(urls.at(-1)!).has('page')).toBe(false)
+    expect(queryOf(urls.at(-1)!).get('page')).toBeNull()
     expect(address()).toBe('?sort=kind')
   })
 
@@ -218,7 +219,7 @@ describe('CellJobsPage', () => {
     const heading = screen.getByRole('heading', { level: 1, name: 'Jobs' })
     const table = await screen.findByTestId('cell-jobs')
     expect(heading.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(document.querySelector('.ant-card')).toBeNull()
+    expect(cards()).toEqual([])
   })
 
   it('says that no step has run yet for a job with no steps', async () => {
@@ -260,7 +261,7 @@ describe('CellJobsPage', () => {
 
     const table = await loadedTable()
     const rows = within(table).getAllByRole('row')
-    expect(within(rows[1]).getByRole('button', { name: 'Run again' })).toBeInTheDocument()
+    expect(within(rows[1]).getByRole('button', { name: 'Run again' }).querySelector('.anticon-redo')).not.toBeNull()
     expect(within(rows[2]).queryByRole('button', { name: 'Run again' })).not.toBeInTheDocument()
 
     await user.click(within(rows[1]).getByRole('button', { name: 'Run again' }))

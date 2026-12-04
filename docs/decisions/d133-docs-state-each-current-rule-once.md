@@ -27,8 +27,9 @@ caught:
   alternatives not taken.
 - **A changed decision is replaced whole.** The new decision restates what still holds, the old file is
   deleted, and its row in the index says which decision superseded it and links its last text in git.
-- **A reference page states the current rule,** never the change, and marks planned work only at a
-  heading.
+- **A reference page states the current rule,** never the change, and marks planned work only where
+  [planned work](../writing-docs.md#planned-work) allows: on a line under a heading, after a bold
+  lead-in or in a table row, never in the middle of a sentence.
 - **The docs are written for people,** in whole sentences that open with their purpose.
 - **A design review rewrites reference pages** and adds a decision only for a choice between real
   alternatives.
@@ -43,9 +44,6 @@ Studio and the identity provider pages.
 
 - The `decisions/` folder holds only decisions in force, and a reader finds a rule in one place.
 - The history of a decision is in git, one link from the index, rather than in the docs.
-- Existing docs are brought to these rules area by area, Studio first, each as its own change. Until an
-  area is done its pages keep the old form, and the checks that need the whole tree, such as planned
-  markers only at headings, come with the last area.
 - The review of each pull request and each milestone's docs sweep gain a little work: looking for an
   old rule left beside a new one.
 

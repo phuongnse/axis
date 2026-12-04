@@ -622,6 +622,13 @@
       "status": "approved"
     },
     {
+      "concept": "Expired (a subscription's state)",
+      "en": "Expired",
+      "vi": "Hết hạn",
+      "status": "approved",
+      "note": "A subscription whose term ended unpaid. The tenant's own status is Read-only."
+    },
+    {
       "concept": "Action: Save",
       "en": "Save",
       "vi": "Lưu",

@@ -16,8 +16,9 @@ namespace Axis.ControlPlane.Cells;
 /// response body, a token, the client secret or a request body, and none of them is logged. A <c>409</c> titled
 /// <see cref="FullTitle"/> sets <see cref="CellCallException.CellFull"/>, and any other <c>409</c> is an ordinary failure.
 /// <see cref="ListTenantsAsync"/> reads the cell's whole tenant list, page by page, <see cref="GetTenantAsync"/> one tenant's status and usage, <see cref="GetTenantStatusAsync"/> only its status and
-/// <see cref="ListAdministratorsAsync"/> its administrators and <see cref="GetUsageDayAsync"/> one day of its usage, with the same token and the same failures. <see cref="PutQuotasAsync"/> sets a
+/// <see cref="GetDeletedTenantAsync"/> the time a cell purged a tenant, <see cref="ListAdministratorsAsync"/> its administrators and <see cref="GetUsageDayAsync"/> one day of its usage, with the same token and the same failures. <see cref="PutQuotasAsync"/> sets a
 /// tenant's quotas with a <c>PUT</c> that carries no idempotency key: it sets every key it names, so a repeat gives the same rows.
+/// <see cref="PutSubscriptionAsync"/> sets the cell's copy of a tenant's subscription the same way,
 /// <see cref="PutOperatorTermsAsync"/> sets a tenant's operator terms the same way, and <see cref="ListOperatorTermsAcceptancesAsync"/> reads the acceptances
 /// of its administrators, see <c>docs/reference/sign-up.md#terms-acceptance</c>.
 /// </summary>
@@ -100,6 +101,24 @@ internal sealed class CellClient : IDisposable
         var content = JsonSerializer.SerializeToUtf8Bytes(new { set }, JsonSerializerOptions.Web);
         await CallAsync(
             HttpMethod.Put, $"/api/cell/tenants/{Uri.EscapeDataString(tenantId)}/quotas", null, content, ReadQuotasWrittenAsync, cancellationToken);
+    }
+
+    /// <summary>
+    /// Sets the cell's copy of one tenant's subscription, <c>PUT /api/cell/tenants/{id}/subscription</c>, see
+    /// <c>docs/reference/subscriptions.md#what-a-tenant-administrator-sees</c>. The body holds the plan's name in each locale, the state and the date that the
+    /// state's term names. The call carries no idempotency key: it sets the whole copy, so a repeat gives the same row. The cell answers <c>200</c>, and any
+    /// other answer, a <c>404</c> for a tenant it does not know too, throws <see cref="CellCallException"/>.
+    /// </summary>
+    public async Task PutSubscriptionAsync(string tenantId, CellSubscriptionCopy copy, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
+        ArgumentNullException.ThrowIfNull(copy);
+
+        var content = JsonSerializer.SerializeToUtf8Bytes(
+            new { planName = new { en = copy.PlanNameEn, vi = copy.PlanNameVi }, state = copy.State, nextAt = copy.NextAt },
+            JsonSerializerOptions.Web);
+        await CallAsync(
+            HttpMethod.Put, $"/api/cell/tenants/{Uri.EscapeDataString(tenantId)}/subscription", null, content, ReadQuotasWrittenAsync, cancellationToken);
     }
 
     /// <summary>
@@ -196,6 +215,16 @@ internal sealed class CellClient : IDisposable
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
         return CallAsync(HttpMethod.Get, $"/api/cell/tenants/{Uri.EscapeDataString(tenantId)}", null, null, ReadTenantAsync, cancellationToken);
+    }
+
+    /// <summary>
+    /// Reads the tombstone of a purged tenant, <c>GET /api/cell/deleted-tenants/{id}</c>, and returns its <c>deletedAt</c>. A cell that
+    /// has no tombstone for the id answers <c>404</c>, and the result is null, see <c>docs/reference/tenant-lifecycle.md#routes</c>.
+    /// </summary>
+    public Task<DateTimeOffset?> GetDeletedTenantAsync(string tenantId, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
+        return CallAsync(HttpMethod.Get, $"/api/cell/deleted-tenants/{Uri.EscapeDataString(tenantId)}", null, null, ReadDeletedTenantAsync, cancellationToken);
     }
 
     /// <summary>The <c>status</c> of <see cref="GetTenantAsync"/>, or null for a tenant that the cell does not know.</summary>
@@ -566,6 +595,39 @@ internal sealed class CellClient : IDisposable
         }
 
         throw new CellCallException($"The call {call} to the cell '{CellId}' answered with a body that is not a tenant.", status);
+    }
+
+    private async Task<DateTimeOffset?> ReadDeletedTenantAsync(HttpResponseMessage response, string call, CancellationToken cancellationToken)
+    {
+        var status = (int)response.StatusCode;
+        if (response.StatusCode == HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        if (response.StatusCode != HttpStatusCode.OK)
+        {
+            throw new CellCallException($"The call {call} to the cell '{CellId}' answered with the status {status.ToString(CultureInfo.InvariantCulture)}.", status);
+        }
+
+        try
+        {
+            using var document = await JsonDocument.ParseAsync(await response.Content.ReadAsStreamAsync(cancellationToken), cancellationToken: cancellationToken);
+            var root = document.RootElement;
+            if (root.ValueKind == JsonValueKind.Object
+                && root.TryGetProperty("deletedAt", out var value)
+                && value.ValueKind == JsonValueKind.String
+                && value.TryGetDateTimeOffset(out var deletedAt))
+            {
+                return deletedAt;
+            }
+        }
+        catch (JsonException)
+        {
+            // The body is not a tombstone, which the fixed text below says without quoting it.
+        }
+
+        throw new CellCallException($"The call {call} to the cell '{CellId}' answered with a body that is not a tombstone.", status);
     }
 
     private static async Task<bool> IsFullAnswerAsync(HttpResponseMessage response, CancellationToken cancellationToken)

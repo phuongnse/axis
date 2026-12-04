@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Axis.Admin;
+using Axis.Configuration.Tests;
 using Axis.Core.Tenancy;
 using Axis.Data.Storage;
 using Axis.Hosting;
@@ -17,7 +18,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Npgsql;
-using static Axis.Integration.Tests.Polling;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -50,7 +51,10 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
         await using var app = BuildWorker(platform, logs);
 
         await app.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await RunsAsync(a) is { Count: 1 } && await RunsAsync(b) is { Count: 1 }, "The work did not run.");
+        await WaitForAsync(
+            async () => (A: (await RunsAsync(a)).Count, B: (await RunsAsync(b)).Count),
+            counts => counts.A == 1 && counts.B == 1,
+            "The work did not run.");
 
         Assert.Equal([new Run(itemA, "a", a.DatabaseName, a.Role.Name)], await RunsAsync(a));
         Assert.Equal([new Run(itemB, "b", b.DatabaseName, b.Role.Name)], await RunsAsync(b));
@@ -67,7 +71,7 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
         await using var app = BuildWorker(platform, logs);
         await app.StartAsync(CancellationToken);
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
-        await WaitUntilAsync(() => Task.FromResult(logs.Entries.Any(entry => entry.Contains(LoadFailedLog, StringComparison.Ordinal))), "The first read did not fail.");
+        await WaitForAsync(() => logs.Entries.FirstOrDefault(entry => entry.Contains(LoadFailedLog, StringComparison.Ordinal)), entry => entry is not null, "The first read did not fail.");
 
         Assert.Equal((HttpStatusCode.ServiceUnavailable, "Unhealthy"), await GetAsync(client, "/health/ready"));
         Assert.Equal((HttpStatusCode.OK, "Healthy"), await GetAsync(client, "/health/live"));
@@ -78,7 +82,7 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
 
         await GrantPlatformAsync(platform);
 
-        await WaitUntilAsync(async () => await GetAsync(client, "/health/ready") == (HttpStatusCode.OK, "Healthy"), "The worker did not become ready.");
+        await WaitForAsync(() => GetAsync(client, "/health/ready"), health => health == (HttpStatusCode.OK, "Healthy"), "The worker did not become ready.");
         Assert.Equal((HttpStatusCode.OK, "Healthy"), await GetAsync(client, "/health/live"));
         Assert.Single(logs.Entries, entry => entry.Contains(LoadFailedLog, StringComparison.Ordinal));
     }
@@ -93,13 +97,14 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
         var logs = new LogCollector();
         await using var app = BuildWorker(platform, logs);
         await app.StartAsync(CancellationToken);
-        await WaitUntilAsync(() => Task.FromResult(logs.Entries.Any(entry => entry.Contains(LoadFailedLog, StringComparison.Ordinal))), "The first read did not fail.");
+        await WaitForAsync(() => logs.Entries.FirstOrDefault(entry => entry.Contains(LoadFailedLog, StringComparison.Ordinal)), entry => entry is not null, "The first read did not fail.");
         await SeedPlatformAsync(platform, a, unreachable);
         await GrantPlatformAsync(platform);
 
-        await WaitUntilAsync(async () => await RunsAsync(a) is { Count: 1 }, "The reachable tenant did not run.");
-        await WaitUntilAsync(
-            () => Task.FromResult(logs.Entries.Any(entry => entry.Contains("Running work items for tenant c failed.", StringComparison.Ordinal))),
+        await WaitForAsync(() => RunsAsync(a), runs => runs.Count == 1, "The reachable tenant did not run.");
+        await WaitForAsync(
+            () => logs.Entries.FirstOrDefault(entry => entry.Contains("Running work items for tenant c failed.", StringComparison.Ordinal)),
+            entry => entry is not null,
             "The unreachable tenant did not fail.");
 
         Assert.Equal(itemA, (await RunsAsync(a)).Single().ItemId);
@@ -130,8 +135,9 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
             ("Tenants:x:ConnectionString", PostgreSqlServer.RuntimeConnectionString(x.SchemaConnectionString)));
 
         await app.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await RunsAsync(a) is { Count: 1 }, "The directory tenant did not run.");
-        await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken);
+        await WaitForAsync(() => RunsAsync(a), runs => runs.Count == 1, "The directory tenant did not run.");
+        using var polls = new WorkerPolls(app.Services);
+        await polls.WaitForRoundAsync();
 
         Assert.Empty(await RunsAsync(x));
         Assert.Equal(1L, await AdminCountAsync(x.SchemaConnectionString, "axis.process_work_items"));
@@ -151,14 +157,15 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
         var logs = new LogCollector();
         await using var app = BuildWorker(platform, logs, ("Tenancy:RefreshInterval", "00:00:00.2"));
         await app.StartAsync(CancellationToken);
-        await WaitUntilAsync(() => Task.FromResult(logs.Entries.Contains("Information: Loaded 2 active tenant(s) from the tenant directory.")), "The first read did not work.");
+        await WaitForAsync(() => logs.Entries.FirstOrDefault(entry => entry == "Information: Loaded 2 active tenant(s) from the tenant directory."), entry => entry is not null, "The first read did not work.");
 
         await SetStatusAsync(platform, "a", "suspended");
         await WaitForRefreshesAsync(logs, RefreshCount(logs) + 2);
         await EnqueueAsync(a);
         var itemB = await EnqueueAsync(b);
-        await WaitUntilAsync(async () => await RunsAsync(b) is { Count: 1 }, "The work of the active tenant did not run.");
-        await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken);
+        await WaitForAsync(() => RunsAsync(b), runs => runs.Count == 1, "The work of the active tenant did not run.");
+        using var polls = new WorkerPolls(app.Services);
+        await polls.WaitForRoundAsync();
 
         Assert.Equal(itemB, (await RunsAsync(b)).Single().ItemId);
         Assert.Empty(await RunsAsync(a));
@@ -177,14 +184,15 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
         var logs = new LogCollector();
         await using var app = BuildWorker(platform, logs, ("Tenancy:RefreshInterval", "00:00:00.2"));
         await app.StartAsync(CancellationToken);
-        await WaitUntilAsync(() => Task.FromResult(logs.Entries.Contains("Information: Loaded 2 active tenant(s) from the tenant directory.")), "The first read did not work.");
+        await WaitForAsync(() => logs.Entries.FirstOrDefault(entry => entry == "Information: Loaded 2 active tenant(s) from the tenant directory."), entry => entry is not null, "The first read did not work.");
 
         await SetStatusAsync(platform, "a", "readOnly");
         await WaitForRefreshesAsync(logs, RefreshCount(logs) + 2);
         await EnqueueAsync(a);
         var itemB = await EnqueueAsync(b);
-        await WaitUntilAsync(async () => await RunsAsync(b) is { Count: 1 }, "The work of the active tenant did not run.");
-        await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken);
+        await WaitForAsync(() => RunsAsync(b), runs => runs.Count == 1, "The work of the active tenant did not run.");
+        using var polls = new WorkerPolls(app.Services);
+        await polls.WaitForRoundAsync();
 
         Assert.Equal(itemB, (await RunsAsync(b)).Single().ItemId);
         Assert.Empty(await RunsAsync(a));
@@ -204,13 +212,13 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
         var logs = new LogCollector();
         await using var app = BuildWorker(platform, logs, ("Tenancy:RefreshInterval", "00:00:00.2"));
         await app.StartAsync(CancellationToken);
-        await WaitUntilAsync(() => Task.FromResult(logs.Entries.Contains("Information: Loaded 1 active tenant(s) from the tenant directory.")), "The first read did not work.");
+        await WaitForAsync(() => logs.Entries.FirstOrDefault(entry => entry == "Information: Loaded 1 active tenant(s) from the tenant directory."), entry => entry is not null, "The first read did not work.");
         Assert.Empty(await RunsAsync(b));
 
         await SeedPlatformAsync(platform, b);
 
-        await WaitUntilAsync(async () => await RunsAsync(b) is { Count: 1 }, "The work of the new tenant did not run.");
-        Assert.Equal([new Run(itemB, "b", b.DatabaseName, b.Role.Name)], await RunsAsync(b));
+        var runs = await WaitForAsync(() => RunsAsync(b), current => current.Count == 1, "The work of the new tenant did not run.");
+        Assert.Equal([new Run(itemB, "b", b.DatabaseName, b.Role.Name)], runs);
         Assert.Contains(logs.Entries, entry => entry.Contains("Tenant b is ready for work.", StringComparison.Ordinal));
         Assert.DoesNotContain(logs.Entries, entry => entry.StartsWith("Error", StringComparison.Ordinal));
     }
@@ -227,7 +235,7 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
         await using var app = BuildWorker(platform, logs, ("Tenancy:RefreshInterval", "00:00:00.2"));
         await app.StartAsync(CancellationToken);
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
-        await WaitUntilAsync(async () => await GetAsync(client, "/health/ready") == (HttpStatusCode.OK, "Healthy"), "The worker did not become ready.");
+        await WaitForAsync(() => GetAsync(client, "/health/ready"), health => health == (HttpStatusCode.OK, "Healthy"), "The worker did not become ready.");
 
         // Another database holds the admin session, because nobody can connect to the platform database once it refuses.
         await PostgreSqlServer.AdminScalarAsync(a.SchemaConnectionString, $"""ALTER DATABASE "{platformName}" ALLOW_CONNECTIONS false""", CancellationToken);
@@ -236,20 +244,21 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
             $"SELECT count(pg_terminate_backend(pid)) FROM pg_stat_activity WHERE datname = '{platformName}'",
             CancellationToken);
 
-        await WaitUntilAsync(async () => await GetAsync(client, "/health/ready") == (HttpStatusCode.OK, "Degraded"), "The worker did not become Degraded.");
-        await WaitUntilAsync(
-            () => logs.Entries.Any(entry => entry.StartsWith("Error:", StringComparison.Ordinal) && entry.Contains(RefreshFailedLog, StringComparison.Ordinal)),
+        await WaitForAsync(() => GetAsync(client, "/health/ready"), health => health == (HttpStatusCode.OK, "Degraded"), "The worker did not become Degraded.");
+        await WaitForAsync(
+            () => logs.Entries.FirstOrDefault(entry => entry.StartsWith("Error:", StringComparison.Ordinal) && entry.Contains(RefreshFailedLog, StringComparison.Ordinal)),
+            entry => entry is not null,
             "The failed refresh was not logged.");
         Assert.Equal((HttpStatusCode.OK, "Healthy"), await GetAsync(client, "/health/live"));
 
         // The last good read stays in use.
         var itemA = await EnqueueAsync(a);
-        await WaitUntilAsync(async () => await RunsAsync(a) is { Count: 1 }, "The work did not run during the outage.");
-        Assert.Equal(itemA, (await RunsAsync(a)).Single().ItemId);
+        var runs = await WaitForAsync(() => RunsAsync(a), current => current.Count == 1, "The work did not run during the outage.");
+        Assert.Equal(itemA, runs.Single().ItemId);
 
         await PostgreSqlServer.AdminScalarAsync(a.SchemaConnectionString, $"""ALTER DATABASE "{platformName}" ALLOW_CONNECTIONS true""", CancellationToken);
 
-        await WaitUntilAsync(async () => await GetAsync(client, "/health/ready") == (HttpStatusCode.OK, "Healthy"), "The worker did not become Healthy again.");
+        await WaitForAsync(() => GetAsync(client, "/health/ready"), health => health == (HttpStatusCode.OK, "Healthy"), "The worker did not become Healthy again.");
     }
 
     [Fact]
@@ -271,14 +280,17 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
         await SeedPlatformAsync(platform, a);
         await GrantPlatformAsync(platform);
         var logs = new LogCollector();
-        await using var app = BuildWorker(platform, logs);
+        await using var app = BuildWorker(platform, logs, ("Tenancy:RefreshInterval", "00:00:00.2"));
         await app.StartAsync(CancellationToken);
         using var client = new HttpClient { BaseAddress = new Uri(app.Urls.Single()) };
 
-        await WaitUntilAsync(
-            () => Task.FromResult(logs.Entries.Any(entry => entry.Contains("Tenant a waits: its schema version", StringComparison.Ordinal))),
+        await WaitForAsync(
+            () => logs.Entries.FirstOrDefault(entry => entry.Contains("Tenant a waits: its schema version", StringComparison.Ordinal)),
+            entry => entry is not null,
             "The tenant did not wait.");
-        await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken);
+
+        // The tenant is on another schema version, so the worker never polls it. Two reads of the directory show that a round ran.
+        await WaitForRefreshesAsync(logs, RefreshCount(logs) + 2);
 
         Assert.Empty(await RunsAsync(a));
         Assert.Equal((HttpStatusCode.OK, "Healthy"), await GetAsync(client, "/health/ready"));
@@ -293,10 +305,10 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
         using var output = new StringWriter();
         using var error = new StringWriter();
         var exit = await AdminCommands.RunAsync(["migrate"], new ConfigurationBuilder().AddInMemoryCollection(settings).Build(), output, error, CancellationToken);
-        Assert.True(exit == 0, $"{output}{error}");
+        CommandAssert.Exit(0, exit, $"{output}{error}");
 
-        await WaitUntilAsync(async () => await RunsAsync(a) is { Count: 1 }, "The work did not run after migrate.");
-        Assert.Equal(item, (await RunsAsync(a)).Single().ItemId);
+        var runs = await WaitForAsync(() => RunsAsync(a), current => current.Count == 1, "The work did not run after migrate.");
+        Assert.Equal(item, runs.Single().ItemId);
         Assert.Equal((HttpStatusCode.OK, "Healthy"), await GetAsync(client, "/health/ready"));
     }
 
@@ -324,7 +336,10 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
             ("Cell:Region", "vn"),
             ("Cell:TenantDomain", "vn.example.test"));
         await app.StartAsync(CancellationToken);
-        await WaitUntilAsync(async () => await CountRunsAsync(heavy) + await CountRunsAsync(light) >= 300, "The tenants did not run enough items.");
+        await WaitForAsync(
+            async () => (Heavy: await CountRunsAsync(heavy), Light: await CountRunsAsync(light)),
+            counts => counts.Heavy + counts.Light >= 300,
+            "The tenants did not run enough items.");
         await app.StopAsync(CancellationToken);
 
         // The runs after the later tenant's first run, so both tenants had a backlog throughout.
@@ -348,20 +363,20 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
         var logs = new LogCollector();
         await using var app = BuildWorker(platform, logs, ("Tenancy:RefreshInterval", "00:00:00.2"));
         await app.StartAsync(CancellationToken);
-        await WaitUntilAsync(() => Task.FromResult(logs.Entries.Contains("Information: Loaded 1 active tenant(s) from the tenant directory.")), "The first read did not work.");
+        await WaitForAsync(() => logs.Entries.FirstOrDefault(entry => entry == "Information: Loaded 1 active tenant(s) from the tenant directory."), entry => entry is not null, "The first read did not work.");
 
         await SetStatusAsync(platform, "a", "readOnly");
         await WaitForRefreshesAsync(logs, RefreshCount(logs) + 2);
         var item = await EnqueueAsync(a);
-        await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken);
+        await WaitForRefreshesAsync(logs, RefreshCount(logs) + 2);
 
         Assert.Empty(await RunsAsync(a));
         Assert.Equal(1L, await AdminCountAsync(a.SchemaConnectionString, "axis.process_work_items WHERE claim_token IS NULL"));
 
         await SetStatusAsync(platform, "a", "active");
 
-        await WaitUntilAsync(async () => await RunsAsync(a) is { Count: 1 }, "The work did not run after the resume.");
-        Assert.Equal(item, (await RunsAsync(a)).Single().ItemId);
+        var runs = await WaitForAsync(() => RunsAsync(a), current => current.Count == 1, "The work did not run after the resume.");
+        Assert.Equal(item, runs.Single().ItemId);
         Assert.DoesNotContain(logs.Entries, entry => entry.StartsWith("Error", StringComparison.Ordinal));
     }
 
@@ -375,7 +390,7 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
         var logs = new LogCollector();
         await using var app = BuildWorker(platform, logs, ("Tenancy:RefreshInterval", "00:00:00.2"));
         await app.StartAsync(CancellationToken);
-        await WaitUntilAsync(() => Task.FromResult(logs.Entries.Contains("Information: Loaded 1 active tenant(s) from the tenant directory.")), "The first read did not work.");
+        await WaitForAsync(() => logs.Entries.FirstOrDefault(entry => entry == "Information: Loaded 1 active tenant(s) from the tenant directory."), entry => entry is not null, "The first read did not work.");
         var slow = app.Services.GetRequiredService<SlowHandler>();
         await using var connection = new NpgsqlConnection(a.SchemaConnectionString);
         await connection.OpenAsync(CancellationToken);
@@ -386,7 +401,7 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
         var refreshes = RefreshCount(logs);
         slow.Gate.Release();
         await WaitForRefreshesAsync(logs, refreshes + 2);
-        await WaitUntilAsync(async () => await AdminCountAsync(a.SchemaConnectionString, $"axis.process_work_items WHERE kind = '{SlowKind}'") == 0, "The running item did not end.");
+        await WaitForAsync(() => AdminCountAsync(a.SchemaConnectionString, $"axis.process_work_items WHERE kind = '{SlowKind}'"), count => count == 0, "The running item did not end.");
 
         Assert.Equal(item, (await RunsAsync(a)).Single().ItemId);
         Assert.DoesNotContain(logs.Entries, entry => entry.StartsWith("Error", StringComparison.Ordinal));
@@ -402,7 +417,7 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
         var logs = new LogCollector();
         await using var app = BuildWorker(platform, logs, ("Tenancy:RefreshInterval", "00:00:00.2"));
         await app.StartAsync(CancellationToken);
-        await WaitUntilAsync(() => Task.FromResult(logs.Entries.Contains("Information: Loaded 1 active tenant(s) from the tenant directory.")), "The first read did not work.");
+        await WaitForAsync(() => logs.Entries.FirstOrDefault(entry => entry == "Information: Loaded 1 active tenant(s) from the tenant directory."), entry => entry is not null, "The first read did not work.");
         await SetStatusAsync(platform, "a", "readOnly");
         await WaitForRefreshesAsync(logs, RefreshCount(logs) + 2);
         var trigger = Guid.NewGuid();
@@ -429,15 +444,17 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
             DateTimeOffset.UtcNow.AddMinutes(-5),
             CancellationToken,
             triggerId: trigger);
-        await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken);
+        await WaitForRefreshesAsync(logs, RefreshCount(logs) + 2);
         Assert.Equal(0L, await AdminCountAsync(a.SchemaConnectionString, "axis.process_work_items WHERE claim_token IS NOT NULL"));
 
         var resumedAt = DateTimeOffset.UtcNow;
         await SetStatusAsync(platform, "a", "active");
-        await WaitUntilAsync(
-            () => Task.FromResult(logs.Entries.Any(entry => entry.Contains($"Trigger {trigger} of tenant a skipped", StringComparison.Ordinal))),
+        await WaitForAsync(
+            () => logs.Entries.FirstOrDefault(entry => entry.Contains($"Trigger {trigger} of tenant a skipped", StringComparison.Ordinal)),
+            entry => entry is not null,
             "The worker did not skip the occurrence.");
-        await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken);
+        using var polls = new WorkerPolls(app.Services);
+        await polls.WaitForRoundAsync();
 
         await using var select = new NpgsqlCommand(
             """
@@ -485,7 +502,7 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
                 ("Email:From", "axis@example.test"),
             ]);
         await app.StartAsync(CancellationToken);
-        await WaitUntilAsync(() => Task.FromResult(logs.Entries.Contains("Information: Loaded 1 active tenant(s) from the tenant directory.")), "The first read did not work.");
+        await WaitForAsync(() => logs.Entries.FirstOrDefault(entry => entry == "Information: Loaded 1 active tenant(s) from the tenant directory."), entry => entry is not null, "The first read did not work.");
         await SetStatusAsync(platform, "a", "readOnly");
         await WaitForRefreshesAsync(logs, RefreshCount(logs) + 2);
         var address = $"read-only-{Guid.NewGuid():N}@example.test";
@@ -509,15 +526,15 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
             await transaction.CommitAsync(CancellationToken);
         }
 
-        await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken);
+        await WaitForRefreshesAsync(logs, RefreshCount(logs) + 2);
 
         Assert.Empty(await mailpit.MessagesToAsync(address, CancellationToken));
         Assert.Equal("pending", await OutboxStateAsync(a, emailId));
 
         await SetStatusAsync(platform, "a", "active");
 
-        await WaitUntilAsync(async () => (await mailpit.MessagesToAsync(address, CancellationToken)).Count == 1, "The email was not sent after the resume.");
-        await WaitUntilAsync(async () => await OutboxStateAsync(a, emailId) == "sent", "The email was not marked sent.");
+        await WaitForAsync(() => mailpit.MessagesToAsync(address, CancellationToken), messages => messages.Count == 1, "The email was not sent after the resume.");
+        await WaitForAsync(() => OutboxStateAsync(a, emailId), state => state == "sent", "The email was not marked sent.");
         Assert.DoesNotContain(logs.Entries, entry => entry.StartsWith("Error", StringComparison.Ordinal));
     }
 
@@ -633,8 +650,8 @@ public sealed class WorkerTenantDirectoryTests(PostgreSqlFixture database, Mailp
     private static int RefreshCount(LogCollector logs) =>
         logs.Entries.Count(entry => entry.Contains(RefreshedLog, StringComparison.Ordinal));
 
-    private static Task WaitForRefreshesAsync(LogCollector logs, int count) =>
-        WaitUntilAsync(() => Task.FromResult(RefreshCount(logs) >= count), "The worker did not refresh the tenant directory.");
+    private static Task<int> WaitForRefreshesAsync(LogCollector logs, int count) =>
+        WaitForAsync(() => RefreshCount(logs), refreshes => refreshes >= count, "The worker did not refresh the tenant directory.");
 
     /// <summary>Lets the runtime role read the platform schema, in one step, so a read sees all the rows or none.</summary>
     private static async Task GrantPlatformAsync(string platform)

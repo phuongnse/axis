@@ -32,6 +32,8 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
 
     public DbSet<TenantQuotaRow> TenantQuotas => Set<TenantQuotaRow>();
 
+    public DbSet<TenantSubscriptionRow> TenantSubscriptions => Set<TenantSubscriptionRow>();
+
     public DbSet<TenantOperatorTermsRow> TenantOperatorTerms => Set<TenantOperatorTermsRow>();
 
     public DbSet<TenantOperatorTermsAcceptanceRow> TenantOperatorTermsAcceptances => Set<TenantOperatorTermsAcceptanceRow>();
@@ -179,6 +181,11 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
                 .HasForeignKey(quota => quota.TenantId)
                 .HasConstraintName("fk_tenant_quotas_tenants_tenant_id")
                 .OnDelete(DeleteBehavior.Cascade);
+            tenant.HasMany<TenantSubscriptionRow>()
+                .WithOne()
+                .HasForeignKey(subscription => subscription.TenantId)
+                .HasConstraintName("fk_tenant_subscriptions_tenants_tenant_id")
+                .OnDelete(DeleteBehavior.Cascade);
             tenant.HasMany<TenantOperatorTermsRow>()
                 .WithOne()
                 .HasForeignKey(terms => terms.TenantId)
@@ -320,6 +327,20 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             quota.Property(q => q.Quota).HasColumnName("quota");
             quota.Property(q => q.Value).HasColumnName("value").HasColumnType("bigint");
             quota.Property(q => q.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamp with time zone").HasDefaultValueSql("now()");
+        });
+
+        modelBuilder.Entity<TenantSubscriptionRow>(subscription =>
+        {
+            subscription.ToTable("tenant_subscriptions", table => table.HasCheckConstraint(
+                "ck_tenant_subscriptions_state",
+                "state IN ('trialing', 'active', 'pastDue', 'readOnly', 'cancelled')"));
+            subscription.HasKey(s => s.TenantId).HasName("pk_tenant_subscriptions");
+            subscription.Property(s => s.TenantId).HasColumnName("tenant_id");
+            subscription.Property(s => s.PlanNameEn).HasColumnName("plan_name_en");
+            subscription.Property(s => s.PlanNameVi).HasColumnName("plan_name_vi");
+            subscription.Property(s => s.State).HasColumnName("state");
+            subscription.Property(s => s.NextAt).HasColumnName("next_at").HasColumnType("timestamp with time zone");
+            subscription.Property(s => s.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamp with time zone");
         });
 
         modelBuilder.Entity<TenantOperatorTermsRow>(terms =>

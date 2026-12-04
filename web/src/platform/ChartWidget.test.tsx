@@ -1,15 +1,17 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ChartProps } from './Chart'
+import { cards } from '../test/antd'
+import type { ChartDrawingProps } from './ChartDrawing'
 import { ChartWidget } from './ChartWidget'
 import type { ChartMetadata, WidgetMetadata } from './site'
 import { TextProvider } from './TextProvider'
 
-// The chart library is not under test here. The mock records what the widget hands to the chart.
+// The chart library is not under test here. The mock stands in for the drawing, so the real `Chart` and its data
+// table render, and it records what the widget hands to the chart.
 const drawn = vi.hoisted(() => ({ props: [] as unknown[] }))
-vi.mock('./Chart', () => ({
-  Chart: (props: ChartProps) => {
+vi.mock('./ChartDrawing', () => ({
+  default: (props: ChartDrawingProps) => {
     drawn.props.push(props)
     return <div role="img" aria-label={props.title} />
   },
@@ -120,8 +122,8 @@ function renderChart(chart: ChartMetadata = bar, widget = chartWidget(chart), pa
   )
 }
 
-function lastProps(): ChartProps {
-  return drawn.props[drawn.props.length - 1] as ChartProps
+function lastProps(): ChartDrawingProps {
+  return drawn.props[drawn.props.length - 1] as ChartDrawingProps
 }
 
 describe('ChartWidget', () => {
@@ -212,6 +214,7 @@ describe('ChartWidget', () => {
       ['idea', '3', '12.50'],
       ['todo', '5', ''],
     ])
+    expect(screen.getAllByRole('table')).toHaveLength(1)
   })
 
   it('hides the data table in a wrapper, so the table itself never spills out of its tile', async () => {
@@ -232,8 +235,8 @@ describe('ChartWidget', () => {
     await screen.findByRole('img', { name: 'Notes by category' })
     const tile = screen.getByTestId('chart-widget')
     expect(within(tile).getByRole('heading', { level: 2, name: 'Notes by category' })).toBeInTheDocument()
-    expect(tile.closest('.ant-card')).toBeNull()
-    expect(tile.querySelector('.ant-card')).toBeNull()
+    expect(cards().filter((card) => card.contains(tile))).toEqual([])
+    expect(cards(tile)).toEqual([])
     expect(within(tile).queryByRole('separator')).toBeNull()
   })
 

@@ -29,7 +29,7 @@ public sealed class AdminMigrateTests(PostgreSqlFixture database) : IClassFixtur
         var ids = new[] { scenario.NewTenantId(), scenario.NewTenantId(), scenario.NewTenantId() };
         foreach (var id in ids)
         {
-            Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+            (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
             await scenario.SetSchemaVersionAsync(id, OldVersion);
         }
 
@@ -38,7 +38,7 @@ public sealed class AdminMigrateTests(PostgreSqlFixture database) : IClassFixtur
 
         var result = await scenario.RunAsync(["migrate", "--parallel", "2"]);
 
-        Assert.Equal(1, result.Exit);
+        result.AssertExit(1);
         foreach (var id in ids.Where(id => id != broken))
         {
             Assert.Equal(TenantSchemaVersion.Current, (await scenario.RowAsync(id)).SchemaVersion);
@@ -61,7 +61,7 @@ public sealed class AdminMigrateTests(PostgreSqlFixture database) : IClassFixtur
         var ids = new[] { scenario.NewTenantId(), scenario.NewTenantId() };
         foreach (var id in ids)
         {
-            Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+            (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
             await scenario.SetSchemaVersionAsync(id, OldVersion);
         }
 
@@ -76,7 +76,7 @@ public sealed class AdminMigrateTests(PostgreSqlFixture database) : IClassFixtur
                 ["IdentityProvider:AdminClientSecret"] = null,
             });
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         foreach (var id in ids)
         {
             Assert.Equal(TenantSchemaVersion.Current, (await scenario.RowAsync(id)).SchemaVersion);
@@ -94,14 +94,14 @@ public sealed class AdminMigrateTests(PostgreSqlFixture database) : IClassFixtur
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         await scenario.PointSignInAsync(id, new Uri("https://login.example.org/realms/other"), "axis");
         await scenario.SetSchemaVersionAsync(id, OldVersion);
         var requests = scenario.IdentityProvider.Paths.Count;
 
         var result = await scenario.RunAsync(["migrate"]);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal(TenantSchemaVersion.Current, (await scenario.RowAsync(id)).SchemaVersion);
         Assert.Equal(_steps.Skip(1).Select(step => $"{id} {step} ok"), result.Output.Where(line => line.StartsWith($"{id} ", StringComparison.Ordinal)));
         Assert.Equal(requests, scenario.IdentityProvider.Paths.Count);
@@ -113,13 +113,13 @@ public sealed class AdminMigrateTests(PostgreSqlFixture database) : IClassFixtur
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         await scenario.SetSchemaVersionAsync(id, OldVersion);
         var before = await scenario.SnapshotAsync();
 
         var result = await scenario.RunAsync(["migrate"], extra: new Dictionary<string, string?> { ["IdentityProvider:AdminClientSecret"] = null });
 
-        Assert.Equal(2, result.Exit);
+        result.AssertExit(2);
         Assert.Empty(result.Output);
         Assert.Contains("IdentityProvider:AdminClientSecret", Assert.Single(result.Error), StringComparison.Ordinal);
         Assert.Equal(before, await scenario.SnapshotAsync());
@@ -131,7 +131,7 @@ public sealed class AdminMigrateTests(PostgreSqlFixture database) : IClassFixtur
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         await scenario.SetSchemaVersionAsync(id, OldVersion);
 
         var result = await scenario.RunAsync(
@@ -146,7 +146,7 @@ public sealed class AdminMigrateTests(PostgreSqlFixture database) : IClassFixtur
                 ["Cell:RuntimeDatabasePort"] = "6432",
             });
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal(_steps.Select(step => $"{id} {step} ok"), result.Output.Where(line => line.StartsWith($"{id} ", StringComparison.Ordinal)));
         Assert.Equal(TenantSchemaVersion.Current, (await scenario.RowAsync(id)).SchemaVersion);
         await scenario.AssertNoSecretsAsync();
@@ -157,13 +157,13 @@ public sealed class AdminMigrateTests(PostgreSqlFixture database) : IClassFixtur
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         await PostgreSqlServer.AdminScalarAsync(scenario.Platform, $"DELETE FROM platform.tenant_data_keys WHERE tenant_id = '{id}'", CancellationToken);
         Assert.Empty(await scenario.KeysAsync(id));
 
         var first = await scenario.RunAsync(["migrate"]);
 
-        Assert.Equal(0, first.Exit);
+        first.AssertExit(0);
         Assert.Equal(_steps.Select(step => $"{id} {step} ok"), first.Output.Where(line => line.StartsWith($"{id} ", StringComparison.Ordinal)));
         var made = await scenario.KeysAsync(id);
         Assert.Equal([(TenantKeyKinds.Data, 1), (TenantKeyKinds.Lookup, 1)], made.Select(key => (key.Kind, key.Number)));
@@ -172,7 +172,7 @@ public sealed class AdminMigrateTests(PostgreSqlFixture database) : IClassFixtur
 
         var second = await scenario.RunAsync(["migrate"]);
 
-        Assert.Equal(0, second.Exit);
+        second.AssertExit(0);
         var again = await scenario.KeysAsync(id);
         Assert.Equal(made.Select(key => (key.Kind, key.Number, key.Key)), again.Select(key => (key.Kind, key.Number, key.Key)));
         await scenario.AssertNoSecretsAsync();
@@ -183,11 +183,11 @@ public sealed class AdminMigrateTests(PostgreSqlFixture database) : IClassFixtur
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         var before = await scenario.KeysAsync(id);
         await PostgreSqlServer.AdminScalarAsync(scenario.Platform, $"DELETE FROM platform.tenant_data_keys WHERE tenant_id = '{id}' AND kind = 'lookup'", CancellationToken);
 
-        Assert.Equal(0, (await scenario.RunAsync(["migrate"])).Exit);
+        (await scenario.RunAsync(["migrate"])).AssertExit(0);
 
         var after = await scenario.KeysAsync(id);
         Assert.Equal(2, after.Count);
@@ -201,8 +201,8 @@ public sealed class AdminMigrateTests(PostgreSqlFixture database) : IClassFixtur
         var active = scenario.NewTenantId();
         var suspended = scenario.NewTenantId();
         var provisioning = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(active, $"{active}.example.test")).Exit);
-        Assert.Equal(0, (await scenario.CreateAsync(suspended, $"{suspended}.example.test")).Exit);
+        (await scenario.CreateAsync(active, $"{active}.example.test")).AssertExit(0);
+        (await scenario.CreateAsync(suspended, $"{suspended}.example.test")).AssertExit(0);
         await StopCreateAsync(scenario, provisioning);
         foreach (var id in new[] { active, suspended })
         {
@@ -214,7 +214,7 @@ public sealed class AdminMigrateTests(PostgreSqlFixture database) : IClassFixtur
 
         var result = await scenario.RunAsync(["migrate"]);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.DoesNotContain(result.Output, line => line.StartsWith($"{provisioning} ", StringComparison.Ordinal));
         var activeRow = await scenario.RowAsync(active);
         var suspendedRow = await scenario.RowAsync(suspended);
@@ -236,14 +236,14 @@ public sealed class AdminMigrateTests(PostgreSqlFixture database) : IClassFixtur
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var one = scenario.NewTenantId();
         var other = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(one, $"{one}.example.test")).Exit);
-        Assert.Equal(0, (await scenario.CreateAsync(other, $"{other}.example.test")).Exit);
+        (await scenario.CreateAsync(one, $"{one}.example.test")).AssertExit(0);
+        (await scenario.CreateAsync(other, $"{other}.example.test")).AssertExit(0);
         await scenario.SetSchemaVersionAsync(one, OldVersion);
         await scenario.SetSchemaVersionAsync(other, OldVersion);
 
         var result = await scenario.RunAsync(["migrate", "--tenant", one]);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal(TenantSchemaVersion.Current, (await scenario.RowAsync(one)).SchemaVersion);
         Assert.Equal(OldVersion, (await scenario.RowAsync(other)).SchemaVersion);
         Assert.All(result.Output, line => Assert.StartsWith($"{one} ", line, StringComparison.Ordinal));
@@ -256,7 +256,7 @@ public sealed class AdminMigrateTests(PostgreSqlFixture database) : IClassFixtur
     {
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(id, $"{id}.example.test")).Exit);
+        (await scenario.CreateAsync(id, $"{id}.example.test")).AssertExit(0);
         var row = await scenario.RowAsync(id);
         var password = AdminScenario.Cipher.Decrypt(id, TenantSecretFields.SchemaPassword, row.SchemaPassword).Reveal();
         var connectionString = scenario.TenantConnectionString(id, row.SchemaUser, password);
@@ -278,7 +278,7 @@ public sealed class AdminMigrateTests(PostgreSqlFixture database) : IClassFixtur
 
         var result = await scenario.RunAsync(["migrate", "--tenant", id]);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal(1L, await PostgreSqlServer.AdminScalarAsync(connectionString, count, CancellationToken));
         Assert.Equal(TenantSchemaVersion.Current, (await scenario.RowAsync(id)).SchemaVersion);
 
@@ -291,7 +291,7 @@ public sealed class AdminMigrateTests(PostgreSqlFixture database) : IClassFixtur
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var id = scenario.NewTenantId();
         var host = $"{id}.example.test";
-        Assert.Equal(0, (await scenario.CreateAsync(id, host)).Exit);
+        (await scenario.CreateAsync(id, host)).AssertExit(0);
         await scenario.SetSchemaVersionAsync(id, OldVersion);
         await using var factory = CreateFactory(scenario.Platform);
         using var client = factory.CreateClient().SignedInAs("requester");
@@ -300,7 +300,7 @@ public sealed class AdminMigrateTests(PostgreSqlFixture database) : IClassFixtur
         Assert.Equal(HttpStatusCode.ServiceUnavailable, held.StatusCode);
 
         var migrated = await scenario.RunAsync(["migrate"]);
-        Assert.Equal(0, migrated.Exit);
+        migrated.AssertExit(0);
         await factory.Services.GetRequiredService<TenantDirectoryRefresh>().RefreshAsync(CancellationToken);
 
         using var served = await client.SendAsync(Request("/api/me", host), CancellationToken);
@@ -315,7 +315,7 @@ public sealed class AdminMigrateTests(PostgreSqlFixture database) : IClassFixtur
         await using var scenario = await AdminScenario.NewAsync(database, migrate: true, CancellationToken);
         var active = scenario.NewTenantId();
         var provisioning = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(active, $"{active}.example.test")).Exit);
+        (await scenario.CreateAsync(active, $"{active}.example.test")).AssertExit(0);
         await StopCreateAsync(scenario, provisioning);
         await scenario.SetSchemaVersionAsync(active, OldVersion);
         var before = await scenario.SnapshotAsync();
@@ -329,7 +329,7 @@ public sealed class AdminMigrateTests(PostgreSqlFixture database) : IClassFixtur
 
         Assert.All([unknown, notReady, zero, text, repeated, option], result =>
         {
-            Assert.Equal(2, result.Exit);
+            result.AssertExit(2);
             Assert.Empty(result.Output);
         });
         Assert.Contains("does not exist", unknown.Error[0], StringComparison.Ordinal);
@@ -348,7 +348,7 @@ public sealed class AdminMigrateTests(PostgreSqlFixture database) : IClassFixtur
 
         var result = await scenario.RunAsync(["migrate"]);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Empty(result.Output);
         Assert.Contains("platform tables do not exist", result.Error[0], StringComparison.Ordinal);
 
@@ -362,7 +362,7 @@ public sealed class AdminMigrateTests(PostgreSqlFixture database) : IClassFixtur
 
         var result = await scenario.RunAsync(["migrate"], adminConnectionString: "", withClientSecret: false);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Empty(result.Output);
 
         await scenario.AssertNoSecretsAsync();
@@ -373,7 +373,7 @@ public sealed class AdminMigrateTests(PostgreSqlFixture database) : IClassFixtur
     {
         using var stop = new CancellationTokenSource();
         var result = await scenario.RunAsync(AdminScenario.CreateArgs(id, $"{id}.example.test"), new CancelAfterEntryWriter(stop), stop);
-        Assert.Equal(1, result.Exit);
+        result.AssertExit(1);
         Assert.Equal("provisioning", (await scenario.RowAsync(id)).Status);
     }
 

@@ -9,6 +9,7 @@ using Axis.Configuration.Loading;
 using Axis.Configuration.Packages;
 using Axis.Configuration.Releases;
 using Axis.Configuration.Storage;
+using Axis.Core.Telemetry;
 using Axis.Data;
 using Axis.Data.Audit;
 using Axis.Data.Profiles;
@@ -95,6 +96,7 @@ namespace Axis.Admin;
 /// than 7 days every hour, see <see cref="TenantExportSweep"/>, and only with the export storage settings. With a Studio setting it also holds the Studio folders and their write lock, see <see cref="PublisherStudio"/>. A failed round writes one line, and the next round tries again.
 /// With <c>Extensions:ApplicationPackages</c> on, the <c>compile</c> step of a <c>publish</c> first sends each application package to
 /// <c>application-package-host</c> to build, see <see cref="ApplicationPackageBuilds"/>, and a refused or unanswered build fails it. The built files go into the release it stores.
+/// Each pass of the requests loop and of the tests loop over the served tenants counts once in <c>axis.publisher.rounds</c>, see docs/reference/publisher.md#publisher.
 /// </summary>
 internal sealed class Publisher(
     ReleaseSettings settings,
@@ -105,6 +107,7 @@ internal sealed class Publisher(
     TimeSpan testLimit,
     TextWriter output,
     TextWriter error,
+    PublisherRoundMetrics rounds,
     CancellationToken stopping,
     ProvisioningJobs? jobs = null,
     TenantHostVerification? hosts = null,
@@ -328,14 +331,22 @@ internal sealed class Publisher(
             }
 
             var claimed = false;
+            var completed = true;
             foreach (var tenant in _served)
             {
                 if (stopping.IsCancellationRequested)
                 {
+                    completed = false;
                     break;
                 }
 
                 claimed |= await RunNextAsync(tenant, tests);
+            }
+
+            // A pass that a stop cut short is no round.
+            if (completed)
+            {
+                rounds.RecordRound(tests);
             }
 
             if (!claimed)

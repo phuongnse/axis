@@ -551,7 +551,7 @@ public sealed class StudioEndpointTests : IAsyncLifetime
         Assert.Equal(original.Select(pair => pair.Key), patched.Select(pair => pair.Key));
         Assert.Equal("number", patched["displayField"]!.GetValue<string>());
         original["displayField"] = "number";
-        Assert.True(JsonNode.DeepEquals(original, patched));
+        JsonAssert.Equal(original, patched);
         var text = Encoding.UTF8.GetString(after);
         Assert.DoesNotContain('\r', text);
         Assert.EndsWith("}\n", text, StringComparison.Ordinal);
@@ -672,7 +672,9 @@ public sealed class StudioEndpointTests : IAsyncLifetime
             ["code", "file", "message", "path", "resourceId", "severity"],
             diagnostic.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
         var resourceId = diagnostic.GetProperty("resourceId");
-        Assert.True(resourceId.ValueKind == JsonValueKind.Null || string.Equals(resourceId.GetString(), resourceId.GetString()!.ToLowerInvariant(), StringComparison.Ordinal));
+        Assert.True(
+            resourceId.ValueKind == JsonValueKind.Null || string.Equals(resourceId.GetString(), resourceId.GetString()!.ToLowerInvariant(), StringComparison.Ordinal),
+            $"resourceId {resourceId} is not null or lower case.");
     }
 
     [Fact]

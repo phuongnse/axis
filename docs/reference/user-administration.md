@@ -247,8 +247,10 @@ switch routes, and lists and revokes the consents through the connected apps rou
   mode, and the realm reads it only under `allowList`. A missing `clientDocumentDomains` also means an empty list. Each
   domain is trimmed, lower-cased and made unique, and is stored under every mode. A domain is an exact DNS name of at
   least two labels, such as `apps.example.com`, and the rule is the one that checks a tenant's own
-  [host](cells.md#hosts-and-certificates). `localhost` and every name that ends in `.localhost` are refused too. The realm does not read
-  the domains yet, see [client registration](mcp-server.md#client-registration). A body that is missing or malformed, a
+  [host](cells.md#hosts-and-certificates). `localhost` and every name that ends in `.localhost` are refused too. Each `PUT` writes
+  the domains into the realm's metadata document policy, which is on only under `all`, see
+  [client registration](mcp-server.md#client-registration). A realm made before that policy existed has none and is skipped
+  until `tenant create` or `tenant restore` runs for it again. A body that is missing or malformed, a
   mode that is not one of the three, a blank client id, and a domain that is blank, an IP address, a name of one label, a
   loopback name, or has a scheme, a port, a path or a wildcard answer `400` with a fixed title, and store nothing, write
   no record and send nothing to the realm.

@@ -5,12 +5,14 @@ import type { Locator, Page } from '@playwright/test'
 import { waitForDialog } from '../dialogs'
 import { dragTo, waitForCanvas } from '../design-drag'
 import { compareApplicationFolders, textEditorKeys } from '../folder-comparison'
-import { pickerLabel } from '../picker-labels'
+import { applicationText, pickerLabel } from '../picker-labels'
 import { pickAction, pickOption, pickOptions } from '../select'
+import { chooseRowAction } from '../rows'
 import { assetManagement, journeyApplications, journeyURL } from '../server-settings'
 import { csrfHeaders } from '../csrf'
 import { cellValue, expectShown, fieldLabel } from '../fields'
 import { useJourneySession } from '../sessions'
+import { text, type TextKey } from '../texts'
 import {
   addEntityField,
   addListItem,
@@ -91,7 +93,7 @@ test.describe('the author builds the asset management application with Studio on
     await pick(scope, testId, await pickerLabel(assetManagement, folder, name), name)
   }
 
-  async function save(page: Page, answers: [field: string, choice: string][] = []) {
+  async function save(page: Page, answers: [field: string, choice: TextKey][] = []) {
     // The save is not made from inside an open field.
     await closeEntityField(page)
     // A save with a migration posts one changes call, and a save without one patches the resource.
@@ -106,14 +108,14 @@ test.describe('the author builds the asset management application with Studio on
       },
       { timeout: 60_000 },
     )
-    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
     for (const [field, choice] of answers) {
       // A click while the dialog zooms in is lost, so wait until it has finished opening.
       await waitForDialog(page)
       await expect(page.getByTestId('studio-migration-field')).toHaveText(field)
       // A click during the dialog's zoom-in is lost, so each answer waits for its dialog to open.
       const dialog = await waitForDialog(page)
-      await dialog.getByRole('button', { name: choice, exact: true }).click()
+      await dialog.getByRole('button', { name: text(choice), exact: true }).click()
     }
     // The save can take longer than an assertion's timeout on a busy runner, so the answer is awaited first.
     const { diagnostics } = (await (await answer).json()) as {
@@ -124,7 +126,10 @@ test.describe('the author builds the asset management application with Studio on
   }
 
   async function expectForm(page: Page) {
-    await expect(page.getByRole('tab', { name: 'Form', exact: true })).toHaveAttribute('aria-selected', 'true')
+    await expect(page.getByRole('tab', { name: text('shell.studio.form'), exact: true })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
   }
 
   async function grantIn(
@@ -137,7 +142,7 @@ test.describe('the author builds the asset management application with Studio on
     const cell = page.getByTestId(`studio-matrix-cell-${role}-${kind}-${target}`)
     await cell.click()
     for (const [index, grant] of grants.entries()) {
-      await page.getByRole('button', { name: 'Add grant', exact: true }).click()
+      await page.getByRole('button', { name: text('shell.studio.matrix.addGrant'), exact: true }).click()
       const own = page.getByTestId('studio-matrix-own-grant').nth(index)
       for (const action of grant.actions) {
         // The matrix ticks the box a moment after the click, which check() would report as no change.
@@ -147,10 +152,15 @@ test.describe('the author builds the asset management application with Studio on
       }
       if (grant.filter !== undefined) {
         await expect(own.locator('.cm-editor')).toBeVisible()
-        await own.getByRole('textbox', { name: 'Record filter', exact: true }).fill(grant.filter)
+        await own
+          .getByRole('textbox', { name: text('shell.studio.field.policy.grants.filter'), exact: true })
+          .fill(grant.filter)
       }
     }
-    await page.getByTestId('studio-matrix-own-grants').getByRole('button', { name: 'Save', exact: true }).click()
+    await page
+      .getByTestId('studio-matrix-own-grants')
+      .getByRole('button', { name: text('shell.studio.matrix.save'), exact: true })
+      .click()
     await expect(page.getByTestId('studio-matrix-saved')).toBeVisible()
     // The matrix loads again after a save. A cell clicked before that could lose its new draft.
     for (const action of grants.flatMap((grant) => grant.actions)) {
@@ -172,7 +182,9 @@ test.describe('the author builds the asset management application with Studio on
     if ('values' in step) {
       for (const [key, value] of Object.entries(step.values as Record<string, unknown>)) {
         await pickAction(
-          page.getByTestId(`${at}/values`).getByRole('combobox', { name: 'Add value', exact: true }),
+          page
+            .getByTestId(`${at}/values`)
+            .getByRole('combobox', { name: text('shell.studio.scenario.addValue'), exact: true }),
           key,
           page.getByTestId(`${at}/values/${key}`),
         )
@@ -192,7 +204,7 @@ test.describe('the author builds the asset management application with Studio on
         await pick(page, `${at}/expect`, 'invalid')
         await page
           .getByTestId(`${at}/expect`)
-          .getByRole('textbox', { name: 'Path', exact: true })
+          .getByRole('textbox', { name: text('shell.studio.field.scenario.steps.expect.invalid'), exact: true })
           .fill((expected as { invalid: string }).invalid)
       }
     }
@@ -219,7 +231,10 @@ test.describe('the author builds the asset management application with Studio on
   async function createPage(page: Page, name: string) {
     await createResource(page, 'page', name)
     await openFormTab(page)
-    await expect(page.getByTestId('studio-page-editor').getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(name)
+    const pageName = page
+      .getByTestId('studio-page-editor')
+      .getByRole('textbox', { name: text('shell.studio.field.page.name'), exact: true })
+    await expect(pageName).toHaveValue(name)
   }
 
   // The list names a page by its title, so a page with a title in English takes it as `title`.
@@ -227,7 +242,10 @@ test.describe('the author builds the asset management application with Studio on
     await openKind(page, 'page')
     await page.getByTestId('studio-group-page').getByRole('link', { name: title, exact: true }).click()
     await openFormTab(page)
-    await expect(page.getByTestId('studio-page-editor').getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(name)
+    const pageName = page
+      .getByTestId('studio-page-editor')
+      .getByRole('textbox', { name: text('shell.studio.field.page.name'), exact: true })
+    await expect(pageName).toHaveValue(name)
   }
 
   // The dialog fades out after a choice, and a drag that starts under it does not reach the canvas. The canvas then
@@ -240,7 +258,7 @@ test.describe('the author builds the asset management application with Studio on
   }
 
   async function openDesign(page: Page) {
-    await page.getByRole('tab', { name: 'Design', exact: true }).click()
+    await page.getByRole('tab', { name: text('shell.studio.design'), exact: true }).click()
   }
 
   /** The canvas frame of the widget at `pointer`. */
@@ -265,8 +283,8 @@ test.describe('the author builds the asset management application with Studio on
   async function chooseFieldCurrency(page: Page) {
     await page
       .getByTestId('studio-field-drawer')
-      .getByRole('radiogroup', { name: 'Currency source', exact: true })
-      .getByText('From a field', { exact: true })
+      .getByRole('radiogroup', { name: text('shell.studio.field.entity.fields.currencySource'), exact: true })
+      .getByText(text('shell.studio.field.entity.fields.currencySource.field'), { exact: true })
       .click()
   }
 
@@ -305,14 +323,14 @@ test.describe('the author builds the asset management application with Studio on
     if (list.aggregate !== undefined) {
       const groupBy = page.getByTestId('studio-field-/aggregate/groupBy')
       for (const [index, column] of list.aggregate.groupBy.entries()) {
-        await groupBy.getByRole('button', { name: 'Add', exact: true }).click()
+        await groupBy.getByRole('button', { name: text('shell.studio.addItem'), exact: true }).click()
         await page.getByTestId(`studio-field-/aggregate/groupBy/${index}`).getByRole('textbox').fill(column)
       }
       if (list.aggregate.groupBy.length === 0) {
         // The form has no empty array to start from, so the author adds an entry and removes it to write `[]`.
-        await groupBy.getByRole('button', { name: 'Add', exact: true }).click()
+        await groupBy.getByRole('button', { name: text('shell.studio.addItem'), exact: true }).click()
         // A single Remove is the row's trash icon, not an entry of a "…" menu.
-        await groupBy.getByRole('button', { name: 'Remove', exact: true }).click()
+        await groupBy.getByRole('button', { name: text('shell.studio.removeItem'), exact: true }).click()
       }
       for (const [index, measure] of list.aggregate.measures.entries()) {
         const at = `studio-field-/aggregate/measures/${index}`
@@ -333,10 +351,12 @@ test.describe('the author builds the asset management application with Studio on
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio`)
 
-    await page.getByRole('button', { name: 'New application…', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.newApplication.button'), exact: true }).click()
     const dialog = await waitForDialog(page)
-    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('AssetManagement')
-    await dialog.getByRole('button', { name: 'Create', exact: true }).click()
+    await dialog
+      .getByRole('textbox', { name: text('shell.studio.newApplication.name'), exact: true })
+      .fill('AssetManagement')
+    await dialog.getByRole('button', { name: text('shell.studio.newApplication.create'), exact: true }).click()
     await expect(page).toHaveURL(/app=AssetManagement$/)
   })
 
@@ -365,14 +385,14 @@ test.describe('the author builds the asset management application with Studio on
     const editorKeys = textEditorKeys(assetManagement)
 
     const add = page.getByTestId('studio-text-add')
-    for (const [key, text] of Object.entries(english)) {
+    for (const [key, value] of Object.entries(english)) {
       if (!editorKeys.has(key)) continue
-      await add.getByRole('textbox', { name: 'New key', exact: true }).fill(key)
-      await add.getByRole('textbox', { name: 'en', exact: true }).fill(text)
+      await add.getByRole('textbox', { name: text('shell.studio.texts.newKey'), exact: true }).fill(key)
+      await add.getByRole('textbox', { name: 'en', exact: true }).fill(value)
       await add.getByRole('textbox', { name: 'vi', exact: true }).fill(vietnamese[key])
       // Ant Design adds "loading" to the name while the button is busy.
       await add.getByRole('button', { name: /^(loading )?Add key$/ }).click()
-      await expect(add.getByRole('textbox', { name: 'New key', exact: true })).toHaveValue('')
+      await expect(add.getByRole('textbox', { name: text('shell.studio.texts.newKey'), exact: true })).toHaveValue('')
       await expectForm(page)
     }
   })
@@ -381,7 +401,7 @@ test.describe('the author builds the asset management application with Studio on
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio?app=AssetManagement`)
 
-    const text = await labelTexts()
+    const labelText = await labelTexts()
     for (const [name, key] of [
       ['asset-manager', 'role.assetManager'],
       ['employee', 'role.employee'],
@@ -391,7 +411,7 @@ test.describe('the author builds the asset management application with Studio on
       // The editor of the previous role stays on screen until the new role replaces it, so wait for the file.
       await expect(page.getByTestId('studio-resource-details')).toHaveAttribute('data-file', `roles/${name}.json`)
       await expectForm(page)
-      await writeLabel(page, 'studio-field-/label', text(key))
+      await writeLabel(page, 'studio-field-/label', labelText(key))
       await save(page)
       await expectForm(page)
     }
@@ -420,10 +440,10 @@ test.describe('the author builds the asset management application with Studio on
       await useJourneySession(page, 'author')
       await page.goto(`${journeyURL}/studio?app=AssetManagement`)
 
-      const text = await labelTexts()
+      const labelText = await labelTexts()
       await createResource(page, 'entity', name)
       await expectForm(page)
-      await writeLabel(page, 'studio-field-/label', text(`${camel}.label`))
+      await writeLabel(page, 'studio-field-/label', labelText(`${camel}.label`))
 
       await openEntityField(page, 0)
       await page.getByTestId('studio-field-/fields/0/required').getByRole('checkbox').check()
@@ -433,8 +453,8 @@ test.describe('the author builds the asset management application with Studio on
       await closeEntityField(page)
       await pick(page, 'studio-field-/displayField', 'name')
       await save(page, [
-        ['name', 'Skip'],
-        ['name', 'Leave nulls'],
+        ['name', 'shell.studio.entity.migration.skip'],
+        ['name', 'shell.studio.entity.migration.leaveNulls'],
       ])
       await deleteMigrations(page)
     })
@@ -444,13 +464,13 @@ test.describe('the author builds the asset management application with Studio on
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio?app=AssetManagement`)
 
-    const text = await labelTexts()
+    const labelText = await labelTexts()
 
     // Row 0 is the starter `name` field, which becomes the file. Renaming it with Drop data also skips the convert
     // question for its type change, and the migration is deleted, because the sample has none.
     await createResource(page, 'entity', 'Attachment')
     await expectForm(page)
-    await writeLabel(page, 'studio-field-/label', text('attachment.label'))
+    await writeLabel(page, 'studio-field-/label', labelText('attachment.label'))
     await openEntityField(page, 0)
     await page.getByTestId('studio-field-/fields/0/name').getByRole('textbox').fill('file')
     await pick(page, 'studio-field-/fields/0/type', 'file')
@@ -459,14 +479,14 @@ test.describe('the author builds the asset management application with Studio on
     await addField(page, 1, 'note')
     await page.getByTestId('studio-field-/fields/1/maxLength').getByRole('spinbutton').fill('500')
     await pick(page, 'studio-field-/fields/1/label', 'attachment.note', 'attachment.note')
-    await save(page, [['name → file', 'Drop data']])
+    await save(page, [['name → file', 'shell.studio.entity.migration.dropData']])
     await deleteMigrations(page)
 
     // Row 0 is the starter `name` field, which becomes the required date. The rename with Drop data skips the convert,
     // the new required date asks a fill, and the new required currency asks a fill too.
     await createResource(page, 'entity', 'MaintenanceEntry')
     await expectForm(page)
-    await writeLabel(page, 'studio-field-/label', text('maintenance.label'))
+    await writeLabel(page, 'studio-field-/label', labelText('maintenance.label'))
     await openEntityField(page, 0)
     await page.getByTestId('studio-field-/fields/0/name').getByRole('textbox').fill('date')
     await pick(page, 'studio-field-/fields/0/type', 'date')
@@ -496,9 +516,9 @@ test.describe('the author builds the asset management application with Studio on
     await pick(page, 'studio-field-/fields/4/label', 'maintenance.note', 'maintenance.note')
 
     await save(page, [
-      ['name → date', 'Drop data'],
-      ['date', 'Leave nulls'],
-      ['currency', 'Leave nulls'],
+      ['name → date', 'shell.studio.entity.migration.dropData'],
+      ['date', 'shell.studio.entity.migration.leaveNulls'],
+      ['currency', 'shell.studio.entity.migration.leaveNulls'],
     ])
     await deleteMigrations(page)
   })
@@ -507,10 +527,10 @@ test.describe('the author builds the asset management application with Studio on
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio?app=AssetManagement`)
 
-    const text = await labelTexts()
+    const labelText = await labelTexts()
     await createResource(page, 'entity', 'Asset')
     await expectForm(page)
-    await writeLabel(page, 'studio-field-/label', text('asset.label'))
+    await writeLabel(page, 'studio-field-/label', labelText('asset.label'))
 
     // Row 0 is the starter `name` field, which stays `name`. The sample orders `number` before it, so the author adds
     // `number` below it and moves it up. Its sequence is AssetNumber.
@@ -523,10 +543,10 @@ test.describe('the author builds the asset management application with Studio on
     await addField(page, 1, 'number')
     await page.getByTestId('studio-field-/fields/1/unique').getByRole('checkbox').check()
     await page.getByTestId('studio-field-/fields/1/maxLength').getByRole('spinbutton').fill('20')
-    await chooseValueSource(page, 'Sequence')
+    await chooseValueSource(page, 'shell.studio.field.entity.fields.valueSource.sequence')
     await pick(page, 'studio-field-/fields/1/sequence', 'AssetNumber')
     await pick(page, 'studio-field-/fields/1/label', 'asset.number', 'asset.number')
-    await entityFieldAction(page, 1, 'Move up')
+    await entityFieldAction(page, 1, 'shell.studio.entity.moveUp')
 
     await addField(page, 2, 'category')
     await pick(page, 'studio-field-/fields/2/type', 'reference')
@@ -597,10 +617,10 @@ test.describe('the author builds the asset management application with Studio on
     await closeEntityField(page)
     await pick(page, 'studio-field-/displayField', 'name')
     await save(page, [
-      ['name', 'Skip'],
-      ['name', 'Leave nulls'],
-      ['status', 'Leave nulls'],
-      ['currency', 'Leave nulls'],
+      ['name', 'shell.studio.entity.migration.skip'],
+      ['name', 'shell.studio.entity.migration.leaveNulls'],
+      ['status', 'shell.studio.entity.migration.leaveNulls'],
+      ['currency', 'shell.studio.entity.migration.leaveNulls'],
     ])
     await deleteMigrations(page)
   })
@@ -619,7 +639,7 @@ test.describe('the author builds the asset management application with Studio on
       await page.getByTestId('studio-field-/sync').getByRole('checkbox').check()
       await expect(page.getByTestId('studio-seed-grid')).toBeVisible()
 
-      const addRecord = page.getByRole('button', { name: 'Add record', exact: true })
+      const addRecord = page.getByRole('button', { name: text('shell.studio.seed.addRecord'), exact: true })
       for (let index = 0; index < records.length; index++) {
         await addRecord.click()
       }
@@ -640,15 +660,15 @@ test.describe('the author builds the asset management application with Studio on
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio?app=AssetManagement`)
 
-    const text = await labelTexts()
+    const labelText = await labelTexts()
     await page
-      .getByRole('navigation', { name: 'Menu', exact: true })
-      .getByRole('link', { name: 'Settings', exact: true })
+      .getByRole('navigation', { name: text('shell.navigation.menu'), exact: true })
+      .getByRole('link', { name: text('shell.studio.nav.settings'), exact: true })
       .click()
     await expectForm(page)
     await pick(page, 'studio-field-/timeZone', '(UTC+07:00) Asia/Ho Chi Minh')
-    await writeLabel(page, 'studio-field-/label', text('application.title'))
-    await writeLabel(page, 'studio-field-/description', text('application.description'))
+    await writeLabel(page, 'studio-field-/label', labelText('application.title'))
+    await writeLabel(page, 'studio-field-/description', labelText('application.description'))
     await save(page)
   })
 
@@ -671,7 +691,7 @@ test.describe('the author builds the asset management application with Studio on
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio?app=AssetManagement`)
 
-    const text = await labelTexts()
+    const labelText = await labelTexts()
     const form = await sample<SampleForm>('forms/asset-edit.json')
     await createResource(page, 'form', 'AssetEdit')
     await openFormTab(page)
@@ -696,7 +716,7 @@ test.describe('the author builds the asset management application with Studio on
       await name.press('Enter')
       await expect(sectionTitle(index)).toHaveText(section.name)
       const titleKey = section.title.textKey
-      await writeLabel(panel, `studio-field-/sections/${index}/title`, text(titleKey))
+      await writeLabel(panel, `studio-field-/sections/${index}/title`, labelText(titleKey))
       for (const [position, field] of section.fields.entries()) {
         const button = panel.getByTestId(`studio-form-palette-${field.field}`)
         if (position === 0) {
@@ -710,7 +730,9 @@ test.describe('the author builds the asset management application with Studio on
         )
         // The new field is the selected one, and the property panel sets its width on the row.
         if (field.width !== undefined) {
-          await panel.getByRole('spinbutton', { name: 'Width (of 12)', exact: true }).fill(String(field.width))
+          await panel
+            .getByRole('spinbutton', { name: text('shell.studio.field.form.sections.fields.width'), exact: true })
+            .fill(String(field.width))
         }
       }
     }
@@ -734,9 +756,9 @@ test.describe('the author builds the asset management application with Studio on
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio?app=AssetManagement`)
 
-    const text = await labelTexts()
+    const labelText = await labelTexts()
     await createPage(page, 'AssetForm')
-    await writeLabel(page, 'studio-field-/title', text('pages.assetForm.title'))
+    await writeLabel(page, 'studio-field-/title', labelText('pages.assetForm.title'))
     await pick(page, 'studio-field-/widgets/0/type', 'form')
     await pick(page, 'studio-field-/widgets/0/form', 'AssetEdit')
     await save(page)
@@ -745,12 +767,14 @@ test.describe('the author builds the asset management application with Studio on
     // because the canvas draws nothing while any file has an error. The starter Home page and its site entry have errors
     // until the author finishes the site.
     await createPage(page, 'AssetDetail')
-    await writeLabel(page, 'studio-field-/title', text('pages.assetDetail.title'))
-    await page.getByRole('button', { name: 'Add parameter', exact: true }).click()
-    await page.getByRole('textbox', { name: 'Parameter name', exact: true }).fill('asset')
+    await writeLabel(page, 'studio-field-/title', labelText('pages.assetDetail.title'))
+    await page.getByRole('button', { name: text('shell.studio.page.addParameter'), exact: true }).click()
+    await page
+      .getByRole('textbox', { name: text('shell.studio.field.page.parameters.name'), exact: true })
+      .fill('asset')
     await pick(page, 'studio-field-/parameters/0/type', 'reference')
     await pick(page, 'studio-field-/parameters/0/target', 'Asset')
-    await page.getByRole('switch', { name: 'Required', exact: true }).click()
+    await page.getByRole('switch', { name: text('shell.studio.field.page.parameters.required'), exact: true }).click()
     await save(page)
   })
 
@@ -759,9 +783,9 @@ test.describe('the author builds the asset management application with Studio on
     // The page names load with the application, so AssetForm and AssetDetail are offered below.
     await page.goto(`${journeyURL}/studio?app=AssetManagement`)
 
-    const text = await labelTexts()
+    const labelText = await labelTexts()
     await createPage(page, 'Assets')
-    await writeLabel(page, 'studio-field-/title', text('pages.assets.title'))
+    await writeLabel(page, 'studio-field-/title', labelText('pages.assets.title'))
     await pick(page, 'studio-field-/widgets/0/type', 'table')
     await pick(page, 'studio-field-/widgets/0/entity', 'Asset')
     // The row actions open the asset in its form and show it on the detail page, and a toolbar action starts a new
@@ -774,10 +798,10 @@ test.describe('the author builds the asset management application with Studio on
       const action = `studio-field-/widgets/0/${kind}/${index}`
       await page
         .getByTestId(`studio-field-/widgets/0/${kind}`)
-        .getByRole('button', { name: 'Add navigate action', exact: true })
+        .getByRole('button', { name: text('shell.studio.page.addNavigateAction'), exact: true })
         .click()
       await pickLabelled(page, `${action}/page`, 'pages', target)
-      await writeLabel(page, `${action}/label`, text(key))
+      await writeLabel(page, `${action}/label`, labelText(key))
       if (kind === 'rowActions') {
         // The record of the form link and the asset parameter of the detail link both take the id of the row.
         const input = parameter ? `${action}/parameters/${parameter}` : `${action}/record`
@@ -787,7 +811,7 @@ test.describe('the author builds the asset management application with Studio on
     await save(page)
 
     await createPage(page, 'Dashboard')
-    await writeLabel(page, 'studio-field-/title', text('pages.dashboard.title'))
+    await writeLabel(page, 'studio-field-/title', labelText('pages.dashboard.title'))
     await save(page)
   })
 
@@ -795,16 +819,19 @@ test.describe('the author builds the asset management application with Studio on
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio?app=AssetManagement`)
 
-    const text = await labelTexts()
+    const labelText = await labelTexts()
     await openKind(page, 'site')
     await page.getByTestId('studio-group-site').getByRole('link').click()
     await expectForm(page)
 
-    await page.getByTestId('studio-field-/locales/available').getByRole('button', { name: 'Add', exact: true }).click()
+    await page
+      .getByTestId('studio-field-/locales/available')
+      .getByRole('button', { name: text('shell.studio.addItem'), exact: true })
+      .click()
     await page.getByTestId('studio-field-/locales/available/1').getByRole('textbox').fill('vi')
     // The starter texts are deleted, so the site's title is typed too. Without it the design canvases stay blank.
-    await writeLabel(page, 'studio-field-/title', text('site.title'))
-    await writeLabel(page, 'studio-field-/description', text('site.description'))
+    await writeLabel(page, 'studio-field-/title', labelText('site.title'))
+    await writeLabel(page, 'studio-field-/description', labelText('site.description'))
 
     // The starter site has the entry for Home, which the author turns into the first entry.
     const navigation: [page: string, key: string, icon: string][] = [
@@ -814,7 +841,7 @@ test.describe('the author builds the asset management application with Studio on
     for (const [index, [target, key, icon]] of navigation.entries()) {
       await (index === 0 ? openListItem(page, '/navigation', 0) : addListItem(page, '/navigation'))
       await pickLabelled(page, `studio-field-/navigation/${index}/page`, 'pages', target)
-      await writeLabel(page, `studio-field-/navigation/${index}/label`, text(key))
+      await writeLabel(page, `studio-field-/navigation/${index}/label`, labelText(key))
       await pick(page, `studio-field-/navigation/${index}/icon`, icon)
       await doneListItem(page)
     }
@@ -822,7 +849,8 @@ test.describe('the author builds the asset management application with Studio on
     await expectForm(page)
 
     // The sample has no Home page, and nothing points to it now.
-    const home = page.getByTestId('studio-group-page').getByRole('link', { name: 'Home', exact: true })
+    // The blank application template names its starter page Home, which is not a platform text, so a pattern matches it.
+    const home = page.getByTestId('studio-group-page').getByRole('link', { name: /^Home$/ })
     await openKind(page, 'page')
     await home.click()
     await openFormTab(page)
@@ -846,7 +874,7 @@ test.describe('the author builds the asset management application with Studio on
     await dragTo(page, 'studio-page-design', panel.getByTestId('studio-data-entity-Asset'), starter, 0.75)
     await chooseBinding(page, 'detail')
     await expect(frame(page, '/widgets/1')).toBeVisible()
-    await widgetRowAction(panel, '/widgets/0', 'Delete')
+    await widgetRowAction(panel, '/widgets/0', 'shell.studio.delete')
     await expect(panel.getByTestId('studio-widget-/widgets/1')).toHaveCount(0)
     await save(page)
   })
@@ -859,7 +887,7 @@ test.describe('the author builds the asset management application with Studio on
     // The names load with the application, so the new data sources are offered below.
     await page.goto(`${journeyURL}/studio?app=AssetManagement`)
 
-    const text = await labelTexts()
+    const labelText = await labelTexts()
     await openPage(page, 'Dashboard')
     await openDesign(page)
     const panel = page.getByTestId('studio-design-panel')
@@ -875,7 +903,7 @@ test.describe('the author builds the asset management application with Studio on
     await expect(frame(page, '/widgets/1')).toBeVisible()
     await dragOnto('studio-palette-columns', frame(page, '/widgets/0'), 0.25)
     await expect(panel.getByTestId('studio-widget-/widgets/2')).toBeVisible()
-    await widgetRowAction(panel, '/widgets/1', 'Delete')
+    await widgetRowAction(panel, '/widgets/1', 'shell.studio.delete')
     await expect(panel.getByTestId('studio-widget-/widgets/2')).toHaveCount(0)
     await panel.getByTestId('studio-widget-/widgets/0').click()
     await panel.getByTestId('studio-field-/widgets/0/columns/0/width').getByRole('spinbutton').fill('4')
@@ -888,7 +916,7 @@ test.describe('the author builds the asset management application with Studio on
     await dragOnto('studio-data-dataSource-WarrantiesEndingSoon', list('/widgets/0/columns/0/widgets'))
     await chooseBinding(page, 'kpi')
     await expect(panel.getByTestId(`studio-widget-${kpi}`)).toBeVisible()
-    await writeLabel(panel, `studio-field-${kpi}/label`, text('dashboard.warranties.label'))
+    await writeLabel(panel, `studio-field-${kpi}/label`, labelText('dashboard.warranties.label'))
 
     // The chart is a data source with one group field dropped in the second column. The binding picks the category and
     // the measure.
@@ -896,8 +924,8 @@ test.describe('the author builds the asset management application with Studio on
     await dragOnto('studio-data-dataSource-AssetsByStatus', list('/widgets/0/columns/1/widgets'))
     await chooseBinding(page, 'chart')
     await expect(panel.getByTestId(`studio-widget-${chart}`)).toBeVisible()
-    await writeLabel(panel, `studio-field-${chart}/measures/0/label`, text('dashboard.byStatus.count'))
-    await writeLabel(panel, `studio-field-${chart}/title`, text('dashboard.byStatus.title'))
+    await writeLabel(panel, `studio-field-${chart}/measures/0/label`, labelText('dashboard.byStatus.count'))
+    await writeLabel(panel, `studio-field-${chart}/title`, labelText('dashboard.byStatus.title'))
     await save(page)
 
     // After a reload the Design tab draws all three widgets.
@@ -953,7 +981,7 @@ test.describe('the author builds the asset management application with Studio on
   test('the author builds the three access policies in the policy matrix', async ({ page }) => {
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio?app=AssetManagement`)
-    await page.getByText('Policy matrix', { exact: true }).click()
+    await page.getByText(text('shell.studio.view.policies'), { exact: true }).click()
 
     const entities = ['Asset', 'Category', 'Location', 'Vendor', 'Software']
     const dataSources = ['AssetValueByLocation', 'AssetsByStatus', 'WarrantiesEndingSoon']
@@ -1011,10 +1039,10 @@ test.describe('the author builds the asset management application with Studio on
       await page.getByTestId('studio-field-/now').getByRole('textbox').fill(scenario.now)
       for (const [index, [user, roles]] of Object.entries(scenario.users).entries()) {
         if (index > 0) {
-          await page.getByRole('button', { name: 'Add user', exact: true }).click()
+          await page.getByRole('button', { name: text('shell.studio.scenario.addUser'), exact: true }).click()
         }
         const newRow = page.getByTestId(`studio-field-/users/${index === 0 ? 'author' : 'user1'}`)
-        const userId = newRow.getByRole('textbox', { name: 'User id', exact: true })
+        const userId = newRow.getByRole('textbox', { name: text('shell.studio.field.scenario.users.id'), exact: true })
         await userId.fill(user)
         // The rename detaches this input, so Tab goes through the page keyboard rather than the locator.
         await page.keyboard.press('Tab')
@@ -1022,7 +1050,10 @@ test.describe('the author builds the asset management application with Studio on
         await expect(row).toBeVisible()
         // A user without a role keeps the empty list the starter row has.
         if (roles.length > 0) {
-          await pickOptions(row.getByRole('combobox', { name: 'Roles', exact: true }), roles)
+          await pickOptions(
+            row.getByRole('combobox', { name: text('shell.studio.field.scenario.users.roles'), exact: true }),
+            roles,
+          )
           for (const role of roles) {
             await expect(row).toContainText(role)
           }
@@ -1031,7 +1062,7 @@ test.describe('the author builds the asset management application with Studio on
 
       for (const [index, step] of scenario.steps.entries()) {
         if (index > 0) {
-          await page.getByRole('button', { name: 'Add step', exact: true }).click()
+          await page.getByRole('button', { name: text('shell.studio.scenario.addStep'), exact: true }).click()
         }
         await writeScenarioStep(page, index, step, enumFields)
       }
@@ -1052,8 +1083,8 @@ test.describe('the author builds the asset management application with Studio on
       await expect(page.getByTestId('studio-resource-details')).toHaveAttribute('data-file', file)
 
       // The scenario editor cannot add a child-collection value, so the sample is pasted into the JSON view.
-      await openTab(page, 'JSON')
-      const json = page.getByRole('textbox', { name: 'JSON', exact: true })
+      await openTab(page, 'shell.studio.json')
+      const json = page.getByRole('textbox', { name: text('shell.studio.json'), exact: true })
       const content = await sample<Record<string, unknown>>(file)
       content.id = (JSON.parse(await jsonViewText(json)) as { id: string }).id
       await json.fill(JSON.stringify(content, null, 2))
@@ -1073,13 +1104,14 @@ test.describe('the author builds the asset management application with Studio on
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio?app=AssetManagement`)
 
-    const text = await labelTexts()
+    const labelText = await labelTexts()
     const stepCard = (index: number) => page.getByTestId(`studio-step-${index}`)
 
     await buildDataSource(page, 'AssetsWithWarrantyEndingSoon', 'data-sources/assets-with-warranty-ending-soon.json')
 
     // A new trigger starts as an event trigger, and only picking an event and clearing it removes the key. The sample
     // has no event, so one exists until the trigger is built.
+    // The journey names its event Placeholder, which is not a platform text, so the locators take a pattern.
     await createResource(page, 'event', 'Placeholder')
     await openFormTab(page)
     await pick(page, 'studio-field-/entity', 'Asset')
@@ -1090,27 +1122,33 @@ test.describe('the author builds the asset management application with Studio on
       const field = page.getByTestId('studio-field-/event')
       await field.hover()
       await field.getByRole('img', { name: 'close-circle', exact: true }).click()
-      await expect(field.getByTitle('Placeholder', { exact: true })).toHaveCount(0)
+      await expect(field.getByTitle(/^Placeholder$/)).toHaveCount(0)
     }
 
     await createResource(page, 'process', 'WarrantyReminder')
     await openFormTab(page)
     // The subject of a new process is an entity, so only the entity is picked.
     await pick(page, 'studio-field-/entity', 'Asset')
-    await writeLabel(page, 'studio-field-/title', text('processes.warrantyReminder.title'))
-    await processStepAction(page, 0, 'Delete')
+    await writeLabel(page, 'studio-field-/title', labelText('processes.warrantyReminder.title'))
+    await processStepAction(page, 0, 'shell.studio.delete')
     for (const [index, [stepName, type]] of [
       ['remind', 'operation'],
       ['done', 'end'],
     ].entries()) {
-      await pickAction(page.getByRole('combobox', { name: 'Add step', exact: true }), type, stepCard(index))
-      await stepCard(index).getByRole('textbox', { name: 'Step name', exact: true }).fill(stepName)
+      await pickAction(
+        page.getByRole('combobox', { name: text('shell.studio.process.addStep'), exact: true }),
+        type,
+        stepCard(index),
+      )
+      await stepCard(index)
+        .getByRole('textbox', { name: text('shell.studio.field.process.steps.name'), exact: true })
+        .fill(stepName)
     }
 
     await pick(page, 'studio-field-/steps/0/operation', 'notify')
     await page
       .getByTestId('studio-field-/steps/0/to')
-      .getByRole('button', { name: 'Add recipient', exact: true })
+      .getByRole('button', { name: text('shell.studio.process.addRecipient'), exact: true })
       .click()
     await page
       .getByTestId('studio-field-/steps/0/to/0')
@@ -1120,13 +1158,13 @@ test.describe('the author builds the asset management application with Studio on
     await pickLabelled(page, 'studio-field-/steps/0/to/0/role', 'roles', 'asset-manager')
     await page
       .getByTestId('studio-field-/steps/0/channels')
-      .getByRole('checkbox', { name: 'In-app', exact: true })
+      .getByRole('checkbox', { name: text('shell.studio.process.channelInApp'), exact: true })
       .check()
     for (const [field, key] of [
       ['subject', 'asset.warrantyReminder.subject'],
       ['body', 'asset.warrantyReminder.body'],
     ]) {
-      await writeLabel(page, `studio-field-/steps/0/message/${field}`, text(key))
+      await writeLabel(page, `studio-field-/steps/0/message/${field}`, labelText(key))
     }
     const values = page.getByTestId('studio-field-/steps/0/message/values')
     for (const [placeholder, expression] of [
@@ -1134,14 +1172,17 @@ test.describe('the author builds the asset management application with Studio on
       ['warrantyEnd', 'warrantyEnd'],
     ]) {
       await addMapping(values)
-      await values.getByRole('textbox', { name: 'Placeholder', exact: true }).last().fill(placeholder)
+      await values
+        .getByRole('textbox', { name: text('shell.studio.process.placeholder'), exact: true })
+        .last()
+        .fill(placeholder)
       const value = page.getByTestId(`studio-field-/steps/0/message/values/${placeholder}`)
       await expect(value.locator('.cm-editor')).toBeVisible()
-      await value.getByRole('textbox', { name: 'Expression', exact: true }).fill(expression)
+      await value.getByRole('textbox', { name: text('shell.studio.process.expression'), exact: true }).fill(expression)
     }
     await page
       .getByTestId('studio-field-/steps/0/open')
-      .getByRole('checkbox', { name: 'Open a page', exact: true })
+      .getByRole('checkbox', { name: text('shell.studio.field.process.steps.open'), exact: true })
       .check()
     await pickLabelled(page, 'studio-field-/steps/0/open/page', 'pages', 'AssetDetail')
     // The page's parameters are offered by name, so the author picks `asset` and writes the expression.
@@ -1154,7 +1195,7 @@ test.describe('the author builds the asset management application with Studio on
     )
     const parameter = page.getByTestId('studio-field-/steps/0/open/parameters/asset')
     await expect(parameter.locator('.cm-editor')).toBeVisible()
-    await parameter.getByRole('textbox', { name: 'Expression', exact: true }).fill('id')
+    await parameter.getByRole('textbox', { name: text('shell.studio.process.expression'), exact: true }).fill('id')
     await pick(page, 'studio-field-/steps/0/next', 'done')
     await pick(page, 'studio-field-/start', 'remind')
     const diagnostics = await save(page)
@@ -1176,9 +1217,10 @@ test.describe('the author builds the asset management application with Studio on
     await save(page)
 
     await openKind(page, 'event')
-    await page.getByTestId('studio-group-event').getByRole('link', { name: 'Placeholder', exact: true }).click()
+    await page.getByTestId('studio-group-event').getByRole('link', { name: /^Placeholder$/ }).click()
     await deleteResource(page)
-    await expect(page.getByTestId('studio-group-event').getByRole('link')).toHaveCount(0)
+    // The sample has no event, so the server's folder must hold no file under events/ once the delete has answered 200.
+    expect(await readdir(path.join(built, 'events')).catch(() => []), 'the built events folder after the delete').toEqual([])
   })
 
   test('the whole built folder matches the sample', async ({ page }) => {
@@ -1218,14 +1260,14 @@ test.describe('the author builds the asset management application with Studio on
   /** Opens the register searched for `name`, so its row is on the first page. */
   async function searchRegister(page: Page, name: string) {
     await page.goto(`${journeyURL}/asset-management/assets?search=${encodeURIComponent(name)}`)
-    await expect(page.getByRole('searchbox', { name: 'Search', exact: true })).toHaveValue(name)
+    await expect(page.getByRole('searchbox', { name: text('shell.table.search'), exact: true })).toHaveValue(name)
   }
 
   test('the author publishes AssetManagement, and release 1 is active', async ({ page }) => {
     await useJourneySession(page, 'author')
     await page.goto(`${journeyURL}/studio?app=AssetManagement&view=releases`)
 
-    await page.getByRole('button', { name: 'Publish…', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.publish'), exact: true }).click()
     await confirmPublish(page)
     await expect(page.getByTestId('studio-request-status')).toHaveAttribute('data-status', 'succeeded', {
       timeout: 120_000,
@@ -1240,6 +1282,9 @@ test.describe('the author builds the asset management application with Studio on
     page,
   }) => {
     await useJourneySession(page, 'asset-manager')
+    // The application's own texts, its New action and its Name field, come from its text resource.
+    const newAction = await applicationText(assetManagement, 'actions.new')
+    const nameLabel = await applicationText(assetManagement, 'asset.name')
     // The sample has no page for Software or Vendor records, and neither entity is seeded.
     const software = [`Word ${run}`, `Excel ${run}`]
     const vendor = `Vendor ${run}`
@@ -1253,9 +1298,9 @@ test.describe('the author builds the asset management application with Studio on
     }
 
     await page.goto(`${journeyURL}/asset-management/assets`)
-    await page.getByRole('button', { name: 'New', exact: true }).click()
+    await page.getByRole('button', { name: newAction, exact: true }).click()
     await expect(page).toHaveURL(/\/asset-management\/assetform\/new$/)
-    await page.getByRole('textbox', { name: 'Name', exact: true }).fill(registered)
+    await page.getByRole('textbox', { name: nameLabel, exact: true }).fill(registered)
     await page.getByRole('textbox', { name: 'Holder', exact: true }).fill('employee')
     await pickOption(page.getByRole('combobox', { name: /^(\* )?Currency$/ }), 'USD')
     await page.getByLabel(fieldLabel('Purchase cost')).fill('1500')
@@ -1263,7 +1308,7 @@ test.describe('the author builds the asset management application with Studio on
     for (const name of software) {
       await page.getByRole('button', { name: 'Add Software', exact: true }).click()
       const dialog = await waitForDialog(page)
-      const search = dialog.getByRole('searchbox', { name: 'Search', exact: true })
+      const search = dialog.getByRole('searchbox', { name: text('shell.table.search'), exact: true })
       await search.fill(name)
       await search.press('Enter')
       await dialog.getByRole('row', { name: new RegExp(name) }).click()
@@ -1271,7 +1316,7 @@ test.describe('the author builds the asset management application with Studio on
     }
 
     // The form has two child tables, the attachments and then the maintenance, and each has an Add row button.
-    const addRow = page.getByRole('button', { name: 'Add row', exact: true })
+    const addRow = page.getByRole('button', { name: text('shell.form.addRow'), exact: true })
     await addRow.nth(0).click()
     const invoice = `invoice-${run}.pdf`
     const chooser = page.waitForEvent('filechooser')
@@ -1291,7 +1336,7 @@ test.describe('the author builds the asset management application with Studio on
     await expect(date).toHaveValue('10/01/2026')
     await page.getByRole('button', { name: 'Choose… Vendor 1', exact: true }).click()
     const lookup = await waitForDialog(page)
-    const search = lookup.getByRole('searchbox', { name: 'Search', exact: true })
+    const search = lookup.getByRole('searchbox', { name: text('shell.table.search'), exact: true })
     await search.fill(vendor)
     await search.press('Enter')
     await lookup.getByRole('row', { name: new RegExp(vendor) }).click()
@@ -1302,13 +1347,13 @@ test.describe('the author builds the asset management application with Studio on
     const saved = page.waitForResponse(
       (response) => response.request().method() === 'POST' && new URL(response.url()).pathname.endsWith('/entities/Asset/records'),
     )
-    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.form.save'), exact: true }).click()
     expect((await saved).status()).toBe(201)
     await expect(page).not.toHaveURL(/assetform/)
 
     await searchRegister(page, registered)
     const row = page.getByRole('row', { name: new RegExp(registered) })
-    await row.getByRole('button', { name: 'View', exact: true }).click()
+    await chooseRowAction(row, 'View')
     await expect(page).toHaveURL(/\/asset-management\/assetdetail\?asset=/)
 
     const detail = page.getByTestId('detail')
@@ -1332,19 +1377,19 @@ test.describe('the author builds the asset management application with Studio on
     await useJourneySession(page, 'asset-manager')
     await page.goto(`${journeyURL}/asset-management/assets`)
 
-    await page.getByRole('button', { name: 'Import…', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.table.import'), exact: true }).click()
     const dialog = await waitForDialog(page)
     await dialog
       .locator('input[type=file]')
       .setInputFiles(path.join(import.meta.dirname, '..', 'fixtures', 'asset-management-import.csv'))
-    await dialog.getByRole('button', { name: 'Check', exact: true }).click()
-    const commit = dialog.getByRole('button', { name: 'Create records', exact: true })
+    await dialog.getByRole('button', { name: text('shell.table.importCheck'), exact: true }).click()
+    const commit = dialog.getByRole('button', { name: text('shell.table.importCommit'), exact: true })
     await expect(commit).toBeVisible()
     await expect(dialog.getByTestId('import-status')).not.toContainText('Row')
     await commit.click()
 
     await expect(dialog).toBeHidden()
-    await expect(page.getByTestId('table-action-done')).toHaveText('The records were imported.')
+    await expect(page.getByTestId('table-action-done')).toHaveText(text('shell.table.imported'))
     for (const name of imported) {
       await searchRegister(page, name)
       await expect(page.getByRole('row', { name: new RegExp(name) }).first()).toBeVisible()
@@ -1355,10 +1400,11 @@ test.describe('the author builds the asset management application with Studio on
     page,
   }) => {
     await useJourneySession(page, 'auditor')
+    const newAction = await applicationText(assetManagement, 'actions.new')
     await page.goto(`${journeyURL}/asset-management/assets`)
     await expect(page.getByRole('table')).toBeVisible()
-    await expect(page.getByRole('button', { name: 'New', exact: true })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: 'Import…', exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: newAction, exact: true })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: text('shell.table.import'), exact: true })).toHaveCount(0)
 
     // While a file is being made the button names its spinner too, 'loading Export', so the name ends with Export.
     const exportAs = async (format: string) => {
@@ -1370,10 +1416,10 @@ test.describe('the author builds the asset management application with Studio on
       return downloading
     }
 
-    const csv = await exportAs('CSV')
+    const csv = await exportAs(text('shell.table.exportCsv'))
     expect(csv.suggestedFilename()).toBe('Asset.csv')
-    const text = await readFile((await csv.path())!, 'utf8')
-    const lines = text
+    const contents = await readFile((await csv.path())!, 'utf8')
+    const lines = contents
       .replace(/^﻿/, '')
       .split('\r\n')
       .filter((line) => line !== '')
@@ -1382,12 +1428,12 @@ test.describe('the author builds the asset management application with Studio on
     expect(listed.status()).toBe(200)
     const { totalCount } = (await listed.json()) as { totalCount: number | string }
     expect(lines.length - 1).toBe(Number(totalCount))
-    expect(text).toContain(registered)
+    expect(contents).toContain(registered)
     for (const name of imported) {
-      expect(text).toContain(name)
+      expect(contents).toContain(name)
     }
 
-    const excel = await exportAs('Excel')
+    const excel = await exportAs(text('shell.table.exportXlsx'))
     expect(excel.suggestedFilename()).toMatch(/\.xlsx$/)
     const workbook = await readFile((await excel.path())!)
     // A workbook is a zip file, and a zip file starts with PK. The CSV check covers the contents.
@@ -1400,6 +1446,7 @@ test.describe('the author builds the asset management application with Studio on
 
   test('employee sees only the asset held and no Export, Import or New button', async ({ page }) => {
     await useJourneySession(page, 'employee')
+    const newAction = await applicationText(assetManagement, 'actions.new')
     await page.goto(`${journeyURL}/asset-management/assets`)
 
     await expect(page.getByRole('table')).toBeVisible()
@@ -1407,7 +1454,7 @@ test.describe('the author builds the asset management application with Studio on
     for (const name of imported) {
       await expect(page.getByRole('row', { name: new RegExp(name) })).toHaveCount(0)
     }
-    for (const name of ['Export', 'Import…', 'New']) {
+    for (const name of [text('shell.table.export'), text('shell.table.import'), newAction]) {
       await expect(page.getByRole('button', { name, exact: true })).toHaveCount(0)
     }
   })

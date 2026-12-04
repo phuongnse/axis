@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Axis.Configuration.Tests;
 using Axis.ControlPlane.Admin;
 using Axis.ControlPlane.Audit;
 using Axis.ControlPlane.Emails;
@@ -10,12 +11,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace Axis.ControlPlane.Integration.Tests;
 
 /// <summary>
-/// The commands of <c>Axis.ControlPlane.Admin</c> on a real PostgreSQL and a real Mailpit, see <c>docs/reference/control-plane.md#operators</c>. One container holds the
+/// The commands of <c>Axis.ControlPlane.Admin</c> on a real PostgreSQL and a real Mailpit, see <c>docs/reference/control-plane.md#operators</c>. The run's shared PostgreSQL holds the
 /// control plane databases of two regions, <c>vn</c> and <c>th</c>. Every seeded name, business name and email address, and every row of
 /// <c>th</c>, holds a marker of ten digits that cannot appear by chance.
 /// </summary>
@@ -29,7 +29,9 @@ public sealed class ControlPlaneAdminTests(MailpitFixture mailpit) : IAsyncLifet
 
     private static readonly DateTimeOffset _created = new(2026, 3, 1, 10, 0, 0, TimeSpan.Zero);
 
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    private readonly PostgreSqlFixture _postgreSql = new();
+    private readonly Dictionary<string, string> _databases = [];
+    private string _connectionString = null!;
     private readonly Guid _vnPending = Guid.NewGuid();
     private readonly Guid _vnVerified = Guid.NewGuid();
     private readonly Guid _vnTrialing = Guid.NewGuid();
@@ -41,15 +43,13 @@ public sealed class ControlPlaneAdminTests(MailpitFixture mailpit) : IAsyncLifet
     public async ValueTask InitializeAsync()
     {
         var token = TestContext.Current.CancellationToken;
-        await _container.StartAsync(token);
-        await using (var connection = new NpgsqlConnection(_container.GetConnectionString()))
+        await _postgreSql.InitializeAsync();
+        _connectionString = await PostgreSqlServer.SuperuserConnectionStringAsync(_postgreSql.ConnectionString);
+
+        // The keys name the regions' databases in the helpers below. Each database gets a name unique in the run.
+        foreach (var database in new[] { "cp_vn", "cp_th" })
         {
-            await connection.OpenAsync(token);
-            foreach (var database in new[] { "cp_vn", "cp_th" })
-            {
-                await using var command = new NpgsqlCommand($"CREATE DATABASE {database}", connection);
-                await command.ExecuteNonQueryAsync(token);
-            }
+            _databases[database] = new NpgsqlConnectionStringBuilder(await ControlPlaneDatabase.CreateAsync(_postgreSql, database, token)).Database!;
         }
 
         await ControlPlaneDatabase.MigrateAsync(ConnectionString("cp_vn"), token);
@@ -65,7 +65,7 @@ public sealed class ControlPlaneAdminTests(MailpitFixture mailpit) : IAsyncLifet
     public async ValueTask DisposeAsync()
     {
         await _vnDataSource.DisposeAsync();
-        await _container.DisposeAsync();
+        await _postgreSql.DisposeAsync();
     }
 
     [Fact]
@@ -73,7 +73,7 @@ public sealed class ControlPlaneAdminTests(MailpitFixture mailpit) : IAsyncLifet
     {
         var run = await RunAsync(Settings("cp_vn"), "sign-ups", "list");
 
-        Assert.Equal(0, run.ExitCode);
+        CommandAssert.Exit(0, run.ExitCode, $"{run.Output}\n{run.Error}");
         Assert.Equal("", run.Error);
         var lines = run.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.StartsWith("id", lines[0], StringComparison.Ordinal);
@@ -92,7 +92,7 @@ public sealed class ControlPlaneAdminTests(MailpitFixture mailpit) : IAsyncLifet
     {
         var run = await RunAsync(Settings("cp_vn"), "subscriptions", "list");
 
-        Assert.Equal(0, run.ExitCode);
+        CommandAssert.Exit(0, run.ExitCode, $"{run.Output}\n{run.Error}");
         Assert.Equal("", run.Error);
         var lines = run.Output.Split('\n', StringSplitOptions.RemoveEmptyEntries);
         Assert.StartsWith("id", lines[0], StringComparison.Ordinal);
@@ -110,7 +110,7 @@ public sealed class ControlPlaneAdminTests(MailpitFixture mailpit) : IAsyncLifet
     {
         var run = await RunAsync(Settings("cp_th"), "sign-ups", "list");
 
-        Assert.Equal(0, run.ExitCode);
+        CommandAssert.Exit(0, run.ExitCode, $"{run.Output}\n{run.Error}");
         Assert.Contains("thmarker4829175036-pending", run.Output, StringComparison.Ordinal);
         Assert.DoesNotContain(_vnPending.ToString(), run.Output, StringComparison.Ordinal);
         Assert.DoesNotContain(_vnVerified.ToString(), run.Output, StringComparison.Ordinal);
@@ -124,7 +124,7 @@ public sealed class ControlPlaneAdminTests(MailpitFixture mailpit) : IAsyncLifet
 
         var run = await RunAsync(settings, "sign-ups", "list");
 
-        Assert.Equal(2, run.ExitCode);
+        CommandAssert.Exit(2, run.ExitCode, $"{run.Output}\n{run.Error}");
         Assert.Equal("", run.Output);
         Assert.Contains("ControlPlane:Region", run.Error, StringComparison.Ordinal);
     }
@@ -139,7 +139,7 @@ public sealed class ControlPlaneAdminTests(MailpitFixture mailpit) : IAsyncLifet
 
         var run = await RunAsync(settings, command, "list");
 
-        Assert.Equal(2, run.ExitCode);
+        CommandAssert.Exit(2, run.ExitCode, $"{run.Output}\n{run.Error}");
         Assert.Equal("", run.Output);
         Assert.Contains("ControlPlane:ConnectionString", run.Error, StringComparison.Ordinal);
         Assert.DoesNotContain(BadConnectionStringMarker, run.Error, StringComparison.Ordinal);
@@ -153,7 +153,7 @@ public sealed class ControlPlaneAdminTests(MailpitFixture mailpit) : IAsyncLifet
 
         var run = await RunAsync(settings, "sign-ups", "list");
 
-        Assert.Equal(1, run.ExitCode);
+        CommandAssert.Exit(1, run.ExitCode, $"{run.Output}\n{run.Error}");
         Assert.Equal("", run.Output);
         Assert.Contains("ControlPlane:ConnectionString", run.Error, StringComparison.Ordinal);
         Assert.DoesNotContain("unreachable5820417396", run.Error, StringComparison.Ordinal);
@@ -167,7 +167,7 @@ public sealed class ControlPlaneAdminTests(MailpitFixture mailpit) : IAsyncLifet
     {
         var run = await RunAsync(Settings("cp_vn"), args);
 
-        Assert.Equal(2, run.ExitCode);
+        CommandAssert.Exit(2, run.ExitCode, $"{run.Output}\n{run.Error}");
         Assert.Equal("", run.Output);
         Assert.StartsWith("Usage:", run.Error, StringComparison.Ordinal);
     }
@@ -180,7 +180,7 @@ public sealed class ControlPlaneAdminTests(MailpitFixture mailpit) : IAsyncLifet
 
         var run = await RunAsync(Settings("cp_vn"), "trial", "extend", TrialingTenant, "--days", "10", "--operator", Operator);
 
-        Assert.Equal(0, run.ExitCode);
+        CommandAssert.Exit(0, run.ExitCode, $"{run.Output}\n{run.Error}");
         Assert.Equal("", run.Error);
         Assert.Equal($"{_vnTrialing}  trial ends 2026-03-25T10:00:00Z  next 2026-03-24T10:00:00Z", run.Output.Trim());
         Assert.Equal(_created.AddDays(24), await TrialEndsAtAsync(_vnTrialing, token));
@@ -188,6 +188,8 @@ public sealed class ControlPlaneAdminTests(MailpitFixture mailpit) : IAsyncLifet
         Assert.Equal(stepId, await ScalarAsync<Guid>($"SELECT step_id FROM control_plane.subscriptions WHERE id = '{_vnTrialing}'", token));
         var record = Assert.Single(await AuditAsync(_vnTrialing.ToString(), token));
         Assert.Equal(("operator", Operator, "subscription.trialExtended"), (record.ActorKind, record.Actor, record.Action));
+        Assert.Equal(1, await ScalarAsync<long>($"SELECT count(*) FROM control_plane.jobs WHERE kind = 'writeSubscription' AND payload->>'subscriptionId' = '{_vnTrialing}'", token));
+        Assert.Equal(1, await ScalarAsync<long>("SELECT count(*) FROM control_plane.jobs", token));
     }
 
     [Theory]
@@ -200,13 +202,14 @@ public sealed class ControlPlaneAdminTests(MailpitFixture mailpit) : IAsyncLifet
 
         var run = await RunAsync(Settings("cp_vn"), "trial", "extend", tenant, "--days", "10", "--operator", Operator);
 
-        Assert.Equal(1, run.ExitCode);
+        CommandAssert.Exit(1, run.ExitCode, $"{run.Output}\n{run.Error}");
         Assert.Equal("", run.Output);
         Assert.Contains(tenant, run.Error, StringComparison.Ordinal);
         Assert.Equal(_created.AddDays(14), await TrialEndsAtAsync(_vnTrialing, token));
         Assert.Equal(_created.AddDays(13), await NextAtAsync(_vnTrialing, token));
         Assert.Equal(_created.AddDays(14), await TrialEndsAtAsync(_vnDeleted, token));
         Assert.Equal(0, await ScalarAsync<long>("SELECT count(*) FROM control_plane.audit_records", token));
+        Assert.Equal(0, await ScalarAsync<long>("SELECT count(*) FROM control_plane.jobs", token));
     }
 
     [Fact]
@@ -216,7 +219,7 @@ public sealed class ControlPlaneAdminTests(MailpitFixture mailpit) : IAsyncLifet
 
         var run = await RunAsync(Settings("cp_vn"), "trial", "extend", "vnmarker7391046285-none", "--days", "10", "--operator", Operator);
 
-        Assert.Equal(1, run.ExitCode);
+        CommandAssert.Exit(1, run.ExitCode, $"{run.Output}\n{run.Error}");
         Assert.Equal("", run.Output);
         Assert.Equal(_created.AddDays(14), await TrialEndsAtAsync(_vnTrialing, token));
         Assert.Equal(0, await ScalarAsync<long>("SELECT count(*) FROM control_plane.audit_records", token));
@@ -234,7 +237,7 @@ public sealed class ControlPlaneAdminTests(MailpitFixture mailpit) : IAsyncLifet
 
         var run = await RunAsync(Settings("cp_vn"), "email", "resend", jobId.ToString(), "--operator", Operator);
 
-        Assert.Equal(0, run.ExitCode);
+        CommandAssert.Exit(0, run.ExitCode, $"{run.Output}\n{run.Error}");
         Assert.Equal("", run.Error);
         Assert.StartsWith($"Queued the email of job {jobId} again as job ", run.Output, StringComparison.Ordinal);
         Assert.DoesNotContain(address, run.Output, StringComparison.Ordinal);
@@ -265,7 +268,7 @@ public sealed class ControlPlaneAdminTests(MailpitFixture mailpit) : IAsyncLifet
 
         var run = await RunAsync(Settings("cp_vn"), "email", "resend", jobId.ToString(), "--operator", Operator);
 
-        Assert.Equal(1, run.ExitCode);
+        CommandAssert.Exit(1, run.ExitCode, $"{run.Output}\n{run.Error}");
         Assert.Equal("", run.Output);
         Assert.NotEqual("", run.Error);
         Assert.Equal(job == "missing" ? 0 : 1, await ScalarAsync<long>("SELECT count(*) FROM control_plane.jobs", token));
@@ -295,7 +298,7 @@ public sealed class ControlPlaneAdminTests(MailpitFixture mailpit) : IAsyncLifet
 
         var run = await RunAsync(Settings("cp_vn"), args);
 
-        Assert.Equal(2, run.ExitCode);
+        CommandAssert.Exit(2, run.ExitCode, $"{run.Output}\n{run.Error}");
         Assert.Equal("", run.Output);
         Assert.StartsWith("Usage:", run.Error, StringComparison.Ordinal);
         Assert.Equal(_created.AddDays(14), await TrialEndsAtAsync(_vnTrialing, token));
@@ -360,7 +363,7 @@ public sealed class ControlPlaneAdminTests(MailpitFixture mailpit) : IAsyncLifet
         await ControlPlaneDatabase.ExecuteAsync(_vnDataSource, sql, cancellationToken);
 
     private string ConnectionString(string database) =>
-        new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Database = database, Pooling = false }.ConnectionString;
+        new NpgsqlConnectionStringBuilder(_connectionString) { Database = _databases[database], Pooling = false }.ConnectionString;
 
     private Dictionary<string, string?> Settings(string database) => new()
     {

@@ -1,4 +1,5 @@
 import { expect, test } from '../test'
+import { text } from '../texts'
 import { randomUUID } from 'node:crypto'
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import os from 'node:os'
@@ -72,12 +73,12 @@ test.describe('Studio on a copy of its own', () => {
     const { items } = (await list.json()) as { items: { id: string; file: string }[] }
     const entity = items.find((item) => item.file === 'entities/purchase-request.json')!
     const entitiesLink = page
-      .getByRole('navigation', { name: 'Menu', exact: true })
-      .getByRole('link', { name: 'Entities', exact: true })
+      .getByRole('navigation', { name: text('shell.navigation.menu'), exact: true })
+      .getByRole('link', { name: text('shell.studio.nav.kind.entity'), exact: true })
 
     await page.goto(`${server.url}/`)
-    await page.getByRole('banner').getByRole('button', { name: 'Switch to', exact: true }).click()
-    await page.getByRole('menuitem', { name: 'Studio', exact: true }).click()
+    await page.getByRole('banner').getByRole('button', { name: text('shell.appSwitcher.label'), exact: true }).click()
+    await page.getByRole('menuitem', { name: text('shell.appSwitcher.studio'), exact: true }).click()
     // Studio lists the applications as tiles, even when there is only one, so the author picks it.
     await page.getByTestId('studio-app-PurchaseRequests').click()
     await expect(page).toHaveURL(/\/studio\?app=PurchaseRequests$/)
@@ -99,23 +100,27 @@ test.describe('Studio on a copy of its own', () => {
   }) => {
     await useSession(page, 'author')
     const band = page.getByTestId('studio-band')
-    const more = band.getByRole('button', { name: 'More actions', exact: true })
+    const more = band.getByRole('button', { name: text('shell.actionRow.more'), exact: true })
 
     // The row folds when the band's actions do not fit, so the window narrows until they fold.
+    // Each attempt gives More actions up to 1 s to show, and a retry narrows the window by 40 px, never below 360 px.
     let width = 768
-    await page.setViewportSize({ width, height: 900 })
+    let attempts = 0
+    await page.setViewportSize({ width: 768, height: 900 })
     await page.goto(`${server.url}/studio?app=PurchaseRequests`)
-    await expect(band.getByRole('button', { name: 'New resource…', exact: true })).toBeVisible()
-    while (!(await more.isVisible()) && width > 360) {
-      width -= 40
+    await expect(band.getByRole('button', { name: text('shell.studio.newResource.button'), exact: true })).toBeVisible()
+    await expect(async () => {
+      width = Math.max(768 - 40 * attempts, 360)
+      attempts++
       await page.setViewportSize({ width, height: 900 })
-    }
+      await expect(more).toBeVisible({ timeout: 1_000 })
+    }).toPass({ intervals: [0], timeout: 30_000 })
 
     await expect(more).toBeVisible()
-    await expect(band.getByRole('button', { name: 'Validate', exact: true })).toHaveCount(0)
+    await expect(band.getByRole('button', { name: text('shell.studio.validate'), exact: true })).toHaveCount(0)
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width)
     await more.click()
-    await page.getByRole('menuitem', { name: 'Validate', exact: true }).click()
+    await page.getByRole('menuitem', { name: text('shell.studio.validate'), exact: true }).click()
 
     await expect(page.getByTestId('studio-request-status')).toBeVisible()
   })
@@ -135,7 +140,7 @@ test.describe('Studio on a copy of its own', () => {
     await openEntityField(page, index)
     await page.getByTestId(`studio-field-/fields/${index}/maxLength`).getByRole('spinbutton').fill(String(next))
     await closeEntityField(page)
-    await page.getByRole('button', { name: 'Save', exact: true }).click()
+    await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
     // This is the first write on a fresh server. It compiles the sample with its modules, which can take longer than the
     // default wait on a busy machine.
     await expect(page.getByTestId('studio-saved')).toBeVisible({ timeout: 60_000 })
@@ -204,7 +209,7 @@ test.describe('Studio on a copy of its own', () => {
     const entity = items.find((item) => item.file === 'entities/purchase-request.json')!
 
     await page.goto(`${server.url}/studio?app=PurchaseRequests&resource=${supplier.id}`)
-    await openTab(page, 'Used by')
+    await openTab(page, 'shell.studio.usedBy')
     await page
       .getByTestId('studio-used-by')
       .getByRole('link', { name: 'Purchase request', exact: true })
@@ -232,11 +237,11 @@ test.describe('Studio on a copy of its own', () => {
         page.getByTestId('studio-field-/widgets/0/dataSource').getByRole('combobox'),
         'PurchaseRequestList',
       )
-      await page.getByRole('button', { name: 'Save', exact: true }).click()
+      await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
       await expect(page.getByTestId('studio-saved')).toBeVisible()
 
       await page.goto(`${server.url}/studio?app=PurchaseRequests&resource=${dataSource.id}`)
-      await openTab(page, 'Used by')
+      await openTab(page, 'shell.studio.usedBy')
       await expect(
         page
           .getByTestId('studio-used-by')
@@ -306,9 +311,9 @@ test.describe('Studio on a copy of its own', () => {
 
       await page.goto(`${server.url}/studio?app=PurchaseRequests&view=policies`)
       await page.getByTestId('studio-matrix-cell-matrix-tester-entity-Supplier').click()
-      await page.getByRole('button', { name: 'Add grant', exact: true }).click()
+      await page.getByRole('button', { name: text('shell.studio.matrix.addGrant'), exact: true }).click()
       await page.getByTestId('studio-matrix-actions').getByRole('checkbox', { name: 'read', exact: true }).check()
-      await page.getByRole('button', { name: 'Save', exact: true }).click()
+      await page.getByRole('button', { name: text('shell.studio.matrix.save'), exact: true }).click()
       await expect(page.getByTestId('studio-matrix-saved')).toBeVisible()
 
       const written = JSON.parse(await readFile(policyFile, 'utf8')) as Record<string, unknown>
@@ -356,12 +361,12 @@ test.describe('Studio on a copy of its own', () => {
 
       await page.goto(`${server.url}/studio?app=PurchaseRequests&view=policies`)
       await page.getByTestId('studio-matrix-cell-matrix-exporter-dataSource-PurchaseRequestList').click()
-      await page.getByRole('button', { name: 'Add grant', exact: true }).click()
+      await page.getByRole('button', { name: text('shell.studio.matrix.addGrant'), exact: true }).click()
       const actions = page.getByTestId('studio-matrix-actions')
       await actions.getByRole('checkbox', { name: 'read', exact: true }).check()
       await actions.getByRole('checkbox', { name: 'export', exact: true }).check()
       await expect(actions.getByRole('checkbox', { name: 'import', exact: true })).toHaveCount(0)
-      await page.getByRole('button', { name: 'Save', exact: true }).click()
+      await page.getByRole('button', { name: text('shell.studio.matrix.save'), exact: true }).click()
       await expect(page.getByTestId('studio-matrix-saved')).toBeVisible()
 
       const written = JSON.parse(await readFile(policyFile, 'utf8')) as Record<string, unknown>
@@ -404,7 +409,7 @@ test.describe('Studio on a copy of its own', () => {
       await openEntityField(page, 1)
       await page.getByTestId('studio-field-/fields/1/maxLength').getByRole('spinbutton').fill(String(next))
       await closeEntityField(page)
-      await page.getByRole('button', { name: 'Save', exact: true }).click()
+      await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
       await expect(page.getByTestId('studio-saved')).toBeVisible()
 
       // The kind list is loaded from the server, so it is opened before the server stops.
@@ -500,11 +505,11 @@ test.describe('Studio on a copy of its own', () => {
     try {
       await page.goto(`${server.url}/studio?app=PurchaseRequests&resource=${seed.id}`)
       await expect(page.getByTestId('studio-seed-row')).toHaveCount(before.records.length)
-      await page.getByRole('button', { name: 'Add record', exact: true }).click()
+      await page.getByRole('button', { name: text('shell.studio.seed.addRecord'), exact: true }).click()
       const row = page.getByTestId('studio-seed-row').nth(before.records.length)
       await row.getByRole('textbox', { name: 'code', exact: true }).fill(code)
       await row.getByRole('textbox', { name: 'name', exact: true }).fill('Test supplier')
-      await page.getByRole('button', { name: 'Save', exact: true }).click()
+      await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
       await expect(page.getByTestId('studio-saved')).toBeVisible()
 
       const diagnosticsAfter = await (
@@ -534,12 +539,12 @@ test.describe('Studio on a copy of its own', () => {
     try {
       await page.goto(`${server.url}/studio?app=PurchaseRequests&resource=${english.id}`)
       const add = page.getByTestId('studio-text-add')
-      await add.getByRole('textbox', { name: 'New key', exact: true }).fill(key)
+      await add.getByRole('textbox', { name: text('shell.studio.texts.newKey'), exact: true }).fill(key)
       await add.getByRole('textbox', { name: 'en', exact: true }).fill('E2E text')
       await add.getByRole('textbox', { name: 'vi', exact: true }).fill('Văn bản E2E')
-      await add.getByRole('button', { name: 'Add key', exact: true }).click()
+      await add.getByRole('button', { name: text('shell.studio.texts.addKey'), exact: true }).click()
       // A new key sorts past the first page, so the table is searched for it before its row is looked for.
-      const search = page.getByTestId('studio-text-table').getByRole('searchbox', { name: 'Search', exact: true })
+      const search = page.getByTestId('studio-text-table').getByRole('searchbox', { name: text('shell.table.search'), exact: true })
       await search.fill(key)
       await search.press('Enter')
       await expect(page.locator(`[data-testid="studio-text-row"][data-key="${key}"]`)).toBeVisible()
@@ -572,11 +577,11 @@ test.describe('Studio on a copy of its own', () => {
     try {
       await page.goto(`${server.url}/studio?app=PurchaseRequests&resource=${connector.id}`)
       await expect(page.getByTestId('studio-field-/baseUrl/binding')).toContainText('PurchasingSystemUrl')
-      await page.getByRole('button', { name: 'Add operation', exact: true }).click()
+      await page.getByRole('button', { name: text('shell.studio.connector.addOperation'), exact: true }).click()
       const added = before.operations.length
       await page.getByTestId(`studio-field-/operations/${added}/name`).getByRole('textbox').fill(name)
       await page.getByTestId(`studio-field-/operations/${added}/path`).getByRole('textbox').fill('/ping')
-      await page.getByRole('button', { name: 'Save', exact: true }).click()
+      await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
       await expect(page.getByTestId('studio-saved')).toBeVisible()
 
       const diagnosticsAfter = await (
@@ -622,7 +627,7 @@ test.describe('Studio on a copy of its own', () => {
       // The editor shows only once CodeMirror has replaced the read-only Suspense fallback.
       await expect(row.locator('.cm-editor')).toBeVisible()
       await expression.fill('trim(title)')
-      await page.getByRole('button', { name: 'Save', exact: true }).click()
+      await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
       await expect(page.getByTestId('studio-saved')).toBeVisible()
 
       const diagnosticsAfter = await (
@@ -652,7 +657,7 @@ test.describe('Studio on a copy of its own', () => {
       await page.goto(`${server.url}/studio?app=PurchaseRequests&resource=${id}`)
       await openFormTab(page)
       await writeLabel(page, 'studio-field-/title', { en: 'Label texts', vi: 'Văn bản nhãn' })
-      await page.getByRole('button', { name: 'Save', exact: true }).click()
+      await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
       await expect(page.getByTestId('studio-saved')).toBeVisible()
 
       const [en, vi] = await Promise.all(
@@ -706,8 +711,8 @@ test.describe('Studio on a copy of its own', () => {
     await page.goto(`${server.url}/`)
     const banner = page.getByRole('banner')
     await expect(banner.getByRole('button', { name: 'Requester User', exact: true })).toBeVisible()
-    await banner.getByRole('button', { name: 'Switch to', exact: true }).click()
-    await expect(page.getByRole('menu', { name: 'Switch to', exact: true })).toBeVisible()
+    await banner.getByRole('button', { name: text('shell.appSwitcher.label'), exact: true }).click()
+    await expect(page.getByRole('menu', { name: text('shell.appSwitcher.label'), exact: true })).toBeVisible()
     await expect(page.getByRole('menuitem', { name: /studio/i })).toHaveCount(0)
     await page.goto(`${server.url}/studio`)
 
@@ -726,7 +731,7 @@ test.describe('Studio on a copy of its own', () => {
 
       await page.goto(`${noPublisher.url}/studio?app=PurchaseRequests`)
 
-      await expect(page.getByRole('button', { name: 'Validate', exact: true })).toBeVisible()
+      await expect(page.getByRole('button', { name: text('shell.studio.validate'), exact: true })).toBeVisible()
       await expect(page.getByRole('button', { name: /publish/i })).toHaveCount(0)
     } finally {
       await noPublisher.stop()
@@ -739,8 +744,8 @@ test.describe('Studio on a copy of its own', () => {
     await page.goto(`${server.url}/studio?app=PurchaseRequests`)
 
     await expect(page.getByTestId('studio-band')).toBeVisible()
-    await expect(page.getByRole('region', { name: 'Get started', exact: true })).toHaveCount(0)
-    const live = page.getByRole('region', { name: 'Live', exact: true })
+    await expect(page.getByRole('region', { name: text('shell.studio.overview.getStarted'), exact: true })).toHaveCount(0)
+    const live = page.getByRole('region', { name: text('shell.studio.overview.live'), exact: true })
     const purchasing = live.getByRole('link', { name: 'Purchasing, opens in a new tab', exact: true })
     await expect(purchasing).toBeVisible()
     await expect(purchasing).toHaveAttribute('target', '_blank')
@@ -750,8 +755,8 @@ test.describe('Studio on a copy of its own', () => {
     }
 
     await page
-      .getByRole('navigation', { name: 'Menu', exact: true })
-      .getByRole('link', { name: 'Releases', exact: true })
+      .getByRole('navigation', { name: text('shell.navigation.menu'), exact: true })
+      .getByRole('link', { name: text('shell.studio.releases'), exact: true })
       .click()
     await expect(page.getByTestId('studio-releases')).toBeVisible()
   })

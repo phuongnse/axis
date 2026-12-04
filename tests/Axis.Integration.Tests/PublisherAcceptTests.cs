@@ -10,6 +10,7 @@ using LibGit2Sharp;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using static Axis.Integration.Tests.ContractTestModules;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -52,7 +53,7 @@ public sealed class PublisherAcceptTests(PostgreSqlFixture database) : IClassFix
 
         var result = await RunPublisherAsync(scenario, tenant, revisions.Path, folder.Path, request);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("succeeded", await StatusAsync(scenario, tenant, request));
         Assert.Equal([$"{tenant} claim ok", $"{tenant} draft ok", $"{tenant} version ok"], result.Output.Take(3));
         Assert.Equal($"{tenant} accept ok", result.Output[^1]);
@@ -243,7 +244,7 @@ public sealed class PublisherAcceptTests(PostgreSqlFixture database) : IClassFix
 
         var result = await RunPublisherAsync(scenario, tenant, revisions.Path, folder.Path, firstRequest, secondRequest);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("succeeded", await StatusAsync(scenario, tenant, firstRequest));
         Assert.Equal("succeeded", await StatusAsync(scenario, tenant, secondRequest));
         var finished = (DateTime)(await ScalarAsync(scenario, tenant, $"SELECT finished_at FROM axis.publish_requests WHERE id = '{firstRequest}'"))!;
@@ -272,7 +273,7 @@ public sealed class PublisherAcceptTests(PostgreSqlFixture database) : IClassFix
 
         var result = await RunPublisherAsync(scenario, tenant, revisions.Path, folder.Path, request);
 
-        Assert.Equal(0, result.Exit);
+        result.AssertExit(0);
         Assert.Equal("succeeded", await StatusAsync(scenario, tenant, request));
         var list = author.Revisions.List();
         Assert.Equal(revisionCount + 1, list.Count);
@@ -448,7 +449,7 @@ public sealed class PublisherAcceptTests(PostgreSqlFixture database) : IClassFix
     private static async Task<string> CreateTenantAsync(AdminScenario scenario)
     {
         var tenant = scenario.NewTenantId();
-        Assert.Equal(0, (await scenario.CreateAsync(tenant, $"{tenant}.example.test")).Exit);
+        (await scenario.CreateAsync(tenant, $"{tenant}.example.test")).AssertExit(0);
         return tenant;
     }
 
@@ -547,22 +548,20 @@ public sealed class PublisherAcceptTests(PostgreSqlFixture database) : IClassFix
         var run = scenario.RunAsync(["publisher"], stop: stop, extra: settings);
         try
         {
-            var deadline = DateTime.UtcNow.AddSeconds(withScenarioServer ? 180 : 60);
-            while (!run.IsCompleted && DateTime.UtcNow < deadline)
-            {
-                var final = true;
-                foreach (var request in requests)
+            await WaitForAsync(
+                async () =>
                 {
-                    final &= await StatusAsync(scenario, tenant, request) is "succeeded" or "failed";
-                }
+                    var statuses = new string[requests.Length];
+                    for (var i = 0; i < requests.Length; i++)
+                    {
+                        statuses[i] = await StatusAsync(scenario, tenant, requests[i]);
+                    }
 
-                if (final)
-                {
-                    break;
-                }
-
-                await Task.Delay(200, CancellationToken);
-            }
+                    return statuses;
+                },
+                statuses => run.IsCompleted || statuses.All(status => status is "succeeded" or "failed"),
+                "The publish requests did not end while the publisher ran.",
+                TimeSpan.FromSeconds(withScenarioServer ? 180 : 60));
         }
         finally
         {

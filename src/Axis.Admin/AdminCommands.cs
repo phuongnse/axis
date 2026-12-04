@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using System.Globalization;
 using System.Reflection;
 using System.Text.Json;
@@ -7,6 +8,7 @@ using Axis.Configuration.Diagnostics;
 using Axis.Configuration.Modules;
 using Axis.Configuration.Packages;
 using Axis.Configuration.Templates;
+using Axis.Core.Telemetry;
 using Axis.Data;
 using Axis.Data.Records;
 using Axis.Processes.Instances;
@@ -17,6 +19,7 @@ using Axis.Tenancy.Platform;
 using Axis.Tenancy.Realms;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -140,8 +143,8 @@ internal static partial class AdminCommands
         CancellationToken cancellationToken) =>
         RunAsync(args, configuration, input, output, error, Publisher.DefaultLeaseDuration, Publisher.DefaultTestLimit, null, cancellationToken);
 
-    // The publisher lease, the test limit, the identity provider handler, the DNS resolver, the certificate writer and the route writer are parameters so that tests can use short ones and a stub.
-    // The product has no setting for them.
+    // The publisher lease, the test limit, the identity provider handler, the DNS resolver, the certificate writer, the route writer and the meter factory are parameters so that tests can use short ones and a stub.
+    // The product has no setting for them. A test passes a meter factory to count one publisher's rounds, see docs/reference/publisher.md#publisher. Without one, the publisher creates its own.
     internal static async Task<int> RunAsync(
         string[] args,
         IConfiguration configuration,
@@ -154,7 +157,8 @@ internal static partial class AdminCommands
         CancellationToken cancellationToken,
         IDnsTxtResolver? dnsResolver = null,
         ICertificateWriter? certificateWriter = null,
-        IRouteWriter? routeWriter = null)
+        IRouteWriter? routeWriter = null,
+        IMeterFactory? meterFactory = null)
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(configuration);
@@ -196,7 +200,7 @@ internal static partial class AdminCommands
             return 2;
         }
 
-        return await command.RunAsync(new AdminRun(command, args, configuration, cell, input, output, error, publisherLease, publisherTestLimit, identityProviderHandler, cancellationToken, dnsResolver, certificateWriter, routeWriter));
+        return await command.RunAsync(new AdminRun(command, args, configuration, cell, input, output, error, publisherLease, publisherTestLimit, identityProviderHandler, cancellationToken, dnsResolver, certificateWriter, routeWriter, meterFactory));
     }
 
     /// <summary>
@@ -236,7 +240,7 @@ internal static partial class AdminCommands
         new("cell operator client add", AuditMark.OnePerRun, CellOperatorClient.AddAsync),
         new("cell backup", AuditMark.OnePerTenant, CellBackup.BackupAsync),
         new("cell restore-check", AuditMark.OnePerTenant, CellRestoreCheck.RunAsync),
-        new("publisher", AuditMark.None, run => PublisherAsync(run.Args, run.Configuration, run.Cell, run.Output, run.Error, run.PublisherLease, run.PublisherTestLimit, run.IdentityProviderHandler, run.DnsResolver, run.CertificateWriter, run.RouteWriter, run.CancellationToken)),
+        new("publisher", AuditMark.None, run => PublisherAsync(run.Args, run.Configuration, run.Cell, run.Output, run.Error, run.PublisherLease, run.PublisherTestLimit, run.IdentityProviderHandler, run.DnsResolver, run.CertificateWriter, run.RouteWriter, run.MeterFactory, run.CancellationToken)),
         new("version", AuditMark.None, VersionAsync),
     ];
 
@@ -1367,6 +1371,7 @@ internal static partial class AdminCommands
         IDnsTxtResolver? dnsResolver,
         ICertificateWriter? certificateWriter,
         IRouteWriter? routeWriter,
+        IMeterFactory? meterFactory,
         CancellationToken cancellationToken)
     {
         if (args.Length != 1)
@@ -1441,8 +1446,8 @@ internal static partial class AdminCommands
                 studioPlatform is null ? null : new PlatformStudioWriteLock(studioPlatform, NullLogger<PlatformStudioWriteLock>.Instance));
 
         return source == TenancySource.Directory
-            ? await DirectoryPublisherAsync(configuration, cell, studio, builds, runs, output, error, lease, testLimit, identityProviderHandler, dnsResolver, certificateWriter, routeWriter, cancellationToken)
-            : await ConfigurationPublisherAsync(configuration, studio, builds, runs, output, error, lease, testLimit, identityProviderHandler, cancellationToken);
+            ? await DirectoryPublisherAsync(configuration, cell, studio, builds, runs, output, error, lease, testLimit, identityProviderHandler, dnsResolver, certificateWriter, routeWriter, meterFactory, cancellationToken)
+            : await ConfigurationPublisherAsync(configuration, studio, builds, runs, output, error, lease, testLimit, identityProviderHandler, meterFactory, cancellationToken);
     }
 
     private static async Task<int> DirectoryPublisherAsync(
@@ -1459,6 +1464,7 @@ internal static partial class AdminCommands
         IDnsTxtResolver? dnsResolver,
         ICertificateWriter? certificateWriter,
         IRouteWriter? routeWriter,
+        IMeterFactory? meterFactory,
         CancellationToken cancellationToken)
     {
         TimeSpan refreshInterval;
@@ -1571,6 +1577,8 @@ internal static partial class AdminCommands
             };
         }
 
+        using var ownMeters = meterFactory is null ? new ServiceCollection().AddMetrics().BuildServiceProvider() : null;
+        var rounds = new PublisherRoundMetrics(meterFactory ?? ownMeters!.GetRequiredService<IMeterFactory>());
         return await new Publisher(
             new ReleaseSettings(settings.Packages, settings.Modules, settings.InlineRecomputeLimit, settings.ActivationTimeout, settings.ApplicationPackages),
             scenarioServer,
@@ -1580,6 +1588,7 @@ internal static partial class AdminCommands
             testLimit,
             output,
             error,
+            rounds,
             cancellationToken,
             new ProvisioningJobs(settings.Platform.PlatformConnectionString, jobs, lease),
             new TenantHostVerification(
@@ -1703,6 +1712,7 @@ internal static partial class AdminCommands
         TimeSpan lease,
         TimeSpan testLimit,
         HttpMessageHandler? identityProviderHandler,
+        IMeterFactory? meterFactory,
         CancellationToken cancellationToken)
     {
         ConfigurationTenantCatalog catalog;
@@ -1743,6 +1753,8 @@ internal static partial class AdminCommands
 
         var allowHttp = (configuration[DotnetEnvironmentSetting] ?? Environments.Production) == Environments.Development;
         using var http = IdentityProviderClient(identityProviderHandler);
+        using var ownMeters = meterFactory is null ? new ServiceCollection().AddMetrics().BuildServiceProvider() : null;
+        var rounds = new PublisherRoundMetrics(meterFactory ?? ownMeters!.GetRequiredService<IMeterFactory>());
         return await new Publisher(
             settings,
             scenarioServer,
@@ -1752,6 +1764,7 @@ internal static partial class AdminCommands
             testLimit,
             output,
             error,
+            rounds,
             cancellationToken,
             studio: studio,
             packageBuilds: builds,
@@ -2255,7 +2268,7 @@ internal static partial class AdminCommands
             baseAddress = new Uri(baseAddress.ToString() + "/");
         }
 
-        return new IdentityProviderAdmin(baseAddress, clientId, clientSecret);
+        return new IdentityProviderAdmin(baseAddress, clientId, clientSecret, environment.IsDevelopment());
     }
 
     /// <summary>Returns the reason to refuse the command, or null. It checks the admin role and the input before any tenant work.</summary>

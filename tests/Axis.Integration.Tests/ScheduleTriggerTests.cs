@@ -7,6 +7,7 @@ using Axis.Data.Records;
 using Axis.Processes.Instances;
 using Axis.Processes.Work;
 using Microsoft.Extensions.DependencyInjection;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -50,7 +51,7 @@ public sealed class ScheduleTriggerTests(ScheduleTriggerFixture fixture) : IClas
         Assert.Null(state.LastOccurrenceAt);
         Assert.Equal(tenant.FirstReleaseId, state.ReleaseId);
         Assert.Equal(tenant.Model.Manifest.Id, state.ApplicationId);
-        AssertNextBerlinSixOClock(state.NextOccurrenceAt);
+        AssertNextBerlinSixOClock(state.NextOccurrenceAt, fixture.ActivatedAfter);
 
         await tenant.ActivateAsync(ProcessStepFixture.StepAppFolder, []);
 
@@ -66,12 +67,14 @@ public sealed class ScheduleTriggerTests(ScheduleTriggerFixture fixture) : IClas
         var small = await tenant.InsertRequestAsync(10m, 1);
         await DueAtAsync(tenant, _occurrence);
 
+        var runStarted = DateTimeOffset.UtcNow;
         await ScheduleTriggerFixture.RunUntilIdleAsync("a", fixture.NewWorker(), CancellationToken);
 
         // The stored occurrence is months old, so the worker ran only the latest daily one.
         var state = Assert.Single(await tenant.TriggerSchedulesAsync());
         var occurrence = state.LastOccurrenceAt ?? throw new InvalidOperationException("No occurrence ran.");
-        Assert.True(occurrence > _occurrence && occurrence <= DateTimeOffset.UtcNow);
+        Assert.InRange(occurrence, _occurrence, DateTimeOffset.UtcNow);
+        Assert.NotEqual(_occurrence, occurrence);
         AssertBerlinSixOClock(occurrence);
 
         foreach (var id in large)
@@ -103,14 +106,14 @@ public sealed class ScheduleTriggerTests(ScheduleTriggerFixture fixture) : IClas
         // The item and the state wait for the next 06:00 in Berlin.
         var item = Assert.Single(await tenant.ScheduleItemsAsync());
         Assert.Equal(state.NextOccurrenceAt, item.DueAt);
-        AssertNextBerlinSixOClock(state.NextOccurrenceAt);
+        AssertNextBerlinSixOClock(state.NextOccurrenceAt, runStarted);
 
         Assert.True(tenant.Model.TryGetProcess("RoleApprove", out var process));
         var details = (string?)await tenant.ScalarAsync(
             "SELECT details::text FROM axis.audit_records WHERE record_id = @id AND action = @action AND actor = 'system'",
             ("id", large[0]),
             ("action", AuditActions.ProcessStarted));
-        Assert.True(JsonNode.DeepEquals(
+        JsonAssert.Equal(
             new JsonObject
             {
                 ["processId"] = process.Id,
@@ -118,7 +121,7 @@ public sealed class ScheduleTriggerTests(ScheduleTriggerFixture fixture) : IClas
                 ["trigger"] = Trigger,
                 ["occurrenceAt"] = Source(occurrence),
             },
-            JsonNode.Parse(details!)));
+            JsonNode.Parse(details!));
     }
 
     [Fact]
@@ -603,11 +606,11 @@ public sealed class ScheduleTriggerTests(ScheduleTriggerFixture fixture) : IClas
     /// <summary>Waits for the next hour when less than a minute of the current one is left, so that no hourly occurrence falls due while the test runs.</summary>
     private static async Task AwayFromTheEndOfTheHourAsync(ProcessStepFixture tenant)
     {
-        var left = (TimeSpan)(await tenant.ScalarAsync("SELECT date_trunc('hour', now()) + interval '1 hour' - now()"))!;
-        if (left < TimeSpan.FromMinutes(1))
-        {
-            await Task.Delay(left + TimeSpan.FromSeconds(1), CancellationToken);
-        }
+        await WaitForAsync(
+            async () => (TimeSpan)(await tenant.ScalarAsync("SELECT date_trunc('hour', now()) + interval '1 hour' - now()"))!,
+            left => left >= TimeSpan.FromMinutes(1),
+            "The database clock did not reach the next hour.",
+            TimeSpan.FromMinutes(2));
     }
 
     /// <summary>
@@ -677,10 +680,14 @@ public sealed class ScheduleTriggerTests(ScheduleTriggerFixture fixture) : IClas
         Assert.Equal((6, 0, 0), (berlin.Hour, berlin.Minute, berlin.Second));
     }
 
-    private static void AssertNextBerlinSixOClock(DateTimeOffset next)
+    /// <summary>
+    /// Checks the next 06:00 Berlin occurrence that was computed after <paramref name="computedAfter"/>. The
+    /// lower bound is that time, not the wall clock now: the occurrence can pass while a test still runs.
+    /// </summary>
+    private static void AssertNextBerlinSixOClock(DateTimeOffset next, DateTimeOffset computedAfter)
     {
         AssertBerlinSixOClock(next);
-        Assert.True(next > DateTimeOffset.UtcNow);
+        Assert.True(next > computedAfter);
 
         // The next 06:00 is a day away at most, or 25 hours on the day the clocks go back.
         Assert.True(next <= DateTimeOffset.UtcNow.AddHours(25));

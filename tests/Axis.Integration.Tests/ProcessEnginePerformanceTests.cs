@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Axis.Processes.Instances;
+using Axis.Server.Tests;
 using Axis.Worker;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
@@ -41,14 +42,13 @@ public sealed class ProcessEnginePerformanceTests(ProcessStepFixture fixture) : 
         var stopwatch = Stopwatch.StartNew();
         await hostOne.StartAsync(CancellationToken);
         await hostTwo.StartAsync(CancellationToken);
-        var deadline = _runTime + TimeSpan.FromSeconds(30);
-        while (await fixture.CountAsync(
-            $"SELECT count(*) FROM axis.process_instances WHERE id = ANY(@ids) AND state = '{ProcessStarts.Completed}'",
-            ("ids", ids)) != Instances)
-        {
-            Assert.True(stopwatch.Elapsed < deadline, $"The instances did not complete within {deadline}.");
-            await Task.Delay(TimeSpan.FromMilliseconds(100), CancellationToken);
-        }
+        await Polling.WaitForAsync(
+            () => fixture.CountAsync(
+                $"SELECT count(*) FROM axis.process_instances WHERE id = ANY(@ids) AND state = '{ProcessStarts.Completed}'",
+                ("ids", ids)),
+            completed => completed == Instances,
+            "The instances did not all complete.",
+            _runTime + TimeSpan.FromSeconds(30));
 
         stopwatch.Stop();
         await hostOne.StopAsync(CancellationToken);

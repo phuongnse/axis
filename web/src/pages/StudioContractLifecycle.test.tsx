@@ -30,9 +30,7 @@ function renderLifecycle() {
 
 /** The x of a state's node, from the translate of its wrapper. The layout is computed by ELK, so it is awaited. */
 async function stateX(name: string): Promise<number> {
-  const node = (
-    await screen.findByTestId(`studio-contract-state-${name}`, undefined, { timeout: 5000 })
-  ).closest<HTMLElement>('.react-flow__node')!
+  const node = (await screen.findByTestId(`studio-contract-state-${name}`)).closest<HTMLElement>('.react-flow__node')!
   const match = /translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\)/.exec(node.style.transform)
   expect(match, `the transform of ${name}: ${node.style.transform}`).not.toBeNull()
   return Number(match![1])

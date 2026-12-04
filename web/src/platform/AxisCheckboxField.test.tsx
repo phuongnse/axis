@@ -7,7 +7,7 @@ import { designTokensFor } from './designTokens'
 import { requiredMark } from './requiredMark'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
-import { hasFieldError, isRequiredLabel } from '../test/antd'
+import { choiceBox, hasFieldError, inputRoot, isRequiredLabel } from '../test/antd'
 
 const texts = {}
 const catalogs = [{ texts, fallbackTexts: texts }]
@@ -99,6 +99,28 @@ describe('AxisCheckboxField', () => {
     await userEvent.click(toggle)
 
     expect(onChange).toHaveBeenCalledWith(true)
+  })
+
+  it('shows a switch the caller holds as busy while it is loading, and not once it is done', () => {
+    const renderSwitch = (loading: boolean) => (
+      <ThemeModeProvider initialMode="light">
+        <TextProvider catalogs={catalogs} development={false}>
+          <AxisCheckboxField
+            kind="switch"
+            label="Active"
+            help="Turn it on."
+            checked
+            onChange={vi.fn()}
+            loading={loading}
+          />
+        </TextProvider>
+      </ThemeModeProvider>
+    )
+    const { rerender } = render(renderSwitch(true))
+    expect(screen.getByRole('switch', { name: 'Active' })).toHaveAttribute('aria-busy', 'true')
+
+    rerender(renderSwitch(false))
+    expect(screen.getByRole('switch', { name: 'Active' })).not.toHaveAttribute('aria-busy', 'true')
   })
 
   it('draws a checkbox the caller holds, with no form, and tells the screen the new state', async () => {
@@ -196,7 +218,7 @@ describe('AxisCheckboxField', () => {
       />,
     )
     const box = screen.getByRole('checkbox', { name: 'Active' })
-    const icon = box.closest<HTMLElement>('.ant-checkbox')
+    const icon = choiceBox(box)
     expect(icon?.style.borderColor).toBe('')
 
     await userEvent.click(screen.getByRole('button', { name: 'Submit' }))
@@ -210,12 +232,12 @@ describe('AxisCheckboxField', () => {
   })
 
   it.each([
-    { kind: 'checkbox', props: {}, role: 'checkbox', root: '.ant-checkbox-wrapper' },
-    { kind: 'switch', props: { kind: 'switch' as const }, role: 'switch', root: '.ant-switch' },
+    { kind: 'checkbox', props: {}, role: 'checkbox', root: inputRoot },
+    { kind: 'switch', props: { kind: 'switch' as const }, role: 'switch', root: inputRoot },
   ])('keeps the width of a $kind in a form, so a click beside its label does not tick it', ({ props, role, root }) => {
     renderForm(<AxisCheckboxField label="Active" help="An inactive item is hidden." name="active" {...props} />)
 
-    expect(screen.getByRole(role, { name: 'Active' }).closest(root)).not.toHaveStyle({ width: '100%' })
+    expect(root(screen.getByRole(role, { name: 'Active' }))).not.toHaveStyle({ width: '100%' })
   })
 
   it('keeps the own look of a ticked box in a field the server refused', () => {
@@ -229,8 +251,6 @@ describe('AxisCheckboxField', () => {
       />,
     )
 
-    expect(
-      screen.getByRole('checkbox', { name: 'Active' }).closest<HTMLElement>('.ant-checkbox')?.style.borderColor,
-    ).toBe('')
+    expect(choiceBox(screen.getByRole('checkbox', { name: 'Active' })).style.borderColor).toBe('')
   })
 })

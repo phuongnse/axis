@@ -7,6 +7,7 @@ import { EmptyDash } from './EmptyValue'
 import { FieldInput } from './FieldInput'
 import { FileLink } from './FileInput'
 import { formatValue, isNumeric, moneyCurrency } from './formatValue'
+import { numberColumn } from './numberColumn'
 import {
   isFileValue,
   type FileValue,
@@ -144,7 +145,7 @@ export function ChildCollectionTable({
         title: label,
         kind: freeTextTypes.includes(child.type) ? ('freeText' as const) : ('fixed' as const),
         // Numbers sit on the right, in the header and the cells.
-        align: isNumeric(child.type) ? ('right' as const) : undefined,
+        ...(isNumeric(child.type) ? numberColumn : {}),
         render: (_value: unknown, row: RecordRow, index: number) => {
           const cellErrors = errors[`${index}/${child.name}`]
           const invalid = cellErrors !== undefined

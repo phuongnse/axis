@@ -7,20 +7,21 @@ using Axis.ControlPlane.Cells;
 using Axis.ControlPlane.Dns;
 using Axis.ControlPlane.Jobs;
 using Axis.ControlPlane.RegionDirectory;
+using Axis.ControlPlane.SignUp;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Npgsql;
-using Testcontainers.PostgreSql;
 
 namespace Axis.ControlPlane.Integration.Tests;
 
 /// <summary>
 /// The correction of the region directory on a real PostgreSQL, against cells that a message handler stands in for. Each test class
-/// instance has a container of its own, with the region <c>vn</c> and the cells <c>vn-1</c> and <c>vn-2</c>.
+/// instance has a database of its own on the run's shared PostgreSQL, with the region <c>vn</c> and the cells <c>vn-1</c> and <c>vn-2</c>.
 /// </summary>
 public sealed class DirectoryCorrectionTests : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18-alpine").Build();
+    private readonly PostgreSqlFixture _postgreSql = new();
+    private string _connectionString = null!;
     private readonly LogCollector _logs = new();
     private readonly CellHandler _handler = new();
     private NpgsqlDataSource _dataSource = null!;
@@ -31,9 +32,10 @@ public sealed class DirectoryCorrectionTests : IAsyncLifetime
     public async ValueTask InitializeAsync()
     {
         var token = TestContext.Current.CancellationToken;
-        await _container.StartAsync(token);
+        await _postgreSql.InitializeAsync();
+        _connectionString = await PostgreSqlServer.SuperuserConnectionStringAsync(_postgreSql.ConnectionString);
         var options = new DbContextOptionsBuilder<DirectoryDbContext>()
-            .UseNpgsql(new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Pooling = false }.ConnectionString)
+            .UseNpgsql(new NpgsqlConnectionStringBuilder(_connectionString) { Pooling = false }.ConnectionString)
             .Options;
         await using (var context = new DirectoryDbContext(options))
         {
@@ -41,8 +43,8 @@ public sealed class DirectoryCorrectionTests : IAsyncLifetime
         }
 
         // The two schemas have their own history tables, so the directory and the control plane share this database.
-        await ControlPlaneDatabase.MigrateAsync(_container.GetConnectionString(), token);
-        _dataSource = NpgsqlDataSource.Create(_container.GetConnectionString());
+        await ControlPlaneDatabase.MigrateAsync(_connectionString, token);
+        _dataSource = NpgsqlDataSource.Create(_connectionString);
         await Execute("INSERT INTO directory.regions (code, tenant_domain, api_url) VALUES ('vn', 'vn.example.com', 'https://api.vn.example.com')");
         await Execute("""
             INSERT INTO directory.cells (id, region_code, internal_url, cap, tenant_count)
@@ -67,7 +69,7 @@ public sealed class DirectoryCorrectionTests : IAsyncLifetime
         _loggers.Dispose();
         _handler.Dispose();
         await _dataSource.DisposeAsync();
-        await _container.DisposeAsync();
+        await _postgreSql.DisposeAsync();
     }
 
     [Fact]
@@ -214,6 +216,75 @@ public sealed class DirectoryCorrectionTests : IAsyncLifetime
         Assert.Equal(["back.vn.example.com"], dns.Records.Keys);
     }
 
+    [Fact]
+    public async Task A_purged_tenant_is_held_with_no_end_and_its_hosts_for_90_days_after_the_tombstone_and_the_subdomain_check_answers_held()
+    {
+        await SeedTenantAsync("vn-1", "old", "shop.old.example");
+        var deletedAt = new DateTimeOffset(2026, 3, 1, 8, 30, 0, TimeSpan.Zero);
+        _handler.Tombstones["old"] = deletedAt;
+        _handler.Lists["vn-1"] = [];
+        _handler.Lists["vn-2"] = [];
+
+        await Run();
+
+        Assert.Empty(await ColumnAsync("SELECT id FROM directory.tenants WHERE id = 'old'"));
+        Assert.Equal(1L, await ScalarAsync<long>("SELECT count(*) FROM directory.held WHERE kind = 'tenant' AND value = 'old' AND held_until IS NULL"));
+        Assert.Equal(
+            ["old.vn.example.com", "shop.old.example"],
+            await ColumnAsync($"SELECT value FROM directory.held WHERE kind = 'host' AND held_until = '{deletedAt.AddDays(90):O}' ORDER BY value"));
+        Assert.Equal(3L, await ScalarAsync<long>("SELECT count(*) FROM directory.held"));
+        var answer = await new SubdomainCheck(_dataSource, _dataSource, new ControlPlaneOptions { TenantDomain = "vn.example.com" })
+            .CheckAsync("old", TestContext.Current.CancellationToken);
+        Assert.Equal(new SubdomainAnswer(false, SubdomainCheck.Held), answer);
+    }
+
+    [Fact]
+    public async Task A_removed_tenant_that_the_cell_has_no_tombstone_for_leaves_no_held_row()
+    {
+        await SeedTenantAsync("vn-1", "half", "half.vn.example.com");
+        _handler.Lists["vn-1"] = [];
+        _handler.Lists["vn-2"] = [];
+
+        await Run();
+
+        Assert.Empty(await ColumnAsync("SELECT id FROM directory.tenants WHERE id = 'half'"));
+        Assert.Equal(0L, await ScalarAsync<long>("SELECT count(*) FROM directory.held"));
+    }
+
+    [Fact]
+    public async Task A_tombstone_read_that_fails_keeps_the_cells_rows_and_writes_no_held_row_and_a_warning_names_the_cell()
+    {
+        await SeedTenantAsync("vn-1", "old", "old.vn.example.com");
+        await Execute("UPDATE directory.cells SET tenant_count = 5 WHERE id = 'vn-1'");
+        _handler.FailingTombstones.Add("old");
+        _handler.Lists["vn-1"] = [];
+        _handler.Lists["vn-2"] = [];
+
+        await Run();
+
+        Assert.Equal(["old"], await ColumnAsync("SELECT id FROM directory.tenants WHERE cell_id = 'vn-1'"));
+        Assert.Equal(["old.vn.example.com"], await ColumnAsync("SELECT host FROM directory.hosts WHERE cell_id = 'vn-1'"));
+        Assert.Equal(5, await ScalarAsync<int>("SELECT tenant_count FROM directory.cells WHERE id = 'vn-1'"));
+        Assert.Equal(0L, await ScalarAsync<long>("SELECT count(*) FROM directory.held"));
+        var warning = Assert.Single(_logs.Entries, entry => entry.Level == LogLevel.Warning);
+        Assert.Contains("vn-1", warning.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_hold_is_never_shortened_by_a_later_run()
+    {
+        await Execute("INSERT INTO directory.held (kind, value, held_until) VALUES ('tenant', 'old', NULL), ('host', 'old.vn.example.com', '2099-01-01T00:00:00Z')");
+        await SeedTenantAsync("vn-1", "old", "old.vn.example.com");
+        _handler.Tombstones["old"] = new DateTimeOffset(2026, 3, 1, 8, 30, 0, TimeSpan.Zero);
+        _handler.Lists["vn-1"] = [];
+        _handler.Lists["vn-2"] = [];
+
+        await Run();
+
+        Assert.Equal(1L, await ScalarAsync<long>("SELECT count(*) FROM directory.held WHERE kind = 'tenant' AND value = 'old' AND held_until IS NULL"));
+        Assert.Equal(1L, await ScalarAsync<long>("SELECT count(*) FROM directory.held WHERE value = 'old.vn.example.com' AND held_until = '2099-01-01T00:00:00Z'"));
+    }
+
     private async Task<ClaimedJob> ClaimAsync(string kind)
     {
         var token = TestContext.Current.CancellationToken;
@@ -256,6 +327,12 @@ public sealed class DirectoryCorrectionTests : IAsyncLifetime
     {
         public Dictionary<string, (string Id, string[] Hosts)[]?> Lists { get; } = [];
 
+        /// <summary>The tombstones the cells hold, by tenant id. A tenant not here answers <c>404</c>.</summary>
+        public Dictionary<string, DateTimeOffset> Tombstones { get; } = [];
+
+        /// <summary>The tenant ids whose tombstone read answers <c>500</c>.</summary>
+        public HashSet<string> FailingTombstones { get; } = [];
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var uri = request.RequestUri!;
@@ -284,6 +361,21 @@ public sealed class DirectoryCorrectionTests : IAsyncLifetime
                     pageSize = size,
                     totalCount = list.Length,
                 }));
+            }
+
+            const string tombstonePath = "/api/cell/deleted-tenants/";
+            if (uri.AbsolutePath.StartsWith(tombstonePath, StringComparison.Ordinal) && request.Method == HttpMethod.Get
+                && request.Headers.Authorization?.Parameter == $"token-{cell}")
+            {
+                var id = uri.AbsolutePath[tombstonePath.Length..];
+                if (FailingTombstones.Contains(id))
+                {
+                    return Task.FromResult(new HttpResponseMessage(HttpStatusCode.InternalServerError));
+                }
+
+                return Task.FromResult(Tombstones.TryGetValue(id, out var deletedAt)
+                    ? Json(new { id, deletedAt, completeAt = deletedAt.AddDays(7) })
+                    : new HttpResponseMessage(HttpStatusCode.NotFound));
             }
 
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
