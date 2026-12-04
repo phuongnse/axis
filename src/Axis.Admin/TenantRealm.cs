@@ -89,7 +89,8 @@ internal sealed class TenantRealm(HttpClient http, IdentityProviderAdmin admin)
         "manage-realm",
     ];
 
-    private static readonly string[] _usersRoles = ["manage-users", "view-users", "query-users", "query-groups"];
+    /// <summary>The <c>realm-management</c> roles of the users client's service account. The development realm gives it the same, see <c>samples/keycloak/axis-realm.json</c>.</summary>
+    internal static readonly IReadOnlyList<string> UsersRoles = ["manage-users", "view-users", "query-users", "query-groups"];
 
     /// <summary>The address of the identity provider, ending with a slash.</summary>
     public Uri BaseAddress => admin.BaseAddress;
@@ -222,7 +223,7 @@ internal sealed class TenantRealm(HttpClient http, IdentityProviderAdmin admin)
         var management = await ClientUuidAsync(token, realmPath, ManagementClientId, cancellationToken)
             ?? throw new InvalidOperationException($"The identity provider step 'find the {ManagementClientId} client' found no client.");
         await GrantRolesAsync(token, realmPath, management, activation, _activationRoles, cancellationToken);
-        await GrantRolesAsync(token, realmPath, management, users, _usersRoles, cancellationToken);
+        await GrantRolesAsync(token, realmPath, management, users, UsersRoles, cancellationToken);
     }
 
     internal async Task<string> AdminTokenAsync(CancellationToken cancellationToken)
@@ -877,7 +878,7 @@ internal sealed class TenantRealm(HttpClient http, IdentityProviderAdmin admin)
 
     /// <summary>Gives the client's service account the built-in admin roles. A role it already has stays as it is.</summary>
     private async Task GrantRolesAsync(
-        string token, string realmPath, string managementUuid, string clientUuid, string[] roles, CancellationToken cancellationToken)
+        string token, string realmPath, string managementUuid, string clientUuid, IReadOnlyList<string> roles, CancellationToken cancellationToken)
     {
         using var userResponse = await SendAsync(token, HttpMethod.Get, $"{realmPath}/clients/{clientUuid}/service-account-user", null, cancellationToken);
         EnsureSuccess(userResponse, "find the service account user");

@@ -331,7 +331,7 @@ provider's admin rights over every realm, from the `IdentityProvider` settings o
   platform client `axis`, two clients that Axis's hosts use to change the realm: `axis-activation`
   for activation, with rights over the realm's providers and clients and `manage-realm` for the
   providers' label texts, which Keycloak requires for realm texts and which also covers every realm
-  setting, and `axis-users` for the users page, with rights over its users only, and the agent host's
+  setting, and `axis-users` for the users page, with rights over its users and groups only, and the agent host's
   client `axis-agent`. It stores their secrets and the platform client's secret encrypted in the
   tenant directory and points the tenant's `Oidc` block at the realm. A rerun keeps each secret.
   It also:
