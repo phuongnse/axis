@@ -80,7 +80,8 @@ public sealed class FileSweepTests(PostgreSqlFixture database) : IClassFixture<P
             () => logs.Entries.FirstOrDefault(entry => entry.Contains("is ready for work", StringComparison.Ordinal)),
             entry => entry is not null,
             "The tenant did not become ready.");
-        await Task.Delay(TimeSpan.FromMilliseconds(500), CancellationToken);
+        using var polls = new WorkerPolls(host.Services);
+        await polls.WaitForRoundAsync();
         await host.StopAsync(CancellationToken);
 
         Assert.DoesNotContain(logs.Entries, entry => entry.Contains("Sweeping the files", StringComparison.Ordinal));

@@ -46,7 +46,8 @@ public sealed class WorkerSessionCleanupTests(PostgreSqlFixture database) : ICla
         await WaitForAsync(async () => await CountAsync(tenant), count => count == 0, "The first clean-up did not run.");
 
         await InsertAsync(tenant, clock.GetUtcNow().AddHours(-2), clock.GetUtcNow().AddMinutes(-61));
-        await Task.Delay(TimeSpan.FromSeconds(1), CancellationToken);
+        using var polls = new WorkerPolls(host.Services);
+        await polls.WaitForRoundAsync();
         Assert.Equal(1, await CountAsync(tenant));
 
         clock.Advance(TimeSpan.FromMinutes(5));
@@ -70,7 +71,8 @@ public sealed class WorkerSessionCleanupTests(PostgreSqlFixture database) : ICla
             await WaitForAsync(async () => await CountAsync(tenantA), count => count == 0, "The worker of tenant a did not delete its expired session.");
 
             // Tenant a was cleaned in the first poll, so the worker had every chance to touch tenant b too.
-            await Task.Delay(TimeSpan.FromMilliseconds(500), CancellationToken);
+            using var polls = new WorkerPolls(hostA.Services);
+            await polls.WaitForRoundAsync();
             await hostA.StopAsync(CancellationToken);
         }
 

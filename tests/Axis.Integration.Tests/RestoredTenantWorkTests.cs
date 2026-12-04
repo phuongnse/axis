@@ -172,7 +172,7 @@ public sealed class RestoredTenantWorkTests(AdminBackupFixture fixture) : IClass
 
     // A worker on the tenant directory. It runs as Development, the only environment that lets a connector call an http URL.
     // It sends node calls to the package host at nodeRunner, and its egress proxy takes a free port.
-    internal static async Task<WebApplication> BuildWorkerAsync(string platform, string nodeRunner, TimeSpan? pollInterval = null, TimeSpan? idlePollCeiling = null)
+    internal static async Task<WebApplication> BuildWorkerAsync(string platform, string nodeRunner, TimeSpan? pollInterval = null, TimeSpan? idlePollCeiling = null, LogCollector? logs = null)
     {
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
@@ -190,6 +190,13 @@ public sealed class RestoredTenantWorkTests(AdminBackupFixture fixture) : IClass
             ["Worker:IdlePollCeiling"] = (idlePollCeiling ?? pollInterval ?? TimeSpan.FromMilliseconds(50)).ToString("c", CultureInfo.InvariantCulture),
         });
         builder.Logging.ClearProviders();
+        if (logs is not null)
+        {
+            // The configuration's default level is Information and overrides SetMinimumLevel, so the worker's own category gets Debug.
+            builder.Logging.AddProvider(logs);
+            builder.Logging.AddFilter("Axis.Worker", LogLevel.Debug);
+        }
+
         builder.Services.AddAxisWorker(
             builder.Configuration,
             new HostingEnvironment { EnvironmentName = Environments.Development, ContentRootPath = AppContext.BaseDirectory });
