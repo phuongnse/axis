@@ -4,6 +4,7 @@ import {
   CheckCircleOutlined,
   DeleteOutlined,
   DisconnectOutlined,
+  EditOutlined,
   ExportOutlined,
   KeyOutlined,
   LogoutOutlined,
@@ -39,6 +40,7 @@ export type ActionMeaning =
   | 'retry'
   | 'undo'
   | 'activate'
+  | 'change'
 
 /**
  * The one map from a built-in action's meaning to its outlined icon and whether it removes, see
@@ -59,6 +61,8 @@ export const meaningLooks: Record<ActionMeaning, { icon: ReactNode; destructive?
   retry: { icon: <RedoOutlined /> },
   undo: { icon: <UndoOutlined /> },
   activate: { icon: <PlayCircleOutlined /> },
+  // Proposed (#3926): Change value… of a person's secret, which replaces a value that is never shown again.
+  change: { icon: <EditOutlined /> },
 }
 
 /**

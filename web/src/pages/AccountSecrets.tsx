@@ -1,4 +1,4 @@
-import { Flex, Form, Input, Modal, Typography } from 'antd'
+import { Form, Input, Modal, Typography } from 'antd'
 import dayjs from 'dayjs'
 import { useEffect, useState } from 'react'
 import { AxisAlert } from '../platform/AxisAlert'
@@ -126,57 +126,60 @@ export function AccountSecrets() {
       >
         {secrets === undefined && <Typography.Text>{t('shell.account.secrets.loading')}</Typography.Text>}
         {loaded && (
-          <Flex vertical gap="small" align="flex-start">
-            <AxisButton role="secondary" data-testid="account-secrets-add" onClick={() => open({ kind: 'add' })}>
-              {t('shell.account.secrets.add')}
-            </AxisButton>
-            <AxisTable<OwnSecret>
-              rowKey={(secret) => secret.name}
-              view={{ query: view.view, onChange: view.setView, paging: false }}
-              dataSource={loaded.secrets}
-              emptyText={t('shell.account.secrets.empty')}
-              columns={[
+          <AxisTable<OwnSecret>
+            rowKey={(secret) => secret.name}
+            view={{ query: view.view, onChange: view.setView, paging: false }}
+            dataSource={loaded.secrets}
+            emptyText={t('shell.account.secrets.empty')}
+            toolbar={{
+              main: (
+                <AxisButton role="main" data-testid="account-secrets-add" onClick={() => open({ kind: 'add' })}>
+                  {t('shell.account.secrets.add')}
+                </AxisButton>
+              ),
+            }}
+            columns={[
+              {
+                key: 'name',
+                kind: 'freeText',
+                title: t('shell.account.secrets.name'),
+                render: (_value, secret) => secret.name,
+                filter: { kind: 'text', value: (secret) => secret.name },
+              },
+              {
+                key: 'value',
+                kind: 'fixed',
+                title: t('shell.account.secrets.value'),
+                render: (_value, secret) => maskedKey(secret.ending),
+              },
+              {
+                key: 'updatedAt',
+                kind: 'fixed',
+                title: t('shell.account.secrets.updatedAt'),
+                render: (_value, secret) => new Date(secret.updatedAt).toLocaleString(locale),
+                filter: { kind: 'date', value: (secret) => dayjs(secret.updatedAt).format('YYYY-MM-DD') },
+              },
+            ]}
+            rowActions={{
+              configured: 2,
+              actions: (secret) => [
                 {
-                  key: 'name',
-                  kind: 'freeText',
-                  title: t('shell.account.secrets.name'),
-                  render: (_value, secret) => secret.name,
-                  filter: { kind: 'text', value: (secret) => secret.name },
+                  key: 'change',
+                  labelKey: 'shell.account.secrets.change',
+                  meaning: 'change',
+                  attributes: { 'data-testid': `account-secrets-change-${secret.name}` },
+                  onClick: () => open({ kind: 'change', name: secret.name }),
                 },
                 {
-                  key: 'value',
-                  kind: 'fixed',
-                  title: t('shell.account.secrets.value'),
-                  render: (_value, secret) => maskedKey(secret.ending),
+                  key: 'remove',
+                  labelKey: 'shell.account.secrets.remove',
+                  meaning: 'remove',
+                  attributes: { 'data-testid': `account-secrets-remove-${secret.name}` },
+                  onClick: () => open({ kind: 'remove', name: secret.name }),
                 },
-                {
-                  key: 'updatedAt',
-                  kind: 'fixed',
-                  title: t('shell.account.secrets.updatedAt'),
-                  render: (_value, secret) => new Date(secret.updatedAt).toLocaleString(locale),
-                  filter: { kind: 'date', value: (secret) => dayjs(secret.updatedAt).format('YYYY-MM-DD') },
-                },
-              ]}
-              rowActions={{
-                configured: 2,
-                actions: (secret) => [
-                  {
-                    key: 'change',
-                    labelKey: 'shell.account.secrets.change',
-                    attributes: { 'data-testid': `account-secrets-change-${secret.name}` },
-                    onClick: () => open({ kind: 'change', name: secret.name }),
-                  },
-                  {
-                    key: 'remove',
-                    labelKey: 'shell.account.secrets.remove',
-                    meaning: 'remove',
-                    attributes: { 'data-testid': `account-secrets-remove-${secret.name}` },
-                    onClick: () => open({ kind: 'remove', name: secret.name }),
-                  },
-                ],
-              }}
-            />
-          </Flex>
+              ],
+            }}
+          />
         )}
         {(dialog?.kind === 'add' || dialog?.kind === 'change') && (
           <SecretDialog
