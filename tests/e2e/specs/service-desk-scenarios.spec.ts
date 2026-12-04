@@ -11,6 +11,7 @@ import { useSession } from '../sessions'
 import { expectForm, pick, save, sample } from '../service-desk-studio'
 import { createResource } from '../studio-resources'
 import { expect, test } from '../test'
+import { text } from '../texts'
 
 interface SampleScenario {
   name: string
@@ -42,9 +43,9 @@ async function pickNamed(page: Page, testId: string, name: string, option: strin
   await pickOption(page.getByTestId(testId).getByRole('combobox', { name, exact: true }), option, filter)
 }
 
-// A role is shown by its label, and a user by its name.
-async function pickAccount(page: Page, testId: string, kind: string, name: string) {
-  const type = kind === 'role' ? 'Role' : 'User'
+// A role is shown by its label, and a user by its name. The picker's combobox is named by its group's Role or User field.
+async function pickAccount(page: Page, testId: string, group: 'assignee' | 'recipient', kind: string, name: string) {
+  const type = text(`shell.studio.field.scenario.steps.${group}.${kind === 'role' ? 'role' : 'user'}`)
   await pickNamed(page, testId, type, kind === 'role' ? await pickerLabel(serviceDesk, 'roles', name) : name, name)
 }
 
@@ -67,16 +68,26 @@ async function writeScenarioStep(
   }
   if ('assignee' in step) {
     const [[kind, name]] = Object.entries(step.assignee as Record<string, string>)
-    await pickNamed(page, `${at}/assignee`, 'Assignee type', kind === 'role' ? 'Role' : 'User')
-    await pickAccount(page, `${at}/assignee`, kind, name)
+    await pickNamed(
+      page,
+      `${at}/assignee`,
+      text('shell.studio.field.scenario.steps.assignee.kind'),
+      kind === 'role' ? text('shell.studio.scenario.assigneeRole') : text('shell.studio.scenario.assigneeUser'),
+    )
+    await pickAccount(page, `${at}/assignee`, 'assignee', kind, name)
   }
   if ('by' in step) {
     await page.getByTestId(`${at}/by`).getByRole('textbox').fill(String(step.by))
   }
   if ('recipient' in step) {
     const [[kind, name]] = Object.entries(step.recipient as Record<string, string>)
-    await pickNamed(page, `${at}/recipient`, 'Recipient type', kind === 'role' ? 'Role' : 'User')
-    await pickAccount(page, `${at}/recipient`, kind, name)
+    await pickNamed(
+      page,
+      `${at}/recipient`,
+      text('shell.studio.field.scenario.steps.recipient.kind'),
+      kind === 'role' ? text('shell.studio.scenario.assigneeRole') : text('shell.studio.scenario.assigneeUser'),
+    )
+    await pickAccount(page, `${at}/recipient`, 'recipient', kind, name)
   }
   if ('channel' in step) {
     await pick(page, `${at}/channel`, String(step.channel))
@@ -84,9 +95,12 @@ async function writeScenarioStep(
   if ('values' in step && step.type === 'expectNotification') {
     const values = page.getByTestId(`${at}/values`)
     for (const [key, value] of Object.entries(step.values as Record<string, unknown>)) {
-      await values.getByRole('button', { name: 'Add value', exact: true }).click()
+      await values.getByRole('button', { name: text('shell.studio.scenario.addValue'), exact: true }).click()
       // The new row is the last one, under a fresh key. The rename detaches the input, so Tab goes through the page keyboard.
-      await values.getByRole('textbox', { name: 'Value name', exact: true }).last().fill(key)
+      await values
+        .getByRole('textbox', { name: text('shell.studio.field.scenario.steps.values.name'), exact: true })
+        .last()
+        .fill(key)
       await page.keyboard.press('Tab')
       // The box parses its text as JSON, so the text of the number 1 is `1`.
       await values.getByRole('textbox', { name: key, exact: true }).fill(String(value))
@@ -94,7 +108,9 @@ async function writeScenarioStep(
   } else if ('values' in step) {
     for (const [key, value] of Object.entries(step.values as Record<string, unknown>)) {
       await pickAction(
-        page.getByTestId(`${at}/values`).getByRole('combobox', { name: 'Add value', exact: true }),
+        page
+          .getByTestId(`${at}/values`)
+          .getByRole('combobox', { name: text('shell.studio.scenario.addValue'), exact: true }),
         key,
         page.getByTestId(`${at}/values/${key}`),
       )
@@ -153,16 +169,19 @@ test.describe('the author writes the test scenarios in Studio', () => {
       await page.getByTestId('studio-field-/now').getByRole('textbox').fill(scenario.now)
       for (const [index, [user, roles]] of Object.entries(scenario.users).entries()) {
         if (index > 0) {
-          await page.getByRole('button', { name: 'Add user', exact: true }).click()
+          await page.getByRole('button', { name: text('shell.studio.scenario.addUser'), exact: true }).click()
         }
         const newRow = page.getByTestId(`studio-field-/users/${index === 0 ? 'author' : 'user1'}`)
-        const userId = newRow.getByRole('textbox', { name: 'User id', exact: true })
+        const userId = newRow.getByRole('textbox', { name: text('shell.studio.field.scenario.users.id'), exact: true })
         await userId.fill(user)
         // The rename detaches this input, so Tab goes through the page keyboard rather than the locator.
         await page.keyboard.press('Tab')
         const row = page.getByTestId(`studio-field-/users/${user}`)
         await expect(row).toBeVisible()
-        await pickOptions(row.getByRole('combobox', { name: 'Roles', exact: true }), roles)
+        await pickOptions(
+          row.getByRole('combobox', { name: text('shell.studio.field.scenario.users.roles'), exact: true }),
+          roles,
+        )
         for (const role of roles) {
           await expect(row).toContainText(role)
         }
@@ -170,7 +189,7 @@ test.describe('the author writes the test scenarios in Studio', () => {
 
       for (const [index, step] of scenario.steps.entries()) {
         if (index > 0) {
-          await page.getByRole('button', { name: 'Add step', exact: true }).click()
+          await page.getByRole('button', { name: text('shell.studio.scenario.addStep'), exact: true }).click()
         }
         await writeScenarioStep(page, index, step, new Map(), enumFields)
       }

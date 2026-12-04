@@ -497,37 +497,6 @@
     "Undo",
     "Undo removal"
   ],
-  "specs/service-desk-phone.spec.ts": [
-    "Description",
-    "Menu",
-    "New",
-    "Next",
-    "Save",
-    "Status",
-    "Title"
-  ],
-  "specs/service-desk-scenarios.spec.ts": [
-    "Add step",
-    "Add user",
-    "Add value",
-    "Roles",
-    "User id",
-    "Value name"
-  ],
-  "specs/service-desk.spec.ts": [
-    "Claim",
-    "Description",
-    "More actions",
-    "Next",
-    "Person",
-    "Reason",
-    "Reassign",
-    "Reassign…",
-    "Release",
-    "Resolve",
-    "Status",
-    "Title"
-  ],
   "specs/shell.spec.ts": [
     "Applications",
     "Axis",

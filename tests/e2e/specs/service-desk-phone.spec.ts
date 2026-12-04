@@ -1,9 +1,12 @@
 import { expect, test } from '../test'
 import { csrfHeaders } from '../csrf'
+import { applicationText } from '../picker-labels'
 import { noSideways, phoneWidth } from '../phone'
 import { pickOption } from '../select'
 import { chooseRowAction } from '../rows'
+import { serviceDesk } from '../server-settings'
 import { sessionFile, useSession } from '../sessions'
+import { text } from '../texts'
 
 // At phone width, requester creates a draft ticket and opens it from the row's one action, and lead sees the Dashboard.
 test.use({ storageState: sessionFile('requester'), viewport: { width: phoneWidth, height: 812 } })
@@ -13,11 +16,15 @@ const recordsPath = `${appPath}/entities/Ticket/records`
 
 test("requester creates a draft ticket at phone width and opens it from the row's View button", async ({ page }) => {
   const title = `Zz Phone ${Date.now()}-${test.info().retry}`
+  const newLabel = await applicationText(serviceDesk, 'actions.new')
+  const titleLabel = await applicationText(serviceDesk, 'ticket.title')
+  const descriptionLabel = await applicationText(serviceDesk, 'ticket.description')
+  const statusLabel = await applicationText(serviceDesk, 'ticket.status')
   await page.goto('/service-desk/mytickets?pageSize=100')
   await expect(page.getByRole('table').first()).toBeVisible()
   await noSideways(page)
 
-  const menu = page.getByRole('button', { name: 'Menu', exact: true })
+  const menu = page.getByRole('button', { name: text('shell.navigation.menu'), exact: true })
   const myTickets = page.getByRole('link', { name: 'My tickets', exact: true })
   await expect(menu).toHaveAttribute('aria-expanded', 'false')
   await menu.click()
@@ -28,15 +35,15 @@ test("requester creates a draft ticket at phone width and opens it from the row'
   await expect(menu).toHaveAttribute('aria-expanded', 'false')
   await expect(myTickets).toBeHidden()
 
-  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await page.getByRole('button', { name: newLabel, exact: true }).click()
   await expect(page).toHaveURL(/\/service-desk\/ticketform\/new$/)
-  await page.getByRole('textbox', { name: 'Title', exact: true }).fill(title)
-  await page.getByRole('textbox', { name: 'Description', exact: true }).fill('It shows a black screen.')
+  await page.getByRole('textbox', { name: titleLabel, exact: true }).fill(title)
+  await page.getByRole('textbox', { name: descriptionLabel, exact: true }).fill('It shows a black screen.')
   await noSideways(page)
-  await page.getByRole('button', { name: 'Next', exact: true }).click()
-  await pickOption(page.getByRole('combobox', { name: 'Status', exact: true }), 'draft')
+  await page.getByRole('button', { name: text('shell.form.next'), exact: true }).click()
+  await pickOption(page.getByRole('combobox', { name: statusLabel, exact: true }), 'draft')
   await noSideways(page)
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
   await expect(page).toHaveURL(/\/service-desk\/mytickets\?pageSize=100$/)
 
   // The row's one action has no icon, so it sits in one Actions menu on a phone, a menu of one entry.
