@@ -57,51 +57,6 @@
     "Delete this record? This cannot be undone.",
     "The record was deleted."
   ],
-  "ui/design-system-contrast.spec.ts": [
-    "State"
-  ],
-  "ui/design-system-dev-server.spec.ts": [
-    "Title"
-  ],
-  "ui/design-system.spec.ts": [
-    "Actions",
-    "Add row",
-    "Authenticator app",
-    "Axis",
-    "Category",
-    "Choose…",
-    "Decision",
-    "Delete",
-    "Description",
-    "Discard",
-    "Discard all unsaved changes?",
-    "End all other sessions",
-    "English",
-    "Entities",
-    "Entity",
-    "Failed",
-    "Filter",
-    "History",
-    "Next",
-    "Overdue",
-    "Overview",
-    "Policy matrix",
-    "Privacy policy",
-    "Redeliver",
-    "Releases",
-    "Save",
-    "Settings",
-    "Sign in",
-    "Sign in again",
-    "Sign out",
-    "State",
-    "Status",
-    "Switch to",
-    "System",
-    "Tasks",
-    "Terms of service",
-    "Title"
-  ],
   "specs/detail.spec.ts": [
     "The process has started.",
     "Title"

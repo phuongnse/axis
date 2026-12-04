@@ -5,6 +5,7 @@ import {
   type DesignSystemDevServer,
 } from "../design-system";
 import { fieldLabel } from "../fields";
+import { siteTexts } from "../../../web/src/designSystem/siteTexts";
 
 // This spec starts the harness's dev server itself, on port 5174. Its first request compiles the previews, which takes
 // longer than a usual test.
@@ -29,7 +30,7 @@ test("the preview server draws a preview in the app's IBM Plex Sans", async ({
 
   await page.goto(`${server!.url}?preview=field-text&mode=light`);
   await expect(
-    figure(page, "Editable").getByLabel(fieldLabel("Title")),
+    figure(page, "Editable").getByLabel(fieldLabel(siteTexts["request.title"])),
   ).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   await expect
