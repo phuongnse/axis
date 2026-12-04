@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test'
 import { chooseTheme } from '../shell'
 import { logInAtKeycloak, signInUsername } from '../keycloak'
 import { waitForOneOf } from '../states'
+import { text } from '../texts'
 
 // Opening the platform home page without a session goes straight to the identity provider's sign-in page. A card
 // shows only after a refused sign-in and after sign-out. Every application page needs a session and shows the
@@ -52,17 +53,20 @@ test('after signing out from the header menu, no identity provider page shows, t
       visited.push(frame.url())
     }
   })
-  await page.getByRole('menuitem', { name: 'Sign out', exact: true }).click()
+  await page.getByRole('menuitem', { name: text('shell.account.signOut'), exact: true }).click()
 
-  const signedOut = page.getByRole('main').getByText('You have signed out', { exact: true })
+  const signedOut = page.getByRole('main').getByText(text('shell.home.signedOut.title'), { exact: true })
   await page.waitForURL(`${baseURL}/?signedOut`)
   const keycloakOrigin = new URL(process.env.AXIS_E2E_KEYCLOAK_URL!).origin
   expect(visited.filter((url) => new URL(url).origin === keycloakOrigin)).toEqual([])
   expect((await page.request.get('/api/me')).status()).toBe(401)
   await expect(signedOut).toBeVisible()
-  await expect(page.getByText('You can close this page, or sign in again.', { exact: true })).toBeVisible()
+  await expect(page.getByText(text('shell.home.signedOut.message'), { exact: true })).toBeVisible()
 
-  await page.getByRole('main').getByRole('button', { name: 'Sign in again', exact: true }).click()
+  await page
+    .getByRole('main')
+    .getByRole('button', { name: text('shell.home.signedOut.signIn'), exact: true })
+    .click()
   // Keycloak keeps the language of the person who signed out in a cookie, and may show its page in Vietnamese.
   const gear = page.getByRole('button', { name: 'Ngôn ngữ và giao diện', exact: true })
   const shown = await waitForOneOf({ english: signInUsername(page), vietnamese: gear })
@@ -82,7 +86,7 @@ test('a sign-in that the identity provider refuses lands on the home page with a
   baseURL,
 }) => {
   const banner = page.getByRole('banner')
-  const signIn = page.getByRole('main').getByRole('button', { name: 'Sign in', exact: true })
+  const signIn = page.getByRole('main').getByRole('button', { name: text('shell.account.signIn'), exact: true })
   await page.goto('/')
   await signInUsername(page).waitFor()
   const state = new URL(page.url()).searchParams.get('state')

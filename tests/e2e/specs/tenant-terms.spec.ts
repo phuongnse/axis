@@ -5,6 +5,7 @@ import { startDirectoryServer } from '../directory-server'
 import { submitCode, submitPassword } from '../keycloak'
 import { addRealmAccount } from '../tenant-realm'
 import { liveTotp } from '../totp'
+import { signInText, text } from '../texts'
 
 // tenant create makes a database, two roles and a realm, and the realm step waits on Keycloak.
 test.setTimeout(180_000)
@@ -44,17 +45,25 @@ test('a first sign-in on a tenant with terms asks for them, asks again for an un
 
     const checkbox = page.getByRole('checkbox')
     await expect(checkbox).toBeVisible()
-    await expect(page.getByRole('link', { name: 'Terms of service', exact: true })).toHaveAttribute('href', termsUrl)
-    await expect(page.getByRole('link', { name: 'Privacy policy', exact: true })).toHaveAttribute('href', privacyUrl)
+    await expect(page.getByRole('link', { name: signInText('axisTermsOfService'), exact: true })).toHaveAttribute(
+      'href',
+      termsUrl,
+    )
+    await expect(page.getByRole('link', { name: signInText('axisPrivacyPolicy'), exact: true })).toHaveAttribute(
+      'href',
+      privacyUrl,
+    )
 
-    await page.getByRole('button', { name: 'Continue', exact: true }).click()
+    await page.getByRole('button', { name: signInText('axisContinue'), exact: true }).click()
     await expect(page.getByText('Accept the terms to continue.', { exact: true })).toBeVisible()
     await expect(checkbox).not.toBeChecked()
 
     await page.getByRole('button', { name: 'Decline and sign out', exact: true }).click()
     await page.waitForURL(`https://${host}/?signIn=declined`)
     await expect(page.getByRole('alert').filter({ hasText: 'You need to accept the terms to sign in.' })).toBeVisible()
-    await expect(page.getByRole('main').getByRole('button', { name: 'Sign in', exact: true })).toBeVisible()
+    await expect(
+      page.getByRole('main').getByRole('button', { name: text('shell.account.signIn'), exact: true }),
+    ).toBeVisible()
   } finally {
     await browser.close()
     await server.stop()

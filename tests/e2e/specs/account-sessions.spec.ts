@@ -34,7 +34,7 @@ test('a person ends another session of their own from the sessions screen, and t
     expect(idOfB).toBeTruthy()
 
     await pageA.getByRole('banner').getByRole('button', { name: 'Employee User', exact: true }).click()
-    await pageA.getByRole('menuitem', { name: 'Your account', exact: true }).click()
+    await pageA.getByRole('menuitem', { name: text('shell.account.title'), exact: true }).click()
     await expect(pageA).toHaveURL(`${baseURL}/account`)
 
     const row = pageA.locator(`tr[data-row-key="${idOfB}"]`)
@@ -44,7 +44,7 @@ test('a person ends another session of their own from the sessions screen, and t
     // The click can be lost while the page still moves, so it is made again until the row is gone.
     await expect(async () => {
       if ((await row.count()) === 0) return
-      await row.getByRole('button', { name: 'End', exact: true }).click({ timeout: 2_000 })
+      await row.getByRole('button', { name: text('shell.account.sessions.end'), exact: true }).click({ timeout: 2_000 })
       await expect(row).toHaveCount(0, { timeout: 3_000 })
     }).toPass({ timeout: 20_000 })
 
