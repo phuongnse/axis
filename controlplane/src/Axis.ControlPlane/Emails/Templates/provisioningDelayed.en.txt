@@ -4,6 +4,6 @@ Hello {{name}},
 
 Setting up the trial is taking longer than expected. Our team is working on it, and you do not need to do anything.
 
-We will email you again as soon as you can sign in.
+A new email follows as soon as you can sign in.
 
 The Axis team

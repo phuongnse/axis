@@ -1,4 +1,4 @@
-Subject: Axis sẽ xóa không gian làm việc sau 7 ngày
+Subject: Sau 7 ngày sẽ xóa không gian làm việc Axis
 
 Chào {{name}},
 

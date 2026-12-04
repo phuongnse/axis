@@ -1,4 +1,4 @@
-Subject: Axis đã xóa không gian làm việc
+Subject: Đã xóa không gian làm việc Axis
 
 Chào {{name}},
 

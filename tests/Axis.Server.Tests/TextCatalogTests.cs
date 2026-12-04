@@ -11,6 +11,7 @@ public sealed class TextCatalogTests
 
     private static readonly Regex _placeholder = new(@"\{[A-Za-z0-9_]+\}", RegexOptions.CultureInvariant);
     private static readonly Regex _axcCode = new(@"AXC\d+", RegexOptions.CultureInvariant);
+    private static readonly Regex _productName = new(@"\bAxis\b", RegexOptions.CultureInvariant);
     private static readonly Regex _wordSeparator = new(@"[^\p{L}\p{N}]+", RegexOptions.CultureInvariant);
     private static readonly JsonSerializerOptions _baselineOptions = new() { PropertyNameCaseInsensitive = true };
 
@@ -74,6 +75,29 @@ public sealed class TextCatalogTests
         {
             var breaks = UntranslatedKeys(english, _provider.GetTexts(locale)!.Texts, keepWords);
             problems.AddRange(CompareWithBaseline("untranslated", locale, breaks, baseline.Untranslated.GetValueOrDefault(locale) ?? []));
+        }
+
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
+
+    [Fact]
+    public void Only_the_texts_that_use_the_product_as_a_name_say_Axis()
+    {
+        // The product's name stays only in the shell's title and the Licences page, see docs/reference/ui-writing.md#principles.
+        string[] allowed = ["shell.licences.axis", "shell.licences.source", "shell.title"];
+        var problems = new List<string>();
+
+        foreach (var locale in _provider.Locales)
+        {
+            var naming = _provider.GetTexts(locale)!.Texts
+                .Where(pair => _productName.IsMatch(pair.Value))
+                .Select(pair => pair.Key)
+                .Order(StringComparer.Ordinal)
+                .ToList();
+            if (!naming.SequenceEqual(allowed, StringComparer.Ordinal))
+            {
+                problems.Add($"Locale '{locale}' names Axis in {string.Join(", ", naming)}; only {string.Join(", ", allowed)} may");
+            }
         }
 
         Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));

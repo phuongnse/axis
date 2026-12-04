@@ -1432,7 +1432,7 @@ export const identityTwoStepContext: TwoStepContext = {
 /** The texts of the "Forgot password?" page, in English. */
 export const identityResetPasswordTexts: ResetPasswordTexts = {
   title: 'Reset your password',
-  message: 'Enter your email or username and we will send you a link to set a new password.',
+  message: 'Enter your email or username to get a link that sets a new password.',
   username: 'Email or username',
   usernameRequired: 'Enter your email or username.',
   sendLink: 'Send link',

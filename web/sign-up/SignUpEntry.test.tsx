@@ -519,7 +519,7 @@ describe('SignUpEntry', () => {
     await user.click(screen.getByRole('button', { name: 'Sign up' }))
 
     expect(await screen.findByRole('heading', { name: 'Check your inbox' })).toHaveFocus()
-    expect(screen.getByText('We sent the confirmation email to ana@example.com.')).toBeInTheDocument()
+    expect(screen.getByText('The confirmation email was sent to ana@example.com.')).toBeInTheDocument()
     expect(signUpCalls(fetchMock)).toHaveLength(1)
     expect(JSON.parse(String(signUpCalls(fetchMock)[0][1]?.body))).toEqual({
       fullName: 'Ana Nguyen',
@@ -584,7 +584,7 @@ describe('SignUpEntry', () => {
     await user.click(sendAgain)
 
     const sent = await screen.findByRole('alert')
-    expect(sent).toHaveTextContent('We sent the email again.')
+    expect(sent).toHaveTextContent('The email was sent again.')
     expect(alertType(sent)).toBe('info')
     expect(within(sent).getByRole('img', { name: 'info-circle', hidden: true })).toBeInTheDocument()
     expect(resendCalls(fetchMock)).toHaveLength(1)
@@ -596,7 +596,7 @@ describe('SignUpEntry', () => {
     const refusedAlert = refused.closest<HTMLElement>('[role="alert"]')!
     expect(alertType(refusedAlert)).toBe('error')
     expect(within(refusedAlert).getByRole('img', { name: 'close-circle', hidden: true })).toBeInTheDocument()
-    expect(screen.queryByText('We sent the email again.')).not.toBeInTheDocument()
+    expect(screen.queryByText('The email was sent again.')).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: /Send again/ }))
     await waitFor(() => expect(resendCalls(fetchMock)).toHaveLength(3))

@@ -181,12 +181,22 @@ public sealed class StudioHelpTextsTests
     public void An_empty_claim_falls_back_to_a_named_claim(string key) =>
         Assert.Matches(@"Để trống thì dùng claim \S+\.$", ViText(key));
 
-    [Fact]
-    public void Axis_is_the_subject_of_what_it_refuses_or_ignores()
+    [Theory]
+    [InlineData("shell.studio.field.identityProvider.acr.help")]
+    [InlineData("shell.studio.field.identityProvider.roles.values.help")]
+    [InlineData("shell.studio.section.entity.validations.line")]
+    public void A_refusal_or_an_ignored_value_names_no_product_and_no_system(string key)
     {
-        Assert.Contains("Axis từ chối", ViText("shell.studio.field.identityProvider.acr.help"), StringComparison.Ordinal);
-        Assert.Contains("Axis bỏ qua", ViText("shell.studio.field.identityProvider.roles.values.help"), StringComparison.Ordinal);
-        Assert.Contains("Axis từ chối", ViText("shell.studio.section.entity.validations.line"), StringComparison.Ordinal);
+        // The product is not the subject of what it refuses or ignores, see docs/reference/ui-writing.md#principles.
+        foreach (var word in new[] { "Axis", "hệ thống", "chúng tôi" })
+        {
+            Assert.DoesNotContain(word, ViText(key), StringComparison.OrdinalIgnoreCase);
+        }
+
+        foreach (var word in new[] { "Axis", "the system" })
+        {
+            Assert.DoesNotContain(word, Text(key), StringComparison.OrdinalIgnoreCase);
+        }
     }
 
     [Fact]
