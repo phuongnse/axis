@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import net from "node:net";
 import { test } from "node:test";
-import { accepts, waitUntilServing } from "./server-process.ts";
+import { accepts, startOnFreePort, waitUntilServing } from "./server-process.ts";
 
 /** A loopback port that nothing listens on: a listener took it, then closed it. */
 async function refusedPort(): Promise<number> {
@@ -91,4 +91,56 @@ test("a server that never answers ready fails with the limit and its output", as
       error.message.startsWith("A server did not become ready within 0.3 seconds.") &&
       error.message.endsWith("Server output:\nstill starting"),
   );
+});
+
+/** The error that startServer throws when the server exits because another process took its port. */
+function portTaken(port: number): Error {
+  return new Error(
+    `The server exited with code 1 before it became ready. Server output:\nFailed to bind to address http://127.0.0.1:${port}: address already in use.`,
+  );
+}
+
+test("a start that finds its port taken runs again on the next port it picks", async () => {
+  const picks = [1001, 1002];
+  const started: number[] = [];
+  const result = await startOnFreePort(
+    async () => picks.shift() as number,
+    async (port) => {
+      started.push(port);
+      if (port === 1001) throw portTaken(port);
+      return port;
+    },
+  );
+  assert.equal(result, 1002);
+  assert.deepEqual(started, [1001, 1002]);
+});
+
+test("a start that fails for another reason is not run again", async () => {
+  let picks = 0;
+  await assert.rejects(
+    startOnFreePort(
+      async () => ++picks,
+      async () => {
+        throw new Error("boom");
+      },
+    ),
+    /boom/,
+  );
+  assert.equal(picks, 1);
+});
+
+test("a port taken on every attempt fails after the last attempt", async () => {
+  let starts = 0;
+  await assert.rejects(
+    startOnFreePort(
+      async () => 2000,
+      async (port) => {
+        starts++;
+        throw portTaken(port);
+      },
+      2,
+    ),
+    /address already in use/,
+  );
+  assert.equal(starts, 2);
 });

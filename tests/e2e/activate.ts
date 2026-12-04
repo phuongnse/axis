@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process'
 import { createWriteStream, mkdirSync, type WriteStream } from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
-import { waitUntilServing } from './server-process.ts'
+import { startOnFreePort, waitUntilServing } from './server-process.ts'
 import { serverDll, serverEnv, serverProject } from './server-settings'
 
 const readyTimeout = 120_000
@@ -94,17 +94,21 @@ export async function runServer(
 
 /**
  * Starts the built server with `env` over the settings of the main E2E server, and returns once it answers
- * /health/ready on `port`, or on a spare port. `stop` ends it, see `runServer`.
+ * /health/ready on `port`, or on a spare port. When another process takes the spare port first, it starts again on
+ * a new one. `stop` ends it, see `runServer`.
  * Throws an Error with the server output when it exits or does not become ready.
  */
 export async function startServer(
   env: Record<string, string>,
   port?: number,
 ): Promise<{ url: string; port: number; stop(): Promise<void> }> {
-  const listenPort = port ?? (await sparePort())
-  const url = `http://127.0.0.1:${listenPort}`
-  const { stop } = await runServer(url, { ...serverEnv(url), ...env })
-  return { url, port: listenPort, stop }
+  const start = async (listenPort: number) => {
+    const url = `http://127.0.0.1:${listenPort}`
+    const { stop } = await runServer(url, { ...serverEnv(url), ...env })
+    return { url, port: listenPort, stop }
+  }
+  if (port !== undefined) return start(port)
+  return startOnFreePort(sparePort, start)
 }
 
 /**
