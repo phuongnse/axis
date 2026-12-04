@@ -16,6 +16,7 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -104,22 +105,14 @@ public sealed class PublishingPerformanceTests(PostgreSqlFixture database) : ICl
         {
             request = await QueueAsync(scenario, ids[1], applicationId, snapshot);
             stopwatch.Restart();
-            string? status;
-            while (true)
-            {
-                status = (string?)await ScalarAsync(scenario, ids[1], $"SELECT status FROM axis.publish_requests WHERE id = '{request}'");
-                publishElapsed = stopwatch.Elapsed;
-                if (status is "succeeded" or "failed")
-                {
-                    break;
-                }
-
-                Assert.False(publisher.IsCompleted, "The publisher stopped before the request was final.");
-                Assert.True(publishElapsed < _publishDeadline, $"The request was still {status} after {publishElapsed}.");
-                await Task.Delay(100, CancellationToken);
-            }
-
-            Assert.Equal("succeeded", status);
+            var last = await WaitForAsync(
+                async () => (Status: (string?)await ScalarAsync(scenario, ids[1], $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"), Elapsed: stopwatch.Elapsed),
+                value => publisher.IsCompleted || value.Status is "succeeded" or "failed",
+                "The publish request did not end in time.",
+                _publishDeadline);
+            publishElapsed = last.Elapsed;
+            Assert.True(last.Status is "succeeded" or "failed", "The publisher stopped before the request was final.");
+            Assert.Equal("succeeded", last.Status);
         }
         finally
         {

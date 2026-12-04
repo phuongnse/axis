@@ -7,6 +7,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -147,24 +148,24 @@ public sealed class McpRunScenariosTests(KeycloakFixture keycloak, PostgreSqlFix
         return content;
     }
 
-    // Polls the call with the request until the publisher has finished it.
+    // Polls the call with the request until the publisher has finished it, then returns the answer of a final call.
     private async Task<JsonNode> WaitForFinalAsync(string draft, string request)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(180);
-        while (DateTime.UtcNow < deadline)
-        {
-            var answer = await CallAsync("run_scenarios", Arguments(("draft", draft), ("request", request)));
-            Assert.False(answer.IsError, answer.Error);
-            if (answer.Output!["status"]!.GetValue<string>() is "succeeded" or "failed")
-            {
-                return answer.Output;
-            }
+        await WaitForAsync(
+            () => StatusAsync(draft, request),
+            status => status is "succeeded" or "failed",
+            "The request did not end. Is the publisher running?",
+            TimeSpan.FromSeconds(180));
+        var answer = await CallAsync("run_scenarios", Arguments(("draft", draft), ("request", request)));
+        Assert.False(answer.IsError, answer.Error);
+        return answer.Output!;
+    }
 
-            await Task.Delay(200, CancellationToken);
-        }
-
-        Assert.Fail("The request did not end in time. Is the publisher running?");
-        return null!;
+    private async Task<string> StatusAsync(string draft, string request)
+    {
+        var answer = await CallAsync("run_scenarios", Arguments(("draft", draft), ("request", request)));
+        Assert.False(answer.IsError, answer.Error);
+        return answer.Output!["status"]!.GetValue<string>();
     }
 
     private static string Arguments(params (string Name, string Value)[] more) =>

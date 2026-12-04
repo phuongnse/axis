@@ -6,6 +6,7 @@ using Axis.Configuration.Tests;
 using Axis.Tenancy.Platform;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using static Axis.Server.Tests.Polling;
 
 namespace Axis.Integration.Tests;
 
@@ -317,11 +318,11 @@ public sealed class PublisherTestRequestTests(PostgreSqlFixture database) : ICla
         var run = scenario.RunAsync(["publisher"], stop: stop, extra: settings);
         try
         {
-            var deadline = DateTime.UtcNow + _limit;
-            while (!run.IsCompleted && await PostgreSqlServer.CountedScenarioDatabasesAsync(CancellationToken) == 0 && DateTime.UtcNow < deadline)
-            {
-                await Task.Delay(20, CancellationToken);
-            }
+            await WaitForAsync(
+                () => PostgreSqlServer.CountedScenarioDatabasesAsync(CancellationToken),
+                count => run.IsCompleted || count > 0,
+                "The test request made no scenario database.",
+                _limit);
         }
         finally
         {
@@ -364,17 +365,11 @@ public sealed class PublisherTestRequestTests(PostgreSqlFixture database) : ICla
         var run = scenario.RunAsync(["publisher"], stop: stop, extra: settings, publisherTestLimit: testLimit);
         try
         {
-            var deadline = DateTime.UtcNow + _limit;
-            while (!run.IsCompleted && DateTime.UtcNow < deadline)
-            {
-                var status = await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'");
-                if (status is "succeeded" or "failed")
-                {
-                    break;
-                }
-
-                await Task.Delay(200, CancellationToken);
-            }
+            await WaitForAsync(
+                async () => (string?)await ScalarAsync(scenario, tenant, $"SELECT status FROM axis.publish_requests WHERE id = '{request}'"),
+                status => run.IsCompleted || status is "succeeded" or "failed",
+                "The publish request did not end while the publisher ran.",
+                _limit);
         }
         finally
         {
