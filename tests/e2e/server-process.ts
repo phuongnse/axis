@@ -59,3 +59,24 @@ export async function waitUntilServing(options: {
     await new Promise((resolve) => setTimeout(resolve, 250))
   }
 }
+
+/**
+ * Runs `start` on a port from `pickPort`. When the server fails because another process took that port first,
+ * it runs `start` again on a new port, up to `attempts` runs in all. Any other error ends the call at once, and so
+ * does the last failed run, whose error is thrown.
+ */
+export async function startOnFreePort<T>(
+  pickPort: () => Promise<number>,
+  start: (port: number) => Promise<T>,
+  attempts = 3,
+): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    const port = await pickPort()
+    try {
+      return await start(port)
+    } catch (error) {
+      const taken = error instanceof Error && error.message.includes('address already in use')
+      if (!taken || attempt >= attempts) throw error
+    }
+  }
+}

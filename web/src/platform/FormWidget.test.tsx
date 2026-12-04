@@ -33,7 +33,8 @@ import { RecordPagesContext } from './recordPages'
 import type { EntityWidgetMetadata, FieldMetadata, FieldType, WidgetAccess } from './site'
 import { TextProvider } from './TextProvider'
 import type { TextCatalog } from './texts'
-import { platformCatalog } from '../test/texts'
+import { platformCatalog, text, textPattern } from '../test/texts'
+import { escapeRegExp } from '../test/textPattern'
 import { ThemeModeProvider } from './theme'
 import { NarrowWidthOverride } from './useNarrowWidth'
 import type { ThemeMode } from './themeMode'
@@ -324,10 +325,10 @@ const wordId = '11111111-1111-4111-8111-111111111111'
 const excelId = '22222222-2222-4222-8222-222222222222'
 const visioId = '33333333-3333-4333-8333-333333333333'
 
-const softwarePageJson = `{"items":[{"id":"${wordId}","version":1,"values":{"name":"Word"},"labels":{}},{"id":"${excelId}","version":1,"values":{"name":"Excel"},"labels":{}},{"id":"${visioId}","version":1,"values":{"name":"Visio"},"labels":{}}],"page":1,"pageSize":20,"totalCount":3}`
+const softwarePageJson = `{"items":[{"id":"${wordId}","version":1,"values":{"name":"Word"},"labels":{}},{"id":"${excelId}","version":1,"values":{"name":"Sheets"},"labels":{}},{"id":"${visioId}","version":1,"values":{"name":"Visio"},"labels":{}}],"page":1,"pageSize":20,"totalCount":3}`
 
 function softwareJson(version: number) {
-  return `{"id":"${noteId}","version":${version},"values":{"title":"Laptop","software":["${wordId}","${excelId}"]},"labels":{"software":["Word","Excel"]}}`
+  return `{"id":"${noteId}","version":${version},"values":{"title":"Laptop","software":["${wordId}","${excelId}"]},"labels":{"software":["Word","Sheets"]}}`
 }
 
 const instancesPath = '/api/apps/E2eApp/processes/NoteClose/instances'
@@ -374,19 +375,19 @@ const categoryPageJson = `{"items":[{"id":"${categoryId}","version":1,"values":{
 
 const site = {
   'notes.nav': 'Notes',
-  'note.label': 'Note',
+  'note.label': 'Memo',
   'note.number': 'Number',
   'note.createdBy': 'Created by',
-  'note.title': 'Title',
+  'note.title': 'Headline',
   'note.code': 'Code',
   'note.priority': 'Priority',
   'note.amount': 'Amount',
   'note.currency': 'Currency',
-  'note.done': 'Done',
+  'note.done': 'Handled',
   'note.dueOn': 'Due on',
   'note.dueAt': 'Due at',
-  'note.status': 'Status',
-  'note.category': 'Category',
+  'note.status': 'Stage',
+  'note.category': 'Group',
   'note.software': 'Software',
   'note.lines': 'Lines',
   'note.linesHelp': 'One line per item.',
@@ -531,7 +532,7 @@ function renderForm(
             <RecordPagesContext value={recordPages ? { sitePath: 'e2e', recordPages } : null}>
               <RecordList value={list}>
                 <CanvasActionsContext.Provider value={onCanvas ? { selected: undefined } : null}>
-                  {titled ? <PageLayout title="Note">{formWidget}</PageLayout> : formWidget}
+                  {titled ? <PageLayout title="Memo">{formWidget}</PageLayout> : formWidget}
                 </CanvasActionsContext.Provider>
               </RecordList>
             </RecordPagesContext>
@@ -589,22 +590,22 @@ describe('FormWidget', () => {
 
     renderForm(noteId)
 
-    expect(await screen.findByRole('textbox', { name: 'Title' })).toHaveValue('Buy paper')
-    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveAttribute('maxlength', '200')
+    expect(await screen.findByRole('textbox', { name: 'Headline' })).toHaveValue('Buy paper')
+    expect(screen.getByRole('textbox', { name: 'Headline' })).toHaveAttribute('maxlength', '200')
     expect(screen.getByLabelText('Priority')).toHaveValue('7')
     expect(screen.getByLabelText('Amount')).toHaveValue('12.50')
     expect(screen.getByLabelText('Amount')).toHaveAttribute('inputmode', 'decimal')
-    expect(screen.getByLabelText('Done')).not.toBeChecked()
+    expect(screen.getByLabelText('Handled')).not.toBeChecked()
     // The picker shows the instant in the browser's time zone, to the minute, in the pattern of the locale.
     expect(screen.getByLabelText('Due at')).toHaveValue(dayjs('2026-10-06T02:00:00Z').format('MM/DD/YYYY h:mm A'))
-    expect(screen.getByLabelText('Category')).toHaveValue('Office')
-    expect(screen.getByLabelText('Category')).toHaveAttribute('readonly')
+    expect(screen.getByLabelText('Group')).toHaveValue('Office')
+    expect(screen.getByLabelText('Group')).toHaveAttribute('readonly')
   })
 
   it('lists the choices of an enum as options, and marks the chosen one as selected', async () => {
     stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
     renderForm(noteId)
-    const status = await screen.findByRole('combobox', { name: 'Status' })
+    const status = await screen.findByRole('combobox', { name: 'Stage' })
 
     await userEvent.click(status)
     const listbox = await screen.findByRole('listbox')
@@ -626,17 +627,17 @@ describe('FormWidget', () => {
     renderForm(noteId)
 
     const group = await screen.findByTestId('reference-category')
-    expect(within(group).getByLabelText('Category')).toHaveValue('Office')
-    expect(within(group).getByRole('button', { name: 'Choose…' })).toBeInTheDocument()
+    expect(within(group).getByLabelText('Group')).toHaveValue('Office')
+    expect(within(group).getByRole('button', { name: text('shell.form.choose') })).toBeInTheDocument()
   })
 
   it('shows Choose and Clear as icon buttons with no visible text', async () => {
     stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
     renderForm(noteId)
-    await screen.findByLabelText('Category')
+    await screen.findByLabelText('Group')
 
-    const choose = screen.getByRole('button', { name: 'Choose…' })
-    const clear = screen.getByRole('button', { name: 'Clear' })
+    const choose = screen.getByRole('button', { name: text('shell.form.choose') })
+    const clear = screen.getByRole('button', { name: text('shell.form.clear') })
     expect(choose.textContent).toBe('')
     expect(clear.textContent).toBe('')
     expect(choose.querySelector('.anticon-search')).not.toBeNull()
@@ -646,11 +647,11 @@ describe('FormWidget', () => {
   it('draws Choose and Clear as bordered buttons joined to the input', async () => {
     stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
     renderForm(noteId)
-    await screen.findByLabelText('Category')
+    await screen.findByLabelText('Group')
 
     const group = screen.getByTestId('reference-category')
-    const choose = within(group).getByRole('button', { name: 'Choose…' })
-    const clear = within(group).getByRole('button', { name: 'Clear' })
+    const choose = within(group).getByRole('button', { name: text('shell.form.choose') })
+    const clear = within(group).getByRole('button', { name: text('shell.form.clear') })
     expect(buttonVariant(choose)).toBe('outlined')
     expect(isCompactItem(choose)).toBe(true)
     expect(buttonVariant(clear)).toBe('outlined')
@@ -661,11 +662,11 @@ describe('FormWidget', () => {
   it('names Choose on keyboard focus', async () => {
     stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
     renderForm(noteId)
-    await screen.findByLabelText('Category')
+    await screen.findByLabelText('Group')
 
-    await tabTo(screen.getByRole('button', { name: 'Choose…' }))
+    await tabTo(screen.getByRole('button', { name: text('shell.form.choose') }))
 
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Choose…')
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(text('shell.form.choose'))
   })
 
   describe('with antd styles', () => {
@@ -674,11 +675,11 @@ describe('FormWidget', () => {
     it('names Clear on keyboard focus', async () => {
       stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
       renderForm(noteId)
-      await screen.findByLabelText('Category')
+      await screen.findByLabelText('Group')
 
-      await tabTo(screen.getByRole('button', { name: 'Clear' }))
+      await tabTo(screen.getByRole('button', { name: text('shell.form.clear') }))
 
-      expect(await screen.findByRole('tooltip')).toHaveTextContent('Clear')
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(text('shell.form.clear'))
     })
   })
 
@@ -688,10 +689,10 @@ describe('FormWidget', () => {
     renderForm(noteId)
 
     const entry = await screen.findByTestId('history-entry')
-    expect(screen.getByTestId('record-history')).toHaveTextContent('History')
-    expect(entry).toHaveTextContent('Updated')
+    expect(screen.getByTestId('record-history')).toHaveTextContent(text('shell.history.title'))
+    expect(entry).toHaveTextContent(text('shell.history.action.record.updated'))
     expect(entry).toHaveTextContent('Requester User')
-    expect(entry).toHaveTextContent('Changed: Title')
+    expect(entry).toHaveTextContent(text('shell.history.fields', { fields: 'Headline' }))
     expect(historyRequests()).toEqual([historyPath])
   })
 
@@ -699,7 +700,7 @@ describe('FormWidget', () => {
     stubFetch()
     renderForm()
 
-    expect(await screen.findByRole('textbox', { name: 'Title' })).toHaveValue('')
+    expect(await screen.findByRole('textbox', { name: 'Headline' })).toHaveValue('')
     expect(screen.queryByTestId('record-history')).toBeNull()
     expect(historyRequests()).toEqual([])
   })
@@ -709,7 +710,7 @@ describe('FormWidget', () => {
     renderForm()
 
     // Ant Design marks a required item by a class on its label; the server still decides.
-    expect(isRequiredLabel(screen.getByText('Title'))).toBe(true)
+    expect(isRequiredLabel(screen.getByText('Headline'))).toBe(true)
     expect(isRequiredLabel(screen.getByText('Code'))).toBe(false)
   })
 
@@ -720,7 +721,7 @@ describe('FormWidget', () => {
     const mark = document.querySelector('label[for="title"]')?.lastElementChild
     expect(mark).toHaveTextContent('*')
     expect(mark).toHaveAttribute('aria-hidden', 'true')
-    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveAttribute('aria-required', 'true')
+    expect(screen.getByRole('textbox', { name: 'Headline' })).toHaveAttribute('aria-required', 'true')
     expect(document.querySelector('label[for="code"] [aria-hidden="true"]')).toBeNull()
     expect(screen.getByRole('textbox', { name: 'Code' })).not.toHaveAttribute('aria-required')
   })
@@ -740,10 +741,10 @@ describe('FormWidget', () => {
     const requests = stubFetch({ status: 201, body: noteJson('Buy paper', 1) })
     renderForm()
 
-    await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), 'Buy paper')
+    await userEvent.type(screen.getByRole('textbox', { name: 'Headline' }), 'Buy paper')
     await userEvent.type(screen.getByLabelText('Priority'), '7')
     await userEvent.type(screen.getByLabelText('Amount'), '12.50')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/e2e/notes?pageSize=10'))
     expect(requests()).toEqual([
@@ -757,11 +758,11 @@ describe('FormWidget', () => {
       { status: 200, body: noteJson('New', 2) },
     )
     renderForm(noteId)
-    const title = await screen.findByRole('textbox', { name: 'Title' })
+    const title = await screen.findByRole('textbox', { name: 'Headline' })
 
     await userEvent.clear(title)
     await userEvent.type(title, 'New')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await waitFor(() => expect(requests()).toHaveLength(2))
     expect(requests()[1]).toEqual({
@@ -823,7 +824,7 @@ describe('FormWidget', () => {
   it('draws no rule on a form with one untitled group', async () => {
     renderForm()
 
-    expect(await screen.findByRole('textbox', { name: 'Title' })).toBeInTheDocument()
+    expect(await screen.findByRole('textbox', { name: 'Headline' })).toBeInTheDocument()
     expect(screen.queryByRole('separator')).toBeNull()
   })
 
@@ -831,9 +832,9 @@ describe('FormWidget', () => {
     stubFetch({ status: 200, body: sectionsJson(1) })
     renderForm(noteId, sectionsWidget)
 
-    const history = await screen.findByRole('region', { name: 'History' })
+    const history = await screen.findByRole('region', { name: text('shell.history.title') })
     expect(history).toBe(screen.getByTestId('record-history'))
-    expect(within(history).getByRole('heading', { level: 2 })).toHaveTextContent('History')
+    expect(within(history).getByRole('heading', { level: 2 })).toHaveTextContent(text('shell.history.title'))
     expect(history.previousElementSibling).toHaveAttribute('role', 'separator')
     expect(history.nextElementSibling).toBeNull()
     expect(cards()).toEqual([])
@@ -864,7 +865,7 @@ describe('FormWidget', () => {
     submitForm()
 
     expect(await screen.findByTestId('field-error-code')).toHaveTextContent('Already used.')
-    const title = screen.getByRole('textbox', { name: 'Title' })
+    const title = screen.getByRole('textbox', { name: 'Headline' })
     expect(title).toHaveFocus()
     expect(title).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByRole('textbox', { name: 'Code' })).toHaveAttribute('aria-invalid', 'true')
@@ -952,7 +953,7 @@ describe('FormWidget', () => {
 
     expect(await screen.findByText('Shown on the list.')).toHaveAttribute('id', 'title-help')
     expect(screen.getByText('Shown on the list.')).toHaveStyle({ marginTop: '-4px', marginBottom: '8px' })
-    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveAttribute('aria-describedby', 'title-help')
+    expect(screen.getByRole('textbox', { name: 'Headline' })).toHaveAttribute('aria-describedby', 'title-help')
     expect(container.querySelector('#priority-help')).toBeNull()
     expect(screen.getByLabelText('Priority')).not.toHaveAttribute('aria-describedby')
   })
@@ -963,7 +964,10 @@ describe('FormWidget', () => {
 
     expect(await screen.findByText('Worked out by the server.')).toHaveAttribute('id', 'total-help')
     expect(screen.getByTestId('field-value-total')).not.toHaveAttribute('aria-describedby')
-    expect(screen.getByRole('button', { name: 'Add Software' })).toHaveAttribute('aria-describedby', 'software-help')
+    expect(screen.getByRole('button', { name: text('shell.form.addNamed', { field: 'Software' }) })).toHaveAttribute(
+      'aria-describedby',
+      'software-help',
+    )
   })
 
   it('shows a file field help text without tying the upload button to it', async () => {
@@ -991,14 +995,14 @@ describe('FormWidget', () => {
       { status: 200, body: noteJson('Changed elsewhere', 2) },
     )
     renderForm(noteId)
-    const title = await screen.findByRole('textbox', { name: 'Title' })
+    const title = await screen.findByRole('textbox', { name: 'Headline' })
     await userEvent.type(title, '!')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
-    expect(await screen.findByTestId('form-conflict')).toHaveTextContent('This record has changed since you opened it.')
-    await userEvent.click(screen.getByRole('button', { name: 'Reload' }))
+    expect(await screen.findByTestId('form-conflict')).toHaveTextContent(text('shell.form.conflict'))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.reload') }))
 
-    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('Changed elsewhere'))
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Headline' })).toHaveValue('Changed elsewhere'))
     expect(screen.queryByTestId('form-conflict')).not.toBeInTheDocument()
     expect(requests()[2]).toEqual({ url: `${recordsPath}/${noteId}`, method: 'GET', body: undefined })
   })
@@ -1011,7 +1015,7 @@ describe('FormWidget', () => {
     renderForm(noteId)
     await userEvent.type(await screen.findByLabelText('Code'), 'B-1')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     expect(await screen.findByTestId('field-error-code')).toHaveTextContent('Must be unique.')
     expect(screen.queryByTestId('form-conflict')).not.toBeInTheDocument()
@@ -1021,21 +1025,21 @@ describe('FormWidget', () => {
     const requests = stubFetch({ status: 200, body: categoryPageJson }, { status: 201, body: noteJson('Buy paper', 1) })
     renderForm()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Choose…' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.choose') }))
     // The dialog renders into the document body, outside the form.
     const dialog = await screen.findByRole('dialog')
     await userEvent.click(await within(dialog).findByText('Office'))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(screen.getByLabelText('Category')).toHaveValue('Office')
+    expect(screen.getByLabelText('Group')).toHaveValue('Office')
     expect(requests()[0]).toEqual({
       url: '/api/apps/E2eApp/entities/Category/records?sort=name',
       method: 'GET',
       body: undefined,
     })
 
-    await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), 'Buy paper')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Headline' }), 'Buy paper')
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await waitFor(() => expect(requests()).toHaveLength(2))
     expect(requests()[1]).toEqual({
@@ -1049,7 +1053,7 @@ describe('FormWidget', () => {
     stubFetch({ status: 200, body: categoryPageJson })
     renderForm()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Choose…' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.choose') }))
     const dialog = await screen.findByRole('dialog')
     const row = await within(dialog).findByRole('row', { name: /Office/ })
     expect(row).toHaveAttribute('tabindex', '0')
@@ -1057,7 +1061,7 @@ describe('FormWidget', () => {
     expect(fireEvent.keyDown(row, { key: 'Enter' })).toBe(false)
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(screen.getByLabelText('Category')).toHaveValue('Office')
+    expect(screen.getByLabelText('Group')).toHaveValue('Office')
   })
 
   it('leaves a reference out when the record already set is picked again', async () => {
@@ -1067,12 +1071,12 @@ describe('FormWidget', () => {
       { status: 200, body: noteJson('New', 2) },
     )
     renderForm(noteId)
-    const title = await screen.findByRole('textbox', { name: 'Title' })
+    const title = await screen.findByRole('textbox', { name: 'Headline' })
 
-    await userEvent.click(screen.getByRole('button', { name: 'Choose…' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.choose') }))
     await userEvent.click(await within(await screen.findByRole('dialog')).findByText('Office'))
     await userEvent.type(title, '!')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await waitFor(() => expect(requests()).toHaveLength(3))
     expect(requests()[2].body).toBe('{"version":1,"values":{"title":"Buy paper!"}}')
@@ -1082,10 +1086,10 @@ describe('FormWidget', () => {
     const requests = stubFetch({ status: 200, body: categoryPageJson }, { status: 200, body: categoryPageJson })
     renderForm()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Choose…' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.choose') }))
     const dialog = await screen.findByRole('dialog')
     await within(dialog).findByText('Office')
-    await userEvent.type(within(dialog).getByRole('searchbox', { name: 'Search' }), '  off  {Enter}')
+    await userEvent.type(within(dialog).getByRole('searchbox', { name: text('shell.table.search') }), '  off  {Enter}')
 
     await waitFor(() => expect(requests()).toHaveLength(2))
     expect(requests()[1].url).toBe('/api/apps/E2eApp/entities/Category/records?search=off&sort=name')
@@ -1101,10 +1105,10 @@ describe('FormWidget', () => {
     )
     renderForm()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Choose…' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.choose') }))
     const dialog = await screen.findByRole('dialog')
     await within(dialog).findByText('Office')
-    await userEvent.type(within(dialog).getByRole('searchbox', { name: 'Search' }), 'off{Enter}')
+    await userEvent.type(within(dialog).getByRole('searchbox', { name: text('shell.table.search') }), 'off{Enter}')
     await waitFor(() => expect(requests()).toHaveLength(2))
     await userEvent.click(within(dialog).getByTitle('2'))
 
@@ -1116,16 +1120,16 @@ describe('FormWidget', () => {
     const requests = stubFetch({ status: 200, body: categoryPageJson }, { status: 200, body: categoryPageJson })
     renderForm()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Choose…' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.choose') }))
     const lookup = await screen.findByRole('dialog')
     await within(lookup).findByText('Office')
-    await userEvent.click(within(lookup).getByRole('button', { name: 'Filter' }))
+    await userEvent.click(within(lookup).getByRole('button', { name: text('shell.table.filter') }))
     // The builder opens over the lookup, after it in the document, so its steps use the newest dialog.
     const builder = screen.getAllByRole('dialog').at(-1)!
-    await userEvent.click(within(builder).getAllByRole('combobox', { name: 'Operator' })[0])
-    await chooseOption('contains')
-    await userEvent.type(within(builder).getByRole('textbox', { name: 'Value' }), 'off')
-    await userEvent.click(within(builder).getByRole('button', { name: 'Apply' }))
+    await userEvent.click(within(builder).getAllByRole('combobox', { name: text('shell.table.filterOperator') })[0])
+    await chooseOption(text('shell.table.filterOp.contains'))
+    await userEvent.type(within(builder).getByRole('textbox', { name: text('shell.table.filterValue') }), 'off')
+    await userEvent.click(within(builder).getByRole('button', { name: text('shell.table.filterApply') }))
 
     const filter = JSON.stringify({ all: [{ field: 'name', op: 'contains', value: 'off' }] })
     await waitFor(() => expect(requests()).toHaveLength(2))
@@ -1148,12 +1152,12 @@ describe('FormWidget', () => {
     stubFetch({ status: 200, body: categoryPageJson })
     renderForm(null, widget)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Choose…' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.choose') }))
     const lookup = await screen.findByRole('dialog')
     // With no display field the column shows the record id, so the row is there once the id shows.
     await within(lookup).findByText(categoryId)
 
-    expect(within(lookup).queryByRole('button', { name: 'Filter' })).not.toBeInTheDocument()
+    expect(within(lookup).queryByRole('button', { name: text('shell.table.filter') })).not.toBeInTheDocument()
   })
 
   it('does not search the lookup until Enter is pressed', async () => {
@@ -1162,10 +1166,10 @@ describe('FormWidget', () => {
     const requests = stubFetch({ status: 200, body: categoryPageJson })
     renderForm()
 
-    await user.click(screen.getByRole('button', { name: 'Choose…' }))
+    await user.click(screen.getByRole('button', { name: text('shell.form.choose') }))
     const dialog = await screen.findByRole('dialog')
     await within(dialog).findByText('Office')
-    await user.type(within(dialog).getByRole('searchbox', { name: 'Search' }), 'off')
+    await user.type(within(dialog).getByRole('searchbox', { name: text('shell.table.search') }), 'off')
 
     await expectNothingHappened(() => {
       expect(requests()).toHaveLength(1)
@@ -1178,9 +1182,9 @@ describe('FormWidget', () => {
     stubFetch({ status: 500, body: '{}' })
     renderForm()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Choose…' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.choose') }))
 
-    expect(await screen.findByTestId('reference-lookup-error')).toHaveTextContent('The records could not be loaded.')
+    expect(await screen.findByTestId('reference-lookup-error')).toHaveTextContent(text('shell.table.loadFailed'))
   })
 
   it('clears a reference and sends null', async () => {
@@ -1189,13 +1193,13 @@ describe('FormWidget', () => {
       { status: 200, body: noteJson('Buy paper', 2) },
     )
     renderForm(noteId)
-    expect(await screen.findByLabelText('Category')).toHaveValue('Office')
+    expect(await screen.findByLabelText('Group')).toHaveValue('Office')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Clear' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.clear') }))
 
-    expect(screen.getByLabelText('Category')).toHaveValue('')
-    expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(screen.getByLabelText('Group')).toHaveValue('')
+    expect(screen.queryByRole('button', { name: text('shell.form.clear') })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await waitFor(() => expect(requests()).toHaveLength(2))
     expect(requests()[1]).toEqual({
@@ -1215,15 +1219,15 @@ describe('FormWidget', () => {
       },
     }
     const { unmount } = renderForm(noteId, requiredWidget)
-    expect(await screen.findByRole('textbox', { name: 'Category' })).toHaveValue('Office')
-    expect(screen.getByRole('button', { name: 'Choose…' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('textbox', { name: 'Group' })).toHaveValue('Office')
+    expect(screen.getByRole('button', { name: text('shell.form.choose') })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.form.clear') })).not.toBeInTheDocument()
     unmount()
 
     stubFetch()
     renderForm()
-    expect(screen.getByLabelText('Category')).toHaveValue('')
-    expect(screen.queryByRole('button', { name: 'Clear' })).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Group')).toHaveValue('')
+    expect(screen.queryByRole('button', { name: text('shell.form.clear') })).not.toBeInTheDocument()
   })
 
   it('adds two records to a references field, removes the first, adds a third and sends the ids in pick order', async () => {
@@ -1237,34 +1241,38 @@ describe('FormWidget', () => {
     const announcement = screen.getByTestId('references-software-announcement')
     expect(announcement).toHaveAttribute('aria-live', 'polite')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add Software' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.addNamed', { field: 'Software' }) }))
     await userEvent.click(await within(await screen.findByRole('dialog')).findByText('Word'))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(announcement).toHaveTextContent('Added Word')
+    expect(announcement).toHaveTextContent(text('shell.form.added', { name: 'Word' }))
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add Software' }))
-    await userEvent.click(await within(await screen.findByRole('dialog')).findByText('Excel'))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.addNamed', { field: 'Software' }) }))
+    await userEvent.click(await within(await screen.findByRole('dialog')).findByText('Sheets'))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(announcement).toHaveTextContent('Added Excel')
+    expect(announcement).toHaveTextContent(text('shell.form.added', { name: 'Sheets' }))
     const list = screen.getByRole('list', { name: 'Software' })
     expect(
       within(list)
         .getAllByRole('listitem')
         .map((item) => item.firstChild?.textContent),
-    ).toEqual(['Word', 'Excel'])
-    expect(screen.getByRole('button', { name: 'Remove Word' }).querySelector('.anticon-delete')).not.toBeNull()
+    ).toEqual(['Word', 'Sheets'])
+    expect(
+      screen
+        .getByRole('button', { name: `${text('shell.form.removeReference')} Word` })
+        .querySelector('.anticon-delete'),
+    ).not.toBeNull()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Remove Word' }))
-    expect(announcement).toHaveTextContent('Removed Word')
-    expect(screen.getByRole('button', { name: 'Add Software' })).toHaveFocus()
-    expect(screen.queryByRole('button', { name: 'Remove Word' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: `${text('shell.form.removeReference')} Word` }))
+    expect(announcement).toHaveTextContent(text('shell.form.removed', { name: 'Word' }))
+    expect(screen.getByRole('button', { name: text('shell.form.addNamed', { field: 'Software' }) })).toHaveFocus()
+    expect(screen.queryByRole('button', { name: `${text('shell.form.removeReference')} Word` })).not.toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add Software' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.addNamed', { field: 'Software' }) }))
     await userEvent.click(await within(await screen.findByRole('dialog')).findByText('Visio'))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
-    await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), 'Laptop')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Headline' }), 'Laptop')
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await waitFor(() => expect(requests()).toHaveLength(4))
     expect(requests()[3]).toEqual({
@@ -1277,9 +1285,9 @@ describe('FormWidget', () => {
   it('leaves the set unchanged when a record that is in it is picked again', async () => {
     stubFetch({ status: 200, body: softwareJson(1) }, { status: 200, body: softwarePageJson })
     renderForm(noteId, softwareWidget)
-    await screen.findByText('Excel')
+    await screen.findByText('Sheets')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add Software' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.addNamed', { field: 'Software' }) }))
     await userEvent.click(await within(await screen.findByRole('dialog')).findByText('Word'))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
@@ -1290,10 +1298,10 @@ describe('FormWidget', () => {
   it('sends an unchanged set of references only when it changes', async () => {
     const requests = stubFetch({ status: 200, body: softwareJson(1) }, { status: 200, body: softwareJson(2) })
     renderForm(noteId, softwareWidget)
-    const title = await screen.findByRole('textbox', { name: 'Title' })
+    const title = await screen.findByRole('textbox', { name: 'Headline' })
 
     await userEvent.type(title, '!')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await waitFor(() => expect(requests()).toHaveLength(2))
     expect(requests()[1].body).toBe('{"version":1,"values":{"title":"Laptop!"}}')
@@ -1306,13 +1314,13 @@ describe('FormWidget', () => {
       { status: 200, body: softwareJson(2) },
     )
     renderForm(noteId, softwareWidget)
-    await screen.findByText('Excel')
+    await screen.findByText('Sheets')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Remove Word' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Add Software' }))
+    await userEvent.click(screen.getByRole('button', { name: `${text('shell.form.removeReference')} Word` }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.addNamed', { field: 'Software' }) }))
     await userEvent.click(await within(await screen.findByRole('dialog')).findByText('Word'))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await waitFor(() => expect(requests()).toHaveLength(3))
     expect(requests()[2].body).toBe(`{"version":1,"values":{"software":["${excelId}","${wordId}"]}}`)
@@ -1321,12 +1329,12 @@ describe('FormWidget', () => {
   it('shows the id of a record whose label the user may not read', async () => {
     stubFetch({
       status: 200,
-      body: softwareJson(1).replace('"software":["Word","Excel"]', '"software":[null,"Excel"]'),
+      body: softwareJson(1).replace('"software":["Word","Sheets"]', '"software":[null,"Sheets"]'),
     })
     renderForm(noteId, softwareWidget)
 
     expect(await screen.findByText(wordId)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: `Remove ${wordId}` })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: `${text('shell.form.removeReference')} ${wordId}` })).toBeInTheDocument()
   })
 
   describe('record pages', () => {
@@ -1339,8 +1347,12 @@ describe('FormWidget', () => {
 
       const group = await screen.findByTestId('reference-category')
       const names = Array.from(group.querySelectorAll('button, a')).map((control) => control.getAttribute('aria-label'))
-      expect(names).toEqual(['Choose…', 'Open Office', 'Clear'])
-      const open = within(group).getByRole('link', { name: 'Open Office' })
+      expect(names).toEqual([
+        text('shell.form.choose'),
+        `${text('shell.form.openRecord')} Office`,
+        text('shell.form.clear'),
+      ])
+      const open = within(group).getByRole('link', { name: `${text('shell.form.openRecord')} Office` })
       expect(open).toHaveAttribute('href', `/e2e/records/category/${categoryId}`)
       expect(open.querySelector('.anticon-export')).not.toBeNull()
       expect(buttonVariant(open)).toBe('outlined')
@@ -1356,10 +1368,10 @@ describe('FormWidget', () => {
       stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
       renderForm(noteId, noteWidget, undefined, undefined, null, { Software: '/e2e/software' })
 
-      await screen.findByLabelText('Category')
+      await screen.findByLabelText('Group')
 
       expect(screen.queryByRole('link')).not.toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Choose…' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: text('shell.form.choose') })).toBeInTheDocument()
     })
 
     it('draws no Open button for a reference whose label the person may not read', async () => {
@@ -1369,7 +1381,7 @@ describe('FormWidget', () => {
       })
       renderForm(noteId, noteWidget, undefined, undefined, null, recordPages)
 
-      await screen.findByLabelText('Category')
+      await screen.findByLabelText('Group')
 
       expect(screen.queryByRole('link')).not.toBeInTheDocument()
     })
@@ -1378,7 +1390,7 @@ describe('FormWidget', () => {
       stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
       renderForm(noteId)
 
-      await screen.findByLabelText('Category')
+      await screen.findByLabelText('Group')
 
       expect(screen.queryByRole('link')).not.toBeInTheDocument()
     })
@@ -1407,8 +1419,8 @@ describe('FormWidget', () => {
 
       const value = await screen.findByTestId('field-value-software')
       expect(within(value).getByRole('link', { name: 'Word' })).toHaveAttribute('href', `/e2e/software/${wordId}`)
-      expect(within(value).getByRole('link', { name: 'Excel' })).toHaveAttribute('href', `/e2e/software/${excelId}`)
-      expect(value).toHaveTextContent('Word, Excel')
+      expect(within(value).getByRole('link', { name: 'Sheets' })).toHaveAttribute('href', `/e2e/software/${excelId}`)
+      expect(value).toHaveTextContent('Word, Sheets')
       cleanup()
 
       stubFetch({ status: 200, body: softwareJson(1) })
@@ -1416,13 +1428,15 @@ describe('FormWidget', () => {
 
       const list = await screen.findByRole('list', { name: 'Software' })
       expect(within(list).getByRole('link', { name: 'Word' })).toHaveAttribute('href', `/e2e/software/${wordId}`)
-      expect(within(list).getByRole('button', { name: 'Remove Word' })).toBeInTheDocument()
+      expect(
+        within(list).getByRole('button', { name: `${text('shell.form.removeReference')} Word` }),
+      ).toBeInTheDocument()
     })
 
     it('shows an entry of a set of references as text when its label is missing', async () => {
       stubFetch({
         status: 200,
-        body: softwareJson(1).replace('"labels":{"software":["Word","Excel"]}', '"labels":{"software":["Word",null]}'),
+        body: softwareJson(1).replace('"labels":{"software":["Word","Sheets"]}', '"labels":{"software":["Word",null]}'),
       })
       renderForm(noteId, { ...softwareWidget, access: readOnlyAccess }, undefined, undefined, null, recordPages)
 
@@ -1441,10 +1455,14 @@ describe('FormWidget', () => {
     stubFetch({ status: 200, body: softwareJson(1) })
     renderForm(noteId, readOnlyWidget)
 
-    expect(await screen.findByTestId('field-value-software')).toHaveTextContent('Word, Excel')
+    expect(await screen.findByTestId('field-value-software')).toHaveTextContent('Word, Sheets')
     expect(screen.queryByRole('textbox', { name: 'Software' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Add Software' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /^Remove / })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: text('shell.form.addNamed', { field: 'Software' }) }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: new RegExp(`^${escapeRegExp(text('shell.form.removeReference'))} `) }),
+    ).not.toBeInTheDocument()
   })
 
   describe('read-only values as plain text', () => {
@@ -1468,13 +1486,13 @@ describe('FormWidget', () => {
       const values = `{"title":"Laptop","software":["${wordId}","${excelId}"],"done":true,"priority":7,"attachment":{"id":"${fileId}","name":"brief.pdf","mediaType":"application/pdf","size":"1024"}}`
       stubFetch({
         status: 200,
-        body: `{"id":"${noteId}","version":1,"values":${values},"labels":{"software":["Word","Excel"]}}`,
+        body: `{"id":"${noteId}","version":1,"values":${values},"labels":{"software":["Word","Sheets"]}}`,
       })
       renderForm(noteId, readOnlyWidget)
 
       expect(await screen.findByTestId('field-value-title')).toHaveTextContent('Laptop')
-      expect(screen.getByTestId('field-value-software')).toHaveTextContent('Word, Excel')
-      expect(screen.getByTestId('field-value-done')).toHaveTextContent('Yes')
+      expect(screen.getByTestId('field-value-software')).toHaveTextContent('Word, Sheets')
+      expect(screen.getByTestId('field-value-done')).toHaveTextContent(text('shell.table.yes'))
       expect(screen.getByTestId('field-value-priority')).toHaveTextContent('7')
       expect(screen.getByRole('link', { name: 'brief.pdf' })).toHaveAttribute('href', `${downloadPath}/${fileId}`)
       expect(screen.getByTestId('field-value-title')).toHaveStyle({ minHeight: '32px' })
@@ -1486,10 +1504,10 @@ describe('FormWidget', () => {
       stubFetch({ status: 200, body: `{"id":"${noteId}","version":1,"values":${values},"labels":{}}` })
       renderForm(noteId, readOnlyWidget)
 
-      expect(await screen.findByTestId('field-value-done')).toHaveTextContent('No')
+      expect(await screen.findByTestId('field-value-done')).toHaveTextContent(text('shell.table.no'))
       for (const name of ['software', 'priority', 'attachment']) {
         const value = screen.getByTestId(`field-value-${name}`)
-        expect(within(value).getByText('Not set')).toHaveStyle({ fontStyle: 'italic' })
+        expect(within(value).getByText(text('shell.value.notSet'))).toHaveStyle({ fontStyle: 'italic' })
       }
       expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
     })
@@ -1506,16 +1524,18 @@ describe('FormWidget', () => {
       renderForm(null, noteWidget, undefined, undefined, null, undefined, false, true)
 
       const heading = screen.getByTestId('page-heading')
-      expect(within(heading).getByRole('heading', { level: 1, name: 'New Note' })).toBeInTheDocument()
-      expect(heading).toHaveTextContent(/^New Note$/)
+      expect(
+        within(heading).getByRole('heading', { level: 1, name: text('shell.form.newRecord', { entity: 'Memo' }) }),
+      ).toBeInTheDocument()
+      expect(heading).toHaveTextContent(textPattern('shell.form.newRecord', { entity: 'Memo' }))
     })
 
     it('heads a new record in Vietnamese with the Vietnamese New text', () => {
       renderForm(null, noteWidget, undefined, undefined, null, undefined, false, true, vietnameseCatalogs)
 
       const heading = screen.getByTestId('page-heading')
-      expect(within(heading).getByRole('heading', { level: 1, name: 'Note mới' })).toBeInTheDocument()
-      expect(heading).toHaveTextContent(/^Note mới$/)
+      expect(within(heading).getByRole('heading', { level: 1, name: 'Memo mới' })).toBeInTheDocument()
+      expect(heading).toHaveTextContent(/^Memo mới$/)
     })
 
     it("heads a saved record with its name, and its entity's label under it in textMuted", async () => {
@@ -1524,7 +1544,7 @@ describe('FormWidget', () => {
 
       const heading = screen.getByTestId('page-heading')
       expect(await within(heading).findByRole('heading', { level: 1, name: 'Buy paper' })).toBeInTheDocument()
-      expect(within(heading).getByText('Note')).toHaveStyle({ color: designTokensFor('light').colour.textMuted })
+      expect(within(heading).getByText('Memo')).toHaveStyle({ color: designTokensFor('light').colour.textMuted })
     })
 
     it("keeps the page's title while the saved record loads", () => {
@@ -1532,7 +1552,7 @@ describe('FormWidget', () => {
       renderForm(noteId, namedWidget, undefined, undefined, null, undefined, false, true)
 
       expect(
-        within(screen.getByTestId('page-heading')).getByRole('heading', { level: 1, name: 'Note' }),
+        within(screen.getByTestId('page-heading')).getByRole('heading', { level: 1, name: 'Memo' }),
       ).toBeInTheDocument()
     })
 
@@ -1541,7 +1561,7 @@ describe('FormWidget', () => {
       renderForm(noteId, namedWidget, undefined, undefined, null, undefined, false, true)
 
       expect(await screen.findByTestId('record-not-found')).toBeInTheDocument()
-      expect(screen.getByTestId('page-heading')).toHaveTextContent(/^Note$/)
+      expect(screen.getByTestId('page-heading')).toHaveTextContent(/^Memo$/)
     })
 
     it.each([
@@ -1551,19 +1571,19 @@ describe('FormWidget', () => {
       stubFetch({ status: 200, body: `{"id":"${noteId}","version":1,"values":{"title":${title}},"labels":{}}` })
       renderForm(noteId, namedWidget, undefined, undefined, null, undefined, false, true)
 
-      await screen.findByRole('textbox', { name: 'Title' })
-      expect(screen.getByTestId('page-heading')).toHaveTextContent(/^Note$/)
+      await screen.findByRole('textbox', { name: 'Headline' })
+      expect(screen.getByTestId('page-heading')).toHaveTextContent(/^Memo$/)
     })
 
     it("keeps the page's title on a designer's canvas, for a new record and a saved one", async () => {
       stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
       renderForm(null, noteWidget, undefined, undefined, null, undefined, true, true)
-      expect(screen.getByTestId('page-heading')).toHaveTextContent(/^Note$/)
+      expect(screen.getByTestId('page-heading')).toHaveTextContent(/^Memo$/)
 
       cleanup()
       renderForm(noteId, namedWidget, undefined, undefined, null, undefined, true, true)
-      await screen.findByRole('textbox', { name: 'Title' })
-      expect(screen.getByTestId('page-heading')).toHaveTextContent(/^Note$/)
+      await screen.findByRole('textbox', { name: 'Headline' })
+      expect(screen.getByTestId('page-heading')).toHaveTextContent(/^Memo$/)
     })
   })
 
@@ -1581,13 +1601,13 @@ describe('FormWidget', () => {
     const requests = stubFetch({ status: 201, body: linesJson(1) })
     renderForm(null, linesWidget)
 
-    await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), 'Buy paper')
-    await userEvent.click(screen.getByRole('button', { name: 'Add row' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Add row' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Headline' }), 'Buy paper')
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.addRow') }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.addRow') }))
     await userEvent.type(screen.getByRole('textbox', { name: 'Description 1' }), 'Pens')
     await userEvent.type(screen.getByLabelText('Quantity 1'), '12')
     await userEvent.type(screen.getByRole('textbox', { name: 'Description 2' }), 'Ink')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await waitFor(() => expect(requests()).toHaveLength(1))
     expect(requests()[0]).toEqual({
@@ -1606,9 +1626,9 @@ describe('FormWidget', () => {
 
     await userEvent.clear(quantity)
     await userEvent.type(quantity, '3')
-    await userEvent.click(screen.getAllByRole('button', { name: 'Delete row' })[1])
+    await userEvent.click(screen.getAllByRole('button', { name: text('shell.form.removeRow') })[1])
     expect(screen.queryByRole('textbox', { name: 'Description 2' })).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await waitFor(() => expect(requests()).toHaveLength(2))
     expect(requests()[1]).toEqual({
@@ -1624,8 +1644,8 @@ describe('FormWidget', () => {
     const quantity = await screen.findByLabelText('Quantity 1')
 
     await userEvent.type(quantity, '5{Backspace}')
-    await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), '!')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Headline' }), '!')
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await waitFor(() => expect(requests()).toHaveLength(2))
     expect(requests()[1].body).toBe('{"version":1,"values":{"title":"Buy paper!"}}')
@@ -1643,7 +1663,7 @@ describe('FormWidget', () => {
     expect(formItemLabel(screen.getByTestId('field-column-lines'))).toBeNull()
     // The title and Add row sit in the same toolbar, so they share one row.
     const toolbar = flexOf(screen.getByTestId('axis-table-title')).parentElement
-    expect(toolbar).toContainElement(screen.getByRole('button', { name: 'Add row' }))
+    expect(toolbar).toContainElement(screen.getByRole('button', { name: text('shell.form.addRow') }))
   })
 
   it('shows a read-only child collection label above its table, with no toolbar', async () => {
@@ -1653,15 +1673,15 @@ describe('FormWidget', () => {
     await screen.findByTestId('cell-lines-0-description')
     expect(formItemLabel(screen.getByTestId('field-column-lines'))).toHaveTextContent('Lines')
     expect(screen.queryByTestId('axis-table-title')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Add row' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.form.addRow') })).not.toBeInTheDocument()
   })
 
   it('shows a child collection reference cell as a search icon button with no visible text', async () => {
     stubFetch()
     renderForm(null, lineCategoryWidget)
-    await userEvent.click(screen.getByRole('button', { name: 'Add row' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.addRow') }))
 
-    const choose = screen.getByRole('button', { name: 'Choose… Category 1' })
+    const choose = screen.getByRole('button', { name: `${text('shell.form.choose')} Group 1` })
     expect(choose.textContent).toBe('')
     expect(choose.querySelector('.anticon-search')).not.toBeNull()
     expect(buttonVariant(choose)).toBe('outlined')
@@ -1671,11 +1691,11 @@ describe('FormWidget', () => {
   it('draws the Clear of a child collection reference cell as a bordered button joined to its input', async () => {
     stubFetch({ status: 200, body: categoryPageJson })
     renderForm(null, lineCategoryWidget)
-    await userEvent.click(screen.getByRole('button', { name: 'Add row' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Choose… Category 1' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.addRow') }))
+    await userEvent.click(screen.getByRole('button', { name: `${text('shell.form.choose')} Group 1` }))
     await userEvent.click(await within(await screen.findByRole('dialog')).findByText('Office'))
 
-    const clear = await screen.findByRole('button', { name: 'Clear Category 1' })
+    const clear = await screen.findByRole('button', { name: `${text('shell.form.clear')} Group 1` })
     expect(clear.textContent).toBe('')
     expect(buttonVariant(clear)).toBe('outlined')
     expect(isCompactItem(clear)).toBe(true)
@@ -1685,9 +1705,9 @@ describe('FormWidget', () => {
   it('shows each child collection row remove button as a danger button with a trash icon', async () => {
     stubFetch()
     renderForm(null, linesWidget)
-    await userEvent.click(screen.getByRole('button', { name: 'Add row' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.addRow') }))
 
-    const remove = screen.getByRole('button', { name: 'Delete row' })
+    const remove = screen.getByRole('button', { name: text('shell.form.removeRow') })
     expect(remove).toHaveStyle({ color: designTokensFor('light').colour.dangerText })
     expect(remove.querySelector('.anticon-delete')).not.toBeNull()
   })
@@ -1698,11 +1718,11 @@ describe('FormWidget', () => {
       body: '{"title":"Invalid","status":400,"errors":{"/values/lines":["Too many rows."],"/values/lines/1/quantity":["Must be an integer."],"/values/lines/7/quantity":["Out of range."]}}',
     })
     renderForm(null, linesWidget)
-    await userEvent.click(screen.getByRole('button', { name: 'Add row' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Add row' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.addRow') }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.addRow') }))
     await userEvent.type(screen.getByLabelText('Quantity 2'), 'x')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     expect(await screen.findByTestId('field-error-lines-1-quantity')).toHaveTextContent('Must be an integer.')
     expect(hasFieldError(screen.getByLabelText('Quantity 2'))).toBe(true)
@@ -1711,7 +1731,7 @@ describe('FormWidget', () => {
     // A row the form does not have cannot hold the error, so it shows above the form.
     expect(screen.getByTestId('form-error')).toHaveTextContent('Out of range.')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add row' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.addRow') }))
 
     expect(screen.queryByTestId('field-error-lines-1-quantity')).not.toBeInTheDocument()
   })
@@ -1729,7 +1749,7 @@ describe('FormWidget', () => {
     await userEvent.clear(priority)
     await userEvent.type(priority, '3')
     await userEvent.type(screen.getByLabelText('Description 1'), '!')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await waitFor(() => expect(requests()).toHaveLength(2))
     expect(requests()[1]).toEqual({
@@ -1771,7 +1791,7 @@ describe('FormWidget', () => {
 
     await userEvent.clear(amount)
     await userEvent.type(amount, '1250.50')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await waitFor(() => expect(requests()).toHaveLength(2))
     expect(requests()[1]).toEqual({
@@ -1793,12 +1813,12 @@ describe('FormWidget', () => {
     const requests = stubFetch({ status: 201, body: computedJson(1) })
     renderForm(null, computedWidget)
 
-    expect(screen.getByTestId('field-value-total')).toHaveTextContent('Not set')
-    await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), 'Buy paper')
+    expect(screen.getByTestId('field-value-total')).toHaveTextContent(text('shell.value.notSet'))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Headline' }), 'Buy paper')
     await userEvent.type(screen.getByLabelText('Amount'), '1.50')
-    await userEvent.click(screen.getByRole('button', { name: 'Add row' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.addRow') }))
     await userEvent.type(screen.getByLabelText('Description 1'), 'Pens')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await waitFor(() => expect(requests()).toHaveLength(1))
     expect(requests()[0]).toEqual({
@@ -1813,10 +1833,10 @@ describe('FormWidget', () => {
     renderForm(null, sequenceWidget)
 
     const number = screen.getByTestId('field-value-number')
-    expect(number).toHaveTextContent('Not set')
+    expect(number).toHaveTextContent(text('shell.value.notSet'))
     expect(screen.queryByRole('textbox', { name: 'Number' })).not.toBeInTheDocument()
-    await userEvent.type(screen.getByRole('textbox', { name: 'Title' }), 'Buy paper')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.type(screen.getByRole('textbox', { name: 'Headline' }), 'Buy paper')
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await waitFor(() => expect(requests()).toHaveLength(1))
     expect(requests()[0]).toEqual({
@@ -1836,7 +1856,7 @@ describe('FormWidget', () => {
     const priority = screen.getByLabelText('Priority')
     await userEvent.clear(priority)
     await userEvent.type(priority, '3')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await waitFor(() => expect(requests()).toHaveLength(2))
     expect(requests()[1]).toEqual({
@@ -1856,7 +1876,7 @@ describe('FormWidget', () => {
     const priority = screen.getByLabelText('Priority')
     await userEvent.clear(priority)
     await userEvent.type(priority, '3')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await waitFor(() => expect(requests()).toHaveLength(2))
     expect(requests()[1]).toEqual({
@@ -1870,11 +1890,15 @@ describe('FormWidget', () => {
     stubFetch({ status: 200, body: sectionsJson(1) })
     renderForm(noteId, sectionsWidget)
 
-    expect(await screen.findByRole('textbox', { name: 'Title' })).toHaveValue('Buy paper')
-    expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual(['Main', 'Details', 'History'])
+    expect(await screen.findByRole('textbox', { name: 'Headline' })).toHaveValue('Buy paper')
+    expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual([
+      'Main',
+      'Details',
+      text('shell.history.title'),
+    ])
     expect(screen.getByTestId('field-value-code')).toHaveTextContent('N-1')
     expect(screen.getByLabelText('Priority')).toHaveValue('7')
-    expect(screen.queryByLabelText('Done')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Handled')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Amount')).not.toBeInTheDocument()
   })
 
@@ -1886,8 +1910,12 @@ describe('FormWidget', () => {
       form: { ...form, sections: [...form.sections, { name: 'empty', titleKey: 'noteSections.main', fields: [] }] },
     })
 
-    expect(await screen.findByRole('textbox', { name: 'Title' })).toHaveValue('Buy paper')
-    expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual(['Main', 'Details', 'History'])
+    expect(await screen.findByRole('textbox', { name: 'Headline' })).toHaveValue('Buy paper')
+    expect(screen.getAllByRole('heading').map((heading) => heading.textContent)).toEqual([
+      'Main',
+      'Details',
+      text('shell.history.title'),
+    ])
   })
 
   it('puts each field in a column of its width, and a field without a width on the whole row', async () => {
@@ -1911,8 +1939,8 @@ describe('FormWidget', () => {
     })
 
     const column = (field: HTMLElement) => formItem(field).parentElement
-    expect(column(await screen.findByRole('textbox', { name: 'Title' }))).toHaveStyle({ gridColumn: 'span 6' })
-    expect(column(await screen.findByLabelText('Status'))).toHaveStyle({ gridColumn: 'span 6' })
+    expect(column(await screen.findByRole('textbox', { name: 'Headline' }))).toHaveStyle({ gridColumn: 'span 6' })
+    expect(column(await screen.findByLabelText('Stage'))).toHaveStyle({ gridColumn: 'span 6' })
     expect(column(await screen.findByTestId('field-value-code'))).toHaveStyle({ gridColumn: 'span 12' })
   })
 
@@ -1941,8 +1969,8 @@ describe('FormWidget', () => {
     )
 
     const column = (field: HTMLElement) => formItem(field).parentElement
-    expect(column(await screen.findByRole('textbox', { name: 'Title' }))).toHaveStyle({ gridColumn: 'span 12' })
-    expect(column(await screen.findByLabelText('Status'))).toHaveStyle({ gridColumn: 'span 12' })
+    expect(column(await screen.findByRole('textbox', { name: 'Headline' }))).toHaveStyle({ gridColumn: 'span 12' })
+    expect(column(await screen.findByLabelText('Stage'))).toHaveStyle({ gridColumn: 'span 12' })
   })
 
   it('shows read-only fields and rows without letting them change, and never sends them', async () => {
@@ -1952,16 +1980,16 @@ describe('FormWidget', () => {
     await screen.findByTestId('field-value-code')
     expect(screen.queryByRole('textbox', { name: 'Code' })).not.toBeInTheDocument()
     expect(screen.getByTestId('field-value-category')).toHaveTextContent('Office')
-    expect(screen.queryByRole('button', { name: 'Choose…' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.form.choose') })).not.toBeInTheDocument()
     expect(screen.getByTestId('cell-lines-0-description')).toHaveTextContent('Pens')
     expect(screen.queryByRole('textbox', { name: 'Description 1' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Add row' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Delete row' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.form.addRow') })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.form.removeRow') })).not.toBeInTheDocument()
 
     const priority = screen.getByLabelText('Priority')
     await userEvent.clear(priority)
     await userEvent.type(priority, '3')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await waitFor(() => expect(requests()).toHaveLength(2))
     expect(requests()[1]).toEqual({
@@ -1986,14 +2014,14 @@ describe('FormWidget', () => {
     unmount()
 
     renderForm(noteId, fieldedWidget)
-    const title = await screen.findByRole('textbox', { name: 'Title' })
+    const title = await screen.findByRole('textbox', { name: 'Headline' })
     expect(screen.getByTestId('field-value-priority')).toHaveTextContent('7')
     expect(screen.queryByRole('textbox', { name: 'Priority' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Choose…' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.form.choose') })).not.toBeInTheDocument()
 
     await userEvent.clear(title)
     await userEvent.type(title, 'New')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await waitFor(() => expect(requests()).toHaveLength(2))
     expect(requests()[1]).toEqual({
@@ -2010,19 +2038,19 @@ describe('FormWidget', () => {
     }
     stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
     const { unmount } = renderForm(null, readerWidget)
-    expect(screen.queryByRole('textbox', { name: 'Title' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Headline' })).not.toBeInTheDocument()
     expect(screen.queryByTestId('form-save-bar')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.studio.save') })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.studio.cancel') })).not.toBeInTheDocument()
     unmount()
 
     renderForm(noteId, readerWidget)
-    const title = await screen.findByRole('textbox', { name: 'Title' })
+    const title = await screen.findByRole('textbox', { name: 'Headline' })
     expect(title).not.toHaveAttribute('readonly')
     expect(screen.queryByTestId('form-save-bar')).not.toBeInTheDocument()
     await userEvent.type(title, '!')
     expect(await screen.findByTestId('form-save-bar')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: text('shell.studio.save') })).toBeInTheDocument()
   })
 
   it('shows no save bar and no Save or Discard to a person without the update grant', async () => {
@@ -2031,8 +2059,8 @@ describe('FormWidget', () => {
 
     expect(await screen.findByText('Buy paper')).toBeInTheDocument()
     expect(screen.queryByTestId('form-save-bar')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Discard' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.studio.save') })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.studio.discard') })).not.toBeInTheDocument()
   })
 
   it('shows an error on a field the form leaves out above the form', async () => {
@@ -2060,7 +2088,7 @@ describe('FormWidget', () => {
     }
 
     async function chooseStatus(user: ReturnType<typeof userEvent.setup>, option: string) {
-      await user.click(screen.getByRole('combobox', { name: 'Status' }))
+      await user.click(screen.getByRole('combobox', { name: 'Stage' }))
       await user.click(await screen.findByRole('option', { name: option }))
     }
 
@@ -2107,8 +2135,8 @@ describe('FormWidget', () => {
       const user = renderWithTimers()
       await waitFor(() => expect(stateRequests()).toHaveLength(1))
       expect(screen.getByLabelText('Priority')).toBeInTheDocument()
-      expect(isRequiredLabel(screen.getByText('Status'))).toBe(false)
-      expect(screen.getByRole('textbox', { name: 'Title' })).not.toHaveAttribute('readonly')
+      expect(isRequiredLabel(screen.getByText('Stage'))).toBe(false)
+      expect(screen.getByRole('textbox', { name: 'Headline' })).not.toHaveAttribute('readonly')
 
       await chooseStatus(user, 'closed')
       await waitFor(() => expect(stateRequests()).toHaveLength(2))
@@ -2117,16 +2145,16 @@ describe('FormWidget', () => {
 
       await chooseStatus(user, 'open')
       await waitFor(() => expect(screen.queryByLabelText('Priority')).not.toBeInTheDocument())
-      expect(isRequiredLabel(screen.getByText('Status'))).toBe(true)
-      expect(screen.queryByRole('textbox', { name: 'Title' })).not.toBeInTheDocument()
+      expect(isRequiredLabel(screen.getByText('Stage'))).toBe(true)
+      expect(screen.queryByRole('textbox', { name: 'Headline' })).not.toBeInTheDocument()
 
       await act(async () => {
         answerLate('{"sections":[],"fields":{"status":{"visible":true,"required":false,"readOnly":false}},"errors":{}}')
         await vi.advanceTimersByTimeAsync(50)
       })
       expect(screen.queryByLabelText('Priority')).not.toBeInTheDocument()
-      expect(isRequiredLabel(screen.getByText('Status'))).toBe(true)
-      expect(screen.queryByRole('textbox', { name: 'Title' })).not.toBeInTheDocument()
+      expect(isRequiredLabel(screen.getByText('Stage'))).toBe(true)
+      expect(screen.queryByRole('textbox', { name: 'Headline' })).not.toBeInTheDocument()
     })
 
     it('never sends a hidden field, and names the form on save', async () => {
@@ -2140,7 +2168,7 @@ describe('FormWidget', () => {
       await waitFor(() => expect(screen.queryByLabelText('Priority')).not.toBeInTheDocument())
       expect(stateRequests()[1].body).toMatchObject({ values: { priority: 5 } })
 
-      await user.type(screen.getByRole('textbox', { name: 'Title' }), 'Pen')
+      await user.type(screen.getByRole('textbox', { name: 'Headline' }), 'Pen')
       await act(() => vi.advanceTimersByTimeAsync(300))
       await waitFor(() => expect(stateRequests()).toHaveLength(3))
       expect(stateRequests()[2].body).toEqual({
@@ -2149,7 +2177,7 @@ describe('FormWidget', () => {
         touched: ['priority', 'title'],
       })
 
-      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await user.click(screen.getByRole('button', { name: text('shell.studio.save') }))
       await waitFor(() => expect(requests()).toHaveLength(1))
       expect(requests()[0]).toEqual({
         url: `${recordsPath}?form=NoteSections`,
@@ -2169,19 +2197,19 @@ describe('FormWidget', () => {
         const user = renderWithTimers()
         await waitFor(() => expect(stateRequests()).toHaveLength(1))
 
-        await user.type(screen.getByRole('textbox', { name: 'Title' }), 'Pen')
+        await user.type(screen.getByRole('textbox', { name: 'Headline' }), 'Pen')
         await act(async () => {
           answerFirst(withDefaults('{"title":"Untitled","priority":3}'))
           await vi.advanceTimersByTimeAsync(50)
         })
-        expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('Pen')
+        expect(screen.getByRole('textbox', { name: 'Headline' })).toHaveValue('Pen')
         await waitFor(() => expect(screen.getByLabelText('Priority')).toHaveValue('3'))
 
         await act(() => vi.advanceTimersByTimeAsync(300))
         await waitFor(() => expect(stateRequests()).toHaveLength(2))
         expect(stateRequests()[1].body).toEqual({ recordId: null, values: { title: 'Pen' }, touched: ['title'] })
 
-        await user.click(screen.getByRole('button', { name: 'Save' }))
+        await user.click(screen.getByRole('button', { name: text('shell.studio.save') }))
         await waitFor(() => expect(requests()).toHaveLength(1))
         expect(requests()[0].body).toBe('{"values":{"title":"Pen"}}')
       })
@@ -2193,8 +2221,8 @@ describe('FormWidget', () => {
         await waitFor(() => expect(screen.getByLabelText('Priority')).toHaveValue('3'))
 
         await user.clear(screen.getByLabelText('Priority'))
-        await user.type(screen.getByRole('textbox', { name: 'Title' }), 'Pen')
-        await user.click(screen.getByRole('button', { name: 'Save' }))
+        await user.type(screen.getByRole('textbox', { name: 'Headline' }), 'Pen')
+        await user.click(screen.getByRole('button', { name: text('shell.studio.save') }))
         await waitFor(() => expect(requests()).toHaveLength(1))
         expect(requests()[0].body).toBe('{"values":{"title":"Pen","priority":null}}')
       })
@@ -2208,7 +2236,7 @@ describe('FormWidget', () => {
         await waitFor(() => expect(screen.getByLabelText('Priority')).toHaveValue('7'))
         await act(() => vi.advanceTimersByTimeAsync(50))
         expect(screen.getByLabelText('Priority')).toHaveValue('7')
-        await user.click(screen.getByRole('combobox', { name: 'Status' }))
+        await user.click(screen.getByRole('combobox', { name: 'Stage' }))
         const listbox = await screen.findByRole('listbox')
         expect(within(listbox).getByRole('option', { name: 'open' })).toHaveAttribute('aria-selected', 'false')
       })
@@ -2233,18 +2261,20 @@ describe('FormWidget', () => {
       expect(screen.getAllByRole('alert')).toHaveLength(1)
 
       // Leaving a field touches it, and asks at once.
-      await user.click(screen.getByRole('textbox', { name: 'Title' }))
+      await user.click(screen.getByRole('textbox', { name: 'Headline' }))
       await user.tab()
       await waitFor(() => expect(stateRequests()).toHaveLength(3))
       expect(stateRequests()[2].body).toMatchObject({ touched: ['priority', 'title'] })
       expect(await screen.findByText('Required.')).toBeInTheDocument()
-      expect(formItem(screen.getByRole('textbox', { name: 'Title' }))).toContainElement(screen.getByText('Required.'))
+      expect(formItem(screen.getByRole('textbox', { name: 'Headline' }))).toContainElement(
+        screen.getByText('Required.'),
+      )
     })
 
     it('asks when a saved record is loaded', async () => {
       stubFetch({ status: 200, body: sectionsJson(1) })
       renderForm(noteId, sectionsWidget)
-      await screen.findByRole('textbox', { name: 'Title' })
+      await screen.findByRole('textbox', { name: 'Headline' })
       await waitFor(() => expect(stateRequests()).toHaveLength(1))
       expect(stateRequests()[0].body).toEqual({ recordId: noteId, values: {}, touched: [] })
     })
@@ -2254,7 +2284,7 @@ describe('FormWidget', () => {
       const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
       stubFetch()
       renderForm(null, noteWidget)
-      await user.type(screen.getByRole('textbox', { name: 'Title' }), 'Pen')
+      await user.type(screen.getByRole('textbox', { name: 'Headline' }), 'Pen')
       await expectNothingHappened(() => expect(stateRequests()).toEqual([]))
       cleanup()
 
@@ -2262,7 +2292,7 @@ describe('FormWidget', () => {
         ...sectionsWidget,
         access: { actions: ['read', 'update'], createFields: [], updateFields: ['title'] },
       })
-      expect(screen.getByTestId('field-value-title')).toHaveTextContent('Not set')
+      expect(screen.getByTestId('field-value-title')).toHaveTextContent(text('shell.value.notSet'))
       await expectNothingHappened(() => expect(stateRequests()).toEqual([]))
     })
 
@@ -2297,9 +2327,9 @@ describe('FormWidget', () => {
     stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
     renderForm(noteId)
 
-    expect(await screen.findByRole('textbox', { name: 'Title' })).toHaveValue('Buy paper')
-    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('textbox', { name: 'Headline' })).toHaveValue('Buy paper')
+    expect(screen.queryByRole('button', { name: text('shell.studio.save') })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.studio.cancel') })).not.toBeInTheDocument()
     expect(screen.queryByTestId('form-save-bar')).not.toBeInTheDocument()
   })
 
@@ -2309,12 +2339,12 @@ describe('FormWidget', () => {
       { status: 200, body: noteJson('Buy ink', 2) },
     )
     renderForm(noteId)
-    const title = await screen.findByRole('textbox', { name: 'Title' })
+    const title = await screen.findByRole('textbox', { name: 'Headline' })
 
     await userEvent.clear(title)
     await userEvent.type(title, 'Buy ink')
     const bar = await screen.findByTestId('form-save-bar')
-    expect(within(bar).getByText('Unsaved changes')).toBeInTheDocument()
+    expect(within(bar).getByText(text('shell.studio.saveBar.unsaved'))).toBeInTheDocument()
     expect(buttonVariant(within(bar).getByTestId('form-save'))).toBe('solid')
     await userEvent.click(within(bar).getByTestId('form-save'))
 
@@ -2344,38 +2374,42 @@ describe('FormWidget', () => {
   it('asks "Leave without saving?" before a link while the form has a change, and not without one', async () => {
     stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
     const router = renderGuardedForm()
-    const title = await screen.findByRole('textbox', { name: 'Title' })
+    const title = await screen.findByRole('textbox', { name: 'Headline' })
     await userEvent.type(title, '!')
 
     await followLink()
 
-    expect(await screen.findByText('Leave without saving?')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.studio.leave.title'))).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/studio')
   })
 
   it('returns to the table after a save without asking "Leave without saving?"', async () => {
     stubFetch({ status: 200, body: noteJson('Buy paper', 1) }, { status: 200, body: noteJson('Buy paper!', 2) })
     const router = renderGuardedForm()
-    await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Headline' }), '!')
 
     await userEvent.click(await screen.findByTestId('form-save'))
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/e2e/notes'))
     expect(router.state.location.search).toBe('?pageSize=10')
-    expect(screen.queryByText('Leave without saving?')).not.toBeInTheDocument()
+    expect(screen.queryByText(text('shell.studio.leave.title'))).not.toBeInTheDocument()
   })
 
   it('asks before Discard, then puts the typed value back and hides the save bar', async () => {
     const requests = stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
     renderForm(noteId)
-    const title = await screen.findByRole('textbox', { name: 'Title' })
+    const title = await screen.findByRole('textbox', { name: 'Headline' })
 
     await userEvent.type(title, '!')
     expect(title).toHaveValue('Buy paper!')
-    await userEvent.click(within(await screen.findByTestId('form-save-bar')).getByRole('button', { name: 'Discard' }))
-    expect(await screen.findByText('Discard all unsaved changes?')).toBeInTheDocument()
+    await userEvent.click(
+      within(await screen.findByTestId('form-save-bar')).getByRole('button', { name: text('shell.studio.discard') }),
+    )
+    expect(await screen.findByText(text('shell.studio.discardConfirm'))).toBeInTheDocument()
     expect(title).toHaveValue('Buy paper!')
-    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Discard' }))
+    await userEvent.click(
+      within(screen.getByRole('dialog')).getByRole('button', { name: text('shell.studio.discard') }),
+    )
 
     await waitFor(() => expect(title).toHaveValue('Buy paper'))
     expect(screen.queryByTestId('form-save-bar')).not.toBeInTheDocument()
@@ -2385,11 +2419,15 @@ describe('FormWidget', () => {
   it('puts a new record back to its empty form on Discard', async () => {
     stubFetch()
     renderForm()
-    const title = screen.getByRole('textbox', { name: 'Title' })
+    const title = screen.getByRole('textbox', { name: 'Headline' })
 
     await userEvent.type(title, 'Draft')
-    await userEvent.click(within(await screen.findByTestId('form-save-bar')).getByRole('button', { name: 'Discard' }))
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Discard' }))
+    await userEvent.click(
+      within(await screen.findByTestId('form-save-bar')).getByRole('button', { name: text('shell.studio.discard') }),
+    )
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: text('shell.studio.discard') }),
+    )
 
     await waitFor(() => expect(title).toHaveValue(''))
     expect(screen.queryByTestId('form-save-bar')).not.toBeInTheDocument()
@@ -2398,7 +2436,7 @@ describe('FormWidget', () => {
   it('draws no save bar inside a designer canvas, whichever change is made', async () => {
     stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
     renderForm(noteId, noteWidget, undefined, undefined, null, undefined, true)
-    await userEvent.type(await screen.findByRole('textbox', { name: 'Title' }), '!')
+    await userEvent.type(await screen.findByRole('textbox', { name: 'Headline' }), '!')
 
     expect(screen.queryByTestId('form-save-bar')).not.toBeInTheDocument()
   })
@@ -2409,9 +2447,12 @@ describe('FormWidget', () => {
     renderForm(noteId, noteWidget, undefined, undefined, { labelKey: 'notes.nav', to: '/e2e/notes?pageSize=10' })
 
     expect(await screen.findByTestId('record-not-found')).toHaveTextContent(
-      'This record does not exist, or you cannot open it. Go to Notes',
+      `${text('shell.record.notFound')} ${text('shell.record.goToList', { page: 'Notes' })}`,
     )
-    expect(screen.getByRole('link', { name: 'Go to Notes' })).toHaveAttribute('href', '/e2e/notes?pageSize=10')
+    expect(screen.getByRole('link', { name: text('shell.record.goToList', { page: 'Notes' }) })).toHaveAttribute(
+      'href',
+      '/e2e/notes?pageSize=10',
+    )
     expect(screen.queryByTestId('not-found')).toBeNull()
   })
 
@@ -2451,9 +2492,7 @@ describe('FormWidget', () => {
 
     renderForm(noteId)
 
-    expect(await screen.findByTestId('record-not-found')).toHaveTextContent(
-      'This record does not exist, or you cannot open it.',
-    )
+    expect(await screen.findByTestId('record-not-found')).toHaveTextContent(text('shell.record.notFound'))
     expect(screen.queryByRole('link')).toBeNull()
   })
 
@@ -2461,14 +2500,14 @@ describe('FormWidget', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     stubFetch({ status: 500, body: '{}' })
     const { unmount } = renderForm(noteId)
-    expect(await screen.findByTestId('form-load-error')).toHaveTextContent('The record could not be loaded.')
+    expect(await screen.findByTestId('form-load-error')).toHaveTextContent(text('shell.form.loadFailed'))
     unmount()
 
     stubFetch({ status: 500, body: '{}' })
     renderForm()
     submitForm()
 
-    expect(await screen.findByTestId('form-error')).toHaveTextContent('The record could not be saved.')
+    expect(await screen.findByTestId('form-error')).toHaveTextContent(text('shell.form.saveFailed'))
   })
 
   it('shows the quota title when a save is refused past the storage quota', async () => {
@@ -2499,7 +2538,7 @@ describe('FormWidget', () => {
     renderForm()
     submitForm()
 
-    expect(await screen.findByTestId('form-error')).toHaveTextContent('This workspace is read-only.')
+    expect(await screen.findByTestId('form-error')).toHaveTextContent(text('shell.readOnly.title'))
   })
 
   it('keeps the generic message for a 403 without a reason', async () => {
@@ -2508,7 +2547,7 @@ describe('FormWidget', () => {
     renderForm()
     submitForm()
 
-    expect(await screen.findByTestId('form-error')).toHaveTextContent('The record could not be saved.')
+    expect(await screen.findByTestId('form-error')).toHaveTextContent(text('shell.form.saveFailed'))
   })
 
   describe('steps', () => {
@@ -2525,19 +2564,19 @@ describe('FormWidget', () => {
       stubFetch()
       const user = await renderSteps()
 
-      expect(screen.getByRole('textbox', { name: 'Title' })).toBeInTheDocument()
+      expect(screen.getByRole('textbox', { name: 'Headline' })).toBeInTheDocument()
       expect(screen.getByLabelText('Code')).toBeInTheDocument()
       expect(screen.queryByLabelText('Priority')).not.toBeInTheDocument()
       const progress = screen.getByTestId('steps-bar')
       expect(within(progress).getByText('Step one')).toBeInTheDocument()
       expect(within(progress).getByText('Step two')).toBeInTheDocument()
       expect(progress.querySelector('[aria-current="step"]')).toHaveTextContent('Step one')
-      expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Next' })).toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
-      await user.type(screen.getByRole('textbox', { name: 'Title' }), 'Pen')
+      expect(screen.queryByRole('button', { name: text('shell.form.back') })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: text('shell.form.next') })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: text('shell.studio.cancel') })).not.toBeInTheDocument()
+      await user.type(screen.getByRole('textbox', { name: 'Headline' }), 'Pen')
       expect(screen.queryByTestId('form-save-bar')).not.toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: text('shell.studio.save') })).not.toBeInTheDocument()
     })
 
     it('moves on with Next and shows Back, and the save bar after a change, on the last step', async () => {
@@ -2545,13 +2584,13 @@ describe('FormWidget', () => {
       stubFetch()
       const user = await renderSteps()
 
-      await user.click(screen.getByRole('button', { name: 'Next' }))
+      await user.click(screen.getByRole('button', { name: text('shell.form.next') }))
 
       expect(await screen.findByLabelText('Priority')).toBeInTheDocument()
-      expect(screen.queryByRole('textbox', { name: 'Title' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('textbox', { name: 'Headline' })).not.toBeInTheDocument()
       expect(screen.getByTestId('steps-bar').querySelector('[aria-current="step"]')).toHaveTextContent('Step two')
-      expect(screen.getByRole('button', { name: 'Back' })).toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Next' })).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: text('shell.form.back') })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: text('shell.form.next') })).not.toBeInTheDocument()
       expect(screen.queryByTestId('form-save-bar')).not.toBeInTheDocument()
       await user.type(screen.getByLabelText('Priority'), '5')
       expect(await screen.findByTestId('form-save-bar')).toBeInTheDocument()
@@ -2564,19 +2603,19 @@ describe('FormWidget', () => {
       stubFetch()
       const user = await renderSteps()
 
-      await user.click(screen.getByRole('button', { name: 'Next' }))
+      await user.click(screen.getByRole('button', { name: text('shell.form.next') }))
       expect(await screen.findByTestId('field-error-title')).toHaveTextContent('Required.')
-      expect(screen.getByRole('textbox', { name: 'Title' })).toHaveFocus()
+      expect(screen.getByRole('textbox', { name: 'Headline' })).toHaveFocus()
       expect(screen.queryByLabelText('Priority')).not.toBeInTheDocument()
 
-      await user.type(screen.getByRole('textbox', { name: 'Title' }), 'Pen')
-      await user.click(screen.getByRole('button', { name: 'Next' }))
+      await user.type(screen.getByRole('textbox', { name: 'Headline' }), 'Pen')
+      await user.click(screen.getByRole('button', { name: text('shell.form.next') }))
       await user.type(await screen.findByLabelText('Priority'), '5')
-      await user.click(screen.getByRole('button', { name: 'Back' }))
+      await user.click(screen.getByRole('button', { name: text('shell.form.back') }))
 
-      expect(await screen.findByRole('textbox', { name: 'Title' })).toHaveValue('Pen')
+      expect(await screen.findByRole('textbox', { name: 'Headline' })).toHaveValue('Pen')
       expect(screen.queryByLabelText('Priority')).not.toBeInTheDocument()
-      await user.click(screen.getByRole('button', { name: 'Next' }))
+      await user.click(screen.getByRole('button', { name: text('shell.form.next') }))
       expect(await screen.findByLabelText('Priority')).toHaveValue('5')
     })
 
@@ -2585,7 +2624,7 @@ describe('FormWidget', () => {
       stubFetch()
       const user = await renderSteps()
 
-      await user.type(screen.getByRole('textbox', { name: 'Title' }), 'Pen{Enter}')
+      await user.type(screen.getByRole('textbox', { name: 'Headline' }), 'Pen{Enter}')
 
       expect(await screen.findByLabelText('Priority')).toBeInTheDocument()
     })
@@ -2602,7 +2641,7 @@ describe('FormWidget', () => {
         return new Response(historyJson, { status: 200 })
       })
 
-      await user.click(screen.getByRole('button', { name: 'Next' }))
+      await user.click(screen.getByRole('button', { name: text('shell.form.next') }))
 
       expect(await screen.findByLabelText('Priority')).toBeInTheDocument()
       expect(warn).toHaveBeenCalled()
@@ -2614,10 +2653,10 @@ describe('FormWidget', () => {
       const requests = stubFetch({ status: 201, body: noteJson('Pen', 1) })
       const user = await renderSteps()
 
-      await user.type(screen.getByRole('textbox', { name: 'Title' }), 'Pen')
-      await user.click(screen.getByRole('button', { name: 'Next' }))
+      await user.type(screen.getByRole('textbox', { name: 'Headline' }), 'Pen')
+      await user.click(screen.getByRole('button', { name: text('shell.form.next') }))
       await user.type(await screen.findByLabelText('Priority'), '5')
-      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await user.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
       await waitFor(() => expect(requests()).toHaveLength(1))
       expect(requests()[0]).toEqual({
@@ -2634,14 +2673,14 @@ describe('FormWidget', () => {
         body: '{"title":"Invalid","status":400,"errors":{"/values/title":["Too long."]}}',
       })
       const user = await renderSteps()
-      await user.click(screen.getByRole('button', { name: 'Next' }))
+      await user.click(screen.getByRole('button', { name: text('shell.form.next') }))
       await user.type(await screen.findByLabelText('Priority'), '5')
-      await user.click(await screen.findByRole('button', { name: 'Save' }))
+      await user.click(await screen.findByRole('button', { name: text('shell.studio.save') }))
 
       expect(await screen.findByTestId('field-error-title')).toHaveTextContent('Too long.')
       expect(screen.queryByLabelText('Priority')).not.toBeInTheDocument()
       expect(screen.getByTestId('steps-bar').querySelector('[aria-current="step"]')).toHaveTextContent('Step one')
-      const title = screen.getByRole('textbox', { name: 'Title' })
+      const title = screen.getByRole('textbox', { name: 'Headline' })
       expect(title).toHaveFocus()
       expect(title).toHaveAttribute('aria-invalid', 'true')
     })
@@ -2653,14 +2692,14 @@ describe('FormWidget', () => {
         body: '{"title":"Invalid","status":400,"errors":{"":["Save refused."],"/values/title":["Too long."]}}',
       })
       const user = await renderSteps()
-      await user.click(screen.getByRole('button', { name: 'Next' }))
+      await user.click(screen.getByRole('button', { name: text('shell.form.next') }))
       await user.type(await screen.findByLabelText('Priority'), '5')
-      await user.click(await screen.findByRole('button', { name: 'Save' }))
+      await user.click(await screen.findByRole('button', { name: text('shell.studio.save') }))
 
       expect(await screen.findByTestId('form-error')).toHaveFocus()
       expect(within(screen.getByTestId('form-error')).getByRole('alert')).toHaveTextContent('Save refused.')
       expect(screen.getByTestId('steps-bar').querySelector('[aria-current="step"]')).toHaveTextContent('Step one')
-      const title = screen.getByRole('textbox', { name: 'Title' })
+      const title = screen.getByRole('textbox', { name: 'Headline' })
       expect(title).toHaveAttribute('aria-invalid', 'true')
       expect(title).not.toHaveFocus()
     })
@@ -2672,15 +2711,15 @@ describe('FormWidget', () => {
         body: '{"title":"Invalid","status":400,"errors":{"":["Save refused."]}}',
       })
       const user = await renderSteps()
-      await user.click(screen.getByRole('button', { name: 'Next' }))
+      await user.click(screen.getByRole('button', { name: text('shell.form.next') }))
       await user.type(await screen.findByLabelText('Priority'), '5')
-      await user.click(await screen.findByRole('button', { name: 'Save' }))
+      await user.click(await screen.findByRole('button', { name: text('shell.studio.save') }))
       expect(await screen.findByTestId('form-error')).toHaveFocus()
 
-      await user.click(screen.getByRole('button', { name: 'Back' }))
-      expect(await screen.findByRole('textbox', { name: 'Title' })).toHaveFocus()
+      await user.click(screen.getByRole('button', { name: text('shell.form.back') }))
+      expect(await screen.findByRole('textbox', { name: 'Headline' })).toHaveFocus()
 
-      await user.click(screen.getByRole('button', { name: 'Next' }))
+      await user.click(screen.getByRole('button', { name: text('shell.form.next') }))
       expect(await screen.findByLabelText('Priority')).toHaveFocus()
     })
 
@@ -2691,12 +2730,12 @@ describe('FormWidget', () => {
         body: '{"title":"Invalid","status":400,"errors":{"/values/title":["Too long."]}}',
       })
       const user = await renderSteps()
-      await user.click(screen.getByRole('button', { name: 'Next' }))
+      await user.click(screen.getByRole('button', { name: text('shell.form.next') }))
       await user.type(await screen.findByLabelText('Priority'), '5')
-      await user.click(await screen.findByRole('button', { name: 'Save' }))
+      await user.click(await screen.findByRole('button', { name: text('shell.studio.save') }))
       expect(await screen.findByTestId('field-error-title')).toHaveTextContent('Too long.')
 
-      await user.type(screen.getByRole('textbox', { name: 'Title' }), 'x')
+      await user.type(screen.getByRole('textbox', { name: 'Headline' }), 'x')
 
       await waitFor(() => expect(screen.getByTestId('field-error-title')).toHaveTextContent('Required.'))
       expect(screen.queryByText('Too long.')).not.toBeInTheDocument()
@@ -2709,9 +2748,9 @@ describe('FormWidget', () => {
       stubFetch()
       const user = await renderSteps()
 
-      await user.type(await screen.findByRole('textbox', { name: 'Title' }), 'Pen')
-      expect(await screen.findByRole('button', { name: 'Save' })).toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Next' })).not.toBeInTheDocument()
+      await user.type(await screen.findByRole('textbox', { name: 'Headline' }), 'Pen')
+      expect(await screen.findByRole('button', { name: text('shell.studio.save') })).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: text('shell.form.next') })).not.toBeInTheDocument()
       expect(screen.queryByText('Step two')).not.toBeInTheDocument()
     })
   })
@@ -2725,7 +2764,7 @@ describe('FormWidget', () => {
 
       stubFetch()
       renderForm(null, actionWidget)
-      expect(await screen.findByRole('textbox', { name: 'Title' })).toHaveValue('')
+      expect(await screen.findByRole('textbox', { name: 'Headline' })).toHaveValue('')
       expect(screen.queryByRole('button', { name: 'Close note' })).toBeNull()
     })
 
@@ -2760,9 +2799,9 @@ describe('FormWidget', () => {
       expect(action).toHaveStyle({ borderColor: designTokensFor('light').colour.primaryText })
       expect(buttonVariant(open)).toBe('outlined')
       expect(open).not.toHaveStyle({ borderColor: designTokensFor('light').colour.primaryText })
-      expect(within(heading).queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
+      expect(within(heading).queryByRole('button', { name: text('shell.actionRow.more') })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: text('shell.studio.save') })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: text('shell.studio.cancel') })).not.toBeInTheDocument()
     })
 
     const secondStart = {
@@ -2787,7 +2826,7 @@ describe('FormWidget', () => {
       expect(within(heading).queryByRole('button', { name: 'noteArchive.action' })).not.toBeInTheDocument()
       expect(within(heading).queryByRole('button', { name: 'note.open' })).not.toBeInTheDocument()
 
-      await userEvent.click(within(heading).getByRole('button', { name: 'More actions' }))
+      await userEvent.click(within(heading).getByRole('button', { name: text('shell.actionRow.more') }))
       const entries = await screen.findAllByRole('menuitem')
       expect(entries.map((entry) => entry.textContent)).toEqual(['noteArchive.action', 'note.open'])
 
@@ -2805,7 +2844,9 @@ describe('FormWidget', () => {
       renderForm(noteId, threeActions, undefined, undefined, null, undefined, false, true)
 
       await userEvent.click(
-        await within(await screen.findByTestId('page-actions')).findByRole('button', { name: 'More actions' }),
+        await within(await screen.findByTestId('page-actions')).findByRole('button', {
+          name: text('shell.actionRow.more'),
+        }),
       )
       await userEvent.click(await screen.findByRole('menuitem', { name: 'note.open' }))
 
@@ -2822,7 +2863,7 @@ describe('FormWidget', () => {
       expect(first).toHaveAttribute('data-action', 'actions/0')
       expect(second).toHaveAttribute('data-action', 'actions/1')
       expect(third).toHaveAttribute('data-action', 'actions/2')
-      expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: text('shell.actionRow.more') })).not.toBeInTheDocument()
     })
 
     it('draws the actions at the top of the form on the right when there is no page heading', async () => {
@@ -2909,7 +2950,7 @@ describe('FormWidget', () => {
 
       await userEvent.click(await screen.findByRole('button', { name: 'note.open' }))
 
-      expect(await screen.findByTestId('form-error')).toHaveTextContent('The page could not be opened.')
+      expect(await screen.findByTestId('form-error')).toHaveTextContent(text('shell.navigate.failed'))
       expect(screen.getByTestId('location')).toHaveTextContent(`/e2e/noteform/${noteId}`)
       expect(requests().map((request) => request.url)).toEqual([
         `${recordsPath}/${noteId}`,
@@ -2930,7 +2971,7 @@ describe('FormWidget', () => {
       }
       stubFetch({ status: 200, body: noteJson('Buy paper', 1) })
       const { unmount } = renderForm(null, { ...actionWidget, actions: [navigateAction] })
-      expect(await screen.findByRole('textbox', { name: 'Title' })).toHaveValue('')
+      expect(await screen.findByRole('textbox', { name: 'Headline' })).toHaveValue('')
       expect(screen.queryByRole('button', { name: 'note.open' })).toBeNull()
       unmount()
 
@@ -2949,8 +2990,8 @@ describe('FormWidget', () => {
       renderForm(noteId, { ...actionWidget, access: { actions: ['read'], createFields: [], updateFields: [] } })
 
       expect(await screen.findByRole('button', { name: 'Close note' })).toBeEnabled()
-      expect(screen.queryByRole('textbox', { name: 'Title' })).not.toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('textbox', { name: 'Headline' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: text('shell.studio.save') })).not.toBeInTheDocument()
     })
 
     it('starts the process without a save when nothing changed, then shows a message and reloads', async () => {
@@ -2963,8 +3004,10 @@ describe('FormWidget', () => {
 
       await userEvent.click(await screen.findByRole('button', { name: 'Close note' }))
 
-      expect(await screen.findByTestId('form-started')).toHaveTextContent('The process has started.')
-      await waitFor(() => expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('Closed by the process'))
+      expect(await screen.findByTestId('form-started')).toHaveTextContent(text('shell.form.processStarted'))
+      await waitFor(() =>
+        expect(screen.getByRole('textbox', { name: 'Headline' })).toHaveValue('Closed by the process'),
+      )
       expect(requests()).toEqual([
         { url: `${recordsPath}/${noteId}`, method: 'GET', body: undefined },
         { url: instancesPath, method: 'POST', body: `{"subjectId":"${noteId}","via":"noteClose.action"}` },
@@ -2981,7 +3024,7 @@ describe('FormWidget', () => {
         { status: 200, body: noteJson('New', 3) },
       )
       renderForm(noteId, actionWidget)
-      const title = await screen.findByRole('textbox', { name: 'Title' })
+      const title = await screen.findByRole('textbox', { name: 'Headline' })
       await userEvent.clear(title)
       await userEvent.type(title, 'New')
 
@@ -3001,7 +3044,7 @@ describe('FormWidget', () => {
         { status: 400, body: '{"title":"Invalid","status":400,"errors":{"/values/title":["Required."]}}' },
       )
       renderForm(noteId, actionWidget)
-      await userEvent.clear(await screen.findByRole('textbox', { name: 'Title' }))
+      await userEvent.clear(await screen.findByRole('textbox', { name: 'Headline' }))
 
       await userEvent.click(screen.getByRole('button', { name: 'Close note' }))
 
@@ -3026,13 +3069,13 @@ describe('FormWidget', () => {
       const action = await screen.findByRole('button', { name: 'Close note' })
 
       await userEvent.click(action)
-      expect(await screen.findByTestId('form-error')).toHaveTextContent('The process could not be started.')
+      expect(await screen.findByTestId('form-error')).toHaveTextContent(text('shell.form.startFailed'))
       await waitFor(() => expect(action).toBeEnabled())
       await userEvent.click(action)
       expect(await screen.findByTestId('form-started')).toBeInTheDocument()
       await waitFor(() => expect(action).toBeEnabled())
       await userEvent.click(action)
-      expect(await screen.findByTestId('form-error')).toHaveTextContent('This record is already in a running process.')
+      expect(await screen.findByTestId('form-error')).toHaveTextContent(text('shell.form.processRunning'))
 
       const [first, second, third] = startKeys()
       expect(first).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
