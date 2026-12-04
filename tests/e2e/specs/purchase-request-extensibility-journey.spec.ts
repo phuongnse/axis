@@ -2,6 +2,7 @@ import { expect, test } from '../test'
 import type { Page } from '@playwright/test'
 import { waitForDialog } from '../dialogs'
 import { fieldLabel } from '../fields'
+import { applicationText } from '../picker-labels'
 import { pickOption } from '../select'
 import {
   appPath,
@@ -14,7 +15,9 @@ import {
   submit,
   webhookDeliveries,
 } from '../purchase-requests'
+import { purchaseRequests } from '../server-settings'
 import { sessionFile, useSession } from '../sessions'
+import { text } from '../texts'
 
 // The requester creates both requests. The approved one reaches the purchasing system stub through the
 // OAuth2 connector and announces itself by a signed webhook. The other one has a receiver that fails.
@@ -24,7 +27,7 @@ const processPath = `${appPath}/processes/PurchaseRequestApproval`
 
 /** Opens the lookup of the reference field `field`, labelled `label`, and picks the row named `name`. */
 async function choose(page: Page, field: string, label: string, name: string) {
-  await page.getByTestId(`reference-${field}`).getByRole('button', { name: 'Choose…', exact: true }).click()
+  await page.getByTestId(`reference-${field}`).getByRole('button', { name: text('shell.form.choose'), exact: true }).click()
   const dialog = await waitForDialog(page)
   await dialog.getByRole('row', { name: new RegExp(name) }).click()
   await expect(dialog).toBeHidden()
@@ -34,22 +37,25 @@ async function choose(page: Page, field: string, label: string, name: string) {
 /** Creates an Operations request with two lines through the form, and returns its title and id. */
 async function createTwoLineRequest(page: Page) {
   const title = `Zz Journey ${Date.now()}-${test.info().retry}`
+  const titleLabel = await applicationText(purchaseRequests, 'purchaseRequest.title')
+  const statusLabel = await applicationText(purchaseRequests, 'purchaseRequest.status')
+  const newLabel = await applicationText(purchaseRequests, 'actions.new')
   const cell = (label: string) => page.getByLabel(fieldLabel(label))
   await page.goto('/purchasing/purchaserequests?pageSize=100&sort=-title')
-  await page.getByRole('button', { name: 'New', exact: true }).click()
+  await page.getByRole('button', { name: newLabel, exact: true }).click()
   await expect(page).toHaveURL(/\/purchasing\/purchaserequestform\/new$/)
-  await page.getByRole('textbox', { name: 'Title', exact: true }).fill(title)
+  await page.getByRole('textbox', { name: titleLabel, exact: true }).fill(title)
   await choose(page, 'department', 'Department', 'Operations')
-  await page.getByRole('button', { name: 'Add row', exact: true }).click()
-  await page.getByRole('button', { name: 'Add row', exact: true }).click()
+  await page.getByRole('button', { name: text('shell.form.addRow'), exact: true }).click()
+  await page.getByRole('button', { name: text('shell.form.addRow'), exact: true }).click()
   await cell('Description 1').fill('Desk lamp')
   await cell('Quantity 1').fill('2')
   await cell('Unit price 1').fill('120')
   await cell('Description 2').fill('Cable tray')
   await cell('Quantity 2').fill('1')
   await cell('Unit price 2').fill('35.50')
-  await pickOption(page.getByRole('combobox', { name: 'Status', exact: true }), 'draft')
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await pickOption(page.getByRole('combobox', { name: statusLabel, exact: true }), 'draft')
+  await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
 
   await expect(page).toHaveURL(/\/purchasing\/purchaserequests\?pageSize=100&sort=-title$/)
   await page.getByRole('row', { name: new RegExp(`${title} `) }).getByRole('link', { name: title, exact: true }).click()
