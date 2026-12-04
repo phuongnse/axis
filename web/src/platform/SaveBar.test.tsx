@@ -8,6 +8,7 @@ import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
 import { followLink, renderGuarded } from '../test/leaveGuard'
 import { SaveBar } from './SaveBar'
+import { text } from '../test/texts'
 
 type BarOptions = Partial<ComponentProps<typeof SaveBar>> & { undoable?: boolean; redoable?: boolean }
 
@@ -58,7 +59,7 @@ describe('SaveBar', () => {
 
       await followLink()
 
-      expect(await screen.findByText('Leave without saving?')).toBeInTheDocument()
+      expect(await screen.findByText(text('shell.studio.leave.title'))).toBeInTheDocument()
       expect(router.state.location.pathname).toBe('/studio')
     })
 
@@ -68,7 +69,7 @@ describe('SaveBar', () => {
       await followLink()
 
       expect(router.state.location.pathname).toBe('/elsewhere')
-      expect(screen.queryByText('Leave without saving?')).not.toBeInTheDocument()
+      expect(screen.queryByText(text('shell.studio.leave.title'))).not.toBeInTheDocument()
     })
   })
 
@@ -82,30 +83,30 @@ describe('SaveBar', () => {
     renderBar()
 
     const bar = screen.getByTestId('studio-save-bar')
-    expect(bar).toHaveTextContent('Unsaved changes')
-    expect(within(bar).getByRole('button', { name: 'Discard' })).toBeEnabled()
-    expect(within(bar).getByRole('button', { name: 'Save' })).toBeEnabled()
+    expect(bar).toHaveTextContent(text('shell.studio.saveBar.unsaved'))
+    expect(within(bar).getByRole('button', { name: text('shell.studio.discard') })).toBeEnabled()
+    expect(within(bar).getByRole('button', { name: text('shell.studio.save') })).toBeEnabled()
   })
 
   it('reads "No unsaved changes" with Redo on, no Discard and Save off while a step can be redone', () => {
     renderBar({ unsaved: false, undoable: false, redoable: true, saveable: false })
 
     const bar = screen.getByTestId('studio-save-bar')
-    expect(bar).toHaveTextContent('No unsaved changes')
-    expect(within(bar).getByRole('button', { name: 'Redo' })).toBeEnabled()
-    expect(within(bar).getByRole('button', { name: 'Undo' })).toBeDisabled()
-    expect(within(bar).queryByRole('button', { name: 'Discard' })).not.toBeInTheDocument()
-    expect(within(bar).getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(bar).toHaveTextContent(text('shell.studio.saveBar.noUnsaved'))
+    expect(within(bar).getByRole('button', { name: text('shell.studio.redo') })).toBeEnabled()
+    expect(within(bar).getByRole('button', { name: text('shell.studio.undo') })).toBeDisabled()
+    expect(within(bar).queryByRole('button', { name: text('shell.studio.discard') })).not.toBeInTheDocument()
+    expect(within(bar).getByRole('button', { name: text('shell.studio.save') })).toBeDisabled()
   })
 
   it('draws no Undo and no Redo when the editor gives none, and still shows Discard and Save', () => {
     renderBar({ history: undefined })
 
     const bar = screen.getByTestId('studio-save-bar')
-    expect(within(bar).queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument()
-    expect(within(bar).queryByRole('button', { name: 'Redo' })).not.toBeInTheDocument()
-    expect(within(bar).getByRole('button', { name: 'Discard' })).toBeEnabled()
-    expect(within(bar).getByRole('button', { name: 'Save' })).toBeEnabled()
+    expect(within(bar).queryByRole('button', { name: text('shell.studio.undo') })).not.toBeInTheDocument()
+    expect(within(bar).queryByRole('button', { name: text('shell.studio.redo') })).not.toBeInTheDocument()
+    expect(within(bar).getByRole('button', { name: text('shell.studio.discard') })).toBeEnabled()
+    expect(within(bar).getByRole('button', { name: text('shell.studio.save') })).toBeEnabled()
   })
 
   it('is not drawn without a change when the editor gives no history', () => {
@@ -123,13 +124,15 @@ describe('SaveBar', () => {
   it('names its Save button by the given test id', () => {
     renderBar({ saveTestId: 'site-save' })
 
-    expect(screen.getByTestId('site-save')).toHaveTextContent('Save')
+    expect(screen.getByTestId('site-save')).toHaveTextContent(text('shell.studio.save'))
   })
 
   it('draws Discard in the destructive tone', () => {
     renderBar()
 
-    expect(within(screen.getByTestId('studio-save-bar')).getByRole('button', { name: 'Discard' })).toHaveStyle({
+    expect(
+      within(screen.getByTestId('studio-save-bar')).getByRole('button', { name: text('shell.studio.discard') }),
+    ).toHaveStyle({
       color: designTokensFor('light').colour.dangerText,
     })
   })
@@ -137,17 +140,17 @@ describe('SaveBar', () => {
   it('turns Undo, Redo and Discard off while a save runs', () => {
     renderBar({ redoable: true, busy: true })
 
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Redo' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Discard' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: text('shell.studio.undo') })).toBeDisabled()
+    expect(screen.getByRole('button', { name: text('shell.studio.redo') })).toBeDisabled()
+    expect(screen.getByRole('button', { name: text('shell.studio.discard') })).toBeDisabled()
   })
 
   it('calls Undo, Redo and Save', async () => {
     const handlers = renderBar({ redoable: true })
 
-    await userEvent.click(screen.getByRole('button', { name: 'Undo' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Redo' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.undo') }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.redo') }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     expect(handlers.onUndo).toHaveBeenCalledOnce()
     expect(handlers.onRedo).toHaveBeenCalledOnce()
@@ -157,10 +160,10 @@ describe('SaveBar', () => {
   it('asks before Discard, and Cancel leaves the changes', async () => {
     const { onDiscard } = renderBar()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.discard') }))
     const dialog = await screen.findByRole('dialog')
-    expect(dialog).toHaveTextContent('Discard all unsaved changes?')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    expect(dialog).toHaveTextContent(text('shell.studio.discardConfirm'))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.cancel') }))
 
     expect(onDiscard).not.toHaveBeenCalled()
   })
@@ -168,10 +171,10 @@ describe('SaveBar', () => {
   it('finishes the Discard dialog in a solid red Discard', async () => {
     renderBar()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.discard') }))
     const dialog = await screen.findByRole('dialog')
 
-    expect(within(dialog).getByRole('button', { name: 'Discard' })).toHaveStyle({
+    expect(within(dialog).getByRole('button', { name: text('shell.studio.discard') })).toHaveStyle({
       background: designTokensFor('light').colour.danger,
     })
   })
@@ -179,9 +182,9 @@ describe('SaveBar', () => {
   it('discards once the dialog is confirmed with Discard', async () => {
     const { onDiscard } = renderBar()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Discard' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.discard') }))
     const dialog = await screen.findByRole('dialog')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Discard' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.discard') }))
 
     expect(onDiscard).toHaveBeenCalledOnce()
   })

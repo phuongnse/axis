@@ -4,11 +4,12 @@ import { useState } from 'react'
 import { describe, expect, it } from 'vitest'
 import { followLink, renderGuarded } from '../test/leaveGuard'
 import { leaveWithoutAsking, onlyEditorViewChanged, useUnsavedChanges, withoutEditorView } from './unsavedChanges'
+import { text } from '../test/texts'
 
 function Editor({ counted = false }: { counted?: boolean }) {
   const [unsaved, setUnsaved] = useState(counted)
   useUnsavedChanges(unsaved)
-  return <button onClick={() => setUnsaved((current) => !current)}>{unsaved ? 'Save' : 'Edit'}</button>
+  return <button onClick={() => setUnsaved((current) => !current)}>{unsaved ? 'Keep' : 'Edit'}</button>
 }
 
 function beforeUnload() {
@@ -33,10 +34,10 @@ describe('useUnsavedChanges', () => {
     expect(router.state.location.search).toBe('?app=A&search=pa&sort=-name&page=2&pageSize=50')
     await act(() => router.navigate(-1))
     await waitFor(() => expect(router.state.location.search).toBe('?app=A'))
-    expect(screen.queryByText('Leave without saving?')).not.toBeInTheDocument()
+    expect(screen.queryByText(text('shell.studio.leave.title'))).not.toBeInTheDocument()
 
     void router.navigate('/studio?app=B&search=pa')
-    expect(await screen.findByText('Leave without saving?')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.studio.leave.title'))).toBeInTheDocument()
     expect(router.state.location.search).toBe('?app=A')
   })
 
@@ -45,8 +46,8 @@ describe('useUnsavedChanges', () => {
 
     await followLink()
 
-    expect(await screen.findByText('Leave without saving?')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Stay' }))
+    expect(await screen.findByText(text('shell.studio.leave.title'))).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.leave.stay') }))
     expect(router.state.location.pathname).toBe('/studio')
   })
 
@@ -54,7 +55,7 @@ describe('useUnsavedChanges', () => {
     const router = renderGuarded(<Editor counted />)
 
     await followLink()
-    await userEvent.click(await screen.findByRole('button', { name: 'Leave' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.leave.leave') }))
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/elsewhere'))
   })
@@ -65,21 +66,21 @@ describe('useUnsavedChanges', () => {
     act(() => {
       void router.navigate('/studio?app=A')
     })
-    expect(await screen.findByText('Leave without saving?')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Stay' }))
+    expect(await screen.findByText(text('shell.studio.leave.title'))).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.leave.stay') }))
     expect(router.state.location.search).toBe('')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Keep' }))
     await startStudio(router)
     await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
     act(() => {
       void router.navigate(-1)
     })
 
-    expect(await screen.findByText('Leave without saving?')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Stay' }))
+    expect(await screen.findByText(text('shell.studio.leave.title'))).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.leave.stay') }))
     expect(router.state.location.search).toBe('?app=A')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Keep' }))
     act(() => {
       void router.navigate(-1)
     })
@@ -89,14 +90,14 @@ describe('useUnsavedChanges', () => {
   it('does not ask while no editor is counted in, or after the changes are saved', async () => {
     const router = renderGuarded(<Editor />)
     await startStudio(router)
-    expect(screen.queryByText('Leave without saving?')).not.toBeInTheDocument()
+    expect(screen.queryByText(text('shell.studio.leave.title'))).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Keep' }))
     await followLink()
 
     expect(router.state.location.pathname).toBe('/elsewhere')
-    expect(screen.queryByText('Leave without saving?')).not.toBeInTheDocument()
+    expect(screen.queryByText(text('shell.studio.leave.title'))).not.toBeInTheDocument()
   })
 
   it('lets a change of the open field through, and still asks for a move to another resource', async () => {
@@ -106,10 +107,10 @@ describe('useUnsavedChanges', () => {
 
     await act(() => router.navigate('/studio?app=A&resource=r1&field=code', { replace: true }))
     expect(router.state.location.search).toBe('?app=A&resource=r1&field=code')
-    expect(screen.queryByText('Leave without saving?')).not.toBeInTheDocument()
+    expect(screen.queryByText(text('shell.studio.leave.title'))).not.toBeInTheDocument()
 
     void router.navigate('/studio?app=A&resource=r2&field=code')
-    expect(await screen.findByText('Leave without saving?')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.studio.leave.title'))).toBeInTheDocument()
     expect(router.state.location.search).toBe('?app=A&resource=r1&field=code')
   })
 
@@ -119,7 +120,7 @@ describe('useUnsavedChanges', () => {
     await act(() => router.navigate('/studio#top'))
 
     expect(router.state.location.hash).toBe('#top')
-    expect(screen.queryByText('Leave without saving?')).not.toBeInTheDocument()
+    expect(screen.queryByText(text('shell.studio.leave.title'))).not.toBeInTheDocument()
   })
 
   it('lets a move through that carries leaveWithoutAsking', async () => {
@@ -128,7 +129,7 @@ describe('useUnsavedChanges', () => {
     await act(() => router.navigate('/studio?app=A', { state: leaveWithoutAsking }))
 
     expect(router.state.location.search).toBe('?app=A')
-    expect(screen.queryByText('Leave without saving?')).not.toBeInTheDocument()
+    expect(screen.queryByText(text('shell.studio.leave.title'))).not.toBeInTheDocument()
   })
 
   it('asks when Back returns to an entry that carries leaveWithoutAsking', async () => {
@@ -141,8 +142,8 @@ describe('useUnsavedChanges', () => {
       void router.navigate(-1)
     })
 
-    expect(await screen.findByText('Leave without saving?')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Stay' }))
+    expect(await screen.findByText(text('shell.studio.leave.title'))).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.leave.stay') }))
     expect(router.state.location.search).toBe('?app=B')
   })
 
@@ -153,14 +154,14 @@ describe('useUnsavedChanges', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Edit' }))
     expect(beforeUnload().defaultPrevented).toBe(true)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Keep' }))
     expect(beforeUnload().defaultPrevented).toBe(false)
   })
 
   it('does nothing where no guard is mounted', () => {
     render(<Editor counted />)
 
-    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Keep' })).toBeInTheDocument()
     expect(beforeUnload().defaultPrevented).toBe(false)
   })
 })

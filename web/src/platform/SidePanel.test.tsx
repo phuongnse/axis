@@ -8,6 +8,7 @@ import { SidePanel } from './SidePanel'
 import { ShellAsideContext } from './shellAsideContext'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
+import { text } from '../test/texts'
 
 let aside: HTMLDivElement | undefined
 
@@ -22,7 +23,7 @@ function renderPanel({ onClose, status, line }: { onClose?: () => void; status?:
           {onClose ? (
             <SidePanel
               id="panel"
-              title="Problems"
+              title="Issues"
               status={status}
               line={line}
               closeNameKey="shell.studio.problems.close"
@@ -33,7 +34,7 @@ function renderPanel({ onClose, status, line }: { onClose?: () => void; status?:
               <p>Body text</p>
             </SidePanel>
           ) : (
-            <SidePanel id="panel" title="Problems" status={status} line={line} testId="panel-test">
+            <SidePanel id="panel" title="Issues" status={status} line={line} testId="panel-test">
               <p>Body text</p>
             </SidePanel>
           )}
@@ -57,7 +58,7 @@ describe('SidePanel', () => {
   it('is drawn in the right column, named by its title', () => {
     renderPanel({ onClose: vi.fn() })
 
-    expect(aside).toContainElement(screen.getByRole('complementary', { name: 'Problems' }))
+    expect(aside).toContainElement(screen.getByRole('complementary', { name: 'Issues' }))
     expect(screen.getByTestId('panel-test')).toHaveAttribute('id', 'panel')
   })
 
@@ -66,7 +67,7 @@ describe('SidePanel', () => {
 
     const body = screen.getByText('Body text').parentElement!
     expect(body).toHaveStyle({ overflowY: 'auto', overscrollBehavior: 'contain', scrollbarGutter: 'stable' })
-    expect(body).not.toContainElement(screen.getByRole('heading', { name: 'Problems' }))
+    expect(body).not.toContainElement(screen.getByRole('heading', { name: 'Issues' }))
     expect(body).not.toContainElement(screen.getByTestId('panel-close'))
   })
 
@@ -74,7 +75,7 @@ describe('SidePanel', () => {
     const onClose = vi.fn()
     renderPanel({ onClose })
 
-    await userEvent.click(screen.getByRole('button', { name: 'Close problems' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.problems.close') }))
 
     expect(onClose).toHaveBeenCalledTimes(1)
   })
@@ -86,23 +87,20 @@ describe('SidePanel', () => {
   })
 
   it('shows its status beside the title', () => {
-    renderPanel({ status: 'Waiting' })
+    renderPanel({ status: 'Paused' })
 
-    expect(screen.getByText('Waiting').parentElement).toContainElement(
-      screen.getByRole('heading', { name: 'Problems' }),
-    )
+    expect(screen.getByText('Paused').parentElement).toContainElement(screen.getByRole('heading', { name: 'Issues' }))
   })
 })
 
 describe('SidePanel line', () => {
   it('shows its line under the title, in the muted colour', () => {
-    renderPanel({ line: 'Calls a connector' })
+    renderPanel({ line: 'Calls a service' })
 
-    const line = screen.getByText('Calls a connector')
+    const line = screen.getByText('Calls a service')
     expect(line).toHaveStyle({ color: designTokensFor('light').colour.textMuted })
     expect(
-      screen.getByRole('heading', { name: 'Problems' }).compareDocumentPosition(line) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+      screen.getByRole('heading', { name: 'Issues' }).compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
   })
 })
@@ -129,7 +127,7 @@ describe('SidePanel at narrow width', () => {
     renderPanel()
 
     expect(screen.getByTestId('panel-test')).toHaveStyle({ width: `${sizeTokens.sidePanel}px` })
-    expect(screen.getByRole('separator', { name: 'Resize panel' })).toBeInTheDocument()
+    expect(screen.getByRole('separator', { name: text('shell.sidePanel.resize') })).toBeInTheDocument()
   })
 
   it('keeps the width stored by the handle, so the panel returns to it when the window widens', () => {
@@ -153,7 +151,7 @@ describe('SidePanel width', () => {
   it('opens at the sidePanel width, with a named handle that reports it', () => {
     renderPanel()
 
-    const handle = screen.getByRole('separator', { name: 'Resize panel' })
+    const handle = screen.getByRole('separator', { name: text('shell.sidePanel.resize') })
     expect(screen.getByTestId('panel-test')).toHaveStyle({ width: `${sizeTokens.sidePanel}px` })
     expect(handle).toHaveAttribute('data-resize-handle')
     expect(handle).toHaveAttribute('aria-orientation', 'vertical')
@@ -164,7 +162,7 @@ describe('SidePanel width', () => {
 
   it('keeps a width set with the arrow keys for a panel mounted afterwards', async () => {
     const first = renderPanel()
-    screen.getByRole('separator', { name: 'Resize panel' }).focus()
+    screen.getByRole('separator', { name: text('shell.sidePanel.resize') }).focus()
 
     await userEvent.keyboard('{ArrowLeft}{ArrowLeft}')
 
@@ -176,12 +174,15 @@ describe('SidePanel width', () => {
     renderPanel()
 
     expect(screen.getByTestId('panel-test')).toHaveStyle({ width: `${widened}px` })
-    expect(screen.getByRole('separator', { name: 'Resize panel' })).toHaveAttribute('aria-valuenow', String(widened))
+    expect(screen.getByRole('separator', { name: text('shell.sidePanel.resize') })).toHaveAttribute(
+      'aria-valuenow',
+      String(widened),
+    )
   })
 
   it('narrows with ArrowRight, but never under the sidePanel width', async () => {
     renderPanel()
-    screen.getByRole('separator', { name: 'Resize panel' }).focus()
+    screen.getByRole('separator', { name: text('shell.sidePanel.resize') }).focus()
 
     await userEvent.keyboard('{ArrowLeft}{ArrowRight}{ArrowRight}')
 
@@ -190,7 +191,7 @@ describe('SidePanel width', () => {
 
   it('goes to the most with End, half the window, and back to the least with Home', async () => {
     renderPanel()
-    screen.getByRole('separator', { name: 'Resize panel' }).focus()
+    screen.getByRole('separator', { name: text('shell.sidePanel.resize') }).focus()
 
     await userEvent.keyboard('{End}')
     expect(screen.getByTestId('panel-test')).toHaveStyle({ width: '640px' })
