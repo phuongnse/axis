@@ -1,4 +1,4 @@
-import { cp, mkdtemp, readFile, rm } from 'node:fs/promises'
+import { cp, mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { expect, test } from '../test'
@@ -12,6 +12,7 @@ import {
   chooseValueSource,
   closeEntityField,
   createResource,
+  deleteResource,
   openEntityField,
   openFormTab,
   openKind,
@@ -436,5 +437,33 @@ test.describe('Studio creates a resource from a starter', () => {
     expect((error as Error).message).toContain('Timeout 15000ms')
     expect((error as Error).message).toContain('Save')
     expect(Date.now() - started).toBeLessThan(20_000)
+  })
+
+  test('the delete helper fails with the answer of a refused delete', async ({ page }) => {
+    await useSession(page, 'author')
+    await page.goto(`${server.url}/studio?app=PurchaseRequests`)
+    await createResource(page, 'event', 'Discarded')
+    await expect(page.getByTestId('studio-resource-details')).toHaveAttribute('data-file', 'events/discarded.json')
+
+    await page.route('**/api/studio/apps/PurchaseRequests/resources/*', async (route) => {
+      if (route.request().method() !== 'DELETE') {
+        await route.fallback()
+        return
+      }
+      await route.fulfill({
+        status: 409,
+        contentType: 'application/problem+json',
+        body: JSON.stringify({ title: 'The resource has changed since this version. Read it again.' }),
+      })
+    })
+    await expect(deleteResource(page)).rejects.toThrow(/409/)
+    expect(await readdir(path.join(copy, 'events'))).toContain('discarded.json')
+
+    // Without the route the same helper deletes for real. The reload clears the conflict alert of the refused delete.
+    await page.unrouteAll({ behavior: 'ignoreErrors' })
+    await page.reload()
+    await expect(page.getByTestId('studio-resource-details')).toHaveAttribute('data-file', 'events/discarded.json')
+    await deleteResource(page)
+    expect(await readdir(path.join(copy, 'events')).catch(() => [])).not.toContain('discarded.json')
   })
 })
