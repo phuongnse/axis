@@ -2,7 +2,10 @@ import { expect, test } from '../test'
 import type { APIRequestContext } from '@playwright/test'
 import { csrfHeaders } from '../csrf'
 import { confirmDialog, waitForDialog } from '../dialogs'
+import { applicationText } from '../picker-labels'
+import { e2eApp } from '../server-settings'
 import { sessionFile, useSession } from '../sessions'
+import { text } from '../texts'
 
 // requester holds the delete grant on notes. The finance-reviewer user reads notes whose title contains
 // 'Shared' and holds no delete grant.
@@ -20,18 +23,19 @@ async function createNote(request: APIRequestContext, title: string) {
 }
 
 test('a user with the delete grant deletes a note after confirming', async ({ page, request }) => {
+  const deleteLabel = await applicationText(e2eApp, 'notes.delete')
   const run = `${Date.now()}-${test.info().retry}`
   const title = `zzz Delete ${run}`
   const note = await createNote(request, title)
 
   await page.goto(deletesPage)
   const row = page.getByRole('row', { name: new RegExp(title) })
-  await row.getByRole('button', { name: 'Delete', exact: true }).click()
+  await row.getByRole('button', { name: deleteLabel, exact: true }).click()
   const dialog = await waitForDialog(page)
-  await expect(dialog).toContainText('Delete this record? This cannot be undone.')
-  await confirmDialog(page, 'Delete')
+  await expect(dialog).toContainText(text('shell.table.deleteConfirm'))
+  await confirmDialog(page, text('shell.table.delete'))
 
-  await expect(page.getByTestId('table-action-done')).toHaveText('The record was deleted.')
+  await expect(page.getByTestId('table-action-done')).toHaveText(text('shell.table.deleted'))
   await expect(row).toHaveCount(0)
   const read = await request.get(`${notesPath}/${note.id}`)
   expect(read.status()).toBe(404)

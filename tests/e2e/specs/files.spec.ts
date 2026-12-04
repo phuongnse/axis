@@ -2,7 +2,10 @@ import { expect, test } from '../test'
 import type { APIRequestContext, Page } from '@playwright/test'
 import { csrfHeaders } from '../csrf'
 import { cellValue } from '../fields'
+import { applicationText } from '../picker-labels'
+import { e2eApp } from '../server-settings'
 import { sessionFile } from '../sessions'
+import { text } from '../texts'
 
 // The record and file APIs need a session with a grant, so these journeys start signed in as the employee requester.
 test.use({ storageState: sessionFile('requester') })
@@ -39,7 +42,7 @@ async function save(page: Page) {
   const saved = page.waitForResponse(
     (response) => response.request().method() === 'PATCH' && response.url().includes('/entities/Asset/records/'),
   )
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
   expect((await saved).status()).toBe(200)
   await expect(page).not.toHaveURL(/assetform/)
 }
@@ -48,6 +51,7 @@ test('a PDF is attached on an asset form, linked in the table and the detail, do
   page,
   request,
 }) => {
+  const nameLabel = await applicationText(e2eApp, 'asset.name')
   const run = `${Date.now()}-${test.info().retry}`
   // Names that sort last come first in a descending sort, so the row is on the first page.
   const name = `Zz receipt ${run}`
@@ -56,7 +60,7 @@ test('a PDF is attached on an asset form, linked in the table and the detail, do
   const asset = await createAsset(request, name)
 
   await page.goto(`/e2e/assetform/${asset.id}`)
-  await expect(page.getByRole('textbox', { name: 'Name', exact: true })).toHaveValue(name)
+  await expect(page.getByRole('textbox', { name: nameLabel, exact: true })).toHaveValue(name)
   await upload(page, 'Upload Receipt', pdf(first))
   await expect(page.getByTestId('file-receipt-announcement')).toHaveText(`Uploaded ${first}`)
   await save(page)
@@ -109,7 +113,7 @@ test('a child row with a file is added on an asset form and its link shows on th
   const asset = await createAsset(request, `Scanner ${run}`)
 
   await page.goto(`/e2e/assetform/${asset.id}`)
-  await page.getByRole('button', { name: 'Add row', exact: true }).click()
+  await page.getByRole('button', { name: text('shell.form.addRow'), exact: true }).click()
   await upload(page, 'Upload File 1', pdf(file))
   await page.getByRole('textbox', { name: 'Note 1', exact: true }).fill('Signed copy')
   await save(page)
