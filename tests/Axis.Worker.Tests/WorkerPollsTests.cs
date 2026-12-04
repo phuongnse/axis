@@ -1,8 +1,9 @@
 using Axis.Core.Telemetry;
+using Axis.Integration.Tests;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit.Sdk;
 
-namespace Axis.Integration.Tests;
+namespace Axis.Worker.Tests;
 
 /// <summary>The round wait of <see cref="WorkerPolls"/> returns once two polls of its own host ran, see docs/testing.md#rules-for-tests.</summary>
 public sealed class WorkerPollsTests
