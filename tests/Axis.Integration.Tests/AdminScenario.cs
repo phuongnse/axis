@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using System.Security.Cryptography;
 using Axis.Admin;
 using Axis.Configuration.Tests;
@@ -174,7 +175,8 @@ internal sealed class AdminScenario(string platform, bool migrated) : IAsyncDisp
         HttpMessageHandler? identityProvider = null,
         IDnsTxtResolver? dnsResolver = null,
         ICertificateWriter? certificateWriter = null,
-        IRouteWriter? routeWriter = null)
+        IRouteWriter? routeWriter = null,
+        IMeterFactory? meterFactory = null)
     {
         var settings = new Dictionary<string, string?>
         {
@@ -212,7 +214,8 @@ internal sealed class AdminScenario(string platform, bool migrated) : IAsyncDisp
             stop?.Token ?? CancellationToken,
             dnsResolver,
             certificateWriter,
-            routeWriter);
+            routeWriter,
+            meterFactory);
         var text = output.ToString()!;
         _texts.Add(text);
         _texts.Add(error.ToString());

@@ -55,6 +55,12 @@ public static class AxisMetrics
     /// <summary>The polls of a tenant by the worker, by whether the poll found work due.</summary>
     public const string WorkerPolls = "axis.worker.polls";
 
+    /// <summary>
+    /// The rounds that the publisher completed, by loop. A round is one pass of the requests loop or of the tests loop over the served
+    /// tenants, see <see href="docs/reference/publisher.md#publisher">the publisher</see>.
+    /// </summary>
+    public const string PublisherRounds = "axis.publisher.rounds";
+
     /// <summary>Whether the last restore check of a tenant's archive passed, 1 or 0, by the source tenant.</summary>
     public const string BackupRestoreCheck = "axis.backup.restore_check";
 

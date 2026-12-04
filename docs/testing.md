@@ -119,8 +119,10 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
     fails with one line: the caller's text, then `Last value:` and the last value read. A string prints as
     it is, a sequence as its items in brackets, such as `[a, b]`, and null as `null`.
   - **Nothing happened.** A check that something did not happen first waits for the signal that the
-    step it watches has run. Oxlint's `axis/wait-for-state` refuses `waitForTimeout` in every
-    Playwright spec and helper under `tests/e2e`.
+    step it watches has run. A .NET test counts one host's counter through `ScopedCounter`, and for the
+    publisher the signal is `axis.publisher.rounds`, see [the publisher](reference/publisher.md#publisher).
+    Oxlint's `axis/wait-for-state` refuses `waitForTimeout` in every Playwright spec and helper under
+    `tests/e2e`.
   - **Page states.** A Playwright step that picks between page states waits until one of them shows,
     through `waitForOneOf` in `tests/e2e/states.ts`. It returns the state's key, and an earlier key wins
     when several show. A step that must reach an end state retries inside `toPass`.
