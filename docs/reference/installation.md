@@ -28,8 +28,8 @@ extensions.
 
 ## Images
 
-Axis ships four host images, `axis-server`, `axis-worker`, `axis-agent` and `axis-admin`, and three package host images that
-build extension packages. All seven are production images. They hold no sample, no sample extension package, no sample module,
+Axis ships four host images, `axis-server`, `axis-worker`, `axis-agent` and `axis-admin`, and four package host images that
+build extension packages. All eight are production images. They hold no sample, no sample extension package, no sample module,
 no development realm, no credential and no source control metadata such as `.git`. The default target of the `Dockerfile` and
 the `compose.yaml` at the repository root build the development images instead, which hold the samples and development credentials and are not for production, see
 [development](../development-services.md#docker-compose). The `compose.yaml` also builds a development Node.js package host that holds the sample packages. `axis-controlplane` is the image of the Axis SaaS control plane and not part of
@@ -55,12 +55,19 @@ Build an image from the repository root with `docker build --target axis-server 
   backup and restore.
 - **Version.** Every image carries the Axis version in the OCI label
   `org.opencontainers.image.version`, and `axis-admin version` prints it.
-- **The package host images.** `axis-package-host-dotnet`, `axis-package-host-node` and `axis-package-host-python` build
-  extension packages, see [building a package](extension-packages.md#building-a-package). Each holds `Axis.PackageHost`, Trivy
-  at the pinned version and one runtime: .NET, Node.js 24 with npm, or Python 3 with pip. Unlike the host images, they need a
+- **The package host images.** `axis-package-host`, `axis-package-host-dotnet`, `axis-package-host-node` and
+  `axis-package-host-python` build extension packages, see [building a package](extension-packages.md#building-a-package). Each
+  holds `Axis.PackageHost` and Trivy at the pinned version. `axis-package-host-dotnet`, `-node` and `-python` hold one runtime
+  each: .NET, Node.js 24 with npm, or Python 3 with pip. `axis-package-host` holds every runtime: .NET, Node.js 24 with npm
+  and Python 3 with pip. Unlike the host images, they need a
   writable root file system for the build, Trivy and npm, read only environment variables and have no `/modules`. Only the build
   needs that root: the `host` command runs on a read-only root.
-- **The package runners.** The `dotnet` image runs the C# runner from `Axis.PackageHost` itself, the `node` image holds the Node.js runner in `/app/sdk/node/` and the `python` image holds the Python runner in `/app/sdk/python/`.
+- **The application package host image.** `application-package-host` runs `axis-package-host`, because it builds, tests and
+  runs an application's packages of every language, see [an application's packages](package-runners.md#an-applications-packages).
+  It runs under gVisor, see [D177](../decisions/d177-the-package-hosts-that-run-an-installations-packages-carry-only-their-runtime-and-one-package-host-image-carries-every-runtime-with-the-build-tools.md). The platform operator builds an installation's package with `axis-package-host` too.
+- **The runner images** _(planned, #5447)_. `axis-package-host-dotnet`, `axis-package-host-node` and `axis-package-host-python`
+  only run an installation's packages, so each holds `Axis.PackageHost`, its one runtime and its runner, and no npm, no pip and no Trivy.
+- **The package runners.** `axis-package-host` holds the Node.js runner in `/app/sdk/node/` and the Python runner in `/app/sdk/python/`. The `dotnet` image runs the C# runner from `Axis.PackageHost` itself, the `node` image holds the Node.js runner in `/app/sdk/node/` and the `python` image holds the Python runner in `/app/sdk/python/`.
   Compose's `package-host-dotnet`, `package-host-python` and `package-host-node` and the chart's `<release>-package-host-dotnet`, `<release>-package-host-python` and `<release>-package-host-node` run the host with `host` on a read-only root, see [on premises](installation-on-premises.md#on-premises) and [in the cloud](installation-in-the-cloud.md#in-the-cloud).
 - **At the customer.** Every package host image takes `connect`, so a customer runs it in its own network as a
   [customer-hosted runner](package-runners.md#customer-hosted-runners).

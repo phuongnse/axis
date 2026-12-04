@@ -25,7 +25,7 @@ package reaches nothing of the host and no binding of another call.
   [the sandbox](#an-applications-packages).
 - **The Python runner.** For a `start` that names a `python` version, the host runs `python3 -I -B <sdk>/axis_runner.py <version
   folder>`. The host picks the runner from the manifest's `language`, and a version whose manifest is missing or does not match the
-  manifest schema starts no runner. The image `axis-package-host-python` holds the SDK at `/app/sdk/python`. The runner moves file
+  manifest schema starts no runner. The images `axis-package-host-python` and `axis-package-host` hold the SDK at `/app/sdk/python`. The runner moves file
   descriptor 1 aside for the protocol and points it at standard error, so a `print` at import or while an operation runs, and a
   library that writes to the descriptor, never reach the protocol stream. The first line after `start` is `ready`.
 - **A worker route to a Python host.** With `Extensions:Isolation` `process`, the worker sends each attempt of a
@@ -282,11 +282,12 @@ An application's package sits in the application's folder, and the tenant's auth
 trusted code, so the platform gives it more limits than an installation's package gets.
 
 - **The sandbox.** The runners run under gVisor (`runsc`), in their own container,
-  `application-package-host`, beside the worker. The Helm chart sets that pod's `runtimeClassName` and
+  `application-package-host`, beside the worker. The container runs `axis-package-host`, which holds every runtime and the
+  build tools, so a package of any language builds, tests and runs there, see [images](installation.md#images). The Helm chart sets that pod's `runtimeClassName` and
   Compose sets that service's `runtime`, so the `package-host-*` containers keep the plain runtime. Compose's
   service sits behind the `application-packages` profile, so an installation without gVisor runs the rest.
   In the chart, `applicationPackageHost.enabled`, off by default, runs `<release>-application-package-host`
-  from `axis-package-host-node` with the templates of the package hosts. It sets `runtimeClassName` from
+  from `axis-package-host` with the templates of the package hosts. It sets `runtimeClassName` from
   `applicationPackageHost.runtimeClassName`, `gvisor` by default, and points the worker and the publisher at it with
   `Extensions__Runners__Application`. Its NetworkPolicy admits publisher pods on TCP 5310 as well as worker pods, and the
   policies of the other hosts admit worker pods only. The chart does not set `Extensions__ApplicationPackages`.

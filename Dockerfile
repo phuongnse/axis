@@ -9,8 +9,8 @@
 # package-host-node-dev image, which the root compose.yaml runs as the Node.js package host, holds the TypeScript one.
 # For local use: the Development environment and the sample credentials are not for production.
 #
-# The targets axis-server, axis-worker, axis-agent, axis-admin, axis-controlplane and axis-package-host-dotnet, -node and
-# -python are the production images. They run the
+# The targets axis-server, axis-worker, axis-agent, axis-admin, axis-controlplane, axis-package-host and
+# axis-package-host-dotnet, -node and -python are the production images. They run the
 # Production environment and hold no sample, sample package, sample module, development realm or
 # credential. Build one with `docker build --target axis-server --build-arg AXIS_VERSION=<version> .`.
 # AXIS_VERSION is the Axis version, which the images carry as the OCI label
@@ -297,6 +297,34 @@ WORKDIR /app
 COPY sdk/python/ ./sdk/python/
 COPY --from=trivy /trivy /usr/local/bin/trivy
 COPY --from=production-build /out/package-host .
+RUN mkdir /extensions
+USER $APP_UID
+ENTRYPOINT ["dotnet", "Axis.PackageHost.dll"]
+
+# The Node.js 24 runtime with npm and the Python 3 runtime with pip of the package host image that holds every runtime, on the
+# .NET runtime base. It is the runtime stage package-host-node with Python 3 and pip added. The stage takes no build argument,
+# so its layer is the same for every Axis version. Its name does not start with axis-, so it is not a production image.
+FROM package-host-node AS package-host-every-runtime
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3 python3-pip \
+    && rm -rf /var/lib/apt/lists/* \
+    && python3 -m pip --version \
+    && node --version \
+    && npm --version
+
+# Production package host for packages of every language: Axis.PackageHost, the .NET runtime of the base image, Node.js with
+# npm, Python 3 with pip, the Node.js runner, the Python runner and SDK, and Trivy. It builds, tests and runs an application's
+# packages of every language, and the platform runs it as application-package-host under gVisor, see
+# docs/reference/installation.md#images and D177. The operator builds a package with it too.
+FROM package-host-every-runtime AS axis-package-host
+ARG AXIS_VERSION
+LABEL org.opencontainers.image.version=$AXIS_VERSION
+ENV DOTNET_ENVIRONMENT=Production Extensions__Path=/extensions
+WORKDIR /app
+COPY --from=trivy /trivy /usr/local/bin/trivy
+COPY --from=production-build /out/package-host .
+COPY sdk/node/ ./sdk/node/
+COPY sdk/python/ ./sdk/python/
 RUN mkdir /extensions
 USER $APP_UID
 ENTRYPOINT ["dotnet", "Axis.PackageHost.dll"]

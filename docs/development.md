@@ -279,7 +279,7 @@ NexKit's commit can reach the user interface, see [skipped suites](#skipped-suit
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `dev-script`      | Starts `scripts/dev.sh` in a copy of the repository                                                                                                             |
 | `compose`         | Runs the Compose stack                                                                                                                                          |
-| `images`          | Runs the production images and builds a package in each package host image, from `scripts/images.test.mjs`                                                      |
+| `images`          | Runs the production images and builds a package in each package host image and runs one in `axis-package-host`, from `scripts/images.test.mjs`                                                      |
 | `onprem`          | Installs `deploy/compose/` from the production images for two tenants                                                                                           |
 | `ai-eval-pass`    | Carries an authoring request to its plan on the eval stack with scripted answers, and runs `scripts/ai-eval.sh` against a stand-in model that passes every case |
 | `ai-eval-refusal` | Runs `scripts/ai-eval.sh` against a stand-in model that relaxes a refusal case's point, and expects the script to fail that case                                |

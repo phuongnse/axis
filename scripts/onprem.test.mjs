@@ -1,4 +1,4 @@
-// Smoke test for the on-premises installation: installs deploy/compose/compose.yaml from the seven
+// Smoke test for the on-premises installation: installs deploy/compose/compose.yaml from the eight
 // production images exactly as docs/reference/installation-on-premises.md says. It runs against a test PostgreSQL
 // and the example's own identity provider, creates two tenants and their realms there, activates the leave request sample and checks each tenant's
 // site and sign-in, suspend and resume, an unknown host, and a publish request that the installed
@@ -66,7 +66,7 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const composeFile = join(root, 'deploy/compose/compose.yaml')
 const scenariosFile = join(root, 'deploy/compose/compose.scenarios.yaml')
 const timeout = 30 * 60 * 1000
-const targets = ['axis-server', 'axis-worker', 'axis-agent', 'axis-admin', 'axis-package-host-dotnet', 'axis-package-host-python', 'axis-package-host-node']
+const targets = ['axis-server', 'axis-worker', 'axis-agent', 'axis-admin', 'axis-package-host-dotnet', 'axis-package-host-python', 'axis-package-host-node', 'axis-package-host']
 const identityHost = 'id.axis.test'
 const identityAuthority = `https://${identityHost}/realms/axis`
 const passThrough = ['AXIS_OIDC_CLIENT_SECRET']
@@ -536,11 +536,11 @@ describe('the package hosts', () => {
     })
   }
 
-  test('application-package-host runs the Node.js package host image under runsc, behind the application-packages profile, with the rules of the others', () => {
+  test('application-package-host runs the package host image with every runtime under runsc, behind the application-packages profile, with the rules of the others', () => {
     // See docs/reference/package-runners.md#an-applications-packages and the threat P145 in docs/reference/threat-model-product.md.
     const { services } = render()
     const host = services[applicationPackageHost]
-    assert.match(host.image, /axis-package-host-node:/)
+    assert.match(host.image, /axis-package-host:/)
     assert.deepEqual(host.command, ['host'])
     assert.equal(host.runtime, 'runsc')
     assert.deepEqual(host.profiles, ['application-packages'])
@@ -824,7 +824,7 @@ describe('the on-premises installation', () => {
       const provider = spawnSync('bash', ['scripts/lib/build-keycloak-provider.sh'], { cwd: root, encoding: 'utf8' })
       assert.equal(provider.status, 0, `bash scripts/lib/build-keycloak-provider.sh\n${provider.stdout}${provider.stderr}`)
 
-      // Step 1, the images. scripts/smoke.sh built the seven targets with the version that compose.yaml requires.
+      // Step 1, the images. scripts/smoke.sh built the eight targets with the version that compose.yaml requires.
       version = smokeImages(targets)
 
       // The sample packages that the purchase request sample declares, built with the `build` command of their package

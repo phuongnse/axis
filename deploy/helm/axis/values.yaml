@@ -62,15 +62,15 @@ packageHost:
         cpu: "1"
         memory: 1Gi
 
-# The application package host runs the packages of an application under gVisor, see
-# docs/reference/package-runners.md#an-applications-packages. It is off by default, so a cluster without a gVisor
+# The application package host runs the packages of an application under gVisor, from the axis-package-host image that holds
+# every runtime and the build tools, see docs/reference/package-runners.md#an-applications-packages. It is off by default, so a cluster without a gVisor
 # RuntimeClass still installs. When it is on, the cluster needs a RuntimeClass named runtimeClassName, the worker and the
 # publisher are pointed at the host, and rendering fails without the RuntimeClass name or either limit. The chart does not set
 # Extensions__ApplicationPackages.
 applicationPackageHost:
   enabled: false
   runtimeClassName: gvisor
-  repository: axis-package-host-node
+  repository: axis-package-host
   replicas: 1
   resources:
     limits:

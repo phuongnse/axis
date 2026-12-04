@@ -4,11 +4,12 @@
 # - dev-script: scripts/dev.test.mjs starts scripts/dev.sh in a copy of the repository and stops it.
 # - compose: scripts/compose.test.mjs builds the image and runs the Compose stack on free ports.
 # - images: scripts/images.test.mjs checks the production images axis-server, axis-worker, axis-agent, axis-admin,
-#   axis-controlplane and axis-package-host-dotnet, -node and -python, runs the hosts read-only against a throwaway
+#   axis-controlplane, axis-package-host and axis-package-host-dotnet, -node and -python, runs the hosts read-only against a throwaway
 #   PostgreSQL that serves TLS, with SSL Mode=VerifyFull in their connection strings and a wrapped installation key with a key
 #   file, starts the control plane with one
 #   cell from the settings and file paths that its Helm chart renders, and builds the test package of each
-#   language in its package host image.
+#   language in its package host image, and runs an operation of the Python and the Node.js test package in a runner of
+#   axis-package-host.
 # - onprem: scripts/onprem.test.mjs installs deploy/compose/compose.yaml from the production images as
 #   docs/reference/installation-on-premises.md says, against a test PostgreSQL over TLS and the example's own identity
 #   provider, which the TLS proxy serves on a host of its own. Every

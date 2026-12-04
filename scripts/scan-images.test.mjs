@@ -101,6 +101,7 @@ describe('scripts/scan-images.sh', () => {
       'axis-agent',
       'axis-admin',
       'axis-controlplane',
+      'axis-package-host',
       'axis-package-host-dotnet',
       'axis-package-host-node',
       'axis-package-host-python',
@@ -151,6 +152,12 @@ describe('scripts/scan-images.sh', () => {
       assert.match(result.stdout, new RegExp(`axis-package-host-${language}:scan\\s+high\\s+libc6 2\\.36-9\\+deb12u1\\s+CVE-2023-4911`))
     })
   }
+
+  test('fails on a high finding in the package host image with every runtime', () => {
+    const result = scan({ TRIVY_FIXTURE_axis_package_host: `${fixtures}trivy-high.json` })
+    assert.equal(result.status, 1)
+    assert.match(result.stdout, /axis-package-host:scan\s+high\s+libc6 2\.36-9\+deb12u1\s+CVE-2023-4911/)
+  })
 
   test('fails on a critical finding in the identity provider image', () => {
     const result = scan({ TRIVY_FIXTURE_keycloak: `${fixtures}trivy-critical.json` })
