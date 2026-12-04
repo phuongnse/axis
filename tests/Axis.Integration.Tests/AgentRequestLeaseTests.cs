@@ -1,9 +1,11 @@
+using System.Globalization;
 using Axis.Agent;
 using Axis.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using static Axis.Server.Tests.Polling;
 
@@ -154,9 +156,13 @@ public sealed class AgentRequestLeaseTests(PostgreSqlFixture database) : IClassF
     {
         var (connectionString, requestId) = await CreateRequestAsync("planning");
         string? claimed = null;
-        var planning = new TestStep("planning", "plan", "awaitingApproval", async (_, token) =>
+        var planning = new TestStep("planning", "plan", "awaitingApproval", async (_, _) =>
         {
-            await Task.Delay(_options.Lease + TimeSpan.FromSeconds(1), token);
+            // The step runs past its first lease. The host renews the claim while the step runs, so the claim still holds at its end.
+            await WaitForAsync(
+                () => ScalarAsync(connectionString, $"SELECT now() > started_at + make_interval(secs => {_options.Lease.TotalSeconds.ToString(CultureInfo.InvariantCulture)}) FROM axis.authoring_request_steps WHERE request_id = '{requestId}' AND finished_at IS NULL"),
+                passed => passed == "True",
+                "The step did not outlast its first lease by the database clock.");
             claimed = await ScalarAsync(connectionString, $"SELECT claimed_until > now() FROM axis.authoring_requests WHERE id = '{requestId}'");
         });
         await using var host = BuildAgent(connectionString, new LogCollector(), planning);
@@ -198,7 +204,10 @@ public sealed class AgentRequestLeaseTests(PostgreSqlFixture database) : IClassF
         var (connectionString, requestId) = await CreateRequestAsync("working");
         await using var host = BuildAgent(connectionString, new LogCollector());
         await host.StartAsync(CancellationToken);
-        await Task.Delay(TimeSpan.FromMilliseconds(500), CancellationToken);
+
+        // With no step registered, the agent's work returns at once, so its background service ends. A host that claimed would keep working.
+        var service = host.Services.GetServices<IHostedService>().OfType<BackgroundService>().Single(s => s.GetType().Assembly == typeof(AuthoringLoopOptions).Assembly);
+        await WaitForAsync(() => service.ExecuteTask?.Status, status => status == TaskStatus.RanToCompletion, "The agent host with no step did not end its work.");
 
         Assert.Equal("working|0|-", await RequestAsync(connectionString, requestId));
     }

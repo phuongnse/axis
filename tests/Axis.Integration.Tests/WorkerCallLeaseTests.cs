@@ -49,14 +49,25 @@ public sealed class WorkerCallLeaseTests(PostgreSqlFixture database) : IClassFix
         var tenant = await PrepareTenantAsync("a");
         var platform = await database.CreateDatabaseAsync("call_lease_platform", CancellationToken);
         await SeedPlatformAsync(platform, tenant);
-        var calls = new CallCounter();
+        // The calls wait on a gate, so the quota stays full while the test checks the poll rounds.
+        var calls = new CallCounter(held: true);
         await EnqueueAsync(tenant, ProcessStarts.ConnectorCallWorkItemKind, 3);
         await EnqueueAsync(tenant, ProcessStarts.PackageCallWorkItemKind, 2);
         await using var first = BuildWorker(platform, calls, "2");
         await using var second = BuildWorker(platform, calls, "2");
+        using var firstPolls = new WorkerPolls(first.Services);
+        using var secondPolls = new WorkerPolls(second.Services);
 
         await first.StartAsync(CancellationToken);
         await second.StartAsync(CancellationToken);
+        await WaitForAsync(() => calls.Running, running => running == 2, "The quota of two did not take two calls at once.");
+
+        // Both workers run a whole poll round while the two calls hold the quota. No third call starts in that time.
+        await firstPolls.WaitForRoundAsync();
+        await secondPolls.WaitForRoundAsync();
+        Assert.Equal(2, calls.Started);
+
+        calls.Release();
         await WaitForAsync(async () => await ItemsAsync(tenant), items => items == 0, "The calls did not all finish.", TimeSpan.FromSeconds(60));
 
         Assert.Equal(5, calls.Started);
@@ -80,10 +91,13 @@ public sealed class WorkerCallLeaseTests(PostgreSqlFixture database) : IClassFix
         await EnqueueAsync(b, ProcessStarts.ConnectorCallWorkItemKind, 2);
         await EnqueueAsync(b, RecordKind, 1);
         await using var app = BuildWorker(platform, calls, "1");
+        using var polls = new WorkerPolls(app.Services, tenants: 2);
 
         await app.StartAsync(CancellationToken);
         await WaitForAsync(async () => await ItemsAsync(b), items => items == 0, "The work of the other tenant did not run.");
-        await Task.Delay(TimeSpan.FromMilliseconds(500), CancellationToken);
+
+        // A whole round of both tenants after the other tenant's work ran, so a claim of tenant a's calls would have happened by now.
+        await polls.WaitForRoundAsync();
 
         Assert.Equal(2, await ItemsAsync(a));
         Assert.Equal(2, await UnclaimedAsync(a));
@@ -116,8 +130,8 @@ public sealed class WorkerCallLeaseTests(PostgreSqlFixture database) : IClassFix
         builder.Logging.AddProvider(new LogCollector());
         builder.Services.AddAxisWorker(builder.Configuration, builder.Environment);
         builder.Services.RemoveAll<IExternalWorkItemHandler>();
-        builder.Services.AddSingleton<IExternalWorkItemHandler>(new SlowCallHandler(ProcessStarts.ConnectorCallWorkItemKind, calls));
-        builder.Services.AddSingleton<IExternalWorkItemHandler>(new SlowCallHandler(ProcessStarts.PackageCallWorkItemKind, calls));
+        builder.Services.AddSingleton<IExternalWorkItemHandler>(new HeldCallHandler(ProcessStarts.ConnectorCallWorkItemKind, calls));
+        builder.Services.AddSingleton<IExternalWorkItemHandler>(new HeldCallHandler(ProcessStarts.PackageCallWorkItemKind, calls));
         builder.Services.AddSingleton<IWorkItemHandler, NothingHandler>();
         var app = builder.Build();
         app.MapHostHealth();
@@ -203,12 +217,30 @@ public sealed class WorkerCallLeaseTests(PostgreSqlFixture database) : IClassFix
 
     private sealed record CallTenant(string Id, string DatabaseHost, int DatabasePort, string DatabaseName, string Role, string Password, string SchemaConnectionString);
 
-    /// <summary>Counts the calls that run at once, across every worker that shares it.</summary>
+    /// <summary>
+    /// Counts the calls that run at once, across every worker that shares it. A call waits on <see cref="Gate"/>. The gate is open
+    /// unless the counter is built with <c>held: true</c>, and <see cref="Release"/> opens it.
+    /// </summary>
     private sealed class CallCounter
     {
+        private readonly TaskCompletionSource _gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private int _running;
         private int _maximum;
         private int _started;
+
+        public CallCounter(bool held = false)
+        {
+            if (!held)
+            {
+                _gate.SetResult();
+            }
+        }
+
+        /// <summary>Completes when the calls may finish.</summary>
+        public Task Gate => _gate.Task;
+
+        /// <summary>The calls running now.</summary>
+        public int Running => Volatile.Read(ref _running);
 
         public int Maximum => Volatile.Read(ref _maximum);
 
@@ -225,10 +257,12 @@ public sealed class WorkerCallLeaseTests(PostgreSqlFixture database) : IClassFix
         }
 
         public void Leave() => Interlocked.Decrement(ref _running);
+
+        public void Release() => _gate.TrySetResult();
     }
 
-    /// <summary>Stands in for a connector call or a package call handler: it takes a while, deletes its item and reports it completed.</summary>
-    private sealed class SlowCallHandler(string kind, CallCounter calls) : IExternalWorkItemHandler
+    /// <summary>Stands in for a connector call or a package call handler: it runs until the gate opens, deletes its item and reports it completed.</summary>
+    private sealed class HeldCallHandler(string kind, CallCounter calls) : IExternalWorkItemHandler
     {
         public string Kind => kind;
 
@@ -237,7 +271,7 @@ public sealed class WorkerCallLeaseTests(PostgreSqlFixture database) : IClassFix
             calls.Enter();
             try
             {
-                await Task.Delay(TimeSpan.FromMilliseconds(400), cancellationToken);
+                await calls.Gate.WaitAsync(cancellationToken);
                 await using var command = new NpgsqlCommand("DELETE FROM axis.process_work_items WHERE id = @id", connection);
                 command.Parameters.AddWithValue("id", item.Id);
                 await command.ExecuteNonQueryAsync(cancellationToken);

@@ -74,9 +74,6 @@ public sealed class ProvisioningPurgeJobTests(KeycloakFixture keycloak, PostgreS
                 count => count is 1L,
                 "The purge job did not end.",
                 TimeSpan.FromSeconds(180));
-
-            // More rounds follow before the publisher stops. The tenant is gone, so none of them queues a purge.
-            await Task.Delay(TimeSpan.FromSeconds(3), CancellationToken);
         }
         finally
         {

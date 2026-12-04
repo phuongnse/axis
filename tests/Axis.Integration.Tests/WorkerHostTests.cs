@@ -28,9 +28,6 @@ public sealed class WorkerHostTests(PostgreSqlFixture database) : IClassFixture<
     private static readonly TimeSpan _shortLease = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan _longLease = TimeSpan.FromSeconds(30);
 
-    // Long enough for a one second lease to have expired by the database clock.
-    private static readonly TimeSpan _afterShortLease = TimeSpan.FromSeconds(1.5);
-
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -137,7 +134,7 @@ public sealed class WorkerHostTests(PostgreSqlFixture database) : IClassFixture<
         using var host = BuildHost("worker", logs, new Dictionary<string, string?> { ["Worker:PollInterval"] = "00:01:00" }, ("a", tenantA));
         await host.StartAsync(CancellationToken);
 
-        // Each step takes 50 ms and the poll runs once a minute, so a step that waits for a poll would not end the chain in time.
+        // The poll runs once a minute and the wait gives up after 30 seconds, so a step that waited for a poll would not end the chain.
         await WaitForAsync(
             async () => (Runs: await CountAsync(tenantA, "test_runs"), Items: await CountAsync(tenantA, "axis.process_work_items")),
             state => state.Runs == ChainHandler.Length && state.Items == 0,
@@ -160,7 +157,8 @@ public sealed class WorkerHostTests(PostgreSqlFixture database) : IClassFixture<
         Assert.Equal(item, claimed?.Id);
         Assert.False(await workerB.Runner.RunNextAsync("a", _longLease, CancellationToken));
 
-        await Task.Delay(_afterShortLease, CancellationToken);
+        await using var dataSource = NpgsqlDataSource.Create(tenantA);
+        await WorkItemLeases.WaitUntilEndedAsync(dataSource, item);
 
         Assert.True(await workerB.Runner.RunNextAsync("a", _longLease, CancellationToken));
         Assert.Equal([new Run(item, "a", "B")], await RunsAsync(tenantA));
@@ -177,7 +175,8 @@ public sealed class WorkerHostTests(PostgreSqlFixture database) : IClassFixture<
         await using var workerB = CreateRunner("B", tenantA);
 
         var claimedByA = await workerA.Runner.ClaimAsync("a", _shortLease, CancellationToken);
-        await Task.Delay(_afterShortLease, CancellationToken);
+        await using var dataSource = NpgsqlDataSource.Create(tenantA);
+        await WorkItemLeases.WaitUntilEndedAsync(dataSource, claimedByA!.Id);
         var claimedByB = await workerB.Runner.ClaimAsync("a", _longLease, CancellationToken);
 
         Assert.NotNull(claimedByA);
@@ -211,11 +210,12 @@ public sealed class WorkerHostTests(PostgreSqlFixture database) : IClassFixture<
         var logs = new LogCollector();
         using (var host = BuildHost("worker", logs, ("a", tenantA), ("b", tenantB)))
         {
+            using var polls = new WorkerPolls(host.Services, tenants: 2);
             await host.StartAsync(CancellationToken);
             await WaitForAsync(async () => (RunsA: await CountAsync(tenantA, "test_runs"), RunsB: await CountAsync(tenantB, "test_runs")), state => state.RunsA == 3 && state.RunsB == 3, "The work did not run three times for each tenant.");
 
-            // Another poll of both tenants, so a claim of the stray item would have happened by now.
-            await Task.Delay(TimeSpan.FromMilliseconds(200), CancellationToken);
+            // A whole round of both tenants after the work ran, so a claim of the stray item would have happened by now.
+            await polls.WaitForRoundAsync();
             await host.StopAsync(CancellationToken);
         }
 
@@ -372,14 +372,18 @@ public sealed class WorkerHostTests(PostgreSqlFixture database) : IClassFixture<
     public async Task Worker_started_before_the_migrations_waits_then_claims_work_once_they_are_applied()
     {
         var tenantA = await CreateTenantDatabaseAsync("worker_before_migrations", migrate: false);
+        var tenantB = await CreateTenantDatabaseAsync("worker_before_migrations_b");
         var logs = new LogCollector();
-        using var host = BuildHost("worker", logs, ("a", tenantA));
+        using var host = BuildHost("worker", logs, ("a", tenantA), ("b", tenantB));
+
+        // Only tenant b is ready, so its polls count the rounds. A tenant that is not migrated records no poll.
+        using var polls = new WorkerPolls(host.Services);
         await host.StartAsync(CancellationToken);
 
         await WaitForAsync(() => logs.Entries.FirstOrDefault(entry => entry == "Information: Waiting for the database of tenant a to be migrated."), entry => entry is not null, "The worker did not wait for the migration of tenant a.");
 
-        // Two more poll intervals, so a failing poll would have logged an error by now.
-        await Task.Delay(TimeSpan.FromMilliseconds(100), CancellationToken);
+        // Tenant a is checked before tenant b in every round, so two polls of tenant b cover a whole round of checks of tenant a.
+        await polls.WaitForRoundAsync();
         Assert.DoesNotContain(logs.Entries, entry => entry.StartsWith("Error", StringComparison.Ordinal));
 
         await MigrateAsync(tenantA);
@@ -591,7 +595,7 @@ public sealed class WorkerHostTests(PostgreSqlFixture database) : IClassFixture<
             Task.CompletedTask;
     }
 
-    /// <summary>Records a run, takes 50 ms, and queues the next item of the chain in the same transaction until the chain has its length.</summary>
+    /// <summary>Records a run and queues the next item of the chain in the same transaction until the chain has its length.</summary>
     private sealed class ChainHandler : IWorkItemHandler
     {
         public const int Length = 20;
@@ -610,7 +614,6 @@ public sealed class WorkerHostTests(PostgreSqlFixture database) : IClassFixture<
                 await command.ExecuteNonQueryAsync(cancellationToken);
             }
 
-            await Task.Delay(TimeSpan.FromMilliseconds(50), cancellationToken);
             long runs;
             await using (var command = new NpgsqlCommand("SELECT count(*) FROM test_runs", context.Connection, context.Transaction))
             {
