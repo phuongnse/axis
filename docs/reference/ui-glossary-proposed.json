@@ -591,6 +591,20 @@
       "vi": "tệp của gói mở rộng",
       "status": "proposed",
       "note": "The kind of a file in an application's package folder, shown in a diff. The package is \"gói mở rộng\", as the extension package term says."
+    },
+    {
+      "concept": "Secret",
+      "en": "secret",
+      "vi": "biến bí mật",
+      "status": "proposed",
+      "note": "A named, write-only value a person keeps on the account page."
+    },
+    {
+      "concept": "AI connection",
+      "en": "AI connection",
+      "vi": "kết nối AI",
+      "status": "proposed",
+      "note": "A person's provider, endpoint and secret that their AI requests run on."
     }
   ]
 }

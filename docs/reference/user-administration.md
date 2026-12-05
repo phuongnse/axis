@@ -214,7 +214,7 @@ the users page.
 
 - **Off.** Sending an [authoring request](authoring-requests.md#routes) is refused with `403`, and `studioAi` is
   false for every person, so Studio hides the request panel. Requests already sent go on until they end.
-- **On.** An author who has added their own key can send requests, see
+- **On.** An author who has a usable AI connection can send requests, see
   [a person's own key](model-bindings.md#a-persons-own-key).
 - **Outside clients.** The setting does not change outside MCP clients. They keep their own switch, see
   [outside MCP clients](#outside-mcp-clients).
@@ -454,6 +454,52 @@ nothing else in the realm but its groups.
 - **Its limits.** The client has rights over the realm's users and groups only. It cannot change the realm's providers, clients or
   settings. Its secret is stored encrypted in the tenant directory, see
   [keeping the realm in step](identity-provider.md#keeping-the-realm-in-step).
+
+## A person's secrets and AI connections
+
+A person keeps secrets and AI connections of their own, and the account page's [Secrets](platform-pages.md#secrets) and
+[AI](platform-pages.md#ai) tabs use these routes. A secret is a named, write-only value, and an AI connection names the
+provider, the endpoint and the secret that a person's AI requests run on, see
+[a person's own key](model-bindings.md#a-persons-own-key).
+
+| Route | What it does |
+| ----- | ------------ |
+| `GET /api/me/secrets` _(planned, #5178)_ | Lists the signed-in person's secrets, with no part of any value |
+| `POST /api/me/secrets` _(planned, #5178)_ | Adds a secret from a value sealed in the browser |
+| `PUT /api/me/secrets/{name}` _(planned, #5178)_ | Replaces a secret's value |
+| `DELETE /api/me/secrets/{name}` _(planned, #5178)_ | Removes a secret and its value |
+| `GET /api/me/ai-connections` _(planned, #5821)_ | Lists the signed-in person's AI connections |
+| `POST /api/me/ai-connections` _(planned, #5821)_ | Adds an AI connection |
+| `PUT /api/me/ai-connections/{id}` _(planned, #5821)_ | Replaces an AI connection's settings |
+| `DELETE /api/me/ai-connections/{id}` _(planned, #5821)_ | Removes an AI connection and leaves its secret |
+
+- **Own rows only.** _(planned, #5178)_ Each route answers to a browser session only and acts on the signed-in person's
+  rows alone, as `GET /api/me/authenticators` does. No route names another person. A connection id that is not the
+  person's own answers `404`, like an unknown one.
+- **List secrets.** _(planned, #5178)_ `GET /api/me/secrets` answers `{ "secrets": [{ "name", "updatedAt",
+  "lastUsedAt" }] }`, sorted by `name`. `lastUsedAt` is `null` when the secret was never used. No route answers any
+  part of a value, see [key policy](keys-and-data-protection.md#key-policy).
+- **Names.** _(planned, #5178)_ A name matches `/^[A-Za-z][A-Za-z0-9_]*$/` and is kept in upper case, so names are unique
+  without regard to case.
+- **Add a secret.** _(planned, #5178)_ `POST /api/me/secrets` takes `{ "name", "sealedValue" }`. The browser seals the
+  value with HPKE, RFC 9180, to the agent host's public key from `GET /api/agent-host/key`, as
+  [D149](../decisions/d149-a-persons-secrets-are-sealed-for-the-host-that-uses-them-and-every-secret-rests-on-a-key-service.md)
+  agrees, so the server cannot open it. It answers `201`, or `409` when the person already has a secret of that name.
+- **Replace and remove a secret.** _(planned, #5178)_ `PUT /api/me/secrets/{name}` takes `{ "sealedValue" }` and answers
+  `204`. It destroys the old value's data key, as D149 agrees. `DELETE /api/me/secrets/{name}` removes the sealed value,
+  destroys its data key and answers `204`. A secret that an AI connection names can be removed.
+- **Audit of secrets.** _(planned, #5178)_ Adding, replacing and removing a secret each write an audit record, which
+  holds no value.
+- **List connections.** _(planned, #5821)_ `GET /api/me/ai-connections` answers `{ "connections": [{ "id", "name",
+  "provider", "endpoint", "secretName", "updatedAt", "lastUsedAt" }] }`, sorted by `name`. `endpoint`, `secretName` and
+  `lastUsedAt` are `null` when unset or never used.
+- **Add and replace a connection.** _(planned, #5821)_ `POST /api/me/ai-connections` and
+  `PUT /api/me/ai-connections/{id}` take `{ "name", "provider", "endpoint", "secretName" }`. `provider` is `anthropic` or
+  `openai-compatible`, the kinds of a [binding](model-bindings.md#bindings), and `endpoint` is `http` or `https` when it is
+  not `null`. A bad `provider` or `endpoint` answers `400`. `POST` answers `201`. `PUT` answers `204`, or `404` when the
+  connection is unknown. Both answer `409` when the person already has another connection of that name.
+- **Remove a connection.** _(planned, #5821)_ `DELETE /api/me/ai-connections/{id}` answers `204`, or `404` when the
+  connection is unknown. It leaves the secret the connection named.
 
 ## Absences
 

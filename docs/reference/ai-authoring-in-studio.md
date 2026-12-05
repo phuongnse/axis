@@ -27,14 +27,13 @@ request opens its own page.
 - **The bell and the sidebar** _(planned for M35)_. The [bell](notifications.md#the-bell) tells an author when a
   request of theirs waits for them or ends, and the sidebar's AI requests entry, below, leads to every request.
 - **Notification preferences** _(planned for M43)_. The author's [notification preferences](notifications.md#notification-preferences) decide whether these notices show in the bell and come by email.
-- **Before a key** _(planned for M35)_. Until the author has connected their own AI, the panel shows two ways to ask AI, in
-  place of the form. Whether the author has connected one comes from the [AI status](authoring-requests.md#routes) route.
-  - **With your own API key.** "Add your AI provider's API key, and the requests you send here run on it.
-    Your account pays for what you ask." The key works as [a person's own key](model-bindings.md#a-persons-own-key)
-    describes. "Connect your AI" opens the [account page](platform-pages.md#account-page).
-  - **With an AI app you already pay for.** The second way follows under a rule. "An AI app that supports
-    MCP works on your applications with its own subscription, once your administrator allows it. Give it
-    this address:" The [address](#connected-apps) follows, with its copy button.
+- **Without an AI connection** _(planned, #5180)_. While `connected` is `false` in the [AI status](authoring-requests.md#routes)
+  route's answer, two `SectionPart`s in `SectionParts` replace the request form, and Axis counts no requests:
+  - **AI connection.** Its line reads "Add an AI connection in Account, and requests you send here run on it. Your account
+    with its provider pays for them." Its body is the main `AxisButton` "Set up AI…", a link to `/account?tab=ai`
+    that opens a new tab on Ctrl+click. See [AI](platform-pages.md#ai).
+  - **External AI app.** Its line explains AI apps that support MCP, and shows the MCP [address](#connected-apps) with
+    a copy button, which uses `useCopy`.
 - **The AI requests page**. The page lists every request of the application, newest
   first, in one [table](tables.md#tables) with four columns:
   - **Request** is the request's name, as the link to its page. Until AI names it, the name is the first
@@ -528,5 +527,6 @@ A tenant administrator manages outside MCP clients, see
 on your applications once your administrator allows it. Give it this address:". The address, in code style,
 `https://<tenant host>/mcp`, with a copy button, ends that line, right after "Give it this address:".
 
-- **Before a key** _(planned for M35)_. Before an author has connected their own AI, the panel shows this address
-  once, in its second way, see [the request panel](#the-request-panel).
+- **Without an AI connection** _(planned, #5180)_. While the author has none, the panel shows this address
+  once, in its External AI app part, see [the request panel](#the-request-panel). The address comes only from `mcp` of
+  the AI status route. When that read fails, no address shows.

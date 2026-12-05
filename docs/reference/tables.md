@@ -127,6 +127,8 @@ be kept right.
   come from that list too. Configuration names no icon, so an action an author configures, such as a table widget's
   `navigate` or `startProcess`, has none. Remove and Delete are the trash icon in `dangerText`. Open in Studio is the
   export icon, and it stays a link with a real address, so Ctrl+click opens it in a new tab.
+- **Change value is the edit icon** _(planned, #5178)_. Its meaning is `change`, for a row action that replaces a write-only
+  value, such as a secret's.
 - **A row shows icons only, or one "…" menu**. A row, in a table or a list, never mixes icon
   buttons with a "…" menu. It shows only icon buttons when every action has an icon and the row has fewer than four.
   Otherwise it shows one "…" menu of text entries: when any action has no icon, even when it is the row's only one;
@@ -139,6 +141,9 @@ be kept right.
   check. The controls show on every row, never only on hover, and each has its name as a tooltip.
 - **Opening a row.** A row opens from its identifying cell, a real link, so a row
   has no Edit icon, see [opening things](actions-and-controls.md#opening-things).
+- **A write-only row** _(planned, #5178)_. A row whose value is write-only cannot be opened, so it has a Change value…
+  action with the `change` meaning instead of a link, and it is the one exception to "no Edit icon", as a secret on the
+  [account page](platform-pages.md#secrets) does.
 - **An empty table keeps its header**, with the
   [empty state](actions-and-controls.md#showing-what-is-empty) in its body.
 - **Paging.** A long table pages. A table that edits a draft, such as Studio's seed grid and the entity designer's

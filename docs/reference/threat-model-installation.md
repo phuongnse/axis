@@ -204,12 +204,13 @@ The browser seals a person's secret with the agent host's public key, and the se
 Open threats, which no issue closes, see [threat model method](threat-model-method.md#how-it-is-filled):
 
 - I29 (Information disclosure, High): the server, the worker, the admin tool or someone with the installation key opens a sealed secret. The test must show that none of them opens it.
-- I30 (Information disclosure, High): a route, log, trace, problem details or backup holds a person's secret in clear, or more than its last four characters. The test must show that none of them does.
+- I30 (Information disclosure, High): a route, log, trace, problem details or backup holds a person's secret in clear, or any part of it. The test must show that none of them does.
 - I31 (Elevation of privilege, High): an identity other than the host's own unwraps a host key or the installation key, or an unwrap is not logged. The test must show that only the host's own identity unwraps its key and that each unwrap is logged.
 - I32 (Information disclosure, Medium): a removed secret opens again from a copy or a backup. The test must show that a restored copy of a removed secret does not open.
-- I33 (Information disclosure, High): an AI key is sent to a host other than its provider's API host, or into a prompt. The test must show that the key reaches only the provider's API host and appears in no prompt.
+- I33 (Information disclosure, High): an AI key is sent to a host other than the endpoint of the AI connection that reads it, or into a prompt. The test must show that the key reaches only that endpoint, or the provider's API host when the connection names none, and appears in no prompt.
 - I34 (Tampering, Medium): the browser seals with a public key that is not the host's. The test must show that the browser refuses a public key that the host does not vouch for. The browser [checks the key's suite, form and key id](keys-and-data-protection.md#the-agent-hosts-public-key), which does not close the threat: it stays open until a key service vouches for the key.
 - I35 (Repudiation, Low): adding, changing or removing a person's key writes no audit record. The test must show that each of the three writes one.
+- I36 (Elevation of privilege, High): a person's connection endpoint makes the agent host call an address inside the installation's network. The test must show that the agent host refuses such an address.
 
 Other categories do not apply to the key ring and the installation key. A changed key ring fails to start, see I12, and a rekey writes a record, see I3.
 
