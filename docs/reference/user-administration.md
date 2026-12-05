@@ -468,18 +468,19 @@ provider, the endpoint and the secret that a person's AI requests run on, see
 | `POST /api/me/secrets` | Adds a secret from a value sealed in the browser |
 | `PUT /api/me/secrets/{name}` | Replaces a secret's value |
 | `DELETE /api/me/secrets/{name}` | Removes a secret and its value |
-| `GET /api/me/ai-connections` _(planned, #5821)_ | Lists the signed-in person's AI connections |
-| `POST /api/me/ai-connections` _(planned, #5821)_ | Adds an AI connection |
-| `PUT /api/me/ai-connections/{id}` _(planned, #5821)_ | Replaces an AI connection's settings |
-| `DELETE /api/me/ai-connections/{id}` _(planned, #5821)_ | Removes an AI connection and leaves its secret |
+| `GET /api/me/ai-connections` | Lists the signed-in person's AI connections |
+| `POST /api/me/ai-connections` | Adds an AI connection |
+| `PUT /api/me/ai-connections/{id}` | Replaces an AI connection's settings |
+| `DELETE /api/me/ai-connections/{id}` | Removes an AI connection and leaves its secret |
 
 - **Own rows only.** Each route answers to a browser session only and acts on the signed-in person's rows alone, as
   `GET /api/me/authenticators` does. A request with no session, or with a bearer token, answers `401`. No route names
   another person.
-- **Own connections only.** _(planned, #5821)_ A connection id that is not the person's own answers `404`, like an
-  unknown one.
-- **Tenants.** The secret routes answer `404` on a preview tenant and on a tenant with no directory row, because the
-  secrets are stored against the directory row and a preview tenant is a short-lived copy that keeps none.
+- **Own connections only.** A connection id that is not the person's own answers `404`, like an unknown one. A `PUT`
+  or `DELETE` of another person's connection changes nothing.
+- **Tenants.** The secret and connection routes answer `404` on a preview tenant and on a tenant with no directory row,
+  because the rows are stored against the directory row and a preview tenant is a short-lived copy that keeps none. A
+  tenant's secrets and connections go with its directory row.
 - **List secrets.** `GET /api/me/secrets` answers `{ "secrets": [{ "name", "updatedAt", "lastUsedAt" }] }`, sorted by
   `name`. `lastUsedAt` is `null` when the secret was never used. No route answers any part of a value, see
   [key policy](keys-and-data-protection.md#key-policy).
@@ -503,16 +504,26 @@ provider, the endpoint and the secret that a person's AI requests run on, see
   and so for another person's name. A secret that an AI connection names can be removed.
 - **Audit of secrets.** Adding, replacing and removing a secret each write an audit record, see [audit](#audit), which
   holds the name and no value.
-- **List connections.** _(planned, #5821)_ `GET /api/me/ai-connections` answers `{ "connections": [{ "id", "name",
-  "provider", "endpoint", "secretName", "updatedAt", "lastUsedAt" }] }`, sorted by `name`. `endpoint`, `secretName` and
-  `lastUsedAt` are `null` when unset or never used.
-- **Add and replace a connection.** _(planned, #5821)_ `POST /api/me/ai-connections` and
-  `PUT /api/me/ai-connections/{id}` take `{ "name", "provider", "endpoint", "secretName" }`. `provider` is `anthropic` or
-  `openai-compatible`, the kinds of a [binding](model-bindings.md#bindings), and `endpoint` is `http` or `https` when it is
-  not `null`. A bad `provider` or `endpoint` answers `400`. `POST` answers `201`. `PUT` answers `204`, or `404` when the
-  connection is unknown. Both answer `409` when the person already has another connection of that name.
-- **Remove a connection.** _(planned, #5821)_ `DELETE /api/me/ai-connections/{id}` answers `204`, or `404` when the
-  connection is unknown. It leaves the secret the connection named.
+- **List connections.** `GET /api/me/ai-connections` answers `{ "connections": [{ "id", "name", "provider",
+  "endpoint", "secretName", "updatedAt", "lastUsedAt" }] }`, sorted by `name` without regard to case. `endpoint`,
+  `secretName` and `lastUsedAt` are `null` when unset or never used.
+- **Add and replace a connection.** `POST /api/me/ai-connections` and `PUT /api/me/ai-connections/{id}` take
+  `{ "name", "provider", "endpoint", "secretName" }`. The checks run in this order, and a failed one answers `400`: a
+  body that is JSON, a `name` that is not empty once trimmed, a `provider` that is `anthropic` or `openai-compatible`,
+  the kinds of a [binding](model-bindings.md#bindings), an `endpoint` that is empty or an absolute `http` or `https`
+  address, and a `secretName` that is empty or matches the pattern of a secret's name. An empty `endpoint` or
+  `secretName` is stored as `null`. `POST` answers `201` with a `Location` of `/api/me/ai-connections/{id}` and no body.
+  `PUT` answers `204`, or `404` when the connection is unknown. Both answer `409` when the person already has another
+  connection of that name.
+- **Names of connections.** A connection's name is trimmed and keeps the case it was typed in, and names are unique
+  for a person without regard to case. Another person may use the same name.
+- **The secret of a connection.** `secretName` follows the pattern of a secret's name and is kept in upper case. It
+  need not name a secret that exists now, because removing a secret is never blocked, so a connection can name a
+  removed secret. The [AI](platform-pages.md#ai) tab marks that with a Missing tag.
+- **Remove a connection.** `DELETE /api/me/ai-connections/{id}` answers `204`, or `404` when the connection is unknown.
+  It leaves the secret the connection named.
+- **No audit of connections.** A connection holds no secret value, so adding, replacing and removing a connection write
+  no audit record, see [audit](#audit).
 
 ## Absences
 

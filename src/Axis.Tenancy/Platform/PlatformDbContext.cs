@@ -4,7 +4,7 @@ namespace Axis.Tenancy.Platform;
 
 /// <summary>
 /// The <c>platform</c> schema of the platform database: the tenant directory, which holds the tenants, their hosts, the requests for hosts of their own,
-/// their deployment bindings, their platform sign-in providers, their data keys and lookup keys, the backup keys and last successful backup times of a cell's tenants and their quota overrides, the operator's current terms and the acceptances of them, their legal links and those of their sites, their usage and daily counts, the sessions of the cell console's operators, the public keys of the hosts, the provisioning jobs, the tombstones of purged tenants, the results of the weekly restore check, the data protection keys
+/// their deployment bindings, their platform sign-in providers, their data keys and lookup keys, the backup keys and last successful backup times of a cell's tenants and their quota overrides, the operator's current terms and the acceptances of them, their legal links and those of their sites, their usage and daily counts, the secrets and AI connections of their people, the sessions of the cell console's operators, the public keys of the hosts, the provisioning jobs, the tombstones of purged tenants, the results of the weekly restore check, the data protection keys
 /// of the server and the append-only platform audit records.
 /// The caller supplies the connection to the platform database.
 /// </summary>
@@ -31,6 +31,8 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
     public DbSet<PersonSecretRow> PersonSecrets => Set<PersonSecretRow>();
 
     public DbSet<PersonSecretKeyRow> PersonSecretKeys => Set<PersonSecretKeyRow>();
+
+    public DbSet<PersonAiConnectionRow> PersonAiConnections => Set<PersonAiConnectionRow>();
 
     public DbSet<TenantBackupRow> TenantBackups => Set<TenantBackupRow>();
 
@@ -179,6 +181,11 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
                 .WithOne()
                 .HasForeignKey(secret => secret.TenantId)
                 .HasConstraintName("fk_person_secrets_tenants_tenant_id")
+                .OnDelete(DeleteBehavior.Cascade);
+            tenant.HasMany<PersonAiConnectionRow>()
+                .WithOne()
+                .HasForeignKey(connection => connection.TenantId)
+                .HasConstraintName("fk_person_ai_connections_tenants_tenant_id")
                 .OnDelete(DeleteBehavior.Cascade);
             tenant.HasMany<TenantBackupRow>()
                 .WithOne()
@@ -345,6 +352,22 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
                 .HasConstraintName("fk_person_secrets_person_secret_keys_data_key_id")
                 .OnDelete(DeleteBehavior.Restrict);
             secret.HasIndex(s => s.DataKeyId).IsUnique().HasDatabaseName("ix_person_secrets_data_key_id");
+        });
+
+        modelBuilder.Entity<PersonAiConnectionRow>(connection =>
+        {
+            connection.ToTable("person_ai_connections");
+            connection.HasKey(c => c.Id).HasName("pk_person_ai_connections");
+            connection.Property(c => c.Id).HasColumnName("id").ValueGeneratedNever();
+            connection.Property(c => c.TenantId).HasColumnName("tenant_id");
+            connection.Property(c => c.UserId).HasColumnName("user_id");
+            connection.Property(c => c.Name).HasColumnName("name");
+            connection.Property(c => c.Provider).HasColumnName("provider");
+            connection.Property(c => c.Endpoint).HasColumnName("endpoint");
+            connection.Property(c => c.SecretName).HasColumnName("secret_name");
+            connection.Property(c => c.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamp with time zone");
+            connection.Property(c => c.LastUsedAt).HasColumnName("last_used_at").HasColumnType("timestamp with time zone");
+            connection.HasIndex(c => c.TenantId).HasDatabaseName("ix_person_ai_connections_tenant_id");
         });
 
         modelBuilder.Entity<TenantBackupRow>(backup =>

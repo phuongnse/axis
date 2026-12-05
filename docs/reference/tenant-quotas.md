@@ -113,8 +113,9 @@ nothing:
 - **Notification preferences.** A person's `PUT /api/me/notification-preferences` is never refused over the
   `storage` quota, because it keeps one small row for that person, see
   [notification preferences](notifications.md#notification-preferences).
-- **A person's secrets.** A person's writes under `/api/me/secrets` are never refused over the `storage` quota. A
-  secret is one small platform row, with one audit record, and a person can always remove one, see
+- **A person's secrets.** A person's writes under `/api/me/secrets` and `/api/me/ai-connections` are never refused over
+  the `storage` quota. A secret is one small platform row, with one audit record, and an AI connection is one small
+  platform row that holds no secret value. A person can always remove either, see
   [a person's secrets](user-administration.md#a-persons-secrets-and-ai-connections).
 - **Form drafts** _(planned for M42)_. A person's writes of a [form draft](record-form-state.md#form-drafts) are
   never refused over the `storage` quota. Each person has one draft for each form, and it is bounded by the

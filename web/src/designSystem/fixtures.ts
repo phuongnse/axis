@@ -4,6 +4,7 @@ import type { LegalLinks } from '../platform/LegalLine'
 import type { NotificationPage } from '../platform/notifications'
 import type { OwnAuthenticators } from '../platform/ownAuthenticators'
 import type { OwnNotificationPreferences } from '../platform/ownNotificationPreferences'
+import type { OwnAiConnection } from '../platform/ownAiConnections'
 import type { OwnSecret } from '../platform/ownSecrets'
 import type { OwnSessions } from '../platform/ownSessions'
 import type { HistoryPage, RecordItem, RecordPage } from '../platform/records'
@@ -1242,6 +1243,34 @@ const ownSecrets: OwnSecret[] = [
   { name: 'OPENAI_KEY', updatedAt: '2026-11-18T14:05:00Z', lastUsedAt: '2026-11-19T08:00:00Z' },
 ]
 
+/** The id of the first AI connection, which the Account AI edit state opens. */
+export const ownAiConnectionId = '0198f3a0-5b1c-7d2e-8f3a-4b5c6d7e8f01'
+
+/**
+ * The AI connections of the account page's AI tab: one on Anthropic's own API that reads the secret OPENAI_KEY, and one on a
+ * custom endpoint whose secret OLD_KEY is not among `ownSecrets`, so its row shows the Missing tag.
+ */
+const ownAiConnections: OwnAiConnection[] = [
+  {
+    id: ownAiConnectionId,
+    name: 'Work Claude',
+    provider: 'anthropic',
+    endpoint: null,
+    secretName: 'OPENAI_KEY',
+    updatedAt: '2026-11-20T10:15:00Z',
+    lastUsedAt: null,
+  },
+  {
+    id: '0198f3a0-5b1c-7d2e-8f3a-4b5c6d7e8f02',
+    name: 'Office gateway',
+    provider: 'openai-compatible',
+    endpoint: 'https://llm.example.com/v1',
+    secretName: 'OLD_KEY',
+    updatedAt: '2026-11-21T16:40:00Z',
+    lastUsedAt: null,
+  },
+]
+
 /**
  * The agent host's public key, as `GET /api/agent-host/key` answers it, so the Secrets states can seal a value in the
  * browser. It is the recipient key of RFC 9180 appendix A.3.1, and its `keyId` is its RFC 7638 thumbprint, which the
@@ -1896,6 +1925,8 @@ export const routes: Record<string, FixtureRoute> = {
     init?.method === 'PUT' ? new Response(null, { status: 204 }) : ownNotificationPreferences,
   '/api/me/secrets': (init) =>
     init?.method === 'POST' ? new Response(null, { status: 201 }) : { secrets: ownSecrets },
+  '/api/me/ai-connections': (init) =>
+    init?.method === 'POST' ? new Response(null, { status: 201 }) : { connections: ownAiConnections },
   '/api/agent-host/key': () => agentHostKey,
   '/api/me/tables/users': () => noTableChoices,
   '/api/users': () => shellUsers,

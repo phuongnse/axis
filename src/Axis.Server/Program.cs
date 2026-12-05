@@ -399,6 +399,7 @@ sessions.MapLicenceEndpoints();
 sessions.MapSessionEndpoints();
 sessions.MapAuthenticatorEndpoints();
 sessions.MapOwnSecretEndpoints();
+sessions.MapOwnAiConnectionEndpoints();
 sessions.MapTableViewEndpoints();
 sessions.MapNotificationPreferenceEndpoints();
 sessions.MapUserPickerEndpoints();

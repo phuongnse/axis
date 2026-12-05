@@ -91,7 +91,7 @@ _(planned for M35)_
 Each author pays for their own requests with their own key. No key of the installation and no key of a
 tenant runs a request.
 
-- **Secrets and AI connections.** _(planned, #5821)_ An author keeps a key as a named secret on the account page, and
+- **Secrets and AI connections.** An author keeps a key as a named secret on the account page, and
   adds an AI connection that names a provider, an optional endpoint and an optional secret, see
   [Secrets](platform-pages.md#secrets) and [AI](platform-pages.md#ai). The browser seals a secret for the agent host,
   and the server stores it only sealed, with no part of it kept in clear, as [key policy](keys-and-data-protection.md#key-policy)
@@ -99,7 +99,7 @@ tenant runs a request.
   [D149](../decisions/d149-a-persons-secrets-are-sealed-for-the-host-that-uses-them-and-every-secret-rests-on-a-key-service.md)
   say. A person's secrets are the only AI keys that Axis stores. The routes are in
   [a person's secrets and AI connections](user-administration.md#a-persons-secrets-and-ai-connections).
-- **Whose key runs a request.** _(planned, #5821)_ A request whose binding needs a key runs only on a key from its
+- **Whose key runs a request.** _(planned for M35)_ A request whose binding needs a key runs only on a key from its
   author's AI connections. An author with no usable connection cannot send such a request. A connection is usable
   when its secret, if it names one, still exists. See [the order of checks](authoring-requests.md#routes).
 - **A binding with no key.** A binding that needs no key, such as a model the installation serves itself in a
