@@ -3,10 +3,12 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChartDrawingProps } from '../platform/ChartDrawing'
 import { expectTitleAloneInBand } from '../test/pageBand'
+import { text } from '../test/texts'
 import { installFixtureFetch } from './fixtureFetch'
 import { categoryId, fixtureScopes, requestId, routes } from './fixtures'
-import { Preview } from './Preview'
+import { Preview, stateControlLabel } from './Preview'
 import { ShellPreview } from './ShellPreview'
+import { siteTexts } from './siteTexts'
 import { chosenRoutes, previews, stateRoutes } from './previews'
 
 // The chart library cannot draw in jsdom. The mock stands in for the drawing, and the real `Chart` and its data table render.
@@ -31,7 +33,7 @@ describe('the design-system shell states', () => {
 
     render(<Preview states={previews.shell} />)
 
-    const control = await screen.findByRole('radiogroup', { name: 'State' }, { timeout: 30000 })
+    const control = await screen.findByRole('radiogroup', { name: stateControlLabel }, { timeout: 30000 })
     expect(screen.getByRole('radio', { name: 'Platform site' })).toBeChecked()
     expect(control).toBeInTheDocument()
     const figures = screen.getAllByRole('figure')
@@ -117,7 +119,11 @@ describe('the design-system shell states', () => {
       .getAllByRole('progressbar')
       .map((bar) => bar.getAttribute('data-tone'))
     expect(tones).toEqual(expect.arrayContaining(['primary', 'warning', 'danger']))
-    const storage = await screen.findByRole('table', { name: 'Storage' }, { timeout: 15000 })
+    const storage = await screen.findByRole(
+      'table',
+      { name: text('shell.users.usage.days.storage') },
+      { timeout: 15000 },
+    )
     expect(storage.querySelectorAll('tbody tr')).toHaveLength(30)
     expect(error.mock.calls.filter(([message]) => String(message).startsWith('No design-system fixture'))).toEqual([])
   }, 30000)
@@ -142,9 +148,11 @@ describe('the design-system shell states', () => {
       expect(within(strip).getByText(term)).toBeVisible()
       // A read-only tenant's banner links the billing page too, so the link is the section's own.
       expect(
-        within(screen.getByTestId('studio-section-tenant-usage')).getByRole('link', { name: 'Open billing page' }),
+        within(screen.getByTestId('studio-section-tenant-usage')).getByRole('link', {
+          name: text('shell.users.usage.billing'),
+        }),
       ).toHaveAttribute('href', 'https://billing.example.com/tenants/acme')
-      expect(screen.getByRole('heading', { name: 'Plan and usage' })).toBeVisible()
+      expect(screen.getByRole('heading', { name: text('shell.users.usage.titleWithPlan') })).toBeVisible()
       // Only a read-only tenant's shell shows the banner.
       expect(screen.queryByTestId('read-only-banner') !== null).toBe(caption === 'Usage read-only')
       expect(error.mock.calls.filter(([message]) => String(message).startsWith('No design-system fixture'))).toEqual([])
@@ -158,9 +166,9 @@ describe('the design-system shell states', () => {
     render(<Preview states={[state('Usage without a plan')]} />)
 
     await screen.findByTestId('tenant-usage-quotas', {}, { timeout: 15000 })
-    expect(screen.getByRole('heading', { name: 'Usage' })).toBeVisible()
+    expect(screen.getByRole('heading', { name: text('shell.users.usage.title') })).toBeVisible()
     expect(screen.queryByTestId('tenant-usage-plan')).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Open billing page' })).toBeNull()
+    expect(screen.queryByRole('link', { name: text('shell.users.usage.billing') })).toBeNull()
     expect(error.mock.calls.filter(([message]) => String(message).startsWith('No design-system fixture'))).toEqual([])
   }, 30000)
 
@@ -172,14 +180,17 @@ describe('the design-system shell states', () => {
       await within(heading).findByRole('button', { name: 'Submit for approval' }, { timeout: 15000 }),
     ).toBeVisible()
     expect(screen.queryByTestId('form-save-bar')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.studio.save') })).toBeNull()
   }, 30000)
 
   it('shows the save bar for a saved record with a change typed into Title', async () => {
     render(<Preview states={[state('Saved record with a change')]} />)
 
     expect(await screen.findByTestId('form-save-bar', {}, { timeout: 15000 })).toBeVisible()
-    expect(screen.getByRole('textbox', { name: 'Title' })).toHaveValue('Standing desks for the new office (revised)')
+    // The sample application's own Title field, whose label is a site text, see docs/testing.md#rules-for-tests.
+    expect(screen.getByRole('textbox', { name: siteTexts['request.title'] })).toHaveValue(
+      'Standing desks for the new office (revised)',
+    )
   }, 30000)
 
   it('shows the missing-record line with a link to Requests for an id the fixtures answer 404 for', async () => {
@@ -193,13 +204,17 @@ describe('the design-system shell states', () => {
     render(<Preview states={[state('Task')]} />)
 
     const actions = await screen.findByTestId('page-actions', {}, { timeout: 15000 })
-    const decision = await within(actions).findByRole('group', { name: 'Decision' }, { timeout: 15000 })
+    const decision = await within(actions).findByRole(
+      'group',
+      { name: text('shell.task.outcomes') },
+      { timeout: 15000 },
+    )
     expect(
       within(decision)
         .getAllByRole('button')
         .map((button) => button.textContent),
     ).toEqual(['Approve', 'Reject'])
-    expect(within(screen.getByTestId('page-heading')).getByText('Overdue')).toBeVisible()
+    expect(within(screen.getByTestId('page-heading')).getByText(text('shell.tasks.overdue'))).toBeVisible()
     expect(screen.getByRole('heading', { level: 1, name: 'Review the request' })).toBeVisible()
   }, 30000)
 
@@ -207,7 +222,7 @@ describe('the design-system shell states', () => {
     render(<Preview states={[state('Task not found')]} />)
 
     expect(await screen.findByTestId('record-not-found', {}, { timeout: 15000 })).toHaveTextContent(
-      'This task does not exist, or you cannot open it.',
+      text('shell.task.notFound'),
     )
     expect(screen.getByRole('link', { name: 'Go to Tasks' })).toBeVisible()
   }, 30000)
@@ -218,14 +233,16 @@ describe('the design-system shell states', () => {
     expect(
       await screen.findByRole('heading', { level: 1, name: 'Purchase approval' }, { timeout: 15000 }),
     ).toBeVisible()
-    expect(within(screen.getByTestId('page-heading')).getByText('Waiting')).toBeVisible()
+    expect(within(screen.getByTestId('page-heading')).getByText(text('shell.inspector.states.waiting'))).toBeVisible()
     expect(screen.getByRole('link', { name: 'Approvals' })).toHaveAttribute('aria-current', 'page')
   }, 30000)
 
   it('shows the instance History with its call on attempt 3 and its sub-process', async () => {
     render(<Preview states={[state('Process instance')]} />)
 
-    await userEvent.click(await screen.findByRole('tab', { name: 'History' }, { timeout: 15000 }))
+    await userEvent.click(
+      await screen.findByRole('tab', { name: text('shell.inspector.tabs.history') }, { timeout: 15000 }),
+    )
 
     expect(
       await screen.findByText('createPurchaseOrder (ERP) succeeded on attempt 3.', {}, { timeout: 15000 }),

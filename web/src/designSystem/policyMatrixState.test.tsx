@@ -8,6 +8,7 @@ import { TextProvider } from '../platform/TextProvider'
 import type { StudioPolicyMatrix } from '../platform/studio'
 import { studioResourceAddress } from '../platform/studioAddress'
 import { ThemeModeProvider } from '../platform/theme'
+import { text } from '../test/texts'
 import { application } from './fixtures'
 import { previews } from './previews'
 
@@ -37,12 +38,12 @@ describe('the design-system Policy matrix state', () => {
     const grants = screen.getAllByTestId('studio-matrix-grant')
     expect(grants).toHaveLength(1)
     expect(within(grants[0]).getByText('RequesterPolicy')).toBeInTheDocument()
-    expect(within(grants[0]).getByText('Shared')).toBeInTheDocument()
-    expect(screen.queryByText('This role has no grant here.')).not.toBeInTheDocument()
+    expect(within(grants[0]).getByText(text('shell.studio.matrix.shared'))).toBeInTheDocument()
+    expect(screen.queryByText(text('shell.studio.matrix.noGrants'))).not.toBeInTheDocument()
 
     const requester = matrix.roles.find((role) => role.name === 'Requester')!
     const [grant] = requester.cells.find((cell) => cell.target === 'Request')!.grants
-    expect(within(grants[0]).getByRole('link', { name: 'Open policy' })).toHaveAttribute(
+    expect(within(grants[0]).getByRole('link', { name: text('shell.studio.matrix.openPolicy') })).toHaveAttribute(
       'href',
       studioResourceAddress(application, grant.policyId),
     )

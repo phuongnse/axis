@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { expect } from 'vitest'
+import { text } from './texts'
 
 // The one place that knows Ant Design's class names. A change in Ant Design's markup should change only this file.
 
@@ -70,8 +71,8 @@ export function menuPadding(menu: HTMLElement): Record<string, string> {
  * such button, such as a step block's own wrapper, since a block's rows have their own menus.
  */
 export async function openRowMenu(scope: HTMLElement): Promise<HTMLElement> {
-  await userEvent.click(within(scope).getByRole('button', { name: 'Actions' }))
-  return shownMenu('Actions')
+  await userEvent.click(within(scope).getByRole('button', { name: text('shell.table.rowActions') }))
+  return shownMenu(text('shell.table.rowActions'))
 }
 
 /**
@@ -80,7 +81,7 @@ export async function openRowMenu(scope: HTMLElement): Promise<HTMLElement> {
  * chosen.
  */
 export async function chooseRowAction(scope: HTMLElement, name: string): Promise<void> {
-  if (within(scope).queryByRole('button', { name: 'Actions' }) === null) {
+  if (within(scope).queryByRole('button', { name: text('shell.table.rowActions') }) === null) {
     await userEvent.click(within(scope).getByRole('button', { name }))
     return
   }

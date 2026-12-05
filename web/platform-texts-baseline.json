@@ -1,20 +1,4 @@
 {
-  "src/designSystem/expressionsState.test.tsx": ["Expand"],
-  "src/designSystem/policyMatrixState.test.tsx": ["Open policy", "Shared", "This role has no grant here."],
-  "src/designSystem/shellStates.test.tsx": [
-    "Decision",
-    "History",
-    "Open billing page",
-    "Overdue",
-    "Plan and usage",
-    "Save",
-    "State",
-    "Storage",
-    "This task does not exist, or you cannot open it.",
-    "Title",
-    "Usage",
-    "Waiting"
-  ],
   "src/pages/CellConsoleRoute.test.tsx": [
     "Cell console",
     "Jobs",
@@ -233,12 +217,5 @@
     "This page is for administrators.",
     "Users",
     "Value"
-  ],
-  "src/test/antd.ts": ["Actions"],
-  "src/test/antdStyles.test.tsx": ["Delete"],
-  "src/test/entityFields.ts": ["Add field"],
-  "src/test/jsonView.ts": ["JSON"],
-  "src/test/queryErrors.test.tsx": ["Missing", "Name"],
-  "src/test/reactFlow.test.tsx": ["End", "Start"],
-  "src/test/reducedMotion.test.tsx": ["Cancel", "Open"]
+  ]
 }
