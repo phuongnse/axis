@@ -449,10 +449,14 @@ keys. It can be rotated without signing anyone out.
   database pool and the sign-in client of each tenant once.
 - **Tenant keys.** Rekey re-encrypts each tenant's data keys and lookup keys in `platform.tenant_data_keys` with the
   other tenant secrets, and counts them in `tenant secrets`.
+- **Person secret keys.** Rekey re-encrypts the data key of each person's secret in `platform.person_secret_keys`, which
+  it binds to the tenant it finds through `platform.person_secrets`, and counts them in `tenant secrets`. It does not
+  touch `sealed_value`, which only the data key encrypts, so the secrets keep their values.
 - **Tenant backup keys.** Rekey leaves `platform.tenant_backup_keys` alone, because the cell's backup key wraps it and not the
   installation key.
 - **Locks.** The transaction takes an `EXCLUSIVE` lock on `platform.tenants`,
-  `platform.tenant_bindings`, `platform.tenant_data_keys` and `platform.data_protection_keys`. Another admin command, and a
+  `platform.tenant_bindings`, `platform.tenant_data_keys`, `platform.person_secrets`, `platform.person_secret_keys` and
+  `platform.data_protection_keys`. Another admin command, and a
   server that stores a new data protection key, wait for the commit. Readers are not blocked.
 - **Audit record.** One record with no tenant. Its `changed` holds `tenant secrets: <n>` and
   `data protection keys: <m>`, never a value. It is written after every value has decrypted and

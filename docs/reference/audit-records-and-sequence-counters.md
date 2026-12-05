@@ -153,6 +153,10 @@ Besides the record and process actions, these actions write audit records. A `pu
   `packageRunner.created` or `packageRunner.revoked`, with the administrator as `actor`. The `application_id`,
   `entity_id`, `record_id` and `process_instance_id` are null. The `details` are `{ "id", "clientId" }`, and never the
   secret. The record commits with the row, or with `revoked_at` before the client is deleted.
+- **Secret actions.** A person's [add, replace or remove of a secret](user-administration.md#a-persons-secrets-and-ai-connections)
+  writes `secret.added`, `secret.changed` or `secret.removed`, with the person as `actor`. The `application_id`,
+  `entity_id`, `record_id` and `process_instance_id` are null. The `details` are `{ "name" }`, the name in upper case,
+  and never any part of the value. The record commits before the secret's rows do.
 
 ### Sequence counters
 

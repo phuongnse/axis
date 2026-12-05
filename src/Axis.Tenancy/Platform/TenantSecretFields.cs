@@ -51,6 +51,23 @@ public static class TenantSecretFields
     /// <summary>The field of a data protection key. It is bound with an empty tenant id.</summary>
     public static string DataProtectionKey(Guid id) => "data_protection_key:" + id.ToString("D");
 
+    /// <summary>
+    /// The field of a person secret's data key, <c>person_secret_key:&lt;id&gt;</c>. It is part of the stored format, so a name never
+    /// changes. It is bound with the id of the tenant that owns the secret.
+    /// </summary>
+    public static string PersonSecretKey(Guid id) => "person_secret_key:" + id.ToString("D");
+
+    /// <summary>
+    /// The field of a person secret's sealed value, <c>&lt;userId&gt;\0&lt;NAME&gt;</c> with the name in upper case. With the tenant id that
+    /// the cipher binds first, the associated data is <c>tenantId\0userId\0NAME</c>. It is part of the stored format.
+    /// </summary>
+    public static string PersonSecretValue(string userId, string name)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(userId);
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        return userId + "\0" + name;
+    }
+
     /// <summary>The field of a tenant data key. It is part of the stored format, so the number is in the name.</summary>
     public static string DataKey(int number) => "data_key:" + number.ToString(CultureInfo.InvariantCulture);
 

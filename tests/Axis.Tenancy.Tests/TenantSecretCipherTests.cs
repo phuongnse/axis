@@ -38,6 +38,41 @@ public sealed class TenantSecretCipherTests
     }
 
     [Fact]
+    public void Raw_bytes_round_trip_in_the_stored_format_and_open_only_for_their_tenant_field_and_key()
+    {
+        byte[] plain = [0x04, 0, 255, 17, 3];
+        var field = TenantSecretFields.PersonSecretValue("ana", "API_KEY");
+
+        var stored = _cipher.EncryptBytes("a", field, plain);
+
+        Assert.Equal(plain.Length + TenantSecretCipher.NonceSize + TenantSecretCipher.TagSize, stored.Length);
+        Assert.False(Contains(stored, plain));
+        Assert.Equal(plain, _cipher.DecryptBytes("a", field, stored));
+        Assert.Throws<InvalidOperationException>(() => _cipher.DecryptBytes("b", field, stored));
+        Assert.Throws<InvalidOperationException>(() => _cipher.DecryptBytes("a", TenantSecretFields.PersonSecretValue("ben", "API_KEY"), stored));
+        Assert.Throws<InvalidOperationException>(() => _cipher.DecryptBytes("a", TenantSecretFields.PersonSecretValue("ana", "OTHER"), stored));
+        Assert.Throws<InvalidOperationException>(() => TenantSecretCipher.FromKey(new byte[32]).DecryptBytes("a", field, stored));
+        Assert.Throws<InvalidOperationException>(() => _cipher.DecryptBytes("a", field, new byte[27]));
+    }
+
+    [Fact]
+    public void The_bytes_of_a_person_secret_are_bound_to_the_tenant_the_person_and_the_name_as_tenantId_zero_userId_zero_NAME()
+    {
+        var stored = _cipher.EncryptBytes("a", TenantSecretFields.PersonSecretValue("ana", "API_KEY"), [1, 2, 3]);
+
+        using var aes = new System.Security.Cryptography.AesGcm(_key, TenantSecretCipher.TagSize);
+        var opened = new byte[3];
+        aes.Decrypt(
+            stored.AsSpan(0, TenantSecretCipher.NonceSize),
+            stored.AsSpan(TenantSecretCipher.NonceSize, 3),
+            stored.AsSpan(TenantSecretCipher.NonceSize + 3, TenantSecretCipher.TagSize),
+            opened,
+            Encoding.UTF8.GetBytes("a\0ana\0API_KEY"));
+        Assert.Equal(new byte[] { 1, 2, 3 }, opened);
+        Assert.Equal("person_secret_key:00000000-0000-0000-0000-000000000001", TenantSecretFields.PersonSecretKey(Guid.Parse("00000000-0000-0000-0000-000000000001")));
+    }
+
+    [Fact]
     public void A_cipher_from_a_key_that_is_not_32_bytes_is_refused()
     {
         Assert.Throws<ArgumentException>(() => TenantSecretCipher.FromKey(new byte[31]));
