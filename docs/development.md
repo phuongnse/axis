@@ -651,8 +651,13 @@ A failure names the scenario and the step. To run them by hand, run
 - **A second run for browser tests.** _(planned, #5460)_ A Playwright test that fails runs once more
   in its check, on CI and in NexKit's checks. A pass on that run passes the check, and the report lists
   the test as flaky. A failed test keeps its trace.
-- **Flaky tests become issues.** _(planned, #5484)_ A test that passed only on its second run, in a
-  round or in CI on `main`, is recorded on a `nexkit:flaky` issue.
+- **Flaky tests become issues.** A test that passed only on its second run is recorded on a
+  `nexkit:flaky` issue, one for each test, from the `<flakyFailure>` and `<flakyError>` records of its
+  JUnit file. A round reads the JUnit files in each passing check's `results` and records a flaky test
+  outside the files that the pull request changed. On `main`, NexKit's hourly run reads the JUnit
+  files in the artifacts that `evidence.artifacts` in `.nexkit/config.json` names, from the CI runs
+  that passed. A flaky test fails no check, see NexKit's
+  [flaky tests of passing checks](https://github.com/phuongnse/nexkit/blob/main/docs/checks.md#flaky-tests-of-passing-checks).
 - **Unit and integration tests run once** in their check, so a flaky one fails it. On `main`, NexKit runs a
   failed job once more, and a run that passes only on that retry is recorded on a `bug` issue.
 
