@@ -2,6 +2,7 @@ using Axis.Configuration.Model;
 using Axis.Configuration.Packages;
 using Axis.Configuration.Releases;
 using Axis.Core.Tenancy;
+using Axis.Hosting.Problems;
 using Axis.Processes.Instances;
 using Axis.Server.Applications;
 using Axis.Server.Http;
@@ -103,7 +104,7 @@ internal static class ConsoleEndpoints
     {
         if (tenants.Current is not { } tenant)
         {
-            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "This host has no tenant.");
+            return ProblemAnswer.Of(ProblemTypes.NotFound, "This host has no tenant.");
         }
 
         var store = new ActiveReleaseStore(await database.GetConfigurationAsync(cancellationToken));
@@ -144,7 +145,7 @@ internal static class ConsoleEndpoints
 
         if (errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         var work = await FailedWorkQueries.ListAsync(await database.GetConnectionAsync(cancellationToken), applicationId, query.Sql(), query.Page, query.PageSize, cancellationToken);
@@ -244,7 +245,7 @@ internal static class ConsoleEndpoints
         var webhookId = ReadId(webhook, "webhook", errors);
         if (errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         var connection = await database.GetConnectionAsync(cancellationToken);
@@ -306,7 +307,7 @@ internal static class ConsoleEndpoints
         PackageCatalog packages,
         CancellationToken cancellationToken)
     {
-        var notFound = Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "No instance exists with this id.");
+        var notFound = ProblemAnswer.Of(ProblemTypes.NotFound, "No instance exists with this id.");
         if (id is not { Length: 36 } || !Guid.TryParseExact(id, "D", out var instanceId))
         {
             return notFound;

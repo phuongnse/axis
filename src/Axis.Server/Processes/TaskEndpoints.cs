@@ -5,6 +5,7 @@ using Axis.Core.Tenancy;
 using Axis.Data.Forms;
 using Axis.Data.Profiles;
 using Axis.Data.Records;
+using Axis.Hosting.Problems;
 using Axis.Policy;
 using Axis.Presentation.Sites;
 using Axis.Processes.Instances;
@@ -169,7 +170,7 @@ internal static class TaskEndpoints
         var query = ListQuery<ProcessTaskRow>.Read(httpContext.Request, columns, errors);
         if (errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         var result = await TaskQueries.ListOpenAsync(
@@ -451,13 +452,13 @@ internal static class TaskEndpoints
         var body = FormStateBody.Parse(await RecordEndpoints.ReadBodyAsync(request, cancellationToken), entity, release, allowRecordId: false);
         if (body.Malformed is { } malformed)
         {
-            return Results.ValidationProblem(malformed);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, malformed);
         }
 
         var cipher = RecordEndpoints.Cipher(sensitive, tenants);
         if (await RecordQueries.GetAsync(connection, release, entity, task.SubjectId, cipher, cancellationToken) is not { } stored)
         {
-            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "No record has this id.");
+            return ProblemAnswer.Of(ProblemTypes.NotFound, "No record has this id.");
         }
 
         var now = await RecordQueries.TransactionTimeAsync(connection, cancellationToken);
@@ -628,7 +629,7 @@ internal static class TaskEndpoints
             ReadReassignBody);
         if (errors is not null)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         if (body!.Kind == ProcessTasks.RoleAssignee)
@@ -691,7 +692,7 @@ internal static class TaskEndpoints
         TaskCompletionOutcome.Denied => AssignedToSomeoneElse(),
         TaskCompletionOutcome.AlreadyCompleted => AlreadyCompleted(),
         TaskCompletionOutcome.UnsupportedContent => JsonRequest.UnsupportedMediaType(),
-        TaskCompletionOutcome.Invalid => Results.ValidationProblem(result.Errors!),
+        TaskCompletionOutcome.Invalid => ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, result.Errors!),
         TaskCompletionOutcome.StaleVersion => StaleVersion(),
         _ => RecordEndpoints.WriteFailure(result.Write!),
     };
@@ -845,34 +846,34 @@ internal static class TaskEndpoints
         entity.DisplayField is { } displayField && (readable is null || readable.Contains(displayField));
 
     private static IResult ApplicationNotFound() =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "No application is active under this name.");
+        ProblemAnswer.Of(ProblemTypes.NotFound, "No application is active under this name.");
 
     private static IResult TaskNotFound() =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "No task exists with this id.");
+        ProblemAnswer.Of(ProblemTypes.NotFound, "No task exists with this id.");
 
     private static IResult AssignedToSomeoneElse() =>
-        Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "This task is assigned to someone else.");
+        ProblemAnswer.Of(ProblemTypes.NotAssignee, "This task is assigned to someone else.");
 
     private static IResult AlreadyCompleted() =>
-        Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "This task is already completed.");
+        ProblemAnswer.Of(ProblemTypes.StateConflict, "This task is already completed.");
 
     private static IResult NotARoleTask() =>
-        Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "Only a task assigned to a role can be claimed.");
+        ProblemAnswer.Of(ProblemTypes.StateConflict, "Only a task assigned to a role can be claimed.");
 
     private static IResult AlreadyClaimed() =>
-        Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "This task is already claimed.");
+        ProblemAnswer.Of(ProblemTypes.StateConflict, "This task is already claimed.");
 
     private static IResult NotClaimed() =>
-        Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "This task is not claimed.");
+        ProblemAnswer.Of(ProblemTypes.StateConflict, "This task is not claimed.");
 
     private static IResult TargetNotFound(string pointer, string message) =>
-        Results.ValidationProblem(new Dictionary<string, string[]> { [pointer] = [message] });
+        ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, new Dictionary<string, string[]> { [pointer] = [message] });
 
     private static IResult StaleVersion() =>
-        Results.ValidationProblem(
-            new Dictionary<string, string[]> { ["/version"] = ["Must be the record's current version."] },
-            statusCode: StatusCodes.Status409Conflict,
-            title: "The record has changed since this version was read.");
+        ProblemAnswer.Invalid(
+            ProblemTypes.StaleVersion,
+            "The record has changed since this version was read.",
+            new Dictionary<string, string[]> { ["/version"] = ["Must be the record's current version."] });
 
     // Only the hyphenated form names a task; any other text is no task, not a bad request.
     private static bool TryParseId(string id, out Guid taskId) =>

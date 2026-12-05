@@ -21,6 +21,7 @@ wherever it is answered. The title still tells the cases of one kind apart.
 | `operator-terms-pending`   | 403    | The operator's new terms wait for a tenant administrator to accept them.                                                  |
 | `recent-sign-in-required`  | 403    | The action needs a recent sign-in at the identity provider.                                                               |
 | `origin-not-allowed`       | 403    | The request comes from an origin the route does not serve.                                                                |
+| `not-assignee`             | 403    | The task is assigned to someone else, so the caller cannot act on it.                                                     |
 | `not-found`                | 404    | Nothing is served at this host or path, or the thing asked for does not exist.                                            |
 | `access-check-pending`     | 409    | Access cannot be decided yet, because a field it depends on is being recomputed.                                          |
 | `stale-version`            | 409    | The thing changed since the version the request names was read, so the client reads it again.                             |
@@ -29,6 +30,7 @@ wherever it is answered. The title still tells the cases of one kind apart.
 | `state-conflict`           | 409    | The current state of the thing the request changes does not allow the change.                                             |
 | `content-too-large`        | 413    | The request body or a file in it is larger than the limit.                                                                |
 | `unsupported-media-type`   | 415    | The request body, or a file in it, has a media type the route does not accept.                                            |
+| `idempotency-key-reused`   | 422    | The idempotency key was used before with a different input.                                                               |
 | `too-many-requests`        | 429    | The caller has used up its rate limit and must wait for the `Retry-After` time.                                           |
 | `identity-provider-failed` | 502    | The identity provider failed, so the action was not done.                                                                 |
 | `query-timeout`            | 503    | A database query ran past its time limit.                                                                                 |
