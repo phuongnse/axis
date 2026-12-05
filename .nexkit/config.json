@@ -270,6 +270,7 @@
     ],
     "priority": [
       "nexkit:ci",
+      "urgent",
       "nexkit:dependabot",
       "bug",
       "nexkit:flaky",
