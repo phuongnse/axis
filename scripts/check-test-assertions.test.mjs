@@ -9,6 +9,7 @@ const script = fileURLToPath(new URL("./check-test-assertions.mjs", import.meta.
 const problemsOf = (text) => findProblems([{ path: "tests/A/SomeTests.cs", text }]);
 const problemsIn = (path, text) => findProblems([{ path, text }]);
 const compoundMessage = /Assert\.(True|False) with no message over &&, \|\| or a LINQ call\. Assert the values/;
+const titleMessage = /Assert\.\w+ over a problem's title\. Check the problem by its type with ProblemAssert\.HasTypeAsync/;
 
 describe("findProblems", () => {
   test("refuses a one-line Assert.True over JsonNode.DeepEquals with its file and line", () => {
@@ -213,6 +214,153 @@ describe("exit codes", () => {
 
   test("allows a DeepEquals passed as an argument of Assert.Equal", () => {
     assert.deepEqual(problemsOf("Assert.Equal(a, JsonNode.DeepEquals(b, c));"), []);
+  });
+});
+
+describe("problem titles", () => {
+  const path = "tests/A/SomeTests.cs";
+  const listed = (method) => [{ path, method, reason: "Checks the wording on purpose." }];
+
+  test("refuses a top-level title read as a string, with its file, line and the ProblemAssert message", () => {
+    const found = problemsOf(
+      "var problem = await ReadAsync();\nAssert.Equal(\"x\", problem.RootElement.GetProperty(\"title\").GetString());",
+    );
+
+    assert.equal(found.length, 1);
+    assert.match(found[0], /^tests\/A\/SomeTests\.cs:2: Assert\.Equal over a problem's title\./);
+    assert.match(found[0], titleMessage);
+  });
+
+  test("refuses each of the six comparison methods over a title read", () => {
+    const methods = ["Equal", "NotEqual", "Contains", "DoesNotContain", "StartsWith", "EndsWith"];
+    const text = methods.map((method) => `Assert.${method}("x", body.RootElement.GetProperty("title").GetString());`).join("\n");
+
+    const found = problemsOf(text);
+
+    assert.deepEqual(found.map((line) => line.match(/Assert\.(\w+) over/)[1]), methods);
+  });
+
+  test("refuses a title read through a parsed body's index, with its ! mark", () => {
+    const found = problemsOf('var body = JsonNode.Parse(text)!;\nAssert.Equal("x", body["title"]!.GetValue<string>());');
+
+    assert.equal(found.length, 1);
+    assert.match(found[0], /:2: Assert\.Equal over a problem's title/);
+  });
+
+  test("refuses .Title of a ProblemDetails, of a receiver that ends in .ProblemDetails and of a variable declared as one", () => {
+    const direct = problemsOf('Assert.Equal("A", result.ProblemDetails.Title);');
+    const declared = problemsOf(
+      'var problem = Assert.IsAssignableFrom<ProblemDetails>(result);\nAssert.Equal("A", problem.Title);',
+    );
+    const answered = problemsOf('var details = ProblemAnswer.Details(ProblemTypes.UnexpectedError, "A title.");\nAssert.Equal("A title.", details.Title);');
+
+    assert.equal(direct.length, 1);
+    assert.match(declared[0], /:2: Assert\.Equal over a problem's title/);
+    assert.match(answered[0], /:2: Assert\.Equal over a problem's title/);
+  });
+
+  test("refuses a multi-line comparison at the line of Assert.", () => {
+    const found = problemsOf(
+      ["var x = 1;", "Assert.Equal(", '    "A",', "    problem.RootElement.GetProperty(\"title\").GetString());"].join("\n"),
+    );
+
+    assert.equal(found.length, 1);
+    assert.match(found[0], /^tests\/A\/SomeTests\.cs:2: /);
+  });
+
+  test("accepts a title nested in another object: a GetProperty, an index, .Values or a variable declared from one", () => {
+    const text = [
+      'Assert.Equal("x", record.GetProperty("values").GetProperty("title").GetString());',
+      'Assert.Equal("x", record.Values["title"]!.GetValue<string>());',
+      'var values = body.RootElement.GetProperty("values");',
+      'Assert.Equal("x", values.GetProperty("title").GetString());',
+      'Assert.Equal("x", listed.RootElement.GetProperty("items")[0].GetProperty("title").GetString());',
+    ].join("\n");
+
+    assert.deepEqual(problemsOf(text), []);
+  });
+
+  test("accepts a title held in a variable declared from GetProperty, an enumeration or an index", () => {
+    const text = [
+      'var output = root.GetProperty("output");',
+      'Assert.Equal("x", output.GetProperty("title").GetString());',
+      'var item = array.EnumerateArray().First();',
+      'Assert.Equal("x", item.GetProperty("title").GetString());',
+    ].join("\n");
+
+    assert.deepEqual(problemsOf(text), []);
+  });
+
+  test("accepts a title read inside a string or a comment", () => {
+    const text = [
+      'Assert.Equal("problem.GetProperty(\\"title\\").GetString()", text);',
+      '// Assert.Equal("x", problem.RootElement.GetProperty("title").GetString());',
+      'Assert.Equal("title", text);',
+    ].join("\n");
+
+    assert.deepEqual(problemsOf(text), []);
+  });
+
+  test("accepts .Title of a page or a process, which are not problems", () => {
+    const text = [
+      "var page = Load();",
+      "Assert.Equal(new TextReference(\"page.title\"), page.Title);",
+      "Assert.Equal(new TextReference(\"order.title\"), process.Title);",
+    ].join("\n");
+
+    assert.deepEqual(problemsOf(text), []);
+  });
+
+  test("does not refuse a title read in Assert.True, which this rule leaves to the reviewer", () => {
+    assert.deepEqual(problemsOf('Assert.True(problem.RootElement.GetProperty("title").GetString() == "x");'), []);
+  });
+
+  test("accepts a title comparison inside a listed wording check, and refuses it in another method of the same file", () => {
+    const text = [
+      "public void Wording()",
+      "{",
+      '    Assert.Equal("x", problem.RootElement.GetProperty("title").GetString());',
+      "}",
+      "public void Other()",
+      "{",
+      '    Assert.Equal("x", problem.RootElement.GetProperty("title").GetString());',
+      "}",
+    ].join("\n");
+
+    const found = findProblems([{ path, text }], listed("Wording"));
+
+    assert.equal(found.length, 1);
+    assert.match(found[0], /^tests\/A\/SomeTests\.cs:7: /);
+  });
+
+  test("refuses a method with a listed name in another file, and reports the listed file as gone", () => {
+    const text = 'public void Wording()\n{\n    Assert.Equal("x", problem.RootElement.GetProperty("title").GetString());\n}';
+
+    const found = findProblems([{ path: "tests/B/OtherTests.cs", text }], listed("Wording"));
+
+    assert.equal(found.length, 2);
+    assert.match(found[0], /^tests\/B\/OtherTests\.cs:3: /);
+    assert.equal(found[1], "tests/A/SomeTests.cs: the wording check Wording names a file that no longer exists.");
+  });
+
+  test("refuses a list entry whose file no longer exists", () => {
+    const found = findProblems([{ path, text: "public void A() {}" }], [{ path: "tests/B/Gone.cs", method: "A", reason: "r" }]);
+
+    assert.deepEqual(found, ["tests/B/Gone.cs: the wording check A names a file that no longer exists."]);
+  });
+
+  test("refuses a list entry whose method no longer exists", () => {
+    const found = findProblems([{ path, text: "public void A() {}" }], [{ path, method: "Gone", reason: "r" }]);
+
+    assert.deepEqual(found, ["tests/A/SomeTests.cs: the wording check Gone names a method that no longer exists."]);
+  });
+
+  test("refuses a list entry whose method holds no title comparison", () => {
+    const text = 'public void Plain()\n{\n    Assert.Equal("x", body.RootElement.GetProperty("values").GetString());\n}';
+
+    const found = findProblems([{ path, text }], listed("Plain"));
+
+    assert.deepEqual(found, ["tests/A/SomeTests.cs: the wording check Plain holds no problem-title comparison. Remove it from the list."]);
   });
 });
 
