@@ -2,6 +2,8 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axis.Configuration.Tests;
+using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Server.Studio;
 using Axis.Server.Tests;
 using Axis.Studio;
@@ -48,8 +50,7 @@ public sealed class StudioDraftPreviewTests : IAsyncLifetime
         using var notAnId = await StudioPublishTests.SendAsync(employee, HttpMethod.Post, Url("nothing"), Host);
         using var denied = await StudioPublishTests.SendAsync(nobody, HttpMethod.Post, Url(draft), Host);
 
-        Assert.Equal(HttpStatusCode.NotFound, other.StatusCode);
-        Assert.Equal(StudioRevisionEndpoints.NoDraft, (await StudioPublishTests.ReadAsync(other)).RootElement.GetProperty("title").GetString());
+        using var noDraft = await ProblemAssert.HasTypeAsync(other, ProblemTypes.NotFound, CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, notAnId.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
@@ -68,8 +69,7 @@ public sealed class StudioDraftPreviewTests : IAsyncLifetime
 
         using var refused = await StudioPublishTests.SendAsync(author, HttpMethod.Post, Url(draft), Host);
 
-        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
-        Assert.Equal("This tenant has no preview tenant.", (await StudioPublishTests.ReadAsync(refused)).RootElement.GetProperty("title").GetString());
+        using var problem = await ProblemAssert.HasTypeAsync(refused, ProblemTypes.StateConflict, CancellationToken);
         Assert.Equal(0L, await StudioPublishTests.CountRequestsAsync(main));
     }
 

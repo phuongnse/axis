@@ -1,4 +1,5 @@
 using System.Net;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using Axis.Tenancy;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -16,7 +17,6 @@ public sealed class StudioPackageQuotaTests : IAsyncLifetime
 {
     private const string PublishUrl = "/api/studio/apps/PurchaseRequests/publish";
     private const string PreviewUrl = "/api/studio/apps/PurchaseRequests/preview";
-    private const string Title = "This tenant has reached its package run time quota.";
 
     private readonly PostgreSqlFixture _database = new();
 
@@ -97,9 +97,8 @@ public sealed class StudioPackageQuotaTests : IAsyncLifetime
 
     private static async Task AssertQuotaRefusalAsync(HttpResponseMessage response)
     {
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Forbidden);
+        using var problem = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.QuotaExceeded);
         var root = problem.RootElement;
-        Assert.Equal(Title, root.GetProperty("title").GetString());
         Assert.Equal("quota-exceeded", root.GetProperty("reason").GetString());
         Assert.Equal(QuotaKeys.PackageCpuSecondsPerDay, root.GetProperty("quota").GetString());
         Assert.Equal(0, root.GetProperty("limit").GetInt64());

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 
 namespace Axis.Integration.Tests;
@@ -15,7 +16,6 @@ namespace Axis.Integration.Tests;
 public sealed class ModuleContractWriteTests(ModuleAppFixture fixture) : IClassFixture<ModuleAppFixture>
 {
     private const string Records = "/api/apps/ModuleContractApp/entities/requests/Request/records";
-    private const string Title = "The record's state does not allow this change.";
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
@@ -27,7 +27,7 @@ public sealed class ModuleContractWriteTests(ModuleAppFixture fixture) : IClassF
 
         using var response = await SendAsync(client, HttpMethod.Post, Records, $$"""{ "values": { "title": "{{title}}", "status": "submitted" } }""");
 
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Conflict);
+        using var problem = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.StateConflict);
         AssertRefusal(problem, "A record cannot be created in the state 'submitted'.");
         Assert.DoesNotContain(await ListTitlesAsync(client), listed => listed == title);
     }
@@ -50,7 +50,7 @@ public sealed class ModuleContractWriteTests(ModuleAppFixture fixture) : IClassF
 
         using var response = await SendAsync(client, HttpMethod.Patch, $"{Records}/{id}", $$"""{ "version": {{version}}, "values": { "status": "approved" } }""");
 
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Conflict);
+        using var problem = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.StateConflict);
         AssertRefusal(problem, "No transition goes from 'draft' to 'approved'.");
         await AssertUnchangedAsync(client, id, version, "draft");
     }
@@ -63,7 +63,7 @@ public sealed class ModuleContractWriteTests(ModuleAppFixture fixture) : IClassF
 
         using var response = await SendAsync(client, HttpMethod.Patch, $"{Records}/{id}", $$"""{ "version": {{version}}, "values": { "status": "submitted" } }""");
 
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Conflict);
+        using var problem = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.StateConflict);
         AssertRefusal(problem, "requests.request.amountRequired");
         await AssertUnchangedAsync(client, id, version, "draft");
     }
@@ -90,7 +90,7 @@ public sealed class ModuleContractWriteTests(ModuleAppFixture fixture) : IClassF
 
         using var response = await SendAsync(client, HttpMethod.Patch, $"{Records}/{id}", $$"""{ "version": {{version}}, "values": { "status": "approved" } }""");
 
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Conflict);
+        using var problem = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.StateConflict);
         AssertRefusal(problem, "The transition 'approve' does not allow this change.");
         await AssertUnchangedAsync(client, id, version, "submitted");
     }
@@ -105,7 +105,7 @@ public sealed class ModuleContractWriteTests(ModuleAppFixture fixture) : IClassF
         using var response = await SendAsync(
             client, HttpMethod.Patch, $"{Records}/{id}", $$"""{ "version": {{version}}, "values": { "status": "approved", "amount": 7 } }""");
 
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Conflict);
+        using var problem = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.StateConflict);
         AssertRefusal(problem, "The transition 'approve' does not allow this change.");
         await AssertUnchangedAsync(client, id, version, "submitted");
     }
@@ -159,7 +159,7 @@ public sealed class ModuleContractWriteTests(ModuleAppFixture fixture) : IClassF
 
         using (var refused = await SendAsync(client, HttpMethod.Delete, $"{Records}/{submitted}"))
         {
-            using var problem = await RecordApiFixture.ReadProblemAsync(refused, HttpStatusCode.Conflict);
+            using var problem = await RecordApiFixture.ReadProblemAsync(refused, ProblemTypes.StateConflict);
             AssertRefusal(problem, "A record cannot be deleted in the state 'submitted'.");
         }
 
@@ -185,7 +185,6 @@ public sealed class ModuleContractWriteTests(ModuleAppFixture fixture) : IClassF
 
     private static void AssertRefusal(JsonDocument problem, string message)
     {
-        Assert.Equal(Title, problem.RootElement.GetProperty("title").GetString());
         var errors = problem.RootElement.GetProperty("errors");
         var error = Assert.Single(errors.EnumerateObject());
         Assert.Equal("/values/status", error.Name);

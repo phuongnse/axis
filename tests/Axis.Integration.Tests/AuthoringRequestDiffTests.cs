@@ -2,6 +2,8 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axis.Configuration.Tests;
+using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Server.Studio;
 using Axis.Server.Tests;
 using Axis.Studio;
@@ -26,8 +28,6 @@ public sealed class AuthoringRequestDiffTests : IAsyncLifetime
     private const string RuleId = "313225f1-c69f-41bc-b746-12d91f127c39";
 
     private const string SupplierId = "2deb5acd-dfd8-4c5a-b546-a1aa03df6964";
-
-    private const string NoChanges = "The request has no draft and no accept.";
 
     private const string BudgetLayer = "customizations/department-budgets/Budget.json";
 
@@ -212,10 +212,8 @@ public sealed class AuthoringRequestDiffTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, unauthorized.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, none.StatusCode);
-        Assert.Equal(NoChanges, await TitleAsync(none));
-        Assert.Equal(HttpStatusCode.NotFound, accepted.StatusCode);
-        Assert.Equal(NoChanges, await TitleAsync(accepted));
+        using var noneProblem = await ProblemAssert.HasTypeAsync(none, ProblemTypes.NotFound, CancellationToken);
+        using var acceptedProblem = await ProblemAssert.HasTypeAsync(accepted, ProblemTypes.NotFound, CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, notAnId.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, foreign.StatusCode);
@@ -319,10 +317,4 @@ public sealed class AuthoringRequestDiffTests : IAsyncLifetime
     private static async Task<JsonElement> GetAsync(HttpClient client, Guid request, string? cursor = null) =>
         await StudioReleaseHistoryTests.GetAsync(
             client, $"{Url}/{request}/diff{(cursor is null ? "" : $"?cursor={Uri.EscapeDataString(cursor)}")}");
-
-    private static async Task<string?> TitleAsync(HttpResponseMessage response)
-    {
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(CancellationToken));
-        return body.RootElement.GetProperty("title").GetString();
-    }
 }

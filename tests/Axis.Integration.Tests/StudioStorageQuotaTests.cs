@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using Microsoft.AspNetCore.Mvc.Testing;
 using static Axis.Integration.Tests.StudioPublishTests;
@@ -18,7 +19,6 @@ public sealed class StudioStorageQuotaTests : IAsyncLifetime
     private const string PatchUrl = $"/api/studio/apps/PurchaseRequests/resources/{EntityId}";
     private const string PackageFileUrl = "/api/studio/apps/PurchaseRequests/packages/x/files/adapter.py";
     private const string PublishUrl = "/api/studio/apps/PurchaseRequests/publish";
-    private const string Title = "This tenant has reached its storage quota.";
     private const string Patch = """[{"op":"replace","path":"/displayField","value":"requester"}]""";
     private const long Limit = 1000;
 
@@ -121,9 +121,8 @@ public sealed class StudioStorageQuotaTests : IAsyncLifetime
 
     private static async Task AssertQuotaRefusalAsync(HttpResponseMessage response)
     {
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Forbidden);
+        using var problem = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.QuotaExceeded);
         var root = problem.RootElement;
-        Assert.Equal(Title, root.GetProperty("title").GetString());
         Assert.Equal("quota-exceeded", root.GetProperty("reason").GetString());
         Assert.Equal("storage", root.GetProperty("quota").GetString());
         Assert.Equal(Limit, root.GetProperty("limit").GetInt64());

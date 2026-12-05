@@ -1,5 +1,7 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Server.Tests;
 
 namespace Axis.Integration.Tests;
@@ -49,10 +51,9 @@ public sealed class ModuleLayerTests(ModuleAppFixture fixture) : IClassFixture<M
     {
         using var client = fixture.CreateClient().SignedInAs("layer-clerk");
 
-        using var missing = await GetAsync(client, "/api/sites/modulelayer/pages/intake/IntakeArchive", HttpStatusCode.NotFound);
+        using var missing = await GetProblemAsync(client, "/api/sites/modulelayer/pages/intake/IntakeArchive", ProblemTypes.NotFound);
         using var site = await GetAsync(client, "/api/sites/modulelayer", HttpStatusCode.OK);
 
-        Assert.Equal("The site's application has no page with this name.", missing.RootElement.GetProperty("title").GetString());
         Assert.Equal(
             ["intake/NewIntake"],
             site.RootElement.GetProperty("navigation").EnumerateArray().Select(entry => entry.GetProperty("page").GetString()));
@@ -63,9 +64,7 @@ public sealed class ModuleLayerTests(ModuleAppFixture fixture) : IClassFixture<M
     {
         using var client = fixture.CreateClient().SignedInAs("manager");
 
-        using var forbidden = await GetAsync(client, Page, HttpStatusCode.Forbidden);
-
-        Assert.Equal("You have no grant for this action.", forbidden.RootElement.GetProperty("title").GetString());
+        using var forbidden = await GetProblemAsync(client, Page, ProblemTypes.NoGrant);
     }
 
     private static async Task<JsonDocument> GetAsync(HttpClient client, string path, HttpStatusCode expected)
@@ -74,5 +73,12 @@ public sealed class ModuleLayerTests(ModuleAppFixture fixture) : IClassFixture<M
         using var response = await client.SendAsync(request, CancellationToken);
         Assert.Equal(expected, response.StatusCode);
         return JsonDocument.Parse(await response.Content.ReadAsStringAsync(CancellationToken));
+    }
+
+    private static async Task<JsonDocument> GetProblemAsync(HttpClient client, string path, ProblemType type)
+    {
+        using var request = RecordApiFixture.Request(HttpMethod.Get, path, ModuleAppFixture.Host);
+        using var response = await client.SendAsync(request, CancellationToken);
+        return await ProblemAssert.HasTypeAsync(response, type, CancellationToken);
     }
 }

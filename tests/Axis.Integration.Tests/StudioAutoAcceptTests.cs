@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using Axis.Configuration.Tests;
+using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.StudioPublishTests;
 
@@ -56,8 +58,7 @@ public sealed class StudioAutoAcceptTests : IAsyncLifetime
         using var refused = await SendAsync(employee, HttpMethod.Put, SettingsUrl, HostA, """{ "autoAccept": true }""");
         using var signedOut = await SendAsync(nobody, HttpMethod.Put, SettingsUrl, HostA, """{ "autoAccept": true }""");
 
-        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
-        Assert.Equal("You do not hold the publisher role.", (await ReadAsync(refused)).RootElement.GetProperty("title").GetString());
+        using var refusal = await ProblemAssert.HasTypeAsync(refused, ProblemTypes.NoGrant, CancellationToken);
         Assert.Equal(HttpStatusCode.Unauthorized, signedOut.StatusCode);
         using var read = await GetJsonAsync(employee, SettingsUrl, HostA);
         Assert.False(read.RootElement.GetProperty("autoAccept").GetBoolean());
@@ -141,12 +142,13 @@ public sealed class StudioAutoAcceptTests : IAsyncLifetime
 
         using var refused = await SendAsync(author, HttpMethod.Put, SettingsUrl, HostA, body, contentType);
 
-        Assert.Equal(expected, refused.StatusCode);
         if (expected == HttpStatusCode.BadRequest)
         {
-            Assert.Equal(
-                "The body must be an object with a boolean autoAccept.",
-                (await ReadAsync(refused)).RootElement.GetProperty("title").GetString());
+            using var problem = await ProblemAssert.HasTypeAsync(refused, ProblemTypes.InvalidRequest, CancellationToken);
+        }
+        else
+        {
+            Assert.Equal(expected, refused.StatusCode);
         }
 
         Assert.Equal(0L, await SettingRowsAsync(connectionString));

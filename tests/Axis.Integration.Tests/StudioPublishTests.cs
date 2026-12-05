@@ -6,6 +6,7 @@ using Axis.Admin;
 using Axis.Configuration.Tests;
 using Axis.Data.Profiles;
 using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Server.Tests;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -163,10 +164,7 @@ public sealed class StudioPublishTests : IAsyncLifetime
         using var author = factory.CreateClient().SignedInAs("author");
 
         using var refused = await SendAsync(employee, HttpMethod.Post, PublishUrl, HostA);
-        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
-        using var refusal = await ReadAsync(refused);
-        Assert.Equal("You do not hold the publisher role.", refusal.RootElement.GetProperty("title").GetString());
-        Assert.Equal(ProblemTypes.NoGrant.TypeUri, refusal.RootElement.GetProperty("type").GetString());
+        using var refusal = await ProblemAssert.HasTypeAsync(refused, ProblemTypes.NoGrant, CancellationToken);
         Assert.Equal(0L, await CountRequestsAsync(connectionString));
 
         using var accepted = await SendAsync(employee, HttpMethod.Post, ValidateUrl, HostA);
@@ -253,8 +251,7 @@ public sealed class StudioPublishTests : IAsyncLifetime
         foreach (var body in new[] { "[]", "not json", """{ "other": "x" }""", """{ "label": 1 }""", """{ "label": null }""", $$"""{ "label": "{{new string('x', 101)}}" }""", $$"""{ "note": "{{new string('x', 2001)}}" }""" })
         {
             using var response = await SendAsync(client, HttpMethod.Post, PublishUrl, HostA, body);
-            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-            Assert.Equal("The body is not a valid publish request.", (await ReadAsync(response)).RootElement.GetProperty("title").GetString());
+            using var problem = await ProblemAssert.HasTypeAsync(response, ProblemTypes.InvalidRequest, CancellationToken);
         }
 
         using var wrongType = await SendAsync(client, HttpMethod.Post, PublishUrl, HostA, """{ "label": "x" }""", "text/plain");
@@ -289,8 +286,7 @@ public sealed class StudioPublishTests : IAsyncLifetime
         foreach (var url in new[] { ValidateUrl, PublishUrl })
         {
             using var response = await SendAsync(client, HttpMethod.Post, url, HostA);
-            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-            Assert.Equal("The application manifest has no valid id.", (await ReadAsync(response)).RootElement.GetProperty("title").GetString());
+            using var problem = await ProblemAssert.HasTypeAsync(response, ProblemTypes.StateConflict, CancellationToken);
         }
 
         Assert.Equal(2L, await CountRequestsAsync(connectionString));

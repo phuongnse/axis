@@ -1,6 +1,8 @@
 using System.Net;
 using Axis.Data.Audit;
 using Axis.Data.Storage;
+using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Tenancy.Keys;
 using Axis.Tenancy.Realms;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -61,9 +63,7 @@ public sealed class AuthoringRequestExchangeTests(KeycloakFixture keycloak, Post
 
         using var refused = await StudioPublishTests.SendAsync(client, HttpMethod.Post, Url, Host, Text);
 
-        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
-        using var problem = await StudioPublishTests.ReadAsync(refused);
-        Assert.Equal("Your sign-in no longer holds the author role.", problem.RootElement.GetProperty("title").GetString());
+        using var problem = await ProblemAssert.HasTypeAsync(refused, ProblemTypes.NoGrant, CancellationToken);
         await AssertNothingWrittenAsync();
     }
 

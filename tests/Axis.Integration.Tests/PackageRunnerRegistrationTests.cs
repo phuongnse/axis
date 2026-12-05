@@ -1,6 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Server.Tests;
 using Microsoft.AspNetCore.Mvc.Testing;
 
@@ -227,9 +229,9 @@ public sealed class PackageRunnerRegistrationTests(PostgreSqlFixture database, K
             using var otherVersion = await PackageRunnerServer.RegisterAsync(client, runner.Token, CustomerHostedReleases.ToolsManifest("1.0.1", "sum"));
             using var mixed = await PackageRunnerServer.RegisterAsync(client, runner.Token, _sumManifest, _multiplyManifest);
 
-            Assert.Equal(HttpStatusCode.Conflict, different.StatusCode);
-            Assert.Equal(HttpStatusCode.Conflict, otherVersion.StatusCode);
-            Assert.Equal(HttpStatusCode.Conflict, mixed.StatusCode);
+            // The title is checked on purpose: the 409 names the package and version, see
+            // docs/reference/package-runners.md#customer-hosted-runners. Other checks of a refusal use its type, see
+            // docs/testing.md#rules-for-tests.
             var differentTitle = await TitleAsync(different);
             var otherVersionTitle = await TitleAsync(otherVersion);
             Assert.Contains("'tools' version 1.0.0", differentTitle, StringComparison.Ordinal);
@@ -269,8 +271,12 @@ public sealed class PackageRunnerRegistrationTests(PostgreSqlFixture database, K
         }
     }
 
-    private static async Task<string> TitleAsync(HttpResponseMessage response) =>
-        (await response.Content.ReadFromJsonAsync<JsonElement>(CancellationToken)).GetProperty("title").GetString()!;
+    // Checks the 409 by its type first, then returns its title for the wording check above.
+    private static async Task<string> TitleAsync(HttpResponseMessage response)
+    {
+        using var problem = await ProblemAssert.HasTypeAsync(response, ProblemTypes.StateConflict, CancellationToken);
+        return problem.RootElement.GetProperty("title").GetString()!;
+    }
 
     // The packages of the administrator's one runner list, as id and version.
     private static async Task<List<(string Id, string Version)>> StoredPackagesAsync(HttpClient admin)

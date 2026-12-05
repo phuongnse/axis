@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Axis.Data.Naming;
 using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Server.Tests;
 using Microsoft.Extensions.Primitives;
 using static Axis.Integration.Tests.EndpointCallFixture;
@@ -128,9 +129,9 @@ public sealed class EndpointCallTests(EndpointCallFixture fixture) : IClassFixtu
         using var malformed = await CallAsync("not json", caller: "reader-system");
         using var notJson = await CallAsync("""{ "input": { "title": "Desk", "status": "open" } }""", caller: "reader-system", contentType: "text/plain");
 
-        await AssertProblemAsync(valid, HttpStatusCode.Forbidden, "You have no grant for this action.");
-        await AssertProblemAsync(malformed, HttpStatusCode.Forbidden, "You have no grant for this action.");
-        await AssertProblemAsync(notJson, HttpStatusCode.Forbidden, "You have no grant for this action.");
+        using var validProblem = await ProblemAssert.HasTypeAsync(valid, ProblemTypes.NoGrant, CancellationToken);
+        using var malformedProblem = await ProblemAssert.HasTypeAsync(malformed, ProblemTypes.NoGrant, CancellationToken);
+        using var notJsonProblem = await ProblemAssert.HasTypeAsync(notJson, ProblemTypes.NoGrant, CancellationToken);
         Assert.Equal(before, await CountWritesAsync());
     }
 
@@ -139,7 +140,7 @@ public sealed class EndpointCallTests(EndpointCallFixture fixture) : IClassFixtu
     {
         using var response = await CallAsync("""{ "input": { "title": "Desk", "status": "open" } }""", contentType: "text/plain");
 
-        await AssertProblemAsync(response, HttpStatusCode.UnsupportedMediaType, "The request body must be application/json.");
+        using var problem = await ProblemAssert.HasTypeAsync(response, ProblemTypes.UnsupportedMediaType, CancellationToken);
     }
 
     [Theory]
@@ -156,7 +157,7 @@ public sealed class EndpointCallTests(EndpointCallFixture fixture) : IClassFixtu
 
         using var response = await CallAsync(body);
 
-        using var problem = await AssertProblemAsync(response, HttpStatusCode.BadRequest, "One or more validation errors occurred.");
+        using var problem = await ProblemAssert.HasTypeAsync(response, ProblemTypes.InvalidRequest, CancellationToken);
         var errors = problem.RootElement.GetProperty("errors");
         Assert.Contains(key, errors.EnumerateObject().Select(error => error.Name));
         Assert.Equal([message], errors.GetProperty(key).EnumerateArray().Select(error => error.GetString()));
@@ -170,7 +171,7 @@ public sealed class EndpointCallTests(EndpointCallFixture fixture) : IClassFixtu
 
         using var response = await CallAsync("""{ "input": { "title": "Closed already", "quantity": 1, "status": "closed", "lines": [{ "text": "Legs" }] } }""");
 
-        using var problem = await AssertProblemAsync(response, HttpStatusCode.BadRequest, "One or more validation errors occurred.");
+        using var problem = await ProblemAssert.HasTypeAsync(response, ProblemTypes.InvalidRequest, CancellationToken);
         var errors = problem.RootElement.GetProperty("errors");
         Assert.Equal(["/input"], errors.EnumerateObject().Select(error => error.Name));
         Assert.Equal(["note.cannotClose"], errors.GetProperty("/input").EnumerateArray().Select(error => error.GetString()));
@@ -188,7 +189,7 @@ public sealed class EndpointCallTests(EndpointCallFixture fixture) : IClassFixtu
 
         using var response = await CallAsync("""{ "input": { "title": "Desk", "status": "open" } }""", path: path);
 
-        await AssertProblemAsync(response, HttpStatusCode.NotFound, "No endpoint exists with this name.");
+        using var problem = await ProblemAssert.HasTypeAsync(response, ProblemTypes.NotFound, CancellationToken);
         Assert.Equal(before, await CountWritesAsync());
     }
 
@@ -198,8 +199,8 @@ public sealed class EndpointCallTests(EndpointCallFixture fixture) : IClassFixtu
         using var known = await CallAsync("""{ "input": { "title": "Desk", "status": "open" } }""", caller: null);
         using var unknown = await CallAsync("""{ "input": { "title": "Desk", "status": "open" } }""", caller: null, path: "/api/apps/MissingApp/endpoints/ImportNote");
 
-        await AssertProblemAsync(known, HttpStatusCode.Unauthorized, "A valid bearer token is needed to call this endpoint.");
-        await AssertProblemAsync(unknown, HttpStatusCode.Unauthorized, "A valid bearer token is needed to call this endpoint.");
+        using var knownProblem = await ProblemAssert.HasTypeAsync(known, ProblemTypes.AuthenticationRequired, CancellationToken);
+        using var unknownProblem = await ProblemAssert.HasTypeAsync(unknown, ProblemTypes.AuthenticationRequired, CancellationToken);
         Assert.Equal("Bearer", known.Headers.WwwAuthenticate.ToString());
     }
 
@@ -242,8 +243,7 @@ public sealed class EndpointCallTests(EndpointCallFixture fixture) : IClassFixtu
 
         using var repeat = await CallAsync("""{ "input": { "title": "Second input", "status": "open" } }""", key: Key);
 
-        using var problem = await AssertProblemAsync(repeat, HttpStatusCode.UnprocessableEntity, "This idempotency key was used with a different input.");
-        Assert.Equal(ProblemTypes.IdempotencyKeyReused.TypeUri, problem.RootElement.GetProperty("type").GetString());
+        using var problem = await ProblemAssert.HasTypeAsync(repeat, ProblemTypes.IdempotencyKeyReused, CancellationToken);
         Assert.Equal(before, await CountWritesAsync());
         Assert.Equal(0L, await CountNotesAsync("Second input"));
     }
@@ -313,7 +313,7 @@ public sealed class EndpointCallTests(EndpointCallFixture fixture) : IClassFixtu
 
         using var response = await CallAsync("""{ "input": { "title": "Invalid key", "status": "open" } }""", key: key);
 
-        using var problem = await AssertProblemAsync(response, HttpStatusCode.BadRequest, "One or more validation errors occurred.");
+        using var problem = await ProblemAssert.HasTypeAsync(response, ProblemTypes.InvalidRequest, CancellationToken);
         var errors = problem.RootElement.GetProperty("errors");
         Assert.Equal(["Idempotency-Key"], errors.EnumerateObject().Select(error => error.Name));
         Assert.Equal(["Must be 1 to 255 characters."], errors.GetProperty("Idempotency-Key").EnumerateArray().Select(error => error.GetString()));
@@ -325,7 +325,7 @@ public sealed class EndpointCallTests(EndpointCallFixture fixture) : IClassFixtu
     {
         using var response = await CallAsync("""{ "input": { "status": "open" } }""", key: new string('k', 256));
 
-        using var problem = await AssertProblemAsync(response, HttpStatusCode.BadRequest, "One or more validation errors occurred.");
+        using var problem = await ProblemAssert.HasTypeAsync(response, ProblemTypes.InvalidRequest, CancellationToken);
         Assert.Equal(["/input/title"], problem.RootElement.GetProperty("errors").EnumerateObject().Select(error => error.Name));
     }
 
@@ -370,14 +370,4 @@ public sealed class EndpointCallTests(EndpointCallFixture fixture) : IClassFixtu
 
     private Task<long> CountNotesAsync(string title) =>
         fixture.CountAsync($"SELECT count(*) FROM {fixture.NoteTable} WHERE {Column("title")} = @title", ("title", title));
-
-    private static async Task<JsonDocument> AssertProblemAsync(HttpResponseMessage response, HttpStatusCode statusCode, string title)
-    {
-        var body = await response.Content.ReadAsStringAsync(CancellationToken);
-        Assert.True(response.StatusCode == statusCode, $"{response.StatusCode}: {body}");
-        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        var problem = JsonDocument.Parse(body);
-        Assert.Equal(title, problem.RootElement.GetProperty("title").GetString());
-        return problem;
-    }
 }

@@ -4,6 +4,8 @@ using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json;
 using Axis.Configuration.Tests;
+using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Processes.Storage;
 using Axis.Server.Tests;
 using Axis.Studio;
@@ -35,8 +37,6 @@ public sealed class StudioPackageBuildTests(PostgreSqlFixture database) : IClass
     private const string TestUrl = "/api/studio/apps/PurchaseRequests/test";
 
     private const string RunUrl = "/api/studio/apps/PurchaseRequests/run";
-
-    private const string NoDeveloper = "You do not hold the developer role.";
 
     // Two tests, one printing a line and one failing at line 10, column 9.
     private const string ToolsTests = """
@@ -130,11 +130,13 @@ public sealed class StudioPackageBuildTests(PostgreSqlFixture database) : IClass
             using var client = factory.CreateClient().SignedInAs(identity);
             using var response = await PostAsync(client, """{"package":"tools"}""");
 
-            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
             if (identity == "author")
             {
-                using var problem = await ReadAsync(response);
-                Assert.Equal(NoDeveloper, problem.RootElement.GetProperty("title").GetString());
+                using var problem = await ProblemAssert.HasTypeAsync(response, ProblemTypes.NoGrant, CancellationToken);
+            }
+            else
+            {
+                Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
             }
         }
 
@@ -172,9 +174,7 @@ public sealed class StudioPackageBuildTests(PostgreSqlFixture database) : IClass
         foreach (var package in new[] { "other", "..", "" })
         {
             using var response = await PostAsync(client, $$"""{"package":"{{package}}"}""");
-            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-            using var problem = await ReadAsync(response);
-            Assert.Equal("The application has no package with this id.", problem.RootElement.GetProperty("title").GetString());
+            using var problem = await ProblemAssert.HasTypeAsync(response, ProblemTypes.NotFound, CancellationToken);
         }
 
         using var text = await PostAsync(client, """{"package":"tools"}""", contentType: "text/plain");
@@ -241,11 +241,13 @@ public sealed class StudioPackageBuildTests(PostgreSqlFixture database) : IClass
             using var client = factory.CreateClient().SignedInAs(identity);
             using var response = await PostAsync(client, """{"package":"tools"}""", url: TestUrl);
 
-            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
             if (identity == "author")
             {
-                using var problem = await ReadAsync(response);
-                Assert.Equal(NoDeveloper, problem.RootElement.GetProperty("title").GetString());
+                using var problem = await ProblemAssert.HasTypeAsync(response, ProblemTypes.NoGrant, CancellationToken);
+            }
+            else
+            {
+                Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
             }
         }
 
@@ -285,9 +287,7 @@ public sealed class StudioPackageBuildTests(PostgreSqlFixture database) : IClass
         foreach (var package in new[] { "other", "..", "" })
         {
             using var response = await PostAsync(client, $$"""{"package":"{{package}}"}""", url: TestUrl);
-            Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-            using var problem = await ReadAsync(response);
-            Assert.Equal("The application has no package with this id.", problem.RootElement.GetProperty("title").GetString());
+            using var problem = await ProblemAssert.HasTypeAsync(response, ProblemTypes.NotFound, CancellationToken);
         }
 
         Assert.Equal(requests, await CountAsync("axis.publish_requests"));
@@ -344,11 +344,13 @@ public sealed class StudioPackageBuildTests(PostgreSqlFixture database) : IClass
             using var client = factory.CreateClient().SignedInAs(identity);
             using var response = await PostAsync(client, body, url: RunUrl);
 
-            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
             if (identity == "author")
             {
-                using var problem = await ReadAsync(response);
-                Assert.Equal(NoDeveloper, problem.RootElement.GetProperty("title").GetString());
+                using var problem = await ProblemAssert.HasTypeAsync(response, ProblemTypes.NoGrant, CancellationToken);
+            }
+            else
+            {
+                Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
             }
         }
 
@@ -392,9 +394,7 @@ public sealed class StudioPackageBuildTests(PostgreSqlFixture database) : IClass
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, text.StatusCode);
 
         using var other = await PostAsync(client, """{"package":"other","operation":"echo","input":{}}""", url: RunUrl);
-        Assert.Equal(HttpStatusCode.NotFound, other.StatusCode);
-        using var problem = await ReadAsync(other);
-        Assert.Equal("The application has no package with this id.", problem.RootElement.GetProperty("title").GetString());
+        using var problem = await ProblemAssert.HasTypeAsync(other, ProblemTypes.NotFound, CancellationToken);
 
         Assert.Equal(requests, await CountAsync("axis.publish_requests"));
     }
