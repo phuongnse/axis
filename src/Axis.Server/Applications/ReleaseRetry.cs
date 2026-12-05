@@ -13,7 +13,5 @@ internal static class ReleaseRetry
 
     /// <summary>The <c>503</c> for a request whose release changed on every attempt.</summary>
     public static IResult Changed() =>
-        ProblemAnswer.Of(
-            ProblemTypes.ReleaseChanged,
-            title: "The application's active release changed while the request ran. Try again.");
+        ProblemAnswer.Of(ProblemTypes.ReleaseChanged, "The application's active release changed while the request ran. Try again.");
 }

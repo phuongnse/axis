@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Axis.Core.Tenancy;
 using Axis.Data.Audit;
+using Axis.Hosting.Problems;
 using Axis.Server.Http;
 using Axis.Server.Users;
 using Axis.Tenancy;
@@ -57,12 +58,12 @@ internal static partial class AuthEndpoints
         }
         else if (!returnUrl.StartsWith('/') || returnUrl.StartsWith("//", StringComparison.Ordinal) || returnUrl.StartsWith("/\\", StringComparison.Ordinal))
         {
-            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "The return address must be a local path.");
+            return ProblemAnswer.Of(ProblemTypes.InvalidRequest, "The return address must be a local path.");
         }
 
         if (action is not null && !AllowedAction().IsMatch(action))
         {
-            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "The action is not one that sign-in allows.");
+            return ProblemAnswer.Of(ProblemTypes.InvalidRequest, "The action is not one that sign-in allows.");
         }
 
         var tenant = tenants.Current ?? throw new InvalidOperationException("No tenant context is set.");

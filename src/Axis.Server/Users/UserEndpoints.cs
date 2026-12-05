@@ -2,6 +2,7 @@ using Axis.Configuration.Model;
 using Axis.Core.Tenancy;
 using Axis.Data.Profiles;
 using Axis.Data.Storage;
+using Axis.Hosting.Problems;
 using Axis.Presentation.Texts;
 using Axis.Server.Applications;
 using Axis.Server.Authentication;
@@ -95,14 +96,14 @@ internal static partial class UserEndpoints
 
         if (IsPreview(catalog, tenants) || tenants.Current is not { } tenant || catalog.Find(tenant.TenantId)?.RealmUsers is not { } access)
         {
-            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "This tenant has no users page.");
+            return ProblemAnswer.Of(ProblemTypes.NotFound, "This tenant has no users page.");
         }
 
         var errors = new SortedDictionary<string, string[]>(StringComparer.Ordinal);
         var query = ListQuery<UserListItem>.Read(request, _listColumns, errors);
         if (errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         IReadOnlyList<RealmUser> listed;
@@ -114,7 +115,7 @@ internal static partial class UserEndpoints
         catch (Exception exception) when (exception is InvalidOperationException or HttpRequestException)
         {
             LogListFailed(logger, tenant.TenantId, exception.Message);
-            return Results.Problem(statusCode: StatusCodes.Status502BadGateway, title: "The identity provider could not list the users.");
+            return ProblemAnswer.Of(ProblemTypes.IdentityProviderFailed, "The identity provider could not list the users.");
         }
 
         var connection = await database.GetConnectionAsync(cancellationToken);
@@ -156,7 +157,7 @@ internal static partial class UserEndpoints
 
         if (IsPreview(catalog, tenants) || tenants.Current is not { } tenant || catalog.Find(tenant.TenantId)?.RealmUsers is not { } access)
         {
-            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "This tenant has no users page.");
+            return ProblemAnswer.Of(ProblemTypes.NotFound, "This tenant has no users page.");
         }
 
         RealmUserState? person;
@@ -168,12 +169,12 @@ internal static partial class UserEndpoints
         catch (Exception exception) when (exception is InvalidOperationException or HttpRequestException)
         {
             LogRolesFailed(logger, tenant.TenantId, exception.Message);
-            return Results.Problem(statusCode: StatusCodes.Status502BadGateway, title: "The identity provider could not read the user.");
+            return ProblemAnswer.Of(ProblemTypes.IdentityProviderFailed, "The identity provider could not read the user.");
         }
 
         if (person is null)
         {
-            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "The tenant has no user with this id.");
+            return ProblemAnswer.Of(ProblemTypes.NotFound, "The tenant has no user with this id.");
         }
 
         var models = await resolver.ListAsync(cancellationToken);

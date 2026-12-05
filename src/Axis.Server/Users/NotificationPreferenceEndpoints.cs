@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Axis.Configuration.Compilation;
 using Axis.Data.Storage;
+using Axis.Hosting.Problems;
 using Axis.Server.Authentication;
 using Axis.Server.Http;
 using Axis.Server.Processes;
@@ -61,7 +62,7 @@ internal static class NotificationPreferenceEndpoints
         var (preferences, errors) = ProcessOperatorEndpoints.ReadObject(body, [SourcesProperty, DigestHourProperty, TimeZoneProperty], Read);
         if (errors is not null)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         var connection = await database.GetConnectionAsync(cancellationToken);

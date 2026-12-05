@@ -1,4 +1,5 @@
 using Axis.Data.Profiles;
+using Axis.Hosting.Problems;
 using Axis.Processes.Records;
 using Axis.Server.Applications;
 using Axis.Server.Http;
@@ -60,7 +61,7 @@ internal static class UserIdFieldEndpoints
 
         if (!model!.TryGetField(field, out var found) || !found.UserId)
         {
-            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "The entity has no user id field with this name.");
+            return ProblemAnswer.Of(ProblemTypes.NotFound, "The entity has no user id field with this name.");
         }
 
         if (!RecordFieldAccess.CanWrite(application!, user.RolesIn(application!), model, found.Name))

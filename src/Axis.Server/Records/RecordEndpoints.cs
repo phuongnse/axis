@@ -5,6 +5,7 @@ using Axis.Data.Audit;
 using Axis.Data.Exports;
 using Axis.Data.Profiles;
 using Axis.Data.Records;
+using Axis.Hosting.Problems;
 using Axis.Policy;
 using Axis.Processes.Instances;
 using Axis.Processes.Records;
@@ -161,7 +162,7 @@ internal static class RecordEndpoints
         var (order, searched, listFilter) = ReadQuery(sort, search, filter, request, model, fields, errors);
         if (errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         if (await PendingQueryAsync(connection, database.ReadTransaction, model, order, searched, listFilter, cancellationToken) is { } pendingQuery)
@@ -181,7 +182,7 @@ internal static class RecordEndpoints
                 RecordFilterLog.ListFailed(logger, grantFilter.Policy, grantFilter.Grant, model.Name);
             }
 
-            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "A record filter could not be evaluated for these records.");
+            return ProblemAnswer.Of(ProblemTypes.InvalidRequest, "A record filter could not be evaluated for these records.");
         }
 
         return Results.Ok(new RecordListResponse([.. result.Items.Select(fields.Visible)], pageNumber, size, result.TotalCount));
@@ -245,7 +246,7 @@ internal static class RecordEndpoints
         ExportFile.TryParseFormat(format, errors, out var exportFormat);
         if (errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         if (await PendingQueryAsync(connection, database.ReadTransaction, model, order, searched, listFilter, cancellationToken) is { } pendingQuery)
@@ -297,7 +298,7 @@ internal static class RecordEndpoints
                 RecordFilterLog.ListFailed(logger, grantFilter.Policy, grantFilter.Grant, model.Name);
             }
 
-            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "A record filter could not be evaluated for these records.");
+            return ProblemAnswer.Of(ProblemTypes.InvalidRequest, "A record filter could not be evaluated for these records.");
         }
     }
 
@@ -383,7 +384,7 @@ internal static class RecordEndpoints
         }
 
         return errors.Count > 0
-            ? Results.ValidationProblem(errors, statusCode: StatusCodes.Status409Conflict, title: "A field is being recomputed.")
+            ? ProblemAnswer.Invalid(ProblemTypes.FieldRecomputing, "A field is being recomputed.", errors)
             : null;
     }
 
@@ -496,7 +497,7 @@ internal static class RecordEndpoints
         var errors = new SortedDictionary<string, string[]>(StringComparer.Ordinal);
         if (!PagingQuery.TryRead(page, pageSize, errors, out var pageNumber, out var size))
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         var readable = read.Filters is { } filters
@@ -800,22 +801,19 @@ internal static class RecordEndpoints
             RecordCommandOutcome.UnwritableFields => Grants.UnwritableFields(result.Errors!),
             RecordCommandOutcome.NotFound => RecordNotFound(),
             RecordCommandOutcome.UnsupportedContent => JsonRequest.UnsupportedMediaType(),
-            RecordCommandOutcome.Invalid => Results.ValidationProblem(result.Errors!),
-            RecordCommandOutcome.StaleVersion => Conflict("The record has changed since this version was read."),
+            RecordCommandOutcome.Invalid => ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, result.Errors!),
+            RecordCommandOutcome.StaleVersion => StaleVersion(),
             RecordCommandOutcome.ReleaseChanged => ReleaseRetry.Changed(),
             RecordCommandOutcome.PendingFilter => Grants.PendingFilter(),
             RecordCommandOutcome.Conflict => result.Conflict switch
             {
-                RecordConflict.UniqueValue => Results.ValidationProblem(
-                    result.Errors!,
-                    statusCode: StatusCodes.Status409Conflict,
-                    title: "A value must be unique."),
+                RecordConflict.UniqueValue => ProblemAnswer.Invalid(ProblemTypes.ValueNotUnique, "A value must be unique.", result.Errors!),
                 // Names no table or constraint: the referencing entity is not part of the response.
-                RecordConflict.Referenced => Conflict("Another record references this record."),
+                RecordConflict.Referenced => StateConflict("Another record references this record."),
                 // Names no column or constraint: the storage names are not part of the API.
-                RecordConflict.Schema => Conflict("The stored schema does not match the active model."),
+                RecordConflict.Schema => StateConflict("The stored schema does not match the active model."),
                 // Names no process, instance or step: the process is not part of the response.
-                RecordConflict.RunningProcess => Conflict("A running process works on this record."),
+                RecordConflict.RunningProcess => StateConflict("A running process works on this record."),
                 RecordConflict.Lifecycle => LifecycleRefused(result.Errors!),
                 RecordConflict.Effect => EffectRefused(result.Point!),
                 var conflict => throw new InvalidOperationException($"Unexpected conflict {conflict}."),
@@ -827,14 +825,11 @@ internal static class RecordEndpoints
         result.Outcome switch
         {
             RecordWriteOutcome.NotFound => RecordNotFound(),
-            RecordWriteOutcome.StaleVersion => Conflict("The record has changed since this version was read."),
-            RecordWriteOutcome.MissingReference or RecordWriteOutcome.Invalid => Results.ValidationProblem(result.Errors!),
-            RecordWriteOutcome.UniqueViolation => Results.ValidationProblem(
-                result.Errors!,
-                statusCode: StatusCodes.Status409Conflict,
-                title: "A value must be unique."),
+            RecordWriteOutcome.StaleVersion => StaleVersion(),
+            RecordWriteOutcome.MissingReference or RecordWriteOutcome.Invalid => ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, result.Errors!),
+            RecordWriteOutcome.UniqueViolation => ProblemAnswer.Invalid(ProblemTypes.ValueNotUnique, "A value must be unique.", result.Errors!),
             // Names no column or constraint: the storage names are not part of the API.
-            RecordWriteOutcome.SchemaConflict => Conflict("The stored schema does not match the active model."),
+            RecordWriteOutcome.SchemaConflict => StateConflict("The stored schema does not match the active model."),
             RecordWriteOutcome.LifecycleRefused => LifecycleRefused(result.Errors!),
             RecordWriteOutcome.EffectRefused => EffectRefused(result.Point!),
             _ => throw new ArgumentOutOfRangeException(nameof(result), result.Outcome, "Unexpected write outcome."),
@@ -842,25 +837,23 @@ internal static class RecordEndpoints
 
     // Names the state field and the transition's message, never a table or a value.
     private static IResult LifecycleRefused(IDictionary<string, string[]> errors) =>
-        Results.ValidationProblem(
-            errors,
-            statusCode: StatusCodes.Status409Conflict,
-            title: "The record's state does not allow this change.");
+        ProblemAnswer.Invalid(ProblemTypes.StateConflict, "The record's state does not allow this change.", errors);
 
     // Names the effect's point, such as Claim/effects/entryRecorded, never a value.
     private static IResult EffectRefused(string point) =>
-        Results.Problem(
-            statusCode: StatusCodes.Status409Conflict,
-            title: "A required change could not be recorded.",
-            extensions: new Dictionary<string, object?> { ["point"] = point });
+        ProblemAnswer.Of(
+            ProblemTypes.StateConflict,
+            "A required change could not be recorded.",
+            new Dictionary<string, object?> { ["point"] = point });
 
-    private static IResult Conflict(string title) =>
-        Results.Problem(statusCode: StatusCodes.Status409Conflict, title: title);
+    private static IResult StaleVersion() => ProblemAnswer.Of(ProblemTypes.StaleVersion, "The record has changed since this version was read.");
+
+    private static IResult StateConflict(string title) => ProblemAnswer.Of(ProblemTypes.StateConflict, title);
 
     private static IResult RecordNotFound() => NotFound("No record has this id.");
 
     private static IResult NotFound(string title) =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: title);
+        ProblemAnswer.Of(ProblemTypes.NotFound, title);
 }
 
 /// <summary>

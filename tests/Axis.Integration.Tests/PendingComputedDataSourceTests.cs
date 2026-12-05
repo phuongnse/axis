@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.TaskApiFixture;
 
@@ -106,6 +107,7 @@ public sealed class PendingComputedDataSourceTests(TaskApiFixture fixture) : ICl
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
         using var problem = await ReadAsync(refused);
         Assert.Equal("A field is being recomputed.", problem.RootElement.GetProperty("title").GetString());
+        Assert.Equal(ProblemTypes.FieldRecomputing.TypeUri, problem.RootElement.GetProperty("type").GetString());
         var errors = problem.RootElement.GetProperty("errors");
         Assert.Equal(["aggregate"], errors.EnumerateObject().Select(error => error.Name));
         Assert.Contains("doubled", errors.GetProperty("aggregate")[0].GetString(), StringComparison.Ordinal);

@@ -18,7 +18,7 @@ public static class ProblemAnswer
     public static IResult Invalid(ProblemType type, string title, IDictionary<string, string[]> errors) =>
         Results.ValidationProblem(errors, statusCode: type.Status, title: title, type: type.TypeUri);
 
-    /// <summary>A validation problem details answer of <paramref name="type"/> with the framework's validation title and an error list at the paths in <paramref name="errors"/>.</summary>
+    /// <summary>A validation problem details answer of <paramref name="type"/> with the framework's default title and an error list at the paths in <paramref name="errors"/>.</summary>
     public static IResult Invalid(ProblemType type, IDictionary<string, string[]> errors) =>
         Results.ValidationProblem(errors, statusCode: type.Status, type: type.TypeUri);
 

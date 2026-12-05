@@ -6,6 +6,7 @@ using Axis.Core.Tenancy;
 using Axis.Data.Audit;
 using Axis.Data.Profiles;
 using Axis.Data.Storage;
+using Axis.Hosting.Problems;
 using Axis.Server.Applications;
 using Axis.Server.Authentication;
 using Axis.Server.Http;
@@ -107,12 +108,12 @@ internal static partial class UserCommandEndpoints
         {
             if (!Session.MayEndSessions(authenticated, services.GetRequiredService<TimeProvider>().GetUtcNow()))
             {
-                return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Log in again at the identity provider to disable a person.");
+                return ProblemAnswer.Of(ProblemTypes.RecentSignInRequired, "Log in again at the identity provider to disable a person.");
             }
 
             if (id == caller.Id)
             {
-                return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "An administrator cannot disable themselves.");
+                return ProblemAnswer.Of(ProblemTypes.StateConflict, "An administrator cannot disable themselves.");
             }
         }
 
@@ -123,12 +124,12 @@ internal static partial class UserCommandEndpoints
             var realm = new RealmUsers(client, access);
             if (await realm.FindAsync(id, cancellationToken) is not { } user)
             {
-                return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "The tenant has no user with this id.");
+                return ProblemAnswer.Of(ProblemTypes.NotFound, "The tenant has no user with this id.");
             }
 
             if (command == Command.ResetAuthenticator && user.ProviderAlias is not null)
             {
-                return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "Only an account has an authenticator to reset.");
+                return ProblemAnswer.Of(ProblemTypes.StateConflict, "Only an account has an authenticator to reset.");
             }
 
             // Enabling a user who is already enabled adds nobody, so only a disabled user counts against the quota.
@@ -164,7 +165,7 @@ internal static partial class UserCommandEndpoints
         catch (Exception exception) when (exception is InvalidOperationException or HttpRequestException)
         {
             LogCommandFailed(services.GetRequiredService<ILogger<UserLog>>(), tenant.TenantId, command.ToString(), step, exception.Message);
-            return Results.Problem(statusCode: StatusCodes.Status502BadGateway, title: "The identity provider could not run the command.");
+            return ProblemAnswer.Of(ProblemTypes.IdentityProviderFailed, "The identity provider could not run the command.");
         }
 
         var connection = await services.GetRequiredService<TenantDatabase>().GetConnectionAsync(cancellationToken);
@@ -207,13 +208,13 @@ internal static partial class UserCommandEndpoints
             using var client = services.GetRequiredService<IHttpClientFactory>().CreateClient(nameof(UserCommandEndpoints));
             if (await new RealmUsers(client, access).FindAsync(id, cancellationToken) is null)
             {
-                return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "The tenant has no user with this id.");
+                return ProblemAnswer.Of(ProblemTypes.NotFound, "The tenant has no user with this id.");
             }
         }
         catch (Exception exception) when (exception is InvalidOperationException or HttpRequestException)
         {
             LogCommandFailed(services.GetRequiredService<ILogger<UserLog>>(), tenant.TenantId, give ? "GiveRole" : "RemoveRole", "find the user", exception.Message);
-            return Results.Problem(statusCode: StatusCodes.Status502BadGateway, title: "The identity provider could not run the command.");
+            return ProblemAnswer.Of(ProblemTypes.IdentityProviderFailed, "The identity provider could not run the command.");
         }
 
         UserRoleRequest? body;
@@ -228,7 +229,7 @@ internal static partial class UserCommandEndpoints
 
         if (body is null || string.IsNullOrWhiteSpace(body.Role))
         {
-            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "The request needs a role, and an application id for an application role.");
+            return ProblemAnswer.Of(ProblemTypes.InvalidRequest, "The request needs a role, and an application id for an application role.");
         }
 
         var database = services.GetRequiredService<TenantDatabase>();
@@ -241,12 +242,12 @@ internal static partial class UserCommandEndpoints
         {
             if (!Session.MayEndSessions(authenticated, services.GetRequiredService<TimeProvider>().GetUtcNow()))
             {
-                return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Log in again at the identity provider to change a platform role.");
+                return ProblemAnswer.Of(ProblemTypes.RecentSignInRequired, "Log in again at the identity provider to change a platform role.");
             }
 
             if (!give && id == caller.Id && body.Role == PlatformRoles.AdministratorKind)
             {
-                return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "An administrator cannot remove their own administrator role.");
+                return ProblemAnswer.Of(ProblemTypes.StateConflict, "An administrator cannot remove their own administrator role.");
             }
         }
 
@@ -320,7 +321,7 @@ internal static partial class UserCommandEndpoints
         catch (Exception exception) when (exception is InvalidOperationException or HttpRequestException)
         {
             LogCommandFailed(services.GetRequiredService<ILogger<UserLog>>(), opening.Tenant.TenantId, "Invite", "count the users", exception.Message);
-            return Results.Problem(statusCode: StatusCodes.Status502BadGateway, title: "The identity provider could not run the command.");
+            return ProblemAnswer.Of(ProblemTypes.IdentityProviderFailed, "The identity provider could not run the command.");
         }
 
         InviteRequest? body;
@@ -335,12 +336,12 @@ internal static partial class UserCommandEndpoints
 
         if (body is null || RealmUsers.NormalizeEmail(body.Email) is not { } email)
         {
-            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "The request needs an email address.");
+            return ProblemAnswer.Of(ProblemTypes.InvalidRequest, "The request needs an email address.");
         }
 
         if (string.IsNullOrWhiteSpace(body.DisplayName))
         {
-            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "The request needs a display name.");
+            return ProblemAnswer.Of(ProblemTypes.InvalidRequest, "The request needs a display name.");
         }
 
         var roles = body.Roles ?? [];
@@ -349,7 +350,7 @@ internal static partial class UserCommandEndpoints
         {
             if (role is null || string.IsNullOrWhiteSpace(role.Role))
             {
-                return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Each role needs a role, and an application id for an application role.");
+                return ProblemAnswer.Of(ProblemTypes.InvalidRequest, "Each role needs a role, and an application id for an application role.");
             }
 
             if (await CheckRoleAsync(services, database, role.ApplicationId, role.Role, give: true, cancellationToken) is { } invalid)
@@ -361,7 +362,7 @@ internal static partial class UserCommandEndpoints
         if (roles.Any(role => role.ApplicationId is null)
             && !Session.MayEndSessions(opening.Principal, services.GetRequiredService<TimeProvider>().GetUtcNow()))
         {
-            return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Log in again at the identity provider to give a platform role.");
+            return ProblemAnswer.Of(ProblemTypes.RecentSignInRequired, "Log in again at the identity provider to give a platform role.");
         }
 
         var step = "search the users by email";
@@ -383,7 +384,7 @@ internal static partial class UserCommandEndpoints
         catch (Exception exception) when (exception is InvalidOperationException or HttpRequestException)
         {
             LogCommandFailed(services.GetRequiredService<ILogger<UserLog>>(), opening.Tenant.TenantId, "Invite", step, exception.Message);
-            return Results.Problem(statusCode: StatusCodes.Status502BadGateway, title: "The identity provider could not run the command.");
+            return ProblemAnswer.Of(ProblemTypes.IdentityProviderFailed, "The identity provider could not run the command.");
         }
 
         var connection = await database.GetConnectionAsync(cancellationToken);
@@ -431,10 +432,10 @@ internal static partial class UserCommandEndpoints
         {
             if (await realm.FindAsync(id, cancellationToken) is not { } user)
             {
-                return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "The tenant has no user with this id.");
+                return ProblemAnswer.Of(ProblemTypes.NotFound, "The tenant has no user with this id.");
             }
 
-            var notInvited = Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "Only a person who has not set a password can get a new invitation.");
+            var notInvited = ProblemAnswer.Of(ProblemTypes.StateConflict, "Only a person who has not set a password can get a new invitation.");
             if (user.ProviderAlias is not null
                 || await UserProfiles.ExistsAsync(await database.GetConnectionAsync(cancellationToken), null, id, cancellationToken))
             {
@@ -457,7 +458,7 @@ internal static partial class UserCommandEndpoints
         catch (Exception exception) when (exception is InvalidOperationException or HttpRequestException)
         {
             LogCommandFailed(services.GetRequiredService<ILogger<UserLog>>(), opening.Tenant.TenantId, "ResendInvitation", step, exception.Message);
-            return Results.Problem(statusCode: StatusCodes.Status502BadGateway, title: "The identity provider could not run the command.");
+            return ProblemAnswer.Of(ProblemTypes.IdentityProviderFailed, "The identity provider could not run the command.");
         }
 
         var connection = await database.GetConnectionAsync(cancellationToken);
@@ -493,12 +494,12 @@ internal static partial class UserCommandEndpoints
         catch (Exception exception) when (exception is InvalidOperationException or HttpRequestException)
         {
             LogCommandFailed(httpContext.RequestServices.GetRequiredService<ILogger<UserLog>>(), opening.Tenant.TenantId, command, "send the invitation", exception.Message);
-            return Results.Problem(statusCode: StatusCodes.Status502BadGateway, title: "The identity provider could not send the invitation.");
+            return ProblemAnswer.Of(ProblemTypes.IdentityProviderFailed, "The identity provider could not send the invitation.");
         }
     }
 
     private static IResult EmailInUse() =>
-        Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "An account already uses this email.");
+        ProblemAnswer.Of(ProblemTypes.ValueNotUnique, "An account already uses this email.");
 
     /// <summary>
     /// Checks the opening of every command: a signed-in user from the session only, because CurrentUsers would also accept a service
@@ -523,7 +524,7 @@ internal static partial class UserCommandEndpoints
         var tenants = services.GetRequiredService<ITenantContextAccessor>();
         if (tenants.Current is not { } tenant || catalog.Find(tenant.TenantId) is not { PreviewOf: null, RealmUsers: { } access })
         {
-            return (null, Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "This tenant has no users page."));
+            return (null, ProblemAnswer.Of(ProblemTypes.NotFound, "This tenant has no users page."));
         }
 
         return (new Opening(authenticated.Principal, caller, tenant, access), null);
@@ -545,12 +546,12 @@ internal static partial class UserCommandEndpoints
                 : await services.GetRequiredService<ActiveApplicationResolver>().FindReleaseModelAsync(id, active.ReleaseId, cancellationToken);
             if (model is null)
             {
-                return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "The application has no active release.");
+                return ProblemAnswer.Of(ProblemTypes.InvalidRequest, "The application has no active release.");
             }
 
             if (give && !model.Roles.Any(declared => string.Equals(declared.Name, role, StringComparison.Ordinal)))
             {
-                return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "The active release of the application does not declare this role.");
+                return ProblemAnswer.Of(ProblemTypes.InvalidRequest, "The active release of the application does not declare this role.");
             }
 
             return null;
@@ -558,7 +559,7 @@ internal static partial class UserCommandEndpoints
 
         return PlatformRoles.IsKind(role)
             ? null
-            : Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "A platform role is author, publisher, developer, operator or administrator.");
+            : ProblemAnswer.Of(ProblemTypes.InvalidRequest, "A platform role is author, publisher, developer, operator or administrator.");
     }
 
     private sealed record Opening(ClaimsPrincipal Principal, CurrentUserResponse Caller, TenantContext Tenant, TenantRealmUsers Access);

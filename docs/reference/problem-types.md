@@ -9,27 +9,34 @@ page lists the types with their status and meaning, and says how an answer gets 
 A client acts on a kind of problem, so a type names a kind and not a title or a route. The same kind has the same type
 wherever it is answered. The title still tells the cases of one kind apart.
 
-| Type                      | Status | Meaning                                                                                                      |
-| ------------------------- | ------ | ------------------------------------------------------------------------------------------------------------ |
-| `unexpected-error`        | 500    | The server failed in a way the client cannot act on.                                                         |
-| `invalid-request`         | 400    | The request is malformed, or a value in it breaks a rule. A validation problem names each one in its errors. |
-| `authentication-required` | 401    | The request has no valid session or token, so the client must authenticate.                                  |
-| `no-grant`                | 403    | The caller's grants do not allow the action, the record or the fields.                                       |
-| `csrf-header-missing`     | 403    | A browser write under `/api` did not carry the `X-Axis-Csrf` header.                                         |
-| `tenant-read-only`        | 403    | The tenant is read-only, so the write is refused.                                                            |
-| `quota-exceeded`          | 403    | The tenant has reached a quota that refuses the request.                                                     |
-| `operator-terms-pending`  | 403    | The operator's new terms wait for a tenant administrator to accept them.                                     |
-| `not-assignee`            | 403    | The task is assigned to someone else, so the caller cannot act on it.                                        |
-| `not-found`               | 404    | Nothing is served at this host or path, or the thing asked for does not exist.                               |
-| `access-check-pending`    | 409    | Access cannot be decided yet, because a field it depends on is being recomputed.                             |
-| `stale-version`           | 409    | The record changed since the version the client sent was read.                                               |
-| `state-conflict`          | 409    | The task, instance, call, dead letter or lease is not in a state that allows the action.                     |
-| `unsupported-media-type`  | 415    | The request body is not `application/json`.                                                                  |
-| `idempotency-key-reused`  | 422    | The idempotency key was used before with a different input.                                              |
-| `too-many-requests`       | 429    | The caller has used up its rate limit and must wait for the `Retry-After` time.                              |
-| `query-timeout`           | 503    | A database query ran past its time limit.                                                                    |
-| `tenant-unavailable`      | 503    | The tenant's host is known, but the tenant cannot be served now.                                             |
-| `release-changed`         | 503    | The release changed while the request ran, so the client can send it again.                                  |
+| Type                       | Status | Meaning                                                                                                                   |
+| -------------------------- | ------ | ------------------------------------------------------------------------------------------------------------------------- |
+| `unexpected-error`         | 500    | The server failed in a way the client cannot act on.                                                                      |
+| `invalid-request`          | 400    | The request is malformed, or a value in it breaks a rule that its title or errors name.                                   |
+| `authentication-required`  | 401    | The request has no valid session or token, so the client must authenticate.                                               |
+| `no-grant`                 | 403    | The caller's grants do not allow the action, the record or the fields.                                                    |
+| `csrf-header-missing`      | 403    | A browser write under `/api` did not carry the `X-Axis-Csrf` header.                                                      |
+| `tenant-read-only`         | 403    | The tenant is read-only, so the write is refused.                                                                         |
+| `quota-exceeded`           | 403    | The tenant has reached a quota that refuses the request.                                                                  |
+| `operator-terms-pending`   | 403    | The operator's new terms wait for a tenant administrator to accept them.                                                  |
+| `recent-sign-in-required`  | 403    | The action needs a recent sign-in at the identity provider.                                                               |
+| `origin-not-allowed`       | 403    | The request comes from an origin the route does not serve.                                                                |
+| `not-assignee`             | 403    | The task is assigned to someone else, so the caller cannot act on it.                                                     |
+| `not-found`                | 404    | Nothing is served at this host or path, or the thing asked for does not exist.                                            |
+| `access-check-pending`     | 409    | Access cannot be decided yet, because a field it depends on is being recomputed.                                          |
+| `stale-version`            | 409    | The thing changed since the version the request names was read, so the client reads it again.                             |
+| `field-recomputing`        | 409    | A field the request sorts, searches, filters or groups on is being recomputed.                                            |
+| `value-not-unique`         | 409    | A value repeats one that must be unique, such as a unique field, a view name or an email address.                         |
+| `state-conflict`           | 409    | The current state of the thing the request changes does not allow the change.                                             |
+| `content-too-large`        | 413    | The request body or a file in it is larger than the limit.                                                                |
+| `unsupported-media-type`   | 415    | The request body, or a file in it, has a media type the route does not accept.                                            |
+| `idempotency-key-reused`   | 422    | The idempotency key was used before with a different input.                                                               |
+| `too-many-requests`        | 429    | The caller has used up its rate limit and must wait for the `Retry-After` time.                                           |
+| `identity-provider-failed` | 502    | The identity provider failed, so the action was not done.                                                                 |
+| `query-timeout`            | 503    | A database query ran past its time limit.                                                                                 |
+| `tenant-unavailable`       | 503    | The tenant's host is known, but the tenant cannot be served now.                                                          |
+| `tenant-busy`              | 503    | The tenant has no free query lease, so the client waits for the `Retry-After` time.                                       |
+| `release-changed`          | 503    | The application's active release changed on every attempt, so nothing was written and the client sends the request again. |
 
 - **The three `reason` values stay.** An answer of `tenant-read-only`, `quota-exceeded` or `operator-terms-pending`
   also carries a `reason` member with the same name as its type, see [record API errors](record-api.md#errors),
