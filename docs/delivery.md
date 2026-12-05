@@ -87,8 +87,11 @@ that holds it.
      not before.
 - **Bugs go first, then the work on how Axis is built.** Autopilot's [`priority`][nexkit-labels]
   setting lists the labels whose issues start before the others, in this order: `nexkit:ci` for a
-  failure of CI on `main`, `nexkit:dependabot` for an advisory, `bug`, `nexkit:flaky` for a flaky
-  test, `process`, and `refactor`. NexKit labels the issues it opens. A `bug` issue that a person
+  failure of CI on `main`, `urgent` for an issue the owner wants started ahead of other queued work,
+  `nexkit:dependabot` for an advisory, `bug`, `nexkit:flaky` for a flaky
+  test, `process`, and `refactor`. NexKit labels the issues it opens. `urgent` sits right after
+  `nexkit:ci`, so a broken `main` is still fixed first while owner-marked work jumps ahead of the rest
+  of the queue; an `urgent` issue keeps its milestone or home label. A `bug` issue that a person
   opens goes first too, with or without a milestone, so a broken `main` never waits behind a
   milestone's features. A `process` issue improves how Axis is built: the docs standard, the checks,
   CI, the delivery workflow or the agent instructions. A `refactor` issue moves one concern to one
