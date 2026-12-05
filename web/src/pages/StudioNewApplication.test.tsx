@@ -6,6 +6,7 @@ import { TextProvider } from '../platform/TextProvider'
 import { isRequiredLabel } from '../test/antd'
 import { ThemeModeProvider } from '../platform/theme'
 import { StudioNewApplication } from './StudioNewApplication'
+import { text } from '../test/texts'
 
 const template = {
   id: 'expense-claims',
@@ -68,12 +69,12 @@ function renderButton(onCreated = vi.fn()) {
 }
 
 async function openDialog() {
-  await userEvent.click(screen.getByRole('button', { name: 'New application…' }))
+  await userEvent.click(screen.getByRole('button', { name: text('shell.studio.newApplication.button') }))
   return screen.findByRole('dialog')
 }
 
 async function typeName(dialog: HTMLElement, name: string) {
-  await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), name)
+  await userEvent.type(within(dialog).getByRole('textbox', { name: text('shell.studio.newApplication.name') }), name)
 }
 
 afterEach(() => {
@@ -92,12 +93,12 @@ describe.each(['light', 'dark'])('StudioNewApplication in %s mode', (mode) => {
       const dialog = await openDialog()
 
       await typeName(dialog, name)
-      expect(within(dialog).getByRole('button', { name: 'Create' })).toBeEnabled()
-      await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
+      expect(within(dialog).getByRole('button', { name: text('shell.studio.newApplication.create') })).toBeEnabled()
+      await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.newApplication.create') }))
 
       expect(await within(dialog).findByText(invalidText)).toBeInTheDocument()
-      expect(within(dialog).getByRole('button', { name: 'Create' })).toBeEnabled()
-      expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveFocus()
+      expect(within(dialog).getByRole('button', { name: text('shell.studio.newApplication.create') })).toBeEnabled()
+      expect(within(dialog).getByRole('textbox', { name: text('shell.studio.newApplication.name') })).toHaveFocus()
       expect(posts(fetchMock)).toHaveLength(0)
     },
   )
@@ -107,12 +108,12 @@ describe.each(['light', 'dark'])('StudioNewApplication in %s mode', (mode) => {
     renderButton()
     const dialog = await openDialog()
 
-    expect(within(dialog).getByRole('button', { name: 'Create' })).toBeEnabled()
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
+    expect(within(dialog).getByRole('button', { name: text('shell.studio.newApplication.create') })).toBeEnabled()
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.newApplication.create') }))
 
     expect(await within(dialog).findByText(nameRequiredText)).toBeInTheDocument()
     expect(within(dialog).queryByText(invalidText)).not.toBeInTheDocument()
-    expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveFocus()
+    expect(within(dialog).getByRole('textbox', { name: text('shell.studio.newApplication.name') })).toHaveFocus()
     expect(posts(fetchMock)).toHaveLength(0)
   })
 
@@ -121,11 +122,11 @@ describe.each(['light', 'dark'])('StudioNewApplication in %s mode', (mode) => {
     renderButton()
     const dialog = await openDialog()
 
-    expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveAccessibleDescription(
-      platformEnglish['shell.studio.newApplication.name.help'],
-    )
-    expect(isRequiredLabel(within(dialog).getByText('Name'))).toBe(true)
-    expect(isRequiredLabel(within(dialog).getByText('Start from'))).toBe(false)
+    expect(
+      within(dialog).getByRole('textbox', { name: text('shell.studio.newApplication.name') }),
+    ).toHaveAccessibleDescription(platformEnglish['shell.studio.newApplication.name.help'])
+    expect(isRequiredLabel(within(dialog).getByText(text('shell.studio.newApplication.name')))).toBe(true)
+    expect(isRequiredLabel(within(dialog).getByText(text('shell.studio.newApplication.template')))).toBe(false)
     expect(within(dialog).getByText(platformEnglish['shell.studio.newApplication.template.help'])).toBeInTheDocument()
   })
 
@@ -136,7 +137,7 @@ describe.each(['light', 'dark'])('StudioNewApplication in %s mode', (mode) => {
 
     await typeName(dialog, 'Inventory')
 
-    expect(within(dialog).getByRole('button', { name: 'Create' })).toBeEnabled()
+    expect(within(dialog).getByRole('button', { name: text('shell.studio.newApplication.create') })).toBeEnabled()
     expect(within(dialog).queryByText(invalidText)).not.toBeInTheDocument()
   })
 
@@ -173,7 +174,7 @@ describe.each(['light', 'dark'])('StudioNewApplication in %s mode', (mode) => {
 
     expect(await within(dialog).findByText(templatesFailedText)).toBeInTheDocument()
     expect(within(dialog).getAllByRole('radio')).toHaveLength(1)
-    expect(within(dialog).getByRole('radio', { name: 'Blank' })).toBeChecked()
+    expect(within(dialog).getByRole('radio', { name: text('shell.studio.newApplication.blank') })).toBeChecked()
   })
 
   it('creates a blank application without a template and passes its name on', async () => {
@@ -182,7 +183,7 @@ describe.each(['light', 'dark'])('StudioNewApplication in %s mode', (mode) => {
     const dialog = await openDialog()
 
     await typeName(dialog, 'Inventory')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.newApplication.create') }))
 
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith('Inventory'))
     const post = fetchMock.mock.calls.find(([input, init]) => input === '/api/studio/apps' && init?.method === 'POST')!
@@ -197,7 +198,7 @@ describe.each(['light', 'dark'])('StudioNewApplication in %s mode', (mode) => {
 
     await userEvent.click(await within(dialog).findByRole('radio', { name: /Expense claims/ }))
     await typeName(dialog, 'Onboarding')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.newApplication.create') }))
 
     await waitFor(() => expect(onCreated).toHaveBeenCalledWith('Onboarding'))
     const post = fetchMock.mock.calls.find(([input, init]) => input === '/api/studio/apps' && init?.method === 'POST')!
@@ -210,7 +211,7 @@ describe.each(['light', 'dark'])('StudioNewApplication in %s mode', (mode) => {
     const dialog = await openDialog()
 
     await typeName(dialog, 'PurchaseRequests')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.newApplication.create') }))
 
     expect(await within(dialog).findByText(existsText)).toBeInTheDocument()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
@@ -223,7 +224,7 @@ describe.each(['light', 'dark'])('StudioNewApplication in %s mode', (mode) => {
     const dialog = await openDialog()
 
     await typeName(dialog, 'Inventory')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.newApplication.create') }))
 
     expect(await within(dialog).findByText(failedText)).toBeInTheDocument()
     expect(screen.getByRole('dialog')).toBeInTheDocument()

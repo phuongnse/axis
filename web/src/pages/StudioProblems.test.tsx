@@ -11,6 +11,7 @@ import type { StudioDiagnostic, StudioResourceItem } from '../platform/studio'
 import { ThemeModeProvider } from '../platform/theme'
 import { emptyDescription } from '../test/antd'
 import { StudioProblemList, StudioProblems } from './StudioProblems'
+import { text } from '../test/texts'
 
 const error: StudioDiagnostic = {
   code: 'AXIS-E101',
@@ -57,9 +58,9 @@ describe('StudioProblems', () => {
   it('draws in the side panel frame, in the right column, with its resize handle', () => {
     renderProblems([error])
 
-    const panel = screen.getByRole('complementary', { name: 'Problems' })
+    const panel = screen.getByRole('complementary', { name: text('shell.studio.problems.title') })
     expect(aside).toContainElement(panel)
-    expect(within(panel).getByRole('separator', { name: 'Resize panel' })).toBeInTheDocument()
+    expect(within(panel).getByRole('separator', { name: text('shell.sidePanel.resize') })).toBeInTheDocument()
   })
 
   it('says there are no problems when there is no diagnostic', () => {
@@ -72,14 +73,14 @@ describe('StudioProblems', () => {
     renderProblems([error])
 
     expect(screen.getByText('AXIS-E101')).toBeInTheDocument()
-    expect(screen.queryByText('No problems.')).not.toBeInTheDocument()
+    expect(screen.queryByText(text('shell.studio.problems.none'))).not.toBeInTheDocument()
   })
 
   it('shows an error as a danger tag reading "Error" and a warning as an attention tag reading "Warning"', () => {
     renderProblems([error, { ...error, code: 'AXIS-W201', severity: 'warning' }])
 
-    expect(screen.getByText('Error')).toHaveAttribute('data-tone', 'danger')
-    expect(screen.getByText('Warning')).toHaveAttribute('data-tone', 'attention')
+    expect(screen.getByText(text('shell.studio.problems.severity.error'))).toHaveAttribute('data-tone', 'danger')
+    expect(screen.getByText(text('shell.studio.problems.severity.warning'))).toHaveAttribute('data-tone', 'attention')
     expect(screen.queryByText('error')).not.toBeInTheDocument()
   })
 
@@ -97,7 +98,7 @@ describe('StudioProblems', () => {
       'href',
       '/studio?app=Shop&view=packages&package=tools&file=lib%2Fx.py&line=3',
     )
-    expect(screen.getByRole('link', { name: 'Show' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: text('shell.studio.problems.show') })).toHaveAttribute(
       'href',
       '/studio?app=Shop&view=packages&package=tools&file=lib%2Fx.py&line=5',
     )
@@ -148,7 +149,7 @@ describe('StudioProblems in the shell', () => {
     )
 
     // The panel draws in the shell's right column once the shell has mounted its target.
-    await screen.findByRole('complementary', { name: 'Problems' })
+    await screen.findByRole('complementary', { name: text('shell.studio.problems.title') })
     const line = screen.getByText('AXIS-E101').parentElement!
     expect(screen.getByText('AXIS-E101')).toHaveStyle({ color: designTokensFor('dark').colour.text })
     expect(line).toHaveStyle({ color: designTokensFor('dark').colour.text })
@@ -202,7 +203,7 @@ describe('StudioProblemList', () => {
     const codes = screen.getAllByTestId('studio-problem').map((item) => item.querySelector('strong')?.textContent)
     expect(codes).toEqual(['AXIS-E102', 'AXIS-W201'])
     expect(screen.getByText('PurchaseRequest')).toBeInTheDocument()
-    expect(screen.getByText('Entity')).toBeInTheDocument()
+    expect(screen.getByText(text('shell.studio.nav.kindOne.entity'))).toBeInTheDocument()
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
@@ -228,12 +229,12 @@ describe('StudioProblemList', () => {
     render(addressList([resourceError, second]))
 
     const [first, later] = screen.getAllByTestId('studio-problem')
-    expect(within(first).queryByRole('link', { name: 'Show' })).not.toBeInTheDocument()
+    expect(within(first).queryByRole('link', { name: text('shell.studio.problems.show') })).not.toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'PurchaseRequest' })).toHaveAttribute(
       'href',
       '/studio?app=Shop&resource=e1&path=%2Ffields%2F0',
     )
-    expect(within(later).getByRole('link', { name: 'Show' })).toHaveAttribute(
+    expect(within(later).getByRole('link', { name: text('shell.studio.problems.show') })).toHaveAttribute(
       'href',
       '/studio?app=Shop&resource=e1&path=%2Ffields%2F1',
     )
@@ -244,13 +245,15 @@ describe('StudioProblemList', () => {
     render(addressList([resourceError]))
 
     const item = screen.getAllByTestId('studio-problem')[0]
-    const tag = within(item).getByText('Error').closest<HTMLElement>('[data-tone]')!
-    const text = within(item).getByTestId('studio-problem-text')
-    expect(text).not.toContainElement(tag)
-    expect(tag.nextElementSibling).toBe(text)
-    expect(within(text).getByText('AXIS-E102')).toBeInTheDocument()
-    expect(within(text).getByText('The field has no type.')).toBeInTheDocument()
-    expect(within(text).queryByRole('link')).not.toBeInTheDocument()
+    const tag = within(item)
+      .getByText(text('shell.studio.problems.severity.error'))
+      .closest<HTMLElement>('[data-tone]')!
+    const column = within(item).getByTestId('studio-problem-text')
+    expect(column).not.toContainElement(tag)
+    expect(tag.nextElementSibling).toBe(column)
+    expect(within(column).getByText('AXIS-E102')).toBeInTheDocument()
+    expect(within(column).getByText('The field has no type.')).toBeInTheDocument()
+    expect(within(column).queryByRole('link')).not.toBeInTheDocument()
   })
 
   it('shows the Show link of a later problem in its text column', () => {
@@ -259,7 +262,7 @@ describe('StudioProblemList', () => {
 
     const [, later] = screen.getAllByTestId('studio-problem')
     expect(within(later).getByTestId('studio-problem-text')).toContainElement(
-      within(later).getByRole('link', { name: 'Show' }),
+      within(later).getByRole('link', { name: text('shell.studio.problems.show') }),
     )
   })
 
@@ -302,7 +305,7 @@ describe('StudioProblemList', () => {
       'href',
       '/studio?app=Shop&view=packages&package=tools&file=lib%2Fx.py&line=3',
     )
-    expect(screen.getByRole('link', { name: 'Show' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: text('shell.studio.problems.show') })).toHaveAttribute(
       'href',
       '/studio?app=Shop&view=packages&package=tools&file=lib%2Fx.py&line=5',
     )

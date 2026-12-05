@@ -16,6 +16,7 @@ import { ThemeModeProvider } from '../platform/theme'
 import { chooseOption, emptyDescription, optionTexts } from '../test/antd'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { StudioReleasePage } from './StudioReleasePage'
+import { text } from '../test/texts'
 
 const approve: StudioRelaxedPoint = {
   module: 'department-budgets',
@@ -174,9 +175,11 @@ describe('StudioReleasePage', () => {
     renderPage()
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Release 3' })).toBeInTheDocument()
-    expect(within(screen.getByTestId('page-heading')).getByText('Release', { exact: true })).toBeInTheDocument()
-    expect(screen.getByTestId('release-off-standard')).toHaveTextContent('Off-standard')
-    expect(screen.queryByText('Live')).not.toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('page-heading')).getByText(text('shell.studio.release.kind'), { exact: true }),
+    ).toBeInTheDocument()
+    expect(screen.getByTestId('release-off-standard')).toHaveTextContent(text('shell.studio.offStandard'))
+    expect(screen.queryByText(text('shell.studio.releases.live'))).not.toBeInTheDocument()
     expect(screen.queryByTestId('release-relaxed-point')).not.toBeInTheDocument()
 
     for (const name of [
@@ -201,7 +204,7 @@ describe('StudioReleasePage', () => {
     expect(points[0]).toHaveTextContent('Approve')
     expect(points[0]).toHaveTextContent('Transition on Budget line')
     expect(points[0]).toHaveTextContent('Approvers decide alone')
-    expect(points[1]).toHaveTextContent('Other roles')
+    expect(points[1]).toHaveTextContent(text('shell.studio.release.relaxed.others'))
     expect(points[1]).toHaveTextContent('Role ceiling on Budget')
     expect(points[1]).toHaveTextContent('Every other role may read')
 
@@ -213,15 +216,15 @@ describe('StudioReleasePage', () => {
       '/studio?app=Department+Budgets&resource=budget',
     )
     expect(within(rows[1]).queryByRole('link')).not.toBeInTheDocument()
-    expect(rows[1]).toHaveTextContent('Changed')
+    expect(rows[1]).toHaveTextContent(text('shell.studio.overview.change.changed'))
     expect(within(rows[2]).queryByRole('link')).not.toBeInTheDocument()
-    expect(rows[2]).toHaveTextContent('Removed')
+    expect(rows[2]).toHaveTextContent(text('shell.studio.overview.change.removed'))
 
     const parts = section('Modules and packages')
     expect(parts.getByText('Department budgets')).toBeInTheDocument()
     expect(parts.getByText('1.2.0')).toBeInTheDocument()
     expect(parts.getByText('PDF export')).toBeInTheDocument()
-    expect(parts.getByText('Package')).toBeInTheDocument()
+    expect(parts.getByText(text('shell.studio.release.type.package'))).toBeInTheDocument()
     expect(parts.getByText('2.0.0')).toBeInTheDocument()
 
     const activations = section('Activations').getAllByTestId('studio-release-activation')
@@ -249,15 +252,15 @@ describe('StudioReleasePage', () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Release 3' })
 
-    await userEvent.click(section('Modules and packages').getByRole('button', { name: 'Filter' }))
-    await userEvent.click(within(dialog()).getByRole('combobox', { name: 'Column' }))
+    await userEvent.click(section('Modules and packages').getByRole('button', { name: text('shell.table.filter') }))
+    await userEvent.click(within(dialog()).getByRole('combobox', { name: text('shell.table.filterColumn') }))
     expect(optionTexts()).toEqual(['Name', 'Type', 'Version'])
     await chooseOption('Name')
-    expect(within(dialog()).getByRole('textbox', { name: 'Value' })).toBeVisible()
+    expect(within(dialog()).getByRole('textbox', { name: text('shell.table.filterValue') })).toBeVisible()
     await pick('Column', 0, 'Version')
-    expect(within(dialog()).getByRole('textbox', { name: 'Value' })).toBeVisible()
+    expect(within(dialog()).getByRole('textbox', { name: text('shell.table.filterValue') })).toBeVisible()
     await pick('Column', 0, 'Type')
-    await userEvent.click(within(dialog()).getByRole('combobox', { name: 'Value' }))
+    await userEvent.click(within(dialog()).getByRole('combobox', { name: text('shell.table.filterValue') }))
     expect(optionTexts().slice(-2)).toEqual(['Module', 'Package'])
     await chooseOption('Package')
     await clickInDialog('Apply')
@@ -273,10 +276,10 @@ describe('StudioReleasePage', () => {
     renderPage()
     await screen.findByRole('heading', { name: 'Release 3' })
 
-    await userEvent.click(section('Activations').getByRole('button', { name: 'Filter' }))
+    await userEvent.click(section('Activations').getByRole('button', { name: text('shell.table.filter') }))
     await pick('Column', 0, 'By')
     await pick('Operator', 0, 'contains')
-    await userEvent.type(within(dialog()).getByRole('textbox', { name: 'Value' }), 'Author')
+    await userEvent.type(within(dialog()).getByRole('textbox', { name: text('shell.table.filterValue') }), 'Author')
     await clickInDialog('Apply')
 
     const activations = section('Activations').getAllByTestId('studio-release-activation')
@@ -300,7 +303,7 @@ describe('StudioReleasePage', () => {
     const activations = section('Activations').getAllByTestId('studio-release-activation')
     expect(within(activations[1]).getByRole('link', { name: 'Author User' })).toHaveAttribute('href', '/users/user-1')
     // The operator's activation stays plain words.
-    expect(within(activations[0]).getByText('The platform operator')).toBeInTheDocument()
+    expect(within(activations[0]).getByText(text('shell.studio.releases.operator'))).toBeInTheDocument()
     expect(within(activations[0]).queryByRole('link')).not.toBeInTheDocument()
   })
 
@@ -319,9 +322,11 @@ describe('StudioReleasePage', () => {
     renderPage({ number: '2' })
     await screen.findByRole('heading', { name: 'Release 2' })
 
-    expect(fact('Published by').getByText('System')).toBeInTheDocument()
-    expect(within(screen.getByTestId('studio-release-activation')).getByText('System')).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'System' })).not.toBeInTheDocument()
+    expect(fact('Published by').getByText(text('shell.studio.releases.system'))).toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('studio-release-activation')).getByText(text('shell.studio.releases.system')),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: text('shell.studio.releases.system') })).not.toBeInTheDocument()
   })
 
   it('titles the changes of a live release by the release below it and says it is live since its last activation', async () => {
@@ -329,11 +334,13 @@ describe('StudioReleasePage', () => {
     renderPage({ number: '4' })
 
     expect(await screen.findByRole('heading', { name: 'Release 4' })).toBeInTheDocument()
-    expect(within(screen.getByTestId('page-heading')).getByText('Live')).toBeInTheDocument()
+    expect(within(screen.getByTestId('page-heading')).getByText(text('shell.studio.releases.live'))).toBeInTheDocument()
     expect(screen.queryByTestId('release-off-standard')).not.toBeInTheDocument()
     expect(fact('Status').getByText(`Live since ${time('2026-05-05T10:00:00Z')}`)).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Changes from release 3' })).toBeInTheDocument()
-    expect(within(screen.getByTestId('studio-release-activation')).getAllByRole('cell')[3]).toHaveTextContent('Now')
+    expect(within(screen.getByTestId('studio-release-activation')).getAllByRole('cell')[3]).toHaveTextContent(
+      text('shell.studio.release.now'),
+    )
   })
 
   it('says there is nothing to compare with for the first release, and leaves out relaxed points without a module', async () => {
@@ -342,7 +349,7 @@ describe('StudioReleasePage', () => {
 
     await screen.findByRole('heading', { name: 'Release 1' })
     expect(section('Changes').getByText(/nothing to compare with/)).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'Relaxed points' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: text('shell.studio.release.relaxed') })).not.toBeInTheDocument()
     expect(emptyDescription('This release pins no module or package.')).toBeInTheDocument()
   })
 
@@ -480,8 +487,8 @@ describe('StudioReleasePage', () => {
     renderPage({ number: '99' })
 
     const missing = await screen.findByTestId('studio-release-not-found')
-    expect(missing).toHaveTextContent('This release is not in the history.')
-    expect(within(missing).getByRole('link', { name: 'All releases' })).toHaveAttribute(
+    expect(missing).toHaveTextContent(text('shell.studio.release.notFound'))
+    expect(within(missing).getByRole('link', { name: text('shell.studio.release.all') })).toHaveAttribute(
       'href',
       '/studio?app=Department+Budgets&view=releases',
     )
@@ -493,9 +500,9 @@ describe('StudioReleasePage', () => {
     renderPage()
 
     const failed = await screen.findByTestId('studio-release-failed')
-    expect(failed).toHaveTextContent('This release could not be loaded.')
+    expect(failed).toHaveTextContent(text('shell.studio.release.failed'))
     expect(screen.queryByTestId('studio-release-not-found')).not.toBeInTheDocument()
-    expect(within(failed).getByRole('link', { name: 'All releases' })).toBeInTheDocument()
+    expect(within(failed).getByRole('link', { name: text('shell.studio.release.all') })).toBeInTheDocument()
   })
 
   it('shows a spinner until the release history loads', () => {
@@ -510,10 +517,10 @@ describe('StudioReleasePage', () => {
     answer(release)
     const onActivate = renderPage()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Activate…' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.activate.button') }))
     expect(screen.getByTestId('studio-activate-release')).toHaveTextContent('Release 3 replaces live release 4.')
     expect(onActivate).not.toHaveBeenCalled()
-    await userEvent.click(screen.getByRole('button', { name: 'Activate' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.activate.confirm') }))
 
     await waitFor(() => expect(onActivate).toHaveBeenCalledWith('r3'))
   })
@@ -523,14 +530,14 @@ describe('StudioReleasePage', () => {
     renderPage()
 
     const actions = within(await screen.findByTestId('page-actions'))
-    expect(await actions.findByRole('button', { name: 'Activate…' })).toBeInTheDocument()
+    expect(await actions.findByRole('button', { name: text('shell.studio.activate.button') })).toBeInTheDocument()
   })
 
   it('turns Activate… off while a request runs', async () => {
     answer(release)
     renderPage({ busy: true })
 
-    expect(await screen.findByRole('button', { name: 'Activate…' })).toBeDisabled()
+    expect(await screen.findByRole('button', { name: text('shell.studio.activate.button') })).toBeDisabled()
   })
 
   it('says a release with blockers cannot replace the live one, lists each blocker and turns Activate… off', async () => {
@@ -553,7 +560,7 @@ describe('StudioReleasePage', () => {
       'Assets: the live release has 1.2.0, and this release lacks it',
       'Budgets: the live release has 2.0.0, and 1.0.0 lacks some of its entities or fields',
     ])
-    expect(screen.getByRole('button', { name: 'Activate…' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: text('shell.studio.activate.button') })).toBeDisabled()
   })
 
   it('shows no blockers for a release without any', async () => {
@@ -562,20 +569,20 @@ describe('StudioReleasePage', () => {
 
     await screen.findByRole('heading', { name: 'Release 3' })
     expect(screen.queryByTestId('studio-release-blockers')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Activate…' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: text('shell.studio.activate.button') })).toBeEnabled()
   })
 
   it('has no Activate… for the live release or for a person who cannot publish', async () => {
     answer({ ...release, number: 4, previous: 3, previousIsLive: false, live: true })
     renderPage({ number: '4' })
     await screen.findByRole('heading', { name: 'Release 4' })
-    expect(screen.queryByRole('button', { name: 'Activate…' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.studio.activate.button') })).not.toBeInTheDocument()
   })
 
   it('has no Activate… for a person who cannot publish', async () => {
     answer(release)
     renderPage({ canActivate: false })
     await screen.findByRole('heading', { name: 'Release 3' })
-    expect(screen.queryByRole('button', { name: 'Activate…' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.studio.activate.button') })).not.toBeInTheDocument()
   })
 })
