@@ -8,6 +8,7 @@ import { ReferencePicker } from '../pages/ReferencePicker'
 import { StudioChanges } from '../pages/StudioChanges'
 import { SectionPart, SectionParts } from './SectionParts'
 import { withAntdStyles } from '../test/antdStyles'
+import { hasFormItemExtra } from '../test/antd'
 import { Announcement } from './Announcement'
 import { ActionBar } from './ActionBar'
 import { antConfigFor } from './antTheme'
@@ -159,6 +160,11 @@ const formWidgets: Record<string, ReactElement> = {
       failedMessage=""
     />
   ),
+  'AxisField with an idle status': (
+    <AxisField name="slug" label="Slug" help="The slug" status={{ state: 'idle' }}>
+      <Input />
+    </AxisField>
+  ),
   'AxisCheckboxField with a name': <AxisCheckboxField name="enabled" label="Enabled" help="Turns the item on" />,
   'AcceptTermsField with a name': (
     <AcceptTermsField name="accept" text="I accept" documents={{}} requiredMessage="Tick the box." />
@@ -228,6 +234,8 @@ describe('shared widgets keep no space around themselves', () => {
       if (!(root instanceof HTMLElement)) throw new Error('The form draws no item.')
 
       expect(marginsOtherThanNone(root)).toEqual([])
+      // Ant Design's extra slot reserves a 24px line below the input, which would double the form's gap.
+      expect(hasFormItemExtra(root)).toBe(false)
     },
   )
 })

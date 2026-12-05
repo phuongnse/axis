@@ -6,6 +6,7 @@ import type { Cell } from '../platform/cell'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
 import { cards } from '../test/antd'
+import { text } from '../test/texts'
 import { CellPage } from './CellPage'
 import { PlatformContext, type Platform } from './context'
 
@@ -89,9 +90,12 @@ describe('CellPage', () => {
     renderPage()
 
     const check = await screen.findByTestId('cell-restore-check')
-    expect(check).toHaveTextContent('Passed')
-    expect(check).toHaveTextContent('acme')
-    expect(check).toHaveTextContent(new Date('2026-11-01T02:00:00Z').toLocaleString('en'))
+    expect(check).toHaveTextContent(
+      text('shell.cell.overview.restoreCheck.passed', {
+        tenant: 'acme',
+        time: new Date('2026-11-01T02:00:00Z').toLocaleString('en'),
+      }),
+    )
   })
 
   it('shows a failed restore check as failed', async () => {
@@ -104,7 +108,12 @@ describe('CellPage', () => {
     })
     renderPage()
 
-    expect(await screen.findByTestId('cell-restore-check')).toHaveTextContent('Failed, tenant acme')
+    expect(await screen.findByTestId('cell-restore-check')).toHaveTextContent(
+      text('shell.cell.overview.restoreCheck.failed', {
+        tenant: 'acme',
+        time: new Date('2026-11-01T02:00:00Z').toLocaleString('en'),
+      }),
+    )
   })
 
   it('shows a dash when no restore check has run', async () => {
@@ -127,6 +136,6 @@ describe('CellPage', () => {
     stubCell(500)
     renderPage()
 
-    expect(await screen.findByTestId('cell-error')).toHaveTextContent('The cell could not be loaded.')
+    expect(await screen.findByTestId('cell-error')).toHaveTextContent(text('shell.cell.loadFailed'))
   })
 })

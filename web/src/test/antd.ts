@@ -179,6 +179,11 @@ export function formMessages(element: HTMLElement): HTMLElement {
   return messages
 }
 
+/** Whether the form item that holds `element` draws Ant Design's extra slot, which reserves a line below the input. */
+export function hasFormItemExtra(element: HTMLElement): boolean {
+  return formItem(element).querySelector('.ant-form-item-extra') !== null
+}
+
 /** The flex that holds `element`, whose children are the fields of one row. */
 export function flexOf(element: HTMLElement): HTMLElement {
   const flex = element.closest<HTMLElement>('.ant-flex')

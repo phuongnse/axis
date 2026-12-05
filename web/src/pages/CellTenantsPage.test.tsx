@@ -16,6 +16,8 @@ import {
   shownDropdown,
 } from '../test/antd'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
+import { escapeRegExp } from '../test/textPattern'
+import { text, type TextKey } from '../test/texts'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
 import { CellTenantsPage } from './CellTenantsPage'
@@ -179,17 +181,22 @@ async function openDialog(user: ReturnType<typeof userEvent.setup>) {
 }
 
 async function fillDialog(user: ReturnType<typeof userEvent.setup>, dialog: HTMLElement, id = 'delta') {
-  await user.clear(within(dialog).getByLabelText(/^Tenant ID\*?$/))
-  await user.type(within(dialog).getByLabelText(/^Tenant ID\*?$/), id)
-  await user.clear(within(dialog).getByLabelText(/^Application\*?$/))
-  await user.type(within(dialog).getByLabelText(/^Application\*?$/), ' approvals ')
-  await user.clear(within(dialog).getByLabelText(/^Administrator's email\*?$/))
-  await user.type(within(dialog).getByLabelText(/^Administrator's email\*?$/), 'admin@delta.test')
+  await user.clear(within(dialog).getByLabelText(fieldLabel('shell.cell.create.id')))
+  await user.type(within(dialog).getByLabelText(fieldLabel('shell.cell.create.id')), id)
+  await user.clear(within(dialog).getByLabelText(fieldLabel('shell.cell.create.application')))
+  await user.type(within(dialog).getByLabelText(fieldLabel('shell.cell.create.application')), ' approvals ')
+  await user.clear(within(dialog).getByLabelText(fieldLabel('shell.cell.create.administrator')))
+  await user.type(within(dialog).getByLabelText(fieldLabel('shell.cell.create.administrator')), 'admin@delta.test')
 }
 
 // The dialog's corner icon has the same name, so the footer button is the last.
-const closeButton = (dialog: HTMLElement) => within(dialog).getAllByRole('button', { name: 'Close' }).at(-1)!
-const createButton = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: 'Create' })
+const closeButton = (dialog: HTMLElement) =>
+  within(dialog)
+    .getAllByRole('button', { name: text('shell.cell.create.close') })
+    .at(-1)!
+const createButton = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: text('shell.cell.create.ok') })
+/** The label of a field of the create dialog, with the `*` of a required field left out, as the form draws it. */
+const fieldLabel = (key: TextKey) => new RegExp(`^${escapeRegExp(text(key))}\\*?$`)
 
 function dataRows() {
   return within(screen.getByTestId('cell-tenants')).getAllByRole('row').slice(1)
@@ -214,7 +221,7 @@ function allOptionTexts() {
   const texts = new Set<string>()
   for (const top of [128, 0]) {
     scrollOpenList(top)
-    optionTexts().forEach((text) => texts.add(text))
+    optionTexts().forEach((option) => texts.add(option))
   }
   return texts
 }
@@ -237,10 +244,17 @@ describe('CellTenantsPage', () => {
     await loadedTable()
     const rows = dataRows()
     expect(rows).toHaveLength(3)
-    expect(rows[0]).toHaveTextContent('Active')
-    expect(within(rows[0]).getByText('Active').closest('[data-tone]')).toHaveAttribute('data-tone', 'neutral')
-    expect(within(rows[1]).getByText('Suspended').closest('[data-tone]')).toHaveAttribute('data-tone', 'attention')
-    expect(within(rows[2]).getByText('Read only').closest('[data-tone]')).toHaveAttribute('data-tone', 'attention')
+    expect(rows[0]).toHaveTextContent(text('shell.cell.tenants.status.active'))
+    expect(within(rows[0]).getByText(text('shell.cell.tenants.status.active')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'neutral',
+    )
+    expect(
+      within(rows[1]).getByText(text('shell.cell.tenants.status.suspended')).closest('[data-tone]'),
+    ).toHaveAttribute('data-tone', 'attention')
+    expect(
+      within(rows[2]).getByText(text('shell.cell.tenants.status.readOnly')).closest('[data-tone]'),
+    ).toHaveAttribute('data-tone', 'attention')
     expect(rows[0]).toHaveTextContent('crm')
     expect(rows[0]).toHaveTextContent('acme.example.com and portal.acme.test')
     expect(
@@ -269,7 +283,12 @@ describe('CellTenantsPage', () => {
         .getAllByRole('cell')
         .slice(7, 11)
         .map((cell) => cell.textContent),
-    ).toEqual(['512 MB of 10 GB', '—', '3, no limit', '1,200 of 1,000'])
+    ).toEqual([
+      text('shell.cell.tenants.usedOfLimit', { used: '512 MB', limit: '10 GB' }),
+      '—',
+      text('shell.cell.tenants.usedNoLimit', { used: '3' }),
+      text('shell.cell.tenants.usedOfLimit', { used: '1,200', limit: '1,000' }),
+    ])
     expect(
       within(rows[1])
         .getAllByRole('cell')
@@ -284,7 +303,9 @@ describe('CellTenantsPage', () => {
 
     await loadedTable()
     const rows = dataRows()
-    expect(within(rows[0]).getByTestId('cell-tenants-archive-stale')).toHaveTextContent('Overdue')
+    expect(within(rows[0]).getByTestId('cell-tenants-archive-stale')).toHaveTextContent(
+      text('shell.cell.tenants.archiveStale'),
+    )
     expect(within(rows[0]).getByTestId('cell-tenants-archive-stale')).toHaveAttribute('data-tone', 'attention')
     expect(within(rows[1]).queryByTestId('cell-tenants-archive-stale')).toBeNull()
     expect(within(rows[1]).getAllByRole('cell')[11]).toHaveTextContent('—')
@@ -297,7 +318,7 @@ describe('CellTenantsPage', () => {
     renderPage()
 
     await loadedTable()
-    const search = screen.getByRole('searchbox', { name: 'Search' })
+    const search = screen.getByRole('searchbox', { name: text('shell.table.search') })
     await userEvent.type(search, 'portal')
     expect(urls.filter((url) => queryOf(url).has('search'))).toEqual([])
 
@@ -312,10 +333,10 @@ describe('CellTenantsPage', () => {
     renderPage()
 
     await loadedTable()
-    await userEvent.click(screen.getByRole('button', { name: 'Filter' }))
-    await pick('Column', 0, 'Status')
-    await pick('Value', 0, 'Suspended')
-    await clickInDialog('Apply')
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
+    await pick(text('shell.table.filterColumn'), 0, text('shell.cell.tenants.status'))
+    await pick(text('shell.table.filterValue'), 0, text('shell.cell.tenants.status.suspended'))
+    await clickInDialog(text('shell.table.filterApply'))
 
     const filter = { all: [{ field: 'status', op: 'eq', value: 'suspended' }] }
     await waitFor(() => expect(queryOf(urls.at(-1)!).get('filter')).toBe(JSON.stringify(filter)))
@@ -327,10 +348,10 @@ describe('CellTenantsPage', () => {
     renderPage()
 
     await loadedTable()
-    await userEvent.click(screen.getByRole('button', { name: 'Filter' }))
-    const column = () => within(dialog()).getByRole('combobox', { name: 'Column' })
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
+    const column = () => within(dialog()).getByRole('combobox', { name: text('shell.table.filterColumn') })
     await userEvent.click(column())
-    const titles = [
+    const titles: TextKey[] = [
       'shell.cell.tenants.id',
       'shell.cell.tenants.status',
       'shell.cell.tenants.application',
@@ -343,27 +364,27 @@ describe('CellTenantsPage', () => {
       'shell.cell.tenants.applications',
       'shell.cell.tenants.emailsToday',
       'shell.cell.tenants.newestArchive',
-    ].map((key) => platformEnglish[key as keyof typeof platformEnglish])
+    ]
     await openDropdown()
-    expect([...allOptionTexts()].sort()).toEqual([...titles].sort())
+    expect([...allOptionTexts()].sort()).toEqual(titles.map((key) => text(key)).sort())
     // The list is closed again, so the picks below open it as a person does.
     await userEvent.click(column())
 
-    await pick('Column', 0, 'Application')
-    expect(within(dialog()).getByRole('textbox', { name: 'Value' })).toBeInTheDocument()
-    await pick('Column', 0, 'Failed instances')
-    expect(within(dialog()).getByRole('spinbutton', { name: 'Value' })).toBeInTheDocument()
+    await pick(text('shell.table.filterColumn'), 0, text('shell.cell.tenants.application'))
+    expect(within(dialog()).getByRole('textbox', { name: text('shell.table.filterValue') })).toBeInTheDocument()
+    await pick(text('shell.table.filterColumn'), 0, text('shell.cell.tenants.failedInstances'))
+    expect(within(dialog()).getByRole('spinbutton', { name: text('shell.table.filterValue') })).toBeInTheDocument()
     await userEvent.click(column())
     await openDropdown()
     scrollOpenList(128)
-    await chooseOption('Newest archive')
+    await chooseOption(text('shell.cell.tenants.newestArchive'))
     expect(datePicker(dialog())).not.toBeNull()
     // The list keeps its scroll when it opens again, so it goes back to the top before Status is picked.
     await userEvent.click(column())
     await openDropdown()
     scrollOpenList(0)
-    await chooseOption('Status')
-    expect(within(dialog()).getByRole('combobox', { name: 'Value' })).toBeInTheDocument()
+    await chooseOption(text('shell.cell.tenants.status'))
+    expect(within(dialog()).getByRole('combobox', { name: text('shell.table.filterValue') })).toBeInTheDocument()
   })
 
   it('sends a number filter after Apply and keeps it in the address', async () => {
@@ -371,11 +392,11 @@ describe('CellTenantsPage', () => {
     renderPage()
 
     await loadedTable()
-    await userEvent.click(screen.getByRole('button', { name: 'Filter' }))
-    await pick('Column', 0, 'Failed instances')
-    await pick('Operator', 0, 'is more than')
-    await userEvent.type(within(dialog()).getByRole('spinbutton', { name: 'Value' }), '1')
-    await clickInDialog('Apply')
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
+    await pick(text('shell.table.filterColumn'), 0, text('shell.cell.tenants.failedInstances'))
+    await pick(text('shell.table.filterOperator'), 0, text('shell.table.filterOp.gt'))
+    await userEvent.type(within(dialog()).getByRole('spinbutton', { name: text('shell.table.filterValue') }), '1')
+    await clickInDialog(text('shell.table.filterApply'))
 
     const filter = { all: [{ field: 'instances', op: 'gt', value: 1 }] }
     await waitFor(() => expect(queryOf(urls.at(-1)!).get('filter')).toBe(JSON.stringify(filter)))
@@ -387,7 +408,7 @@ describe('CellTenantsPage', () => {
     renderPage(vi.fn(), '/?page=2')
 
     await loadedTable()
-    await userEvent.click(screen.getByRole('columnheader', { name: 'ID' }))
+    await userEvent.click(screen.getByRole('columnheader', { name: text('shell.cell.tenants.id') }))
 
     await waitFor(() => expect(queryOf(urls.at(-1)!).get('sort')).toBe('id'))
     expect(queryOf(urls.at(-1)!).get('page')).toBeNull()
@@ -399,7 +420,7 @@ describe('CellTenantsPage', () => {
     renderPage()
 
     await loadedTable()
-    await userEvent.click(screen.getByRole('columnheader', { name: 'Hosts' }))
+    await userEvent.click(screen.getByRole('columnheader', { name: text('shell.cell.tenants.hosts') }))
 
     expect(address()).toBe('')
     expect(urls).toHaveLength(1)
@@ -417,8 +438,10 @@ describe('CellTenantsPage', () => {
     expect(first.get('search')).toBe('example')
     expect(first.get('filter')).toBe(filter)
     expect(first.get('sort')).toBe('-newestArchiveAt')
-    expect(await within(table).findByText('1–20 of 45')).toBeVisible()
-    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveValue('example')
+    expect(
+      await within(table).findByText(text('shell.table.range', { from: '1', to: '20', total: '45' })),
+    ).toBeVisible()
+    expect(screen.getByRole('searchbox', { name: text('shell.table.search') })).toHaveValue('example')
 
     await user.click(within(table).getByRole('combobox'))
     await user.click(await screen.findByTitle('50 / page'))
@@ -431,7 +454,7 @@ describe('CellTenantsPage', () => {
     stubTenants(200, [acme])
     renderPage()
 
-    const heading = screen.getByRole('heading', { level: 1, name: 'Tenants' })
+    const heading = screen.getByRole('heading', { level: 1, name: text('shell.cell.tenants.title') })
     const table = await screen.findByTestId('cell-tenants')
     expect(heading.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(cards()).toEqual([])
@@ -442,7 +465,9 @@ describe('CellTenantsPage', () => {
     renderPage()
 
     await loadedTable()
-    await userEvent.click(within(screen.getByTestId('cell-tenants')).getByRole('button', { name: 'Refresh' }))
+    await userEvent.click(
+      within(screen.getByTestId('cell-tenants')).getByRole('button', { name: text('shell.table.refresh') }),
+    )
 
     await waitFor(() => expect(urls).toHaveLength(2))
     expect(urls[1]).toBe(urls[0])
@@ -460,7 +485,7 @@ describe('CellTenantsPage', () => {
     stubTenants(500)
     renderPage()
 
-    expect(await screen.findByTestId('cell-tenants-error')).toHaveTextContent('The tenants could not be loaded.')
+    expect(await screen.findByTestId('cell-tenants-error')).toHaveTextContent(text('shell.cell.tenants.loadFailed'))
   })
 
   it('sends the fields trimmed as JSON with an Idempotency-Key', async () => {
@@ -485,7 +510,7 @@ describe('CellTenantsPage', () => {
     renderPage()
 
     const dialog = await openDialog(user)
-    await user.type(within(dialog).getByLabelText(/^Tenant ID\*?$/), 'Not Valid')
+    await user.type(within(dialog).getByLabelText(fieldLabel('shell.cell.create.id')), 'Not Valid')
     await user.click(createButton(dialog))
 
     expect(await within(dialog).findAllByText(/required|not match|valid/i)).not.toHaveLength(0)
@@ -499,14 +524,14 @@ describe('CellTenantsPage', () => {
 
     const dialog = await openDialog(user)
 
-    expect(within(dialog).getByLabelText(/^Tenant ID\*?$/)).toHaveAccessibleDescription(
-      '1 to 50 lower-case letters, digits and hyphens, such as acme.',
+    expect(within(dialog).getByLabelText(fieldLabel('shell.cell.create.id'))).toHaveAccessibleDescription(
+      text('shell.cell.create.id.help'),
     )
-    expect(within(dialog).getByLabelText(/^Application\*?$/)).toHaveAccessibleDescription(
-      'The ID of an installed application template, such as approvals.',
+    expect(within(dialog).getByLabelText(fieldLabel('shell.cell.create.application'))).toHaveAccessibleDescription(
+      text('shell.cell.create.application.help'),
     )
-    expect(within(dialog).getByLabelText(/^Administrator's email\*?$/)).toHaveAccessibleDescription(
-      "The tenant's first administrator, who gets an invitation at this address.",
+    expect(within(dialog).getByLabelText(fieldLabel('shell.cell.create.administrator'))).toHaveAccessibleDescription(
+      text('shell.cell.create.administrator.help'),
     )
   })
 
@@ -517,10 +542,14 @@ describe('CellTenantsPage', () => {
 
     const dialog = await openDialog(user)
 
-    for (const label of ['Tenant ID', 'Application', "Administrator's email"]) {
-      const field = within(dialog).getByLabelText(new RegExp(`^${label}\\*?$`))
+    for (const key of [
+      'shell.cell.create.id',
+      'shell.cell.create.application',
+      'shell.cell.create.administrator',
+    ] as const) {
+      const field = within(dialog).getByLabelText(fieldLabel(key))
       const labelText = formItem(field).querySelector('label')
-      expect(labelText?.textContent).toBe(`${label}*`)
+      expect(labelText?.textContent).toBe(`${text(key)}*`)
       expect(labelText?.querySelector('[aria-hidden="true"]')?.textContent).toBe('*')
     }
   })
@@ -533,9 +562,9 @@ describe('CellTenantsPage', () => {
     const dialog = await openDialog(user)
     await user.click(createButton(dialog))
 
-    expect(await within(dialog).findByText('Enter the tenant ID.')).toBeInTheDocument()
-    expect(within(dialog).getByText("Enter the application's ID.")).toBeInTheDocument()
-    expect(within(dialog).getByText("Enter the administrator's email.")).toBeInTheDocument()
+    expect(await within(dialog).findByText(text('shell.cell.create.idRequired'))).toBeInTheDocument()
+    expect(within(dialog).getByText(text('shell.cell.create.applicationRequired'))).toBeInTheDocument()
+    expect(within(dialog).getByText(text('shell.cell.create.administratorRequired'))).toBeInTheDocument()
     expect(sent).toHaveLength(0)
   })
 
@@ -547,8 +576,8 @@ describe('CellTenantsPage', () => {
     const dialog = await openDialog(user)
     await user.click(createButton(dialog))
 
-    expect(await within(dialog).findByText('Enter the tenant ID.')).toBeInTheDocument()
-    expect(within(dialog).getByLabelText(/^Tenant ID\*?$/)).toHaveFocus()
+    expect(await within(dialog).findByText(text('shell.cell.create.idRequired'))).toBeInTheDocument()
+    expect(within(dialog).getByLabelText(fieldLabel('shell.cell.create.id'))).toHaveFocus()
     expect(sent).toHaveLength(0)
   })
 
@@ -564,7 +593,7 @@ describe('CellTenantsPage', () => {
     const alert = await within(dialog).findByTestId('cell-create-error')
     expect(alert).toHaveTextContent('A tenant of the cell already has this id.')
     expect(
-      alert.compareDocumentPosition(within(dialog).getByRole('textbox', { name: 'Tenant ID' })) &
+      alert.compareDocumentPosition(within(dialog).getByRole('textbox', { name: text('shell.cell.create.id') })) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     expect(within(dialog).queryByTestId('cell-jobs')).not.toBeInTheDocument()
@@ -582,7 +611,9 @@ describe('CellTenantsPage', () => {
     const dialog = await openDialog(user)
     await fillDialog(user, dialog)
     await user.click(createButton(dialog))
-    expect(await within(dialog).findByTestId('cell-create-error')).toHaveTextContent('Try again.')
+    expect(await within(dialog).findByTestId('cell-create-error')).toHaveTextContent(
+      text('shell.cell.tenant.actionFailed'),
+    )
     await user.click(createButton(dialog))
 
     await within(dialog).findByTestId('cell-jobs')
@@ -604,7 +635,7 @@ describe('CellTenantsPage', () => {
     await fillDialog(user, dialog)
     await user.click(createButton(dialog))
     await within(dialog).findByTestId('cell-create-error')
-    await user.type(within(dialog).getByLabelText(/^Tenant ID\*?$/), '2')
+    await user.type(within(dialog).getByLabelText(fieldLabel('shell.cell.create.id')), '2')
     await user.click(createButton(dialog))
 
     await within(dialog).findByTestId('cell-jobs')
@@ -625,9 +656,9 @@ describe('CellTenantsPage', () => {
     const jobs = await within(dialog).findByTestId('cell-jobs')
     expect(jobs).toHaveTextContent('create')
     expect(counts.lists).toBe(1)
-    await waitFor(() => expect(jobs).toHaveTextContent('Succeeded'))
+    await waitFor(() => expect(jobs).toHaveTextContent(text('shell.cell.jobs.state.succeeded')))
     await waitFor(() => expect(counts.lists).toBe(2))
-    expect(within(dialog).queryByRole('button', { name: 'Create' })).not.toBeInTheDocument()
+    expect(within(dialog).queryByRole('button', { name: text('shell.cell.create.ok') })).not.toBeInTheDocument()
     await user.click(closeButton(dialog))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(counts.lists).toBe(2)
