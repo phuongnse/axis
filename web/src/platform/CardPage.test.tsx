@@ -8,12 +8,13 @@ import { CardPage } from './CardPage'
 import { designTokensFor } from './designTokens'
 import { ThemeModeProvider } from './theme'
 import { TextContext } from './texts'
+import { text } from '../test/texts'
 
 const texts = new Map<string, string>([
   ['shell.preferences.label', identityFrameTexts.languageAndTheme],
   ['shell.locale.label', identityFrameTexts.language],
-  ['shell.locale.en', 'English'],
-  ['shell.locale.vi', 'Tiếng Việt'],
+  ['shell.locale.en', text('shell.locale.en')],
+  ['shell.locale.vi', text('shell.locale.vi')],
   ['shell.theme.label', identityFrameTexts.theme],
   ['shell.theme.system', identityFrameTexts.system],
   ['shell.theme.light', identityFrameTexts.light],
@@ -29,12 +30,12 @@ function renderPage({
     <TextContext.Provider value={(key) => texts.get(key) ?? key}>
       <CardPage
         organization={organization}
-        title="Sign in"
+        title="Welcome back"
         titleRef={titleRef}
         preferences={{ locales: ['en', 'vi'], locale: 'en', onLocaleChange }}
         legal={identityLegal}
       >
-        <p>Body</p>
+        <p>Card body</p>
       </CardPage>
     </TextContext.Provider>,
     { wrapper: ThemeModeProvider },
@@ -48,7 +49,7 @@ describe('CardPage', () => {
     unmount()
 
     renderPage()
-    expect(screen.getByTestId('organization-heading')).toHaveTextContent('Axis')
+    expect(screen.getByTestId('organization-heading')).toHaveTextContent(text('shell.title'))
   })
 
   it('moves the focus to the title through titleRef', () => {
@@ -57,23 +58,23 @@ describe('CardPage', () => {
 
     titleRef.current?.focus()
 
-    expect(screen.getByRole('heading', { name: 'Sign in' })).toHaveFocus()
+    expect(screen.getByRole('heading', { name: 'Welcome back' })).toHaveFocus()
   })
 
   it('draws the title above the children in the card', () => {
     const { container } = renderPage()
 
     const card = cards(container)[0]
-    expect(card).toContainElement(screen.getByRole('heading', { name: 'Sign in' }))
-    expect(card).toContainElement(screen.getByText('Body'))
+    expect(card).toContainElement(screen.getByRole('heading', { name: 'Welcome back' }))
+    expect(card).toContainElement(screen.getByText('Card body'))
   })
 
   it("draws the 'Language and theme' button and tells which language is picked", async () => {
     const onLocaleChange = vi.fn()
     renderPage({ onLocaleChange })
 
-    await userEvent.click(screen.getByRole('button', { name: 'Language and theme' }))
-    await userEvent.click(await screen.findByRole('menuitemradio', { name: 'Tiếng Việt' }))
+    await userEvent.click(screen.getByRole('button', { name: identityFrameTexts.languageAndTheme }))
+    await userEvent.click(await screen.findByRole('menuitemradio', { name: text('shell.locale.vi') }))
 
     expect(onLocaleChange).toHaveBeenCalledWith('vi')
   })
@@ -89,29 +90,29 @@ describe('CardPage', () => {
   it("draws no 'Language and theme' button and no legal line when the frame has its own", () => {
     render(
       <TextContext.Provider value={(key) => texts.get(key) ?? key}>
-        <CardPage title="Sign in">
-          <p>Body</p>
+        <CardPage title="Welcome back">
+          <p>Card body</p>
         </CardPage>
       </TextContext.Provider>,
       { wrapper: ThemeModeProvider },
     )
 
-    expect(screen.queryByRole('button', { name: 'Language and theme' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: identityFrameTexts.languageAndTheme })).not.toBeInTheDocument()
     expect(screen.queryByTestId('card-page-legal')).not.toBeInTheDocument()
-    expect(screen.queryByRole('navigation', { name: 'Legal' })).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
-    expect(screen.getByText('Body')).toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: identityLegal.texts.legal })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Welcome back' })).toBeInTheDocument()
+    expect(screen.getByText('Card body')).toBeInTheDocument()
   })
 
   it('draws the legal line after the card, with the copyright and the links', () => {
     const { container } = renderPage()
 
     const card = cards(container)[0]
-    const legal = screen.getByRole('navigation', { name: 'Legal' })
+    const legal = screen.getByRole('navigation', { name: identityLegal.texts.legal })
     expect(card.compareDocumentPosition(legal) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.getByText(`© ${new Date().getFullYear()} Axis`)).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Privacy' })).toHaveAttribute('href', '#privacy')
-    expect(screen.getByRole('link', { name: 'Terms' })).toHaveAttribute('href', '#terms')
-    expect(screen.getByRole('link', { name: 'Licences' })).toHaveAttribute('href', '#licences')
+    expect(screen.getByRole('link', { name: identityLegal.texts.privacy })).toHaveAttribute('href', '#privacy')
+    expect(screen.getByRole('link', { name: identityLegal.texts.terms })).toHaveAttribute('href', '#terms')
+    expect(screen.getByRole('link', { name: identityLegal.texts.licences })).toHaveAttribute('href', '#licences')
   })
 })
