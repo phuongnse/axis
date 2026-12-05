@@ -583,6 +583,7 @@ public sealed class BillingApiTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        Assert.Equal(ProblemTypes.InvalidRequest.TypeUri, problem.RootElement.GetProperty("type").GetString());
         Assert.True(problem.RootElement.GetProperty("errors").TryGetProperty(field, out _));
         await AssertPlanUnchangedAsync(id, "active");
     }

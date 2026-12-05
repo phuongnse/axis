@@ -8,8 +8,8 @@ const script = fileURLToPath(new URL("./check-problem-types.mjs", import.meta.ur
 
 const file = "src/Axis.Server/X.cs";
 
-function refusedIn(text, path = file, baseline = []) {
-  return findProblemBuilds([{ path, text }], baseline);
+function refusedIn(text, path = file) {
+  return findProblemBuilds([{ path, text }]);
 }
 
 describe("findProblemBuilds", () => {
@@ -40,20 +40,6 @@ describe("findProblemBuilds", () => {
 
   test("allows the builder's own folder", () => {
     assert.deepEqual(refusedIn("Results.Problem(statusCode: 400);", "src/Axis.Hosting/Problems/ProblemAnswer.cs"), []);
-  });
-
-  test("allows a file that the baseline lists", () => {
-    assert.deepEqual(refusedIn("Results.Problem(statusCode: 400);", file, [file]), []);
-  });
-
-  test("refuses a baseline entry with no hit, and one with no file", () => {
-    const clean = refusedIn("ProblemAnswer.Of(ProblemTypes.NotFound, \"No.\");", file, [file]);
-    const missing = findProblemBuilds([], ["src/Axis.Server/Gone.cs"]);
-
-    assert.equal(clean.length, 1);
-    assert.match(clean[0], /src\/Axis\.Server\/X\.cs builds no problem by hand or does not exist\. Remove the entry/);
-    assert.equal(missing.length, 1);
-    assert.match(missing[0], /src\/Axis\.Server\/Gone\.cs/);
   });
 
   test("allows a problem details context, the builder's answers and names that only contain a problem call", () => {

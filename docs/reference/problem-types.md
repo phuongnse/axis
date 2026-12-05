@@ -52,8 +52,8 @@ wherever it is answered. The title still tells the cases of one kind apart.
   also carries a `reason` member with the same name as its type, see [record API errors](record-api.md#errors),
   [the read-only tenant](subscriptions.md#the-read-only-tenant), [quota refusals](tenant-quotas.md#refusals) and
   [the operator's new terms](security.md#the-operators-new-terms).
-- **Every answer has a type.** _(planned, #5480)_ Every problem details answer of the server and the control plane has a
-  type of this list, whatever its status.
+- **Every answer has a type.** Every problem details answer that the server or the control plane builds has a type of
+  this list, whatever its status. An answer that the framework writes gets its type as [defaults](#defaults) says.
 
 ## The URI
 
@@ -76,5 +76,4 @@ no type of this list keeps the type that the framework gives it.
 
 The table is the list of types in `Axis.Hosting`, in the same order, and a test fails when the two differ in a name or a
 status. The code builds an answer through `ProblemAnswer`, and `scripts/check-problem-types.mjs` refuses a problem built
-any other way. A baseline, `scripts/problem-types-baseline.txt`, lists the files that do not use the builder yet. It may
-only shrink: the script also refuses an entry for a file that no longer builds a problem by hand.
+any other way.
