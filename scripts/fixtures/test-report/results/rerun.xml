@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- The records that Playwright writes for a browser test that failed on both of its tries. __ROOT__ is replaced with the fixture tree before the report reads this file. -->
+<testsuites name="e2e" tests="1" failures="1" time="3">
+    <testsuite name="specs/sample.spec.ts" tests="1" failures="1" errors="0" skipped="0" time="3">
+        <testcase name="saves the request" classname="specs/sample.spec.ts" file="specs/sample.spec.ts" line="11" time="1.5">
+            <system-out>[[ATTACHMENT|results/sample/trace.zip]]</system-out>
+            <rerunFailure message="expect(locator).toBeVisible() failed" type="expect.toBeVisible" time="1.4"><stackTrace>Error: expect(locator).toBeVisible() failed
+
+RERUN-ONLY-LINE
+
+    at __ROOT__/tests/e2e/specs/sample.spec.ts:11:5</stackTrace><system-out>[[ATTACHMENT|results/sample/trace-retry.zip]]</system-out></rerunFailure>
+            <failure message="expect(locator).toBeVisible() failed"><![CDATA[  1) [chromium] › specs/sample.spec.ts:11:5 › saves the request
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('button', { name: 'Save' })
+    Expected: visible
+    Received: <element(s) not found>
+
+        at __ROOT__/tests/e2e/specs/sample.spec.ts:11:5
+
+    attachment #1: trace (application/zip) ---------------------------------------
+    results/sample/trace.zip]]></failure>
+        </testcase>
+    </testsuite>
+</testsuites>

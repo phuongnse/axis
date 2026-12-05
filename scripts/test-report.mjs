@@ -8,11 +8,12 @@
 // Markdown summary is appended to $GITHUB_STEP_SUMMARY when it is set and printed otherwise. A
 // passing run gets one line with the tests passed, the total time and the suites skipped, and its
 // per-suite table is collapsed. Otherwise the failed tests come first and the table stays open.
-// Both end with the five slowest test cases. On GitHub Actions every failed test also gets an
-// ::error annotation, and every skipped suite a ::notice one, so
-// the run's page lists what a check skipped. Last on stdout comes the failure block: each failed
-// test with the first lines of its error, and for a browser test the start of its page snapshot,
-// so the end of the output says why a test failed. A suite named by --skipped
+// A test that passed on a later try is flaky. It counts as passed, and the summary lists it with the first
+// error of its failed try. Both end with the five slowest test cases. On GitHub Actions every failed test also
+// gets an ::error annotation, every flaky test a ::warning one, and every skipped suite a ::notice one, so
+// the run's page lists what a check skipped. On stdout, the flaky tests come with their first errors before the
+// failure block. That block comes last: each failed test with the first lines of its error, and for a browser
+// test the start of its page snapshot, so the end of the output says why a test failed. A suite named by --skipped
 // did not run and has no results file. It is reported as skipped. Exits 1 when any other
 // suite has failed tests or no results file.
 import { appendFileSync, existsSync, readFileSync, statSync } from 'node:fs'
@@ -42,6 +43,10 @@ function parseAttributes(text) {
 const tokenPattern =
   /<!\[CDATA\[([\s\S]*?)\]\]>|<!--[\s\S]*?-->|<[?!][^>]*>|<(\/?)([^\s/>]+)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>|([^<]+)/g
 
+// Playwright's records of a test that passed on a later try, and of a later failed try of a test that failed.
+const flakyTags = new Set(['flakyFailure', 'flakyError'])
+const rerunTags = new Set(['rerunFailure', 'rerunError'])
+
 /** Parses a JUnit XML document into its test cases and total duration in seconds. */
 export function parseJunit(xml) {
   const tests = []
@@ -52,17 +57,29 @@ export function parseJunit(xml) {
   let current
   let inFailure = false
   let inSystemOut = false
+  // A flaky record is the failed try of a test that passed on a later try. Only the test's first one is read,
+  // and a rerun record is a later failed try of a test that failed on every try, which the failure already counts.
+  let flakyDepth = 0
+  let capturingFlaky = false
+  let rerunDepth = 0
 
   for (const [, cdata, closing, tag, attributeText, selfClosing, text] of xml.matchAll(tokenPattern)) {
     if (tag === undefined) {
       const content = cdata ?? unescapeXml(text ?? '')
       if (inFailure) current.details += content
-      else if (inSystemOut && current) current.output += content
+      else if (rerunDepth > 0) continue
+      else if (flakyDepth > 0) {
+        if (capturingFlaky && !inSystemOut) current.flaky.details += content
+      } else if (inSystemOut && current) current.output += content
       continue
     }
     if (closing) {
       if (tag === 'testsuite') suiteDepth--
       else if (tag === 'failure' || tag === 'error') inFailure = false
+      else if (flakyTags.has(tag)) {
+        flakyDepth--
+        if (flakyDepth === 0) capturingFlaky = false
+      } else if (rerunTags.has(tag)) rerunDepth--
       else if (tag === 'system-out') inSystemOut = false
       else if (tag === 'testcase' && current) {
         tests.push(current)
@@ -97,6 +114,15 @@ export function parseJunit(xml) {
       }
     } else if (tag === 'system-out') {
       inSystemOut = !selfClosing
+    } else if (flakyTags.has(tag)) {
+      if (!selfClosing) flakyDepth++
+      // A flaky test keeps its status as passed. Its first flaky record gives the error of the failed try.
+      if (current && !current.flaky) {
+        current.flaky = { message: attributes.message ?? '', details: '' }
+        capturingFlaky = !selfClosing
+      }
+    } else if (rerunTags.has(tag)) {
+      if (!selfClosing) rerunDepth++
     } else if (current && (tag === 'failure' || tag === 'error')) {
       if (current.status !== 'failed') {
         current.status = 'failed'
@@ -217,11 +243,12 @@ export function buildReport({ suites, resultsDir, root, skipped = [], durations 
         skipped: 0,
         duration: 0,
         failures: [],
+        flaky: [],
       }
     }
     const file = path.join(resultsDir, `${name}.xml`)
     if (!existsSync(file)) {
-      return { name, missing: true, passed: 0, failed: 0, skipped: 0, duration: 0, failures: [] }
+      return { name, missing: true, passed: 0, failed: 0, skipped: 0, duration: 0, failures: [], flaky: [] }
     }
 
     const { tests, time } = parseJunit(readFileSync(file, 'utf8'))
@@ -229,6 +256,20 @@ export function buildReport({ suites, resultsDir, root, skipped = [], durations 
       if (test.time > 0) cases.push({ suite: name, name: test.name, time: test.time })
     }
     const count = (status) => tests.filter((test) => test.status === status).length
+    // A flaky test passed on a later try, so it counts as passed and fails no check. Its error is the first failed try.
+    const flaky = tests
+      .filter((test) => test.status === 'passed' && test.flaky)
+      .map((test) => ({
+        suite: name,
+        name: test.name,
+        message: (test.flaky.message || test.flaky.details).trim(),
+        error: errorText(test.flaky),
+        ...locateFailure(
+          { ...test, message: test.flaky.message, details: test.flaky.details },
+          root,
+          cwd || '.',
+        ),
+      }))
     const failures = tests
       .filter((test) => test.status === 'failed')
       .map((test) => {
@@ -252,6 +293,7 @@ export function buildReport({ suites, resultsDir, root, skipped = [], durations 
       skipped: count('skipped'),
       duration: durations[name] ?? time,
       failures,
+      flaky,
     }
   })
   const measured = results.filter((suite) => durations[suite.name] !== undefined)
@@ -318,10 +360,12 @@ function suiteTable(report) {
 
 function leadLine(report) {
   const passed = report.suites.reduce((total, suite) => total + suite.passed, 0)
+  const flaky = report.suites.reduce((total, suite) => total + suite.flaky.length, 0)
+  const flakyClause = flaky > 0 ? ` (${flaky} flaky)` : ''
   const skipped = report.suites.filter((suite) => suite.unaffected).length
   const skippedClause =
     skipped > 0 ? `, ${skipped} ${skipped === 1 ? 'suite' : 'suites'} skipped as not affected by this change` : ''
-  return `✓ ${passed} ${passed === 1 ? 'test' : 'tests'} passed in ${formatDuration(report.duration)}${skippedClause}`
+  return `✓ ${passed} ${passed === 1 ? 'test' : 'tests'} passed${flakyClause} in ${formatDuration(report.duration)}${skippedClause}`
 }
 
 function slowestTable(tests) {
@@ -333,14 +377,19 @@ function slowestTable(tests) {
 }
 
 /** The Markdown summary. A passing run gets one line, and its per-suite table is collapsed. Otherwise
- * the failed tests come first and the table stays open. Both end with a collapsed list of the slowest tests. */
+ * the failed tests come first and the table stays open. Flaky tests are listed after the lead line or the
+ * failed tests. Both end with a collapsed list of the slowest tests. */
 export function formatSummary(report) {
   const lines = ['## Test results', '']
+  const flaky = report.suites.flatMap((suite) => suite.flaky)
   if (report.ok) {
-    lines.push(leadLine(report), '', '<details><summary>Suites</summary>', '', ...suiteTable(report), '', '</details>')
+    lines.push(leadLine(report), '')
+    if (flaky.length > 0) lines.push('### Flaky tests', '', ...summaryEntries(flaky))
+    lines.push('<details><summary>Suites</summary>', '', ...suiteTable(report), '', '</details>')
   } else {
     const failures = report.suites.flatMap((suite) => suite.failures)
     if (failures.length > 0) lines.push('### Failed tests', '', ...summaryEntries(failures))
+    if (flaky.length > 0) lines.push('### Flaky tests', '', ...summaryEntries(flaky))
     lines.push(...suiteTable(report))
   }
   if (report.slowest.length > 0) {
@@ -352,8 +401,17 @@ export function formatSummary(report) {
 const escapeData = (text) => text.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A')
 const escapeProperty = (text) => escapeData(text).replace(/:/g, '%3A').replace(/,/g, '%2C')
 
-/** GitHub Actions workflow commands: one ::error per failed test or missing results file, and one
- * ::notice per suite skipped because the change cannot affect it. */
+/** A workflow command that marks a test at its file and line, with its message as the text. */
+function testAnnotation(level, test, fallback) {
+  const properties = []
+  if (test.file) properties.push(`file=${escapeProperty(test.file)}`)
+  if (test.file && test.line) properties.push(`line=${test.line}`)
+  properties.push(`title=${escapeProperty(test.name)}`)
+  return `::${level} ${properties.join(',')}::${escapeData(test.message || fallback)}`
+}
+
+/** GitHub Actions workflow commands: one ::error per failed test or missing results file, one ::warning per
+ * flaky test, and one ::notice per suite skipped because the change cannot affect it. */
 export function formatAnnotations(report) {
   const lines = []
   for (const suite of report.suites) {
@@ -364,12 +422,9 @@ export function formatAnnotations(report) {
     if (suite.missing) {
       lines.push(`::error title=${escapeProperty(suite.name)}::${escapeData(`${suite.name} wrote no test results.`)}`)
     }
-    for (const failure of suite.failures) {
-      const properties = []
-      if (failure.file) properties.push(`file=${escapeProperty(failure.file)}`)
-      if (failure.file && failure.line) properties.push(`line=${failure.line}`)
-      properties.push(`title=${escapeProperty(failure.name)}`)
-      lines.push(`::error ${properties.join(',')}::${escapeData(failure.message || 'Test failed.')}`)
+    for (const failure of suite.failures) lines.push(testAnnotation('error', failure, 'Test failed.'))
+    for (const test of suite.flaky) {
+      lines.push(testAnnotation('warning', test, 'Test failed before it passed on a retry.'))
     }
   }
   return lines
@@ -391,14 +446,29 @@ function indentedLines(lines, indent, limit) {
   return kept
 }
 
+/** A test's title with its location, then the lines of its error. */
+function testLines(test) {
+  const location = test.file ? ` (${test.line ? `${test.file}:${test.line}` : test.file})` : ''
+  const error = test.error?.length ? test.error : ['(no message)']
+  return [`- ${test.suite}: ${test.name}${location}`, ...indentedLines(error, 4, maxErrorLines)]
+}
+
 function failureLines(failure) {
-  const location = failure.file ? ` (${failure.line ? `${failure.file}:${failure.line}` : failure.file})` : ''
-  const error = failure.error?.length ? failure.error : ['(no message)']
-  const lines = [`- ${failure.suite}: ${failure.name}${location}`, ...indentedLines(error, 4, maxErrorLines)]
+  const lines = testLines(failure)
   if (failure.snapshot) {
     lines.push(`    Page snapshot (${failure.snapshot.file}):`, ...indentedLines(failure.snapshot.lines, 6, maxSnapshotLines))
   }
   return lines.map(clipLine)
+}
+
+const flakyBlockHeader = 'Flaky tests, which passed on their second run:'
+
+/** The flaky tests, each with the error of its first failed try. It is printed before the failure block, so the
+ * failure block stays last. Returns no lines when no test was flaky. */
+export function formatFlakyBlock(report) {
+  const flaky = report.suites.flatMap((suite) => suite.flaky)
+  if (flaky.length === 0) return []
+  return [flakyBlockHeader, ...flaky.flatMap((test) => testLines(test).map(clipLine))]
 }
 
 /** The failure block that ends the output: each failed test with its cause, and a browser test with
@@ -471,6 +541,7 @@ export function main(args, env = process.env, stdout = process.stdout) {
   if (env.GITHUB_ACTIONS === 'true') {
     for (const line of formatAnnotations(report)) stdout.write(`${line}\n`)
   }
+  for (const line of formatFlakyBlock(report)) stdout.write(`${line}\n`)
   for (const line of formatFailureBlock(report)) stdout.write(`${line}\n`)
   return report.ok ? 0 : 1
 }
