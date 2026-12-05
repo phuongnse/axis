@@ -7,6 +7,7 @@ using Axis.Configuration.Model;
 using Axis.Configuration.Modules;
 using Axis.Configuration.Packages;
 using Axis.Configuration.Releases;
+using Axis.Hosting.Problems;
 using Axis.Presentation.Sites;
 using Axis.Studio;
 using Microsoft.Net.Http.Headers;
@@ -89,7 +90,7 @@ internal static partial class StudioPageMetadataEndpoints
         if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var mediaType)
             || !mediaType.MediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase))
         {
-            return StudioEndpoints.Problem(StatusCodes.Status415UnsupportedMediaType, "The body must be application/json.");
+            return StudioEndpoints.Problem(ProblemTypes.UnsupportedMediaType, "The body must be application/json.");
         }
 
         JsonObject? draft;
@@ -104,23 +105,23 @@ internal static partial class StudioPageMetadataEndpoints
 
         if (draft is null || JsonNode.Parse(found.Text) is not JsonObject saved || !SameIdentity(draft, saved))
         {
-            return StudioEndpoints.Problem(StatusCodes.Status400BadRequest, "The body is not a valid draft form.");
+            return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, "The body is not a valid draft form.");
         }
 
         if (found.Name is null)
         {
-            return StudioEndpoints.Problem(StatusCodes.Status400BadRequest, "A layer cannot change this resource.");
+            return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, "A layer cannot change this resource.");
         }
 
         if (LayerChecker.KindsByName(found.Module)[found.Name].Distinct(StringComparer.Ordinal).Count() > 1)
         {
-            return StudioEndpoints.Problem(StatusCodes.Status400BadRequest, "The module has more than one resource with this name.");
+            return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, "The module has more than one resource with this name.");
         }
 
         var difference = LayerDifference.Compare(found.Kind, found.Root, JsonSerializer.SerializeToElement(draft));
         if (difference.Refusal is not null)
         {
-            return StudioEndpoints.Problem(StatusCodes.Status400BadRequest, "The edit cannot be saved as a layer.");
+            return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, "The edit cannot be saved as a layer.");
         }
 
         // The files of the folder with the layer a save would leave: none when the draft equals the module's file.
@@ -221,7 +222,7 @@ internal static partial class StudioPageMetadataEndpoints
         if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var mediaType)
             || !mediaType.MediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase))
         {
-            return StudioEndpoints.Problem(StatusCodes.Status415UnsupportedMediaType, "The body must be application/json.");
+            return StudioEndpoints.Problem(ProblemTypes.UnsupportedMediaType, "The body must be application/json.");
         }
 
         JsonObject? draft;
@@ -237,7 +238,7 @@ internal static partial class StudioPageMetadataEndpoints
         if (draft is null || !SameIdentity(draft, found))
         {
             return StudioEndpoints.Problem(
-                StatusCodes.Status400BadRequest,
+                ProblemTypes.InvalidRequest,
                 found.Kind == "form" ? "The body is not a valid draft form." : "The body is not a valid draft page.");
         }
 

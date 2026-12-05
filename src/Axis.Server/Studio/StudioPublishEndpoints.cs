@@ -5,6 +5,7 @@ using Axis.Configuration.Packages;
 using Axis.Configuration.Releases;
 using Axis.Core.Tenancy;
 using Axis.Data.Profiles;
+using Axis.Hosting.Problems;
 using Axis.Server.Http;
 using Axis.Server.Tenancy;
 using Axis.Server.Users;
@@ -125,7 +126,7 @@ internal static class StudioPublishEndpoints
 
         if (StudioPreview.Find(catalog, tenants.Current!.TenantId) is null)
         {
-            return StudioEndpoints.Problem(StatusCodes.Status409Conflict, "This tenant has no preview tenant.");
+            return StudioEndpoints.Problem(ProblemTypes.StateConflict, "This tenant has no preview tenant.");
         }
 
         if (StudioFolder.ReadManifest(folder) is not { Id: not null })
@@ -171,13 +172,13 @@ internal static class StudioPublishEndpoints
         if (outcome.Refusal is { } refused)
         {
             return refused == StudioWriteRefusal.Unavailable
-                ? StudioEndpoints.Problem(StatusCodes.Status503ServiceUnavailable, StudioEndpoints.WriteLockUnavailable)
+                ? StudioEndpoints.Problem(ProblemTypes.WriteLockUnavailable, StudioEndpoints.WriteLockUnavailable)
                 : StudioEndpoints.NotFound(StudioRevisionEndpoints.NoDraft);
         }
 
         if (StudioPreview.Find(catalog, tenants.Current!.TenantId) is null)
         {
-            return StudioEndpoints.Problem(StatusCodes.Status409Conflict, "This tenant has no preview tenant.");
+            return StudioEndpoints.Problem(ProblemTypes.StateConflict, "This tenant has no preview tenant.");
         }
 
         if (StudioFolder.ReadManifest(folder) is not { Id: { } applicationId } manifest)
@@ -226,7 +227,7 @@ internal static class StudioPublishEndpoints
             if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var mediaType)
                 || !mediaType.MediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase))
             {
-                return StudioEndpoints.Problem(StatusCodes.Status415UnsupportedMediaType, "The body must be application/json.");
+                return StudioEndpoints.Problem(ProblemTypes.UnsupportedMediaType, "The body must be application/json.");
             }
 
             try
@@ -269,7 +270,7 @@ internal static class StudioPublishEndpoints
             if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var mediaType)
                 || !mediaType.MediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase))
             {
-                return StudioEndpoints.Problem(StatusCodes.Status415UnsupportedMediaType, "The body must be application/json.");
+                return StudioEndpoints.Problem(ProblemTypes.UnsupportedMediaType, "The body must be application/json.");
             }
 
             try
@@ -324,7 +325,7 @@ internal static class StudioPublishEndpoints
         if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var mediaType)
             || !mediaType.MediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase))
         {
-            return StudioEndpoints.Problem(StatusCodes.Status415UnsupportedMediaType, "The body must be application/json.");
+            return StudioEndpoints.Problem(ProblemTypes.UnsupportedMediaType, "The body must be application/json.");
         }
 
         string package;
@@ -371,7 +372,7 @@ internal static class StudioPublishEndpoints
         if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var mediaType)
             || !mediaType.MediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase))
         {
-            return StudioEndpoints.Problem(StatusCodes.Status415UnsupportedMediaType, "The body must be application/json.");
+            return StudioEndpoints.Problem(ProblemTypes.UnsupportedMediaType, "The body must be application/json.");
         }
 
         string package;
@@ -421,7 +422,7 @@ internal static class StudioPublishEndpoints
     }
 
     private static IResult BadRunBody() =>
-        StudioEndpoints.Problem(StatusCodes.Status400BadRequest, "The body is not a valid run request.");
+        StudioEndpoints.Problem(ProblemTypes.InvalidRequest, "The body is not a valid run request.");
 
     // A package has a file in the working folder, and its id is a valid package id.
     private static bool HasPackage(string folder, string package) =>
@@ -442,7 +443,7 @@ internal static class StudioPublishEndpoints
     }
 
     private static IResult BadBuildBody() =>
-        StudioEndpoints.Problem(StatusCodes.Status400BadRequest, "The body is not a valid build request.");
+        StudioEndpoints.Problem(ProblemTypes.InvalidRequest, "The body is not a valid build request.");
 
     // Only scenarios, a list of strings, or only package, a string, never both. An empty list means every scenario, like no list.
     private static bool TryReadTestBody(JsonObject body, out string? scenarioNames, out string? package)
@@ -473,7 +474,7 @@ internal static class StudioPublishEndpoints
     }
 
     private static IResult BadTestBody() =>
-        StudioEndpoints.Problem(StatusCodes.Status400BadRequest, "The body is not a valid test request.");
+        StudioEndpoints.Problem(ProblemTypes.InvalidRequest, "The body is not a valid test request.");
 
     // Only label and note, each a string within its limit.
     private static bool TryReadBody(JsonObject body, out string? label, out string? note)
@@ -504,7 +505,7 @@ internal static class StudioPublishEndpoints
     }
 
     private static IResult BadBody() =>
-        StudioEndpoints.Problem(StatusCodes.Status400BadRequest, "The body is not a valid publish request.");
+        StudioEndpoints.Problem(ProblemTypes.InvalidRequest, "The body is not a valid publish request.");
 
     /// <summary>The title of the 409 for a manifest without a valid id.</summary>
     internal const string NoManifestId = "The application manifest has no valid id.";
@@ -513,7 +514,7 @@ internal static class StudioPublishEndpoints
     internal const string NoRequest = "The application has no publish request with this id.";
 
     private static IResult NoManifestIdProblem() =>
-        StudioEndpoints.Problem(StatusCodes.Status409Conflict, NoManifestId);
+        StudioEndpoints.Problem(ProblemTypes.StateConflict, NoManifestId);
 
     // The folder is read under the write lock, so the snapshot is what the author saw after their last finished write.
     private static async Task<IResult> StoreAsync(
@@ -545,7 +546,7 @@ internal static class StudioPublishEndpoints
         }
         catch (StudioWriteLockUnavailableException)
         {
-            return StudioEndpoints.Problem(StatusCodes.Status503ServiceUnavailable, StudioEndpoints.WriteLockUnavailable);
+            return StudioEndpoints.Problem(ProblemTypes.WriteLockUnavailable, StudioEndpoints.WriteLockUnavailable);
         }
 
         return await InsertAsync(kind, application, manifest.Name, applicationId, SnapshotJson(files), releaseId: null, label, note, user, database, cancellationToken, target, scenarioNames, package, operation, input);

@@ -5,8 +5,11 @@ The answers that the routes of the [authoring API](authoring.md) share.
 Every error is problem details (`application/problem+json`). The titles are fixed and never contain
 text from the request.
 
-**Problem types.** _(planned, #5480)_ Each answer's `type` names its kind of problem, see
-[errors](../architecture.md#errors).
+**Problem types.** Each answer's `type` names its kind of problem, see
+[problem types](problem-types.md). A `404` is `not-found`, a stale version is `stale-version`, an id,
+name or file that exists already is `value-not-unique` and any other `409` is `state-conflict`. Every
+refusal for a missing role, Studio being off or a person who is not the request's author is
+`no-grant`, and a refusal by a quota keeps `quota-exceeded`.
 
 Every route answers `401` with no session and `403` with no author role or with Studio off, and every
 `POST`, `PUT`, `PATCH` and `DELETE` also answers `403` with no CSRF header. `publish`, `activate` and
@@ -64,7 +67,8 @@ Some answers have titles of their own:
 | `403`, the tenant's application packages are off      | "Application packages are off in this tenant."          |
 | `409`, a stale package file version                   | "The package file has changed since this version, or it exists already. Read it again." |
 
-`400` is a bad body, `415` a body of the wrong content type, `428` a missing `If-Match` and `503` a
-write lock that cannot be taken, as [Order of checks](authoring.md#order-of-checks) says. A successful `validate`,
+`400` is a bad body (`invalid-request`), `415` a body of the wrong content type
+(`unsupported-media-type`), `428` a missing `If-Match` (`version-required`) and `503` a write lock
+that cannot be taken (`write-lock-unavailable`), as [Order of checks](authoring.md#order-of-checks) says. A successful `validate`,
 `publish`, `preview`, `test` or `activate` answers `202`, see [Publishing](authoring-publishing.md#publishing).
 

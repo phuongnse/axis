@@ -22,7 +22,7 @@ public static class ProblemTypes
         "authentication-required", StatusCodes.Status401Unauthorized, "The request has no valid session or token, so the client must authenticate.");
 
     public static readonly ProblemType NoGrant = new(
-        "no-grant", StatusCodes.Status403Forbidden, "The caller's grants do not allow the action, the record or the fields.");
+        "no-grant", StatusCodes.Status403Forbidden, "The caller's grants or platform roles do not allow the action, the record or the fields.");
 
     public static readonly ProblemType CsrfHeaderMissing = new(
         "csrf-header-missing", StatusCodes.Status403Forbidden, "A browser write under /api did not carry the X-Axis-Csrf header.");
@@ -72,6 +72,9 @@ public static class ProblemTypes
     public static readonly ProblemType IdempotencyKeyReused = new(
         "idempotency-key-reused", StatusCodes.Status422UnprocessableEntity, "The idempotency key was used before with a different input.");
 
+    public static readonly ProblemType VersionRequired = new(
+        "version-required", StatusCodes.Status428PreconditionRequired, "The write must name the version it was made from in If-Match, or send If-None-Match: * for a thing that does not exist yet.");
+
     public static readonly ProblemType TooManyRequests = new(
         "too-many-requests", StatusCodes.Status429TooManyRequests, "The caller has used up its rate limit and must wait for the Retry-After time.");
 
@@ -89,6 +92,12 @@ public static class ProblemTypes
 
     public static readonly ProblemType ReleaseChanged = new(
         "release-changed", StatusCodes.Status503ServiceUnavailable, "The application's active release changed on every attempt, so nothing was written and the client sends the request again.");
+
+    public static readonly ProblemType WriteLockUnavailable = new(
+        "write-lock-unavailable", StatusCodes.Status503ServiceUnavailable, "The application's write lock could not be taken, so nothing was written and the client tries again.");
+
+    public static readonly ProblemType IdentityProviderUnavailable = new(
+        "identity-provider-unavailable", StatusCodes.Status503ServiceUnavailable, "The identity provider did not answer, so nothing was done and the client tries again later.");
 
     /// <summary>Every type, in the order of the table on the reference page.</summary>
     public static IReadOnlyList<ProblemType> All { get; } =
@@ -113,12 +122,15 @@ public static class ProblemTypes
         ContentTooLarge,
         UnsupportedMediaType,
         IdempotencyKeyReused,
+        VersionRequired,
         TooManyRequests,
         IdentityProviderFailed,
         QueryTimeout,
         TenantUnavailable,
         TenantBusy,
         ReleaseChanged,
+        WriteLockUnavailable,
+        IdentityProviderUnavailable,
     ];
 
     private static readonly FrozenSet<string> _uris = All.Select(type => type.TypeUri).ToFrozenSet(StringComparer.Ordinal);
