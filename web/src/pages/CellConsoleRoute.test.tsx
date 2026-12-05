@@ -7,6 +7,7 @@ import { appRoutes } from '../appRoutes'
 import { assignLocation } from '../platform/navigation'
 import { ThemeModeProvider } from '../platform/theme'
 import type { SiteMetadata } from '../platform/site'
+import { text } from '../test/texts'
 
 vi.mock('../platform/navigation')
 
@@ -83,7 +84,7 @@ describe('CellConsoleRoute', () => {
     window.history.replaceState(null, '', '/?signIn=failed')
     renderApp('/?signIn=failed')
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Sign in' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.account.signIn') }))
 
     expect(assignLocation).toHaveBeenCalledExactlyOnceWith('/api/cell/auth/sign-in?returnUrl=%2F')
     window.history.replaceState(null, '', '/')
@@ -93,7 +94,7 @@ describe('CellConsoleRoute', () => {
     const fetchMock = stubServer(403)
     renderApp('/')
 
-    expect(await screen.findByTestId('cell-forbidden')).toHaveTextContent('This page is for platform operators.')
+    expect(await screen.findByTestId('cell-forbidden')).toHaveTextContent(text('shell.cell.forbidden'))
     expect(screen.queryByTestId('cell-overview')).not.toBeInTheDocument()
     expect(fetchMock).not.toHaveBeenCalledWith('/api/cell', expect.anything())
     expect(assignLocation).not.toHaveBeenCalled()
@@ -105,10 +106,10 @@ describe('CellConsoleRoute', () => {
 
     expect(await screen.findByTestId('cell-account')).toHaveTextContent('Ada Operator')
     expect(await screen.findByTestId('cell-overview')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Cell console' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Jobs' })).toHaveAttribute('href', '/jobs')
-    expect(screen.getByRole('link', { name: 'Tenants' })).toHaveAttribute('href', '/tenants')
-    expect(screen.queryByRole('button', { name: 'Switch to' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: text('shell.cell.title') })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: text('shell.cell.nav.jobs') })).toHaveAttribute('href', '/jobs')
+    expect(screen.getByRole('link', { name: text('shell.cell.nav.tenants') })).toHaveAttribute('href', '/tenants')
+    expect(screen.queryByRole('button', { name: text('shell.appSwitcher.label') })).not.toBeInTheDocument()
     expect(fetchMock).not.toHaveBeenCalledWith('/api/me', expect.anything())
     expect(fetchMock).toHaveBeenCalledWith('/api/cell/session', expect.anything())
   })
@@ -118,9 +119,9 @@ describe('CellConsoleRoute', () => {
     renderApp('/')
     await screen.findByTestId('cell-overview')
 
-    await userEvent.click(screen.getByRole('link', { name: 'Jobs' }))
+    await userEvent.click(screen.getByRole('link', { name: text('shell.cell.nav.jobs') }))
 
-    expect(await screen.findByRole('heading', { name: 'Jobs' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: text('shell.cell.jobs.title') })).toBeInTheDocument()
     expect(fetchMock.mock.calls.filter(([input]) => input === '/api/cell/session')).toHaveLength(1)
   })
 
