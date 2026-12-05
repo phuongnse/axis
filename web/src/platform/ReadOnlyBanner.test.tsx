@@ -99,7 +99,7 @@ describe('ReadOnlyBanner', () => {
     const banner = await screen.findByRole('alert')
 
     expect(banner).toHaveTextContent(text('shell.readOnly.title'))
-    expect(banner).toHaveTextContent('nothing can change or run until it is paid')
+    expect(banner).toHaveTextContent(text('shell.readOnly.description'))
     expect(screen.getByRole('link', { name: text('shell.readOnly.billing') })).toHaveAttribute('href', billingUrl)
   })
 

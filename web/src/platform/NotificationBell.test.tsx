@@ -99,10 +99,10 @@ describe('NotificationBell', () => {
     stubServer(() => json(page([withPage], 2)))
     renderBell()
 
-    const bell = await screen.findByRole('button', { name: 'Notifications, 2 unread' })
+    const bell = await screen.findByRole('button', { name: text('shell.notifications.named', { count: 2 }) })
     expect(bell).toHaveTextContent('2')
     expect(within(bell).queryByRole('img')).toBeNull()
-    expect(screen.getByRole('status')).toHaveTextContent('Notifications, 2 unread')
+    expect(screen.getByRole('status')).toHaveTextContent(text('shell.notifications.named', { count: 2 }))
   })
 
   it('names the bell in Vietnamese with the unread count', async () => {
@@ -136,7 +136,7 @@ describe('NotificationBell', () => {
     renderBell()
     const user = userEvent.setup()
 
-    await user.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }))
+    await user.click(await screen.findByRole('button', { name: text('shell.notifications.named', { count: 1 }) }))
 
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('Note ready')).toBeInTheDocument()
@@ -159,7 +159,7 @@ describe('NotificationBell', () => {
       renderBell()
       const user = userEvent.setup()
 
-      await user.click(await screen.findByRole('button', { name: 'Notifications, 2 unread' }))
+      await user.click(await screen.findByRole('button', { name: text('shell.notifications.named', { count: 2 }) }))
 
       const dialog = await screen.findByRole('dialog')
       const recent = dialog.querySelector(`time[datetime="${withPage.createdAt}"]`)
@@ -189,7 +189,7 @@ describe('NotificationBell', () => {
     renderBell()
     const user = userEvent.setup()
 
-    await user.click(await screen.findByRole('button', { name: 'Notifications, 2 unread' }))
+    await user.click(await screen.findByRole('button', { name: text('shell.notifications.named', { count: 2 }) }))
     await user.click(await screen.findByRole('button', { name: text('shell.notifications.markAllRead') }))
 
     const bell = await screen.findByRole('button', { name: text('shell.notifications.label') })
@@ -205,7 +205,7 @@ describe('NotificationBell', () => {
       renderBell()
       const user = userEvent.setup()
 
-      await user.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }))
+      await user.click(await screen.findByRole('button', { name: text('shell.notifications.named', { count: 1 }) }))
       await user.click(await screen.findByRole('button', { name: /Note ready/ }))
 
       await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(`/e2e/notedetail?note=${noteId}`))
@@ -236,7 +236,7 @@ describe('NotificationBell', () => {
     renderBell()
     const user = userEvent.setup()
 
-    await user.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }))
+    await user.click(await screen.findByRole('button', { name: text('shell.notifications.named', { count: 1 }) }))
     await user.click(await screen.findByRole('button', { name: /Note ready/ }))
 
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(`/e2e/notedetail?note=${noteId}`))
@@ -247,7 +247,7 @@ describe('NotificationBell', () => {
     renderBell()
     const user = userEvent.setup()
 
-    await user.click(await screen.findByRole('button', { name: 'Notifications, 1 unread' }))
+    await user.click(await screen.findByRole('button', { name: text('shell.notifications.named', { count: 1 }) }))
     await user.click(await screen.findByTitle('2'))
 
     await waitFor(() => expect(fetchMock.mock.calls.map(([url]) => url)).toContain(`${path}?page=2&pageSize=10`))
