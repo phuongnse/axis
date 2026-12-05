@@ -36,11 +36,11 @@ describe('TermsPage', () => {
     render(<TermsPage context={context} />, { wrapper: ThemeModeProvider })
 
     expect(screen.getByRole('checkbox')).not.toBeChecked()
-    const terms = screen.getByRole('link', { name: 'Terms of service' })
+    const terms = screen.getByRole('link', { name: context.texts.termsOfService })
     expect(terms).toHaveAttribute('href', 'https://contoso.test/terms')
     expect(terms).toHaveAttribute('target', '_blank')
     expect(terms).toHaveAttribute('rel', 'noopener noreferrer')
-    const privacy = screen.getByRole('link', { name: 'Privacy policy' })
+    const privacy = screen.getByRole('link', { name: context.texts.privacyPolicy })
     expect(privacy).toHaveAttribute('href', 'https://contoso.test/privacy')
     expect(privacy).toHaveAttribute('target', '_blank')
     expect(screen.getByText('Contoso')).toBeInTheDocument()
@@ -50,7 +50,7 @@ describe('TermsPage', () => {
     render(<TermsPage context={context} />, { wrapper: ThemeModeProvider })
 
     const box = formItem(screen.getByRole('checkbox'))
-    const next = screen.getByRole('button', { name: 'Continue' }).parentElement
+    const next = screen.getByRole('button', { name: context.texts.continue }).parentElement
     expect(box.parentElement).toBe(next)
     expect(next).toHaveStyle({ gap: `${designTokensFor('light').spacing.lg}px` })
   })
@@ -58,8 +58,8 @@ describe('TermsPage', () => {
   it('names only the Terms of service when the tenant has no privacy policy', () => {
     render(<TermsPage context={{ ...context, privacyUrl: undefined }} />, { wrapper: ThemeModeProvider })
 
-    expect(screen.getByRole('link', { name: 'Terms of service' })).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Privacy policy' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: context.texts.termsOfService })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: context.texts.privacyPolicy })).not.toBeInTheDocument()
     expect(screen.queryByText(/Privacy policy/)).not.toBeInTheDocument()
     expect(screen.getByText(/I accept the/)).toHaveTextContent('I accept the Terms of service.')
   })
@@ -68,7 +68,7 @@ describe('TermsPage', () => {
     const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {})
     render(<TermsPage context={context} />, { wrapper: ThemeModeProvider })
 
-    await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await userEvent.click(screen.getByRole('button', { name: context.texts.continue }))
 
     await waitFor(() => expect(screen.getByText('Accept the terms to continue.')).toBeInTheDocument())
     expect(hasFieldError(screen.getByRole('checkbox'))).toBe(true)
@@ -81,7 +81,7 @@ describe('TermsPage', () => {
     const form = container.querySelector('form') as HTMLFormElement
 
     await userEvent.click(screen.getByRole('checkbox'))
-    await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await userEvent.click(screen.getByRole('button', { name: context.texts.continue }))
 
     await waitFor(() => expect(submit).toHaveBeenCalledTimes(1))
     expect(submit.mock.contexts[0]).toBe(form)

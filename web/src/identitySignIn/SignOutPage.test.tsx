@@ -19,7 +19,7 @@ describe('SignOutPage', () => {
 
     expect(screen.getByText('Contoso')).toBeInTheDocument()
     expect(screen.getByText('Do you want to sign out?')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: context.texts.signOut })).toBeInTheDocument()
   })
 
   it('posts session_code to its action as a real form', () => {

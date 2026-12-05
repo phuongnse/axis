@@ -49,6 +49,6 @@ describe('SamlPostPage', () => {
 
     expect(screen.getByText('Redirecting')).toBeInTheDocument()
     expect(screen.getByText('Contoso')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Continue' })).toHaveAttribute('type', 'submit')
+    expect(screen.getByRole('button', { name: context.texts.continue })).toHaveAttribute('type', 'submit')
   })
 })
