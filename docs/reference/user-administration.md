@@ -484,9 +484,13 @@ provider, the endpoint and the secret that a person's AI requests run on, see
 - **Add a secret.** _(planned, #5178)_ `POST /api/me/secrets` takes `{ "name", "sealedValue" }`. The browser seals the
   value with HPKE, RFC 9180, to the agent host's public key from `GET /api/agent-host/key`, as
   [D149](../decisions/d149-a-persons-secrets-are-sealed-for-the-host-that-uses-them-and-every-secret-rests-on-a-key-service.md)
-  agrees, so the server cannot open it. It answers `201`, or `409` when the person already has a secret of that name.
-- **Replace and remove a secret.** _(planned, #5178)_ `PUT /api/me/secrets/{name}` takes `{ "sealedValue" }` and answers
-  `204`. It destroys the old value's data key, as D149 agrees. `DELETE /api/me/secrets/{name}` removes the sealed value,
+  agrees, so the server cannot open it. The browser seals the UTF-8 value as it was typed, with the info
+  `axis person secret v1` and the associated data `<person id>`, a zero byte, then the name in upper case as UTF-8. The
+  person id is the `id` of `GET /api/me`. `sealedValue` is the sealed bytes as base64url without padding. The agent host
+  opens the value with the same info and associated data. It answers `201`, or `409` when the person already has a
+  secret of that name.
+- **Replace and remove a secret.** _(planned, #5178)_ `PUT /api/me/secrets/{name}` takes `{ "sealedValue" }`, sealed as
+  for an added secret, and answers `204`. It destroys the old value's data key, as D149 agrees. `DELETE /api/me/secrets/{name}` removes the sealed value,
   destroys its data key and answers `204`. A secret that an AI connection names can be removed.
 - **Audit of secrets.** _(planned, #5178)_ Adding, replacing and removing a secret each write an audit record, which
   holds no value.

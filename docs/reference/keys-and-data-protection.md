@@ -66,6 +66,10 @@ A signed-in person reads the public half of the agent host's key pair from the s
 
 Before anything seals with the key, the web app checks the answer. It refuses a suite other than kem 16, kdf 1 and aead 2, a key that is not an EC P-256 JWK, a point that Web Crypto does not import as a P-256 public key, and a key id that is not the key's RFC 7638 thumbprint. A missing key (404) is a normal state, and any other failure or refused key stops the seal.
 
+The web app seals in RFC 9180 base mode with the key's suite, a fresh ephemeral key for each value and the base nonce. The sealed value is `enc`, the 65 bytes of the ephemeral point, then the ciphertext and the 16-byte tag. Each use names its own info and associated data:
+
+- **A person's secret.** _(planned, #5178)_ The info is `axis person secret v1`. The associated data is the person's id, a zero byte and the secret's name in upper case, as UTF-8. The `sealedValue` the web app sends is the sealed bytes as base64url without padding. See [a person's secrets and AI connections](user-administration.md#a-persons-secrets-and-ai-connections).
+
 | Route | What it does |
 | --- | --- |
 | `GET /api/agent-host/key` | Answers `{ keyId, kem, kdf, aead, publicKey }` with `kem` 16, `kdf` 1 and `aead` 2, the suite ids of RFC 9180, and `publicKey` as `{ kty, crv, x, y }`, an EC P-256 JWK. It answers a `401` with no session and a `404` when no key is published |
