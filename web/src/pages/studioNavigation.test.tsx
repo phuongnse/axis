@@ -9,6 +9,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { ShellNavigation, type ShellNavigationEntry, type ShellNavigationNode } from '../platform/ShellNavigation'
 import type { ModuleResourceGroup, ModuleResourceKind, StudioResourceItem } from '../platform/studio'
 import { studioActiveEntry, studioNavigation, needsActionFilter } from './studioNavigation'
+import { text } from '../test/texts'
 
 type Node = ShellNavigationNode
 
@@ -247,7 +248,7 @@ describe('studioNavigation', () => {
     for (const item of screen.getAllByRole('menuitem')) {
       expect(item.querySelector('.anticon[aria-hidden="true"]')).not.toBeNull()
     }
-    await userEvent.hover(screen.getByRole('menuitem', { name: 'Entities' }))
+    await userEvent.hover(screen.getByRole('menuitem', { name: text('shell.studio.nav.kind.entity') }))
     await waitFor(() =>
       expect(screen.getAllByRole('tooltip').map((tooltip) => tooltip.textContent)).toContain('Entities'),
     )
