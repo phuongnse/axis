@@ -10,6 +10,7 @@ import { ThemeModeProvider } from '../platform/theme'
 import { buttonColor, buttonVariant, chooseOption, formItem } from '../test/antd'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { followLink, renderGuarded } from '../test/leaveGuard'
+import { text } from '../test/texts'
 import type { StudioDiagnostic, StudioResource } from '../platform/studio'
 import { PlatformContext, type Platform } from './context'
 import { StudioModuleContract } from './StudioModuleContract'
@@ -79,13 +80,13 @@ describe('StudioModuleContract', () => {
     )
 
     const lifecycle = await screen.findByTestId('studio-contract-lifecycle')
-    expect(lifecycle).toHaveAccessibleName('Lifecycle')
+    expect(lifecycle).toHaveAccessibleName(text('shell.studio.contract.lifecycle'))
     const open = await within(lifecycle).findByTestId('studio-contract-state-open')
-    expect(open).toHaveTextContent('Initial')
-    expect(open).toHaveTextContent('Deletable')
+    expect(open).toHaveTextContent(text('shell.studio.contract.initial'))
+    expect(open).toHaveTextContent(text('shell.studio.contract.deletable'))
     const checked = within(lifecycle).getByTestId('studio-contract-state-checked')
-    expect(checked).not.toHaveTextContent('Initial')
-    expect(checked).not.toHaveTextContent('Deletable')
+    expect(checked).not.toHaveTextContent(text('shell.studio.contract.initial'))
+    expect(checked).not.toHaveTextContent(text('shell.studio.contract.deletable'))
     expect(within(lifecycle).getByTestId('studio-contract-state-closed')).toBeInTheDocument()
 
     expect(await within(lifecycle).findByLabelText('open to checked, check, Guard')).toBeInTheDocument()
@@ -139,8 +140,8 @@ describe('StudioModuleContract', () => {
       ),
     )
 
-    const states = await screen.findByRole('region', { name: 'States' })
-    const transitions = screen.getByRole('region', { name: 'Transitions' })
+    const states = await screen.findByRole('region', { name: text('shell.studio.contract.states') })
+    const transitions = screen.getByRole('region', { name: text('shell.studio.contract.transitions') })
     for (const [table, name] of [
       [states, 'Add state'],
       [transitions, 'Add transition'],
@@ -166,8 +167,8 @@ describe('StudioModuleContract', () => {
 
     const transitions = await screen.findByTestId('studio-contract-transitions')
 
-    expect(within(transitions).getByText('No records yet.')).toBeInTheDocument()
-    expect(within(transitions).getByRole('button', { name: 'Add transition' })).toBeEnabled()
+    expect(within(transitions).getByText(text('shell.table.empty'))).toBeInTheDocument()
+    expect(within(transitions).getByRole('button', { name: text('shell.studio.contract.addTransition') })).toBeEnabled()
   })
 
   it('shows no diagram and no table for a contract without a lifecycle', async () => {
@@ -250,16 +251,16 @@ describe('StudioModuleContract', () => {
       const states = await screen.findByTestId('studio-contract-states')
       expect(rowTexts(states)).toHaveLength(4)
 
-      await userEvent.click(within(states).getByRole('button', { name: 'Filter' }))
+      await userEvent.click(within(states).getByRole('button', { name: text('shell.table.filter') }))
       await pick('Column', 0, 'State')
       await pick('Operator', 0, 'is')
-      await userEvent.type(within(dialog()).getByRole('textbox', { name: 'Value' }), 'open')
+      await userEvent.type(within(dialog()).getByRole('textbox', { name: text('shell.table.filterValue') }), 'open')
       await clickInDialog('Apply')
       expect(rowTexts(states)).toHaveLength(1)
 
       await userEvent.click(screen.getByTestId('studio-contract-add-state'))
-      await userEvent.type(await screen.findByRole('textbox', { name: 'Name' }), 'review')
-      await userEvent.click(screen.getByRole('button', { name: 'Add' }))
+      await userEvent.type(await screen.findByRole('textbox', { name: text('shell.studio.contract.name') }), 'review')
+      await userEvent.click(screen.getByRole('button', { name: text('shell.studio.addItem') }))
 
       expect(await screen.findByRole('note', { name: 'review, added by this application' })).toBeInTheDocument()
       expect(rowTexts(states)).toHaveLength(2)
@@ -308,25 +309,29 @@ describe('StudioModuleContract', () => {
 
       await userEvent.click(await screen.findByTestId('studio-contract-add-state'))
       const stateDialog = await screen.findByRole('dialog')
-      const add = within(stateDialog).getByRole('button', { name: 'Add' })
-      const name = within(stateDialog).getByRole('textbox', { name: 'Name' })
+      const add = within(stateDialog).getByRole('button', { name: text('shell.studio.addItem') })
+      const name = within(stateDialog).getByRole('textbox', { name: text('shell.studio.contract.name') })
       expect(add).toBeEnabled()
       await userEvent.click(add)
-      expect(await within(stateDialog).findByText('Enter a name.')).toBeInTheDocument()
+      expect(await within(stateDialog).findByText(text('shell.studio.contract.nameRequired'))).toBeInTheDocument()
       expect(name).toHaveFocus()
       expect(screen.queryByRole('note', { name: ', added by this application' })).toBeNull()
       await userEvent.type(name, 'ONHOLD')
       await userEvent.click(add)
-      expect(await within(stateDialog).findByText('A state with this name already exists.')).toBeInTheDocument()
+      expect(await within(stateDialog).findByText(text('shell.studio.contract.stateNameTaken'))).toBeInTheDocument()
       expect(add).toBeEnabled()
       await userEvent.clear(name)
       await userEvent.type(name, 'review')
-      await userEvent.click(within(stateDialog).getByRole('checkbox', { name: 'Deletable' }))
+      await userEvent.click(
+        within(stateDialog).getByRole('checkbox', { name: text('shell.studio.contract.deletable') }),
+      )
       await userEvent.click(add)
 
       expect(await screen.findByRole('note', { name: 'review, added by this application' })).toBeInTheDocument()
       expect(screen.getByTestId('studio-save')).toBeEnabled()
-      expect(await screen.findByTestId('studio-contract-state-review')).toHaveTextContent('Deletable')
+      expect(await screen.findByTestId('studio-contract-state-review')).toHaveTextContent(
+        text('shell.studio.contract.deletable'),
+      )
     })
 
     it('draws Initial and Deletable as fields with help, and saves the state with the ticked values', async () => {
@@ -335,17 +340,17 @@ describe('StudioModuleContract', () => {
       await userEvent.click(await screen.findByTestId('studio-contract-add-state'))
       const dialog = await screen.findByRole('dialog')
       const initial = within(dialog).getByRole('checkbox', {
-        name: 'Initial',
+        name: text('shell.studio.contract.initial'),
         description: platformEnglish['shell.studio.contract.initial.help'],
       })
       const deletable = within(dialog).getByRole('checkbox', {
-        name: 'Deletable',
+        name: text('shell.studio.contract.deletable'),
         description: platformEnglish['shell.studio.contract.deletable.help'],
       })
-      await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'review')
+      await userEvent.type(within(dialog).getByRole('textbox', { name: text('shell.studio.contract.name') }), 'review')
       await userEvent.click(initial)
       await userEvent.click(deletable)
-      await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }))
+      await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.addItem') }))
       await userEvent.click(await screen.findByTestId('studio-save'))
 
       await waitFor(() => expect(puts()).toHaveLength(1))
@@ -362,14 +367,14 @@ describe('StudioModuleContract', () => {
 
       await userEvent.click(await screen.findByTestId('studio-contract-add-transition'))
       const dialog = await screen.findByRole('dialog')
-      const add = within(dialog).getByRole('button', { name: 'Add' })
+      const add = within(dialog).getByRole('button', { name: text('shell.studio.addItem') })
       expect(add).toBeEnabled()
       await userEvent.click(add)
 
-      expect(await within(dialog).findByText('Enter a name.')).toBeInTheDocument()
-      expect(within(dialog).getByText('Choose at least one state.')).toBeInTheDocument()
-      expect(within(dialog).getByText('Choose a state.')).toBeInTheDocument()
-      expect(within(dialog).getByRole('textbox', { name: 'Name' })).toHaveFocus()
+      expect(await within(dialog).findByText(text('shell.studio.contract.nameRequired'))).toBeInTheDocument()
+      expect(within(dialog).getByText(text('shell.studio.contract.fromRequired'))).toBeInTheDocument()
+      expect(within(dialog).getByText(text('shell.studio.contract.toRequired'))).toBeInTheDocument()
+      expect(within(dialog).getByRole('textbox', { name: text('shell.studio.contract.name') })).toHaveFocus()
       expect(screen.getByTestId('studio-save')).toBeDisabled()
     })
 
@@ -378,14 +383,20 @@ describe('StudioModuleContract', () => {
 
       await userEvent.click(await screen.findByTestId('studio-contract-add-transition'))
       const dialog = await screen.findByRole('dialog')
-      const add = within(dialog).getByRole('button', { name: 'Add' })
-      await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'HOLD')
-      await chooseOption('open', formItem(within(dialog).getByRole('combobox', { name: 'From' })))
-      await chooseOption('open', formItem(within(dialog).getByRole('combobox', { name: 'To' })))
+      const add = within(dialog).getByRole('button', { name: text('shell.studio.addItem') })
+      await userEvent.type(within(dialog).getByRole('textbox', { name: text('shell.studio.contract.name') }), 'HOLD')
+      await chooseOption(
+        'open',
+        formItem(within(dialog).getByRole('combobox', { name: text('shell.studio.contract.from') })),
+      )
+      await chooseOption(
+        'open',
+        formItem(within(dialog).getByRole('combobox', { name: text('shell.studio.contract.to') })),
+      )
       await userEvent.click(add)
 
-      expect(await within(dialog).findByText('A transition with this name already exists.')).toBeInTheDocument()
-      expect(within(dialog).getByText('Choose a state that the transition does not leave.')).toBeInTheDocument()
+      expect(await within(dialog).findByText(text('shell.studio.contract.transitionNameTaken'))).toBeInTheDocument()
+      expect(within(dialog).getByText(text('shell.studio.contract.toInFrom'))).toBeInTheDocument()
       expect(screen.getByTestId('studio-save')).toBeDisabled()
     })
 
@@ -394,10 +405,16 @@ describe('StudioModuleContract', () => {
 
       await userEvent.click(await screen.findByTestId('studio-contract-add-transition'))
       const dialog = await screen.findByRole('dialog')
-      await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'park')
-      await chooseOption('open', formItem(within(dialog).getByRole('combobox', { name: 'From' })))
-      await chooseOption('onHold', formItem(within(dialog).getByRole('combobox', { name: 'To' })))
-      await userEvent.click(within(dialog).getByRole('button', { name: 'Add' }))
+      await userEvent.type(within(dialog).getByRole('textbox', { name: text('shell.studio.contract.name') }), 'park')
+      await chooseOption(
+        'open',
+        formItem(within(dialog).getByRole('combobox', { name: text('shell.studio.contract.from') })),
+      )
+      await chooseOption(
+        'onHold',
+        formItem(within(dialog).getByRole('combobox', { name: text('shell.studio.contract.to') })),
+      )
+      await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.addItem') }))
 
       expect(await screen.findByRole('note', { name: 'park, added by this application' })).toBeInTheDocument()
       expect(screen.getByTestId('studio-save')).toBeEnabled()
@@ -414,7 +431,7 @@ describe('StudioModuleContract', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Delete onHold' }))
       await followLink()
 
-      expect(await screen.findByText('Leave without saving?')).toBeInTheDocument()
+      expect(await screen.findByText(text('shell.studio.leave.title'))).toBeInTheDocument()
       expect(router.state.location.pathname).toBe('/studio')
     })
 
@@ -450,8 +467,14 @@ describe('StudioModuleContract', () => {
 
       const list = await screen.findByTestId('studio-contract-diagnostics')
       const [errorItem, warningItem] = within(list).getAllByTestId('studio-problem')
-      expect(within(errorItem).getByText('Error')).toHaveAttribute('data-tone', 'danger')
-      expect(within(warningItem).getByText('Warning')).toHaveAttribute('data-tone', 'attention')
+      expect(within(errorItem).getByText(text('shell.studio.problems.severity.error'))).toHaveAttribute(
+        'data-tone',
+        'danger',
+      )
+      expect(within(warningItem).getByText(text('shell.studio.problems.severity.warning'))).toHaveAttribute(
+        'data-tone',
+        'attention',
+      )
     })
 
     it('lists an error before a warning, as the Problems panel does', async () => {
@@ -468,9 +491,15 @@ describe('StudioModuleContract', () => {
       const list = await screen.findByTestId('studio-contract-diagnostics')
       const [first, second] = within(list).getAllByTestId('studio-problem')
       expect(first).toHaveTextContent('AXC0370')
-      expect(within(first).getByText('Error')).toHaveAttribute('data-tone', 'danger')
+      expect(within(first).getByText(text('shell.studio.problems.severity.error'))).toHaveAttribute(
+        'data-tone',
+        'danger',
+      )
       expect(second).toHaveTextContent('AXC0371')
-      expect(within(second).getByText('Warning')).toHaveAttribute('data-tone', 'attention')
+      expect(within(second).getByText(text('shell.studio.problems.severity.warning'))).toHaveAttribute(
+        'data-tone',
+        'attention',
+      )
     })
   })
 
@@ -526,11 +555,11 @@ describe('StudioModuleContract', () => {
 
     async function openRelax() {
       await userEvent.click(await screen.findByTestId(`studio-contract-relax-${point}`))
-      return screen.findByRole('textbox', { name: 'Reason' })
+      return screen.findByRole('textbox', { name: text('shell.studio.contract.relaxReason') })
     }
 
     function okButton() {
-      return within(screen.getByRole('dialog')).getByRole('button', { name: 'Relax' })
+      return within(screen.getByRole('dialog')).getByRole('button', { name: text('shell.studio.contract.relax') })
     }
 
     it('keeps Relax on, and a click with a blank or whitespace-only reason asks for a reason and sends no write', async () => {
@@ -539,13 +568,13 @@ describe('StudioModuleContract', () => {
 
       expect(okButton()).toBeEnabled()
       await userEvent.click(okButton())
-      expect(await screen.findByText('Enter a reason.')).toBeInTheDocument()
+      expect(await screen.findByText(text('shell.studio.contract.relaxReasonRequired'))).toBeInTheDocument()
       expect(reason).toHaveFocus()
       await userEvent.type(reason, '   ')
       await userEvent.click(okButton())
 
       expect(okButton()).toBeEnabled()
-      expect(screen.getByText('Enter a reason.')).toBeInTheDocument()
+      expect(screen.getByText(text('shell.studio.contract.relaxReasonRequired'))).toBeInTheDocument()
       expect(patches()).toHaveLength(0)
     })
 
@@ -622,7 +651,7 @@ describe('StudioModuleContract', () => {
       renderRelax(manifestWith([{ id: 'other', version: '^1.0.0' }]))
 
       expect(await screen.findByTestId('studio-contract-states')).toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Relax' })).toBeNull()
+      expect(screen.queryByRole('button', { name: text('shell.studio.contract.relax') })).toBeNull()
     })
 
     it('says the file changed on a conflict and asks for it to be loaded again', async () => {
