@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.TaskApiFixture;
 
@@ -106,8 +107,7 @@ public sealed class TaskFormStateTests(TaskApiFixture fixture) : IClassFixture<T
 
         using var response = await FormStateAsync(maria, Guid.NewGuid(), CommentTouched);
 
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.NotFound);
-        Assert.Equal("No task exists with this id.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.NotFound);
     }
 
     [Fact]
@@ -123,8 +123,7 @@ public sealed class TaskFormStateTests(TaskApiFixture fixture) : IClassFixture<T
 
         using var response = await FormStateAsync(maria, task, CommentTouched);
 
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Conflict);
-        Assert.Equal("This task is already completed.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.StateConflict);
     }
 
     [Fact]
@@ -135,8 +134,7 @@ public sealed class TaskFormStateTests(TaskApiFixture fixture) : IClassFixture<T
 
         using var response = await FormStateAsync(fiona, task, CommentTouched);
 
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Forbidden);
-        Assert.Equal("This task is assigned to someone else.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.NotAssignee);
     }
 
     private static void AssertState(JsonElement state, bool visible, bool required, bool readOnly)

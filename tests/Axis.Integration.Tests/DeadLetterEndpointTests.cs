@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using Npgsql;
 using static Axis.Integration.Tests.TaskApiFixture;
@@ -129,9 +130,7 @@ public sealed class DeadLetterEndpointTests(TaskApiFixture fixture) : IClassFixt
         foreach (var command in new[] { "discard", "redeliver" })
         {
             using var again = await SendAsync("maria", HttpMethod.Post, $"{route}/{command}", ReasonBody);
-            Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
-            using var problem = JsonDocument.Parse(await again.Content.ReadAsStringAsync(CancellationToken));
-            Assert.Equal("The dead letter is not open.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(again, ProblemTypes.StateConflict);
         }
 
         // A discard queues no delivery.
@@ -260,9 +259,7 @@ public sealed class DeadLetterEndpointTests(TaskApiFixture fixture) : IClassFixt
 
         using var response = await SendAsync("maria", HttpMethod.Post, $"dead-letters/{id:D}/redeliver", ReasonBody);
 
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        using var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(CancellationToken));
-        Assert.Equal("The trigger of the dead letter is not in the active release.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.StateConflict);
         Assert.Equal("open", await StateAsync(id));
         Assert.Equal(
             0L,

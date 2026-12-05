@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.TaskApiFixture;
 
@@ -71,8 +72,7 @@ public sealed class TaskEndpointTests(TaskApiFixture fixture) : IClassFixture<Ta
         foreach (var task in new[] { userTask, roleTask })
         {
             using var response = await SendAsync(otto, $"{Tasks}/{task:D}", TenantA);
-            using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Forbidden);
-            Assert.Equal("This task is assigned to someone else.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.NotAssignee);
         }
     }
 
@@ -154,26 +154,24 @@ public sealed class TaskEndpointTests(TaskApiFixture fixture) : IClassFixture<Ta
         foreach (var path in new[] { Tasks, $"{Tasks}/{task:D}", "/api/apps/NoSuchApp/tasks", $"{Tasks}/not-a-uuid" })
         {
             using var response = await SendAsync(client, path, TenantA);
-            using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Unauthorized);
-            Assert.Equal("Sign in to read or write this data.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.AuthenticationRequired);
         }
     }
 
     [Theory]
-    [InlineData("/api/apps/NoSuchApp/tasks", "No application is active under this name.")]
-    [InlineData("/api/apps/NoSuchApp/tasks/0192f4b1-7a2c-7d3e-8f40-5b6c7d8e9f01", "No application is active under this name.")]
-    [InlineData(Tasks + "/0192f4b1-7a2c-7d3e-8f40-5b6c7d8e9f01", "No task exists with this id.")]
-    [InlineData(Tasks + "/not-a-uuid", "No task exists with this id.")]
-    [InlineData(Tasks + "/0192f4b17a2c7d3e8f405b6c7d8e9f01", "No task exists with this id.")]
-    [InlineData(Tasks + "/{0192f4b1-7a2c-7d3e-8f40-5b6c7d8e9f01}", "No task exists with this id.")]
-    public async Task An_unknown_application_or_task_is_404(string path, string title)
+    [InlineData("/api/apps/NoSuchApp/tasks")]
+    [InlineData("/api/apps/NoSuchApp/tasks/0192f4b1-7a2c-7d3e-8f40-5b6c7d8e9f01")]
+    [InlineData(Tasks + "/0192f4b1-7a2c-7d3e-8f40-5b6c7d8e9f01")]
+    [InlineData(Tasks + "/not-a-uuid")]
+    [InlineData(Tasks + "/0192f4b17a2c7d3e8f405b6c7d8e9f01")]
+    [InlineData(Tasks + "/{0192f4b1-7a2c-7d3e-8f40-5b6c7d8e9f01}")]
+    public async Task An_unknown_application_or_task_is_404(string path)
     {
         using var maria = fixture.CreateClient().SignedInAs("maria");
 
         using var response = await SendAsync(maria, path, TenantA);
 
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.NotFound);
-        Assert.Equal(title, problem.RootElement.GetProperty("title").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.NotFound);
     }
 
     [Theory]
@@ -204,8 +202,7 @@ public sealed class TaskEndpointTests(TaskApiFixture fixture) : IClassFixture<Ta
         Assert.DoesNotContain(taskA, ids);
 
         using var read = await SendAsync(maria, $"{Tasks}/{taskA:D}", TenantB);
-        using var problem = await RecordApiFixture.ReadProblemAsync(read, HttpStatusCode.NotFound);
-        Assert.Equal("No task exists with this id.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(read, ProblemTypes.NotFound);
 
         using var listA = await ListAsync(maria, TenantA);
         var idsA = Ids(listA);

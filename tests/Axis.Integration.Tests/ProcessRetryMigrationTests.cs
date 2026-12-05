@@ -1,5 +1,5 @@
 using System.Net;
-using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.TaskApiFixture;
 
@@ -34,9 +34,7 @@ public sealed class ProcessRetryMigrationTests(TaskApiFixture fixture) : IClassF
 
         using var response = await RetryAsync(TenantA, instance);
 
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(CancellationToken));
-        Assert.Equal("A migration changed a column that the instance's release uses.", body.RootElement.GetProperty("title").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.StateConflict);
         Assert.Equal(before, await fixture.SnapshotAsync(TenantA, instance));
         Assert.Equal(history, await fixture.HistoryAsync(TenantA, instance));
         Assert.Empty(await fixture.AuditRecordsAsync(TenantA, instance, "process.retried"));

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.TaskApiFixture;
 
@@ -106,9 +107,7 @@ public sealed class ProcessWithoutSubjectOperatorTests(TaskApiFixture fixture) :
 
         using var response = await PostAsync("maria", failed, "retry", Reason);
 
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(CancellationToken));
-        Assert.Equal("A running or waiting instance of this process already exists.", body.RootElement.GetProperty("title").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.StateConflict);
         Assert.Equal("failed", await StateAsync(failed));
         Assert.Empty(await fixture.AuditRecordsAsync(TenantA, failed, "process.retried"));
     }

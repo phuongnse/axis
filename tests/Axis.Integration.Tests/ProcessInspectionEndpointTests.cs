@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Axis.Data.Naming;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.RecordApiFixture;
 
@@ -172,8 +173,7 @@ public sealed class ProcessInspectionEndpointTests(ProcessStartFixture fixture) 
 
         using var response = await GetAsync(Instances, olga);
 
-        using var problem = await ReadProblemAsync(response, HttpStatusCode.Forbidden);
-        Assert.Equal("You have no grant for this action.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(response, ProblemTypes.NoGrant);
     }
 
     [Fact]
@@ -335,8 +335,7 @@ public sealed class ProcessInspectionEndpointTests(ProcessStartFixture fixture) 
         {
             using var response = await GetAsync(path, olga);
 
-            using var problem = await ReadProblemAsync(response, HttpStatusCode.Forbidden);
-            Assert.Equal("You have no grant for this action.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await ReadProblemAsync(response, ProblemTypes.NoGrant);
         }
     }
 
@@ -347,19 +346,17 @@ public sealed class ProcessInspectionEndpointTests(ProcessStartFixture fixture) 
 
         using var response = await GetAsync(Instances, anonymous);
 
-        using var problem = await ReadProblemAsync(response, HttpStatusCode.Unauthorized);
-        Assert.Equal("Sign in to read or write this data.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(response, ProblemTypes.AuthenticationRequired);
     }
 
     [Theory]
-    [InlineData("/api/apps/Nope/processes/Submit/instances", "No application is active under this name.")]
-    [InlineData("/api/apps/ProcessApp/processes/Nope/instances", "The application has no process with this name.")]
-    public async Task An_unknown_application_or_process_is_a_404(string path, string title)
+    [InlineData("/api/apps/Nope/processes/Submit/instances")]
+    [InlineData("/api/apps/ProcessApp/processes/Nope/instances")]
+    public async Task An_unknown_application_or_process_is_a_404(string path)
     {
         using var response = await GetAsync(path);
 
-        using var problem = await ReadProblemAsync(response, HttpStatusCode.NotFound);
-        Assert.Equal(title, problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(response, ProblemTypes.NotFound);
     }
 
     [Fact]

@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Axis.Configuration.Model;
 using Axis.Data.Profiles;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.RecordApiFixture;
 
@@ -69,12 +70,9 @@ public sealed class ProcessStartEndpointTests(ProcessStartFixture fixture) : ICl
             Assert.Equal(
                 [HttpStatusCode.Created, HttpStatusCode.Conflict],
                 responses.Select(response => response.StatusCode).Order());
-            using var problem = await ReadProblemAsync(
+            using var _ = await ReadProblemAsync(
                 responses.Single(response => response.StatusCode == HttpStatusCode.Conflict),
-                HttpStatusCode.Conflict);
-            Assert.Equal(
-                "A running or waiting instance of this process already exists for this record.",
-                problem.RootElement.GetProperty("title").GetString());
+                ProblemTypes.StateConflict);
             Assert.Equal(1L, await CountInstancesAsync(subject));
         }
         finally
@@ -138,8 +136,7 @@ public sealed class ProcessStartEndpointTests(ProcessStartFixture fixture) : ICl
 
         using var reused = await StartAsync(other, key);
 
-        using var problem = await ReadProblemAsync(reused, HttpStatusCode.UnprocessableEntity);
-        Assert.Equal("This Idempotency-Key was used with a different subject record.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(reused, ProblemTypes.IdempotencyKeyReused);
         Assert.Equal(0L, await CountInstancesAsync(other));
         Assert.Equal(0L, await CountReceiptsAsync(other));
     }
@@ -206,10 +203,8 @@ public sealed class ProcessStartEndpointTests(ProcessStartFixture fixture) : ICl
         using var unknownProcess = await StartAsync(subject, path: "/api/apps/ProcessApp/processes/Unknown/instances");
         using var unknownApp = await StartAsync(subject, path: "/api/apps/Unknown/processes/Submit/instances");
 
-        using var processProblem = await ReadProblemAsync(unknownProcess, HttpStatusCode.NotFound);
-        Assert.Equal("The application has no process with this name.", processProblem.RootElement.GetProperty("title").GetString());
-        using var appProblem = await ReadProblemAsync(unknownApp, HttpStatusCode.NotFound);
-        Assert.Equal("No application is active under this name.", appProblem.RootElement.GetProperty("title").GetString());
+        using var processProblem = await ReadProblemAsync(unknownProcess, ProblemTypes.NotFound);
+        using var appProblem = await ReadProblemAsync(unknownApp, ProblemTypes.NotFound);
         await AssertNothingStoredAsync(subject);
     }
 
@@ -233,8 +228,7 @@ public sealed class ProcessStartEndpointTests(ProcessStartFixture fixture) : ICl
 
         using var response = await StartAsync(subject, key: Guid.NewGuid().ToString(), client: anonymous);
 
-        using var problem = await ReadProblemAsync(response, HttpStatusCode.Unauthorized);
-        Assert.Equal("Sign in to read or write this data.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(response, ProblemTypes.AuthenticationRequired);
         await AssertNothingStoredAsync(subject);
     }
 
@@ -247,8 +241,7 @@ public sealed class ProcessStartEndpointTests(ProcessStartFixture fixture) : ICl
 
         using var response = await StartAsync(subject, key: Guid.NewGuid().ToString(), client: olga);
 
-        using var problem = await ReadProblemAsync(response, HttpStatusCode.Forbidden);
-        Assert.Equal("You have no grant for this action.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(response, ProblemTypes.NoGrant);
         await AssertNothingStoredAsync(subject);
     }
 
@@ -352,10 +345,7 @@ public sealed class ProcessStartEndpointTests(ProcessStartFixture fixture) : ICl
 
         using var second = await StartJobAsync("""{ "parameters": { "days": 2 } }""", key: Guid.NewGuid().ToString());
 
-        using var problem = await ReadProblemAsync(second, HttpStatusCode.Conflict);
-        Assert.Equal(
-            "A running or waiting instance of this process already exists.",
-            problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(second, ProblemTypes.StateConflict);
         Assert.Equal(before, await CountNightlyJobRowsAsync(process));
         Assert.Equal(1L, await fixture.CountAsync(
             "SELECT count(*) FROM axis.process_instances WHERE process_id = @process AND state IN ('running', 'waiting')",
@@ -371,8 +361,7 @@ public sealed class ProcessStartEndpointTests(ProcessStartFixture fixture) : ICl
 
         using var response = await StartJobAsync("""{ "parameters": { "days": 31 } }""", key: Guid.NewGuid().ToString(), client: olga);
 
-        using var problem = await ReadProblemAsync(response, HttpStatusCode.Forbidden);
-        Assert.Equal("You have no grant for this action.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(response, ProblemTypes.NoGrant);
         Assert.Equal(before, await CountNightlyJobRowsAsync(process));
     }
 
@@ -395,8 +384,7 @@ public sealed class ProcessStartEndpointTests(ProcessStartFixture fixture) : ICl
 
         Assert.Equal(HttpStatusCode.Created, repeat.StatusCode);
         Assert.Equal(firstBody, await repeat.Content.ReadAsStringAsync(CancellationToken));
-        using var problem = await ReadProblemAsync(other, HttpStatusCode.UnprocessableEntity);
-        Assert.Equal("This Idempotency-Key was used with different parameters.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(other, ProblemTypes.IdempotencyKeyReused);
         Assert.Equal(before, await CountNightlyJobRowsAsync(process));
     }
 

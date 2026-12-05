@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Axis.Configuration.Diagnostics;
 using Axis.Data.Naming;
+using Axis.Hosting.Problems;
 using Axis.Processes.Instances;
 using Axis.Server.Tests;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -740,7 +741,9 @@ public sealed class ProcessInstanceDetailTests(TaskApiFixture fixture) : IClassF
         foreach (var (process, id) in requests)
         {
             using var response = await GetAsync("ines", TenantA, process, id);
-            using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.NotFound);
+            // Wording check on purpose: a hidden, deleted or unknown instance must give the same title, so the title shows
+            // no reason, see docs/testing.md#rules-for-tests.
+            using var problem = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.NotFound);
             Assert.Equal(NotFoundTitle, problem.RootElement.GetProperty("title").GetString());
         }
     }
@@ -752,8 +755,7 @@ public sealed class ProcessInstanceDetailTests(TaskApiFixture fixture) : IClassF
 
         using var response = await GetAsync("rita", TenantA, "Break", instance.ToString("D"));
 
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Forbidden);
-        Assert.Equal("You have no grant for this action.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.NoGrant);
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.TaskApiFixture;
 
@@ -74,8 +75,7 @@ public sealed class TaskListQueryTests(TaskApiFixture fixture) : IClassFixture<T
 
         using var response = await SendAsync(client, $"{Tasks}?sort=subject");
 
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Unauthorized);
-        Assert.Equal("Sign in to read or write this data.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.AuthenticationRequired);
     }
 
     [Fact]

@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Axis.Configuration.Modules;
 using Axis.Data.Naming;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using Npgsql;
 using static Axis.Integration.Tests.SampleAppFixture;
@@ -22,8 +23,6 @@ public sealed class ProcessRetryTests(SampleAppFixture fixture) : IClassFixture<
     private const string App = "/api/apps/PurchaseRequests";
 
     private const string Reason = """{ "reason": "The department has a head now" }""";
-
-    private const string AlreadyRunningTitle = "A running or waiting instance of this process already exists for this record.";
 
     private static readonly Guid _globex = Guid.Parse("d97fc520-bc90-442b-8e4d-8d2b94b77c65");
 
@@ -93,8 +92,7 @@ public sealed class ProcessRetryTests(SampleAppFixture fixture) : IClassFixture<
 
         using (var response = await RetryAsync(financeReviewer, instance, Reason))
         {
-            using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Conflict);
-            Assert.Equal(AlreadyRunningTitle, problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.StateConflict);
         }
 
         await AssertUnchangedAsync(instance, revision, history);
@@ -134,8 +132,7 @@ public sealed class ProcessRetryTests(SampleAppFixture fixture) : IClassFixture<
             var retry = Task.Run(async () =>
             {
                 using var response = await RetryAsync(financeReviewer, instance, Reason);
-                using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Conflict);
-                return problem.RootElement.GetProperty("title").GetString();
+                using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.StateConflict);
             }, CancellationToken);
             await WaitForAsync(
                 async () => (RetryEnded: retry.IsCompleted, LockWaits: await fixture.AdminCountAsync(
@@ -145,7 +142,7 @@ public sealed class ProcessRetryTests(SampleAppFixture fixture) : IClassFixture<
             Assert.False(retry.IsCompleted);
 
             await transaction.CommitAsync(CancellationToken);
-            Assert.Equal(AlreadyRunningTitle, await retry);
+            await retry;
             await AssertUnchangedAsync(instance, revision, history);
         }
         finally
@@ -180,8 +177,7 @@ public sealed class ProcessRetryTests(SampleAppFixture fixture) : IClassFixture<
         Assert.Equal("waiting", await StateAsync(instance));
         using (var waiting = await RetryAsync(financeReviewer, instance, Reason))
         {
-            using var problem = await RecordApiFixture.ReadProblemAsync(waiting, HttpStatusCode.Conflict);
-            Assert.Equal("The instance is not failed.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(waiting, ProblemTypes.StateConflict);
         }
 
         using (var rejected = await CompleteAsync(manager2, await OpenTaskAsync(instance), """{ "outcome": "reject" }"""))
@@ -193,8 +189,7 @@ public sealed class ProcessRetryTests(SampleAppFixture fixture) : IClassFixture<
         Assert.Equal("completed", await StateAsync(instance));
         using (var completed = await RetryAsync(financeReviewer, instance, Reason))
         {
-            using var problem = await RecordApiFixture.ReadProblemAsync(completed, HttpStatusCode.Conflict);
-            Assert.Equal("The instance is not failed.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(completed, ProblemTypes.StateConflict);
         }
 
         Assert.Equal("completed", await StateAsync(instance));

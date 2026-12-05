@@ -133,9 +133,7 @@ public sealed class TaskCompletionTests(TaskApiFixture fixture) : IClassFixture<
         // No values are sent, and the divisor is hidden at this amount, so only the comment is required.
         using var response = await CompleteAsync(maria, task, TenantA, """{ "outcome": "settle" }""");
 
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.BadRequest);
-        Assert.Equal(ProblemTypes.InvalidRequest.TypeUri, problem.RootElement.GetProperty("type").GetString());
-        Assert.Equal("One or more validation errors occurred.", problem.RootElement.GetProperty("title").GetString());
+        using var problem = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.InvalidRequest);
         var errors = problem.RootElement.GetProperty("errors");
         Assert.Equal(["/values/comment"], errors.EnumerateObject().Select(property => property.Name));
         Assert.Equal(["Required."], errors.GetProperty("/values/comment").EnumerateArray().Select(message => message.GetString()));
@@ -284,9 +282,7 @@ public sealed class TaskCompletionTests(TaskApiFixture fixture) : IClassFixture<
 
         using var response = await CompleteAsync(otto, task, TenantA, """{ "outcome": "settle" }""");
 
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Forbidden);
-        Assert.Equal("This task is assigned to someone else.", problem.RootElement.GetProperty("title").GetString());
-        Assert.Equal(ProblemTypes.NotAssignee.TypeUri, problem.RootElement.GetProperty("type").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.NotAssignee);
         Assert.Equal(waiting, await fixture.SnapshotAsync(TenantA, instance));
     }
 
@@ -336,8 +332,7 @@ public sealed class TaskCompletionTests(TaskApiFixture fixture) : IClassFixture<
                 [HttpStatusCode.OK, HttpStatusCode.Conflict],
                 responses.Select(response => response.StatusCode).Order());
             var loser = responses.Single(response => response.StatusCode == HttpStatusCode.Conflict);
-            using var problem = await RecordApiFixture.ReadProblemAsync(loser, HttpStatusCode.Conflict);
-            Assert.Equal("This task is already completed.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(loser, ProblemTypes.StateConflict);
         }
         finally
         {
@@ -364,23 +359,23 @@ public sealed class TaskCompletionTests(TaskApiFixture fixture) : IClassFixture<
     }
 
     [Theory]
-    [InlineData(null, Valid, "application/json", HttpStatusCode.Unauthorized, "Sign in to read or write this data.", "")]
-    [InlineData("otto", Valid, "application/json", HttpStatusCode.Forbidden, "This task is assigned to someone else.", "")]
-    [InlineData("maria", Valid, "text/plain", HttpStatusCode.UnsupportedMediaType, "The request body must be application/json.", "")]
-    [InlineData("maria", """{ "outcome": "nope" }""", "application/json", HttpStatusCode.BadRequest, null, "/outcome")]
-    [InlineData("maria", """{ "values": {} }""", "application/json", HttpStatusCode.BadRequest, null, "/outcome")]
-    [InlineData("maria", """{ "outcome": 1 }""", "application/json", HttpStatusCode.BadRequest, null, "/outcome")]
-    [InlineData("maria", """{ "outcome": "approve", "values": { "title": "New" }, "version": 1 }""", "application/json", HttpStatusCode.BadRequest, null, "/values/title")]
-    [InlineData("maria", """{ "outcome": "approve", "values": { "amount": 5 }, "version": 1 }""", "application/json", HttpStatusCode.BadRequest, null, "/values/amount")]
-    [InlineData("maria", """{ "outcome": "nope", "values": { "comment": "Fine", "title": "New" }, "version": 1 }""", "application/json", HttpStatusCode.BadRequest, null, "/outcome,/values/title")]
-    [InlineData("maria", """{ "outcome": "approve", "values": { "comment": 5 }, "version": 1 }""", "application/json", HttpStatusCode.BadRequest, null, "/values/comment")]
-    [InlineData("maria", """{ "outcome": "approve", "values": { "comment": "Fine" } }""", "application/json", HttpStatusCode.BadRequest, null, "/version")]
-    [InlineData("maria", """{ "outcome": "approve", "comment": "Fine" }""", "application/json", HttpStatusCode.BadRequest, null, "/comment")]
-    [InlineData("maria", """{ "outcome": "approve", "values": [] }""", "application/json", HttpStatusCode.BadRequest, null, "/values")]
-    [InlineData("maria", "[]", "application/json", HttpStatusCode.BadRequest, null, "")]
-    [InlineData("maria", """{ "outcome": "approve", "values": { "comment": "Fine" }, "version": 99 }""", "application/json", HttpStatusCode.Conflict, "The record has changed since this version was read.", "/version")]
+    [InlineData(null, Valid, "application/json", "authentication-required", "")]
+    [InlineData("otto", Valid, "application/json", "not-assignee", "")]
+    [InlineData("maria", Valid, "text/plain", "unsupported-media-type", "")]
+    [InlineData("maria", """{ "outcome": "nope" }""", "application/json", "invalid-request", "/outcome")]
+    [InlineData("maria", """{ "values": {} }""", "application/json", "invalid-request", "/outcome")]
+    [InlineData("maria", """{ "outcome": 1 }""", "application/json", "invalid-request", "/outcome")]
+    [InlineData("maria", """{ "outcome": "approve", "values": { "title": "New" }, "version": 1 }""", "application/json", "invalid-request", "/values/title")]
+    [InlineData("maria", """{ "outcome": "approve", "values": { "amount": 5 }, "version": 1 }""", "application/json", "invalid-request", "/values/amount")]
+    [InlineData("maria", """{ "outcome": "nope", "values": { "comment": "Fine", "title": "New" }, "version": 1 }""", "application/json", "invalid-request", "/outcome,/values/title")]
+    [InlineData("maria", """{ "outcome": "approve", "values": { "comment": 5 }, "version": 1 }""", "application/json", "invalid-request", "/values/comment")]
+    [InlineData("maria", """{ "outcome": "approve", "values": { "comment": "Fine" } }""", "application/json", "invalid-request", "/version")]
+    [InlineData("maria", """{ "outcome": "approve", "comment": "Fine" }""", "application/json", "invalid-request", "/comment")]
+    [InlineData("maria", """{ "outcome": "approve", "values": [] }""", "application/json", "invalid-request", "/values")]
+    [InlineData("maria", "[]", "application/json", "invalid-request", "")]
+    [InlineData("maria", """{ "outcome": "approve", "values": { "comment": "Fine" }, "version": 99 }""", "application/json", "stale-version", "/version")]
     public async Task A_rejected_completion_changes_nothing(
-        string? user, string body, string contentType, HttpStatusCode status, string? title, string keys)
+        string? user, string body, string contentType, string type, string keys)
     {
         var (task, _, instance) = await CreateTaskAsync(TenantA, "Decide");
         var waiting = await fixture.SnapshotAsync(TenantA, instance);
@@ -389,11 +384,8 @@ public sealed class TaskCompletionTests(TaskApiFixture fixture) : IClassFixture<
         using var request = RecordApiFixture.Request(HttpMethod.Post, $"{Tasks}/{task:D}/complete", Host(TenantA), body, contentType);
         using var response = await client.SendAsync(request, CancellationToken);
 
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, status);
-        if (title is not null)
-        {
-            Assert.Equal(title, problem.RootElement.GetProperty("title").GetString());
-        }
+        using var problem = await RecordApiFixture.ReadProblemAsync(
+            response, ProblemTypes.All.Single(problemType => problemType.Name == type));
 
         if (keys.Length > 0)
         {
@@ -424,18 +416,17 @@ public sealed class TaskCompletionTests(TaskApiFixture fixture) : IClassFixture<
     }
 
     [Theory]
-    [InlineData("/api/apps/NoSuchApp/tasks/0192f4b1-7a2c-7d3e-8f40-5b6c7d8e9f01/complete", "No application is active under this name.")]
-    [InlineData(Tasks + "/0192f4b1-7a2c-7d3e-8f40-5b6c7d8e9f01/complete", "No task exists with this id.")]
-    [InlineData(Tasks + "/not-a-uuid/complete", "No task exists with this id.")]
-    public async Task An_unknown_application_or_task_is_404(string path, string title)
+    [InlineData("/api/apps/NoSuchApp/tasks/0192f4b1-7a2c-7d3e-8f40-5b6c7d8e9f01/complete")]
+    [InlineData(Tasks + "/0192f4b1-7a2c-7d3e-8f40-5b6c7d8e9f01/complete")]
+    [InlineData(Tasks + "/not-a-uuid/complete")]
+    public async Task An_unknown_application_or_task_is_404(string path)
     {
         using var maria = fixture.CreateClient().SignedInAs("maria");
 
         using var request = RecordApiFixture.Request(HttpMethod.Post, path, Host(TenantA), Valid);
         using var response = await maria.SendAsync(request, CancellationToken);
 
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.NotFound);
-        Assert.Equal(title, problem.RootElement.GetProperty("title").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.NotFound);
     }
 
     [Fact]
@@ -473,15 +464,13 @@ public sealed class TaskCompletionTests(TaskApiFixture fixture) : IClassFixture<
 
         using (var request = RecordApiFixture.Request($"{Tasks}/{task:D}", Host(TenantA)))
         using (var denied = await fiona.SendAsync(request, CancellationToken))
-        using (var problem = await RecordApiFixture.ReadProblemAsync(denied, HttpStatusCode.Forbidden))
         {
-            Assert.Equal("This task is assigned to someone else.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(denied, ProblemTypes.NotAssignee);
         }
 
         using (var denied = await CompleteAsync(fiona, task, TenantA, """{ "outcome": "approve" }"""))
-        using (var problem = await RecordApiFixture.ReadProblemAsync(denied, HttpStatusCode.Forbidden))
         {
-            Assert.Equal("This task is assigned to someone else.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(denied, ProblemTypes.NotAssignee);
         }
 
         Assert.Empty(await fixture.AuditRecordsAsync(TenantA, instance, AuditActions.TaskCompleted));

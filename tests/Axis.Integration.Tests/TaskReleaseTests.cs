@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.TaskApiFixture;
 
@@ -106,8 +107,7 @@ public sealed class TaskReleaseTests(TaskApiFixture fixture) : IClassFixture<Tas
 
         using var response = await SendAsync(maria, $"/api/sites/steps/texts/en?release={release}");
 
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.NotFound);
-        Assert.Equal("No release of the site's application exists with this id.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.NotFound);
     }
 
     [Fact]
@@ -164,12 +164,10 @@ public sealed class TaskReleaseTests(TaskApiFixture fixture) : IClassFixture<Tas
         foreach (var client in new[] { fiona, rita })
         {
             using var read = await SendAsync(client, $"{Tasks}/{roleTask:D}");
-            using var denied = await RecordApiFixture.ReadProblemAsync(read, HttpStatusCode.Forbidden);
-            Assert.Equal("This task is assigned to someone else.", denied.RootElement.GetProperty("title").GetString());
+            using var denied = await RecordApiFixture.ReadProblemAsync(read, ProblemTypes.NotAssignee);
 
             using var complete = await CompleteAsync(client, roleTask, """{ "outcome": "approve" }""");
-            using var refused = await RecordApiFixture.ReadProblemAsync(complete, HttpStatusCode.Forbidden);
-            Assert.Equal("This task is assigned to someone else.", refused.RootElement.GetProperty("title").GetString());
+            using var refused = await RecordApiFixture.ReadProblemAsync(complete, ProblemTypes.NotAssignee);
         }
 
         using (var list = await GetJsonAsync(maria, AllTasks))
