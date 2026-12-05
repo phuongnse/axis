@@ -7,10 +7,10 @@ import { apiFetch } from './api'
 export interface OwnSecret {
   /** Letters, digits and underscores, starting with a letter, kept in upper case, such as `ANTHROPIC_API_KEY`. */
   name: string
-  /** When the value was added or last changed, as an ISO 8601 time. */
-  updatedAt: string
   /** When the secret was last used, as an ISO 8601 time, or `null` when never used, as D149 asks. */
   lastUsedAt: string | null
+  /** When the value was added or last changed, as an ISO 8601 time. */
+  updatedAt: string
 }
 
 /**

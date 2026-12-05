@@ -32,8 +32,8 @@ const noParameters: string[] = []
 
 const secretFields = [
   { name: 'name', type: 'text' },
-  { name: 'updatedAt', type: 'date' },
   { name: 'lastUsedAt', type: 'date' },
+  { name: 'updatedAt', type: 'date' },
 ] as const
 
 type Dialog = { kind: 'add' } | { kind: 'change'; name: string } | { kind: 'remove'; name: string }
@@ -151,14 +151,6 @@ export function AccountSecrets() {
                 filter: { kind: 'text', value: (secret) => secret.name },
               },
               {
-                key: 'updatedAt',
-                kind: 'fixed',
-                title: t('shell.account.secrets.updatedAt'),
-                render: (_value, secret) =>
-                  formatValue({ name: 'updatedAt', type: 'date-time' }, secret.updatedAt, {}, { locale, text: t }),
-                filter: { kind: 'date', value: (secret) => dayjs(secret.updatedAt).format('YYYY-MM-DD') },
-              },
-              {
                 key: 'lastUsedAt',
                 kind: 'fixed',
                 title: t('shell.account.secrets.lastUsed'),
@@ -168,6 +160,14 @@ export function AccountSecrets() {
                   kind: 'date',
                   value: (secret) => (secret.lastUsedAt ? dayjs(secret.lastUsedAt).format('YYYY-MM-DD') : null),
                 },
+              },
+              {
+                key: 'updatedAt',
+                kind: 'fixed',
+                title: t('shell.account.secrets.updatedAt'),
+                render: (_value, secret) =>
+                  formatValue({ name: 'updatedAt', type: 'date-time' }, secret.updatedAt, {}, { locale, text: t }),
+                filter: { kind: 'date', value: (secret) => dayjs(secret.updatedAt).format('YYYY-MM-DD') },
               },
             ]}
             rowActions={{

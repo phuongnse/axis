@@ -41,8 +41,8 @@ const connectionFields = [
   { name: 'provider', type: 'enum' },
   { name: 'endpoint', type: 'text' },
   { name: 'secretName', type: 'text' },
-  { name: 'updatedAt', type: 'date' },
   { name: 'lastUsedAt', type: 'date' },
+  { name: 'updatedAt', type: 'date' },
 ] as const
 
 type Dialog = { kind: 'add' } | { kind: 'remove'; connection: OwnAiConnection }
@@ -235,14 +235,6 @@ export function AccountAi() {
                 filter: { kind: 'text', value: (connection) => connection.secretName },
               },
               {
-                key: 'updatedAt',
-                kind: 'fixed',
-                title: t('shell.account.ai.updatedAt'),
-                render: (_value, connection) =>
-                  formatValue({ name: 'updatedAt', type: 'date-time' }, connection.updatedAt, {}, { locale, text: t }),
-                filter: { kind: 'date', value: (connection) => dayjs(connection.updatedAt).format('YYYY-MM-DD') },
-              },
-              {
                 key: 'lastUsedAt',
                 kind: 'fixed',
                 title: t('shell.account.ai.lastUsed'),
@@ -253,6 +245,14 @@ export function AccountAi() {
                   value: (connection) =>
                     connection.lastUsedAt ? dayjs(connection.lastUsedAt).format('YYYY-MM-DD') : null,
                 },
+              },
+              {
+                key: 'updatedAt',
+                kind: 'fixed',
+                title: t('shell.account.ai.updatedAt'),
+                render: (_value, connection) =>
+                  formatValue({ name: 'updatedAt', type: 'date-time' }, connection.updatedAt, {}, { locale, text: t }),
+                filter: { kind: 'date', value: (connection) => dayjs(connection.updatedAt).format('YYYY-MM-DD') },
               },
             ]}
             rowActions={{
