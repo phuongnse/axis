@@ -2,6 +2,7 @@ using System.Text;
 using Axis.Configuration.Modules;
 using Axis.Configuration.Packages;
 using Axis.Configuration.Releases;
+using Axis.Hosting.Problems;
 using Axis.Server.Http;
 using Axis.Server.Tenancy;
 using Axis.Server.Users;
@@ -97,7 +98,7 @@ internal static class StudioRevisionEndpoints
         var from = 0;
         if (await StudioWrites.TryTakeAsync(writeLock, folder, ct) is not { } held)
         {
-            return StudioEndpoints.Problem(StatusCodes.Status503ServiceUnavailable, StudioEndpoints.WriteLockUnavailable);
+            return StudioEndpoints.Problem(ProblemTypes.WriteLockUnavailable, StudioEndpoints.WriteLockUnavailable);
         }
 
         await using (held)
@@ -108,7 +109,7 @@ internal static class StudioRevisionEndpoints
             {
                 if (StudioDiffPages.ReadCursor(cursor) is not var (sha, index))
                 {
-                    return StudioEndpoints.Problem(StatusCodes.Status400BadRequest, ForeignCursor);
+                    return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, ForeignCursor);
                 }
 
                 at = sha;
@@ -117,7 +118,7 @@ internal static class StudioRevisionEndpoints
 
             if (revisions.Main(at) is not { } found)
             {
-                return cursor is null ? StudioEndpoints.NotFound(NoHistory) : StudioEndpoints.Problem(StatusCodes.Status400BadRequest, ForeignCursor);
+                return cursor is null ? StudioEndpoints.NotFound(NoHistory) : StudioEndpoints.Problem(ProblemTypes.InvalidRequest, ForeignCursor);
             }
 
             main = found;
@@ -158,7 +159,7 @@ internal static class StudioRevisionEndpoints
             .ToList();
         if (cursor is not null && from >= live.Count)
         {
-            return StudioEndpoints.Problem(StatusCodes.Status400BadRequest, ForeignCursor);
+            return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, ForeignCursor);
         }
 
         var (page, after) = StudioDiffPages.Page(live, from, main.Sha);
@@ -215,8 +216,8 @@ internal static class StudioRevisionEndpoints
         return outcome.Refusal switch
         {
             null => Results.Ok(outcome.Value),
-            StudioWriteRefusal.Unavailable => StudioEndpoints.Problem(StatusCodes.Status503ServiceUnavailable, StudioEndpoints.WriteLockUnavailable),
-            StudioWriteRefusal.DoesNotApply => StudioEndpoints.Problem(StatusCodes.Status400BadRequest, ForeignCursor),
+            StudioWriteRefusal.Unavailable => StudioEndpoints.Problem(ProblemTypes.WriteLockUnavailable, StudioEndpoints.WriteLockUnavailable),
+            StudioWriteRefusal.DoesNotApply => StudioEndpoints.Problem(ProblemTypes.InvalidRequest, ForeignCursor),
             _ => StudioEndpoints.NotFound(NoDraft),
         };
     }
@@ -242,7 +243,7 @@ internal static class StudioRevisionEndpoints
         var query = ListQuery<StudioRevision>.Read(httpContext.Request, _listColumns, errors);
         if (errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         var revisions = await StudioEndpoints.RevisionsAsync(httpContext, options, folder);
@@ -291,18 +292,18 @@ internal static class StudioRevisionEndpoints
         switch (outcome.Refusal)
         {
             case StudioWriteRefusal.Unavailable:
-                return StudioEndpoints.Problem(StatusCodes.Status503ServiceUnavailable, StudioEndpoints.WriteLockUnavailable);
+                return StudioEndpoints.Problem(ProblemTypes.WriteLockUnavailable, StudioEndpoints.WriteLockUnavailable);
             case StudioWriteRefusal.NotFound:
                 return StudioEndpoints.NotFound(NoRevision);
             case StudioWriteRefusal.UnsafePath:
-                return StudioEndpoints.Problem(StatusCodes.Status400BadRequest, "A file of the revision is not a safe path in the folder.");
+                return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, "A file of the revision is not a safe path in the folder.");
             case StudioWriteRefusal.Blocked when outcome.IsStart:
-                return StudioEndpoints.Problem(StatusCodes.Status409Conflict, "The start of history cannot be undone.");
+                return StudioEndpoints.Problem(ProblemTypes.StateConflict, "The start of history cannot be undone.");
             case StudioWriteRefusal.Blocked:
-                return Results.Problem(
-                    statusCode: StatusCodes.Status409Conflict,
-                    title: "A later revision changed the same files. Undo it first.",
-                    extensions: new Dictionary<string, object?> { ["revisions"] = outcome.Blockers });
+                return ProblemAnswer.Of(
+                    ProblemTypes.StateConflict,
+                    "A later revision changed the same files. Undo it first.",
+                    new Dictionary<string, object?> { ["revisions"] = outcome.Blockers });
         }
 
         return Results.Ok(new StudioUndoResponse(outcome.Id, StudioDiagnostics.Compile(folder, packages, modules)));

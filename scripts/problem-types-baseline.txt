@@ -27,8 +27,3 @@ src/Axis.Server/Processes/ProcessOperatorEndpoints.cs
 src/Axis.Server/Processes/ProcessStartEndpoints.cs
 src/Axis.Server/Processes/TaskEndpoints.cs
 src/Axis.Server/Processes/TenantNoticeEndpoints.cs
-src/Axis.Server/Studio/StudioAuthoringRequestEndpoints.cs
-src/Axis.Server/Studio/StudioEndpoints.cs
-src/Axis.Server/Studio/StudioKindListEndpoints.cs
-src/Axis.Server/Studio/StudioReleaseEndpoints.cs
-src/Axis.Server/Studio/StudioRevisionEndpoints.cs

@@ -10,6 +10,7 @@ using Axis.Data.Audit;
 using Axis.Data.Profiles;
 using Axis.Data.Records;
 using Axis.Data.Storage;
+using Axis.Hosting.Problems;
 using Axis.Server.Http;
 using Axis.Server.Tenancy;
 using Axis.Server.Users;
@@ -168,7 +169,7 @@ internal static class StudioAuthoringRequestEndpoints
 
         if (StudioFolder.ReadManifest(folder) is not { Id: { } applicationId })
         {
-            return StudioEndpoints.Problem(StatusCodes.Status409Conflict, "The application manifest has no valid id.");
+            return StudioEndpoints.Problem(ProblemTypes.StateConflict, "The application manifest has no valid id.");
         }
 
         if (!HasJsonBody(httpContext.Request))
@@ -179,7 +180,7 @@ internal static class StudioAuthoringRequestEndpoints
         var body = await ReadBodyAsync(httpContext.Request, cancellationToken);
         if (body is null || !TryReadSend(body, out var text, out var autoAccept))
         {
-            return StudioEndpoints.Problem(StatusCodes.Status400BadRequest, "The body is not a valid authoring request.");
+            return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, "The body is not a valid authoring request.");
         }
 
         var token = await exchange.ExchangeAsync(httpContext, cancellationToken);
@@ -236,13 +237,13 @@ internal static class StudioAuthoringRequestEndpoints
     private static IResult TokenRefusal(AuthorTokenOutcome outcome) => outcome switch
     {
         AuthorTokenOutcome.NotOffered => StudioEndpoints.Problem(
-            StatusCodes.Status409Conflict, "This tenant cannot let the agent host act for an author."),
+            ProblemTypes.StateConflict, "This tenant cannot let the agent host act for an author."),
         AuthorTokenOutcome.Refused => StudioEndpoints.Problem(
-            StatusCodes.Status401Unauthorized, "Sign in again so the agent host can act for you."),
+            ProblemTypes.AuthenticationRequired, "Sign in again so the agent host can act for you."),
         AuthorTokenOutcome.NotAuthor => StudioEndpoints.Problem(
-            StatusCodes.Status403Forbidden, "Your sign-in no longer holds the author role."),
+            ProblemTypes.NoGrant, "Your sign-in no longer holds the author role."),
         _ => StudioEndpoints.Problem(
-            StatusCodes.Status503ServiceUnavailable, "The identity provider did not answer. Try again later."),
+            ProblemTypes.IdentityProviderUnavailable, "The identity provider did not answer. Try again later."),
     };
 
     private static async Task<IResult> ListAsync(
@@ -258,7 +259,7 @@ internal static class StudioAuthoringRequestEndpoints
         var list = ListQuery<Row>.Read(httpContext.Request, _listColumns, errors);
         if (errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         if (StudioFolder.ReadManifest(folder) is not { Id: { } applicationId })
@@ -406,8 +407,8 @@ internal static class StudioAuthoringRequestEndpoints
         return outcome.Refusal switch
         {
             null => await DraftPageAsync(drafts, draft.ToString("D"), outcome.Value!, packages, modules, cancellationToken),
-            StudioWriteRefusal.Unavailable => StudioEndpoints.Problem(StatusCodes.Status503ServiceUnavailable, StudioEndpoints.WriteLockUnavailable),
-            StudioWriteRefusal.DoesNotApply => StudioEndpoints.Problem(StatusCodes.Status400BadRequest, StudioRevisionEndpoints.ForeignCursor),
+            StudioWriteRefusal.Unavailable => StudioEndpoints.Problem(ProblemTypes.WriteLockUnavailable, StudioEndpoints.WriteLockUnavailable),
+            StudioWriteRefusal.DoesNotApply => StudioEndpoints.Problem(ProblemTypes.InvalidRequest, StudioRevisionEndpoints.ForeignCursor),
             _ => StudioEndpoints.NotFound(NoChanges),
         };
     }
@@ -432,7 +433,7 @@ internal static class StudioAuthoringRequestEndpoints
         if ((start.Refusal ?? tip.Refusal) is { } refusal)
         {
             return refusal == StudioWriteRefusal.Unavailable
-                ? StudioEndpoints.Problem(StatusCodes.Status503ServiceUnavailable, StudioEndpoints.WriteLockUnavailable)
+                ? StudioEndpoints.Problem(ProblemTypes.WriteLockUnavailable, StudioEndpoints.WriteLockUnavailable)
                 : StudioEndpoints.NotFound(NoChanges);
         }
 
@@ -464,7 +465,7 @@ internal static class StudioAuthoringRequestEndpoints
     {
         if (cursor is not null)
         {
-            return StudioEndpoints.Problem(StatusCodes.Status400BadRequest, StudioRevisionEndpoints.ForeignCursor);
+            return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, StudioRevisionEndpoints.ForeignCursor);
         }
 
         Guid? accept;
@@ -564,7 +565,7 @@ internal static class StudioAuthoringRequestEndpoints
 
         if (!string.Equals(author, user.Id, StringComparison.Ordinal))
         {
-            return StudioEndpoints.Problem(StatusCodes.Status403Forbidden, NotTheAuthor);
+            return StudioEndpoints.Problem(ProblemTypes.NoGrant, NotTheAuthor);
         }
 
         string? comment = null;
@@ -577,7 +578,7 @@ internal static class StudioAuthoringRequestEndpoints
 
             if (await ReadBodyAsync(httpContext.Request, cancellationToken) is not { } body || !TryReadComment(body, out comment))
             {
-                return StudioEndpoints.Problem(StatusCodes.Status400BadRequest, "The body is not a valid comment.");
+                return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, "The body is not a valid comment.");
             }
         }
 
@@ -608,7 +609,7 @@ internal static class StudioAuthoringRequestEndpoints
         if (!allowed)
         {
             await transaction.RollbackAsync(cancellationToken);
-            return StudioEndpoints.Problem(StatusCodes.Status409Conflict, "The request is not in a state that allows this.");
+            return StudioEndpoints.Problem(ProblemTypes.StateConflict, "The request is not in a state that allows this.");
         }
 
         if (action == Action.RequestChanges
@@ -616,7 +617,7 @@ internal static class StudioAuthoringRequestEndpoints
             && await FindPendingAcceptAsync(connection, transaction, pendingDraft, cancellationToken) is not null)
         {
             await transaction.RollbackAsync(cancellationToken);
-            return StudioEndpoints.Problem(StatusCodes.Status409Conflict, "The draft already has an accept that has not finished.");
+            return StudioEndpoints.Problem(ProblemTypes.StateConflict, "The draft already has an accept that has not finished.");
         }
 
         if (action == Action.Accept)
@@ -695,7 +696,7 @@ internal static class StudioAuthoringRequestEndpoints
         if (await FindPendingAcceptAsync(connection, transaction, draftId, cancellationToken) is not null)
         {
             await transaction.RollbackAsync(cancellationToken);
-            return StudioEndpoints.Problem(StatusCodes.Status409Conflict, "The draft already has an accept that has not finished.");
+            return StudioEndpoints.Problem(ProblemTypes.StateConflict, "The draft already has an accept that has not finished.");
         }
 
         var id = Guid.CreateVersion7();
@@ -891,7 +892,7 @@ internal static class StudioAuthoringRequestEndpoints
         $"/api/studio/apps/{Uri.EscapeDataString(application)}/authoring-requests/{id:D}";
 
     private static IResult UnsupportedBody() =>
-        StudioEndpoints.Problem(StatusCodes.Status415UnsupportedMediaType, "The body must be application/json.");
+        StudioEndpoints.Problem(ProblemTypes.UnsupportedMediaType, "The body must be application/json.");
 
     private static IResult NoRequest() =>
         StudioEndpoints.NotFound("The application has no authoring request with this id.");

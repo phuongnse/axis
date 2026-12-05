@@ -7,6 +7,7 @@ using Axis.Configuration.Compilation;
 using Axis.Configuration.Diagnostics;
 using Axis.Configuration.Modules;
 using Axis.Configuration.Tests;
+using Axis.Hosting.Problems;
 using Axis.Server.Studio;
 using Axis.Studio;
 using Microsoft.AspNetCore.Hosting;
@@ -578,6 +579,7 @@ public sealed class StudioEndpointTests : IAsyncLifetime
         var response = await Patch(client, """[{"op":"replace","path":"/displayField","value":"number"}]""", $"\"{Sha256(path)}\"");
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Equal(ProblemTypes.WriteLockUnavailable.TypeUri, await ProblemTypeAsync(response));
         Assert.Equal(before, File.ReadAllBytes(path));
     }
 
@@ -596,6 +598,7 @@ public sealed class StudioEndpointTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
         Assert.Equal("application/problem+json", second.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(ProblemTypes.StaleVersion.TypeUri, await ProblemTypeAsync(second));
         Assert.Equal(afterFirst, File.ReadAllBytes(path));
     }
 
@@ -691,7 +694,15 @@ public sealed class StudioEndpointTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.PreconditionRequired, missing.StatusCode);
         Assert.Equal(HttpStatusCode.UnsupportedMediaType, wrongType.StatusCode);
+        Assert.Equal(ProblemTypes.VersionRequired.TypeUri, await ProblemTypeAsync(missing));
+        Assert.Equal(ProblemTypes.UnsupportedMediaType.TypeUri, await ProblemTypeAsync(wrongType));
         Assert.Equal(before, File.ReadAllBytes(path));
+    }
+
+    private static async Task<string?> ProblemTypeAsync(HttpResponseMessage response)
+    {
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return body.RootElement.GetProperty("type").GetString();
     }
 
     [Fact]

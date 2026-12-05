@@ -1,5 +1,6 @@
 using Axis.Configuration.Modules;
 using Axis.Configuration.Packages;
+using Axis.Hosting.Problems;
 using Axis.Presentation.Texts;
 using Axis.Server.Http;
 using Axis.Server.Tenancy;
@@ -68,7 +69,7 @@ internal static class StudioKindListEndpoints
         var query = ListQuery<StudioKindListItem>.Read(httpContext.Request, _columns, errors);
         if (errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         var locale = httpContext.Request.Query["locale"].ToString() is { Length: > 0 } requested ? requested : FallbackLocale;
