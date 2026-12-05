@@ -2,6 +2,7 @@ using Axis.Configuration.Model;
 using Axis.Core.Tenancy;
 using Axis.Data.Forms;
 using Axis.Data.Records;
+using Axis.Hosting.Problems;
 using Axis.Policy;
 using Axis.Processes.Records;
 using Axis.Server.Applications;
@@ -76,7 +77,7 @@ internal static class FormStateEndpoints
         var body = FormStateBody.Parse(await RecordEndpoints.ReadBodyAsync(request, cancellationToken), entity, application, allowRecordId: true);
         if (body.Malformed is { } malformed)
         {
-            return Results.ValidationProblem(malformed);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, malformed);
         }
 
         if (!(body.RecordId is null ? create : update).Granted)
@@ -124,5 +125,5 @@ internal static class FormStateEndpoints
     private static IResult RecordNotFound() => NotFound("No record has this id.");
 
     private static IResult NotFound(string title) =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: title);
+        ProblemAnswer.Of(ProblemTypes.NotFound, title);
 }

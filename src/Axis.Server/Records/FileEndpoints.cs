@@ -3,6 +3,7 @@ using Axis.Configuration.Model;
 using Axis.Core.Tenancy;
 using Axis.Data.Files;
 using Axis.Data.Records;
+using Axis.Hosting.Problems;
 using Axis.Policy;
 using Axis.Processes.Records;
 using Axis.Server.Applications;
@@ -101,7 +102,7 @@ internal static class FileEndpoints
 
         if (await resolver.ResolveReleaseAsync(app, cancellationToken) is not { } active)
         {
-            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "No application is active under this name.");
+            return ProblemAnswer.Of(ProblemTypes.NotFound, "No application is active under this name.");
         }
 
         // Only the hyphenated form names a file, as for a record.
@@ -158,7 +159,7 @@ internal static class FileEndpoints
     }
 
     private static IResult FileNotFound() =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "No file has this id.");
+        ProblemAnswer.Of(ProblemTypes.NotFound, "No file has this id.");
 
     // The entity whose record owns the file, and the field of it that a read must cover: the file field itself, or
     // the child collection field for a file in a child row. Null when the path no longer names a file field.
@@ -220,7 +221,7 @@ internal static class FileEndpoints
 
         if (FindFileField(application!, model, collection, field) is not { } target)
         {
-            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "The entity has no file field with this name.");
+            return ProblemAnswer.Of(ProblemTypes.NotFound, "The entity has no file field with this name.");
         }
 
         // A child collection is one field to the record write check, so it is the one the grant must cover.
@@ -236,7 +237,7 @@ internal static class FileEndpoints
             || !contentType.MediaType.Equals("multipart/form-data", StringComparison.OrdinalIgnoreCase)
             || HeaderUtilities.RemoveQuotes(contentType.Boundary).Length == 0)
         {
-            return Results.Problem(statusCode: StatusCodes.Status415UnsupportedMediaType, title: "The request body must be multipart/form-data.");
+            return ProblemAnswer.Of(ProblemTypes.UnsupportedMediaType, "The request body must be multipart/form-data.");
         }
 
         var limit = Math.Min(target.Field.MaxSize ?? settings.MaxSize, settings.MaxSize);
@@ -314,12 +315,12 @@ internal static class FileEndpoints
             if (MediaType(section.ContentType) is not { } mediaType || mediaType == Svg
                 || !FileSignatures.IsChecked(mediaType) || !Accepts(field.Accept, mediaType))
             {
-                return UploadedPart.Fail(Results.Problem(statusCode: StatusCodes.Status415UnsupportedMediaType, title: "The file's media type is not accepted."));
+                return UploadedPart.Fail(ProblemAnswer.Of(ProblemTypes.UnsupportedMediaType, "The file's media type is not accepted."));
             }
 
             if (!FileSignatures.HasExtension(mediaType, name))
             {
-                return UploadedPart.Fail(Results.Problem(statusCode: StatusCodes.Status415UnsupportedMediaType, title: "The file name's extension does not match its media type."));
+                return UploadedPart.Fail(ProblemAnswer.Of(ProblemTypes.UnsupportedMediaType, "The file name's extension does not match its media type."));
             }
 
             var content = TemporaryFile.Create("axis-upload");
@@ -360,7 +361,7 @@ internal static class FileEndpoints
                 if (FileSignatures.IsExecutable(start) || !FileSignatures.Matches(mediaType, start))
                 {
                     await content.DisposeAsync();
-                    return UploadedPart.Fail(Results.Problem(statusCode: StatusCodes.Status415UnsupportedMediaType, title: "The file's content does not match an allowed type."));
+                    return UploadedPart.Fail(ProblemAnswer.Of(ProblemTypes.UnsupportedMediaType, "The file's content does not match an allowed type."));
                 }
 
                 if (await reader.ReadNextSectionAsync(cancellationToken) is not null)
@@ -388,10 +389,10 @@ internal static class FileEndpoints
     }
 
     private static IResult BadPart(string message) =>
-        Results.ValidationProblem(new Dictionary<string, string[]> { ["file"] = [message] });
+        ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, new Dictionary<string, string[]> { ["file"] = [message] });
 
     private static IResult TooLarge() =>
-        Results.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: "The file is larger than the limit for this field.");
+        ProblemAnswer.Of(ProblemTypes.ContentTooLarge, "The file is larger than the limit for this field.");
 
     // The last path segment of the file name, with no control characters and at most 255 characters, or null for no name.
     // A long name is cut before its extension.
