@@ -1,20 +1,4 @@
 {
-  "keycloak-theme/signInEntry.test.tsx": ["Continue", "Privacy policy", "Sign out", "Terms of service"],
-  "sign-up/ProgressPage.test.tsx": ["Sign in"],
-  "sign-up/SignUpEntry.test.tsx": [
-    "Blank",
-    "Data processing agreement",
-    "English",
-    "Language",
-    "Legal",
-    "Licences",
-    "Privacy",
-    "Privacy policy",
-    "Send again",
-    "Start from",
-    "Terms",
-    "Terms of service"
-  ],
   "src/App.test.tsx": [
     "Applications",
     "Axis",
@@ -66,24 +50,6 @@
     "Usage",
     "Waiting"
   ],
-  "src/identitySignIn/AddAuthenticatorPage.test.tsx": ["Cancel"],
-  "src/identitySignIn/FrontChannelSignOutPage.test.tsx": ["Continue"],
-  "src/identitySignIn/IdentityFrame.test.tsx": [
-    "Dark",
-    "English",
-    "Language and theme",
-    "Legal",
-    "Sign in",
-    "Tiếng Việt"
-  ],
-  "src/identitySignIn/NoticePage.test.tsx": ["Continue"],
-  "src/identitySignIn/PageExpiredPage.test.tsx": ["Continue"],
-  "src/identitySignIn/SamlPostPage.test.tsx": ["Continue"],
-  "src/identitySignIn/SignInPage.test.tsx": ["Axis", "Password", "Sign in", "or"],
-  "src/identitySignIn/SignOutPage.test.tsx": ["Sign out"],
-  "src/identitySignIn/TermsPage.test.tsx": ["Continue", "Privacy policy", "Terms of service"],
-  "src/identitySignIn/UpdatePasswordPage.test.tsx": ["Cancel"],
-  "src/identitySignIn/UpdateProfilePage.test.tsx": ["Email", "Save"],
   "src/pages/AccountPage.test.tsx": [
     "Actions",
     "Active sessions",

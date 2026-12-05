@@ -24,7 +24,7 @@ describe('NoticePage', () => {
   it('links onward with the text of the link', () => {
     render(<NoticePage context={context} />, { wrapper: ThemeModeProvider })
 
-    expect(screen.getByRole('link', { name: 'Continue' })).toHaveAttribute('href', '/next')
+    expect(screen.getByRole('link', { name: context.linkText })).toHaveAttribute('href', '/next')
   })
 
   it('shows no link when Keycloak offers none', () => {
@@ -32,6 +32,6 @@ describe('NoticePage', () => {
       wrapper: ThemeModeProvider,
     })
 
-    expect(screen.queryByRole('link', { name: 'Continue' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: context.linkText })).not.toBeInTheDocument()
   })
 })

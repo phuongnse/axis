@@ -77,12 +77,12 @@ describe('UpdatePasswordPage', () => {
     expect(forms[1]).toHaveAttribute('method', 'post')
     expect(forms[1]).toHaveAttribute('action', '/set-password?code=1')
     expect(forms[1].querySelector('input[name="cancel-aia"]')).toHaveValue('true')
-    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveAttribute('name', 'cancel-aia')
+    expect(screen.getByRole('button', { name: context.texts.cancel })).toHaveAttribute('name', 'cancel-aia')
     started.unmount()
 
     const invited = render(<UpdatePasswordPage context={context} />, { wrapper: ThemeModeProvider })
     expect(invited.container.querySelectorAll('form')).toHaveLength(1)
-    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: context.texts.cancel })).not.toBeInTheDocument()
   })
 
   it('skips the checks when it cancels', () => {

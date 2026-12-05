@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { identityFrameTexts, identityLegal } from '../designSystem/fixtures'
 import { designTokensFor } from '../platform/designTokens'
+import { defaultOrganizationName } from '../platform/OrganizationHeading'
 import { ThemeModeProvider } from '../platform/theme'
 import { buttonColor, buttonVariant, cards, formItem, formMessages } from '../test/antd'
 import { withAntdStyles } from '../test/antdStyles'
@@ -70,13 +71,15 @@ describe('SignInPage', () => {
     const { realmName: _realmName, ...unnamed } = context
     render(<SignInPage context={unnamed} />, { wrapper: ThemeModeProvider })
 
-    expect(within(screen.getByTestId('organization-heading')).getByText('Axis', { exact: true })).toBeVisible()
+    expect(
+      within(screen.getByTestId('organization-heading')).getByText(defaultOrganizationName, { exact: true }),
+    ).toBeVisible()
   })
 
   it('shows the title "Sign in" without the organization\'s name under it', () => {
     render(<SignInPage context={context} />, { wrapper: ThemeModeProvider })
 
-    expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: context.title })).toBeInTheDocument()
     const names = screen.queryAllByText('Contoso', { exact: true })
     expect(names).toHaveLength(1)
     expect(screen.getByTestId('organization-heading')).toContainElement(names[0])
@@ -87,28 +90,28 @@ describe('SignInPage', () => {
 
     const style = { fontWeight: '500', color: designTokensFor('light').colour.textMuted }
     expect(screen.getByText('Email or username')).toHaveStyle(style)
-    expect(screen.getByText('Password', { exact: true })).toHaveStyle(style)
+    expect(screen.getByText(context.texts.password, { exact: true })).toHaveStyle(style)
   })
 
   it('spaces the username, the password and the Sign in button 24px apart, the password label with its input', () => {
     render(<SignInPage context={context} />, { wrapper: ThemeModeProvider })
 
     const username = formItem(screen.getByRole('textbox', { name: 'Email or username' }))
-    const password = formItem(screen.getByLabelText('Password', { exact: true }))
+    const password = formItem(screen.getByLabelText(context.texts.password, { exact: true }))
     const stack = username.parentElement
     expect(password.parentElement?.parentElement).toBe(stack)
-    expect(screen.getByRole('button', { name: 'Sign in' }).parentElement).toBe(stack)
+    expect(screen.getByRole('button', { name: context.texts.signIn }).parentElement).toBe(stack)
     expect(stack).toHaveStyle({ gap: `${designTokensFor('light').spacing.lg}px` })
   })
 
   it('puts "Forgot password?" on the row of the password label, outside the label', () => {
     render(<SignInPage context={context} />, { wrapper: ThemeModeProvider })
 
-    const label = screen.getByText('Password', { exact: true })
+    const label = screen.getByText(context.texts.password, { exact: true })
     const link = screen.getByRole('link', { name: 'Forgot password?' })
     expect(label.parentElement).toContainElement(link)
     expect(label).not.toContainElement(link)
-    expect(screen.getByLabelText('Password', { exact: true })).toHaveAttribute('name', 'password')
+    expect(screen.getByLabelText(context.texts.password, { exact: true })).toHaveAttribute('name', 'password')
   })
 
   it('draws every provider button as a secondary button, the lone one too', () => {
@@ -127,7 +130,7 @@ describe('SignInPage', () => {
   it('draws the Sign in button as the finish button, a solid primary fill', () => {
     render(<SignInPage context={context} />, { wrapper: ThemeModeProvider })
 
-    const signIn = screen.getByRole('button', { name: 'Sign in' })
+    const signIn = screen.getByRole('button', { name: context.texts.signIn })
     expect(buttonColor(signIn)).toBe('primary')
     expect(buttonVariant(signIn)).toBe('solid')
   })
@@ -136,7 +139,7 @@ describe('SignInPage', () => {
     const { container } = render(<SignInPage context={context} />, { wrapper: ThemeModeProvider })
 
     expect(screen.getByRole('button', { name: 'Continue with Contoso ID' })).toBeInTheDocument()
-    expect(screen.getByText('or')).toBeInTheDocument()
+    expect(screen.getByText(context.texts.or)).toBeInTheDocument()
     const element = form(container)
     expect(element.getAttribute('method')).toBe('post')
     expect(element.getAttribute('action')).toBe(context.loginAction)
@@ -169,7 +172,7 @@ describe('SignInPage', () => {
 
     expect(screen.getByText('Your organization signs in only with Contoso ID.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Continue with Contoso ID' })).toBeInTheDocument()
-    expect(screen.queryByText('or')).not.toBeInTheDocument()
+    expect(screen.queryByText(context.texts.or)).not.toBeInTheDocument()
     expect(container.querySelector('form')).toBeNull()
     expect(within(card(container)).getAllByRole('button')).toHaveLength(1)
   })
@@ -198,7 +201,7 @@ describe('SignInPage', () => {
     )
 
     expect(container.querySelector('form')).toBeNull()
-    expect(screen.queryByText('or')).not.toBeInTheDocument()
+    expect(screen.queryByText(context.texts.or)).not.toBeInTheDocument()
     expect(screen.getByText('Your organization signs in only with Fabrikam ID.')).toBeInTheDocument()
     expect(within(card(container)).getAllByRole('button')).toHaveLength(1)
   })
@@ -233,8 +236,8 @@ describe('SignInPage', () => {
     const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {})
     render(<SignInPage context={context} />, { wrapper: ThemeModeProvider })
 
-    await userEvent.type(screen.getByLabelText('Password'), 'secret')
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    await userEvent.type(screen.getByLabelText(context.texts.password), 'secret')
+    await userEvent.click(screen.getByRole('button', { name: context.texts.signIn }))
 
     await waitFor(() => expect(submit).toHaveBeenCalledTimes(1))
   })
@@ -243,7 +246,7 @@ describe('SignInPage', () => {
     const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {})
     render(<SignInPage context={context} />, { wrapper: ThemeModeProvider })
 
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    await userEvent.click(screen.getByRole('button', { name: context.texts.signIn }))
 
     expect(await screen.findByText('Enter your password.')).toBeInTheDocument()
     expect(submit).not.toHaveBeenCalled()
@@ -256,10 +259,10 @@ describe('SignInPage message look', () => {
   it('draws a required message 4px under its input, in a 14px font on a 20px line', async () => {
     render(<SignInPage context={context} />, { wrapper: ThemeModeProvider })
 
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    await userEvent.click(screen.getByRole('button', { name: context.texts.signIn }))
 
     await screen.findByText('Enter your password.')
-    expect(formMessages(screen.getByLabelText('Password'))).toHaveStyle({
+    expect(formMessages(screen.getByLabelText(context.texts.password))).toHaveStyle({
       marginTop: '4px',
       fontSize: '14px',
       lineHeight: '20px',

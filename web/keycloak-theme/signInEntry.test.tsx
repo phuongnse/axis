@@ -20,7 +20,7 @@ import {
   identityUpdateProfileContext,
 } from '../src/designSystem/fixtures'
 import { previews } from '../src/designSystem/previews'
-import type { IdentityContext } from '../src/identitySignIn/signInContext'
+import type { IdentityContext, TermsContext } from '../src/identitySignIn/signInContext'
 import { ThemeModeProvider } from '../src/platform/theme'
 import { readSignInContext } from './readSignInContext'
 import { SignInEntry } from './signInEntry'
@@ -227,11 +227,11 @@ describe('the Keycloak theme entry', () => {
       const form = container.querySelector('form') as HTMLFormElement
       expect(form).toHaveAttribute('action', identityTermsContext.loginAction)
       expect(form).toHaveAttribute('method', 'post')
-      expect(screen.getByRole('link', { name: 'Terms of service' })).toHaveAttribute(
+      expect(screen.getByRole('link', { name: identityTermsContext.texts.termsOfService })).toHaveAttribute(
         'href',
         identityTermsContext.termsUrl,
       )
-      expect(screen.getByRole('link', { name: 'Privacy policy' })).toHaveAttribute(
+      expect(screen.getByRole('link', { name: identityTermsContext.texts.privacyPolicy })).toHaveAttribute(
         'href',
         identityTermsContext.privacyUrl,
       )
@@ -263,7 +263,7 @@ describe('the Keycloak theme entry', () => {
       expect(form).toHaveAttribute('action', identitySignOutContext.action)
       expect(form).toHaveAttribute('method', 'post')
       expect(form.querySelector('input[name="session_code"]')).toHaveValue(identitySignOutContext.sessionCode)
-      expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: identitySignOutContext.texts.signOut })).toBeInTheDocument()
     }
     writeContextBlock(identitySignOutContext)
     const theme = render(<SignInEntry context={readSignInContext(document)} />)
@@ -317,7 +317,7 @@ describe('the Keycloak theme entry', () => {
     writeContextBlock(identityPageExpiredContext)
     render(<SignInEntry context={readSignInContext(document)} />)
 
-    expect(screen.getByRole('link', { name: 'Continue' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: identityPageExpiredContext.texts.continue })).toHaveAttribute(
       'href',
       identityPageExpiredContext.continueUrl,
     )
@@ -352,7 +352,7 @@ describe('the Keycloak theme entry', () => {
 
   it('draws the terms page with one form for Continue and one for Decline', () => {
     const { page: _page, title: _title, ...frame } = identityUpdatePasswordContext
-    writeContextBlock({
+    const termsContext: TermsContext = {
       ...frame,
       page: 'terms',
       title: 'Accept the terms',
@@ -368,12 +368,16 @@ describe('the Keycloak theme entry', () => {
         continue: 'Continue',
         decline: 'Decline and sign out',
       },
-    })
+    }
+    writeContextBlock(termsContext)
     const { container } = render(<SignInEntry context={readSignInContext(document)} />)
     const forms = container.querySelectorAll('form')
 
     expect(screen.getByRole('checkbox')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Terms of service' })).toHaveAttribute('href', 'https://contoso.test/terms')
+    expect(screen.getByRole('link', { name: termsContext.texts.termsOfService })).toHaveAttribute(
+      'href',
+      'https://contoso.test/terms',
+    )
     expect(forms).toHaveLength(2)
     expect(forms[0]).toHaveAttribute('action', '/terms?code=1')
     expect(forms[1].querySelector('input[name="cancel"]')).toHaveValue('true')
