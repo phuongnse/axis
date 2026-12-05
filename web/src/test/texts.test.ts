@@ -20,6 +20,11 @@ function strayFiles(baseline: Record<string, string[]>, exists: (file: string) =
   )
 }
 
+/** The files of a baseline under `src/platform/`, whose tests take every platform text by its key, see docs/testing.md#rules-for-tests. */
+function platformFilesIn(baseline: Record<string, string[]>): string[] {
+  return Object.keys(baseline).filter((file) => file.startsWith('src/platform/'))
+}
+
 describe('text', () => {
   it('fills the placeholders as the SPA does', () => {
     expect(text(key, { page: 'Orders' })).toBe(fillText(en[key], { page: 'Orders' }))
@@ -76,5 +81,11 @@ describe('the platform texts baseline', () => {
     const exists = (file: string) => file !== 'src/gone.test.tsx'
     expect(strayFiles(fixture, exists)).toEqual(['src/gone.test.tsx', 'src/platform/Foo.tsx'])
     expect(strayFiles(baseline, (file) => existsSync(path.join(webRoot, file)))).toEqual([])
+  })
+
+  it('names no file under src/platform/', () => {
+    const fixture = { 'src/App.test.tsx': ['x'], 'src/platform/Foo.test.tsx': ['x'], 'src/platformer.test.tsx': ['x'] }
+    expect(platformFilesIn(fixture)).toEqual(['src/platform/Foo.test.tsx'])
+    expect(platformFilesIn(baseline)).toEqual([])
   })
 })

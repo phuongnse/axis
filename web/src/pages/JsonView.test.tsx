@@ -7,15 +7,16 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
 import { withAntdStyles } from '../test/antdStyles'
+import { text } from '../test/texts'
 import JsonView, { type JsonViewHandle } from './JsonView'
 import { jsonViewHeight, minHeight } from './jsonViewHeight'
 
 function renderView(value: string, onChange = vi.fn()) {
   const handle = createRef<JsonViewHandle>()
-  const view = (text: string) => (
+  const view = (source: string) => (
     <ThemeModeProvider>
       <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-        <JsonView label="JSON" value={text} onChange={onChange} ref={handle} />
+        <JsonView label={text('shell.studio.json')} value={source} onChange={onChange} ref={handle} />
       </TextProvider>
     </ThemeModeProvider>
   )
@@ -24,14 +25,14 @@ function renderView(value: string, onChange = vi.fn()) {
 }
 
 function editorView(): EditorView {
-  return EditorView.findFromDOM(screen.getByRole('textbox', { name: 'JSON' }))!
+  return EditorView.findFromDOM(screen.getByRole('textbox', { name: text('shell.studio.json') }))!
 }
 
 describe('JsonView', () => {
   it('names its content and shows line numbers', () => {
     renderView('{\n  "a": 1\n}')
 
-    expect(screen.getByRole('textbox', { name: 'JSON' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: text('shell.studio.json') })).toBeInTheDocument()
     expect(document.querySelector('.cm-lineNumbers')).not.toBeNull()
   })
 
@@ -79,17 +80,17 @@ describe('JsonView', () => {
 })
 
 describe('JsonView find bar', () => {
-  const text = '{\n  "a": "item",\n  "b": "item",\n  "c": "item"\n}'
+  const markup = '{\n  "a": "item",\n  "b": "item",\n  "c": "item"\n}'
 
   function openFind(cursor = 0) {
-    const rendered = renderView(text)
+    const rendered = renderView(markup)
     const view = editorView()
     act(() => view.dispatch({ selection: { anchor: cursor } }))
     fireEvent.keyDown(view.contentDOM, { key: 'f', ctrlKey: true })
     return { ...rendered, view }
   }
 
-  const field = () => screen.getByRole('textbox', { name: 'Find in JSON' })
+  const field = () => screen.getByRole('textbox', { name: text('shell.studio.json.findField') })
   const count = () => screen.getByRole('status')
 
   function search(query: string) {
@@ -100,13 +101,13 @@ describe('JsonView find bar', () => {
     openFind()
 
     search('item')
-    expect(count()).toHaveTextContent('1 of 3')
+    expect(count()).toHaveTextContent(text('shell.studio.json.findCount', { current: 1, count: 3 }))
 
     fireEvent.keyDown(field(), { key: 'Enter' })
-    expect(count()).toHaveTextContent('2 of 3')
+    expect(count()).toHaveTextContent(text('shell.studio.json.findCount', { current: 2, count: 3 }))
 
     fireEvent.keyDown(field(), { key: 'Enter', shiftKey: true })
-    expect(count()).toHaveTextContent('1 of 3')
+    expect(count()).toHaveTextContent(text('shell.studio.json.findCount', { current: 1, count: 3 }))
   })
 
   it('wraps from the last match to the first', () => {
@@ -117,30 +118,30 @@ describe('JsonView find bar', () => {
     fireEvent.keyDown(field(), { key: 'Enter' })
     fireEvent.keyDown(field(), { key: 'Enter' })
 
-    expect(count()).toHaveTextContent('1 of 3')
+    expect(count()).toHaveTextContent(text('shell.studio.json.findCount', { current: 1, count: 3 }))
   })
 
   it('selects the first match after the cursor where it opened', () => {
-    const { view } = openFind(text.indexOf('item') + 1)
+    const { view } = openFind(markup.indexOf('item') + 1)
 
     search('item')
 
-    const second = text.indexOf('item', text.indexOf('item') + 1)
+    const second = markup.indexOf('item', markup.indexOf('item') + 1)
     expect(view.state.selection.main.from).toBe(second)
-    expect(count()).toHaveTextContent('1 of 3')
+    expect(count()).toHaveTextContent(text('shell.studio.json.findCount', { current: 1, count: 3 }))
     fireEvent.keyDown(field(), { key: 'Enter' })
-    expect(count()).toHaveTextContent('2 of 3')
+    expect(count()).toHaveTextContent(text('shell.studio.json.findCount', { current: 2, count: 3 }))
   })
 
   it('says when nothing matches and shows nothing for an empty query', () => {
     openFind()
 
     search('zzz')
-    expect(count()).toHaveTextContent('No matches')
+    expect(count()).toHaveTextContent(text('shell.studio.json.findNone'))
 
     search('')
     expect(count()).toHaveTextContent('')
-    expect(count()).not.toHaveTextContent('No matches')
+    expect(count()).not.toHaveTextContent(text('shell.studio.json.findNone'))
   })
 
   it('closes on Escape and puts focus back in the text', () => {
@@ -149,12 +150,12 @@ describe('JsonView find bar', () => {
 
     fireEvent.keyDown(field(), { key: 'Escape' })
 
-    expect(screen.queryByRole('textbox', { name: 'Find in JSON' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: text('shell.studio.json.findField') })).not.toBeInTheDocument()
     expect(view.contentDOM.contains(document.activeElement)).toBe(true)
   })
 
   it('opens from the handle', () => {
-    const { handle } = renderView(text)
+    const { handle } = renderView(markup)
 
     act(() => handle.current!.openFind())
 

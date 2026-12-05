@@ -9,6 +9,7 @@ import { ThemeModeProvider } from '../platform/theme'
 import { useThemeMode } from '../platform/themeMode'
 import { chooseOption, hasErrorStatus, optionTexts } from '../test/antd'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
+import { text } from '../test/texts'
 import { TextTable, type TextColumn } from './TextTable'
 
 const columns: TextColumn[] = [
@@ -64,7 +65,7 @@ describe.each(['light', 'dark'])('TextTable in %s mode', (mode) => {
     const table = screen.getByTestId('studio-text-table')
     expect(table.closest(`[data-theme-mode=${mode}]`)).not.toBeNull()
     expect(table).toBeVisible()
-    for (const name of ['Key', 'en', 'vi']) {
+    for (const name of [text('shell.studio.texts.key'), 'en', 'vi']) {
       expect(within(table).getByRole('columnheader', { name })).toBeVisible()
     }
     expect(shownKeys()).toEqual(['farewell', 'greeting'])
@@ -77,7 +78,7 @@ describe.each(['light', 'dark'])('TextTable in %s mode', (mode) => {
 describe('TextTable', () => {
   it('searches the text of any locale on Enter and keeps the search in the address', async () => {
     renderTable()
-    const search = screen.getByRole('searchbox', { name: 'Search' })
+    const search = screen.getByRole('searchbox', { name: text('shell.table.search') })
 
     await userEvent.type(search, 'XIN{Enter}')
     expect(screen.getByTestId('location')).toHaveTextContent('search=XIN')
@@ -91,7 +92,7 @@ describe('TextTable', () => {
   it('searches part of a key in another letter case and shows only that key row', async () => {
     renderTable()
 
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Search' }), 'FARE{Enter}')
+    await userEvent.type(screen.getByRole('searchbox', { name: text('shell.table.search') }), 'FARE{Enter}')
 
     expect(shownKeys()).toEqual(['farewell'])
   })
@@ -99,13 +100,13 @@ describe('TextTable', () => {
   it('filters the text of a locale through Filter and keeps the filter in the address', async () => {
     renderTable()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Filter' }))
-    await userEvent.click(within(dialog()).getByRole('combobox', { name: 'Column' }))
-    expect(optionTexts()).toEqual(['Key', 'en', 'vi'])
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
+    await userEvent.click(within(dialog()).getByRole('combobox', { name: text('shell.table.filterColumn') }))
+    expect(optionTexts()).toEqual([text('shell.studio.texts.key'), 'en', 'vi'])
     await chooseOption('vi')
-    await pick('Operator', 0, 'contains')
-    await userEvent.type(within(dialog()).getByRole('textbox', { name: 'Value' }), 'chào')
-    await clickInDialog('Apply')
+    await pick(text('shell.table.filterOperator'), 0, text('shell.table.filterOp.contains'))
+    await userEvent.type(within(dialog()).getByRole('textbox', { name: text('shell.table.filterValue') }), 'chào')
+    await clickInDialog(text('shell.table.filterApply'))
 
     expect(shownKeys()).toEqual(['greeting'])
     expect(screen.getByTestId('location')).toHaveTextContent('filter=')
@@ -117,10 +118,10 @@ describe('TextTable', () => {
       { id: 'vi-id', locale: 'vi', texts: { greeting: 'Xin chào' }, editable: false },
     ])
 
-    await userEvent.click(screen.getByRole('button', { name: 'Filter' }))
-    await pick('Column', 0, 'vi')
-    await pick('Operator', 0, 'is empty')
-    await clickInDialog('Apply')
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
+    await pick(text('shell.table.filterColumn'), 0, 'vi')
+    await pick(text('shell.table.filterOperator'), 0, text('shell.table.filterOp.empty'))
+    await clickInDialog(text('shell.table.filterApply'))
 
     expect(shownKeys()).toEqual(['farewell'])
     expect(screen.getByTestId('location')).toHaveTextContent('filter=')
@@ -167,7 +168,7 @@ describe('TextTable', () => {
     ])
     const row = screen.getAllByTestId('studio-text-row')[0]
 
-    expect(within(row).getByText('Missing')).toBeVisible()
+    expect(within(row).getByText(text('shell.studio.texts.missing'))).toBeVisible()
     await userEvent.type(within(row).getByRole('textbox', { name: 'en' }), 'y')
     expect(onChange).toHaveBeenLastCalledWith('/texts/a~1b~0c', 'y')
   })
@@ -176,47 +177,47 @@ describe('TextTable', () => {
     const { onAdd } = renderTable()
     const add = screen.getByTestId('studio-text-add')
 
-    await userEvent.type(within(add).getByRole('textbox', { name: 'New key' }), ' hi ')
+    await userEvent.type(within(add).getByRole('textbox', { name: text('shell.studio.texts.newKey') }), ' hi ')
     await userEvent.type(within(add).getByRole('textbox', { name: 'en' }), 'Hi')
-    await userEvent.click(within(add).getByRole('button', { name: 'Add key' }))
+    await userEvent.click(within(add).getByRole('button', { name: text('shell.studio.texts.addKey') }))
 
     expect(onAdd).toHaveBeenCalledWith('hi', { en: 'Hi', vi: '' })
-    expect(within(add).getByRole('textbox', { name: 'New key' })).toHaveValue('')
+    expect(within(add).getByRole('textbox', { name: text('shell.studio.texts.newKey') })).toHaveValue('')
     expect(within(add).getByRole('textbox', { name: 'en' })).toHaveValue('')
   })
 
   it('refuses a key that exists, an empty key and a key with a slash, and calls nothing', async () => {
     const { onAdd } = renderTable()
     const add = screen.getByTestId('studio-text-add')
-    const key = within(add).getByRole('textbox', { name: 'New key' })
-    const button = within(add).getByRole('button', { name: 'Add key' })
+    const key = within(add).getByRole('textbox', { name: text('shell.studio.texts.newKey') })
+    const button = within(add).getByRole('button', { name: text('shell.studio.texts.addKey') })
 
     await userEvent.type(key, 'greeting')
     await userEvent.click(button)
-    expect(within(add).getByText('This key exists.')).toBeVisible()
+    expect(within(add).getByText(text('shell.studio.texts.keyExists'))).toBeVisible()
 
     await userEvent.clear(key)
     await userEvent.click(button)
-    expect(within(add).getByText("Enter a key without '/'.")).toBeVisible()
+    expect(within(add).getByText(text('shell.studio.texts.keyInvalid'))).toBeVisible()
 
     await userEvent.type(key, 'a/b')
     await userEvent.click(button)
-    expect(within(add).getByText("Enter a key without '/'.")).toBeVisible()
+    expect(within(add).getByText(text('shell.studio.texts.keyInvalid'))).toBeVisible()
     expect(onAdd).not.toHaveBeenCalled()
   })
 
   it('marks New key in error on a refused Add key and clears the mark once the key is right', async () => {
     const { onAdd } = renderTable()
     const add = screen.getByTestId('studio-text-add')
-    const key = within(add).getByRole('textbox', { name: 'New key' })
+    const key = within(add).getByRole('textbox', { name: text('shell.studio.texts.newKey') })
 
     await userEvent.type(key, 'greeting')
-    await userEvent.click(within(add).getByRole('button', { name: 'Add key' }))
+    await userEvent.click(within(add).getByRole('button', { name: text('shell.studio.texts.addKey') }))
 
     expect(key).toHaveAttribute('aria-invalid', 'true')
     expect(hasErrorStatus(key)).toBe(true)
     expect(key).toHaveFocus()
-    expect(key).toHaveAccessibleDescription('This key exists.')
+    expect(key).toHaveAccessibleDescription(text('shell.studio.texts.keyExists'))
     expect(within(add).getByRole('textbox', { name: 'en' })).not.toHaveAttribute('aria-invalid')
     expect(within(add).getByRole('textbox', { name: 'vi' })).not.toHaveAttribute('aria-invalid')
 
@@ -224,7 +225,7 @@ describe('TextTable', () => {
 
     expect(key).not.toHaveAttribute('aria-invalid')
     expect(hasErrorStatus(key)).toBe(false)
-    expect(key).not.toHaveAccessibleDescription('This key exists.')
+    expect(key).not.toHaveAccessibleDescription(text('shell.studio.texts.keyExists'))
     expect(within(add).queryByTestId('studio-text-add-problem')).toBeNull()
     expect(onAdd).not.toHaveBeenCalled()
   })
@@ -237,12 +238,12 @@ describe('TextTable', () => {
     )
     const add = screen.getByTestId('studio-text-add')
 
-    await userEvent.type(within(add).getByRole('textbox', { name: 'New key' }), 'hi')
-    await userEvent.click(within(add).getByRole('button', { name: 'Add key' }))
+    await userEvent.type(within(add).getByRole('textbox', { name: text('shell.studio.texts.newKey') }), 'hi')
+    await userEvent.click(within(add).getByRole('button', { name: text('shell.studio.texts.addKey') }))
 
     expect(onAdd).toHaveBeenCalledTimes(1)
-    expect(await within(add).findByText('The key could not be added.')).toBeVisible()
-    expect(within(add).getByRole('textbox', { name: 'New key' })).toHaveValue('hi')
+    expect(await within(add).findByText(text('shell.studio.texts.addFailed'))).toBeVisible()
+    expect(within(add).getByRole('textbox', { name: text('shell.studio.texts.newKey') })).toHaveValue('hi')
   })
 
   it('shares the add row width equally between the key and each locale, with Add key under them', () => {
@@ -260,7 +261,7 @@ describe('TextTable', () => {
     for (const wrapper of wrappers) {
       expect(wrapper.style.flex).toBe(wrappers[0].style.flex)
     }
-    const button = within(add).getByRole('button', { name: 'Add key' })
+    const button = within(add).getByRole('button', { name: text('shell.studio.texts.addKey') })
     expect(wrappers.filter((wrapper) => wrapper.parentElement?.contains(button))).toEqual([])
   })
 })
