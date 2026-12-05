@@ -12,6 +12,7 @@ import { DialogFooter } from '../platform/DialogFooter'
 import { EmptyDash } from '../platform/EmptyValue'
 import { EventTime } from '../platform/EventTime'
 import { fillText } from '../platform/fillText'
+import { formatValue } from '../platform/formatValue'
 import {
   addOwnAiConnection,
   fetchOwnAiConnections,
@@ -29,6 +30,7 @@ import { recordPageSize } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import { useTableView } from '../platform/useTableView'
+import { usePlatform } from './context'
 
 const noParameters: string[] = []
 
@@ -39,6 +41,7 @@ const connectionFields = [
   { name: 'provider', type: 'enum' },
   { name: 'endpoint', type: 'text' },
   { name: 'secretName', type: 'text' },
+  { name: 'updatedAt', type: 'date' },
   { name: 'lastUsedAt', type: 'date' },
 ] as const
 
@@ -67,6 +70,7 @@ function isHttpUrl(value: string): boolean {
 export function AccountAi() {
   const t = useText()
   const { size } = useDesignTokens()
+  const { locale } = usePlatform().current
   const [search, setSearch] = useSearchParams()
   const [connections, setConnections] = useState<OwnAiConnections | 'failed'>()
   const [secrets, setSecrets] = useState<OwnSecret[]>()
@@ -229,6 +233,14 @@ export function AccountAi() {
                     </Flex>
                   ),
                 filter: { kind: 'text', value: (connection) => connection.secretName },
+              },
+              {
+                key: 'updatedAt',
+                kind: 'fixed',
+                title: t('shell.account.ai.updatedAt'),
+                render: (_value, connection) =>
+                  formatValue({ name: 'updatedAt', type: 'date-time' }, connection.updatedAt, {}, { locale, text: t }),
+                filter: { kind: 'date', value: (connection) => dayjs(connection.updatedAt).format('YYYY-MM-DD') },
               },
               {
                 key: 'lastUsedAt',

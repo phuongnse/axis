@@ -1,7 +1,6 @@
 import { Form, Input, Modal, Typography } from 'antd'
 import dayjs from 'dayjs'
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router'
 import { AxisAlert } from '../platform/AxisAlert'
 import { AxisButton } from '../platform/AxisButton'
 import { AxisField, type AxisFieldStatus } from '../platform/AxisField'
@@ -23,7 +22,6 @@ import {
   type SecretSaveFailure,
 } from '../platform/ownSecrets'
 import { SectionPart, SectionParts } from '../platform/SectionParts'
-import { studioRequestAddress } from '../platform/studioAddress'
 import { recordPageSize } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
@@ -36,7 +34,6 @@ const secretFields = [
   { name: 'name', type: 'text' },
   { name: 'updatedAt', type: 'date' },
   { name: 'lastUsedAt', type: 'date' },
-  { name: 'lastUsedBy', type: 'text' },
 ] as const
 
 type Dialog = { kind: 'add' } | { kind: 'change'; name: string } | { kind: 'remove'; name: string }
@@ -171,20 +168,6 @@ export function AccountSecrets() {
                   kind: 'date',
                   value: (secret) => (secret.lastUsedAt ? dayjs(secret.lastUsedAt).format('YYYY-MM-DD') : null),
                 },
-              },
-              {
-                key: 'lastUsedBy',
-                kind: 'freeText',
-                title: t('shell.account.secrets.lastUsedBy'),
-                render: (_value, secret) =>
-                  secret.lastUsedBy === null ? (
-                    <EmptyDash />
-                  ) : (
-                    <Link to={studioRequestAddress(secret.lastUsedBy.application, secret.lastUsedBy.requestId)}>
-                      {secret.lastUsedBy.title}
-                    </Link>
-                  ),
-                filter: { kind: 'text', value: (secret) => secret.lastUsedBy?.title ?? null },
               },
             ]}
             rowActions={{
