@@ -267,7 +267,6 @@
   "shell.users.packageRunners.name": "Tên",
   "shell.users.packageRunners.packages": "Gói mở rộng",
   "shell.users.packageRunners.lastCall": "Lần gọi gần nhất",
-  "shell.users.packageRunners.never": "Chưa gọi",
   "shell.users.packageRunners.revoke": "Thu hồi",
   "shell.users.packageRunners.empty": "Chưa có trình chạy gói mở rộng nào. Thêm trình chạy để chạy gói mở rộng trong mạng riêng của tổ chức.",
   "shell.users.people": "Người dùng",

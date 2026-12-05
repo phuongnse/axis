@@ -267,7 +267,6 @@
   "shell.users.packageRunners.name": "Name",
   "shell.users.packageRunners.packages": "Packages",
   "shell.users.packageRunners.lastCall": "Last call",
-  "shell.users.packageRunners.never": "Never",
   "shell.users.packageRunners.revoke": "Revoke",
   "shell.users.packageRunners.empty": "No package runners yet. Add a runner to run extension packages in the organization's own network.",
   "shell.users.people": "People",

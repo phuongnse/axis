@@ -6,8 +6,6 @@ import { EventTime } from '../platform/EventTime'
 import { SectionPart } from '../platform/SectionParts'
 import { fetchTenantPackageRunners, type TenantPackageRunner } from '../platform/tenantPackageRunners'
 import { useText } from '../platform/texts'
-import { useDesignTokens } from '../platform/themeMode'
-import { useEmptyStyle } from '../platform/useEmptyStyle'
 
 /**
  * Proposed: The "Package runners" section of the users page, below Application packages, see #3979 and
@@ -17,8 +15,6 @@ import { useEmptyStyle } from '../platform/useEmptyStyle'
  */
 export function TenantPackageRunnersSection() {
   const t = useText()
-  const { spacing } = useDesignTokens()
-  const emptyStyle = useEmptyStyle()
   const [runners, setRunners] = useState<TenantPackageRunner[] | null>(null)
 
   useEffect(() => {
@@ -42,8 +38,8 @@ export function TenantPackageRunnersSection() {
     return null
   }
 
-  // Proposed: Name, Packages (id in code font with muted version, or EmptyDash when none) and Last call
-  // (EventTime, or muted italic Never before the first call), with Revoke as the one icon row action.
+  // Proposed: Name, Packages (plain package id with muted version, one per line, or EmptyDash when none) and
+  // Last call (EventTime, or EmptyDash when null), with Revoke as the one icon row action.
   const columns: AxisColumn<TenantPackageRunner>[] = [
     {
       key: 'name',
@@ -57,11 +53,10 @@ export function TenantPackageRunnersSection() {
       title: t('shell.users.packageRunners.packages'),
       render: (_value, runner) =>
         runner.packages.length === 0 ? null : (
-          <Flex vertical gap={spacing.xs}>
+          <Flex vertical>
             {runner.packages.map((pkg) => (
               <span key={`${pkg.id}@${pkg.version}`}>
-                <Typography.Text code>{pkg.id}</Typography.Text>{' '}
-                <Typography.Text type="secondary">{pkg.version}</Typography.Text>
+                {pkg.id} <Typography.Text type="secondary">{pkg.version}</Typography.Text>
               </span>
             ))}
           </Flex>
@@ -71,12 +66,7 @@ export function TenantPackageRunnersSection() {
       key: 'lastCallAt',
       kind: 'fixed',
       title: t('shell.users.packageRunners.lastCall'),
-      render: (_value, runner) =>
-        runner.lastCallAt ? (
-          <EventTime value={runner.lastCallAt} />
-        ) : (
-          <span style={emptyStyle}>{t('shell.users.packageRunners.never')}</span>
-        ),
+      render: (_value, runner) => (runner.lastCallAt ? <EventTime value={runner.lastCallAt} /> : null),
     },
   ]
 
