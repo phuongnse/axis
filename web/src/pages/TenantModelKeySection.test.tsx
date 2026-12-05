@@ -5,6 +5,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { TextProvider } from '../platform/TextProvider'
 import type { TenantModelKey } from '../platform/tenantModelKey'
 import { expectNothingHappened } from '../test/nothingHappened'
+import { text } from '../test/texts'
 import { PlatformContext, type Platform } from './context'
 import { TenantModelKeySection } from './TenantModelKeySection'
 
@@ -55,10 +56,13 @@ function renderSection() {
 async function expectHidden(fetchMock: ReturnType<typeof stubServer>) {
   await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/tenant/model-key', expect.anything()))
   await expectNothingHappened(() => {
-    expect(screen.queryByRole('region', { name: 'Model key' })).toBeNull()
-    expect(screen.queryByText('Model key')).toBeNull()
+    expect(screen.queryByRole('region', { name: text('shell.users.modelKey.title') })).toBeNull()
+    expect(screen.queryByText(text('shell.users.modelKey.title'))).toBeNull()
   })
 }
+
+/** The field's label, with the required asterisk that the shared required mark adds after it. */
+const fieldLabel = new RegExp(`^${text('shell.users.modelKey.field')}\\*?$`)
 
 const keySet: TenantModelKey = { set: true, ending: '7890' }
 const keyNotSet: TenantModelKey = { set: false, ending: null }
@@ -92,12 +96,12 @@ describe('TenantModelKeySection', () => {
     stubServer([new Response(null, { status: 503 })])
     renderSection()
 
-    const section = await screen.findByRole('region', { name: 'Model key' })
-    expect(within(section).getByRole('heading', { name: 'Model key', level: 2 })).toBeVisible()
+    const section = await screen.findByRole('region', { name: text('shell.users.modelKey.title') })
+    expect(within(section).getByRole('heading', { name: text('shell.users.modelKey.title'), level: 2 })).toBeVisible()
     expect(await within(section).findByTestId('tenant-model-key-load-failed')).toHaveTextContent(
-      'The model key could not be loaded.',
+      text('shell.users.modelKey.loadFailed'),
     )
-    expect(within(section).queryByText('No key is set.')).toBeNull()
+    expect(within(section).queryByText(text('shell.users.modelKey.none'))).toBeNull()
     expect(within(section).queryByRole('button')).toBeNull()
     expect(warn).toHaveBeenCalledWith('Reading the model key failed with status 503.')
   })
@@ -113,9 +117,9 @@ describe('TenantModelKeySection', () => {
     renderSection()
 
     expect(await screen.findByTestId('tenant-model-key-load-failed')).toHaveTextContent(
-      'The model key could not be loaded.',
+      text('shell.users.modelKey.loadFailed'),
     )
-    expect(screen.queryByText('No key is set.')).toBeNull()
+    expect(screen.queryByText(text('shell.users.modelKey.none'))).toBeNull()
   })
 
   it('says that the key is loading before the answer', async () => {
@@ -125,10 +129,10 @@ describe('TenantModelKeySection', () => {
     )
     renderSection()
 
-    const section = await screen.findByRole('region', { name: 'Model key' })
-    expect(within(section).getByRole('heading', { name: 'Model key' })).toBeVisible()
-    expect(within(section).getByText('Loading the model key…')).toBeVisible()
-    expect(within(section).queryByText('No key is set.')).toBeNull()
+    const section = await screen.findByRole('region', { name: text('shell.users.modelKey.title') })
+    expect(within(section).getByRole('heading', { name: text('shell.users.modelKey.title') })).toBeVisible()
+    expect(within(section).getByText(text('shell.users.modelKey.loading'))).toBeVisible()
+    expect(within(section).queryByText(text('shell.users.modelKey.none'))).toBeNull()
     expect(within(section).queryByRole('button')).toBeNull()
   })
 
@@ -136,12 +140,12 @@ describe('TenantModelKeySection', () => {
     stubServer([json(keySet)])
     renderSection()
 
-    const section = await screen.findByRole('region', { name: 'Model key' })
-    expect(within(section).getByRole('heading', { name: 'Model key' })).toBeVisible()
+    const section = await screen.findByRole('region', { name: text('shell.users.modelKey.title') })
+    expect(within(section).getByRole('heading', { name: text('shell.users.modelKey.title') })).toBeVisible()
     expect(within(section).getByTestId('tenant-model-key-masked')).toHaveTextContent(/^••••7890$/)
-    expect(within(section).getByRole('button', { name: 'Change key…' })).toBeVisible()
-    expect(within(section).getByRole('button', { name: 'Remove key…' })).toBeVisible()
-    expect(within(section).queryByRole('button', { name: 'Set key…' })).toBeNull()
+    expect(within(section).getByRole('button', { name: text('shell.users.modelKey.change') })).toBeVisible()
+    expect(within(section).getByRole('button', { name: text('shell.users.modelKey.remove') })).toBeVisible()
+    expect(within(section).queryByRole('button', { name: text('shell.users.modelKey.set') })).toBeNull()
   })
 
   it('shows only the dots for a key of four characters or fewer', async () => {
@@ -155,10 +159,10 @@ describe('TenantModelKeySection', () => {
     stubServer([json(keyNotSet)])
     renderSection()
 
-    const section = await screen.findByRole('region', { name: 'Model key' })
-    expect(within(section).getByText('No key is set.')).toBeVisible()
-    expect(within(section).getByRole('button', { name: 'Set key…' })).toBeVisible()
-    expect(within(section).queryByRole('button', { name: 'Remove key…' })).toBeNull()
+    const section = await screen.findByRole('region', { name: text('shell.users.modelKey.title') })
+    expect(within(section).getByText(text('shell.users.modelKey.none'))).toBeVisible()
+    expect(within(section).getByRole('button', { name: text('shell.users.modelKey.set') })).toBeVisible()
+    expect(within(section).queryByRole('button', { name: text('shell.users.modelKey.remove') })).toBeNull()
     expect(within(section).queryByTestId('tenant-model-key-masked')).toBeNull()
   })
 
@@ -167,13 +171,13 @@ describe('TenantModelKeySection', () => {
     const fetchMock = stubServer([json(keyNotSet), json(keySet)])
     renderSection()
 
-    await user.click(await screen.findByRole('button', { name: 'Set key…' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Set the model key' })
-    const field = within(dialog).getByLabelText(/^Key\*?$/)
+    await user.click(await screen.findByRole('button', { name: text('shell.users.modelKey.set') }))
+    const dialog = await screen.findByRole('dialog', { name: text('shell.users.modelKey.setTitle') })
+    const field = within(dialog).getByLabelText(fieldLabel)
     expect(field).toHaveAttribute('type', 'password')
     await user.type(field, 'sk-test-1234567890')
     expect(changes(fetchMock)).toHaveLength(0)
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await user.click(within(dialog).getByRole('button', { name: text('shell.users.modelKey.save') }))
 
     expect(await screen.findByTestId('tenant-model-key-masked')).toHaveTextContent(/^••••7890$/)
     expect(changes(fetchMock)).toHaveLength(1)
@@ -189,18 +193,18 @@ describe('TenantModelKeySection', () => {
     const fetchMock = stubServer([json(keyNotSet), json(keySet)])
     renderSection()
 
-    await user.click(await screen.findByRole('button', { name: 'Set key…' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Set the model key' })
-    expect(within(dialog).getByRole('button', { name: 'Save' })).toBeEnabled()
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await user.click(await screen.findByRole('button', { name: text('shell.users.modelKey.set') }))
+    const dialog = await screen.findByRole('dialog', { name: text('shell.users.modelKey.setTitle') })
+    expect(within(dialog).getByRole('button', { name: text('shell.users.modelKey.save') })).toBeEnabled()
+    await user.click(within(dialog).getByRole('button', { name: text('shell.users.modelKey.save') }))
 
-    const message = await within(dialog).findByText('Enter the key.')
+    const message = await within(dialog).findByText(text('shell.users.modelKey.keyRequired'))
     await vi.waitFor(() => expect(message).toBeVisible())
-    await vi.waitFor(() => expect(within(dialog).getByLabelText(/^Key\*?$/)).toHaveFocus())
+    await vi.waitFor(() => expect(within(dialog).getByLabelText(fieldLabel)).toHaveFocus())
     expect(changes(fetchMock)).toHaveLength(0)
 
-    await user.type(within(dialog).getByLabelText(/^Key\*?$/), 'sk-test-1234567890')
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await user.type(within(dialog).getByLabelText(fieldLabel), 'sk-test-1234567890')
+    await user.click(within(dialog).getByRole('button', { name: text('shell.users.modelKey.save') }))
     expect(await screen.findByTestId('tenant-model-key-masked')).toHaveTextContent(/^••••7890$/)
     expect(changes(fetchMock)).toHaveLength(1)
   })
@@ -210,10 +214,10 @@ describe('TenantModelKeySection', () => {
     const fetchMock = stubServer([json(keySet)])
     renderSection()
 
-    await user.click(await screen.findByRole('button', { name: 'Change key…' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Change the model key' })
-    await user.type(within(dialog).getByLabelText(/^Key\*?$/), 'abc')
-    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await user.click(await screen.findByRole('button', { name: text('shell.users.modelKey.change') }))
+    const dialog = await screen.findByRole('dialog', { name: text('shell.users.modelKey.changeTitle') })
+    await user.type(within(dialog).getByLabelText(fieldLabel), 'abc')
+    await user.click(within(dialog).getByRole('button', { name: text('shell.users.roles.cancel') }))
 
     expect(changes(fetchMock)).toHaveLength(0)
   })
@@ -223,15 +227,17 @@ describe('TenantModelKeySection', () => {
     stubServer([json(keyNotSet)], 500)
     renderSection()
 
-    await user.click(await screen.findByRole('button', { name: 'Set key…' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Set the model key' })
-    await user.type(within(dialog).getByLabelText(/^Key\*?$/), 'sk-test-1234567890')
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await user.click(await screen.findByRole('button', { name: text('shell.users.modelKey.set') }))
+    const dialog = await screen.findByRole('dialog', { name: text('shell.users.modelKey.setTitle') })
+    await user.type(within(dialog).getByLabelText(fieldLabel), 'sk-test-1234567890')
+    await user.click(within(dialog).getByRole('button', { name: text('shell.users.modelKey.save') }))
 
-    const notice = await screen.findByText('The key was not saved.')
+    const notice = await screen.findByText(text('shell.users.modelKey.saveFailed'))
     expect(notice).toBeVisible()
-    expect(notice.compareDocumentPosition(screen.getByText('No key is set.'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
-    expect(notice.compareDocumentPosition(screen.getByRole('button', { name: 'Set key…' }))).toBe(
+    expect(notice.compareDocumentPosition(screen.getByText(text('shell.users.modelKey.none')))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
+    expect(notice.compareDocumentPosition(screen.getByRole('button', { name: text('shell.users.modelKey.set') }))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     )
   })
@@ -241,12 +247,12 @@ describe('TenantModelKeySection', () => {
     const fetchMock = stubServer([json(keySet), json(keyNotSet)])
     renderSection()
 
-    await user.click(await screen.findByRole('button', { name: 'Remove key…' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Remove the model key?' })
+    await user.click(await screen.findByRole('button', { name: text('shell.users.modelKey.remove') }))
+    const dialog = await screen.findByRole('dialog', { name: text('shell.users.modelKey.removeConfirm') })
     expect(changes(fetchMock)).toHaveLength(0)
-    await user.click(within(dialog).getByRole('button', { name: 'Remove' }))
+    await user.click(within(dialog).getByRole('button', { name: text('shell.users.modelKey.remove.ok') }))
 
-    expect(await screen.findByText('No key is set.')).toBeVisible()
+    expect(await screen.findByText(text('shell.users.modelKey.none'))).toBeVisible()
     expect(changes(fetchMock)).toHaveLength(1)
     expect(changes(fetchMock)[0][0]).toBe('/api/tenant/model-key')
     expect(changes(fetchMock)[0][1]?.method).toBe('DELETE')
@@ -257,11 +263,11 @@ describe('TenantModelKeySection', () => {
     stubServer([json(keySet)], 500)
     renderSection()
 
-    await user.click(await screen.findByRole('button', { name: 'Remove key…' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Remove the model key?' })
-    await user.click(within(dialog).getByRole('button', { name: 'Remove' }))
+    await user.click(await screen.findByRole('button', { name: text('shell.users.modelKey.remove') }))
+    const dialog = await screen.findByRole('dialog', { name: text('shell.users.modelKey.removeConfirm') })
+    await user.click(within(dialog).getByRole('button', { name: text('shell.users.modelKey.remove.ok') }))
 
-    expect(await screen.findByText('The key was not removed.')).toBeVisible()
+    expect(await screen.findByText(text('shell.users.modelKey.removeFailed'))).toBeVisible()
     expect(screen.getByTestId('tenant-model-key-masked')).toHaveTextContent(/^••••7890$/)
   })
 })

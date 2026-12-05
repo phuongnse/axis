@@ -5,6 +5,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import type { CellHostRequest, CellHostRequestState } from '../platform/cell'
 import { TextProvider } from '../platform/TextProvider'
 import { expectNothingHappened } from '../test/nothingHappened'
+import { text, textPattern } from '../test/texts'
 import { PlatformContext, type Platform } from './context'
 import { TenantHostsSection } from './TenantHostsSection'
 
@@ -75,16 +76,16 @@ describe('TenantHostsSection', () => {
     stubServer(json({ items }))
     renderSection()
 
-    const section = await screen.findByRole('region', { name: 'Hosts' })
-    expect(within(section).getByRole('heading', { name: 'Hosts', level: 2 })).toBeVisible()
+    const section = await screen.findByRole('region', { name: text('shell.users.hosts.title') })
+    expect(within(section).getByRole('heading', { name: text('shell.users.hosts.title'), level: 2 })).toBeVisible()
     const rows = within(screen.getByTestId('tenant-hosts')).getAllByRole('row')
     expect(rows).toHaveLength(4)
     expect(within(rows[1]).getByText('a.example.com')).toBeVisible()
-    expect(within(rows[1]).getByText('Pending')).toBeVisible()
+    expect(within(rows[1]).getByText(text('shell.users.hosts.hostRequest.state.pending'))).toBeVisible()
     expect(within(rows[1]).getByText(expiry)).toBeVisible()
-    expect(within(rows[2]).getByText('Verified')).toBeVisible()
+    expect(within(rows[2]).getByText(text('shell.users.hosts.hostRequest.state.verified'))).toBeVisible()
     expect(within(rows[2]).queryByText(expiry)).toBeNull()
-    expect(within(rows[3]).getByText('Expired')).toBeVisible()
+    expect(within(rows[3]).getByText(text('shell.users.hosts.hostRequest.state.expired'))).toBeVisible()
     expect(within(rows[3]).queryByText(expiry)).toBeNull()
   })
 
@@ -92,7 +93,7 @@ describe('TenantHostsSection', () => {
     stubServer(json({ items: [] }))
     renderSection()
 
-    expect(await screen.findByText(/No host has been added yet/)).toBeVisible()
+    expect(await screen.findByText(textPattern('shell.users.hosts.noHostRequests'))).toBeVisible()
   })
 
   it('adds a host, shows the TXT and CNAME records and the expiry, and loads the list again', async () => {
@@ -101,11 +102,14 @@ describe('TenantHostsSection', () => {
     const user = userEvent.setup()
     renderSection()
 
-    await user.click(await screen.findByRole('button', { name: 'Add a host…' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Add a host' })
-    await user.type(within(dialog).getByRole('textbox', { name: 'Host' }), ' portal.example.com ')
+    await user.click(await screen.findByRole('button', { name: text('shell.users.hosts.addHost') }))
+    const dialog = await screen.findByRole('dialog', { name: text('shell.users.hosts.addHostTitle') })
+    await user.type(
+      within(dialog).getByRole('textbox', { name: text('shell.users.hosts.addHostField') }),
+      ' portal.example.com ',
+    )
     listed = [{ host: 'portal.example.com', state: 'pending', expiresAt }]
-    await user.click(within(dialog).getByRole('button', { name: 'Add' }))
+    await user.click(within(dialog).getByRole('button', { name: text('shell.users.hosts.addHostOk') }))
 
     const records = await screen.findByTestId('tenant-hosts-records')
     const rows = within(records).getAllByRole('row')
@@ -115,13 +119,17 @@ describe('TenantHostsSection', () => {
     expect(within(rows[1]).getByText('axis-verify=abc')).toBeVisible()
     expect(within(rows[2]).getByText('CNAME')).toBeVisible()
     expect(within(rows[2]).getByText('cell.axis.example')).toBeVisible()
-    expect(screen.getByText(`The request expires on ${expiry}.`)).toBeVisible()
+    expect(screen.getByText(text('shell.users.hosts.hostExpires', { date: expiry }))).toBeVisible()
 
     expect(posts(fetchMock)).toHaveLength(1)
     const [path, init] = posts(fetchMock)[0]
     expect(path).toBe('/api/tenant/hosts')
     expect(JSON.parse(init?.body as string)).toEqual({ host: 'portal.example.com' })
-    await waitFor(() => expect(within(screen.getByTestId('tenant-hosts')).getByText('Pending')).toBeVisible())
+    await waitFor(() =>
+      expect(
+        within(screen.getByTestId('tenant-hosts')).getByText(text('shell.users.hosts.hostRequest.state.pending')),
+      ).toBeVisible(),
+    )
   })
 
   it('sends nothing and names the missing host when the field is empty', async () => {
@@ -129,26 +137,31 @@ describe('TenantHostsSection', () => {
     const user = userEvent.setup()
     renderSection()
 
-    await user.click(await screen.findByRole('button', { name: 'Add a host…' }))
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Add' }))
+    await user.click(await screen.findByRole('button', { name: text('shell.users.hosts.addHost') }))
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: text('shell.users.hosts.addHostOk') }),
+    )
 
-    expect(await screen.findByText('Enter a host.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.users.hosts.addHostRequired'))).toBeInTheDocument()
     expect(posts(fetchMock)).toHaveLength(0)
   })
 
   it.each([
-    [400, 'This is not a valid host name. Enter a domain name such as portal.example.com.'],
-    [409, 'This host is already in use.'],
-    [403, 'The host could not be added.'],
+    [400, text('shell.users.hosts.invalid')],
+    [409, text('shell.users.hosts.taken')],
+    [403, text('shell.users.hosts.refused')],
   ])('keeps the dialog open with a message in the person’s words when the add answers %i', async (status, message) => {
     stubServer(json({ items: [] }), json({ title: 'A server title in English only.' }, status))
     const user = userEvent.setup()
     renderSection()
 
-    await user.click(await screen.findByRole('button', { name: 'Add a host…' }))
+    await user.click(await screen.findByRole('button', { name: text('shell.users.hosts.addHost') }))
     const dialog = await screen.findByRole('dialog')
-    await user.type(within(dialog).getByRole('textbox', { name: 'Host' }), 'portal.example.com')
-    await user.click(within(dialog).getByRole('button', { name: 'Add' }))
+    await user.type(
+      within(dialog).getByRole('textbox', { name: text('shell.users.hosts.addHostField') }),
+      'portal.example.com',
+    )
+    await user.click(within(dialog).getByRole('button', { name: text('shell.users.hosts.addHostOk') }))
 
     expect(await within(screen.getByTestId('tenant-hosts-error')).findByText(message)).toBeVisible()
     expect(screen.queryByText('A server title in English only.')).toBeNull()
@@ -183,15 +196,15 @@ describe('TenantHostsSection', () => {
     const user = userEvent.setup()
     renderSection()
 
-    const addButton = await screen.findByRole('button', { name: 'Add a host…' })
+    const addButton = await screen.findByRole('button', { name: text('shell.users.hosts.addHost') })
     for (let presses = 0; presses < 10 && document.activeElement !== addButton; presses++) {
       await user.tab()
     }
     expect(addButton).toHaveFocus()
     await user.keyboard('{Enter}')
 
-    const dialog = await screen.findByRole('dialog', { name: 'Add a host' })
-    const field = within(dialog).getByRole('textbox', { name: 'Host' })
+    const dialog = await screen.findByRole('dialog', { name: text('shell.users.hosts.addHostTitle') })
+    const field = within(dialog).getByRole('textbox', { name: text('shell.users.hosts.addHostField') })
     for (let presses = 0; presses < 10 && document.activeElement !== field; presses++) {
       await user.tab()
     }
@@ -203,8 +216,8 @@ describe('TenantHostsSection', () => {
 
     // The header's cross is also named Close, so the footer button is the one with the text.
     const close = within(dialog)
-      .getAllByRole('button', { name: 'Close' })
-      .find((button) => button.textContent === 'Close')!
+      .getAllByRole('button', { name: text('shell.users.hosts.close') })
+      .find((button) => button.textContent === text('shell.users.hosts.close'))!
     for (let presses = 0; presses < 10 && document.activeElement !== close; presses++) {
       await user.tab()
     }
