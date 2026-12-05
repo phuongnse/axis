@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using static Axis.Integration.Tests.RecordApiFixture;
 
 namespace Axis.Integration.Tests;
@@ -94,7 +95,7 @@ public sealed class RecordValidationEndpointTests(RecordApiFixture fixture) : IC
         using var problem = await PatchAsync(
             "6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7", """{ "version": 1, "values": { "quantity": 0 } }""", HttpStatusCode.NotFound);
 
-        Assert.Equal("No record has this id.", problem.RootElement.GetProperty("title").GetString());
+        Assert.Equal(ProblemTypes.NotFound.TypeUri, problem.RootElement.GetProperty("type").GetString());
     }
 
     [Fact]

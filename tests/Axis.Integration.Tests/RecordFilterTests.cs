@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Axis.Data.Naming;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.RecordApiFixture;
 
@@ -20,8 +21,6 @@ public sealed class RecordFilterTests(RecordApiFixture fixture) : IClassFixture<
     private const string Items = "/api/apps/RecordsApp/entities/Item/records";
     private const string Tickets = "/api/apps/RecordsApp/entities/Ticket/records";
     private const string Jobs = "/api/apps/RecordsApp/entities/Job/records";
-    private const string NotFoundTitle = "No record has this id.";
-    private const string OutsideTitle = "The record is outside your grants for this action.";
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
@@ -55,8 +54,8 @@ public sealed class RecordFilterTests(RecordApiFixture fixture) : IClassFixture<
             Assert.Equal(HttpStatusCode.OK, history.StatusCode);
         }
 
-        await AssertProblemAsync(await SendAsync(fern, "GET", $"{Items}/{unset:D}"), HttpStatusCode.NotFound, NotFoundTitle);
-        await AssertProblemAsync(await SendAsync(fern, "GET", $"{Items}/{unset:D}/history"), HttpStatusCode.NotFound, NotFoundTitle);
+        await AssertProblemAsync(await SendAsync(fern, "GET", $"{Items}/{unset:D}"), ProblemTypes.NotFound);
+        await AssertProblemAsync(await SendAsync(fern, "GET", $"{Items}/{unset:D}/history"), ProblemTypes.NotFound);
 
         // The record exists: a user with an unfiltered read grant reads it.
         using var requester = await SendAsync(fixture.Client, "GET", $"{Items}/{unset:D}");
@@ -86,7 +85,7 @@ public sealed class RecordFilterTests(RecordApiFixture fixture) : IClassFixture<
 
         foreach (var id in new[] { open, closed, unset })
         {
-            await AssertProblemAsync(await SendAsync(fred, "GET", $"{Items}/{id:D}"), HttpStatusCode.NotFound, NotFoundTitle);
+            await AssertProblemAsync(await SendAsync(fred, "GET", $"{Items}/{id:D}"), ProblemTypes.NotFound);
         }
     }
 
@@ -103,16 +102,14 @@ public sealed class RecordFilterTests(RecordApiFixture fixture) : IClassFixture<
         // The closed item is readable but outside the update and delete filters.
         await AssertProblemAsync(
             await SendAsync(fern, "PATCH", $"{Items}/{closed:D}", """{ "version": 1, "values": { "name": "Table" } }"""),
-            HttpStatusCode.Forbidden,
-            OutsideTitle);
-        await AssertProblemAsync(await SendAsync(fern, "DELETE", $"{Items}/{closed:D}"), HttpStatusCode.Forbidden, OutsideTitle);
+            ProblemTypes.NoGrant);
+        await AssertProblemAsync(await SendAsync(fern, "DELETE", $"{Items}/{closed:D}"), ProblemTypes.NoGrant);
 
         // The item without a status is outside every read filter, so it does not exist for fern.
         await AssertProblemAsync(
             await SendAsync(fern, "PATCH", $"{Items}/{unset:D}", """{ "version": 1, "values": { "name": "Table" } }"""),
-            HttpStatusCode.NotFound,
-            NotFoundTitle);
-        await AssertProblemAsync(await SendAsync(fern, "DELETE", $"{Items}/{unset:D}"), HttpStatusCode.NotFound, NotFoundTitle);
+            ProblemTypes.NotFound);
+        await AssertProblemAsync(await SendAsync(fern, "DELETE", $"{Items}/{unset:D}"), ProblemTypes.NotFound);
 
         Assert.Equal(3, (await fixture.TableShapeAsync(TenantA, "Item")).RowCount);
         Assert.Equal(audits, await fixture.AuditRecordCountAsync(TenantA));
@@ -148,16 +145,13 @@ public sealed class RecordFilterTests(RecordApiFixture fixture) : IClassFixture<
 
         await AssertProblemAsync(
             await SendAsync(fern, "PATCH", $"{Items}/{open:D}", """{ "version": 1, "values": { "status": "closed" } }"""),
-            HttpStatusCode.Forbidden,
-            OutsideTitle);
+            ProblemTypes.NoGrant);
         await AssertProblemAsync(
             await SendAsync(fern, "POST", Items, """{ "values": { "name": "Chair", "status": "closed" } }"""),
-            HttpStatusCode.Forbidden,
-            OutsideTitle);
+            ProblemTypes.NoGrant);
         await AssertProblemAsync(
             await SendAsync(fern, "POST", Items, """{ "values": { "name": "Lamp" } }"""),
-            HttpStatusCode.Forbidden,
-            OutsideTitle);
+            ProblemTypes.NoGrant);
 
         Assert.Equal(1, (await fixture.TableShapeAsync(TenantA, "Item")).RowCount);
         Assert.Equal(audits, await fixture.AuditRecordCountAsync(TenantA));
@@ -197,7 +191,7 @@ public sealed class RecordFilterTests(RecordApiFixture fixture) : IClassFixture<
             Assert.Equal(0, page.RootElement.GetProperty("totalCount").GetInt64());
         }
 
-        await AssertProblemAsync(await SendAsync(mallory, "GET", $"{Tickets}/{annas:D}"), HttpStatusCode.NotFound, NotFoundTitle);
+        await AssertProblemAsync(await SendAsync(mallory, "GET", $"{Tickets}/{annas:D}"), ProblemTypes.NotFound);
 
         // The same filter reaches the tickets of a user whose id is plain text.
         using (var page = await ReadJsonAsync(await SendAsync(fern, "GET", Tickets)))
@@ -223,11 +217,10 @@ public sealed class RecordFilterTests(RecordApiFixture fixture) : IClassFixture<
             Assert.Equal(HttpStatusCode.OK, read.StatusCode);
         }
 
-        await AssertProblemAsync(await SendAsync(faye, "GET", $"{Items}/{inSales:D}"), HttpStatusCode.NotFound, NotFoundTitle);
+        await AssertProblemAsync(await SendAsync(faye, "GET", $"{Items}/{inSales:D}"), ProblemTypes.NotFound);
         await AssertProblemAsync(
             await SendAsync(faye, "GET", Items),
-            HttpStatusCode.BadRequest,
-            "A record filter could not be evaluated for these records.");
+            ProblemTypes.InvalidRequest);
 
         // The log names the policy and the grant, never a record value.
         Assert.Contains(
@@ -272,9 +265,9 @@ public sealed class RecordFilterTests(RecordApiFixture fixture) : IClassFixture<
         }
 
         // A job that lists only someone else, and a job that lists nobody, do not exist for ada.
-        await AssertProblemAsync(await SendAsync(adaClient, "GET", $"{Jobs}/{abes:D}"), HttpStatusCode.NotFound, NotFoundTitle);
-        await AssertProblemAsync(await SendAsync(adaClient, "GET", $"{Jobs}/{nobody:D}"), HttpStatusCode.NotFound, NotFoundTitle);
-        await AssertProblemAsync(await SendAsync(abeClient, "GET", $"{Jobs}/{adas:D}"), HttpStatusCode.NotFound, NotFoundTitle);
+        await AssertProblemAsync(await SendAsync(adaClient, "GET", $"{Jobs}/{abes:D}"), ProblemTypes.NotFound);
+        await AssertProblemAsync(await SendAsync(adaClient, "GET", $"{Jobs}/{nobody:D}"), ProblemTypes.NotFound);
+        await AssertProblemAsync(await SendAsync(abeClient, "GET", $"{Jobs}/{adas:D}"), ProblemTypes.NotFound);
 
         // The job exists, so the 404 comes from the filter alone.
         Assert.Equal(1L, await fixture.ScalarAsync(TenantA, $"SELECT count(*) FROM {JobTable} WHERE id = '{abes:D}'"));
@@ -314,12 +307,11 @@ public sealed class RecordFilterTests(RecordApiFixture fixture) : IClassFixture<
     private static List<Guid> Ids(JsonDocument page) =>
         [.. page.RootElement.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).Order()];
 
-    private static async Task AssertProblemAsync(HttpResponseMessage response, HttpStatusCode status, string title)
+    private static async Task AssertProblemAsync(HttpResponseMessage response, ProblemType type)
     {
         using (response)
         {
-            using var problem = await ReadProblemAsync(response, status);
-            Assert.Equal(title, problem.RootElement.GetProperty("title").GetString());
+            using var _ = await ReadProblemAsync(response, type);
         }
     }
 

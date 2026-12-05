@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.RecordApiFixture;
 
@@ -54,8 +55,7 @@ public sealed class WidgetTreePageTests(ProcessStartFixture fixture) : IClassFix
     {
         using var response = await GetAsync("olga", "/api/sites/processes/pages/submissions");
 
-        using var problem = await ReadProblemAsync(response, HttpStatusCode.Forbidden);
-        Assert.Equal("You have no grant for this action.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(response, ProblemTypes.NoGrant);
     }
 
     private static string[] Properties(JsonElement element) => [.. element.EnumerateObject().Select(property => property.Name)];

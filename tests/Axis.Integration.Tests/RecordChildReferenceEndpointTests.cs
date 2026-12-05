@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Axis.Data.Naming;
+using Axis.Hosting.Problems;
 using static Axis.Integration.Tests.RecordApiFixture;
 
 namespace Axis.Integration.Tests;
@@ -71,8 +72,7 @@ public sealed class RecordChildReferenceEndpointTests(RecordApiFixture fixture) 
         var orderId = order.RootElement.GetProperty("id").GetString()!;
 
         using var refused = await DeleteAsync($"{Products}/{desk:D}");
-        using var problem = await ReadProblemAsync(refused, HttpStatusCode.Conflict);
-        Assert.Equal("Another record references this record.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(refused, ProblemTypes.StateConflict);
 
         using var orderDeleted = await DeleteAsync($"{Orders}/{orderId}");
         Assert.Equal(HttpStatusCode.NoContent, orderDeleted.StatusCode);

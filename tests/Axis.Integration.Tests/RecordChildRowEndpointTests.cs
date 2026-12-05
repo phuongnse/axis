@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Axis.Data.Naming;
+using Axis.Hosting.Problems;
 using static Axis.Integration.Tests.RecordApiFixture;
 
 namespace Axis.Integration.Tests;
@@ -84,7 +85,7 @@ public sealed class RecordChildRowEndpointTests(RecordApiFixture fixture) : ICla
 
         using var stale = await PatchAsync(id, """{ "version": 1, "values": { "parts": [{ "name": "C" }] } }""", HttpStatusCode.Conflict);
 
-        Assert.Equal("The record has changed since this version was read.", stale.RootElement.GetProperty("title").GetString());
+        Assert.Equal(ProblemTypes.StaleVersion.TypeUri, stale.RootElement.GetProperty("type").GetString());
         using var afterStale = await GetJsonAsync($"{Items}/{id}");
         Assert.Equal(2, afterStale.RootElement.GetProperty("version").GetInt64());
         Assert.Equal("""[{"name":"A","code":"A"},{"name":"B","code":"B"}]""", afterStale.RootElement.GetProperty("values").GetProperty("parts").GetRawText());
@@ -123,8 +124,7 @@ public sealed class RecordChildRowEndpointTests(RecordApiFixture fixture) : ICla
 
             foreach (var response in new[] { createResponse, updateResponse })
             {
-                using var problem = await ReadProblemAsync(response, HttpStatusCode.Conflict);
-                Assert.Equal("The stored schema does not match the active model.", problem.RootElement.GetProperty("title").GetString());
+                using var _ = await ReadProblemAsync(response, ProblemTypes.StateConflict);
             }
         }
         finally
@@ -172,8 +172,7 @@ public sealed class RecordChildRowEndpointTests(RecordApiFixture fixture) : ICla
         using var request = Request(new HttpMethod(method), path, HostA, body);
         using var response = await fixture.Client.SendAsync(request, CancellationToken);
 
-        using var problem = await ReadProblemAsync(response, HttpStatusCode.NotFound);
-        Assert.Equal("The application has no entity with this name.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(response, ProblemTypes.NotFound);
         Assert.Equal(0, (await fixture.TableShapeAsync(TenantA, "ItemPart")).RowCount);
     }
 

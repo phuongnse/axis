@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.RecordApiFixture;
 
@@ -18,7 +19,6 @@ public sealed class RecordFieldPolicyTests(RecordApiFixture fixture) : IClassFix
     private const string Tickets = "/api/apps/RecordsApp/entities/Ticket/records";
     private const string Orders = "/api/apps/RecordsApp/entities/Order/records";
     private const string Bundles = "/api/apps/RecordsApp/entities/Bundle/records";
-    private const string UnwritableTitle = "You have no grant to write these fields.";
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
@@ -89,8 +89,7 @@ public sealed class RecordFieldPolicyTests(RecordApiFixture fixture) : IClassFix
 
         using var response = await SendAsync(fia, method, path, body);
 
-        using var problem = await ReadProblemAsync(response, HttpStatusCode.Forbidden);
-        Assert.Equal(UnwritableTitle, problem.RootElement.GetProperty("title").GetString());
+        using var problem = await ReadProblemAsync(response, ProblemTypes.NoGrant);
         Assert.Equal(
             ["/values/price", "/values/status"],
             problem.RootElement.GetProperty("errors").EnumerateObject().Select(error => error.Name));

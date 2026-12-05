@@ -71,7 +71,6 @@ public sealed class RecordWriteEndpointTests(RecordApiFixture fixture) : IClassF
 
         using var stale = await PatchJsonAsync(id, """{ "version": 1, "values": { "quantity": 7 } }""", HttpStatusCode.Conflict);
 
-        Assert.Equal("The record has changed since this version was read.", stale.RootElement.GetProperty("title").GetString());
         Assert.Equal(ProblemTypes.StaleVersion.TypeUri, stale.RootElement.GetProperty("type").GetString());
 
         using var cleared = await PatchJsonAsync(id, """{ "version": 2, "values": { "quantity": null } }""", HttpStatusCode.OK);
@@ -264,9 +263,8 @@ public sealed class RecordWriteEndpointTests(RecordApiFixture fixture) : IClassF
             using var request = Request(HttpMethod.Post, Items, HostA, """{ "values": { "name": "Desk" } }""");
             using var response = await fixture.Client.SendAsync(request, CancellationToken);
 
-            using var problem = await ReadProblemAsync(response, HttpStatusCode.Conflict);
+            using var problem = await ReadProblemAsync(response, ProblemTypes.StateConflict);
             Assert.DoesNotContain("extra", problem.RootElement.GetRawText(), StringComparison.OrdinalIgnoreCase);
-            Assert.Equal("The stored schema does not match the active model.", problem.RootElement.GetProperty("title").GetString());
         }
         finally
         {

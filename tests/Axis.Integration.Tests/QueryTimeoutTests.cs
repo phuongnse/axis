@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Axis.Data.Naming;
+using Axis.Hosting.Problems;
 using Axis.Server.Http;
 using Axis.Server.Tests;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -14,7 +15,6 @@ namespace Axis.Integration.Tests;
 
 public sealed class QueryTimeoutTests(RecordApiFixture fixture) : IClassFixture<RecordApiFixture>
 {
-    private const string Title = "The query took too long. Try again or narrow it.";
     private const string Items = "/api/apps/RecordsApp/entities/Item/records";
     private const string ItemNamesRows = "/api/apps/RecordsApp/data-sources/ItemNames/rows";
     private const string SecretName = "Secret desk";
@@ -38,8 +38,7 @@ public sealed class QueryTimeoutTests(RecordApiFixture fixture) : IClassFixture<
             {
                 using var response = await GetAsync(client, path);
 
-                using var problem = await ReadProblemAsync(response, HttpStatusCode.ServiceUnavailable);
-                Assert.Equal(Title, problem.RootElement.GetProperty("title").GetString());
+                using var _ = await ReadProblemAsync(response, ProblemTypes.QueryTimeout);
             }
         }
 

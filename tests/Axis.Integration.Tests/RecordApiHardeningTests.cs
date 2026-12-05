@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Axis.Data.Naming;
+using Axis.Hosting.Problems;
 using static Axis.Integration.Tests.RecordApiFixture;
 
 namespace Axis.Integration.Tests;
@@ -41,9 +42,8 @@ public sealed class RecordApiHardeningTests(RecordApiFixture fixture) : IClassFi
         switch (attempt)
         {
             case "entity":
-                using (var problem = await ReadProblemAsync(response, HttpStatusCode.NotFound))
+                using (var _ = await ReadProblemAsync(response, ProblemTypes.NotFound))
                 {
-                    Assert.Equal("The application has no entity with this name.", problem.RootElement.GetProperty("title").GetString());
                 }
 
                 break;

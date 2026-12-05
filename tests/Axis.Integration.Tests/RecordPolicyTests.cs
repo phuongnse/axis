@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.RecordApiFixture;
 
@@ -15,8 +16,6 @@ public sealed class RecordPolicyTests(RecordApiFixture fixture) : IClassFixture<
 {
     private const string Items = "/api/apps/RecordsApp/entities/Item/records";
     private const string ActiveItems = "/api/apps/RecordsApp/data-sources/ActiveItems/rows";
-    private const string SignInTitle = "Sign in to read or write this data.";
-    private const string ForbiddenTitle = "You have no grant for this action.";
 
     // A body the record API would refuse as 415 if it got that far.
     private const string PlainBody = "{";
@@ -51,7 +50,7 @@ public sealed class RecordPolicyTests(RecordApiFixture fixture) : IClassFixture<
     {
         using var client = fixture.CreateClient();
 
-        await AssertRefusedAsync(client, method, path, body, HttpStatusCode.Unauthorized, SignInTitle);
+        await AssertRefusedAsync(client, method, path, body, ProblemTypes.AuthenticationRequired);
     }
 
     [Theory]
@@ -60,7 +59,7 @@ public sealed class RecordPolicyTests(RecordApiFixture fixture) : IClassFixture<
     {
         using var client = fixture.CreateClient().SignedInAs("manager");
 
-        await AssertRefusedAsync(client, method, path, body, HttpStatusCode.Forbidden, ForbiddenTitle);
+        await AssertRefusedAsync(client, method, path, body, ProblemTypes.NoGrant);
     }
 
     [Fact]
@@ -84,17 +83,17 @@ public sealed class RecordPolicyTests(RecordApiFixture fixture) : IClassFixture<
 
         using (var create = await SendAsync(rita, "POST", Items, """{ "values": { "name": "Chair" } }"""))
         {
-            await AssertProblemAsync(create, HttpStatusCode.Forbidden, ForbiddenTitle);
+            await AssertProblemAsync(create, ProblemTypes.NoGrant);
         }
 
         using (var update = await SendAsync(rita, "PATCH", $"{Items}/{id:D}", """{ "version": 1, "values": { "name": "Table" } }"""))
         {
-            await AssertProblemAsync(update, HttpStatusCode.Forbidden, ForbiddenTitle);
+            await AssertProblemAsync(update, ProblemTypes.NoGrant);
         }
 
         using (var delete = await SendAsync(rita, "DELETE", $"{Items}/{id:D}", null))
         {
-            await AssertProblemAsync(delete, HttpStatusCode.Forbidden, ForbiddenTitle);
+            await AssertProblemAsync(delete, ProblemTypes.NoGrant);
         }
 
         Assert.Equal(1, (await fixture.TableShapeAsync(TenantA, "Item")).RowCount);
@@ -113,7 +112,7 @@ public sealed class RecordPolicyTests(RecordApiFixture fixture) : IClassFixture<
 
         using var list = await SendAsync(uma, "GET", Items, null);
 
-        await AssertProblemAsync(list, HttpStatusCode.Forbidden, ForbiddenTitle);
+        await AssertProblemAsync(list, ProblemTypes.NoGrant);
     }
 
     // dora holds a read grant on ActiveItems and none on Item, its root entity. requester holds both.
@@ -124,7 +123,7 @@ public sealed class RecordPolicyTests(RecordApiFixture fixture) : IClassFixture<
 
         using (var rows = await SendAsync(dora, "GET", ActiveItems, null))
         {
-            await AssertProblemAsync(rows, HttpStatusCode.Forbidden, ForbiddenTitle);
+            await AssertProblemAsync(rows, ProblemTypes.NoGrant);
         }
 
         using var allowed = await SendAsync(fixture.Client, "GET", ActiveItems, null);
@@ -135,24 +134,23 @@ public sealed class RecordPolicyTests(RecordApiFixture fixture) : IClassFixture<
     /// Sends <paramref name="method"/> to <paramref name="path"/> for a stored item, and asserts the
     /// refusal and that the item, its audit records and the item count are unchanged.
     /// </summary>
-    private async Task AssertRefusedAsync(HttpClient client, string method, string path, string? body, HttpStatusCode status, string title)
+    private async Task AssertRefusedAsync(HttpClient client, string method, string path, string? body, ProblemType type)
     {
         await fixture.ResetAsync();
         var id = await fixture.InsertAsync(TenantA, "Item", new Dictionary<string, string?> { ["name"] = "Desk" });
 
         using var response = await SendAsync(client, method, path.Replace("{id}", id.ToString("D"), StringComparison.Ordinal), body, "text/plain");
 
-        await AssertProblemAsync(response, status, title);
+        await AssertProblemAsync(response, type);
         Assert.Equal(1, (await fixture.TableShapeAsync(TenantA, "Item")).RowCount);
         Assert.Empty(await fixture.AuditRecordsAsync(TenantA, id));
         using var stored = await ReadJsonAsync(await SendAsync(fixture.Client, "GET", $"{Items}/{id:D}", null));
         Assert.Equal(1, stored.RootElement.GetProperty("version").GetInt64());
     }
 
-    private static async Task AssertProblemAsync(HttpResponseMessage response, HttpStatusCode status, string title)
+    private static async Task AssertProblemAsync(HttpResponseMessage response, ProblemType type)
     {
-        using var problem = await ReadProblemAsync(response, status);
-        Assert.Equal(title, problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(response, type);
     }
 
     private static async Task<HttpResponseMessage> SendAsync(

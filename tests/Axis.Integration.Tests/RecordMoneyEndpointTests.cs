@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Axis.Data.Naming;
 using Axis.Data.Records;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.RecordApiFixture;
 
@@ -71,8 +72,7 @@ public sealed class RecordMoneyEndpointTests(RecordApiFixture fixture) : IClassF
 
         using var response = await SendAsync(manager, HttpMethod.Post, Expenses, """{ "values": { "title": "Taxi", "amountVnd": 1 } }""");
 
-        using var problem = await ReadProblemAsync(response, HttpStatusCode.Forbidden);
-        Assert.Equal("You have no grant for this action.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(response, ProblemTypes.NoGrant);
         Assert.Equal(0, (await fixture.TableShapeAsync(TenantA, "Expense")).RowCount);
     }
 
