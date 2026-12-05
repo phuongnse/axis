@@ -549,13 +549,13 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
 
     const cards = screen.getAllByTestId('studio-scenario-step')
     expect(cards).toHaveLength(2)
-    expect(cards[1]).toHaveTextContent('Step 2')
+    expect(cards[1]).toHaveTextContent(text('shell.studio.scenario.step', { number: 2 }))
     await userEvent.click(within(cards[1]).getByRole('button', { name: text('shell.studio.scenario.remove') }))
 
     expect(onChange).toHaveBeenLastCalledWith('/steps/1', undefined)
     const remaining = screen.getAllByTestId('studio-scenario-step')
     expect(remaining).toHaveLength(1)
-    expect(remaining[0]).toHaveTextContent('Step 1')
+    expect(remaining[0]).toHaveTextContent(text('shell.studio.scenario.step', { number: 1 }))
     expect(screen.getByRole('textbox', { name: text('shell.studio.field.scenario.steps.by') })).toHaveValue('PT1H')
   })
 

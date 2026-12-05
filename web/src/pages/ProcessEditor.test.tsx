@@ -36,6 +36,13 @@ const vietnamese: Record<string, string> = platformVietnamese
 const label = (path: string) => english[`shell.studio.field.process.${path}`]
 const help = (path: string) => english[`shell.studio.field.process.${path}.help`]
 
+/**
+ * A pattern for the start of a text. A radio's name also holds its help, so a radio is matched by the start of its label.
+ */
+function startsWith(value: string): RegExp {
+  return new RegExp(`^${escapeRegExp(value)}`)
+}
+
 /** Every path of the process file that the editor draws a field or a group for, see docs/reference/studio-resource-form.md#fields. */
 const drawnPaths = [
   'name',
@@ -388,7 +395,11 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
       expect(within(card).getByTestId(`studio-field-${field}`)).toBeVisible()
     }
     expect(within(card).getByRole('textbox', { name: label('steps.dueIn') })).toHaveValue('P3D')
-    expect(within(card).getByRole('radio', { name: /^User/ })).toBeChecked()
+    expect(
+      within(card).getByRole('radio', {
+        name: startsWith(text('shell.studio.field.process.steps.assignee.mode.user')),
+      }),
+    ).toBeChecked()
     expect(within(card).getByRole('button', { name: text('shell.studio.process.addOutcome') })).toBeVisible()
   })
 
@@ -487,7 +498,13 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
       field(`${notify}/to`).getByRole('button', { name: text('shell.studio.process.addRecipient') }),
     )
     // The radio input of a button group has no pointer events, so the click goes to its label.
-    await userEvent.click(field(`${notify}/to/0`).getByRole('radio', { name: /^Role/ }).closest('label')!)
+    await userEvent.click(
+      field(`${notify}/to/0`)
+        .getByRole('radio', {
+          name: startsWith(text('shell.studio.field.process.steps.escalations.notify.to.kind.role')),
+        })
+        .closest('label')!,
+    )
     await chooseOption('finance-reviewer', screen.getByTestId(`studio-field-${notify}/to/0/role`))
     await userEvent.click(
       field(`${notify}/channels`).getByRole('checkbox', { name: text('shell.studio.process.channelInApp') }),
@@ -534,7 +551,11 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
 
     // The task's own assignee stays a user while the escalation's group switches.
     const reassign = field('/steps/1/escalations/0/reassign')
-    await userEvent.click(reassign.getByRole('radio', { name: /^Role/ }))
+    await userEvent.click(
+      reassign.getByRole('radio', {
+        name: startsWith(text('shell.studio.field.process.steps.escalations.reassign.mode.role')),
+      }),
+    )
     await chooseOption('finance-reviewer', screen.getByTestId('studio-field-/steps/1/escalations/0/reassign/role'))
     expect((stepOf(latest, 1).escalations as Record<string, unknown>[])[0].reassign).toEqual({
       role: 'finance-reviewer',
@@ -667,7 +688,9 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
   it('shows a process without a subject in parameters mode', () => {
     renderEditor({ ...process, entity: undefined, parameters: [{ name: 'daysOverdue', type: 'integer' }] })
 
-    expect(screen.getByRole('radio', { name: /^Parameters/ })).toBeChecked()
+    expect(
+      screen.getByRole('radio', { name: startsWith(text('shell.studio.field.process.subject.parameters')) }),
+    ).toBeChecked()
     expect(screen.getByRole('textbox', { name: label('parameters.name') })).toHaveValue('daysOverdue')
     expect(screen.getByTestId('studio-field-/parameters')).toBeVisible()
   })
@@ -1022,19 +1045,13 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
       ],
     })
 
-    expect(within(screen.getByTestId('studio-step-0')).getByRole('radio', { name: /^Until/ })).toBeChecked()
-    expect(
-      within(screen.getByTestId('studio-step-1')).getByRole('radio', {
-        name: new RegExp(`^${escapeRegExp(text('shell.studio.field.process.steps.timer.mode.wait'))}`),
-      }),
-    ).toBeChecked()
-    expect(
-      within(screen.getByTestId('studio-step-2')).getByRole('radio', {
-        name: new RegExp(`^${escapeRegExp(text('shell.studio.field.process.steps.timer.mode.wait'))}`),
-      }),
-    ).toBeChecked()
+    const until = startsWith(text('shell.studio.field.process.steps.timer.mode.until'))
+    const wait = startsWith(text('shell.studio.field.process.steps.timer.mode.wait'))
+    expect(within(screen.getByTestId('studio-step-0')).getByRole('radio', { name: until })).toBeChecked()
+    expect(within(screen.getByTestId('studio-step-1')).getByRole('radio', { name: wait })).toBeChecked()
+    expect(within(screen.getByTestId('studio-step-2')).getByRole('radio', { name: wait })).toBeChecked()
 
-    await userEvent.click(within(screen.getByTestId('studio-step-1')).getByRole('radio', { name: /^Until/ }))
+    await userEvent.click(within(screen.getByTestId('studio-step-1')).getByRole('radio', { name: until }))
     expect(stepOf(latest, 1)).toEqual({ name: 'b', type: 'timer', until: 'x', next: 'a' })
   })
 

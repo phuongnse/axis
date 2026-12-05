@@ -222,7 +222,11 @@ describe('ExpressionEditor checks', () => {
     renderEditor('title > 5')
     await waitFor(() => expect(answers).toHaveLength(1))
     answers[0](json({ type: 'boolean', diagnostics: [] }))
-    await waitFor(() => expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no'))
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent(
+        text('shell.studio.expression.gives', { type: text('shell.studio.expression.type.boolean') }),
+      ),
+    )
 
     editTo('title > 5 and')
     await waitFor(() => expect(answers).toHaveLength(2))
@@ -230,11 +234,17 @@ describe('ExpressionEditor checks', () => {
     await waitFor(() => expect(answers).toHaveLength(3))
 
     answers[2](json({ type: 'boolean', diagnostics: [] }))
-    await waitFor(() => expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no'))
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent(
+        text('shell.studio.expression.gives', { type: text('shell.studio.expression.type.boolean') }),
+      ),
+    )
     answers[1](json({ type: null, diagnostics: [{ code: 'AXC0030', message: 'Old.', start: 0, end: 5 }] }))
 
     await expectNothingHappened(() => {
-      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no')
+      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent(
+        text('shell.studio.expression.gives', { type: text('shell.studio.expression.type.boolean') }),
+      )
       expect(screen.queryByTestId('studio-expression-error')).not.toBeInTheDocument()
       expect(underlined()).toHaveLength(0)
     })
@@ -272,18 +282,26 @@ describe('ExpressionEditor checks', () => {
       }),
     )
     const onChange = renderEditor('title > 5')
-    await waitFor(() => expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no'))
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent(
+        text('shell.studio.expression.gives', { type: text('shell.studio.expression.type.boolean') }),
+      ),
+    )
 
     editTo('title > 50')
     await waitFor(() => expect(calls).toBe(2))
     await expectNothingHappened(() =>
-      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no'),
+      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent(
+        text('shell.studio.expression.gives', { type: text('shell.studio.expression.type.boolean') }),
+      ),
     )
 
     editTo('title > 500')
     await waitFor(() => expect(calls).toBe(3))
     await expectNothingHappened(() =>
-      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no'),
+      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent(
+        text('shell.studio.expression.gives', { type: text('shell.studio.expression.type.boolean') }),
+      ),
     )
     expect(onChange).toHaveBeenLastCalledWith(path, 'title > 500')
   })
@@ -312,11 +330,17 @@ describe('ExpressionEditor checks', () => {
     renderEditor('title > 5')
 
     await waitFor(() =>
-      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Needs to give yes or no'),
+      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent(
+        text('shell.studio.expression.needs', { type: text('shell.studio.expression.type.boolean') }),
+      ),
     )
     await waitFor(() => expect(answers).toHaveLength(1))
     answers[0](json({ type: 'boolean', diagnostics: [] }))
-    await waitFor(() => expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no'))
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent(
+        text('shell.studio.expression.gives', { type: text('shell.studio.expression.type.boolean') }),
+      ),
+    )
     expect(screen.getByTestId('studio-expression-type')).not.toHaveTextContent('Needs')
   })
 
@@ -352,7 +376,11 @@ describe('ExpressionEditor checks', () => {
       routes(() => json({ type: 'boolean', diagnostics: [] })),
     )
     const onChange = renderEditor('title > 5')
-    await waitFor(() => expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no'))
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent(
+        text('shell.studio.expression.gives', { type: text('shell.studio.expression.type.boolean') }),
+      ),
+    )
     expect(onChange).not.toHaveBeenCalled()
   })
 })
@@ -994,7 +1022,11 @@ describe('ExpressionEditor reading', () => {
     })
 
     const line = await screen.findByTestId('studio-expression-reading')
-    await waitFor(() => expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no'))
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent(
+        text('shell.studio.expression.gives', { type: text('shell.studio.expression.type.boolean') }),
+      ),
+    )
     expect(line.compareDocumentPosition(screen.getByTestId('studio-expression-type'))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     )
@@ -1088,7 +1120,11 @@ describe('ExpressionEditor reading', () => {
     mountReading('en')
 
     await screen.findByTestId('studio-expression-reading')
-    await waitFor(() => expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no'))
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent(
+        text('shell.studio.expression.gives', { type: text('shell.studio.expression.type.boolean') }),
+      ),
+    )
 
     scopeAnswer = () => json({ type: 'boolean', fields: [], functions: [] })
     act(() => editTo('urgent'))

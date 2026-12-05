@@ -845,7 +845,9 @@ describe('ConnectorEditor blocks', () => {
     const first = screen.getByTestId('studio-operation-0')
     const second = screen.getByTestId('studio-operation-1')
     expect(within(first).getByRole('heading', { level: 3, name: 'createPurchaseOrder' })).toBeInTheDocument()
-    expect(within(second).getByRole('heading', { level: 3, name: 'Operation 2' })).toBeInTheDocument()
+    expect(
+      within(second).getByRole('heading', { level: 3, name: text('shell.studio.connector.operation', { number: 2 }) }),
+    ).toBeInTheDocument()
     expect(titleRowOf(first)).toHaveStyle({ borderBottom: rule })
     expect(titleRowOf(second)).toHaveStyle({ borderBottom: rule })
     expect(first.previousElementSibling).toBeNull()
