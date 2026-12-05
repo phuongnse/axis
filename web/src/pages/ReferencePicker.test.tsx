@@ -13,6 +13,7 @@ import type { JsonSchema } from '../platform/studioSchemas'
 import { ThemeModeProvider } from '../platform/theme'
 import { useThemeMode } from '../platform/themeMode'
 import { compactGroupOf, selectRoot } from '../test/antd'
+import { text } from '../test/texts'
 import { ReferencePicker } from './ReferencePicker'
 import { SchemaForm } from './SchemaForm'
 
@@ -32,7 +33,7 @@ const names: StudioNames = {
       id: '2',
       name: 'Customer',
       module: null,
-      fields: [{ name: 'Email', type: 'text', target: null, values: null, unique: false }],
+      fields: [{ name: 'Contact', type: 'text', target: null, values: null, unique: false }],
     },
     { id: '5', name: 'Supplier', labelKey: 'entities.supplier.label', module: null, fields: [] },
     { id: '6', name: 'Vendor', labelKey: 'entities.vendor.label', module: null, fields: [] },
@@ -96,12 +97,12 @@ const schema: JsonSchema = {
   },
 }
 
-// A widget names its data source at `dataSource`. Its measure and the keys of its parameters name parts of it.
+// A widget names its data source at `dataSource`. Its metric and the keys of its parameters name parts of it.
 const widgetSchema: JsonSchema = {
   type: 'object',
   properties: {
     dataSource: { type: 'string', 'x-axis-reference': 'dataSource' },
-    measure: { type: 'string', 'x-axis-reference': { part: 'column', of: '1/dataSource' } },
+    metric: { type: 'string', 'x-axis-reference': { part: 'column', of: '1/dataSource' } },
     parameters: {
       type: 'object',
       propertyNames: { type: 'string', 'x-axis-reference': { part: 'parameter', of: '2/dataSource' } },
@@ -243,8 +244,8 @@ describe.each(['light', 'dark'])('ReferencePicker in %s mode', (mode) => {
       <ThemeModeProvider>
         <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
           <ReferencePicker
-            name="Find a step"
-            placeholder="Find a step"
+            name={text('shell.inspector.graph.findStep')}
+            placeholder={text('shell.inspector.graph.findStep')}
             width={200}
             required
             value={undefined}
@@ -258,7 +259,7 @@ describe.each(['light', 'dark'])('ReferencePicker in %s mode', (mode) => {
       </ThemeModeProvider>,
     )
 
-    const picker = screen.getByRole('combobox', { name: 'Find a step' })
+    const picker = screen.getByRole('combobox', { name: text('shell.inspector.graph.findStep') })
     await userEvent.type(picker, 'amou')
     expect(screen.queryByRole('option', { name: 'Submit request' })).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('option', { name: 'Check the amount' }))
@@ -271,7 +272,7 @@ describe.each(['light', 'dark'])('ReferencePicker in %s mode', (mode) => {
 
     const unknown = screen.getByTestId('studio-reference-unknown')
     expect(unknown).toHaveTextContent('Gone')
-    expect(unknown).toHaveTextContent('unknown')
+    expect(unknown).toHaveTextContent(text('shell.studio.unknownName'))
 
     await userEvent.click(screen.getByRole('combobox', { name: 'entity' }))
     expect(screen.getAllByTestId('studio-reference-unknown')).toHaveLength(2)
@@ -294,11 +295,11 @@ describe.each(['light', 'dark'])('ReferencePicker in %s mode', (mode) => {
 
     expect(screen.getByRole('option', { name: 'Id' })).toBeInTheDocument()
     expect(screen.getByRole('option', { name: 'Total' })).toBeInTheDocument()
-    expect(screen.queryByRole('option', { name: 'Email' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: 'Contact' })).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('option', { name: 'Id' }))
     expect(onChange).not.toHaveBeenCalled()
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.list.done') }))
     expect(onChange).toHaveBeenLastCalledWith('/grants/0', { entity: 'Order', fields: ['Id'] })
   })
 
@@ -334,11 +335,11 @@ describe.each(['light', 'dark'])('ReferencePicker in %s mode', (mode) => {
   it('shows no Open link on a text key, which names no resource', () => {
     const textSchema: JsonSchema = {
       type: 'object',
-      properties: { text: { type: 'string', 'x-axis-reference': 'text' } },
+      properties: { labelKey: { type: 'string', 'x-axis-reference': 'text' } },
     }
-    renderForm({ text: 'entities.supplier.label' }, true, textSchema, 'Shop')
+    renderForm({ labelKey: 'entities.supplier.label' }, true, textSchema, 'Shop')
 
-    expect(screen.getByRole('combobox', { name: 'text' })).toBeVisible()
+    expect(screen.getByRole('combobox', { name: 'labelKey' })).toBeVisible()
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
   })
 
@@ -368,14 +369,14 @@ describe.each(['light', 'dark'])('ReferencePicker in %s mode', (mode) => {
   })
 
   it('lists the columns of the data source that the widget names', async () => {
-    const onChange = renderForm({ dataSource: 'Orders', measure: 'openCount' }, true, widgetSchema)
+    const onChange = renderForm({ dataSource: 'Orders', metric: 'openCount' }, true, widgetSchema)
 
-    await userEvent.click(screen.getByRole('combobox', { name: 'measure' }))
+    await userEvent.click(screen.getByRole('combobox', { name: 'metric' }))
     expect(screen.getByRole('option', { name: 'region' })).toBeInTheDocument()
     expect(screen.queryByRole('option', { name: 'status' })).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('option', { name: 'region' }))
-    expect(onChange).toHaveBeenLastCalledWith('/measure', 'region')
+    expect(onChange).toHaveBeenLastCalledWith('/metric', 'region')
   })
 
   it('shows a map with marked keys as rows with a key picker', async () => {
@@ -396,11 +397,15 @@ describe.each(['light', 'dark'])('ReferencePicker in %s mode', (mode) => {
     const onChange = renderForm({ dataSource: 'Orders', parameters: { status: 'open' } }, true, widgetSchema)
     const group = screen.getByRole('group', { name: 'parameters' })
 
-    await userEvent.click(within(group).getByRole('button', { name: 'Add' }))
+    await userEvent.click(within(group).getByRole('button', { name: text('shell.studio.addItem') }))
     expect(onChange).toHaveBeenLastCalledWith('/parameters', { status: 'open', limit: 0 })
-    expect(within(group).getByRole('button', { name: 'Add' }).closest('legend')).not.toBeNull()
+    expect(
+      within(group)
+        .getByRole('button', { name: text('shell.studio.addItem') })
+        .closest('legend'),
+    ).not.toBeNull()
 
-    await userEvent.click(within(group).getAllByRole('button', { name: 'Remove' })[0])
+    await userEvent.click(within(group).getAllByRole('button', { name: text('shell.studio.removeItem') })[0])
     expect(onChange).toHaveBeenLastCalledWith('/parameters/status', undefined)
   })
 
@@ -425,7 +430,7 @@ describe.each(['light', 'dark'])('ReferencePicker in %s mode', (mode) => {
   it('disables Add when every name is used', () => {
     renderForm({ dataSource: 'Orders', parameters: { status: 'a', limit: 'b' } }, true, widgetSchema)
 
-    expect(screen.getByRole('button', { name: 'Add' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: text('shell.studio.addItem') })).toBeDisabled()
   })
 
   it('edits a name entry of alternatives as a text box and sends an object entry to the JSON view', async () => {
@@ -438,7 +443,7 @@ describe.each(['light', 'dark'])('ReferencePicker in %s mode', (mode) => {
     await userEvent.type(screen.getByRole('textbox', { name: 'groupBy 1' }), 'x')
     expect(onChange).toHaveBeenLastCalledWith('/groupBy/0', 'statusx')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.addItem') }))
     expect(onChange).toHaveBeenLastCalledWith('/groupBy', ['status', { field: 'placedOn', bucket: 'month' }, ''])
   })
 })

@@ -12,6 +12,7 @@ import { ThemeModeProvider } from '../platform/theme'
 import { useThemeMode } from '../platform/themeMode'
 import { buttonColor, buttonVariant, chooseOption, optionTexts } from '../test/antd'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
+import { text } from '../test/texts'
 import { SeedGrid } from './SeedGrid'
 
 const fields: SeedField[] = [
@@ -99,10 +100,10 @@ function renderEditing(address = '/') {
 
 /** Filters the grid on a text column that is `value`. */
 async function filterOn(column: string, operator: string, value: string) {
-  await userEvent.click(screen.getByRole('button', { name: 'Filter' }))
+  await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
   await pick('Column', 0, column)
   await pick('Operator', 0, operator)
-  await userEvent.type(within(dialog()).getByRole('textbox', { name: 'Value' }), value)
+  await userEvent.type(within(dialog()).getByRole('textbox', { name: text('shell.table.filterValue') }), value)
   await clickInDialog('Apply')
 }
 
@@ -161,7 +162,7 @@ describe('SeedGrid', () => {
     renderGrid(vi.fn(), [{ id: 'a', values: {} }])
 
     const cell = screen.getByTestId('studio-field-/records/0/values/code')
-    expect(within(cell).getByTestId('studio-seed-problem')).toHaveTextContent('Enter a value.')
+    expect(within(cell).getByTestId('studio-seed-problem')).toHaveTextContent(text('shell.studio.seed.required'))
   })
 
   it('removes the key when a cell is cleared and sets a typed number', async () => {
@@ -181,7 +182,7 @@ describe('SeedGrid', () => {
   it('adds a record with a new id and deletes a record by its index', async () => {
     const onChange = renderGrid()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add record' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.seed.addRecord') }))
     const [pointer, next] = onChange.mock.calls[0] as [string, { id: string; values: object }[]]
     expect(pointer).toBe('/records')
     expect(next).toHaveLength(3)
@@ -189,7 +190,11 @@ describe('SeedGrid', () => {
     expect(next[2].id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/)
     expect(next[2].values).toEqual({})
 
-    await userEvent.click(within(screen.getAllByTestId('studio-seed-row')[1]).getByRole('button', { name: 'Delete' }))
+    await userEvent.click(
+      within(screen.getAllByTestId('studio-seed-row')[1]).getByRole('button', {
+        name: text('shell.studio.seed.removeRecord'),
+      }),
+    )
     expect(onChange).toHaveBeenLastCalledWith('/records/1', undefined)
   })
 
@@ -198,10 +203,10 @@ describe('SeedGrid', () => {
     renderGrid()
 
     const row = screen.getAllByTestId('studio-seed-row')[0]
-    const button = within(row).getByRole('button', { name: 'Delete' })
+    const button = within(row).getByRole('button', { name: text('shell.studio.seed.removeRecord') })
     expect(button.querySelector('.anticon-delete')).not.toBeNull()
     expect(within(row).getAllByRole('cell').at(-1)).toContainElement(button)
-    expect(screen.getByRole('columnheader', { name: 'Actions' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: text('shell.table.rowActions') })).toBeInTheDocument()
 
     await user.hover(button)
     expect(await screen.findByRole('tooltip')).toHaveTextContent(/^Delete$/)
@@ -213,17 +218,17 @@ describe('SeedGrid', () => {
     const part = screen.getByTestId('studio-section-records')
     const body = screen.getByTestId('studio-field-/records')
     const actions = within(body).getByTestId('axis-table-actions')
-    const add = within(actions).getByRole('button', { name: 'Add record' })
+    const add = within(actions).getByRole('button', { name: text('shell.studio.seed.addRecord') })
     expect(buttonColor(add)).toBe('primary')
     expect(buttonVariant(add)).toBe('outlined')
-    expect(within(part).getAllByRole('button', { name: 'Add record' })).toHaveLength(1)
+    expect(within(part).getAllByRole('button', { name: text('shell.studio.seed.addRecord') })).toHaveLength(1)
     expect(within(part).queryByRole('heading', { name: /Add record/ })).toBeNull()
   })
 
   it('keeps Add record off when the editor is read-only', () => {
     renderGrid(vi.fn(), records, true)
 
-    expect(screen.getByRole('button', { name: 'Add record' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: text('shell.studio.seed.addRecord') })).toBeDisabled()
   })
 
   describe('filter', () => {
@@ -233,12 +238,12 @@ describe('SeedGrid', () => {
     it('offers the ID and every column that a seed may set, each by its kind of value', async () => {
       renderEditing()
 
-      await userEvent.click(screen.getByRole('button', { name: 'Filter' }))
-      await userEvent.click(within(dialog()).getByRole('combobox', { name: 'Column' }))
+      await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
+      await userEvent.click(within(dialog()).getByRole('combobox', { name: text('shell.table.filterColumn') }))
       const offered = optionTexts()
       expect(offered).toEqual(['ID', 'code', 'size', 'price', 'cost', 'active', 'status', 'due', 'closedAt', 'manager'])
       await chooseOption('status')
-      await userEvent.click(within(dialog()).getByRole('combobox', { name: 'Value' }))
+      await userEvent.click(within(dialog()).getByRole('combobox', { name: text('shell.table.filterValue') }))
       expect(optionTexts()).toContain('Closed')
     })
 
@@ -263,7 +268,7 @@ describe('SeedGrid', () => {
       expect(shownCodes().map((input) => (input as HTMLInputElement).value)).toEqual(['ENG'])
       expect(draft()[0].values.code).toBe('FINX')
 
-      await userEvent.click(screen.getByRole('button', { name: 'Clear all' }))
+      await userEvent.click(screen.getByRole('button', { name: text('shell.table.filterClearAll') }))
       expect(shownCodes().map((input) => (input as HTMLInputElement).value)).toEqual(['FINX', 'ENG'])
     })
 
@@ -272,7 +277,7 @@ describe('SeedGrid', () => {
       await filterOn('code', 'is', 'ENG')
       expect(shownCodes()).toHaveLength(1)
 
-      await userEvent.click(screen.getByRole('button', { name: 'Add record' }))
+      await userEvent.click(screen.getByRole('button', { name: text('shell.studio.seed.addRecord') }))
 
       expect(draft()).toHaveLength(3)
       expect(screen.getAllByTestId('studio-seed-row')).toHaveLength(2)
