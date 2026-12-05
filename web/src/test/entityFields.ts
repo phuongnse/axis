@@ -26,15 +26,12 @@ export function entityFieldNames(): string[] {
 }
 
 /** Finds the icon button `action` in the row of field `index`, unclicked. Its name is its tooltip. */
-export async function entityFieldButton(
-  index: number,
-  action: 'Move up' | 'Move down' | 'Delete',
-): Promise<HTMLElement> {
+export async function entityFieldButton(index: number, action: string): Promise<HTMLElement> {
   return within(await entityFieldRow(index)).getByRole('button', { name: action })
 }
 
 /** Clicks `action`, an icon button in the row of field `index`. */
-export async function entityFieldAction(index: number, action: 'Move up' | 'Move down' | 'Delete'): Promise<void> {
+export async function entityFieldAction(index: number, action: string): Promise<void> {
   await userEvent.click(await entityFieldButton(index, action))
 }
 
