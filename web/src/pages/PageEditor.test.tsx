@@ -9,7 +9,7 @@ import { antThemeFor } from '../platform/antTheme'
 import { designTokensFor } from '../platform/designTokens'
 import { setAt } from '../platform/jsonPatch'
 import { TextProvider } from '../platform/TextProvider'
-import type { StudioNames } from '../platform/studio'
+import { languageName, type StudioNames } from '../platform/studio'
 import { StudioNamesContext } from '../platform/studioNames'
 import { ThemeModeProvider } from '../platform/theme'
 import { useThemeMode } from '../platform/themeMode'
@@ -180,7 +180,7 @@ describe.each(['light', 'dark'])('PageEditor in %s mode', (mode) => {
     expect(screen.getByRole('textbox', { name: text('shell.studio.field.page.name') })).toBeVisible()
     expect(screen.getByRole('textbox', { name: text('shell.studio.field.page.name') })).toHaveValue('ReviewList')
     expect(screen.getByTestId('studio-field-/title')).toBeVisible()
-    expect(screen.getAllByRole('textbox', { name: text('shell.locale.en') })[0]).toBeVisible()
+    expect(screen.getAllByRole('textbox', { name: languageName('en', 'en') })[0]).toBeVisible()
     expect(screen.getByTestId('studio-widget-/widgets/0')).toBeVisible()
     expect(screen.getByTestId('studio-widget-/widgets/0')).toHaveTextContent('form, PurchaseRequest')
     expect(screen.getByTestId('studio-field-/widgets/0/type')).toBeVisible()
@@ -203,7 +203,7 @@ describe('PageEditor page', () => {
     renderEditor(page(table))
 
     const title = within(screen.getByTestId('studio-field-/title'))
-    expect(title.getByRole('textbox', { name: text('shell.locale.en') })).toHaveValue('Review')
+    expect(title.getByRole('textbox', { name: languageName('en', 'en') })).toHaveValue('Review')
     expect(title.queryByRole('textbox', { name: 'Vietnamese' })).toBeNull()
     expect(title.queryByRole('textbox', { name: text('shell.studio.labelKey') })).toBeNull()
   })
@@ -212,7 +212,7 @@ describe('PageEditor page', () => {
     renderEditor(page(table, { description: { textKey: 'pages.review.description' } }))
 
     const description = screen.getByTestId('studio-field-/description')
-    const box = within(description).getByRole('textbox', { name: text('shell.locale.en') })
+    const box = within(description).getByRole('textbox', { name: languageName('en', 'en') })
     expect(box).toHaveValue('Where requests wait')
     for (const before of ['/name', '/title']) {
       expect(
@@ -681,7 +681,7 @@ describe('PageEditor form panel', () => {
     expect(screen.getByTestId('studio-field-/widgets/0/actions/0/process')).toHaveTextContent('PurchaseRequestApproval')
     expect(
       within(screen.getByTestId('studio-field-/widgets/0/actions/0/label')).getByRole('textbox', {
-        name: text('shell.locale.en'),
+        name: languageName('en', 'en'),
       }),
     ).toHaveValue('Review')
   })
@@ -1973,7 +1973,7 @@ describe('PageEditor container panels', () => {
     const onChange = await open(tabs)
 
     const label = within(screen.getByTestId('studio-field-/widgets/0/tabs/1/label'))
-    await userEvent.type(label.getByRole('textbox', { name: text('shell.locale.en') }), 'S')
+    await userEvent.type(label.getByRole('textbox', { name: languageName('en', 'en') }), 'S')
 
     expect(labelContext.onTextsChange).toHaveBeenCalledWith('/widgets/0/tabs/1/label', 'tabs.two', { en: 'S', vi: '' })
     expect(onChange).not.toHaveBeenCalled()
@@ -2021,7 +2021,7 @@ describe('PageEditor container panels', () => {
     await open(section)
 
     const title = within(screen.getByTestId('studio-field-/widgets/0/title'))
-    expect(title.getByRole('textbox', { name: text('shell.locale.en') })).toHaveValue('Review')
+    expect(title.getByRole('textbox', { name: languageName('en', 'en') })).toHaveValue('Review')
     expect(title.queryByRole('textbox', { name: 'Vietnamese' })).toBeNull()
   })
 
@@ -2078,7 +2078,7 @@ describe('PageEditor container panels', () => {
     // An edit of a section is a write at one key of it, so the other keys stay in the saved file.
     const sectionChange = await open(section)
     const key = within(screen.getByTestId('studio-field-/widgets/0/title')).getByRole('textbox', {
-      name: text('shell.locale.en'),
+      name: languageName('en', 'en'),
     })
     await userEvent.type(key, '!')
     await userEvent.click(
@@ -2095,7 +2095,7 @@ describe('PageEditor container panels', () => {
     const onChange = await open(section)
 
     const title = within(screen.getByTestId('studio-field-/widgets/0/title'))
-    await userEvent.type(title.getByRole('textbox', { name: text('shell.locale.en') }), '!')
+    await userEvent.type(title.getByRole('textbox', { name: languageName('en', 'en') }), '!')
 
     expect(labelContext.onTextsChange).toHaveBeenCalledWith('/widgets/0/title', 'pages.review.title', {
       en: 'Review!',

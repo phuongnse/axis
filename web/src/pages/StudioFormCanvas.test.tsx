@@ -5,12 +5,13 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import type { EntityWidgetMetadata, FieldMetadata, FieldType } from '../platform/site'
-import type {
-  StudioDiagnostic,
-  StudioNames,
-  StudioReference,
-  StudioResourceItem,
-  StudioResourceReferences,
+import {
+  languageName,
+  type StudioDiagnostic,
+  type StudioNames,
+  type StudioReference,
+  type StudioResourceItem,
+  type StudioResourceReferences,
 } from '../platform/studio'
 import { studioResourceAddress } from '../platform/studioAddress'
 import { StudioNamesContext } from '../platform/studioNames'
@@ -598,7 +599,7 @@ describe('the Design tab of a form', () => {
 
     const panel = screen.getByTestId('studio-design-panel')
     const title = within(panel).getByTestId('studio-field-/steps/1/title')
-    expect(within(title).getByRole('textbox', { name: text('shell.locale.en') })).toHaveValue('Add details')
+    expect(within(title).getByRole('textbox', { name: languageName('en', 'en') })).toHaveValue('Add details')
     expect(within(title).queryByRole('textbox', { name: text('shell.studio.labelKey') })).toBeNull()
     expect(steps.querySelectorAll('[aria-current]')).toHaveLength(1)
     expect(steps.querySelectorAll('li')[1]).toHaveAttribute('aria-current', 'step')
@@ -615,7 +616,7 @@ describe('the Design tab of a form', () => {
     await userEvent.click(first)
 
     const title = within(screen.getByTestId('studio-design-panel')).getByTestId('studio-field-/steps/0/title')
-    expect(within(title).getByRole('textbox', { name: text('shell.locale.en') })).toHaveValue('Describe the problem')
+    expect(within(title).getByRole('textbox', { name: languageName('en', 'en') })).toHaveValue('Describe the problem')
 
     // A field inside the shown step takes the selection. A click on the step takes it back.
     await userEvent.click(await within(canvas).findByRole('group', { name: 'title' }))
@@ -640,7 +641,7 @@ describe('the Design tab of a form', () => {
     const panel = screen.getByTestId('studio-design-panel')
     expect(
       within(within(panel).getByTestId('studio-field-/sections/1/title')).getByRole('textbox', {
-        name: text('shell.locale.en'),
+        name: languageName('en', 'en'),
       }),
     ).toHaveValue('The details')
     expect(

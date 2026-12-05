@@ -7,7 +7,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { platformCatalog, text } from '../test/texts'
 import { designTokensFor } from '../platform/designTokens'
 import { TextProvider } from '../platform/TextProvider'
-import type { StudioNames } from '../platform/studio'
+import { languageName, type StudioNames } from '../platform/studio'
 import { StudioNamesContext } from '../platform/studioNames'
 import { ThemeModeProvider } from '../platform/theme'
 import { useThemeMode } from '../platform/themeMode'
@@ -251,7 +251,7 @@ describe('FormSteps', () => {
     expect(
       within(row).getByRole('group', { name: text('shell.studio.field.form.steps.title') }),
     ).toHaveAccessibleDescription(platformEnglish['shell.studio.field.form.steps.title.help'])
-    expect(within(row).getByRole('textbox', { name: text('shell.locale.en') })).toHaveValue('Decision')
+    expect(within(row).getByRole('textbox', { name: languageName('en', 'en') })).toHaveValue('Decision')
   })
 
   it('leaves steps that are not a list to the JSON view', () => {

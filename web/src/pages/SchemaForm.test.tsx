@@ -8,7 +8,13 @@ import platformVietnamese from '../../../src/Axis.Presentation/Texts/vi.json'
 import { designTokensFor } from '../platform/designTokens'
 import { setAt } from '../platform/jsonPatch'
 import { policyKeyedLists } from '../platform/layerMarks'
-import type { StudioBindings, StudioCatalog, StudioFolderRelaxedPoint, StudioNames } from '../platform/studio'
+import {
+  languageName,
+  type StudioBindings,
+  type StudioCatalog,
+  type StudioFolderRelaxedPoint,
+  type StudioNames,
+} from '../platform/studio'
 import { StudioBindingsContext, StudioCatalogContext, StudioRelaxedContext } from '../platform/studioCatalog'
 import { StudioNamesContext } from '../platform/studioNames'
 import { loadKindSchema, resolveSchema, type JsonSchema } from '../platform/studioSchemas'
@@ -312,7 +318,7 @@ describe('SchemaForm sections', () => {
       ).not.toBe(0)
     }
 
-    await userEvent.type(within(description).getByRole('textbox', { name: text('shell.locale.en') }), 'x')
+    await userEvent.type(within(description).getByRole('textbox', { name: languageName('en', 'en') }), 'x')
     expect(labelContext.onTextsChange).toHaveBeenCalledWith(
       '/description',
       'roles.approver.description',
