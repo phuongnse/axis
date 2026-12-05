@@ -215,7 +215,7 @@ A page with a band starts with a header band on `surface` across the page area, 
 below it. It says what the page is.
 
 - **Title alone in the band.** The band of a platform page that keeps one holds only the page title in
-  `heading4`, as the page's level-one heading, such as "Users" or "Your account": the account, users, user, licences,
+  `heading4`, as the page's level-one heading, such as "Users" or "Account": the account, users, user, licences,
   console and console instance pages. It has `spacing-md` padding above and below the title, so the title sits evenly,
   and `spacing-lg` at its sides, where the title lines up with the content below. `PageLayout`'s `band` switches it on.
 - **No breadcrumb.** No page of any site draws a breadcrumb. The header's mark leads to the site's first
@@ -306,11 +306,11 @@ Sign-in itself is in [sign-in and the session](security.md#sign-in-and-the-sessi
   caret after it. Sign out in its menu ends the session. The server ends
   the identity provider's session itself and the browser goes to `/?signedOut`. Only when that fails
   does the browser go to the identity provider's sign-out page.
-- **Account menu.** Its menu holds Your account (`shell.account.title`), which opens the
-  [account page](platform-pages.md#tabs), and Sign out, as [signed in](#account-button) says. Your account is
+- **Account menu.** Its menu holds Account (`shell.account.title`), which opens the
+  [account page](platform-pages.md#tabs), and Sign out, as [signed in](#account-button) says. Account is
   drawn selected, on the selected tint, and marked `aria-current="page"` while the account page is open. Sign out
   follows a divider.
-- **The Legal group** _(planned, #5065)_. Between Your account and Sign out, each part set off by a divider, the menu holds a
+- **The Legal group** _(planned, #5065)_. Between Account and Sign out, each part set off by a divider, the menu holds a
   group named Legal, `shell.legal.label`. It holds Privacy and Terms when the site or its tenant sets them, then
   Licences, always, as the language and theme menu groups its choices. Its links and labels are the
   [legal line](legal.md#legal-line)'s.

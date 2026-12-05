@@ -70,7 +70,7 @@ describe('StudioAskAi', () => {
     const fetchMock = stubServer(true)
     renderPanel()
 
-    const field = screen.getByRole('textbox', { name: /Your request/ })
+    const field = screen.getByRole('textbox', { name: text('shell.studio.askAi.text') })
     await userEvent.type(field, '  Add a due date field  ')
     await userEvent.click(await screen.findByRole('checkbox', { name: /Accept when checks and review pass/ }))
     await userEvent.click(screen.getByTestId('studio-ask-ai-send'))
@@ -79,7 +79,7 @@ describe('StudioAskAi', () => {
       expect(screen.getByTestId('location')).toHaveTextContent('/studio?app=PurchaseRequests&view=requests&request=r1'),
     )
     expect(posted(fetchMock)).toEqual({ text: 'Add a due date field', autoAccept: true })
-    expect(screen.getByRole('textbox', { name: /Your request/ })).toHaveValue('')
+    expect(screen.getByRole('textbox', { name: text('shell.studio.askAi.text') })).toHaveValue('')
     expect(screen.getByTestId('studio-ask-ai-panel')).toBeInTheDocument()
   })
 
@@ -87,7 +87,7 @@ describe('StudioAskAi', () => {
     const fetchMock = stubServer(false)
     renderPanel()
 
-    await userEvent.type(screen.getByRole('textbox', { name: /Your request/ }), 'Add a field')
+    await userEvent.type(screen.getByRole('textbox', { name: text('shell.studio.askAi.text') }), 'Add a field')
     await userEvent.click(screen.getByTestId('studio-ask-ai-send'))
 
     await waitFor(() => expect(posted(fetchMock)).toEqual({ text: 'Add a field', autoAccept: false }))
@@ -99,7 +99,7 @@ describe('StudioAskAi', () => {
     const fetchMock = stubServer(false)
     renderPanel()
 
-    await userEvent.type(screen.getByRole('textbox', { name: /Your request/ }), '   ')
+    await userEvent.type(screen.getByRole('textbox', { name: text('shell.studio.askAi.text') }), '   ')
     await userEvent.click(screen.getByTestId('studio-ask-ai-send'))
 
     expect(await screen.findByText(text('shell.studio.askAi.text.required'))).toBeInTheDocument()
@@ -112,7 +112,7 @@ describe('StudioAskAi', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     renderPanel()
 
-    await userEvent.type(screen.getByRole('textbox', { name: /Your request/ }), 'Add a field')
+    await userEvent.type(screen.getByRole('textbox', { name: text('shell.studio.askAi.text') }), 'Add a field')
     await userEvent.click(screen.getByTestId('studio-ask-ai-send'))
 
     expect(await screen.findByTestId('studio-ask-ai-error')).toHaveTextContent(text('shell.studio.askAi.sendFailed'))

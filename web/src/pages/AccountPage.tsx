@@ -36,7 +36,7 @@ const sessionFields = [
 ] as const
 
 /**
- * The person's account page, titled Your account, with a Security tab, which opens first, and a Notifications tab, see
+ * The person's account page, titled Account, with a Security tab, which opens first, and a Notifications tab, see
  * {@link AccountNotifications}. On Security, for an account of the tenant's realm, Change password and the
  * authenticators come first: each button sends the browser to the identity provider's own step
  * through the sign-in route, which returns here. Remove is disabled on the only authenticator. A

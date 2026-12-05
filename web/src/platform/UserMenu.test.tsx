@@ -150,7 +150,7 @@ describe('UserMenu', () => {
   })
 
   it.each(locales)(
-    'has a Your account entry that links to the account page, with the platform $name text',
+    'has an Account entry that links to the account page, with the platform $name text',
     async ({ texts }) => {
       stubServer(requester)
       renderMenu(texts)
