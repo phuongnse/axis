@@ -6,7 +6,7 @@ import { badgeCount } from '../test/antd'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { AxisTable, type AxisColumn } from './AxisTable'
 import { TextProvider } from './TextProvider'
-import { platformCatalog } from '../test/texts'
+import { platformCatalog, text } from '../test/texts'
 import { useTableView } from './useTableView'
 
 interface Row {
@@ -23,13 +23,13 @@ const fields = [
   { name: 'status', type: 'enum' },
 ] as const
 const statuses = [
-  { value: 'open', label: 'Open' },
-  { value: 'done', label: 'Done' },
+  { value: 'open', label: 'Unresolved' },
+  { value: 'done', label: 'Archived' },
 ]
 const columns: AxisColumn<Row>[] = [
   {
     key: 'name',
-    title: 'Name',
+    title: 'Headline',
     dataIndex: 'name',
     kind: 'freeText',
     searchText: (row) => row.name,
@@ -45,7 +45,7 @@ const columns: AxisColumn<Row>[] = [
   },
   {
     key: 'status',
-    title: 'Status',
+    title: 'Phase',
     dataIndex: 'status',
     kind: 'fixed',
     filter: { kind: 'enum', value: (row) => row.status, options: statuses },
@@ -106,25 +106,25 @@ describe('useTableView', () => {
     const first = mount()
     expect(names()).toEqual(['Pear', 'Apple', 'Papaya'])
 
-    await userEvent.click(screen.getByRole('columnheader', { name: 'Name' }))
+    await userEvent.click(screen.getByRole('columnheader', { name: 'Headline' }))
     expect(names()).toEqual(['Apple', 'Papaya', 'Pear'])
     expect(address()).toBe('?sort=name')
 
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Search' }), 'pa{Enter}')
+    await userEvent.type(screen.getByRole('searchbox', { name: text('shell.table.search') }), 'pa{Enter}')
     expect(names()).toEqual(['Papaya'])
     expect(address()).toBe('?search=pa&sort=name')
     first.unmount()
 
     mount('/?search=pa&sort=name')
     expect(names()).toEqual(['Papaya'])
-    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveValue('pa')
+    expect(screen.getByRole('searchbox', { name: text('shell.table.search') })).toHaveValue('pa')
   })
 
   it('sorts a header again in descending order', async () => {
     mount()
 
-    await userEvent.click(screen.getByRole('columnheader', { name: 'Name' }))
-    await userEvent.click(screen.getByRole('columnheader', { name: 'Name' }))
+    await userEvent.click(screen.getByRole('columnheader', { name: 'Headline' }))
+    await userEvent.click(screen.getByRole('columnheader', { name: 'Headline' }))
     expect(names()).toEqual(['Pear', 'Papaya', 'Apple'])
     expect(address()).toBe('?sort=-name')
   })
@@ -138,17 +138,17 @@ describe('useTableView', () => {
     }))
     mount('/?page=2', many)
     expect(names()).toHaveLength(5)
-    expect(screen.getByText('21–25 of 25')).toBeInTheDocument()
+    expect(screen.getByText(text('shell.table.range', { from: 21, to: 25, total: 25 }))).toBeInTheDocument()
 
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Search' }), 'Row 1{Enter}')
+    await userEvent.type(screen.getByRole('searchbox', { name: text('shell.table.search') }), 'Row 1{Enter}')
     expect(address()).toBe('?search=Row+1')
-    expect(screen.getByText('1–11 of 11')).toBeInTheDocument()
+    expect(screen.getByText(text('shell.table.range', { from: 1, to: 11, total: 11 }))).toBeInTheDocument()
   })
 
   it('applies a search on Enter, not on each key', async () => {
     mount()
 
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Search' }), 'pa')
+    await userEvent.type(screen.getByRole('searchbox', { name: text('shell.table.search') }), 'pa')
     expect(names()).toHaveLength(3)
     expect(address()).toBe('')
   })
@@ -157,20 +157,24 @@ describe('useTableView', () => {
     const first = mount('/', parcels)
     expect(names()).toHaveLength(5)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Filter' }))
-    await pick('Operator', 0, 'contains')
-    await userEvent.type(within(dialog()).getByRole('textbox', { name: 'Value' }), 'pa')
-    await clickInDialog('Add group')
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
+    await pick(text('shell.table.filterOperator'), 0, text('shell.table.filterOp.contains'))
+    await userEvent.type(within(dialog()).getByRole('textbox', { name: text('shell.table.filterValue') }), 'pa')
+    await clickInDialog(text('shell.table.filterAddGroup'))
     // The root group's switch comes first, so the nested group's is the last.
-    await userEvent.click(within(dialog()).getAllByRole('radio', { name: 'Any' }).at(-1)!)
-    await pick('Column', 1, 'Amount')
-    await pick('Operator', 1, 'is more than')
-    await userEvent.type(within(dialog()).getByRole('spinbutton', { name: 'Value' }), '10')
+    await userEvent.click(
+      within(dialog())
+        .getAllByRole('radio', { name: text('shell.table.filterAny') })
+        .at(-1)!,
+    )
+    await pick(text('shell.table.filterColumn'), 1, 'Amount')
+    await pick(text('shell.table.filterOperator'), 1, text('shell.table.filterOp.gt'))
+    await userEvent.type(within(dialog()).getByRole('spinbutton', { name: text('shell.table.filterValue') }), '10')
     // The nested group's buttons come before the root group's.
-    await clickInDialog('Add condition', 0)
-    await pick('Column', 2, 'Amount')
-    await pick('Operator', 2, 'is empty')
-    await userEvent.click(within(dialog()).getByRole('button', { name: 'Apply' }))
+    await clickInDialog(text('shell.table.filterAddCondition'), 0)
+    await pick(text('shell.table.filterColumn'), 2, 'Amount')
+    await pick(text('shell.table.filterOperator'), 2, text('shell.table.filterOp.empty'))
+    await userEvent.click(within(dialog()).getByRole('button', { name: text('shell.table.filterApply') }))
 
     await waitFor(() => expect(names()).toEqual(['Paste', 'Parsley']))
     const filter = {
@@ -189,24 +193,25 @@ describe('useTableView', () => {
 
     mount(`/?${new URLSearchParams({ filter: JSON.stringify(filter) })}`, parcels)
     expect(names()).toEqual(['Paste', 'Parsley'])
-    expect(screen.getByText('Name contains pa')).toBeInTheDocument()
-    expect(screen.getByText('Any of 2 conditions')).toBeInTheDocument()
+    expect(screen.getByText(`Headline ${text('shell.table.filterOp.contains')} pa`)).toBeInTheDocument()
+    expect(screen.getByText(text('shell.table.filterGroupAny', { count: 2 }))).toBeInTheDocument()
   })
 
   it('counts the conditions in force on the Filter button and leaves out a condition with no value', async () => {
     mount('/', parcels)
-    expect(screen.getByRole('button', { name: 'Filter' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: text('shell.table.filter') })).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Filter' }))
-    await pick('Operator', 0, 'contains')
-    await userEvent.type(within(dialog()).getByRole('textbox', { name: 'Value' }), 'pa')
-    await clickInDialog('Add condition')
-    await userEvent.click(within(dialog()).getByRole('button', { name: 'Apply' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
+    await pick(text('shell.table.filterOperator'), 0, text('shell.table.filterOp.contains'))
+    await userEvent.type(within(dialog()).getByRole('textbox', { name: text('shell.table.filterValue') }), 'pa')
+    await clickInDialog(text('shell.table.filterAddCondition'))
+    await userEvent.click(within(dialog()).getByRole('button', { name: text('shell.table.filterApply') }))
 
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Filter 1' })).toBeInTheDocument())
-    expect(badgeCount(screen.getByRole('button', { name: 'Filter 1' }))).toBe('1')
+    const filterButton = `${text('shell.table.filter')} 1`
+    await waitFor(() => expect(screen.getByRole('button', { name: filterButton })).toBeInTheDocument())
+    expect(badgeCount(screen.getByRole('button', { name: filterButton }))).toBe('1')
     expect(filterInAddress()).toEqual({ all: [{ field: 'name', op: 'contains', value: 'pa' }] })
-    expect(screen.getAllByText(/^Name /)).toHaveLength(1)
+    expect(screen.getAllByText(/^Headline /)).toHaveLength(1)
   })
 
   it('removes every chip and the filter from the address on Clear all', async () => {
@@ -222,14 +227,14 @@ describe('useTableView', () => {
       ],
     }
     mount(`/?${new URLSearchParams({ filter: JSON.stringify(filter) })}`, parcels)
-    expect(screen.getByText('Name contains pa')).toBeInTheDocument()
-    expect(screen.getByText('Any of 2 conditions')).toBeInTheDocument()
+    expect(screen.getByText(`Headline ${text('shell.table.filterOp.contains')} pa`)).toBeInTheDocument()
+    expect(screen.getByText(text('shell.table.filterGroupAny', { count: 2 }))).toBeInTheDocument()
     expect(names()).toEqual(['Papaya', 'Paste', 'Parsley'])
 
-    await userEvent.click(screen.getByRole('button', { name: 'Clear all' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.filterClearAll') }))
 
-    expect(screen.queryByText('Name contains pa')).not.toBeInTheDocument()
-    expect(screen.queryByText('Any of 2 conditions')).not.toBeInTheDocument()
+    expect(screen.queryByText(`Headline ${text('shell.table.filterOp.contains')} pa`)).not.toBeInTheDocument()
+    expect(screen.queryByText(text('shell.table.filterGroupAny', { count: 2 }))).not.toBeInTheDocument()
     expect(address()).toBe('')
     expect(names()).toHaveLength(5)
   })
@@ -244,10 +249,10 @@ describe('useTableView', () => {
     mount(`/?${new URLSearchParams({ filter: JSON.stringify(filter) })}`, parcels)
     expect(names()).toEqual(['Paste', 'Panel'])
 
-    await userEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0])
+    await userEvent.click(screen.getAllByRole('button', { name: text('shell.table.filterRemove') })[0])
 
-    expect(screen.queryByText('Name contains pa')).not.toBeInTheDocument()
-    expect(screen.getByText('Status is Done')).toBeInTheDocument()
+    expect(screen.queryByText(`Headline ${text('shell.table.filterOp.contains')} pa`)).not.toBeInTheDocument()
+    expect(screen.getByText(`Phase ${text('shell.table.filterOp.eq')} Archived`)).toBeInTheDocument()
     expect(filterInAddress()).toEqual({ all: [{ field: 'status', op: 'eq', value: 'done' }] })
   })
 })

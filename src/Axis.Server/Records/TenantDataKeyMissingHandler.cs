@@ -1,4 +1,5 @@
 using Axis.Data.Records;
+using Axis.Hosting.Problems;
 using Microsoft.AspNetCore.Diagnostics;
 
 namespace Axis.Server.Records;
@@ -21,7 +22,7 @@ internal sealed partial class TenantDataKeyMissingHandler(IProblemDetailsService
         return await problems.TryWriteAsync(new ProblemDetailsContext
         {
             HttpContext = httpContext,
-            ProblemDetails = { Status = StatusCodes.Status500InternalServerError, Title = "A sensitive value could not be stored." },
+            ProblemDetails = ProblemAnswer.Details(ProblemTypes.UnexpectedError, "A sensitive value could not be stored."),
         });
     }
 

@@ -1,3 +1,4 @@
+using Axis.Hosting.Problems;
 using Axis.Server.Authentication;
 using Axis.Server.Mcp;
 
@@ -13,7 +14,7 @@ namespace Axis.Server.Http;
 internal static class Grants
 {
     public static IResult SignInRequired() =>
-        Results.Problem(statusCode: StatusCodes.Status401Unauthorized, title: "Sign in to read or write this data.");
+        ProblemAnswer.Of(ProblemTypes.AuthenticationRequired, "Sign in to read or write this data.");
 
     /// <summary>
     /// The 401 of a request. A service account request, which has a bearer or DPoP token, gets the tenant's
@@ -27,18 +28,14 @@ internal static class Grants
         }
 
         BearerChallenge.Write(context);
-        return Results.Problem(
-            statusCode: StatusCodes.Status401Unauthorized,
-            title: "A valid bearer token is needed for this request.");
+        return ProblemAnswer.Of(ProblemTypes.AuthenticationRequired, "A valid bearer token is needed for this request.");
     }
 
     /// <summary>The 401 of an inbound endpoint call without a valid bearer token, with the tenant's <c>WWW-Authenticate</c> challenge.</summary>
     public static IResult EndpointTokenRequired(HttpContext context)
     {
         BearerChallenge.Write(context);
-        return Results.Problem(
-            statusCode: StatusCodes.Status401Unauthorized,
-            title: "A valid bearer token is needed to call this endpoint.");
+        return ProblemAnswer.Of(ProblemTypes.AuthenticationRequired, "A valid bearer token is needed to call this endpoint.");
     }
 
     /// <summary>
@@ -49,36 +46,30 @@ internal static class Grants
     {
         var request = context.Request;
         BearerChallenge.Write(context, $"{request.Scheme}://{request.Host}{McpServer.MetadataPath}");
-        return Results.Problem(
-            statusCode: StatusCodes.Status401Unauthorized,
-            title: "A valid bearer token is needed for the MCP server.");
+        return ProblemAnswer.Of(ProblemTypes.AuthenticationRequired, "A valid bearer token is needed for the MCP server.");
     }
 
     /// <summary>The 401 of a package runner's call without a valid runner token, with the tenant's <c>WWW-Authenticate</c> challenge.</summary>
     public static IResult PackageRunnerTokenRequired(HttpContext context)
     {
         BearerChallenge.Write(context);
-        return Results.Problem(
-            statusCode: StatusCodes.Status401Unauthorized,
-            title: "A valid package runner token is needed for this request.");
+        return ProblemAnswer.Of(ProblemTypes.AuthenticationRequired, "A valid package runner token is needed for this request.");
     }
 
     public static IResult Forbidden() =>
-        Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "You have no grant for this action.");
+        ProblemAnswer.Of(ProblemTypes.NoGrant, "You have no grant for this action.");
 
     public static IResult OutsideFilter() =>
-        Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "The record is outside your grants for this action.");
+        ProblemAnswer.Of(ProblemTypes.NoGrant, "The record is outside your grants for this action.");
 
     /// <summary>
     /// A request whose access is decided by a filter that reads a computed field that is being recomputed.
     /// It names no field, policy or filter, and has no <c>errors</c>.
     /// </summary>
     public static IResult PendingFilter() =>
-        Results.Problem(
-            statusCode: StatusCodes.Status409Conflict,
-            title: "Your access to this entity cannot be checked while a field is being recomputed.");
+        ProblemAnswer.Of(ProblemTypes.AccessCheckPending, "Your access to this entity cannot be checked while a field is being recomputed.");
 
     /// <summary>A write of fields no grant covers, with an error at the path of each of them.</summary>
     public static IResult UnwritableFields(IDictionary<string, string[]> errors) =>
-        Results.ValidationProblem(errors, statusCode: StatusCodes.Status403Forbidden, title: "You have no grant to write these fields.");
+        ProblemAnswer.Invalid(ProblemTypes.NoGrant, "You have no grant to write these fields.", errors);
 }

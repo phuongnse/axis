@@ -47,6 +47,9 @@ node scripts/check-test-clock.mjs
 # A .NET test waits for a state through Polling, never for a time, see docs/testing.md#rules-for-tests.
 node scripts/check-test-waits.mjs
 
+# No problem details answer is built outside ProblemAnswer, see docs/reference/problem-types.md#how-the-list-stays-true.
+node scripts/check-problem-types.mjs
+
 # Every test class of an integration project reaches a test container, and every performance class there is in the
 # performance collection, see docs/testing.md#rules-for-tests.
 node scripts/check-integration-classes.mjs

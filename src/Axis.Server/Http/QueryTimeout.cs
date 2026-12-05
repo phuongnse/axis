@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Axis.Core.Telemetry;
 using Axis.Core.Tenancy;
+using Axis.Hosting.Problems;
 using Axis.Server.Tenancy;
 using Npgsql;
 
@@ -106,7 +107,7 @@ internal static partial class QueryTimeout
             AxisMetrics.RecordQueryTimeout(tenant, application);
         }
 
-        return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: write ? WriteTitle : Title);
+        return ProblemAnswer.Of(ProblemTypes.QueryTimeout, write ? WriteTitle : Title);
     }
 
     // SQLSTATE 57014 is query_canceled, which statement_timeout raises. The exception may be wrapped,

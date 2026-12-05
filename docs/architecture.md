@@ -535,4 +535,4 @@ The `/health/live` and `/health/ready` answers of the server and the worker are 
 _(planned, #5480)_
 
 Every error answer of every Axis API is problem details, as RFC 9457 defines. Its `type` URI names its
-kind of problem and never changes with its title. One reference page lists the types.
+kind of problem and never changes with its title. One reference page, [problem types](reference/problem-types.md), lists the types.

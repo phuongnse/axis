@@ -1,3 +1,4 @@
+using Axis.Hosting.Problems;
 using Axis.Server.Authentication;
 using Axis.Server.CellApi;
 
@@ -28,9 +29,7 @@ internal static class CsrfHeader
                 && IsUnsafe(request.Method)
                 && !HasHeader(request))
             {
-                await Results.Problem(
-                        statusCode: StatusCodes.Status403Forbidden,
-                        title: "The request must carry the X-Axis-Csrf header.")
+                await ProblemAnswer.Of(ProblemTypes.CsrfHeaderMissing, "The request must carry the X-Axis-Csrf header.")
                     .ExecuteAsync(context);
                 return;
             }
