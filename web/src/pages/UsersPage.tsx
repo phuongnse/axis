@@ -30,6 +30,7 @@ import { TenantApplicationPackagesSection } from './TenantApplicationPackagesSec
 import { TenantExportSection } from './TenantExportSection'
 import { TenantHostsSection } from './TenantHostsSection'
 import { TenantModelKeySection } from './TenantModelKeySection'
+import { TenantPackageRunnersSection } from './TenantPackageRunnersSection'
 import { TenantUsageSection } from './TenantUsageSection'
 import { DialogFooter } from '../platform/DialogFooter'
 
@@ -303,6 +304,7 @@ export function UsersPage() {
                   <TenantHostsSection />
                   <TenantModelKeySection />
                   <TenantApplicationPackagesSection />
+                  <TenantPackageRunnersSection />
                 </SectionParts>
               ),
             },

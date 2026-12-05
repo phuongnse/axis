@@ -22,6 +22,7 @@ import type {
   WidgetMetadata,
 } from '../platform/site'
 import type { TaskItem, TaskPage } from '../platform/tasks'
+import type { TenantPackageRunner } from '../platform/tenantPackageRunners'
 import type { SubscriptionState, TenantSubscription, TenantUsage } from '../platform/tenantUsage'
 import type {
   AddAuthenticatorContext,
@@ -1812,6 +1813,33 @@ export const usageUser: CurrentUser = { ...currentUser, billingUrl: 'https://bil
 export const readOnlyUsageUser: CurrentUser = { ...usageUser, tenantStatus: 'readOnly' }
 
 /**
+ * Customer-hosted package runners, as `GET /api/tenant/package-runners` answers in
+ * `src/Axis.Server/Cell/TenantPackageRunnersEndpoints.cs`: one runner with registered packages and a call, and one
+ * newly created runner with no packages and no call yet.
+ */
+export const tenantPackageRunners: TenantPackageRunner[] = [
+  {
+    id: '0196a1b2-c3d4-7e5f-8a90-b1c2d3e4f501',
+    name: 'Finance network runner',
+    clientId: 'runner-0196a1b2c3d47e5f8a90b1c2d3e4f501',
+    packages: [
+      { id: 'erp-sync', version: '1.2.0' },
+      { id: 'tax-filing', version: '0.4.1' },
+    ],
+    lastCallAt: '2026-12-05T14:50:00+00:00',
+    createdAt: '2026-11-18T09:15:00+00:00',
+  },
+  {
+    id: '0196a1b2-c3d4-7e5f-8a90-b1c2d3e4f502',
+    name: 'Warehouse staging runner',
+    clientId: 'runner-0196a1b2c3d47e5f8a90b1c2d3e4f502',
+    packages: [],
+    lastCallAt: null,
+    createdAt: '2026-12-04T08:00:00+00:00',
+  },
+]
+
+/**
  * The answers of the fixture application's APIs, by path or by path and query. The page's own
  * queries (paging, sorting) are answered by the path alone.
  */
@@ -1877,6 +1905,7 @@ export const routes: Record<string, FixtureRoute> = {
   '/api/tenant/hosts': () => new Response(null, { status: 404 }),
   '/api/tenant/model-key': () => new Response(null, { status: 404 }),
   '/api/tenant/application-packages': () => new Response(null, { status: 404 }),
+  '/api/tenant/package-runners': () => new Response(null, { status: 404 }),
   '/api/about': () => ({ version: '0.1.0' }),
   '/api/notifications': () => tenantNoticePage,
 }

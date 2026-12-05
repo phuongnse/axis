@@ -14,6 +14,7 @@ import type { EntityWidgetMetadata, WidgetMetadata } from '../platform/site'
 import { studioRequestAddress } from '../platform/studioAddress'
 import { TableWidget } from '../platform/TableWidget'
 import { TaskInboxWidget } from '../platform/TaskInboxWidget'
+import type { TenantPackageRunner } from '../platform/tenantPackageRunners'
 import type { TenantUsage } from '../platform/tenantUsage'
 import { WidgetTree } from '../platform/WidgetTree'
 import { FieldPreview } from './FieldPreview'
@@ -83,6 +84,7 @@ import {
   taskId,
   taskInboxWidget,
   readOnlyUsageUser,
+  tenantPackageRunners,
   tenantUsageByState,
   tenantUsageWithoutPlan,
   usageUser,
@@ -222,6 +224,20 @@ function usageState(caption: string, usage: TenantUsage, user: CurrentUser = usa
     caption,
     draw: () => <ShellPreview />,
     fixtures: { '/api/tenant/usage': () => usage, '/api/me': () => user },
+    entry: '/users',
+    frameHeight: shellFrameHeight,
+  }
+}
+
+/**
+ * Proposed: A `shell` state of the users page's Package runners section, showing the list of customer-hosted runners
+ * or its empty state, see #3979.
+ */
+function packageRunnersState(caption: string, items: TenantPackageRunner[]): PreviewState {
+  return {
+    caption,
+    draw: () => <ShellPreview />,
+    fixtures: { '/api/tenant/package-runners': () => ({ items }) },
     entry: '/users',
     frameHeight: shellFrameHeight,
   }
@@ -409,6 +425,8 @@ export const previews: Record<string, readonly PreviewState[]> = {
     usageState('Usage read-only', tenantUsageByState.readOnly, readOnlyUsageUser),
     usageState('Usage cancelled', tenantUsageByState.cancelled),
     usageState('Usage without a plan', tenantUsageWithoutPlan),
+    packageRunnersState('Package runners', tenantPackageRunners),
+    packageRunnersState('Package runners empty', []),
     {
       caption: 'New terms',
       draw: () => <ShellPreview />,
