@@ -1,7 +1,6 @@
 import { render, screen, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { designTokensFor } from '../platform/designTokens'
 import { studioFileAddress, studioResourceAddress } from '../platform/studioAddress'
 import { TextProvider } from '../platform/TextProvider'
@@ -13,6 +12,7 @@ import type {
 } from '../platform/studio'
 import { ThemeModeProvider } from '../platform/theme'
 import { emptyDescription } from '../test/antd'
+import { platformCatalog, text } from '../test/texts'
 import { StudioTestResults } from './StudioTestResults'
 
 const approval: StudioScenarioResult = {
@@ -62,7 +62,7 @@ function renderResults(
   render(
     <MemoryRouter>
       <ThemeModeProvider>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+        <TextProvider catalogs={[platformCatalog]} development={false}>
           <StudioTestResults request={value} scenarioAddressOf={scenarioAddressOf} {...extra} />
         </TextProvider>
       </ThemeModeProvider>
@@ -92,7 +92,7 @@ describe.each(['light', 'dark'] as const)('StudioTestResults in %s mode', (mode)
     const { section } = renderResults(request({ status }))
 
     expect(section).toHaveAttribute('data-status', status)
-    expect(section).toHaveTextContent('The results show when the run ends.')
+    expect(section).toHaveTextContent(text('shell.studio.tests.pending'))
     expect(screen.queryAllByTestId('studio-test-result')).toHaveLength(0)
   })
 
@@ -104,8 +104,11 @@ describe.each(['light', 'dark'] as const)('StudioTestResults in %s mode', (mode)
     expect(rows).toHaveLength(1)
     expect(rows[0]).toHaveAttribute('data-outcome', 'passed')
     expect(rows[0]).toHaveTextContent('1.2 sec')
-    expect(within(rows[0]).getByText('Passed').closest('[data-tone]')).toHaveAttribute('data-tone', 'success')
-    expect(within(rows[0]).getByText('Test scenario')).toBeInTheDocument()
+    expect(within(rows[0]).getByText(text('shell.studio.tests.passed')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'success',
+    )
+    expect(within(rows[0]).getByText(text('shell.studio.nav.kindOne.scenario'))).toBeInTheDocument()
 
     // A pass has no path, so its link opens the scenario at its top.
     expect(within(rows[0]).getByRole('link', { name: 'FinanceApproval' })).toHaveAttribute(
@@ -123,10 +126,15 @@ describe.each(['light', 'dark'] as const)('StudioTestResults in %s mode', (mode)
     const failed = rows[1]
     expect(failed).toHaveAttribute('data-outcome', 'failed')
     expect(failed).toHaveTextContent('ApprovalBelowThreshold')
-    expect(failed).toHaveTextContent('< 1 sec')
-    expect(within(failed).getByText('Failed').closest('[data-tone]')).toHaveAttribute('data-tone', 'danger')
-    expect(within(failed).getByText('Test scenario')).toBeInTheDocument()
-    const sentence = within(failed).getByText('Failed at step 6: The record status is approved, not rejected.')
+    expect(failed).toHaveTextContent(text('shell.value.underSecond'))
+    expect(within(failed).getByText(text('shell.studio.tests.failed')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'danger',
+    )
+    expect(within(failed).getByText(text('shell.studio.nav.kindOne.scenario'))).toBeInTheDocument()
+    const sentence = within(failed).getByText(
+      text('shell.studio.tests.failedAtStep', { number: 6, message: 'The record status is approved, not rejected.' }),
+    )
     expect(sentence).toBeVisible()
     expect(sentence).toHaveStyle({ color: designTokensFor(mode).colour.text })
     expect(sentence).not.toHaveStyle({ color: designTokensFor(mode).colour.dangerText })
@@ -148,14 +156,19 @@ describe.each(['light', 'dark'] as const)('StudioTestResults in %s mode', (mode)
     const { section } = renderResults(request({ kind: 'publish', status: 'succeeded', scenarios: [skipped, finance] }))
 
     expect(section).toHaveAttribute('data-status', 'succeeded')
-    expect(screen.getByRole('heading', { name: 'Contract scenarios' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: text('shell.studio.tests.contractTitle') })).toBeInTheDocument()
     const rows = screen.getAllByTestId('studio-test-result')
     expect(rows).toHaveLength(2)
     expect(rows[0]).toHaveAttribute('data-outcome', 'skipped')
-    expect(rows[0]).toHaveTextContent('Skipped')
-    expect(within(rows[0]).getByText('Skipped').closest('[data-tone]')).toHaveAttribute('data-tone', 'muted')
+    expect(rows[0]).toHaveTextContent(text('shell.studio.tests.skipped'))
+    expect(within(rows[0]).getByText(text('shell.studio.tests.skipped')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'muted',
+    )
     expect(rows[0]).toHaveTextContent('department-budgets/ApprovalRecordsDecision')
-    expect(within(rows[0]).getByText('Relaxed point: Budget/effects/decisionRecorded')).toBeInTheDocument()
+    expect(
+      within(rows[0]).getByText(text('shell.studio.tests.relaxedPoint', { point: 'Budget/effects/decisionRecorded' })),
+    ).toBeInTheDocument()
     expect(within(rows[0]).queryByRole('link')).not.toBeInTheDocument()
     expect(within(rows[0]).queryByRole('button')).not.toBeInTheDocument()
   })
@@ -164,7 +177,7 @@ describe.each(['light', 'dark'] as const)('StudioTestResults in %s mode', (mode)
     const { section } = renderResults(request({ status: 'failed', scenarios: [] }))
 
     expect(section).toHaveAttribute('data-status', 'failed')
-    expect(emptyDescription('No scenario ran. See the problems.')).toBeInTheDocument()
+    expect(emptyDescription(text('shell.studio.tests.none'))).toBeInTheDocument()
     expect(screen.queryAllByTestId('studio-test-result')).toHaveLength(0)
   })
 })
@@ -177,18 +190,18 @@ describe('StudioTestResults rows', () => {
 
     const [passed, failed] = screen.getAllByTestId('studio-test-result')
     const passedOutcome = within(passed).getByTestId('studio-test-result-outcome')
-    expect(passedOutcome.textContent).toBe('Passed')
+    expect(passedOutcome.textContent).toBe(text('shell.studio.tests.passed'))
     const passedDetail = within(passed).getByTestId('studio-test-result-detail')
     expect(within(passedDetail).getByText('FinanceApproval')).toBeInTheDocument()
-    expect(within(passedDetail).getByText('Test scenario')).toBeInTheDocument()
+    expect(within(passedDetail).getByText(text('shell.studio.nav.kindOne.scenario'))).toBeInTheDocument()
     expect(within(passedDetail).getByText('1.2 sec')).toBeInTheDocument()
 
     const failedOutcome = within(failed).getByTestId('studio-test-result-outcome')
-    expect(failedOutcome.textContent).toBe('Failed')
+    expect(failedOutcome.textContent).toBe(text('shell.studio.tests.failed'))
     const failedDetail = within(failed).getByTestId('studio-test-result-detail')
     expect(within(failedDetail).getByRole('link', { name: 'ApprovalBelowThreshold' })).toBeInTheDocument()
-    expect(within(failedDetail).getByText('Test scenario')).toBeInTheDocument()
-    expect(within(failedDetail).getByText('< 1 sec')).toBeInTheDocument()
+    expect(within(failedDetail).getByText(text('shell.studio.nav.kindOne.scenario'))).toBeInTheDocument()
+    expect(within(failedDetail).getByText(text('shell.value.underSecond'))).toBeInTheDocument()
     expect(failedOutcome.parentElement).toBe(failed)
     expect(failed).toHaveStyle({ display: 'grid', gridTemplateColumns: 'subgrid' })
   })
@@ -196,13 +209,17 @@ describe('StudioTestResults rows', () => {
   it('reads a failure with a step but no message as "Failed at step N."', () => {
     renderResults(request({ status: 'failed', scenarios: [failedAt({ message: null })] }))
 
-    expect(screen.getByText('Failed at step 6.')).toBeVisible()
+    expect(screen.getByText(text('shell.studio.tests.failedStepOnly', { number: 6 }))).toBeVisible()
   })
 
   it('reads a failure with a message but no step as "Failed: <message>"', () => {
     renderResults(request({ status: 'failed', scenarios: [failedAt({ step: null, path: null })] }))
 
-    expect(screen.getByText('Failed: The record status is approved, not rejected.')).toBeVisible()
+    expect(
+      screen.getByText(
+        text('shell.studio.tests.failedBecause', { message: 'The record status is approved, not rejected.' }),
+      ),
+    ).toBeVisible()
     expect(screen.queryByText(/at step/)).not.toBeInTheDocument()
   })
 })
@@ -218,18 +235,25 @@ describe('StudioTestResults of a package test', () => {
     expect(passed).toHaveAttribute('data-outcome', 'passed')
     expect(passed).toHaveTextContent('test_adds')
     expect(passed).toHaveTextContent('1.2 sec')
-    expect(within(passed).getByText('Passed').closest('[data-tone]')).toHaveAttribute('data-tone', 'success')
+    expect(within(passed).getByText(text('shell.studio.tests.passed')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'success',
+    )
     expect(within(passed).queryByRole('button')).not.toBeInTheDocument()
     expect(failed).toHaveAttribute('data-outcome', 'failed')
     expect(failed).toHaveTextContent('test_greets')
-    expect(failed).toHaveTextContent('< 1 sec')
+    expect(failed).toHaveTextContent(text('shell.value.underSecond'))
     expect(failed).toHaveTextContent('AssertionError: Hello Ada != Hi Ada')
-    expect(within(failed).getByText('Failed').closest('[data-tone]')).toHaveAttribute('data-tone', 'danger')
-
-    expect(within(failed).getByRole('link', { name: 'packages/tools/lib/x.py, line 3' })).toHaveAttribute(
-      'href',
-      '/studio?app=Shop&view=packages&package=tools&file=lib%2Fx.py&line=3',
+    expect(within(failed).getByText(text('shell.studio.tests.failed')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'danger',
     )
+
+    expect(
+      within(failed).getByRole('link', {
+        name: text('shell.studio.problems.fileAtLine', { file: 'packages/tools/lib/x.py', line: 3 }),
+      }),
+    ).toHaveAttribute('href', '/studio?app=Shop&view=packages&package=tools&file=lib%2Fx.py&line=3')
   })
 
   it('shows the place as plain text without fileAddressOf, and no duration or place that the host did not send', () => {
@@ -247,7 +271,7 @@ describe('StudioTestResults of a package test', () => {
 
   it('draws the heading unless titled is off', () => {
     const { section } = renderResults(packageTest())
-    expect(within(section).getByRole('heading', { name: 'Test results' })).toBeInTheDocument()
+    expect(within(section).getByRole('heading', { name: text('shell.studio.tests.title') })).toBeInTheDocument()
   })
 
   it('has no heading when titled is off', () => {
@@ -257,12 +281,12 @@ describe('StudioTestResults of a package test', () => {
 
   it('says no test ran when an ended run has none', () => {
     renderResults(packageTest({ packageTests: [] }))
-    expect(emptyDescription('No test ran. See the problems.')).toBeInTheDocument()
+    expect(emptyDescription(text('shell.studio.tests.noPackageTests'))).toBeInTheDocument()
   })
 
   it('shows a running package test as pending', () => {
     const { section } = renderResults(packageTest({ status: 'running', packageTests: null }))
-    expect(section).toHaveTextContent('The results show when the run ends.')
+    expect(section).toHaveTextContent(text('shell.studio.tests.pending'))
   })
 })
 
@@ -270,7 +294,7 @@ describe('StudioTestResults without scenarioAddressOf', () => {
   it('shows a failed scenario as plain text, with no link to open it', () => {
     render(
       <ThemeModeProvider>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+        <TextProvider catalogs={[platformCatalog]} development={false}>
           <StudioTestResults request={request({ status: 'failed', scenarios: [approval, finance] })} />
         </TextProvider>
       </ThemeModeProvider>,
@@ -278,7 +302,11 @@ describe('StudioTestResults without scenarioAddressOf', () => {
 
     const failed = screen.getAllByTestId('studio-test-result').find((row) => row.dataset.outcome === 'failed')!
     expect(within(failed).getByText('ApprovalBelowThreshold')).toBeVisible()
-    expect(within(failed).getByText('Failed at step 6: The record status is approved, not rejected.')).toBeVisible()
+    expect(
+      within(failed).getByText(
+        text('shell.studio.tests.failedAtStep', { number: 6, message: 'The record status is approved, not rejected.' }),
+      ),
+    ).toBeVisible()
     expect(within(failed).queryByRole('link')).not.toBeInTheDocument()
     expect(within(failed).queryByRole('button')).not.toBeInTheDocument()
   })

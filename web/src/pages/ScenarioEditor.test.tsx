@@ -5,7 +5,6 @@ import { type ReactNode, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import platformVietnamese from '../../../src/Axis.Presentation/Texts/vi.json'
-import { fillText } from '../platform/fillText'
 import { designTokensFor } from '../platform/designTokens'
 import { setAt } from '../platform/jsonPatch'
 import type { StudioNames } from '../platform/studio'
@@ -22,6 +21,7 @@ import { StudioNamesContext } from '../platform/studioNames'
 import { ThemeModeProvider } from '../platform/theme'
 import { useThemeMode } from '../platform/themeMode'
 import { cards, emptyDescription, flexOf, isVerticalFlex, selectRoot } from '../test/antd'
+import { platformCatalog, text, textPattern } from '../test/texts'
 import { ScenarioEditor } from './ScenarioEditor'
 
 const english: Record<string, string> = platformEnglish
@@ -195,7 +195,7 @@ function providers(child: ReactNode) {
   return (
     <ThemeModeProvider>
       <ThemeRoot>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+        <TextProvider catalogs={[platformCatalog]} development={false}>
           <StudioNamesContext.Provider value={names}>{child}</StudioNamesContext.Provider>
         </TextProvider>
       </ThemeRoot>
@@ -261,55 +261,60 @@ async function showAndEdit(
   switch (property) {
     case 'entity':
       expect(field).toHaveTextContent('Order')
-      await pick(panel, 'Entity', 'Invoice')
+      await pick(panel, text('shell.studio.field.scenario.steps.entity'), 'Invoice')
       return { path: 'entity', next: 'Invoice' }
     case 'record':
       expect(field).toHaveTextContent('order')
-      await pick(panel, 'Record', 'invoice')
+      await pick(panel, text('shell.studio.field.scenario.steps.record'), 'invoice')
       return { path: 'record', next: 'invoice' }
     case 'as':
       expect(field).toHaveTextContent('author')
-      await pick(panel, 'Acts as', 'employee')
+      await pick(panel, text('shell.studio.field.scenario.steps.as'), 'employee')
       return { path: 'as', next: 'employee' }
     case 'process':
       expect(field).toHaveTextContent('Approval')
-      await pick(panel, 'Process', 'Shipping')
+      await pick(panel, text('shell.studio.field.scenario.steps.process'), 'Shipping')
       return { path: 'process', next: 'Shipping' }
     case 'step': {
       const next = type === 'expectInstance' ? 'notify' : 'dispatch'
       expect(field).toHaveTextContent('review')
-      await pick(panel, 'Process step', next)
+      await pick(panel, text('shell.studio.field.scenario.steps.step'), next)
       return { path: 'step', next }
     }
     case 'outcome':
       expect(field).toHaveTextContent('approve')
-      await pick(panel, 'Outcome', 'reject')
+      await pick(panel, text('shell.studio.field.scenario.steps.outcome'), 'reject')
       return { path: 'outcome', next: 'reject' }
     case 'state': {
       const next = type === 'expectInstance' ? 'failed' : 'completed'
       expect(field).toHaveTextContent(String(fixture.state))
-      await pick(panel, 'State', next)
+      await pick(panel, text('shell.studio.field.scenario.steps.state'), next)
       return { path: 'state', next }
     }
     case 'expect':
       expect(field).toHaveTextContent('denied')
-      await pick(panel, 'Expect', 'notFound')
+      await pick(panel, text('shell.studio.field.scenario.steps.expect'), 'notFound')
       return { path: 'expect', next: 'notFound' }
     case 'assignee':
       expect(field).toHaveTextContent('author')
-      await pick(panel, 'User', 'employee')
+      await pick(panel, text('shell.studio.field.scenario.steps.assignee.user'), 'employee')
       return { path: 'assignee/user', next: 'employee' }
     case 'recipient':
       expect(field).toHaveTextContent('author')
-      await pick(panel, 'User', 'employee')
+      await pick(panel, text('shell.studio.field.scenario.steps.recipient.user'), 'employee')
       return { path: 'recipient/user', next: 'employee' }
     case 'channel':
       expect(field).toHaveTextContent('email')
-      await pick(panel, 'Channel', 'inApp')
+      await pick(panel, text('shell.studio.field.scenario.steps.channel'), 'inApp')
       return { path: 'channel', next: 'inApp' }
     case 'save':
     case 'by': {
-      const box = panel.getByRole('textbox', { name: property === 'save' ? 'Save as' : 'Moves time by' })
+      const box = panel.getByRole('textbox', {
+        name:
+          property === 'save'
+            ? text('shell.studio.field.scenario.steps.save')
+            : text('shell.studio.field.scenario.steps.by'),
+      })
       const next = property === 'save' ? 'orders' : 'PT2H'
       expect(box).toHaveValue(String(fixture[property]))
       fireEvent.change(box, { target: { value: next } })
@@ -347,7 +352,7 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
     })
 
     const description = screen.getByTestId('studio-field-/description')
-    const box = within(description).getByRole('textbox', { name: 'Text key' })
+    const box = within(description).getByRole('textbox', { name: text('shell.studio.labelKey') })
     expect(box).toHaveValue('scenarios.approve')
     expect(
       screen.getByTestId('studio-field-/name').compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -366,9 +371,9 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
     const editor = screen.getByTestId('studio-scenario')
     expect(editor.closest(`[data-theme-mode=${mode}]`)).not.toBeNull()
     expect(editor).toBeVisible()
-    expect(screen.getByRole('textbox', { name: 'Name' })).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Add step' })).toBeVisible()
-    expect(screen.getByRole('textbox', { name: 'Moves time by' })).toBeVisible()
+    expect(screen.getByRole('textbox', { name: text('shell.studio.field.scenario.name') })).toBeVisible()
+    expect(screen.getByRole('button', { name: text('shell.studio.scenario.addStep') })).toBeVisible()
+    expect(screen.getByRole('textbox', { name: text('shell.studio.field.scenario.steps.by') })).toBeVisible()
   })
 
   it.each(stepTypes)('shows the panel of a %s step with only its own properties', (type) => {
@@ -409,14 +414,12 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
     renderEditor(scenario([{ ...fixtures.createRecord, values: { code: 'A1', size: 2, other: 'x' } }]))
 
     expect(screen.getByLabelText('code')).toHaveAccessibleDescription(
-      fillText(english['shell.studio.scenario.value.help'], { type: 'text' }),
+      text('shell.studio.scenario.value.help', { type: 'text' }),
     )
     expect(screen.getByLabelText('size')).toHaveAccessibleDescription(
-      fillText(english['shell.studio.scenario.value.help'], { type: 'integer' }),
+      text('shell.studio.scenario.value.help', { type: 'integer' }),
     )
-    expect(screen.getByLabelText('other')).toHaveAccessibleDescription(
-      english['shell.studio.scenario.unnamedValue.help'],
-    )
+    expect(screen.getByLabelText('other')).toHaveAccessibleDescription(text('shell.studio.scenario.unnamedValue.help'))
   })
 
   it.each([
@@ -436,7 +439,7 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
   it('adds a money value with the starting number 0', async () => {
     const { onChange } = renderEditor(scenario([{ type: 'createRecord', entity: 'Order', as: 'author', values: {} }]))
 
-    await userEvent.click(screen.getByRole('combobox', { name: 'Add value' }))
+    await userEvent.click(screen.getByRole('combobox', { name: text('shell.studio.scenario.addValue') }))
     await userEvent.click(screen.getByRole('option', { name: 'cost' }))
 
     expect(onChange).toHaveBeenCalledWith('/steps/0/values/cost', 0)
@@ -445,7 +448,7 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
   it('adds a value of an entity field with a starting value of its type', async () => {
     const { onChange } = renderEditor(scenario([{ type: 'createRecord', entity: 'Order', as: 'author', values: {} }]))
 
-    await userEvent.click(screen.getByRole('combobox', { name: 'Add value' }))
+    await userEvent.click(screen.getByRole('combobox', { name: text('shell.studio.scenario.addValue') }))
     await userEvent.click(screen.getByRole('option', { name: 'size' }))
 
     expect(onChange).toHaveBeenCalledWith('/steps/0/values/size', 0)
@@ -458,7 +461,7 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
       ]),
     )
 
-    await userEvent.click(screen.getByRole('combobox', { name: 'Step type' }))
+    await userEvent.click(screen.getByRole('combobox', { name: text('shell.studio.field.scenario.steps.type') }))
     await userEvent.click(screen.getByRole('option', { name: 'advanceTime' }))
 
     expect(onChange).toHaveBeenCalledWith('/steps/0', { type: 'advanceTime', note: 'keep me' })
@@ -467,7 +470,7 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
   it('switching a step to expectNotification drops as, record and expect', async () => {
     const { onChange } = renderEditor(scenario([fixtures.completeTask]))
 
-    await userEvent.click(screen.getByRole('combobox', { name: 'Step type' }))
+    await userEvent.click(screen.getByRole('combobox', { name: text('shell.studio.field.scenario.steps.type') }))
     await userEvent.click(screen.getByRole('option', { name: 'expectNotification' }))
 
     expect(onChange).toHaveBeenCalledWith('/steps/0', { type: 'expectNotification', values: { size: 1 } })
@@ -477,14 +480,18 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
     const initial = scenario([])
     const { onChange } = renderHarness(initial)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add step' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.scenario.addStep') }))
     const panel = within(screen.getByTestId('studio-field-/steps/0'))
-    await pick(panel, 'Step type', 'expectNotification')
-    await pick(panel, 'Recipient type', 'User')
-    await pick(panel, 'User', 'employee')
-    await pick(panel, 'Channel', 'email')
-    await userEvent.click(panel.getByRole('button', { name: 'Add value' }))
-    const name = panel.getByRole('textbox', { name: 'Value name' })
+    await pick(panel, text('shell.studio.field.scenario.steps.type'), 'expectNotification')
+    await pick(
+      panel,
+      text('shell.studio.field.scenario.steps.recipient.kind'),
+      text('shell.studio.scenario.assigneeUser'),
+    )
+    await pick(panel, text('shell.studio.field.scenario.steps.recipient.user'), 'employee')
+    await pick(panel, text('shell.studio.field.scenario.steps.channel'), 'email')
+    await userEvent.click(panel.getByRole('button', { name: text('shell.studio.scenario.addValue') }))
+    const name = panel.getByRole('textbox', { name: text('shell.studio.field.scenario.steps.values.name') })
     await userEvent.clear(name)
     await userEvent.type(name, 'title')
     await userEvent.tab()
@@ -507,11 +514,15 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
     }
     const { onChange } = renderEditor(initial)
 
-    fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Renamed' } })
-    fireEvent.change(screen.getByRole('textbox', { name: 'Package operation' }), {
+    fireEvent.change(screen.getByRole('textbox', { name: text('shell.studio.field.scenario.name') }), {
+      target: { value: 'Renamed' },
+    })
+    fireEvent.change(screen.getByRole('textbox', { name: text('shell.studio.field.scenario.stubs.operation') }), {
       target: { value: 'billing/Refund' },
     })
-    fireEvent.change(screen.getByRole('textbox', { name: 'Moves time by' }), { target: { value: 'PT2H' } })
+    fireEvent.change(screen.getByRole('textbox', { name: text('shell.studio.field.scenario.steps.by') }), {
+      target: { value: 'PT2H' },
+    })
 
     const saved = onChange.mock.calls.reduce(
       (draft, [pointer, next]) => setAt(draft, pointer, next),
@@ -528,7 +539,7 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
   it('edits the time an advanceTime step moves by', async () => {
     const { onChange } = renderEditor(scenario([fixtures.advanceTime]))
 
-    await userEvent.type(screen.getByRole('textbox', { name: 'Moves time by' }), '0')
+    await userEvent.type(screen.getByRole('textbox', { name: text('shell.studio.field.scenario.steps.by') }), '0')
 
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/by', 'PT1H0')
   })
@@ -539,13 +550,13 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
     const cards = screen.getAllByTestId('studio-scenario-step')
     expect(cards).toHaveLength(2)
     expect(cards[1]).toHaveTextContent('Step 2')
-    await userEvent.click(within(cards[1]).getByRole('button', { name: 'Delete' }))
+    await userEvent.click(within(cards[1]).getByRole('button', { name: text('shell.studio.scenario.remove') }))
 
     expect(onChange).toHaveBeenLastCalledWith('/steps/1', undefined)
     const remaining = screen.getAllByTestId('studio-scenario-step')
     expect(remaining).toHaveLength(1)
     expect(remaining[0]).toHaveTextContent('Step 1')
-    expect(screen.getByRole('textbox', { name: 'Moves time by' })).toHaveValue('PT1H')
+    expect(screen.getByRole('textbox', { name: text('shell.studio.field.scenario.steps.by') })).toHaveValue('PT1H')
   })
 
   it('shows Move up, Move down and Delete as three icon buttons on each step, with no Actions menu', () => {
@@ -555,16 +566,31 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
     for (const card of cards) {
       expect(
         within(card)
-          .getAllByRole('button', { name: /^(Move up|Move down|Delete)$/ })
+          .getAllByRole('button', {
+            name: (name) =>
+              [
+                text('shell.studio.scenario.moveUp'),
+                text('shell.studio.scenario.moveDown'),
+                text('shell.studio.scenario.remove'),
+              ].includes(name),
+          })
           .map((button) => button.getAttribute('aria-label')),
-      ).toEqual(['Move up', 'Move down', 'Delete'])
-      expect(within(card).queryByRole('button', { name: 'Actions' })).toBeNull()
+      ).toEqual([
+        text('shell.studio.scenario.moveUp'),
+        text('shell.studio.scenario.moveDown'),
+        text('shell.studio.scenario.remove'),
+      ])
+      expect(within(card).queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
     }
-    expect(within(cards[1]).getByRole('button', { name: 'Delete' }).querySelector('.anticon-delete')).not.toBeNull()
-    expect(within(cards[0]).getByRole('button', { name: 'Move up' })).toBeDisabled()
-    expect(within(cards[0]).getByRole('button', { name: 'Move down' })).toBeEnabled()
-    expect(within(cards[1]).getByRole('button', { name: 'Move up' })).toBeEnabled()
-    expect(within(cards[1]).getByRole('button', { name: 'Move down' })).toBeDisabled()
+    expect(
+      within(cards[1])
+        .getByRole('button', { name: text('shell.studio.scenario.remove') })
+        .querySelector('.anticon-delete'),
+    ).not.toBeNull()
+    expect(within(cards[0]).getByRole('button', { name: text('shell.studio.scenario.moveUp') })).toBeDisabled()
+    expect(within(cards[0]).getByRole('button', { name: text('shell.studio.scenario.moveDown') })).toBeEnabled()
+    expect(within(cards[1]).getByRole('button', { name: text('shell.studio.scenario.moveUp') })).toBeEnabled()
+    expect(within(cards[1]).getByRole('button', { name: text('shell.studio.scenario.moveDown') })).toBeDisabled()
   })
 
   it('shows no Add, no step menu and no Delete on a user or a row while the editor is read-only', () => {
@@ -576,18 +602,18 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
       ),
     )
 
-    expect(screen.queryByRole('button', { name: 'Add step' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Add user' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Add stub' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Move up' })).toBeNull()
-    expect(screen.queryAllByRole('button', { name: 'Actions' })).toHaveLength(0)
+    expect(screen.queryByRole('button', { name: text('shell.studio.scenario.addStep') })).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.studio.scenario.addUser') })).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.studio.scenario.addStub') })).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.studio.scenario.remove') })).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.studio.scenario.moveUp') })).toBeNull()
+    expect(screen.queryAllByRole('button', { name: text('shell.table.rowActions') })).toHaveLength(0)
   })
 
   it('adds an advanceTime step at the end', async () => {
     const { onChange } = renderEditor(scenario([fixtures.advanceTime]))
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add step' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.scenario.addStep') }))
 
     expect(onChange).toHaveBeenCalledWith('/steps', [fixtures.advanceTime, { type: 'advanceTime', by: 'PT1H' }])
   })
@@ -595,7 +621,7 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
   it('renames a user when the id loses focus', async () => {
     const { onChange } = renderEditor(scenario([], { author: ['manager'] }))
 
-    const input = screen.getByRole('textbox', { name: 'User id' })
+    const input = screen.getByRole('textbox', { name: text('shell.studio.field.scenario.users.id') })
     await userEvent.clear(input)
     await userEvent.type(input, 'employee')
     await userEvent.tab()
@@ -606,7 +632,7 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
   it('refuses a user id that another user has, and shows the id again', async () => {
     const { onChange } = renderEditor(scenario([], { author: [], employee: [] }))
 
-    const input = screen.getAllByRole('textbox', { name: 'User id' })[0]
+    const input = screen.getAllByRole('textbox', { name: text('shell.studio.field.scenario.users.id') })[0]
     await userEvent.clear(input)
     await userEvent.type(input, 'employee')
     await userEvent.tab()
@@ -623,11 +649,19 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
     const stack = flexOf(id)
     expect(isVerticalFlex(stack)).toBe(true)
     expect(stack.children[0]).toContainElement(id)
-    expect(stack.children[1]).toContainElement(within(row).getByRole('combobox', { name: 'Roles' }))
-    expect(stack.parentElement).toContainElement(within(row).getByRole('button', { name: 'Delete' }))
-    expect(within(row).getByRole('button', { name: 'Delete' }).querySelector('.anticon-delete')).not.toBeNull()
-    expect(within(row).queryByRole('button', { name: 'Actions' })).toBeNull()
-    await userEvent.click(within(row).getByRole('button', { name: 'Delete' }))
+    expect(stack.children[1]).toContainElement(
+      within(row).getByRole('combobox', { name: text('shell.studio.field.scenario.users.roles') }),
+    )
+    expect(stack.parentElement).toContainElement(
+      within(row).getByRole('button', { name: text('shell.studio.scenario.remove') }),
+    )
+    expect(
+      within(row)
+        .getByRole('button', { name: text('shell.studio.scenario.remove') })
+        .querySelector('.anticon-delete'),
+    ).not.toBeNull()
+    expect(within(row).queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
+    await userEvent.click(within(row).getByRole('button', { name: text('shell.studio.scenario.remove') }))
     expect(onChange).toHaveBeenLastCalledWith('/users/author', undefined)
   })
 
@@ -635,9 +669,9 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
     const { onChange } = renderEditor(onlyStep(fixtures.expectNotification))
 
     const row = screen.getByTestId('studio-field-/steps/0/values/title')
-    const remove = within(row).getByRole('button', { name: 'Delete' })
+    const remove = within(row).getByRole('button', { name: text('shell.studio.scenario.remove') })
     expect(remove.querySelector('.anticon-delete')).not.toBeNull()
-    expect(within(row).queryByRole('button', { name: 'Actions' })).toBeNull()
+    expect(within(row).queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
     await userEvent.click(remove)
 
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/values/title', undefined)
@@ -654,7 +688,7 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
   it('picks the roles of a user from the application roles', async () => {
     const { onChange } = renderEditor(scenario([], { author: [] }))
 
-    await userEvent.click(screen.getByRole('combobox', { name: 'Roles' }))
+    await userEvent.click(screen.getByRole('combobox', { name: text('shell.studio.field.scenario.users.roles') }))
     await userEvent.click(screen.getByRole('option', { name: 'clerk' }))
 
     expect(onChange).toHaveBeenCalledWith('/users/author', ['clerk'])
@@ -666,8 +700,8 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
       stubs: [{ connector: { name: 'Payments', operation: 'charge' }, output: {} }],
     })
 
-    await userEvent.click(screen.getByRole('combobox', { name: 'Source' }))
-    await userEvent.click(screen.getByRole('option', { name: 'Package operation' }))
+    await userEvent.click(screen.getByRole('combobox', { name: text('shell.studio.field.scenario.stubs.source') }))
+    await userEvent.click(screen.getByRole('option', { name: text('shell.studio.scenario.package') }))
 
     expect(onChange).toHaveBeenCalledWith('/stubs/0/connector', undefined)
     expect(onChange).toHaveBeenCalledWith('/stubs/0/operation', '')
@@ -679,7 +713,7 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
       stubs: [{ operation: 'billing/Charge', output: {} }],
     })
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add output' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.scenario.addOutput') }))
 
     expect(onChange).toHaveBeenCalledWith('/stubs/0/output/output1', '')
   })
@@ -687,19 +721,19 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
   it('does not allow a create step to save and expect at once', () => {
     renderEditor(scenario([{ ...fixtures.createRecord, expect: 'denied' }]))
 
-    expect(screen.getByRole('textbox', { name: 'Save as' })).toBeDisabled()
+    expect(screen.getByRole('textbox', { name: text('shell.studio.field.scenario.steps.save') })).toBeDisabled()
   })
 
   it('disables the expect choice of a create step that saves', () => {
     renderEditor(scenario([fixtures.createRecord]))
 
-    expect(screen.getByRole('combobox', { name: 'Expect' })).toBeDisabled()
+    expect(screen.getByRole('combobox', { name: text('shell.studio.field.scenario.steps.expect') })).toBeDisabled()
   })
 
   it('shows an invalid expectation with its path and writes an edit to that path', () => {
     const { onChange } = renderEditor(scenario([{ ...fixtures.deleteRecord, expect: { invalid: '/steps/0/as' } }]))
     const field = screen.getByTestId('studio-field-/steps/0/expect')
-    const path = within(field).getByRole('textbox', { name: 'Path' })
+    const path = within(field).getByRole('textbox', { name: text('shell.studio.field.scenario.steps.expect.invalid') })
 
     expect(field).toHaveTextContent('invalid')
     expect(path).toHaveValue('/steps/0/as')
@@ -711,7 +745,7 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
   it('writes an empty path when an expectation becomes invalid', async () => {
     const { onChange } = renderEditor(scenario([fixtures.deleteRecord]))
 
-    await userEvent.click(screen.getByRole('combobox', { name: 'Expect' }))
+    await userEvent.click(screen.getByRole('combobox', { name: text('shell.studio.field.scenario.steps.expect') }))
     await userEvent.click(screen.getByRole('option', { name: 'invalid' }))
 
     expect(onChange).toHaveBeenCalledWith('/steps/0/expect', { invalid: '' })
@@ -720,12 +754,14 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
   it('takes an assignee or a state on an expectTask step, not both', () => {
     renderEditor(scenario([{ ...fixtures.expectTask, state: 'open' }]))
 
-    expect(screen.getByRole('combobox', { name: 'Assignee type' })).toBeDisabled()
+    expect(
+      screen.getByRole('combobox', { name: text('shell.studio.field.scenario.steps.assignee.kind') }),
+    ).toBeDisabled()
   })
 
   it('saves the values of a step whose entity is not in the folder only when they are a JSON object', () => {
     const { onChange } = renderEditor(scenario([{ type: 'expectRecord', record: 'order', values: {} }]))
-    const box = screen.getByRole('textbox', { name: 'Values' })
+    const box = screen.getByRole('textbox', { name: text('shell.studio.field.scenario.steps.values') })
 
     fireEvent.change(box, { target: { value: '{"size": 3}' } })
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/values', { size: 3 })
@@ -733,12 +769,12 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
     onChange.mockClear()
     fireEvent.change(box, { target: { value: '[1]' } })
     expect(onChange).not.toHaveBeenCalled()
-    expect(screen.getByText(/not JSON/)).toBeInTheDocument()
+    expect(screen.getByText(textPattern('shell.studio.scenario.notJson'))).toBeInTheDocument()
   })
 
   it('keeps the JSON values text as typed after it saves a valid object', () => {
     renderHarness(scenario([{ type: 'expectRecord', record: 'order', values: {} }]))
-    const box = screen.getByRole('textbox', { name: 'Values' })
+    const box = screen.getByRole('textbox', { name: text('shell.studio.field.scenario.steps.values') })
 
     fireEvent.change(box, { target: { value: '{"size":   3}' } })
 
@@ -750,7 +786,9 @@ describe.each(['light', 'dark'])('ScenarioEditor in %s mode', (mode) => {
 
     rerender(scenario([{ type: 'expectRecord', record: 'order', values: { size: 5 } }]))
 
-    expect(screen.getByRole('textbox', { name: 'Values' })).toHaveValue(JSON.stringify({ size: 5 }, null, 2))
+    expect(screen.getByRole('textbox', { name: text('shell.studio.field.scenario.steps.values') })).toHaveValue(
+      JSON.stringify({ size: 5 }, null, 2),
+    )
   })
 })
 
@@ -933,9 +971,9 @@ describe('ScenarioEditor sections', () => {
     renderEditor(scenario([fixtures.advanceTime]))
 
     const sections = screen.getAllByTestId(/^studio-section-/)
-    expect(within(sections[1]).getByRole('button', { name: 'Add user' })).toBeVisible()
-    expect(within(sections[2]).getByRole('button', { name: 'Add stub' })).toBeVisible()
-    expect(within(sections[3]).getByRole('button', { name: 'Add step' })).toBeVisible()
+    expect(within(sections[1]).getByRole('button', { name: text('shell.studio.scenario.addUser') })).toBeVisible()
+    expect(within(sections[2]).getByRole('button', { name: text('shell.studio.scenario.addStub') })).toBeVisible()
+    expect(within(sections[3]).getByRole('button', { name: text('shell.studio.scenario.addStep') })).toBeVisible()
   })
 })
 
@@ -944,17 +982,17 @@ describe('ScenarioEditor empty lists', () => {
     renderEditor({ ...scenario([]), users: {}, stubs: [] })
 
     const sections = screen.getAllByTestId(/^studio-section-/)
-    expect(emptyDescription(english['shell.studio.scenario.noUsers'], sections[1])).toBeVisible()
-    expect(emptyDescription(english['shell.studio.scenario.noStubs'], sections[2])).toBeVisible()
-    expect(emptyDescription(english['shell.studio.scenario.noSteps'], sections[3])).toBeVisible()
+    expect(emptyDescription(text('shell.studio.scenario.noUsers'), sections[1])).toBeVisible()
+    expect(emptyDescription(text('shell.studio.scenario.noStubs'), sections[2])).toBeVisible()
+    expect(emptyDescription(text('shell.studio.scenario.noSteps'), sections[3])).toBeVisible()
   })
 
   it('shows no empty line in a section that has an item', () => {
     renderEditor({ ...scenario([fixtures.advanceTime]), stubs: [{ operation: 'billing/Refund', output: {} }] })
 
-    expect(screen.queryByText(english['shell.studio.scenario.noUsers'])).toBeNull()
-    expect(screen.queryByText(english['shell.studio.scenario.noSteps'])).toBeNull()
-    expect(screen.queryByText(english['shell.studio.scenario.noStubs'])).toBeNull()
+    expect(screen.queryByText(text('shell.studio.scenario.noUsers'))).toBeNull()
+    expect(screen.queryByText(text('shell.studio.scenario.noSteps'))).toBeNull()
+    expect(screen.queryByText(text('shell.studio.scenario.noStubs'))).toBeNull()
   })
 
   it('says in a read-only editor what each empty section means', () => {
@@ -967,30 +1005,30 @@ describe('ScenarioEditor empty lists', () => {
     )
 
     const sections = screen.getAllByTestId(/^studio-section-/)
-    expect(emptyDescription(english['shell.studio.scenario.noUsers'], sections[1])).toBeVisible()
-    expect(emptyDescription(english['shell.studio.scenario.noStubs'], sections[2])).toBeVisible()
-    expect(emptyDescription(english['shell.studio.scenario.noSteps'], sections[3])).toBeVisible()
+    expect(emptyDescription(text('shell.studio.scenario.noUsers'), sections[1])).toBeVisible()
+    expect(emptyDescription(text('shell.studio.scenario.noStubs'), sections[2])).toBeVisible()
+    expect(emptyDescription(text('shell.studio.scenario.noSteps'), sections[3])).toBeVisible()
   })
 
   it('says that an expectNotification step with no values has no value yet', () => {
     renderEditor(onlyStep({ ...fixtures.expectNotification, values: {} }))
 
     const card = screen.getByTestId('studio-field-/steps/0')
-    expect(emptyDescription(english['shell.studio.scenario.noValues'], card)).toBeVisible()
+    expect(emptyDescription(text('shell.studio.scenario.noValues'), card)).toBeVisible()
   })
 
   it('says that a createRecord step of a known entity with no values has no value yet', () => {
     renderEditor(onlyStep({ ...fixtures.createRecord, values: {} }))
 
     const card = screen.getByTestId('studio-field-/steps/0')
-    expect(emptyDescription(english['shell.studio.scenario.noValues'], card)).toBeVisible()
+    expect(emptyDescription(text('shell.studio.scenario.noValues'), card)).toBeVisible()
   })
 
   it('says that a stub with an empty output answers with an empty output', () => {
     renderEditor(withStub({ connector: { name: 'Payments', operation: 'charge' }, output: {} }))
 
     const stub = screen.getByTestId('studio-field-/stubs/0')
-    expect(emptyDescription(english['shell.studio.scenario.noOutput'], stub)).toBeVisible()
+    expect(emptyDescription(text('shell.studio.scenario.noOutput'), stub)).toBeVisible()
   })
 
   it.each([

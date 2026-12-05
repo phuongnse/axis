@@ -2,7 +2,6 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useEffect, useState } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { setAt } from '../platform/jsonPatch'
 import type { StudioNames } from '../platform/studio'
 import { StudioNamesContext } from '../platform/studioNames'
@@ -10,6 +9,7 @@ import { loadKindSchema, type JsonSchema } from '../platform/studioSchemas'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
 import { openDropdown, optionTexts } from '../test/antd'
+import { platformCatalog, text } from '../test/texts'
 import { ExpressionCheckContext } from './expressionCheckContext'
 import { SchemaForm } from './SchemaForm'
 import { triggerSchema } from './triggerSchema'
@@ -41,7 +41,7 @@ const names = {
   dataSources: [
     {
       id: 'd1',
-      name: 'Overdue',
+      name: 'OverdueInvoices',
       module: null,
       parameters: [{ name: 'days', type: 'integer' }],
       columns: [],
@@ -94,7 +94,7 @@ function renderTrigger(value: Record<string, unknown>) {
   }
   render(
     <ThemeModeProvider>
-      <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+      <TextProvider catalogs={[platformCatalog]} development={false}>
         <StudioNamesContext.Provider value={names}>
           <Harness />
         </StudioNamesContext.Provider>
@@ -143,7 +143,7 @@ describe('triggerSchema', () => {
     for (const draft of [
       { type: 'event', event: 'Paid' },
       { type: 'dataChange', entity: 'PurchaseRequest', on: ['create', 'update'] },
-      { type: 'schedule', dataSource: 'Overdue' },
+      { type: 'schedule', dataSource: 'OverdueInvoices' },
       {},
     ]) {
       expect(triggerSchema(schema, draft)).toBe(schema)
@@ -165,11 +165,11 @@ describe('A scheduled job without a data source', () => {
     const latest = renderTrigger({ ...schedule, parameters: {} })
     const field = screen.getByTestId('studio-field-/parameters')
 
-    await userEvent.click(within(field).getByRole('button', { name: 'Add' }))
+    await userEvent.click(within(field).getByRole('button', { name: text('shell.studio.addItem') }))
     expect(latest.value.parameters).toEqual({ daysOverdue: 0 })
 
     await userEvent.click(
-      within(field).getByRole('combobox', { name: `${platformEnglish['shell.studio.field.trigger.parameters']} 1` }),
+      within(field).getByRole('combobox', { name: `${text('shell.studio.field.trigger.parameters')} 1` }),
     )
     const dropdown = await openDropdown('label')
     expect(optionTexts(dropdown)).toEqual(['daysOverdue', 'label'])
@@ -181,7 +181,7 @@ describe('A scheduled job without a data source', () => {
     expect(latest.value.parameters).toEqual({ daysOverdue: 1 })
     expect(JSON.stringify(latest.value.parameters)).toBe('{"daysOverdue":1}')
 
-    await userEvent.click(within(field).getByRole('button', { name: 'Add' }))
+    await userEvent.click(within(field).getByRole('button', { name: text('shell.studio.addItem') }))
     expect(latest.value.parameters).toEqual({ daysOverdue: 1, label: '' })
     expect(within(field).getByRole('textbox', { name: 'label' })).toBeVisible()
   })
@@ -189,13 +189,21 @@ describe('A scheduled job without a data source', () => {
   it('offers no parameter when its process has none', async () => {
     renderTrigger({ ...schedule, process: 'PurchaseRequestApproval', parameters: {} })
 
-    expect(within(screen.getByTestId('studio-field-/parameters')).getByRole('button', { name: 'Add' })).toBeDisabled()
+    expect(
+      within(screen.getByTestId('studio-field-/parameters')).getByRole('button', {
+        name: text('shell.studio.addItem'),
+      }),
+    ).toBeDisabled()
   })
 
   it('keeps the data source parameters when it has a data source', async () => {
-    renderTrigger({ ...schedule, dataSource: 'Overdue', parameters: {} })
+    renderTrigger({ ...schedule, dataSource: 'OverdueInvoices', parameters: {} })
 
-    await userEvent.click(within(screen.getByTestId('studio-field-/parameters')).getByRole('button', { name: 'Add' }))
+    await userEvent.click(
+      within(screen.getByTestId('studio-field-/parameters')).getByRole('button', {
+        name: text('shell.studio.addItem'),
+      }),
+    )
     expect(screen.getByRole('spinbutton', { name: 'days' })).toBeVisible()
   })
 })
@@ -206,7 +214,7 @@ describe('A delete trigger', () => {
     const field = screen.getByTestId('studio-field-/parameters')
     expect(screen.queryByTestId('studio-field-/fields')).toBeNull()
 
-    await userEvent.click(within(field).getByRole('button', { name: 'Add' }))
+    await userEvent.click(within(field).getByRole('button', { name: text('shell.studio.addItem') }))
     expect(latest.value.parameters).toEqual({ daysOverdue: '' })
 
     const editor = await within(field).findByRole('group', { name: 'daysOverdue' })
@@ -224,7 +232,7 @@ describe('A delete trigger', () => {
     renderTrigger({ ...deletion, on: ['create'], when: 'x' })
 
     const editor = await within(screen.getByTestId('studio-field-/when')).findByRole('group', {
-      name: platformEnglish['shell.studio.field.trigger.when'],
+      name: text('shell.studio.field.trigger.when'),
     })
     expect((editor.getAttribute('data-options') ?? '').split(',').slice(0, 2)).toEqual(['id', 'title'])
   })
