@@ -6,7 +6,7 @@ import { AxisButton } from '../platform/AxisButton'
 import { AxisCheckboxField } from '../platform/AxisCheckboxField'
 import { AxisField } from '../platform/AxisField'
 import { AxisForm } from '../platform/AxisForm'
-import { PartBoundary, SectionPart, SectionParts } from '../platform/SectionParts'
+import { SectionPart, SectionParts } from '../platform/SectionParts'
 import { SidePanel } from '../platform/SidePanel'
 import {
   fetchStudioAi,
@@ -153,70 +153,68 @@ export function StudioAskAi({ application, onClose }: { application: string; onC
       title={t('shell.studio.askAi.title')}
       onClose={onClose}
     >
-      <PartBoundary>
-        <SectionParts>
-          {ai === undefined && (
-            <SectionPart testName="ask-ai-loading" busy>
-              <Typography.Text>{t('shell.studio.askAi.loading')}</Typography.Text>
-            </SectionPart>
-          )}
-          {ai === 'failed' && (
-            <SectionPart
-              testName="ask-ai-failed"
+      <SectionParts>
+        {ai === undefined && (
+          <SectionPart testName="ask-ai-loading" busy>
+            <Typography.Text>{t('shell.studio.askAi.loading')}</Typography.Text>
+          </SectionPart>
+        )}
+        {ai === 'failed' && (
+          <SectionPart
+            testName="ask-ai-failed"
+            message={
+              <AxisAlert
+                data-testid="studio-ask-ai-load-error"
+                kind="error"
+                message={t('shell.studio.askAi.loadFailed')}
+              />
+            }
+          >
+            {null}
+          </SectionPart>
+        )}
+        {loaded && !loaded.connected && <ConnectAiPart />}
+        {loaded && loaded.connected && (
+          <SectionPart testName="ask-ai-form">
+            <AxisForm
+              form={form}
+              onFinish={send}
               message={
-                <AxisAlert
-                  data-testid="studio-ask-ai-load-error"
-                  kind="error"
-                  message={t('shell.studio.askAi.loadFailed')}
-                />
+                sendFailed && (
+                  <AxisAlert
+                    data-testid="studio-ask-ai-error"
+                    kind="error"
+                    message={t('shell.studio.askAi.sendFailed')}
+                  />
+                )
               }
             >
-              {null}
-            </SectionPart>
-          )}
-          {loaded && !loaded.connected && <ConnectAiPart />}
-          {loaded && loaded.connected && (
-            <SectionPart testName="ask-ai-form">
-              <AxisForm
-                form={form}
-                onFinish={send}
-                message={
-                  sendFailed && (
-                    <AxisAlert
-                      data-testid="studio-ask-ai-error"
-                      kind="error"
-                      message={t('shell.studio.askAi.sendFailed')}
-                    />
-                  )
-                }
+              <AxisField
+                name="text"
+                label={t('shell.studio.askAi.text')}
+                help={t('shell.studio.askAi.text.help')}
+                requiredMessage={t('shell.studio.askAi.text.required')}
+                rules={[{ max: maxTextLength, message: t('shell.studio.askAi.text.tooLong') }]}
               >
-                <AxisField
-                  name="text"
-                  label={t('shell.studio.askAi.text')}
-                  help={t('shell.studio.askAi.text.help')}
-                  requiredMessage={t('shell.studio.askAi.text.required')}
-                  rules={[{ max: maxTextLength, message: t('shell.studio.askAi.text.tooLong') }]}
-                >
-                  <Input.TextArea rows={6} />
-                </AxisField>
-                {autoAcceptOn && (
-                  <AxisCheckboxField
-                    name="autoAccept"
-                    label={t('shell.studio.askAi.autoAccept')}
-                    help={t('shell.studio.askAi.autoAccept.help')}
-                  />
-                )}
-                <div>
-                  <AxisButton role="main" htmlType="submit" data-testid="studio-ask-ai-send" loading={sending}>
-                    {t('shell.studio.askAi.send')}
-                  </AxisButton>
-                </div>
-              </AxisForm>
-            </SectionPart>
-          )}
-          {ai !== undefined && <OwnAppPart mcp={mcpAddress} />}
-        </SectionParts>
-      </PartBoundary>
+                <Input.TextArea rows={6} />
+              </AxisField>
+              {autoAcceptOn && (
+                <AxisCheckboxField
+                  name="autoAccept"
+                  label={t('shell.studio.askAi.autoAccept')}
+                  help={t('shell.studio.askAi.autoAccept.help')}
+                />
+              )}
+              <div>
+                <AxisButton role="main" htmlType="submit" data-testid="studio-ask-ai-send" loading={sending}>
+                  {t('shell.studio.askAi.send')}
+                </AxisButton>
+              </div>
+            </AxisForm>
+          </SectionPart>
+        )}
+        {ai !== undefined && <OwnAppPart mcp={mcpAddress} />}
+      </SectionParts>
     </SidePanel>
   )
 }

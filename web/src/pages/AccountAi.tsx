@@ -1,6 +1,5 @@
 import { Flex, Form, Input, Modal, Select, Typography } from 'antd'
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router'
 import { AxisAlert } from '../platform/AxisAlert'
 import { AxisButton } from '../platform/AxisButton'
 import { AxisField, type AxisFieldStatus } from '../platform/AxisField'
@@ -289,7 +288,6 @@ function AiConnectionDialog({
 }) {
   const t = useText()
   const { size } = useDesignTokens()
-  const navigate = useNavigate()
   const [form] = Form.useForm<ConnectionValues>()
   const [busy, setBusy] = useState(false)
   const [failure, setFailure] = useState<AiConnectionSaveFailure>()
@@ -420,10 +418,8 @@ function AiConnectionDialog({
                   {
                     key: 'manage-secrets',
                     labelKey: 'shell.account.ai.manageSecrets',
-                    onClick: () => {
-                      onCancel()
-                      navigate('/account?tab=secrets')
-                    },
+                    href: '/account?tab=secrets',
+                    onClick: onCancel,
                   },
                 ]}
               />

@@ -1249,10 +1249,9 @@ const ownSecrets: OwnSecrets = {
 }
 
 /**
- * Proposed (#3926): the person's secrets, or none with `empty`. An add answers `201`, and a change or a remove `204`,
- * with their status alone.
+ * Proposed (#3926): a fixture route for a list that supports POST (201), PUT/DELETE (204), and GET (empty or filled).
  */
-export function ownSecretsRoute(empty = false): FixtureRoute {
+function collectionRoute<T>(filled: T, emptyValue: T, empty: boolean): FixtureRoute {
   return (init) => {
     if (init?.method === 'POST') {
       return new Response(null, { status: 201 })
@@ -1260,8 +1259,16 @@ export function ownSecretsRoute(empty = false): FixtureRoute {
     if (init?.method === 'PUT' || init?.method === 'DELETE') {
       return new Response(null, { status: 204 })
     }
-    return empty ? { secrets: [] } : ownSecrets
+    return empty ? emptyValue : filled
   }
+}
+
+/**
+ * Proposed (#3926): the person's secrets, or none with `empty`. An add answers `201`, and a change or a remove `204`,
+ * with their status alone.
+ */
+export function ownSecretsRoute(empty = false): FixtureRoute {
+  return collectionRoute(ownSecrets, { secrets: [] }, empty)
 }
 
 /** Proposed (#3926): an add whose name the person already uses, answered `409` as problem details. */
@@ -1305,15 +1312,7 @@ const ownAiConnections: OwnAiConnections = {
 
 /** Proposed (#3926): the person's AI connections, or none with `empty`. */
 export function ownAiConnectionsRoute(empty = false): FixtureRoute {
-  return (init) => {
-    if (init?.method === 'POST') {
-      return new Response(null, { status: 201 })
-    }
-    if (init?.method === 'PUT' || init?.method === 'DELETE') {
-      return new Response(null, { status: 204 })
-    }
-    return empty ? { connections: [] } : ownAiConnections
-  }
+  return collectionRoute(ownAiConnections, { connections: [] }, empty)
 }
 
 const ownSessions: OwnSessions = {
