@@ -39,7 +39,8 @@ node scripts/check-test-object-store.mjs
 
 # A JSON comparison in a .NET test goes through JsonAssert.Equal, so a failure names the first difference. An exit code
 # goes through CommandAssert.Exit or AdminResult.AssertExit, so a failure prints the command's output. A compound or LINQ
-# condition with no message prints its values, see docs/testing.md#rules-for-tests.
+# condition with no message prints its values. A .NET test checks a problem's title only on the script's wording checks,
+# and checks a problem by its type otherwise, see docs/testing.md#rules-for-tests.
 node scripts/check-test-assertions.mjs
 # A .NET test takes today from a fixed clock or from the server, see docs/testing.md#rules-for-tests.
 node scripts/check-test-clock.mjs

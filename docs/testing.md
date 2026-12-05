@@ -138,8 +138,13 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
   status, media type and type, and the whole body. The method returns the parsed body, so a test can check
   `errors` or extensions. `RecordApiFixture.ReadProblemAsync(response, type)` also checks that the answer
   leaks nothing. A test that checks a title's wording on purpose says why in a comment.
-  - **Title checks refused.** _(planned, #5481)_ Lint refuses a .NET test that compares a problem's title
-    outside a list of wording checks.
+  - **Title checks refused.** In every .NET test project, `scripts/check-test-assertions.mjs` refuses
+    `Assert.Equal`, `NotEqual`, `Contains`, `DoesNotContain`, `StartsWith` or `EndsWith` whose argument reads a
+    problem's title: a top-level `title` read as a string, or `.Title` of a `ProblemDetails`. A title nested in
+    another object, such as a record's `values.title`, passes. The script's list of wording checks names, by file
+    and test method, each test that checks a problem's title on purpose, and also each test that reads a title
+    that is not a problem's, with its reason. Lint fails on an entry whose file or method is gone, or whose
+    method no longer compares a problem's title.
 - **Waits.** A test waits for a state through the shared helpers of its runner,
   never for a time. In every .NET test project, waits go through `Polling`. `scripts/lint.sh` runs
   `scripts/check-test-waits.mjs`, which refuses `Task.Delay` and `Thread.Sleep` in every `.cs` file under

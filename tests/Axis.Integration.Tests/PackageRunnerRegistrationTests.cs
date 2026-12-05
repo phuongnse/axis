@@ -232,11 +232,12 @@ public sealed class PackageRunnerRegistrationTests(PostgreSqlFixture database, K
             // The title is checked on purpose: the 409 names the package and version, see
             // docs/reference/package-runners.md#customer-hosted-runners. Other checks of a refusal use its type, see
             // docs/testing.md#rules-for-tests.
-            var differentTitle = await TitleAsync(different);
-            var otherVersionTitle = await TitleAsync(otherVersion);
-            Assert.Contains("'tools' version 1.0.0", differentTitle, StringComparison.Ordinal);
-            Assert.Contains("'tools' version 1.0.1", otherVersionTitle, StringComparison.Ordinal);
-            Assert.Contains("'tools' version 1.0.0", await TitleAsync(mixed), StringComparison.Ordinal);
+            using var differentProblem = await ProblemAssert.HasTypeAsync(different, ProblemTypes.StateConflict, CancellationToken);
+            using var otherVersionProblem = await ProblemAssert.HasTypeAsync(otherVersion, ProblemTypes.StateConflict, CancellationToken);
+            using var mixedProblem = await ProblemAssert.HasTypeAsync(mixed, ProblemTypes.StateConflict, CancellationToken);
+            Assert.Contains("'tools' version 1.0.0", differentProblem.RootElement.GetProperty("title").GetString(), StringComparison.Ordinal);
+            Assert.Contains("'tools' version 1.0.1", otherVersionProblem.RootElement.GetProperty("title").GetString(), StringComparison.Ordinal);
+            Assert.Contains("'tools' version 1.0.0", mixedProblem.RootElement.GetProperty("title").GetString(), StringComparison.Ordinal);
             Assert.Equal([], await StoredPackagesAsync(admin));
         }
         finally
@@ -269,13 +270,6 @@ public sealed class PackageRunnerRegistrationTests(PostgreSqlFixture database, K
         {
             await _server.DeleteRealmAsync(id);
         }
-    }
-
-    // Checks the 409 by its type first, then returns its title for the wording check above.
-    private static async Task<string> TitleAsync(HttpResponseMessage response)
-    {
-        using var problem = await ProblemAssert.HasTypeAsync(response, ProblemTypes.StateConflict, CancellationToken);
-        return problem.RootElement.GetProperty("title").GetString()!;
     }
 
     // The packages of the administrator's one runner list, as id and version.
