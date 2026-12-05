@@ -287,7 +287,9 @@ describe('removing a line', () => {
     expect(calls.changes.at(-1)).toEqual(['/steps/2/otherwise', ''])
     expect(screen.queryByTestId('rf__edge-/steps/2/otherwise')).not.toBeInTheDocument()
     expect(announcement()).toHaveTextContent(
-      textPattern('shell.studio.process.removedTransition', { name: 'check to done, otherwise' }),
+      textPattern('shell.studio.process.removedTransition', {
+        name: `${text('shell.studio.processGraph.to', { source: 'check', target: 'done' })}, otherwise`,
+      }),
     )
   })
 })
@@ -309,7 +311,7 @@ describe('a module process with a customization layer', () => {
   it('marks a changed step on its graph node and on its block, with Reset to module', async () => {
     const onReset = renderLayered()
 
-    expect(await screen.findByRole('button', { name: 'check, decision, Changed' })).toBe(
+    expect(await screen.findByRole('button', { name: `check, decision, ${text('shell.studio.module.changed')}` })).toBe(
       screen.getByTestId('studio-graph-node-2'),
     )
     expect(screen.getByRole('button', { name: 'submit, operation' })).toBeInTheDocument()
