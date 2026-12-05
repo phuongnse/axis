@@ -110,7 +110,7 @@ describe('StudioRevisionPage', () => {
     expect(section.querySelector('.cm-changedLine')).toHaveTextContent('return 5000')
     expect(
       within(section).getByRole('button', {
-        name: 'Hide changes to packages/approval-rules/adapter.py',
+        name: text('shell.studio.changes.hideDiffName', { name: 'packages/approval-rules/adapter.py' }),
         expanded: true,
       }),
     ).toBeVisible()

@@ -10,7 +10,7 @@ import {
   type StudioRevisionChange,
 } from '../platform/studio'
 import { TextProvider } from '../platform/TextProvider'
-import { platformCatalog, text } from '../test/texts'
+import { platformCatalog, text, textPattern } from '../test/texts'
 import { designTokensFor } from '../platform/designTokens'
 import { ThemeModeProvider } from '../platform/theme'
 import { StudioChanges, type StudioChangedFile } from './StudioChanges'
@@ -215,7 +215,11 @@ describe('StudioChanges', () => {
     ).toBeVisible()
     expect(within(section).getByText('+8')).toBeVisible()
     expect(within(section).getByText('−3')).toBeVisible()
-    expect(within(section).getByText('8 lines added, 3 lines removed')).toBeInTheDocument()
+    expect(
+      within(section).getByText(
+        `${text('shell.studio.changes.linesAdded.many', { count: 8 })}, ${text('shell.studio.changes.linesRemoved.many', { count: 3 })}`,
+      ),
+    ).toBeInTheDocument()
     await within(section).findByRole('textbox', { name: 'packages/approval-rules/adapter.py' })
     await waitFor(() => expect(section.querySelectorAll('.cm-deletedLine')).toHaveLength(3))
     expect(section.querySelectorAll('.cm-changedLine')).toHaveLength(8)
@@ -227,7 +231,7 @@ describe('StudioChanges', () => {
     const section = fileSection('packages/approval-rules/new.py')
     expect(within(section).getByText('+2')).toBeVisible()
     expect(within(section).queryByText(/−/)).toBeNull()
-    expect(within(section).getByText('2 lines added')).toBeInTheDocument()
+    expect(within(section).getByText(text('shell.studio.changes.linesAdded.many', { count: 2 }))).toBeInTheDocument()
     await within(section).findByRole('textbox', { name: 'packages/approval-rules/new.py' })
   })
 
@@ -282,12 +286,15 @@ describe('StudioChanges with Changed by', () => {
 
     const line = within(fileSection('roles/buyer.json')).getByTestId('studio-changes-by')
     await waitFor(() =>
-      expect(line).toHaveTextContent('Changed by Ana (you), Sam Lee, and the AI request “Add a field.”'),
+      expect(line).toHaveTextContent(
+        text('shell.studio.changes.changedBy', {
+          authors: `Ana ${text('shell.person.you')}, Sam Lee, and ${text('shell.studio.changes.aiRequest', { name: 'Add a field.' })}`,
+        }),
+      ),
     )
-    expect(within(line).getByRole('link', { name: 'the AI request “Add a field.”' })).toHaveAttribute(
-      'href',
-      '/studio?app=PurchaseRequests&view=requests&request=r1',
-    )
+    expect(
+      within(line).getByRole('link', { name: text('shell.studio.changes.aiRequest', { name: 'Add a field.' }) }),
+    ).toHaveAttribute('href', '/studio?app=PurchaseRequests&view=requests&request=r1')
   })
 
   it('names the person who accepted a request whose name is not known', async () => {
@@ -295,7 +302,11 @@ describe('StudioChanges with Changed by', () => {
     renderWith([buyer], changedBy(new Map()))
 
     const line = within(fileSection('roles/buyer.json')).getByTestId('studio-changes-by')
-    await waitFor(() => expect(line).toHaveTextContent(/^Changed by Ana \(you\)$/))
+    await waitFor(() =>
+      expect(line).toHaveTextContent(
+        textPattern('shell.studio.changes.changedBy', { authors: `Ana ${text('shell.person.you')}` }),
+      ),
+    )
     expect(within(line).queryByRole('link')).toBeNull()
   })
 
@@ -305,7 +316,7 @@ describe('StudioChanges with Changed by', () => {
     renderWith([buyer, approver], changedBy(new Map()))
 
     expect(within(fileSection('roles/buyer.json')).getByTestId('studio-changes-by')).toHaveTextContent(
-      /^Changed by System$/,
+      textPattern('shell.studio.changes.changedBy', { authors: text('shell.studio.releases.system') }),
     )
     expect(within(fileSection('roles/approver.json')).queryByTestId('studio-changes-by')).toBeNull()
   })
@@ -317,12 +328,18 @@ describe('StudioChanges folded', () => {
 
     const removed = fileSection('notes/old.json')
     expect(within(removed).queryByRole('textbox')).not.toBeInTheDocument()
-    const show = within(removed).getByRole('button', { name: 'Show changes to notes/old.json', expanded: false })
+    const show = within(removed).getByRole('button', {
+      name: text('shell.studio.changes.showDiffName', { name: 'notes/old.json' }),
+      expanded: false,
+    })
     await userEvent.click(show)
     expect(await within(removed).findByRole('textbox', { name: 'notes/old.json' })).toBeVisible()
     expect(removed).toHaveTextContent('"gone": true')
     expect(
-      within(removed).getByRole('button', { name: 'Hide changes to notes/old.json', expanded: true }),
+      within(removed).getByRole('button', {
+        name: text('shell.studio.changes.hideDiffName', { name: 'notes/old.json' }),
+        expanded: true,
+      }),
     ).toBeVisible()
   })
 
@@ -339,18 +356,22 @@ describe('StudioChanges folded', () => {
 
     const section = fileSection(layerFile.file)
     expect(within(section).getByText('PurchaseRequest')).toBeVisible()
-    expect(within(section).getByRole('note', { name: 'supplier, added by this application' })).toHaveTextContent(
-      text('shell.studio.module.added'),
-    )
-    expect(within(section).getByRole('note', { name: 'amount, changed by this application' })).toHaveTextContent(
-      text('shell.studio.module.changed'),
-    )
-    expect(within(section).getByRole('note', { name: 'notes, removed by this application' })).toHaveTextContent(
-      text('shell.studio.module.removed'),
-    )
+    expect(
+      within(section).getByRole('note', { name: text('shell.studio.contract.addedName', { name: 'supplier' }) }),
+    ).toHaveTextContent(text('shell.studio.module.added'))
+    expect(
+      within(section).getByRole('note', { name: text('shell.studio.module.changedName', { name: 'amount' }) }),
+    ).toHaveTextContent(text('shell.studio.module.changed'))
+    expect(
+      within(section).getByRole('note', { name: text('shell.studio.module.removedName', { name: 'notes' }) }),
+    ).toHaveTextContent(text('shell.studio.module.removed'))
     expect(within(section).queryByRole('button', { name: /Reset/ })).not.toBeInTheDocument()
 
-    await userEvent.click(within(section).getByRole('button', { name: 'Show changes to PurchaseRequest' }))
+    await userEvent.click(
+      within(section).getByRole('button', {
+        name: text('shell.studio.changes.showDiffName', { name: 'PurchaseRequest' }),
+      }),
+    )
     const editor = await within(section).findByRole('textbox', { name: 'PurchaseRequest' })
     expect(editor).toBeVisible()
     expect(section).toHaveTextContent('"supplier"')
@@ -418,7 +439,9 @@ describe('StudioChanges package files', () => {
     const section = fileSection('packages/approval-rules/adapter.py')
     expect(within(section).queryByRole('textbox')).not.toBeInTheDocument()
     await userEvent.click(
-      within(section).getByRole('button', { name: 'Show changes to packages/approval-rules/adapter.py' }),
+      within(section).getByRole('button', {
+        name: text('shell.studio.changes.showDiffName', { name: 'packages/approval-rules/adapter.py' }),
+      }),
     )
     expect(await within(section).findByRole('textbox', { name: 'packages/approval-rules/adapter.py' })).toBeVisible()
   })

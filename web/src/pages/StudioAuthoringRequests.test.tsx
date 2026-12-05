@@ -85,8 +85,13 @@ describe('StudioAuthoringRequests', () => {
     renderRequests()
 
     expect(await screen.findByText('Cost centre')).toBeVisible()
-    for (const name of ['Request', 'State', 'Sent by', 'Sent']) {
-      expect(screen.getByRole('columnheader', { name })).toBeVisible()
+    for (const key of [
+      'shell.studio.aiRequests.request',
+      'shell.studio.aiRequests.state',
+      'shell.studio.aiRequests.sentBy',
+      'shell.studio.aiRequests.sent',
+    ] as const) {
+      expect(screen.getByRole('columnheader', { name: text(key) })).toBeVisible()
     }
   })
 

@@ -139,20 +139,24 @@ describe('StudioBand', () => {
   it('says which release is live when nothing needs attention', () => {
     renderBand(live)
 
-    expect(screen.getByText('Release 7 is live')).toHaveStyle({ color: colourTokens.textMuted.light })
+    expect(screen.getByText(text('shell.studio.band.live', { release: 7 }))).toHaveStyle({
+      color: colourTokens.textMuted.light,
+    })
     expect(screen.queryByTestId('studio-folder-differs')).not.toBeInTheDocument()
   })
 
   it('says the live release is off-standard when its history item is', () => {
     renderBand(release3(true))
 
-    expect(screen.getByText('Release 3 is live, off-standard')).toHaveStyle({ color: colourTokens.textMuted.light })
+    expect(screen.getByText(text('shell.studio.band.liveOffStandard', { release: 3 }))).toHaveStyle({
+      color: colourTokens.textMuted.light,
+    })
   })
 
   it('does not say off-standard when the live release is standard', () => {
     renderBand(release3(false))
 
-    expect(screen.getByText('Release 3 is live')).toBeInTheDocument()
+    expect(screen.getByText(text('shell.studio.band.live', { release: 3 }))).toBeInTheDocument()
     expect(screen.getByTestId('studio-band')).not.toHaveTextContent(/off-standard/i)
   })
 

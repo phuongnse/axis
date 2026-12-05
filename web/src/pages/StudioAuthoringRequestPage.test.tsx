@@ -18,7 +18,7 @@ import { studioResourceAddress } from '../platform/studioAddress'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
 import { alertDescription, typographyOf } from '../test/antd'
-import { platformCatalog, text, type TextKey } from '../test/texts'
+import { platformCatalog, text, textPattern, type TextKey } from '../test/texts'
 import { StudioAuthoringRequestPage } from './StudioAuthoringRequestPage'
 import { requestName } from './studioAuthoringRequest'
 
@@ -308,17 +308,17 @@ describe('StudioAuthoringRequestPage', () => {
   })
 
   it.each([
-    ['planning', 'Planning', 'neutral'],
-    ['awaitingApproval', 'Awaiting approval', 'attention'],
-    ['working', 'Working', 'neutral'],
-    ['fixing', 'Working', 'neutral'],
-    ['checking', 'Checking', 'neutral'],
-    ['reviewing', 'Reviewing', 'neutral'],
-    ['ready', 'Ready', 'attention'],
-    ['accepted', 'Accepted', 'success'],
-    ['dropped', 'Dropped', 'muted'],
-    ['failed', 'Failed', 'danger'],
-  ] as const)('shows %s as "%s" in the %s tone', async (state, word, tone) => {
+    ['planning', 'neutral', 'shell.studio.aiRequest.state.planning'],
+    ['awaitingApproval', 'attention', 'shell.studio.aiRequest.state.awaitingApproval'],
+    ['working', 'neutral', 'shell.studio.aiRequest.state.working'],
+    ['fixing', 'neutral', 'shell.studio.aiRequest.state.working'],
+    ['checking', 'neutral', 'shell.studio.aiRequest.state.checking'],
+    ['reviewing', 'neutral', 'shell.studio.aiRequest.state.reviewing'],
+    ['ready', 'attention', 'shell.studio.aiRequest.state.ready'],
+    ['accepted', 'success', 'shell.studio.aiRequest.state.accepted'],
+    ['dropped', 'muted', 'shell.studio.aiRequest.state.dropped'],
+    ['failed', 'danger', 'shell.studio.aiRequest.state.failed'],
+  ] as const)('shows %s in the %s tone', async (state, tone, key) => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => answer(request({ state }))),
@@ -326,7 +326,7 @@ describe('StudioAuthoringRequestPage', () => {
     renderPage()
 
     const tag = await screen.findByTestId('studio-ai-request-state')
-    expect(tag.textContent).toBe(word)
+    expect(tag.textContent).toBe(text(key))
     expect(tag).toHaveAttribute('data-tone', tone)
   })
 
@@ -358,7 +358,7 @@ describe('StudioAuthoringRequestPage', () => {
     expect(await screen.findByRole('heading', { level: 1, name })).toBeVisible()
     expect(screen.getByText(body)).toBeVisible()
     const time = formatValue({ name: 'sentAt', type: 'date-time' }, sentAt, {}, { locale: 'en', text: (key) => key })
-    expect(screen.getByText(`Sent by Linh Nguyen on ${time}`)).toBeVisible()
+    expect(screen.getByText(text('shell.studio.aiRequest.sentBy', { name: 'Linh Nguyen', time }))).toBeVisible()
   })
 
   it("shows AI's title as the heading once AI has set one, in place of the first sentence of the words", async () => {
@@ -400,7 +400,9 @@ describe('StudioAuthoringRequestPage', () => {
     renderPage()
 
     const you = await screen.findByText(text('shell.person.you'))
-    expect(you.parentElement).toHaveTextContent(`Sent by Linh Nguyen (you) on ${sentTime()}`)
+    expect(you.parentElement).toHaveTextContent(
+      text('shell.studio.aiRequest.sentBy', { name: `Linh Nguyen ${text('shell.person.you')}`, time: sentTime() }),
+    )
     expect(screen.queryByText(/Sent by you/)).not.toBeInTheDocument()
   })
 
@@ -450,9 +452,9 @@ describe('the plan and the guide', () => {
 
     expect(await screen.findByText(/Add a supplier text field to the Request entity\./)).toBeVisible()
     expect(screen.getByText(text('shell.studio.aiRequest.guide.awaitingApprovalOther'))).toBeVisible()
-    expect(button('Approve plan')).toBeNull()
-    expect(button('Change the plan…')).toBeNull()
-    expect(button('Drop…')).toBeNull()
+    expect(button(text('shell.studio.aiRequest.approve'))).toBeNull()
+    expect(button(text('shell.studio.aiRequest.changePlan'))).toBeNull()
+    expect(button(text('shell.studio.aiRequest.drop'))).toBeNull()
   })
 
   it('shows that AI writes the plan, with Drop… for its author only', async () => {
@@ -461,21 +463,21 @@ describe('the plan and the guide', () => {
 
     expect(await screen.findByText(text('shell.studio.aiRequest.plan.writing'))).toBeVisible()
     expect(screen.getByText(text('shell.studio.aiRequest.guide.planning'))).toBeVisible()
-    expect(button('Drop…')).not.toBeNull()
-    expect(button('Approve plan')).toBeNull()
-    expect(button('Change the plan…')).toBeNull()
+    expect(button(text('shell.studio.aiRequest.drop'))).not.toBeNull()
+    expect(button(text('shell.studio.aiRequest.approve'))).toBeNull()
+    expect(button(text('shell.studio.aiRequest.changePlan'))).toBeNull()
   })
 
   it.each([
-    ['working', 'AI is working on it', true],
-    ['accepted', 'Accepted. Live once published', false],
-    ['dropped', 'Dropped. Nothing changed', false],
-  ] as const)('says "%s" in the guide as "%s", with Drop… only while AI works', async (state, words, drop) => {
+    ['working', 'shell.studio.aiRequest.guide.working', true],
+    ['accepted', 'shell.studio.aiRequest.guide.accepted', false],
+    ['dropped', 'shell.studio.aiRequest.guide.dropped', false],
+  ] as const)('shows the guide words of a %s request, with Drop… only while AI works', async (state, key, drop) => {
     vi.stubGlobal('fetch', serverOf(request({ author: 'u1', state, plan })).fetch)
     renderPage()
 
-    expect(await screen.findByText(words)).toBeVisible()
-    expect(button('Drop…') !== null).toBe(drop)
+    expect(await screen.findByText(text(key))).toBeVisible()
+    expect(button(text('shell.studio.aiRequest.drop')) !== null).toBe(drop)
   })
 
   it('gives the author of a failed request the words "AI could not finish", with Send again and Drop…', async () => {
@@ -509,8 +511,8 @@ describe('the plan and the guide', () => {
 
     const guide = await screen.findByTestId('studio-ai-request-guide')
     expect(within(guide).getByText(text('shell.studio.aiRequest.guide.failed'))).toBeVisible()
-    expect(button('Send again')).toBeNull()
-    expect(button('Drop…')).toBeNull()
+    expect(button(text('shell.studio.aiRequest.sendAgain'))).toBeNull()
+    expect(button(text('shell.studio.aiRequest.drop'))).toBeNull()
   })
 
   it('shows "That did not work. Try again." when Send again is refused, and stays on the failed request', async () => {
@@ -673,13 +675,13 @@ describe("the plan's groups", () => {
 
     const groups = await screen.findAllByTestId('studio-ai-request-plan-group')
     expect(groups.map((group) => group.firstElementChild?.textContent)).toEqual([
-      'Questions',
-      'What changes',
-      'Decisions to check',
-      'Risks and limits',
-      'Acceptance criteria',
-      'Checklist',
-      'Implementation notes',
+      text('shell.studio.aiRequest.plan.questions'),
+      text('shell.studio.aiRequest.plan.changes'),
+      text('shell.studio.aiRequest.plan.decisions'),
+      text('shell.studio.aiRequest.plan.risks'),
+      text('shell.studio.aiRequest.plan.checks'),
+      text('shell.studio.aiRequest.plan.checklist'),
+      text('shell.studio.aiRequest.plan.notes'),
     ])
   })
 
@@ -705,9 +707,11 @@ describe("the plan's groups", () => {
     vi.stubGlobal('fetch', serverOf(asking()).fetch)
     renderPage()
 
-    expect(await screen.findByText('Reference (recommended)')).toBeVisible()
+    expect(
+      await screen.findByText(text('shell.studio.aiRequest.plan.recommended', { option: 'Reference' })),
+    ).toBeVisible()
     expect(screen.getByText('Short answer')).toBeVisible()
-    expect(screen.getAllByText(/\(recommended\)/)).toHaveLength(1)
+    expect(screen.getAllByText(textPattern('shell.studio.aiRequest.plan.recommended'))).toHaveLength(1)
   })
 
   it('keeps the implementation notes hidden until their button is clicked', async () => {
@@ -726,11 +730,11 @@ describe("the plan's groups", () => {
     renderPage()
 
     const guide = await screen.findByTestId('studio-ai-request-guide')
-    expect(within(guide).getByText('2 questions to answer')).toBeVisible()
+    expect(within(guide).getByText(text('shell.studio.aiRequest.guide.questions', { count: 2 }))).toBeVisible()
     expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.answer') })).toBeVisible()
     expect(within(guide).getByRole('button', { name: text('shell.studio.aiRequest.drop') })).toBeVisible()
-    expect(button('Approve plan')).toBeNull()
-    expect(button('Change the plan…')).toBeNull()
+    expect(button(text('shell.studio.aiRequest.approve'))).toBeNull()
+    expect(button(text('shell.studio.aiRequest.changePlan'))).toBeNull()
   })
 
   it('says "1 question to answer" for one question', async () => {
@@ -776,9 +780,9 @@ describe("the plan's groups", () => {
     renderPage()
 
     expect(await screen.findByText(text('shell.studio.aiRequest.guide.awaitingApprovalOther'))).toBeVisible()
-    expect(button('Answer…')).toBeNull()
-    expect(button('Approve plan')).toBeNull()
-    expect(button('Drop…')).toBeNull()
+    expect(button(text('shell.studio.aiRequest.answer'))).toBeNull()
+    expect(button(text('shell.studio.aiRequest.approve'))).toBeNull()
+    expect(button(text('shell.studio.aiRequest.drop'))).toBeNull()
   })
 })
 
@@ -788,60 +792,68 @@ describe('the feed', () => {
   const approved = { author: 'u1', plan, approvedAt }
   const ready = checkStep(passedChecks, 'passed')
 
-  const cases: [string, Partial<AuthoringRequest>, [string, string][]][] = [
-    ['planning', { state: 'planning' }, [['Plan', 'In progress']]],
-    ['awaitingApproval', { author: 'u1', state: 'awaitingApproval', plan }, [['Plan', 'Waiting']]],
+  const cases: [string, Partial<AuthoringRequest>, [TextKey, TextKey][]][] = [
+    ['planning', { state: 'planning' }, [['shell.studio.aiRequest.plan', 'shell.stepsBar.mark.now']]],
+    [
+      'awaitingApproval',
+      { author: 'u1', state: 'awaitingApproval', plan },
+      [['shell.studio.aiRequest.plan', 'shell.stepsBar.mark.waiting']],
+    ],
     [
       'working',
       { ...approved, state: 'working' },
       [
-        ['Plan', 'Done'],
-        ['Work', 'In progress'],
+        ['shell.studio.aiRequest.plan', 'shell.stepsBar.mark.done'],
+        ['shell.studio.aiRequest.work', 'shell.stepsBar.mark.now'],
       ],
     ],
     [
       'ready',
       { ...approved, state: 'ready', steps: [ready] },
       [
-        ['Plan', 'Done'],
-        ['Work', 'Done'],
-        ['Result', 'Waiting'],
+        ['shell.studio.aiRequest.plan', 'shell.stepsBar.mark.done'],
+        ['shell.studio.aiRequest.work', 'shell.stepsBar.mark.done'],
+        ['shell.studio.aiRequest.result', 'shell.stepsBar.mark.waiting'],
       ],
     ],
     [
       'accepted',
       { ...approved, state: 'accepted', steps: [ready] },
       [
-        ['Plan', 'Done'],
-        ['Work', 'Done'],
-        ['Result', 'Done'],
+        ['shell.studio.aiRequest.plan', 'shell.stepsBar.mark.done'],
+        ['shell.studio.aiRequest.work', 'shell.stepsBar.mark.done'],
+        ['shell.studio.aiRequest.result', 'shell.stepsBar.mark.done'],
       ],
     ],
     [
       'failed after approval',
       { ...approved, state: 'failed', steps: [checkStep(failedCompile, 'failed')] },
       [
-        ['Plan', 'Done'],
-        ['Work', 'Stopped'],
-        ['Result', 'Not reached'],
+        ['shell.studio.aiRequest.plan', 'shell.stepsBar.mark.done'],
+        ['shell.studio.aiRequest.work', 'shell.stepsBar.mark.stopped'],
+        ['shell.studio.aiRequest.result', 'shell.stepsBar.mark.idle'],
       ],
     ],
-    ['failed before approval', { author: 'u1', state: 'failed' }, [['Plan', 'Stopped']]],
+    [
+      'failed before approval',
+      { author: 'u1', state: 'failed' },
+      [['shell.studio.aiRequest.plan', 'shell.stepsBar.mark.stopped']],
+    ],
     [
       'dropped before approval',
       { author: 'u1', state: 'dropped', plan },
       [
-        ['Plan', 'Not reached'],
-        ['Dropped', 'Not reached'],
+        ['shell.studio.aiRequest.plan', 'shell.stepsBar.mark.idle'],
+        ['shell.studio.aiRequest.dropped', 'shell.stepsBar.mark.idle'],
       ],
     ],
     [
       'dropped after approval',
       { ...approved, state: 'dropped', finishedAt: '2026-11-18T10:00:00Z' },
       [
-        ['Plan', 'Done'],
-        ['Work', 'Not reached'],
-        ['Dropped', 'Not reached'],
+        ['shell.studio.aiRequest.plan', 'shell.stepsBar.mark.done'],
+        ['shell.studio.aiRequest.work', 'shell.stepsBar.mark.idle'],
+        ['shell.studio.aiRequest.dropped', 'shell.stepsBar.mark.idle'],
       ],
     ],
   ]
@@ -852,14 +864,20 @@ describe('the feed', () => {
 
     const bar = await screen.findByTestId('steps-bar')
     const items = Array.from(bar.children) as HTMLElement[]
-    expect(
-      items.map(
-        (item) => within(item).getAllByRole('img', { name: /^(Done|In progress|Waiting|Stopped|Not reached)$/ }).length,
-      ),
-    ).toEqual(expected.map(() => 1))
-    expected.forEach(([title, mark], index) => {
-      expect(within(items[index]).getByText(title, { exact: true })).toBeVisible()
-      expect(within(items[index]).getByRole('img', { name: mark })).toBeVisible()
+    const markNames = [
+      'shell.stepsBar.mark.done',
+      'shell.stepsBar.mark.now',
+      'shell.stepsBar.mark.waiting',
+      'shell.stepsBar.mark.stopped',
+      'shell.stepsBar.mark.idle',
+    ] as const
+    const markPattern = new RegExp(`^(${markNames.map((key) => text(key)).join('|')})$`)
+    expect(items.map((item) => within(item).getAllByRole('img', { name: markPattern }).length)).toEqual(
+      expected.map(() => 1),
+    )
+    expected.forEach(([titleKey, markKey], index) => {
+      expect(within(items[index]).getByText(text(titleKey), { exact: true })).toBeVisible()
+      expect(within(items[index]).getByRole('img', { name: text(markKey) })).toBeVisible()
     })
     expect(items).toHaveLength(expected.length)
     expect(screen.getAllByTestId('steps-bar')).toHaveLength(1)
@@ -900,7 +918,7 @@ describe('the feed', () => {
     const items = Array.from((await screen.findByTestId('steps-bar')).children) as HTMLElement[]
     expect(items).toHaveLength(1)
     expect(within(items[0]).getByTestId('studio-ai-request-failure')).toHaveTextContent(
-      'AI could not finish this request. A step did not finish.',
+      text('shell.studio.aiRequest.failure.line', { reason: text('shell.studio.aiRequest.failure.unfinished') }),
     )
   })
 
@@ -966,10 +984,12 @@ describe('Preview the draft', () => {
     expect(screen.getByTestId('studio-ai-request-preview')).toBeDisabled()
 
     const link = await screen.findByTestId('studio-preview-link')
-    expect(link).toHaveTextContent('Open Purchasing')
+    expect(link).toHaveTextContent(text('shell.studio.request.openSite', { site: 'Purchasing' }))
     expect(link.getAttribute('href')).toContain('//preview.example.test')
     expect(link.getAttribute('href')).toMatch(/\/purchasing$/)
-    expect(screen.getByTestId('studio-request-status')).toHaveTextContent('The preview is ready. Open Purchasing')
+    expect(screen.getByTestId('studio-request-status')).toHaveTextContent(
+      `${text('shell.studio.request.previewed')} ${text('shell.studio.request.openSite', { site: 'Purchasing' })}`,
+    )
     expect(screen.getByTestId('studio-ai-request-preview')).toBeEnabled()
     expect(screen.getByTestId('studio-ai-request-result')).toContainElement(link)
   })
@@ -995,15 +1015,15 @@ describe('the Work item', () => {
   }
 
   it.each([
-    ['working', 'Changing the draft'],
-    ['fixing', 'Fixing the draft'],
-    ['checking', 'Checking the draft'],
-    ['reviewing', 'Reviewing the draft'],
-  ] as const)('reads what runs now while the request is %s', async (state, line) => {
+    ['working', 'shell.studio.aiRequest.work.working'],
+    ['fixing', 'shell.studio.aiRequest.work.fixing'],
+    ['checking', 'shell.studio.aiRequest.work.checking'],
+    ['reviewing', 'shell.studio.aiRequest.work.reviewing'],
+  ] as const)('reads what runs now while the request is %s', async (state, key) => {
     vi.stubGlobal('fetch', serverOf(request({ ...approved, state })).fetch)
     renderPage()
 
-    expect(within(await work()).getByText(line)).toBeVisible()
+    expect(within(await work()).getByText(text(key))).toBeVisible()
   })
 
   it('reads the count of its steps and their duration once the request is ready, and nothing beside its title', async () => {
@@ -1110,14 +1130,19 @@ describe('the History', () => {
       within(table)
         .getAllByRole('columnheader')
         .map((header) => header.textContent),
-    ).toEqual(['Step', 'Result', 'Started', 'Duration'])
+    ).toEqual([
+      text('shell.studio.aiRequest.history.step'),
+      text('shell.studio.aiRequest.history.result'),
+      text('shell.studio.aiRequest.history.started'),
+      text('shell.studio.aiRequest.history.duration'),
+    ])
     expect(words(table)).toEqual([
-      ['Checked the draft', 'It does not compile: 2 problems'],
-      ['Reviewed the draft', 'No changes requested'],
-      ['Checked the draft', 'All scenarios pass'],
-      ['Changed the draft', 'Saved'],
-      ['Asked for another plan: “Fewer fields”', '—'],
-      ['Wrote a plan', 'Plan written'],
+      [text('shell.studio.aiRequest.history.step.check'), text('shell.studio.aiRequest.checks.compile', { count: 2 })],
+      [text('shell.studio.aiRequest.history.step.review'), text('shell.studio.aiRequest.review.passed')],
+      [text('shell.studio.aiRequest.history.step.check'), text('shell.studio.aiRequest.checks.allPass')],
+      [text('shell.studio.aiRequest.history.step.work'), text('shell.studio.aiRequest.history.result.saved')],
+      [text('shell.studio.aiRequest.history.step.planChange', { comment: 'Fewer fields' }), '—'],
+      [text('shell.studio.aiRequest.history.step.plan'), text('shell.studio.aiRequest.history.result.planWritten')],
     ])
   })
 
@@ -1165,15 +1190,27 @@ describe('the History', () => {
     const table = await show()
 
     expect(words(table)).toEqual([
-      ['Checked the draft', 'All scenarios pass'],
-      ['Wrote 3 resources', 'Saved'],
-      ['Changed the draft', 'Saved'],
+      [text('shell.studio.aiRequest.history.step.check'), text('shell.studio.aiRequest.checks.allPass')],
+      [
+        text('shell.studio.aiRequest.history.step.wroteGroup', { count: 3 }),
+        text('shell.studio.aiRequest.history.result.saved'),
+      ],
+      [text('shell.studio.aiRequest.history.step.work'), text('shell.studio.aiRequest.history.result.saved')],
     ])
     await userEvent.click(within(table).getByRole('button', { name: text('shell.table.showRows') }))
     expect(words(table).slice(2, 5)).toEqual([
-      ['Wrote approver Role', 'Saved'],
-      ['Wrote Supplier Entity', 'Saved'],
-      ['Wrote RequestForm Form', 'Saved'],
+      [
+        `${text('shell.studio.aiRequest.history.step.write')} approver ${text('shell.studio.nav.kindOne.role')}`,
+        text('shell.studio.aiRequest.history.result.saved'),
+      ],
+      [
+        `${text('shell.studio.aiRequest.history.step.write')} Supplier ${text('shell.studio.nav.kindOne.entity')}`,
+        text('shell.studio.aiRequest.history.result.saved'),
+      ],
+      [
+        `${text('shell.studio.aiRequest.history.step.write')} RequestForm ${text('shell.studio.nav.kindOne.form')}`,
+        text('shell.studio.aiRequest.history.result.saved'),
+      ],
     ])
     // The resource the application holds is a link, and one that only the draft holds is plain text.
     expect(within(table).getByRole('link', { name: 'RequestForm' })).toHaveAttribute(
@@ -1197,14 +1234,26 @@ describe('the History', () => {
     const table = await show()
 
     expect(words(table)).toEqual([
-      ['Wrote approver Role', 'Saved'],
-      ['Checked the draft', '—'],
-      ['Changed 2 resources', 'Results differ'],
+      [
+        `${text('shell.studio.aiRequest.history.step.write')} approver ${text('shell.studio.nav.kindOne.role')}`,
+        text('shell.studio.aiRequest.history.result.saved'),
+      ],
+      [text('shell.studio.aiRequest.history.step.check'), '—'],
+      [
+        text('shell.studio.aiRequest.history.step.changedGroup', { count: 2 }),
+        text('shell.studio.aiRequest.history.result.differ'),
+      ],
     ])
     await userEvent.click(within(table).getByRole('button', { name: text('shell.table.showRows') }))
     expect(words(table).slice(3, 5)).toEqual([
-      ['Deleted Supplier Entity', 'Refused'],
-      ['Wrote RequestForm Form', 'Saved'],
+      [
+        `${text('shell.studio.aiRequest.history.step.delete')} Supplier ${text('shell.studio.nav.kindOne.entity')}`,
+        text('shell.studio.aiRequest.history.result.refused'),
+      ],
+      [
+        `${text('shell.studio.aiRequest.history.step.write')} RequestForm ${text('shell.studio.nav.kindOne.form')}`,
+        text('shell.studio.aiRequest.history.result.saved'),
+      ],
     ])
   })
 
@@ -1242,7 +1291,7 @@ describe('the Plan item of an approved plan', () => {
       {},
       { locale: 'en', text: (key) => key },
     )
-    expect(within(item).getByText(`Approved on ${time}`)).toBeVisible()
+    expect(within(item).getByText(text('shell.studio.aiRequest.plan.approved', { time }))).toBeVisible()
     expect(within(item).getByText('Add a supplier field.')).toBeVisible()
     expect(within(item).queryByText('Show it on the form.')).toBeNull()
     const show = within(item).getByRole('button', { name: text('shell.studio.aiRequest.plan.show') })
@@ -1263,10 +1312,10 @@ describe('the Plan item of an approved plan', () => {
     renderPage()
 
     const item = await planItem()
-    const comments = within(item).getAllByText(/^Asked for another plan: /)
+    const comments = within(item).getAllByText(textPattern('shell.studio.aiRequest.plan.asked'))
     expect(comments.map((comment) => comment.textContent)).toEqual([
-      'Asked for another plan: “Add the cost centre.”',
-      'Asked for another plan: “Also add it to the form.”',
+      text('shell.studio.aiRequest.plan.asked', { comment: 'Add the cost centre.' }),
+      text('shell.studio.aiRequest.plan.asked', { comment: 'Also add it to the form.' }),
     ])
     const summary = within(item).getByText('Add a supplier field.')
     for (const comment of comments) {
@@ -1284,7 +1333,7 @@ describe('the Plan item of an approved plan', () => {
       'aria-expanded',
       'true',
     )
-    expect(within(item).queryByText(/^Approved on/)).toBeNull()
+    expect(within(item).queryByText(textPattern('shell.studio.aiRequest.plan.approved'))).toBeNull()
   })
 
   it('shows no Show the plan for a plan with no changes', async () => {
@@ -1359,18 +1408,29 @@ describe('StudioAuthoringRequestPage Result item', () => {
 
     const layer = files.find((file) => file.dataset.file === 'customizations/purchase-request.json')!
     expect(within(layer).getByText('PurchaseRequest')).toBeVisible()
-    expect(within(layer).getByRole('note', { name: 'supplier, added by this application' })).toHaveTextContent(
-      text('shell.studio.module.added'),
-    )
-    expect(within(layer).getByRole('note', { name: 'amount, changed by this application' })).toHaveTextContent(
-      text('shell.studio.module.changed'),
-    )
-    expect(within(layer).getByRole('note', { name: 'notes, removed by this application' })).toHaveTextContent(
-      text('shell.studio.module.removed'),
-    )
-    expect(within(layer).queryByRole('button', { name: /Reset/ })).not.toBeInTheDocument()
+    expect(
+      within(layer).getByRole('note', { name: text('shell.studio.contract.addedName', { name: 'supplier' }) }),
+    ).toHaveTextContent(text('shell.studio.module.added'))
+    expect(
+      within(layer).getByRole('note', { name: text('shell.studio.module.changedName', { name: 'amount' }) }),
+    ).toHaveTextContent(text('shell.studio.module.changed'))
+    expect(
+      within(layer).getByRole('note', { name: text('shell.studio.module.removedName', { name: 'notes' }) }),
+    ).toHaveTextContent(text('shell.studio.module.removed'))
+    for (const key of [
+      'shell.studio.module.resetAll',
+      'shell.studio.module.resetElement',
+      'shell.studio.module.resetElementName',
+    ] as const) {
+      expect(within(layer).queryByRole('button', { name: textPattern(key) })).not.toBeInTheDocument()
+    }
 
-    expect(within(layer).getByRole('button', { name: 'Hide changes to PurchaseRequest', expanded: true })).toBeVisible()
+    expect(
+      within(layer).getByRole('button', {
+        name: text('shell.studio.changes.hideDiffName', { name: 'PurchaseRequest' }),
+        expanded: true,
+      }),
+    ).toBeVisible()
     expect(await within(layer).findByRole('textbox', { name: 'PurchaseRequest' })).toBeVisible()
     await waitFor(() =>
       expect(Array.from(layer.querySelectorAll('.cm-changedLine')).map((line) => line.textContent)).toContainEqual(
@@ -1440,13 +1500,13 @@ describe('StudioAuthoringRequestPage Result item', () => {
 
     const alert = await screen.findByTestId('studio-ai-request-failure')
     expect(alert).toHaveTextContent(
-      'AI could not finish this request. The checks still failed after the last fix round.',
+      text('shell.studio.aiRequest.failure.line', { reason: text('shell.studio.aiRequest.failure.checks') }),
     )
     expect(alertDescription(alert)).toBeNull()
 
     const checks = screen.getByTestId('studio-ai-request-checks')
     expect(within(checks).getByText(text('shell.studio.aiRequest.checks.failed'))).toBeVisible()
-    expect(within(checks).getByText('It does not compile: 2 problems')).toBeVisible()
+    expect(within(checks).getByText(text('shell.studio.aiRequest.checks.compile', { count: 2 }))).toBeVisible()
     expect(screen.queryByTestId('studio-ai-request-review')).not.toBeInTheDocument()
 
     await userEvent.click(within(checks).getByRole('button', { name: text('shell.studio.aiRequest.checks.show') }))
@@ -1617,7 +1677,13 @@ describe('accepting a ready request', () => {
     expect(within(alert).getByText(text('shell.studio.aiRequest.conflict'))).toBeVisible()
     const items = within(alert).getAllByTestId('studio-ai-request-conflict-item')
     expect(items).toHaveLength(2)
-    expect(items[0].textContent).toBe(`Employee Role, changed by Linh Nguyen on ${timeOf('2026-11-18T10:15:00Z')}`)
+    expect(items[0].textContent).toBe(
+      text('shell.studio.aiRequest.conflict.item', {
+        name: `Employee ${text('shell.studio.nav.kindOne.role')}`,
+        author: 'Linh Nguyen',
+        time: timeOf('2026-11-18T10:15:00Z'),
+      }),
+    )
     expect(within(items[0]).getByRole('link', { name: 'Employee' })).toHaveAttribute(
       'href',
       studioResourceAddress(application, 'role-1'),
@@ -1627,7 +1693,11 @@ describe('accepting a ready request', () => {
       '2026-11-18T10:15:00Z',
     )
     expect(items[1].textContent).toBe(
-      `packages/tax/rates.json, changed by Minh Tran on ${timeOf('2026-11-18T11:40:00Z')}`,
+      text('shell.studio.aiRequest.conflict.item', {
+        name: 'packages/tax/rates.json',
+        author: 'Minh Tran',
+        time: timeOf('2026-11-18T11:40:00Z'),
+      }),
     )
     expect(within(items[1]).queryByRole('link')).toBeNull()
 

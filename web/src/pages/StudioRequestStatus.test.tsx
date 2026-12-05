@@ -84,7 +84,7 @@ describe.each(['light', 'dark'])('StudioRequestStatus in %s mode', (mode) => {
     const status = renderStatus(request({ kind: 'validate', status: 'failed' }))
 
     expect(status).toHaveAttribute('data-status', 'failed')
-    expect(status).toHaveTextContent('Validation failed')
+    expect(status).toHaveTextContent(text('shell.studio.request.validateFailed'))
   })
 
   it('shows the release number of a succeeded activation', () => {
@@ -99,7 +99,7 @@ describe.each(['light', 'dark'])('StudioRequestStatus in %s mode', (mode) => {
     const status = renderStatus(request({ kind: 'activate', status: 'failed', releaseId: 'r1' }), 1)
 
     expect(status).toHaveAttribute('data-status', 'failed')
-    expect(status).toHaveTextContent('Activation failed')
+    expect(status).toHaveTextContent(text('shell.studio.request.activationFailed'))
     expect(screen.queryByTestId('studio-release-number')).not.toBeInTheDocument()
   })
 
@@ -116,8 +116,8 @@ describe.each(['light', 'dark'])('StudioRequestStatus in %s mode', (mode) => {
     const status = renderStatus(request({ kind: 'test', status: 'failed', scenarios: [] }))
 
     expect(status).toHaveAttribute('data-status', 'failed')
-    expect(status).toHaveTextContent('Tests failed')
-    expect(status).not.toHaveTextContent('Validation failed')
+    expect(status).toHaveTextContent(text('shell.studio.request.testFailed'))
+    expect(status).not.toHaveTextContent(text('shell.studio.request.validateFailed'))
   })
 
   it('shows a succeeded accept as accepted, without a release number', () => {
