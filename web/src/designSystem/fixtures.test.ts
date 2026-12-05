@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest'
+import { checkAgentHostKey } from '../platform/agentHostKey'
 import type { RecordPage } from '../platform/records'
 import type { StudioPolicyMatrix } from '../platform/studio'
 import { chartWidget, routes, siteTexts } from './fixtures'
@@ -67,5 +68,13 @@ describe('design-system Policy matrix fixtures', () => {
         }
       }
     }
+  })
+})
+
+describe('design-system agent host key fixture', () => {
+  test("the browser's check accepts the key, so the Secrets states can seal a value", async () => {
+    const key = await checkAgentHostKey(routes['/api/agent-host/key']())
+
+    expect(key.keyId).toBe('3B8Nu0n5neDpB7gjxP1Fvpm5vlSVA3dMW8JP5H_eLTE')
   })
 })

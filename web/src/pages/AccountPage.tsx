@@ -19,11 +19,16 @@ import { SectionPart, SectionParts } from '../platform/SectionParts'
 import { StatusTag } from '../platform/StatusTag'
 import { recordPageSize } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
+import { useAddressTab } from '../platform/useAddressTab'
 import { useTableView } from '../platform/useTableView'
 import { AccountNotifications } from './AccountNotifications'
+import { AccountSecrets } from './AccountSecrets'
 import { usePlatform } from './context'
 
 const noParameters: string[] = []
+
+/** The keys of the account page's tabs in the address, Security first, see docs/reference/platform-pages.md#tabs. */
+const accountTabs = ['security', 'notifications', 'secrets'] as const
 
 const authenticatorFields = [
   { name: 'label', type: 'text' },
@@ -36,8 +41,10 @@ const sessionFields = [
 ] as const
 
 /**
- * The person's account page, titled Account, with a Security tab, which opens first, and a Notifications tab, see
- * {@link AccountNotifications}. On Security, for an account of the tenant's realm, Change password and the
+ * The person's account page, titled Account, with a Security tab, which opens first, a Notifications tab, see
+ * {@link AccountNotifications}, and a Secrets tab, see {@link AccountSecrets}. The open tab is kept in the address as
+ * `tab`: Security leaves it out, and an unknown `tab` opens Security, see docs/reference/platform-pages.md#tabs. On
+ * Security, for an account of the tenant's realm, Change password and the
  * authenticators come first: each button sends the browser to the identity provider's own step
  * through the sign-in route, which returns here. Remove is disabled on the only authenticator. A
  * brokered user sees neither. Below come the person's live sessions, with an End button on every
@@ -50,6 +57,7 @@ export function AccountPage() {
   const t = useText()
   const platform = usePlatform()
   const { locale } = platform.current
+  const [tab, selectTab] = useAddressTab('tab', accountTabs)
   const [sessions, setSessions] = useState<OwnSessions>()
   const [loadFailed, setLoadFailed] = useState(false)
   const [endFailed, setEndFailed] = useState(false)
@@ -118,7 +126,8 @@ export function AccountPage() {
   return (
     <PageLayout title={t('shell.account.title')} band>
       <Tabs
-        defaultActiveKey="security"
+        activeKey={tab}
+        onChange={selectTab}
         items={[
           {
             key: 'security',
@@ -310,6 +319,7 @@ export function AccountPage() {
             ),
           },
           { key: 'notifications', label: t('shell.account.tabs.notifications'), children: <AccountNotifications /> },
+          { key: 'secrets', label: t('shell.account.tabs.secrets'), children: <AccountSecrets /> },
         ]}
       />
     </PageLayout>

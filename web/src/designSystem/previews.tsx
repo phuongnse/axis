@@ -70,6 +70,7 @@ import {
   locale,
   processInspectorWidget,
   requestId,
+  routes,
   sectionWidgets,
   shellRequestId,
   shellUserId,
@@ -211,6 +212,8 @@ function studioDesignerStates(resourceId: string): readonly PreviewState[] {
 
 /** The least height of every `shell` state's frame, so more of each page shows in a short window. */
 const shellFrameHeight = 800
+/** The account page's Secrets tab, which the Account secrets states open. */
+const secretsEntry = '/account?tab=secrets'
 
 /**
  * A `shell` state of the users page's Usage section over the usage of a tenant, with the administrator whose `/api/me`
@@ -394,6 +397,66 @@ export const previews: Record<string, readonly PreviewState[]> = {
         </ClickOnMount>
       ),
       entry: '/account',
+      frameHeight: shellFrameHeight,
+    },
+    {
+      caption: 'Account secrets none',
+      draw: () => <ShellPreview />,
+      entry: secretsEntry,
+      fixtures: { '/api/me/secrets': () => ({ secrets: [] }) },
+      frameHeight: shellFrameHeight,
+    },
+    { caption: 'Account secrets', draw: () => <ShellPreview />, entry: secretsEntry, frameHeight: shellFrameHeight },
+    {
+      caption: 'Account secrets add',
+      draw: () => (
+        <ClickOnMount selector='[data-testid="secrets-add"]'>
+          <ShellPreview />
+        </ClickOnMount>
+      ),
+      entry: secretsEntry,
+      frameHeight: shellFrameHeight,
+    },
+    {
+      // Innermost first: the Add click opens the dialog, then the name and the value are typed, then Add is clicked. The
+      // fixture refuses the name, so the dialog shows the refusal under Name.
+      caption: 'Account secrets name taken',
+      draw: () => (
+        <ClickOnMount selector='[data-testid="secret-finish"]'>
+          <TypedOnMount selector="#value" text="sk-preview">
+            <TypedOnMount selector="#name" text="openai_key">
+              <ClickOnMount selector='[data-testid="secrets-add"]'>
+                <ShellPreview />
+              </ClickOnMount>
+            </TypedOnMount>
+          </TypedOnMount>
+        </ClickOnMount>
+      ),
+      entry: secretsEntry,
+      fixtures: {
+        '/api/me/secrets': (init) =>
+          init?.method === 'POST' ? new Response(null, { status: 409 }) : routes['/api/me/secrets'](init),
+      },
+      frameHeight: shellFrameHeight,
+    },
+    {
+      caption: 'Account secrets change',
+      draw: () => (
+        <ClickOnMount selector='[data-testid="secret-change"]'>
+          <ShellPreview />
+        </ClickOnMount>
+      ),
+      entry: secretsEntry,
+      frameHeight: shellFrameHeight,
+    },
+    {
+      caption: 'Account secrets remove',
+      draw: () => (
+        <ClickOnMount selector='[data-testid="secret-remove"]'>
+          <ShellPreview />
+        </ClickOnMount>
+      ),
+      entry: secretsEntry,
       frameHeight: shellFrameHeight,
     },
     { caption: 'Users page', draw: () => <ShellPreview />, entry: '/users', frameHeight: shellFrameHeight },

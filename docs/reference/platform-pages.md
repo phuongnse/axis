@@ -19,10 +19,11 @@ menu's entry that opens it reads the same. It has four tabs:
 - **Security** (`shell.account.tabs.security`). Holds Change password, Authenticators and Sessions, as the
   sections below describe.
 - **Notifications** (`shell.account.tabs.notifications`). Holds [Notifications](#notifications).
-- **Secrets** _(planned, #5178)_ (`shell.account.tabs.secrets`, "Secrets" and "Biến bí mật"). Holds [Secrets](#secrets).
-- **AI** _(planned, #5821)_ (`shell.account.tabs.ai`, "AI" in both locales). Holds [AI](#ai).
-- **The tab in the address.** _(planned, #5178)_ The open tab is kept in the address as `tab` through
-  `useAddressTab`, with the keys `security`, `notifications`, `secrets` and `ai`, so `/account?tab=secrets` opens
+- **Secrets** (`shell.account.tabs.secrets`, "Secrets" and "Biến bí mật"). Holds [Secrets](#secrets).
+- **AI** _(planned, #5821)_ (`shell.account.tabs.ai`, "AI" in both locales). Holds [AI](#ai). Its key in the address is
+  `ai`.
+- **The tab in the address.** The open tab is kept in the address as `tab` through
+  `useAddressTab`, with the keys `security`, `notifications` and `secrets`, so `/account?tab=secrets` opens
   Secrets. Security, the first tab, leaves `tab` out, and an unknown `tab` opens Security. Each switch adds
   a history entry, so Back returns to the tab before.
 
@@ -119,8 +120,6 @@ Its texts are `shell.account.notifications.*`.
 
 ### Secrets
 
-_(planned, #5178)_
-
 The Secrets tab holds one part, drawn by `SectionParts` and `SectionPart`: the heading "Secrets", with the line
 "Values used on your behalf. A setting reads each one by its name, and a saved value is never shown again." No text
 on the tab names the product. A secret is a named value that is write-only: it is sealed in the browser for the agent
@@ -130,7 +129,8 @@ host, see [a person's own key](model-bindings.md#a-persons-own-key) and
 
 - **One table.** An `AxisTable` fills the width of the tab. The page passes `loading` and `failure` to it, so the
   toolbar stays and every platform table loads and fails alike, and it does not unmount the table with
-  `SectionPart`'s `message`. Its `emptyText` is "No secrets yet."
+  `SectionPart`'s `message`. Its `emptyText` is "No secrets yet." A failed load shows "Your secrets could not be
+  loaded." in place of the rows.
 - **Toolbar.** "Add secret…" is the main action. Filter is kept through `useTableView` with the prefix `secrets.`
   and no paging, see [tables](tables.md#tables).
 - **Columns.** Name is plain text and never a link, because a secret is write-only and cannot be opened to view
@@ -149,12 +149,17 @@ host, see [a person's own key](model-bindings.md#a-persons-own-key) and
   help "The value is kept sealed and never shown again." Its finish button is "Add". Both inputs turn off autocomplete
   and spell check. A `409` shows under Name as `refused`, "You already have a secret with this name. Change its
   value instead.", and clears when the person edits the name. "Change {name}", built with `fillText`, asks for
-  Value alone and keeps the name fixed. Its finish button is "Save". Any other failure shows an error `AxisAlert` first in
-  the form's `message` and keeps the dialog open. A save that succeeds closes the dialog and loads the list again.
+  Value alone and keeps the name fixed. Its finish button is "Save". Any other failure shows an error `AxisAlert`, "The secret was not saved.", first in
+  the form's `message` and keeps the dialog open. A missing agent host key is such a failure, as the browser seals before
+  it sends anything. A save that succeeds closes the dialog and loads the list again. An empty Name shows "Enter a
+  name.", a name that breaks the pattern shows "Use letters, digits and underscores, starting with a letter.", and an
+  empty Value shows "Enter a value.", each under its field. The value is never trimmed.
 - **Remove confirmation.** "Remove" opens a `Modal` at `size.dialog.small`, titled "Remove {name}?" and built with
   `fillText`, with a destructive `DialogFooter`. Its body reads "The saved value is destroyed, and whatever reads this
   secret stops until you add it again. If the value is a key you no longer use, revoke it where you made it as well."
-  Removing a secret is never blocked by an [AI connection](#ai) that names it.
+  Removing a secret is never blocked by an [AI connection](#ai) that names it. A failed remove keeps the confirmation
+  open and shows an error `AxisAlert`, "The secret was not removed.", above the body. A remove that succeeds closes it
+  and loads the list again.
 
 Its texts are `shell.account.secrets.*`.
 

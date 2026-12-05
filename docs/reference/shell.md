@@ -513,7 +513,7 @@ to the frame shows in every state. How previews work is in
 
   | Preview          | States                                                                                                                                                                                                                                                                                                                                                                                        |
   | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `shell`          | Application site, Navigation collapsed, Form page, Default record page, Saved record, Saved record with a change, Record not found, Task, Task not found, Dashboard, Process instance, Platform site, App switcher, Language and theme, Account page, Account notifications, Users page, User page, Usage, Usage active, Usage payment overdue, Usage read-only, Usage cancelled, Usage without a plan, New terms, New data processing agreement, and Accepting the new terms failed                                                               |
+  | `shell`          | Application site, Navigation collapsed, Form page, Default record page, Saved record, Saved record with a change, Record not found, Task, Task not found, Dashboard, Process instance, Platform site, App switcher, Language and theme, Account page, Account notifications, Account secrets none, Account secrets, Account secrets add, Account secrets name taken, Account secrets change, Account secrets remove, Users page, User page, Usage, Usage active, Usage payment overdue, Usage read-only, Usage cancelled, Usage without a plan, New terms, New data processing agreement, and Accepting the new terms failed                                                               |
   | `signIn`         | Sign-in refused, Signed out and Session ended, with the organization's heading over the cards                                                                                                                                                                                                                                                                                                 |
   | `identitySignIn` | The sign-in page of [Axis's identity provider](identity-provider.md#theme) in Sign in, Wrong password, Fields left empty, Organization sign-in only, Two-step verification, Wrong code, Forgot password, Set password, Add an authenticator, Choose how to sign in, Update your profile, Terms and privacy, Terms not accepted, Sign out, Notice, Error, and Language and theme with the gear's menu open |
 
@@ -528,7 +528,11 @@ to the frame shows in every state. How previews work is in
 - **Account states.** The `shell` preview gains Account page, the platform's `/account` on its
   Security tab, and Account notifications, the same page on its Notifications tab. Both use fixtures of
   `GET /api/me/authenticators`, `GET /api/me/sessions` and `GET /api/me/notification-preferences`, and `PUT`
-  answers `204`.
+  answers `204`. Six more states open the same page on its Secrets tab, at `/account?tab=secrets`: Account secrets none,
+  Account secrets, and Account secrets add, change and remove, which open their dialog. Account secrets name taken types
+  a name and a value into the Add dialog and sends it, and its `POST` answers `409`, so the dialog shows the refusal
+  under Name. They use fixtures of `GET /api/me/secrets` and `GET /api/agent-host/key`, whose fixed key the browser's
+  check accepts, so the value is sealed as in the app.
 - **Users states.** The `shell` preview gains Users page, the platform's `/users`, and User page, `/users/{id}` of the
   first person listed. Both use fixtures of `GET /api/users`, `GET /api/users/{id}/roles` and
   `GET /api/me/tables/users`. The five tenant sections of the users page, `GET /api/tenant/outside-clients`, `usage`,

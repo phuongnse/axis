@@ -1,7 +1,7 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import dayjs from 'dayjs'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useLocation } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import type { OwnAuthenticators } from '../platform/ownAuthenticators'
@@ -99,6 +99,9 @@ function stubServer(
     if (input === '/api/me/authenticators') {
       return ownAuthenticators()
     }
+    if (input === '/api/me/secrets') {
+      return json({ secrets: [] })
+    }
     if (input === '/api/me/sessions' && (init?.method ?? 'GET') === 'GET') {
       return list()
     }
@@ -115,12 +118,19 @@ function deleteCalls(fetchMock: ReturnType<typeof stubServer>) {
   return fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE')
 }
 
+/** Shows the address, so a test reads the `tab` the page keeps in it. */
+function AddressProbe() {
+  const location = useLocation()
+  return <output data-testid="address">{location.pathname + location.search}</output>
+}
+
 function renderPage(address = '/account') {
   render(
     <PlatformContext.Provider value={platform}>
       <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
         <MemoryRouter initialEntries={[address]}>
           <AccountPage />
+          <AddressProbe />
         </MemoryRouter>
       </TextProvider>
     </PlatformContext.Provider>,
@@ -132,6 +142,42 @@ beforeEach(() => {
 })
 
 describe('AccountPage', () => {
+  describe('tabs in the address', () => {
+    const selectedTab = async () =>
+      (await screen.findAllByRole('tab', { selected: true })).map((tab) => tab.textContent)
+
+    it('opens Secrets for tab=secrets', async () => {
+      stubServer(() => json(sessions(true)))
+      renderPage('/account?tab=secrets')
+
+      expect(await selectedTab()).toEqual([text('shell.account.tabs.secrets')])
+      expect(await screen.findByRole('button', { name: text('shell.account.secrets.add') })).toBeInTheDocument()
+    })
+
+    it.each(['bogus', 'ai', ''])(
+      'opens Security for the unknown tab "%s" and leaves the address as it is',
+      async (tab) => {
+        stubServer(() => json(sessions(true)))
+        renderPage(`/account?tab=${tab}`)
+
+        expect(await selectedTab()).toEqual([text('shell.account.tabs.security')])
+        expect(screen.getByTestId('address')).toHaveTextContent(`/account?tab=${tab}`)
+      },
+    )
+
+    it('puts the tab in the address on a switch and leaves it out for Security', async () => {
+      stubServer(() => json(sessions(true)))
+      renderPage()
+
+      await userEvent.click(await screen.findByRole('tab', { name: text('shell.account.tabs.secrets') }))
+      expect(screen.getByTestId('address')).toHaveTextContent('/account?tab=secrets')
+      await userEvent.click(screen.getByRole('tab', { name: text('shell.account.tabs.security') }))
+
+      expect(screen.getByTestId('address')).toHaveTextContent(/^\/account$/)
+      expect(await selectedTab()).toEqual([text('shell.account.tabs.security')])
+    })
+  })
+
   it('holds the title alone in the band', async () => {
     stubServer(() => json(sessions(true)))
     renderPage()
