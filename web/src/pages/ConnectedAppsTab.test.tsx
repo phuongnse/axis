@@ -6,6 +6,7 @@ import { designTokensFor } from '../platform/designTokens'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { TextProvider } from '../platform/TextProvider'
 import type { TenantConnectedApp, TenantOutsideClients } from '../platform/tenantOutsideClients'
+import { text } from '../test/texts'
 import { ConnectedAppsTab } from './ConnectedAppsTab'
 import { PlatformContext, type Platform } from './context'
 
@@ -73,15 +74,15 @@ const draftHelper: TenantConnectedApp = {
 /** Opens the Revoke dialog of the row of `clientId`. */
 async function openRevoke(user: ReturnType<typeof userEvent.setup>, clientId: string) {
   const row = (await screen.findByText(clientId)).closest('tr')!
-  await user.click(within(row).getByRole('button', { name: 'Revoke…' }))
+  await user.click(within(row).getByRole('button', { name: text('shell.users.connectedApps.revoke') }))
   return screen.findByRole('dialog')
 }
 
 /** The Revoke… button of the row of `clientId`, which is an icon button named by its tooltip. */
 async function revokeButton(clientId: string) {
   const row = (await screen.findByText(clientId)).closest('tr')!
-  expect(within(row).queryByRole('button', { name: 'Actions' })).toBeNull()
-  return within(row).getByRole('button', { name: 'Revoke…' })
+  expect(within(row).queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
+  return within(row).getByRole('button', { name: text('shell.users.connectedApps.revoke') })
 }
 
 const none: TenantOutsideClients = { outsideClients: 'none', allowedClients: [], clientDocumentDomains: [] }
@@ -100,8 +101,13 @@ function renderTab(initial: TenantOutsideClients, address = '/users') {
 
 /** Chooses Allow list and adds `clientId` to the list. */
 async function allowClient(user: ReturnType<typeof userEvent.setup>, clientId: string) {
-  await user.click(screen.getByRole('radio', { name: /^Allow list/ }))
-  await user.type(await screen.findByRole('combobox', { name: 'Allowed client IDs' }), `${clientId}{Enter}`)
+  await user.click(
+    screen.getByRole('radio', { name: (name) => name.startsWith(text('shell.users.connectedApps.allowList')) }),
+  )
+  await user.type(
+    await screen.findByRole('combobox', { name: text('shell.users.connectedApps.clients') }),
+    `${clientId}{Enter}`,
+  )
 }
 
 afterEach(() => {
@@ -113,23 +119,25 @@ describe('ConnectedAppsTab', () => {
     const user = userEvent.setup()
     renderTab({ outsideClients: 'allowList', allowedClients: ['claude'], clientDocumentDomains: [] })
 
-    expect(screen.getByRole('radio', { name: /^Allow list/ })).toBeChecked()
+    expect(
+      screen.getByRole('radio', { name: (name) => name.startsWith(text('shell.users.connectedApps.allowList')) }),
+    ).toBeChecked()
     expect(screen.getByText('claude')).toBeVisible()
-    await user.click(screen.getByRole('radio', { name: /^None/ }))
-    expect(screen.queryByRole('combobox', { name: 'Allowed client IDs' })).toBeNull()
+    await user.click(
+      screen.getByRole('radio', { name: (name) => name.startsWith(text('shell.users.connectedApps.none')) }),
+    )
+    expect(screen.queryByRole('combobox', { name: text('shell.users.connectedApps.clients') })).toBeNull()
   })
 
   it('draws the choice with its label, its help and the help of each option', () => {
     renderTab(none)
 
-    const group = screen.getByRole('radiogroup', { name: 'Outside MCP clients' })
-    expect(group).toHaveAccessibleDescription('Choose which MCP clients from outside this tenant may connect to it.')
+    const group = screen.getByRole('radiogroup', { name: text('shell.users.connectedApps.mode') })
+    expect(group).toHaveAccessibleDescription(text('shell.users.connectedApps.modeHelp'))
     const [all, allowList, noClients] = within(group).getAllByRole('radio')
-    expect(all).toHaveAccessibleDescription('Any MCP client from outside this tenant may register itself and connect.')
-    expect(allowList).toHaveAccessibleDescription(
-      'Only the clients whose IDs are listed below may connect. New clients cannot register.',
-    )
-    expect(noClients).toHaveAccessibleDescription('No MCP client from outside this tenant may connect.')
+    expect(all).toHaveAccessibleDescription(text('shell.users.connectedApps.allHelp'))
+    expect(allowList).toHaveAccessibleDescription(text('shell.users.connectedApps.allowListHelp'))
+    expect(noClients).toHaveAccessibleDescription(text('shell.users.connectedApps.noneHelp'))
   })
 
   it('sends both values, then reads them again and shows what the server stored', async () => {
@@ -144,9 +152,9 @@ describe('ConnectedAppsTab', () => {
     renderTab(none)
 
     await allowClient(user, 'claude')
-    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await user.click(screen.getByRole('button', { name: text('shell.users.connectedApps.save') }))
 
-    expect(await screen.findByText('The setting was saved.')).toBeVisible()
+    expect(await screen.findByText(text('shell.users.connectedApps.saved'))).toBeVisible()
     expect(puts(fetchMock)).toHaveLength(1)
     const [input, init] = puts(fetchMock)[0]
     expect(input).toBe('/api/tenant/outside-clients')
@@ -165,19 +173,21 @@ describe('ConnectedAppsTab', () => {
     const fetchMock = stubServer()
     renderTab({ outsideClients: 'all', allowedClients: [], clientDocumentDomains: ['apps.example.com'] })
 
-    const domains = screen.getByRole('combobox', { name: 'Trusted domains' })
+    const domains = screen.getByRole('combobox', { name: text('shell.users.connectedApps.domains') })
     expect(screen.getByText('apps.example.com')).toBeVisible()
     await user.type(domains, 'docs.example.org{Enter}')
-    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await user.click(screen.getByRole('button', { name: text('shell.users.connectedApps.save') }))
 
-    expect(await screen.findByText('The setting was saved.')).toBeVisible()
+    expect(await screen.findByText(text('shell.users.connectedApps.saved'))).toBeVisible()
     expect(JSON.parse(puts(fetchMock)[0][1]?.body as string)).toEqual({
       outsideClients: 'all',
       allowedClients: [],
       clientDocumentDomains: ['apps.example.com', 'docs.example.org'],
     })
-    await user.click(screen.getByRole('radio', { name: /^None/ }))
-    expect(screen.queryByRole('combobox', { name: 'Trusted domains' })).toBeNull()
+    await user.click(
+      screen.getByRole('radio', { name: (name) => name.startsWith(text('shell.users.connectedApps.none')) }),
+    )
+    expect(screen.queryByRole('combobox', { name: text('shell.users.connectedApps.domains') })).toBeNull()
   })
 
   it('sends the list under every mode', async () => {
@@ -187,10 +197,12 @@ describe('ConnectedAppsTab', () => {
     })
     renderTab({ outsideClients: 'allowList', allowedClients: ['claude'], clientDocumentDomains: [] })
 
-    await user.click(screen.getByRole('radio', { name: /^None/ }))
-    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await user.click(
+      screen.getByRole('radio', { name: (name) => name.startsWith(text('shell.users.connectedApps.none')) }),
+    )
+    await user.click(screen.getByRole('button', { name: text('shell.users.connectedApps.save') }))
 
-    expect(await screen.findByText('The setting was saved.')).toBeVisible()
+    expect(await screen.findByText(text('shell.users.connectedApps.saved'))).toBeVisible()
     expect(JSON.parse(puts(fetchMock)[0][1]?.body as string)).toEqual({
       outsideClients: 'none',
       allowedClients: ['claude'],
@@ -204,15 +216,18 @@ describe('ConnectedAppsTab', () => {
     renderTab(none)
 
     await allowClient(user, 'claude')
-    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await user.click(screen.getByRole('button', { name: text('shell.users.connectedApps.save') }))
 
     const notice = await screen.findByTestId('connected-apps-notice')
-    expect(notice).toHaveTextContent('The setting was not saved.')
+    expect(notice).toHaveTextContent(text('shell.users.connectedApps.saveFailed'))
     expect(
-      notice.compareDocumentPosition(screen.getByRole('radio', { name: /^Allow list/ })) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+      notice.compareDocumentPosition(
+        screen.getByRole('radio', { name: (name) => name.startsWith(text('shell.users.connectedApps.allowList')) }),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
-    expect(screen.getByRole('radio', { name: /^Allow list/ })).toBeChecked()
+    expect(
+      screen.getByRole('radio', { name: (name) => name.startsWith(text('shell.users.connectedApps.allowList')) }),
+    ).toBeChecked()
     expect(screen.getByText('claude')).toBeVisible()
   })
 
@@ -222,14 +237,12 @@ describe('ConnectedAppsTab', () => {
     renderTab(none)
 
     await allowClient(user, 'claude')
-    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await user.click(screen.getByRole('button', { name: text('shell.users.connectedApps.save') }))
 
+    expect(await screen.findByText(text('shell.users.connectedApps.notApplied'))).toBeVisible()
     expect(
-      await screen.findByText(
-        'The setting was stored, but the identity provider did not apply it. Save again to apply it.',
-      ),
-    ).toBeVisible()
-    expect(screen.getByRole('radio', { name: /^Allow list/ })).toBeChecked()
+      screen.getByRole('radio', { name: (name) => name.startsWith(text('shell.users.connectedApps.allowList')) }),
+    ).toBeChecked()
     expect(screen.getByText('claude')).toBeVisible()
   })
 
@@ -244,9 +257,9 @@ describe('ConnectedAppsTab', () => {
     )
     renderTab(none)
 
-    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await user.click(screen.getByRole('button', { name: text('shell.users.connectedApps.save') }))
 
-    expect(await screen.findByText('The setting was not saved.')).toBeVisible()
+    expect(await screen.findByText(text('shell.users.connectedApps.saveFailed'))).toBeVisible()
     expect(warn).toHaveBeenCalled()
   })
 
@@ -284,9 +297,7 @@ describe('ConnectedAppsTab', () => {
     stubServer()
     renderTab(none)
 
-    expect(
-      await screen.findByText('No app has consent yet. People give consent when they connect an MCP client.'),
-    ).toBeVisible()
+    expect(await screen.findByText(text('shell.users.connectedApps.empty'))).toBeVisible()
   })
 
   it('draws Revoke… as the disconnect icon in dangerText, with no Actions menu', async () => {
@@ -306,7 +317,7 @@ describe('ConnectedAppsTab', () => {
 
     const dialog = await openRevoke(user, 'claude/desktop')
 
-    expect(within(dialog).getByRole('button', { name: 'Revoke' })).toHaveStyle({
+    expect(within(dialog).getByRole('button', { name: text('shell.users.connectedApps.revokeOk') })).toHaveStyle({
       background: designTokensFor('light').colour.danger,
     })
   })
@@ -318,7 +329,7 @@ describe('ConnectedAppsTab', () => {
 
     const dialog = await openRevoke(user, 'claude/desktop')
     expect(within(dialog).getByText('Draft helper')).toBeVisible()
-    await user.click(within(dialog).getByRole('button', { name: 'Revoke' }))
+    await user.click(within(dialog).getByRole('button', { name: text('shell.users.connectedApps.revokeOk') }))
 
     await waitFor(() => expect(screen.queryByText('claude/desktop')).toBeNull())
     const revokes = fetchMock.mock.calls.filter(([input]) => String(input).endsWith('/revoke'))
@@ -344,9 +355,9 @@ describe('ConnectedAppsTab', () => {
     renderTab(none)
 
     const dialog = await openRevoke(user, 'claude/desktop')
-    await user.click(within(dialog).getByRole('button', { name: 'Revoke' }))
+    await user.click(within(dialog).getByRole('button', { name: text('shell.users.connectedApps.revokeOk') }))
 
-    expect(await screen.findByText('The consent was not revoked.')).toBeVisible()
+    expect(await screen.findByText(text('shell.users.connectedApps.revokeFailed'))).toBeVisible()
     expect(screen.getByText('claude/desktop')).toBeVisible()
     expect(appReads(fetchMock)).toHaveLength(1)
   })
@@ -357,11 +368,9 @@ describe('ConnectedAppsTab', () => {
     renderTab(none)
 
     const dialog = await openRevoke(user, 'claude/desktop')
-    await user.click(within(dialog).getByRole('button', { name: 'Revoke' }))
+    await user.click(within(dialog).getByRole('button', { name: text('shell.users.connectedApps.revokeOk') }))
 
-    expect(
-      await screen.findByText('The identity provider did not finish the revoke. Revoke again to finish it.'),
-    ).toBeVisible()
+    expect(await screen.findByText(text('shell.users.connectedApps.revokeNotFinished'))).toBeVisible()
     expect(screen.getByText('claude/desktop')).toBeVisible()
   })
 
@@ -380,9 +389,9 @@ describe('ConnectedAppsTab', () => {
     renderTab(none)
 
     const dialog = await openRevoke(user, 'claude/desktop')
-    await user.click(within(dialog).getByRole('button', { name: 'Revoke' }))
+    await user.click(within(dialog).getByRole('button', { name: text('shell.users.connectedApps.revokeOk') }))
 
-    expect(await screen.findByText('The consent was not revoked.')).toBeVisible()
+    expect(await screen.findByText(text('shell.users.connectedApps.revokeFailed'))).toBeVisible()
     expect(warn).toHaveBeenCalled()
   })
 
@@ -392,10 +401,10 @@ describe('ConnectedAppsTab', () => {
     const fetchMock = stubServer({ apps: [() => new Response(null, { status: 502 })] })
     renderTab(none)
 
-    expect(await screen.findByText('The apps with consent could not be loaded.')).toBeVisible()
-    await user.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByText(text('shell.users.connectedApps.loadFailed'))).toBeVisible()
+    await user.click(screen.getByRole('button', { name: text('shell.users.connectedApps.save') }))
 
-    expect(await screen.findByText('The setting was saved.')).toBeVisible()
+    expect(await screen.findByText(text('shell.users.connectedApps.saved'))).toBeVisible()
     expect(puts(fetchMock)).toHaveLength(1)
   })
 })
