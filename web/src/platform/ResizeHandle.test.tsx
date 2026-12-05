@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { useRef, useState } from 'react'
 import { describe, expect, it } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
+import { text } from '../test/texts'
 import { designTokensFor, spacingTokens } from './designTokens'
 import { ResizeHandle } from './ResizeHandle'
 import { TextProvider } from './TextProvider'
@@ -46,7 +47,7 @@ function renderHandle(orientation: 'vertical' | 'horizontal', edge: 'start' | 'e
       </TextProvider>
     </ThemeModeProvider>,
   )
-  const handle = screen.getByRole('separator', { name: 'Resize panel' })
+  const handle = screen.getByRole('separator', { name: text('shell.sidePanel.resize') })
   handle.focus()
   return handle
 }

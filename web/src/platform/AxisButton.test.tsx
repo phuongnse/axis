@@ -16,16 +16,16 @@ import type { ThemeMode } from './themeMode'
 import { buttonColor, buttonVariant, compactGroupOf, flexWraps, isDangerItem } from '../test/antd'
 import { withAntdStyles } from '../test/antdStyles'
 import { expectNothingHappened } from '../test/nothingHappened'
-import { platformCatalog } from '../test/texts'
+import { platformCatalog, text } from '../test/texts'
 
 const texts = {
   'test.add': 'Add a row',
-  'test.added': 'Added',
-  'test.validate': 'Validate',
-  'test.preview': 'Preview',
-  'test.runTests': 'Run tests',
-  'test.discard': 'Discard',
-  'test.decision': 'Decision',
+  'test.added': 'Included',
+  'test.validate': 'Check draft',
+  'test.preview': 'Peek',
+  'test.runTests': 'Try checks',
+  'test.discard': 'Drop changes',
+  'test.decision': 'Verdict',
 }
 const catalogs = [{ texts, fallbackTexts: texts }, platformCatalog]
 
@@ -61,7 +61,7 @@ describe('the icon-only button', () => {
       'light',
       <>
         <AxisButton role="subtle" icon={<PlusOutlined />} nameKey="test.add" />
-        <AxisButton role="subtle">Next</AxisButton>
+        <AxisButton role="subtle">Afterwards</AxisButton>
       </>,
     )
     const button = screen.getByRole('button', { name: 'Add a row' })
@@ -149,7 +149,7 @@ describe('the icon-only button', () => {
 
     await userEvent.click(button)
 
-    await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent('Added'))
+    await waitFor(() => expect(screen.getByRole('tooltip')).toHaveTextContent('Included'))
     expect(screen.getByRole('button', { name: 'Add a row' })).toBeInTheDocument()
   })
 
@@ -299,11 +299,11 @@ describe.each(['light', 'dark'] as const)('the roles of the button in %s mode', 
       renderIn(
         mode,
         <AxisButton role="subtle" selected>
-          Cell
+          Tile
         </AxisButton>,
       )
 
-      const button = screen.getByRole('button', { name: 'Cell' })
+      const button = screen.getByRole('button', { name: 'Tile' })
       expect(button).toHaveStyle({ background: tint, color: colour.primaryText })
       expect(button).toHaveAttribute('aria-pressed', 'true')
       expect(button).not.toHaveAttribute('aria-current')
@@ -313,11 +313,11 @@ describe.each(['light', 'dark'] as const)('the roles of the button in %s mode', 
       renderIn(
         mode,
         <AxisButton role="subtle" selected={false}>
-          Cell
+          Tile
         </AxisButton>,
       )
 
-      const button = screen.getByRole('button', { name: 'Cell' })
+      const button = screen.getByRole('button', { name: 'Tile' })
       expect(button).toHaveAttribute('aria-pressed', 'false')
       expect(button.style.background).toBe('')
       expect(button.style.color).toBe('')
@@ -328,19 +328,19 @@ describe.each(['light', 'dark'] as const)('the roles of the button in %s mode', 
         mode,
         <>
           <AxisButton role="subtle" selected="page">
-            Page
+            Home page
           </AxisButton>
           <AxisButton role="subtle" selected="step">
-            Step
+            Second step
           </AxisButton>
         </>,
       )
 
-      const page = screen.getByRole('button', { name: 'Page' })
+      const page = screen.getByRole('button', { name: 'Home page' })
       expect(page).toHaveAttribute('aria-current', 'page')
       expect(page).not.toHaveAttribute('aria-pressed')
       expect(page).toHaveStyle({ background: tint, color: colour.primaryText })
-      expect(screen.getByRole('button', { name: 'Step' })).toHaveAttribute('aria-current', 'step')
+      expect(screen.getByRole('button', { name: 'Second step' })).toHaveAttribute('aria-current', 'step')
     })
 
     it('drops the attributes the caller passes, so there is exactly one', () => {
@@ -348,7 +348,7 @@ describe.each(['light', 'dark'] as const)('the roles of the button in %s mode', 
         mode,
         <>
           <AxisButton role="subtle" selected="page" aria-current="true" aria-pressed>
-            Page
+            Home page
           </AxisButton>
           <AxisButton role="subtle" selected aria-current="true" aria-pressed="false">
             Chosen
@@ -356,7 +356,7 @@ describe.each(['light', 'dark'] as const)('the roles of the button in %s mode', 
         </>,
       )
 
-      const page = screen.getByRole('button', { name: 'Page' })
+      const page = screen.getByRole('button', { name: 'Home page' })
       expect(page).toHaveAttribute('aria-current', 'page')
       expect(page).not.toHaveAttribute('aria-pressed')
       const chosen = screen.getByRole('button', { name: 'Chosen' })
@@ -368,11 +368,11 @@ describe.each(['light', 'dark'] as const)('the roles of the button in %s mode', 
       renderIn(
         mode,
         <AxisButton role="subtle" aria-pressed>
-          Cell
+          Tile
         </AxisButton>,
       )
 
-      expect(screen.getByRole('button', { name: 'Cell' })).toHaveAttribute('aria-pressed', 'true')
+      expect(screen.getByRole('button', { name: 'Tile' })).toHaveAttribute('aria-pressed', 'true')
     })
 
     it('draws an icon-only subtle button on the selected tint with its one attribute', () => {
@@ -411,11 +411,11 @@ describe('the text button with a caret', () => {
     renderIn(
       'light',
       <AxisButton role="subtle" caret>
-        Account
+        Profile
       </AxisButton>,
     )
 
-    const button = screen.getByRole('button', { name: 'Account' })
+    const button = screen.getByRole('button', { name: 'Profile' })
     expect(button.lastElementChild).toHaveClass('anticon-down')
     expect(button.lastElementChild).toHaveAttribute('aria-hidden', 'true')
     expect(buttonVariant(button)).toBe('text')
@@ -522,8 +522,8 @@ describe('an action row that folds', () => {
   const renderFolding = (fold = actions()) =>
     renderIn(
       'light',
-      <AxisActionRow fold={fold} end={<AxisButton role="finish">Publish…</AxisButton>}>
-        <AxisButton role="main">New resource…</AxisButton>
+      <AxisActionRow fold={fold} end={<AxisButton role="finish">Send live…</AxisButton>}>
+        <AxisButton role="main">Make a resource…</AxisButton>
       </AxisActionRow>,
     )
 
@@ -531,15 +531,15 @@ describe('an action row that folds', () => {
     fakeWidths(300, 400)
     renderIn(
       'light',
-      <AxisActionRow fold={actions().slice(0, 1)} end={<AxisButton role="finish">Publish…</AxisButton>}>
-        <AxisButton role="main">New resource…</AxisButton>
+      <AxisActionRow fold={actions().slice(0, 1)} end={<AxisButton role="finish">Send live…</AxisButton>}>
+        <AxisButton role="main">Make a resource…</AxisButton>
       </AxisActionRow>,
     )
 
-    const validate = screen.getByRole('button', { name: 'Validate' })
+    const validate = screen.getByRole('button', { name: 'Check draft' })
     expect(flexWraps(validate.parentElement as HTMLElement)).toBe(true)
     expect(validate.parentElement).not.toHaveAttribute('data-fold-row')
-    expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.actionRow.more') })).not.toBeInTheDocument()
   })
 
   it('keeps one line, and a row without fold still wraps', () => {
@@ -557,13 +557,13 @@ describe('an action row that folds', () => {
     renderFolding()
 
     expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
-      'New resource…',
-      'Validate',
-      'Preview',
-      'Run tests',
-      'Publish…',
+      'Make a resource…',
+      'Check draft',
+      'Peek',
+      'Try checks',
+      'Send live…',
     ])
-    expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.actionRow.more') })).not.toBeInTheDocument()
   })
 
   it('folds the named actions, in order, into one More actions menu when they do not fit, and unfolds them when they do', async () => {
@@ -571,32 +571,32 @@ describe('an action row that folds', () => {
     renderFolding()
 
     expect(screen.getAllByRole('button').map((button) => button.textContent ?? button.ariaLabel)).toEqual([
-      'New resource…',
+      'Make a resource…',
       '',
-      'Publish…',
+      'Send live…',
     ])
-    await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.actionRow.more') }))
     expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual([
-      'Validate',
-      'Preview',
-      'Run tests',
+      'Check draft',
+      'Peek',
+      'Try checks',
     ])
-    expect(screen.queryByRole('button', { name: 'Validate' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Check draft' })).not.toBeInTheDocument()
     await userEvent.keyboard('{Escape}')
 
     // The row is only as wide as the content was before it folded, so it unfolds once it is that wide.
     box = 399
     resize()
-    expect(screen.getByRole('button', { name: 'More actions' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: text('shell.actionRow.more') })).toBeInTheDocument()
     box = 400
     resize()
-    expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.actionRow.more') })).not.toBeInTheDocument()
     expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
-      'New resource…',
-      'Validate',
-      'Preview',
-      'Run tests',
-      'Publish…',
+      'Make a resource…',
+      'Check draft',
+      'Peek',
+      'Try checks',
+      'Send live…',
     ])
   })
 
@@ -605,15 +605,15 @@ describe('an action row that folds', () => {
     fakeWidths(300, 400)
     renderFolding([...actions().slice(0, 1), discard])
 
-    await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
-    const menu = await screen.findByRole('menu', { name: 'More actions' })
-    expect(isDangerItem(within(menu).getByRole('menuitem', { name: 'Discard' }))).toBe(true)
+    await userEvent.click(screen.getByRole('button', { name: text('shell.actionRow.more') }))
+    const menu = await screen.findByRole('menu', { name: text('shell.actionRow.more') })
+    expect(isDangerItem(within(menu).getByRole('menuitem', { name: 'Drop changes' }))).toBe(true)
     expect(within(menu).getByRole('separator')).toBeInTheDocument()
     await userEvent.keyboard('{Escape}')
 
     box = 1000
     resize()
-    expect(screen.getByRole('button', { name: 'Discard' })).toHaveStyle({
+    expect(screen.getByRole('button', { name: 'Drop changes' })).toHaveStyle({
       color: designTokensFor('light').colour.dangerText,
     })
   })
@@ -621,12 +621,12 @@ describe('an action row that folds', () => {
   it('folds when the row shrinks after it drew', () => {
     fakeWidths(500, 400)
     renderFolding()
-    expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.actionRow.more') })).not.toBeInTheDocument()
 
     box = 200
     resize()
 
-    expect(screen.getByRole('button', { name: 'More actions' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: text('shell.actionRow.more') })).toBeInTheDocument()
   })
 
   it('keeps the disabled state of a folded entry', async () => {
@@ -634,8 +634,8 @@ describe('an action row that folds', () => {
     const onClick = vi.fn()
     renderFolding(actions(true, onClick))
 
-    await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
-    const entry = await screen.findByRole('menuitem', { name: 'Validate' })
+    await userEvent.click(screen.getByRole('button', { name: text('shell.actionRow.more') }))
+    const entry = await screen.findByRole('menuitem', { name: 'Check draft' })
     expect(entry).toHaveAttribute('aria-disabled', 'true')
     await userEvent.click(entry)
 
@@ -649,11 +649,11 @@ describe('an action row that folds', () => {
 
     await userEvent.tab()
     await userEvent.tab()
-    expect(screen.getByRole('button', { name: 'More actions' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: text('shell.actionRow.more') })).toHaveFocus()
     await userEvent.keyboard('{Enter}')
-    expect(await screen.findByRole('menu', { name: 'More actions' })).toBeInTheDocument()
+    expect(await screen.findByRole('menu', { name: text('shell.actionRow.more') })).toBeInTheDocument()
     // The menu takes focus once it has opened, on its first entry.
-    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Validate' })).toHaveFocus())
+    await waitFor(() => expect(screen.getByRole('menuitem', { name: 'Check draft' })).toHaveFocus())
     // jsdom gives user-event's keys no key code, which the menu reads, so Enter is fired with it.
     fireEvent.keyDown(document.activeElement!, { key: 'Enter', keyCode: 13 })
 
@@ -676,8 +676,8 @@ describe("a heading's actions", () => {
 
     expect(screen.getByRole('button', { name: 'Alpha' })).toBeInTheDocument()
     expect(screen.getAllByRole('button')).toHaveLength(2)
-    await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
-    const menu = await screen.findByRole('menu', { name: 'More actions' })
+    await userEvent.click(screen.getByRole('button', { name: text('shell.actionRow.more') }))
+    const menu = await screen.findByRole('menu', { name: text('shell.actionRow.more') })
     expect(
       within(menu)
         .getAllByRole('menuitem')
@@ -698,19 +698,19 @@ describe("a heading's actions", () => {
 
     expect(screen.getByRole('button', { name: 'Alpha' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Beta' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.actionRow.more') })).not.toBeInTheDocument()
   })
 
   it('keeps two fold actions as buttons with no child, and folds three of them into a menu', async () => {
     const { unmount } = renderIn('light', <TitleRowActions fold={[beta(), gamma()]} />)
 
     expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Beta', 'Gamma'])
-    expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.actionRow.more') })).not.toBeInTheDocument()
     unmount()
 
     renderIn('light', <TitleRowActions fold={[beta(), gamma(), { key: 'd', label: 'Delta' }]} />)
-    await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
-    const menu = await screen.findByRole('menu', { name: 'More actions' })
+    await userEvent.click(screen.getByRole('button', { name: text('shell.actionRow.more') }))
+    const menu = await screen.findByRole('menu', { name: text('shell.actionRow.more') })
     expect(
       within(menu)
         .getAllByRole('menuitem')
@@ -729,7 +729,7 @@ describe("a heading's actions", () => {
     )
 
     expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Alpha', 'Epsilon', 'Beta'])
-    expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.actionRow.more') })).not.toBeInTheDocument()
   })
 })
 
@@ -746,7 +746,7 @@ describe('the button group', () => {
     const onClick = vi.fn()
     renderIn('light', group(['Approve', 'Return', 'Reject'], onClick))
 
-    const named = screen.getByRole('group', { name: 'Decision' })
+    const named = screen.getByRole('group', { name: 'Verdict' })
     expect(
       within(named)
         .getAllByRole('button')
@@ -769,10 +769,10 @@ describe('the split button', () => {
   const split = (onClick = vi.fn()) => (
     <AxisSplitButton
       nameSuffix="Mine"
-      action={{ key: 'overwrite', label: 'Overwrite', onClick: () => onClick('overwrite') }}
+      action={{ key: 'overwrite', label: 'Replace it', onClick: () => onClick('overwrite') }}
       menu={[
-        { key: 'rename', label: 'Rename', onClick: () => onClick('rename') },
-        { key: 'delete', label: 'Delete', destructive: true, onClick: () => onClick('delete') },
+        { key: 'rename', label: 'Retitle', onClick: () => onClick('rename') },
+        { key: 'delete', label: 'Remove for good', destructive: true, onClick: () => onClick('delete') },
       ]}
     />
   )
@@ -781,7 +781,7 @@ describe('the split button', () => {
     const onClick = vi.fn()
     renderIn('light', split(onClick))
 
-    await userEvent.click(screen.getByRole('button', { name: 'Overwrite Mine' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Replace it Mine' }))
 
     expect(onClick.mock.calls).toEqual([['overwrite']])
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
@@ -791,34 +791,34 @@ describe('the split button', () => {
     const onClick = vi.fn()
     renderIn('light', split(onClick))
 
-    await userEvent.click(screen.getByRole('button', { name: 'More actions Mine' }))
+    await userEvent.click(screen.getByRole('button', { name: `${text('shell.actionRow.more')} Mine` }))
 
-    const menu = await screen.findByRole('menu', { name: 'More actions' })
+    const menu = await screen.findByRole('menu', { name: text('shell.actionRow.more') })
     expect(
       within(menu)
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
-    ).toEqual(['Rename', 'Delete'])
+    ).toEqual(['Retitle', 'Remove for good'])
     expect(onClick).not.toHaveBeenCalled()
-    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Delete' }))
+    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Remove for good' }))
     expect(onClick.mock.calls).toEqual([['delete']])
   })
 
   it('is one joined shape of the text and the caret', () => {
     renderIn('light', split())
 
-    const compact = compactGroupOf(screen.getByRole('button', { name: 'Overwrite Mine' }))
+    const compact = compactGroupOf(screen.getByRole('button', { name: 'Replace it Mine' }))
     expect(within(compact).getAllByRole('button')).toHaveLength(2)
   })
 
   it('draws a destructive action of its menu as a danger entry, which the theme draws in dangerText', async () => {
     renderIn('dark', split())
 
-    await userEvent.click(screen.getByRole('button', { name: 'More actions Mine' }))
+    await userEvent.click(screen.getByRole('button', { name: `${text('shell.actionRow.more')} Mine` }))
 
-    const menu = await screen.findByRole('menu', { name: 'More actions' })
-    expect(isDangerItem(within(menu).getByRole('menuitem', { name: 'Delete' }))).toBe(true)
-    expect(isDangerItem(within(menu).getByRole('menuitem', { name: 'Rename' }))).toBe(false)
+    const menu = await screen.findByRole('menu', { name: text('shell.actionRow.more') })
+    expect(isDangerItem(within(menu).getByRole('menuitem', { name: 'Remove for good' }))).toBe(true)
+    expect(isDangerItem(within(menu).getByRole('menuitem', { name: 'Retitle' }))).toBe(false)
   })
 })
 
@@ -859,10 +859,10 @@ describe('the class of a text button', () => {
 
     const buttons = [...container.querySelectorAll('button')]
     expect(buttons).toHaveLength(13)
-    const text = buttons.filter((button) => buttonVariant(button) === 'text')
-    expect(text).toHaveLength(7)
+    const textButtons = buttons.filter((button) => buttonVariant(button) === 'text')
+    expect(textButtons).toHaveLength(7)
     for (const button of buttons) {
-      expect(button.classList.contains(textButtonClass)).toBe(text.includes(button))
+      expect(button.classList.contains(textButtonClass)).toBe(textButtons.includes(button))
     }
   })
 

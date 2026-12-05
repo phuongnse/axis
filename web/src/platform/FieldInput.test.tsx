@@ -328,7 +328,7 @@ describe('FieldInput user picker', () => {
     await waitFor(() => expect(selectRoot(picker)).toHaveTextContent('Ann Lee'))
 
     await userEvent.hover(selectRoot(picker))
-    await userEvent.click(screen.getByRole('button', { name: 'Clear' }))
+    await userEvent.click(clearButton(selectRoot(picker))!)
 
     expect(onChange).toHaveBeenCalledWith(null)
   })

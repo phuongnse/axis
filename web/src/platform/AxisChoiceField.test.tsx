@@ -15,7 +15,7 @@ const catalogs = [{ texts, fallbackTexts: texts }]
 const options = [
   { value: 'small', label: 'Small', help: 'Up to ten people.' },
   { value: 'large', label: 'Large', help: 'Ten people or more.', mark: 'Popular' },
-  { value: 'none', label: 'None', help: '' },
+  { value: 'none', label: 'Neither', help: '' },
 ]
 
 function renderForm(field: React.ReactNode, finish = vi.fn()) {
@@ -50,7 +50,7 @@ describe('AxisChoiceField', () => {
   it('adds no description to an option without help', () => {
     renderForm(<AxisChoiceField label="Size" help="Pick one." name="size" options={options} />)
 
-    expect(screen.getByRole('radio', { name: 'None' })).not.toHaveAttribute('aria-describedby')
+    expect(screen.getByRole('radio', { name: 'Neither' })).not.toHaveAttribute('aria-describedby')
   })
 
   it('sends the chosen value, starting at its initial one', async () => {
@@ -100,13 +100,13 @@ describe('AxisChoiceField', () => {
       <ThemeModeProvider initialMode="light">
         <TextProvider catalogs={catalogs} development={false}>
           <AxisChoiceField label="Size" help="" options={options} value="small" onChange={vi.fn()} />
-          <AxisChoiceField label="Plan" help="" options={options} value="large" onChange={vi.fn()} />
+          <AxisChoiceField label="Tier" help="" options={options} value="large" onChange={vi.fn()} />
         </TextProvider>
       </ThemeModeProvider>,
     )
 
     const size = within(screen.getByRole('radiogroup', { name: 'Size' })).getAllByRole('radio')
-    const plan = within(screen.getByRole('radiogroup', { name: 'Plan' })).getAllByRole('radio')
+    const plan = within(screen.getByRole('radiogroup', { name: 'Tier' })).getAllByRole('radio')
     expect(new Set(size.map((radio) => radio.getAttribute('name'))).size).toBe(1)
     expect(size[0].getAttribute('name')).not.toBe('')
     expect(size[0].getAttribute('name')).not.toBe(plan[0].getAttribute('name'))
@@ -119,13 +119,13 @@ describe('AxisChoiceField', () => {
       <ThemeModeProvider initialMode="light">
         <TextProvider catalogs={catalogs} development={false}>
           <AxisChoiceField label="Size" help="" options={options} value={undefined} onChange={vi.fn()} required />
-          <AxisChoiceField label="Plan" help="" options={options} value={undefined} onChange={vi.fn()} />
+          <AxisChoiceField label="Tier" help="" options={options} value={undefined} onChange={vi.fn()} />
         </TextProvider>
       </ThemeModeProvider>,
     )
 
     expect(screen.getByRole('radiogroup', { name: 'Size' })).toHaveAttribute('aria-required', 'true')
-    expect(screen.getByRole('radiogroup', { name: 'Plan' })).not.toHaveAttribute('aria-required')
+    expect(screen.getByRole('radiogroup', { name: 'Tier' })).not.toHaveAttribute('aria-required')
     expect(screen.getAllByText('*')).toHaveLength(1)
   })
 
@@ -193,6 +193,6 @@ describe('AxisChoiceField', () => {
     const border = (name: RegExp) => choiceBox(screen.getByRole('radio', { name })).style.borderColor
     expect(border(/Small/)).toBe('')
     expect(border(/Large/)).not.toBe('')
-    expect(border(/None/)).not.toBe('')
+    expect(border(/Neither/)).not.toBe('')
   })
 })

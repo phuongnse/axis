@@ -8,11 +8,11 @@ import { AxisButton } from './AxisButton'
 import { SaveBar } from './SaveBar'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
-import { platformCatalog } from '../test/texts'
+import { platformCatalog, text } from '../test/texts'
 
 const texts = {
-  'test.validate': 'Validate',
-  'test.preview': 'Preview',
+  'test.validate': 'Check draft',
+  'test.preview': 'Peek',
 }
 
 function renderIn(ui: ReactNode) {
@@ -52,12 +52,12 @@ describe('ActionBar', () => {
   const renderBar = () =>
     renderIn(
       <ActionBar
-        start={<span>Start</span>}
+        start={<span>Begin</span>}
         fold={[
           { key: 'validate', labelKey: 'test.validate', onClick: () => {} },
           { key: 'preview', labelKey: 'test.preview', disabled: true, onClick: () => {} },
         ]}
-        end={<AxisButton role="finish">Publish…</AxisButton>}
+        end={<AxisButton role="finish">Send live…</AxisButton>}
       />,
     )
 
@@ -66,25 +66,25 @@ describe('ActionBar', () => {
     renderBar()
 
     expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
-      'Validate',
-      'Preview',
-      'Publish…',
+      'Check draft',
+      'Peek',
+      'Send live…',
     ])
-    expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.actionRow.more') })).not.toBeInTheDocument()
   })
 
   it('folds the named actions, in order, into the More actions menu when it is narrow, each keeping its disabled state', async () => {
     fakeWidths(300, 400)
     renderBar()
 
-    expect(screen.queryByRole('button', { name: 'Validate' })).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
+    expect(screen.queryByRole('button', { name: 'Check draft' })).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: text('shell.actionRow.more') }))
     const entries = await screen.findAllByRole('menuitem')
 
-    expect(entries.map((entry) => entry.textContent)).toEqual(['Validate', 'Preview'])
+    expect(entries.map((entry) => entry.textContent)).toEqual(['Check draft', 'Peek'])
     expect(entries[0]).not.toHaveAttribute('aria-disabled', 'true')
     expect(entries[1]).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.getByRole('button', { name: 'Publish…' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Send live…' })).toBeInTheDocument()
   })
 })
 
@@ -92,18 +92,18 @@ describe('ActionBar with pane', () => {
   const barOf = (button: HTMLElement) => button.closest<HTMLElement>('[data-action-bar]')!
 
   it('draws a main action as an outlined button at the pane inset', () => {
-    renderIn(<ActionBar pane end={<AxisButton role="main">Run</AxisButton>} />)
+    renderIn(<ActionBar pane end={<AxisButton role="main">Try it</AxisButton>} />)
 
-    const button = screen.getByRole('button', { name: 'Run' })
+    const button = screen.getByRole('button', { name: 'Try it' })
     expect(buttonVariant(button)).toBe('outlined')
     expect(buttonVariant(button)).not.toBe('text')
     expect(barOf(button).getAttribute('style')).toContain('padding-inline: 16px')
   })
 
   it('draws a main action as an outlined button at the page inset too, as it keeps its border', () => {
-    renderIn(<ActionBar end={<AxisButton role="main">Run</AxisButton>} />)
+    renderIn(<ActionBar end={<AxisButton role="main">Try it</AxisButton>} />)
 
-    const button = screen.getByRole('button', { name: 'Run' })
+    const button = screen.getByRole('button', { name: 'Try it' })
     expect(buttonVariant(button)).toBe('outlined')
     expect(buttonVariant(button)).not.toBe('text')
     expect(barOf(button).getAttribute('style')).toContain('padding-inline: 24px')
@@ -114,13 +114,13 @@ describe('ActionBar with pane', () => {
     renderIn(
       <ActionBar
         pane
-        start={<AxisButton role="secondary">Start</AxisButton>}
+        start={<AxisButton role="secondary">Begin</AxisButton>}
         fold={[{ key: 'validate', labelKey: 'test.validate', onClick: () => {} }]}
       />,
     )
 
-    expect(buttonVariant(screen.getByRole('button', { name: 'Start' }))).not.toBe('text')
-    expect(buttonVariant(screen.getByRole('button', { name: 'Validate' }))).not.toBe('text')
+    expect(buttonVariant(screen.getByRole('button', { name: 'Begin' }))).not.toBe('text')
+    expect(buttonVariant(screen.getByRole('button', { name: 'Check draft' }))).not.toBe('text')
   })
 })
 
@@ -143,7 +143,7 @@ describe('SaveBar in an ActionBar', () => {
   it('draws its Save button inside an ActionBar, which is the save bar', () => {
     renderSaveBar(false)
 
-    const bar = screen.getByRole('button', { name: 'Save' }).closest('[data-action-bar]')
+    const bar = screen.getByRole('button', { name: text('shell.studio.save') }).closest('[data-action-bar]')
 
     expect(bar).not.toBeNull()
     expect(screen.getByTestId('studio-save-bar')).toHaveAttribute('data-action-bar')
@@ -153,8 +153,8 @@ describe('SaveBar in an ActionBar', () => {
     fakeWidths(300, 400)
     renderSaveBar(true)
 
-    expect(screen.getByRole('button', { name: 'Discard' })).toBeDisabled()
-    expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: text('shell.studio.discard') })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: text('shell.actionRow.more') })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: text('shell.studio.save') })).toBeInTheDocument()
   })
 })

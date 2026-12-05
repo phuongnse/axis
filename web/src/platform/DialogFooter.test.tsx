@@ -17,7 +17,13 @@ function renderFooter(props: Partial<Parameters<typeof DialogFooter>[0]> = {}) {
     <ThemeModeProvider initialMode="light">
       <ConfigProvider theme={{ token: { motion: false } }}>
         <TextProvider catalogs={catalogs} development={false}>
-          <DialogFooter finishText="Delete" cancelText="Cancel" onFinish={onFinish} onCancel={onCancel} {...props} />
+          <DialogFooter
+            finishText="Remove for good"
+            cancelText="Go back"
+            onFinish={onFinish}
+            onCancel={onCancel}
+            {...props}
+          />
         </TextProvider>
       </ConfigProvider>
     </ThemeModeProvider>,
@@ -29,7 +35,7 @@ describe('DialogFooter', () => {
   it('draws a destructive finish as a solid danger fill', () => {
     renderFooter({ destructive: true })
 
-    expect(screen.getByRole('button', { name: 'Delete' })).toHaveStyle({
+    expect(screen.getByRole('button', { name: 'Remove for good' })).toHaveStyle({
       background: designTokensFor('light').colour.danger,
     })
   })
@@ -37,38 +43,42 @@ describe('DialogFooter', () => {
   it('draws a finish that is not destructive with no inline background', () => {
     renderFooter()
 
-    expect(screen.getByRole('button', { name: 'Delete' }).style.background).toBe('')
+    expect(screen.getByRole('button', { name: 'Remove for good' }).style.background).toBe('')
   })
 
   it('calls onCancel from Cancel and onFinish from the finish button', async () => {
     const { onFinish, onCancel } = renderFooter()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Go back' }))
     expect(onCancel).toHaveBeenCalledOnce()
     expect(onFinish).not.toHaveBeenCalled()
-    await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Remove for good' }))
     expect(onFinish).toHaveBeenCalledOnce()
   })
 
   it('draws no Cancel when cancelText is left out, and the finish still calls onFinish', async () => {
     const { onFinish } = renderFooter({ cancelText: undefined })
 
-    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Delete'])
-    await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Remove for good'])
+    await userEvent.click(screen.getByRole('button', { name: 'Remove for good' }))
     expect(onFinish).toHaveBeenCalledOnce()
   })
 
   it('draws the other actions before Cancel in the same row', () => {
-    renderFooter({ actions: <AxisButton role="secondary">Reset</AxisButton> })
+    renderFooter({ actions: <AxisButton role="secondary">Restore</AxisButton> })
 
-    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Reset', 'Cancel', 'Delete'])
+    expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Restore',
+      'Go back',
+      'Remove for good',
+    ])
   })
 
   it('disables the finish button with finishDisabled', async () => {
     const { onFinish } = renderFooter({ finishDisabled: true })
 
-    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled()
-    await userEvent.click(screen.getByRole('button', { name: 'Delete' }))
+    expect(screen.getByRole('button', { name: 'Remove for good' })).toBeDisabled()
+    await userEvent.click(screen.getByRole('button', { name: 'Remove for good' }))
     expect(onFinish).not.toHaveBeenCalled()
   })
 })
