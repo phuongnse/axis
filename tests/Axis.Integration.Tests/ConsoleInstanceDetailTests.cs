@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.TaskApiFixture;
 
@@ -53,11 +54,11 @@ public sealed class ConsoleInstanceDetailTests(TaskApiFixture fixture) : IClassF
     [InlineData("{00000000-0000-0000-0000-000000000001}")]
     public async Task An_unknown_or_malformed_instance_id_is_a_404(string id)
     {
-        var (status, body) = await GetAsync("pia", TenantA, id);
+        using var client = fixture.CreateClient().SignedInAs("pia");
+        using var request = RecordApiFixture.Request(Path + id, Host(TenantA));
+        using var response = await client.SendAsync(request, CancellationToken);
 
-        using var _ = body;
-        Assert.Equal(HttpStatusCode.NotFound, status);
-        Assert.Equal("No instance exists with this id.", body.RootElement.GetProperty("title").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.NotFound);
     }
 
     [Fact]

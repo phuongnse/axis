@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Axis.Data.Audit;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.TaskApiFixture;
 
@@ -41,8 +42,7 @@ public sealed class TaskClaimTests(TaskApiFixture fixture) : IClassFixture<TaskA
         Assert.Equal("maria", read.RootElement.GetProperty("claimedBy").GetString());
 
         using var refused = await PostAsync(fiona, task, "complete", TenantA, """{ "outcome": "approve" }""");
-        using var problem = await RecordApiFixture.ReadProblemAsync(refused, HttpStatusCode.Forbidden);
-        Assert.Equal("This task is assigned to someone else.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(refused, ProblemTypes.NotAssignee);
 
         using var completed = await PostAsync(maria, task, "complete", TenantA, """{ "outcome": "approve" }""");
         Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
@@ -56,8 +56,7 @@ public sealed class TaskClaimTests(TaskApiFixture fixture) : IClassFixture<TaskA
 
         using var response = await PostAsync(maria, task, "claim", TenantA);
 
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Conflict);
-        Assert.Equal("Only a task assigned to a role can be claimed.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.StateConflict);
     }
 
     [Fact]
@@ -72,8 +71,7 @@ public sealed class TaskClaimTests(TaskApiFixture fixture) : IClassFixture<TaskA
         foreach (var client in new[] { fiona, maria })
         {
             using var response = await PostAsync(client, task, "claim", TenantA);
-            using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Conflict);
-            Assert.Equal("This task is already claimed.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.StateConflict);
         }
     }
 
@@ -85,12 +83,10 @@ public sealed class TaskClaimTests(TaskApiFixture fixture) : IClassFixture<TaskA
         using var maria = fixture.CreateClient().SignedInAs("maria");
 
         using var denied = await PostAsync(otto, task, "claim", TenantA);
-        using var deniedProblem = await RecordApiFixture.ReadProblemAsync(denied, HttpStatusCode.Forbidden);
-        Assert.Equal("This task is assigned to someone else.", deniedProblem.RootElement.GetProperty("title").GetString());
+        using var deniedBody = await RecordApiFixture.ReadProblemAsync(denied, ProblemTypes.NotAssignee);
 
         using var unknown = await PostAsync(maria, Guid.Parse("0192f4b1-7a2c-7d3e-8f40-5b6c7d8e9f01"), "claim", TenantA);
-        using var unknownProblem = await RecordApiFixture.ReadProblemAsync(unknown, HttpStatusCode.NotFound);
-        Assert.Equal("No task exists with this id.", unknownProblem.RootElement.GetProperty("title").GetString());
+        using var unknownBody = await RecordApiFixture.ReadProblemAsync(unknown, ProblemTypes.NotFound);
 
         using var unclaimed = await ListAsync(maria, TenantA);
         Assert.Equal(JsonValueKind.Null, Item(unclaimed, task).GetProperty("claimedBy").ValueKind);
@@ -105,15 +101,13 @@ public sealed class TaskClaimTests(TaskApiFixture fixture) : IClassFixture<TaskA
         using var otto = fixture.CreateClient().SignedInAs("otto");
 
         using var unclaimed = await PostAsync(maria, task, "release", TenantA);
-        using var unclaimedProblem = await RecordApiFixture.ReadProblemAsync(unclaimed, HttpStatusCode.Conflict);
-        Assert.Equal("This task is not claimed.", unclaimedProblem.RootElement.GetProperty("title").GetString());
+        using var unclaimedBody = await RecordApiFixture.ReadProblemAsync(unclaimed, ProblemTypes.StateConflict);
 
         using var claim = await PostAsync(maria, task, "claim", TenantA);
         Assert.Equal(HttpStatusCode.OK, claim.StatusCode);
 
         using var other = await PostAsync(fiona, task, "release", TenantA);
-        using var otherProblem = await RecordApiFixture.ReadProblemAsync(other, HttpStatusCode.Forbidden);
-        Assert.Equal("This task is assigned to someone else.", otherProblem.RootElement.GetProperty("title").GetString());
+        using var otherBody = await RecordApiFixture.ReadProblemAsync(other, ProblemTypes.NotAssignee);
 
         using var outsider = await PostAsync(otto, task, "release", TenantA);
         await RecordApiFixture.ReadProblemAsync(outsider, HttpStatusCode.Forbidden);
@@ -179,8 +173,7 @@ public sealed class TaskClaimTests(TaskApiFixture fixture) : IClassFixture<TaskA
         foreach (var action in new[] { "claim", "release" })
         {
             using var response = await PostAsync(client, task, action, TenantA);
-            using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Unauthorized);
-            Assert.Equal("Sign in to read or write this data.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.AuthenticationRequired);
         }
     }
 

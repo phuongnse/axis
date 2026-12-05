@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Axis.Data.Naming;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using Npgsql;
 using static Axis.Integration.Tests.SampleAppFixture;
@@ -294,8 +295,7 @@ public sealed class ProcessCancelTests(SampleAppFixture fixture) : IClassFixture
         await fixture.RunUntilIdleAsync(CancellationToken);
         Assert.Equal("completed", await StateAsync(instance));
         using var response = await CancelAsync(financeReviewer, instance, Reason);
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Conflict);
-        Assert.Equal("The instance is not running or waiting.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.StateConflict);
         Assert.Equal("completed", await StateAsync(instance));
     }
 

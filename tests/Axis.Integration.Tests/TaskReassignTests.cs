@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Axis.Data.Audit;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.TaskApiFixture;
 
@@ -92,8 +93,7 @@ public sealed class TaskReassignTests(TaskApiFixture fixture) : IClassFixture<Ta
         foreach (var client in new[] { maria, otto })
         {
             using var response = await PostAsync(client, task, "reassign", TenantA, """{ "user": "carl", "reason": "Not mine." }""");
-            using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Forbidden);
-            Assert.Equal("You have no grant for this action.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.NoGrant);
         }
 
         Assert.Empty(await fixture.AuditRecordsAsync(TenantA, instance, AuditActions.TaskReassigned));
@@ -175,8 +175,7 @@ public sealed class TaskReassignTests(TaskApiFixture fixture) : IClassFixture<Ta
         using var completed = await PostAsync(maria, task, "complete", TenantA, """{ "outcome": "approve" }""");
         Assert.Equal(HttpStatusCode.OK, completed.StatusCode);
         using var closed = await PostAsync(ines, task, "reassign", TenantA, body);
-        using var problem = await RecordApiFixture.ReadProblemAsync(closed, HttpStatusCode.Conflict);
-        Assert.Equal("This task is already completed.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(closed, ProblemTypes.StateConflict);
     }
 
     [Fact]
@@ -203,13 +202,11 @@ public sealed class TaskReassignTests(TaskApiFixture fixture) : IClassFixture<Ta
         {
             using var client = fixture.CreateClient().SignedInAs(user);
             using var denied = await GetUsersAsync(client, TenantA, "?search=zelda");
-            using var problem = await RecordApiFixture.ReadProblemAsync(denied, HttpStatusCode.Forbidden);
-            Assert.Equal("You have no grant for this action.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(denied, ProblemTypes.NoGrant);
         }
 
         using var anonymous = await GetUsersAsync(fixture.CreateClient(), TenantA, "?search=zelda");
-        using var anonymousProblem = await RecordApiFixture.ReadProblemAsync(anonymous, HttpStatusCode.Unauthorized);
-        Assert.Equal("Sign in to read or write this data.", anonymousProblem.RootElement.GetProperty("title").GetString());
+        using var anonymousBody = await RecordApiFixture.ReadProblemAsync(anonymous, ProblemTypes.AuthenticationRequired);
     }
 
     [Fact]

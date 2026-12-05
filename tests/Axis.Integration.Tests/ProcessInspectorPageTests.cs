@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.RecordApiFixture;
 
@@ -41,8 +42,7 @@ public sealed class ProcessInspectorPageTests(ProcessStartFixture fixture) : ICl
         Assert.Equal(HttpStatusCode.OK, navigation.StatusCode);
         using var site = await ReadJsonAsync(navigation);
         Assert.Equal(["Requests"], NavigationPages(site));
-        using var problem = await ReadProblemAsync(page, HttpStatusCode.Forbidden);
-        Assert.Equal("You have no grant for this action.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(page, ProblemTypes.NoGrant);
     }
 
     [Fact]

@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axis.Configuration.Tests;
 using Axis.Data.Audit;
+using Axis.Hosting.Problems;
 using Axis.Processes.Instances;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.TaskApiFixture;
@@ -85,8 +86,7 @@ public sealed class TaskSaveTests(TaskApiFixture fixture) : IClassFixture<TaskAp
         using var response = await SaveAsync(
             otto, task, TenantA, $$"""{ "values": { "comment": "Fine" }, "version": {{waiting.SubjectVersion}} }""");
 
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Forbidden);
-        Assert.Equal("This task is assigned to someone else.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.NotAssignee);
         Assert.Equal(waiting, await fixture.SnapshotAsync(TenantA, instance));
         using var maria = fixture.CreateClient().SignedInAs("maria");
         using var record = await ReadRecordAsync(maria, subject, TenantA);
@@ -106,8 +106,7 @@ public sealed class TaskSaveTests(TaskApiFixture fixture) : IClassFixture<TaskAp
         using var response = await SaveAsync(
             maria, task, TenantA, $$"""{ "values": { "comment": "Late" }, "version": {{waiting.SubjectVersion}} }""");
 
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Conflict);
-        Assert.Equal("This task is already completed.", problem.RootElement.GetProperty("title").GetString());
+        using var problem = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.StateConflict);
         Assert.False(problem.RootElement.TryGetProperty("errors", out _));
         Assert.Equal(decided, await fixture.SnapshotAsync(TenantA, instance));
         Assert.Equal(waiting.SubjectVersion, decided.SubjectVersion);
@@ -122,28 +121,27 @@ public sealed class TaskSaveTests(TaskApiFixture fixture) : IClassFixture<TaskAp
 
         using var response = await SaveAsync(maria, task, TenantA, """{ "values": { "comment": "Fine" }, "version": 99 }""");
 
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Conflict);
-        Assert.Equal("The record has changed since this version was read.", problem.RootElement.GetProperty("title").GetString());
+        using var problem = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.StaleVersion);
         Assert.Equal(["/version"], problem.RootElement.GetProperty("errors").EnumerateObject().Select(property => property.Name));
         Assert.Equal(waiting, await fixture.SnapshotAsync(TenantA, instance));
     }
 
     [Theory]
-    [InlineData(null, Valid, "application/json", HttpStatusCode.Unauthorized, "Sign in to read or write this data.", "")]
-    [InlineData("maria", Valid, "text/plain", HttpStatusCode.UnsupportedMediaType, "The request body must be application/json.", "")]
-    [InlineData("maria", """{ "values": { "title": "New" }, "version": 1 }""", "application/json", HttpStatusCode.BadRequest, null, "/values/title")]
-    [InlineData("maria", """{ "values": { "amount": 5 }, "version": 1 }""", "application/json", HttpStatusCode.BadRequest, null, "/values/amount")]
-    [InlineData("maria", """{ "values": { "comment": "Fine", "title": "New" }, "version": 1 }""", "application/json", HttpStatusCode.BadRequest, null, "/values/title")]
-    [InlineData("maria", """{ "version": 1 }""", "application/json", HttpStatusCode.BadRequest, null, "/values")]
-    [InlineData("maria", """{ "values": {}, "version": 1 }""", "application/json", HttpStatusCode.BadRequest, null, "/values")]
-    [InlineData("maria", """{ "values": [], "version": 1 }""", "application/json", HttpStatusCode.BadRequest, null, "/values")]
-    [InlineData("maria", """{ "values": { "comment": "Fine" } }""", "application/json", HttpStatusCode.BadRequest, null, "/version")]
-    [InlineData("maria", """{ "values": { "title": "New" } }""", "application/json", HttpStatusCode.BadRequest, null, "/values/title,/version")]
-    [InlineData("maria", """{ "outcome": "approve", "values": { "comment": "Fine" }, "version": 1 }""", "application/json", HttpStatusCode.BadRequest, null, "/outcome")]
-    [InlineData("maria", """{ "values": { "comment": 5 }, "version": 1 }""", "application/json", HttpStatusCode.BadRequest, null, "/values/comment")]
-    [InlineData("maria", "[]", "application/json", HttpStatusCode.BadRequest, null, "")]
+    [InlineData(null, Valid, "application/json", "authentication-required", "")]
+    [InlineData("maria", Valid, "text/plain", "unsupported-media-type", "")]
+    [InlineData("maria", """{ "values": { "title": "New" }, "version": 1 }""", "application/json", "invalid-request", "/values/title")]
+    [InlineData("maria", """{ "values": { "amount": 5 }, "version": 1 }""", "application/json", "invalid-request", "/values/amount")]
+    [InlineData("maria", """{ "values": { "comment": "Fine", "title": "New" }, "version": 1 }""", "application/json", "invalid-request", "/values/title")]
+    [InlineData("maria", """{ "version": 1 }""", "application/json", "invalid-request", "/values")]
+    [InlineData("maria", """{ "values": {}, "version": 1 }""", "application/json", "invalid-request", "/values")]
+    [InlineData("maria", """{ "values": [], "version": 1 }""", "application/json", "invalid-request", "/values")]
+    [InlineData("maria", """{ "values": { "comment": "Fine" } }""", "application/json", "invalid-request", "/version")]
+    [InlineData("maria", """{ "values": { "title": "New" } }""", "application/json", "invalid-request", "/values/title,/version")]
+    [InlineData("maria", """{ "outcome": "approve", "values": { "comment": "Fine" }, "version": 1 }""", "application/json", "invalid-request", "/outcome")]
+    [InlineData("maria", """{ "values": { "comment": 5 }, "version": 1 }""", "application/json", "invalid-request", "/values/comment")]
+    [InlineData("maria", "[]", "application/json", "invalid-request", "")]
     public async Task A_rejected_save_changes_nothing(
-        string? user, string body, string contentType, HttpStatusCode status, string? title, string keys)
+        string? user, string body, string contentType, string type, string keys)
     {
         var (task, _, instance) = await CreateTaskAsync(TenantA, "Decide");
         var waiting = await fixture.SnapshotAsync(TenantA, instance);
@@ -152,11 +150,8 @@ public sealed class TaskSaveTests(TaskApiFixture fixture) : IClassFixture<TaskAp
         using var request = RecordApiFixture.Request(HttpMethod.Post, $"{Tasks}/{task:D}/save", Host(TenantA), body, contentType);
         using var response = await client.SendAsync(request, CancellationToken);
 
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, status);
-        if (title is not null)
-        {
-            Assert.Equal(title, problem.RootElement.GetProperty("title").GetString());
-        }
+        using var problem = await RecordApiFixture.ReadProblemAsync(
+            response, ProblemTypes.All.Single(problemType => problemType.Name == type));
 
         if (keys.Length > 0)
         {
@@ -181,18 +176,17 @@ public sealed class TaskSaveTests(TaskApiFixture fixture) : IClassFixture<TaskAp
     }
 
     [Theory]
-    [InlineData("/api/apps/NoSuchApp/tasks/0192f4b1-7a2c-7d3e-8f40-5b6c7d8e9f01/save", "No application is active under this name.")]
-    [InlineData(Tasks + "/0192f4b1-7a2c-7d3e-8f40-5b6c7d8e9f01/save", "No task exists with this id.")]
-    [InlineData(Tasks + "/not-a-uuid/save", "No task exists with this id.")]
-    public async Task An_unknown_application_or_task_is_404(string path, string title)
+    [InlineData("/api/apps/NoSuchApp/tasks/0192f4b1-7a2c-7d3e-8f40-5b6c7d8e9f01/save")]
+    [InlineData(Tasks + "/0192f4b1-7a2c-7d3e-8f40-5b6c7d8e9f01/save")]
+    [InlineData(Tasks + "/not-a-uuid/save")]
+    public async Task An_unknown_application_or_task_is_404(string path)
     {
         using var maria = fixture.CreateClient().SignedInAs("maria");
 
         using var request = RecordApiFixture.Request(HttpMethod.Post, path, Host(TenantA), Valid);
         using var response = await maria.SendAsync(request, CancellationToken);
 
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.NotFound);
-        Assert.Equal(title, problem.RootElement.GetProperty("title").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.NotFound);
     }
 
     /// <summary>

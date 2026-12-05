@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Axis.Configuration.Model;
 using Axis.Data.Naming;
+using Axis.Hosting.Problems;
 using Axis.Processes.Instances;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.TaskApiFixture;
@@ -126,8 +127,7 @@ public sealed class ProcessSensitiveValueTests(TaskApiFixture fixture) : IClassF
 
         using var fiona = fixture.CreateClient().SignedInAs("fiona");
         using var refused = await FormStateAsync(fiona, task);
-        using var problem = await RecordApiFixture.ReadProblemAsync(refused, HttpStatusCode.Forbidden);
-        Assert.Equal("This task is assigned to someone else.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(refused, ProblemTypes.NotAssignee);
     }
 
     // Activates StepApp with the text field "secret", sensitive from the release that adds it, set by the Submit process,

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.Processes.Instances;
 using Axis.Server.Tests;
 using Npgsql;
@@ -242,8 +243,7 @@ public sealed class ProcessResolveTests(SampleAppFixture fixture) : IClassFixtur
         await fixture.ScalarAsync("UPDATE axis.connector_calls SET state = 'pending' WHERE id = @id", ("id", call));
         using (var pending = await ResolveAsync(financeReviewer, instance, call, Succeeded))
         {
-            using var problem = await RecordApiFixture.ReadProblemAsync(pending, HttpStatusCode.Conflict);
-            Assert.Equal("The call's outcome is not unknown.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(pending, ProblemTypes.StateConflict);
         }
 
         // An unknown call of an instance that is no longer waiting on its step is refused with 409.
@@ -251,8 +251,7 @@ public sealed class ProcessResolveTests(SampleAppFixture fixture) : IClassFixtur
         await fixture.ScalarAsync("UPDATE axis.process_instances SET state = 'running' WHERE id = @id", ("id", instance));
         using (var running = await ResolveAsync(financeReviewer, instance, call, Succeeded))
         {
-            using var problem = await RecordApiFixture.ReadProblemAsync(running, HttpStatusCode.Conflict);
-            Assert.Equal("The instance is not waiting on the call's step.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(running, ProblemTypes.StateConflict);
         }
 
         await fixture.ScalarAsync("UPDATE axis.process_instances SET state = 'waiting' WHERE id = @id", ("id", instance));
