@@ -8,7 +8,7 @@ export interface AgentHostKey {
 
 const coordinate = /^[A-Za-z0-9_-]{43}$/
 
-function toBase64Url(bytes: Uint8Array): string {
+export function toBase64Url(bytes: Uint8Array): string {
   let binary = ''
   for (const byte of bytes) {
     binary += String.fromCharCode(byte)
@@ -90,4 +90,114 @@ export async function loadAgentHostKey(signal?: AbortSignal): Promise<AgentHostK
     throw new Error(`Reading the agent host key failed with status ${response.status}.`)
   }
   return checkAgentHostKey(await response.json())
+}
+
+const encoder = new TextEncoder()
+const version = encoder.encode('HPKE-v1')
+const kemSuite = Uint8Array.of(...encoder.encode('KEM'), 0x00, 0x10)
+
+function concat(...parts: Uint8Array[]): Uint8Array {
+  const result = new Uint8Array(parts.reduce((length, part) => length + part.length, 0))
+  let offset = 0
+  for (const part of parts) {
+    result.set(part, offset)
+    offset += part.length
+  }
+  return result
+}
+
+function hpkeSuite(aeadId: 1 | 2): Uint8Array {
+  return Uint8Array.of(...encoder.encode('HPKE'), 0x00, 0x10, 0x00, 0x01, 0x00, aeadId)
+}
+
+async function hmac(subtle: SubtleCrypto, key: Uint8Array, data: Uint8Array): Promise<Uint8Array> {
+  // Web Crypto refuses an empty HMAC key, and 32 zero bytes give the same HMAC as an empty one.
+  const keyBytes = key.length === 0 ? new Uint8Array(32) : key
+  const hmacKey = await subtle.importKey('raw', keyBytes as BufferSource, { name: 'HMAC', hash: 'SHA-256' }, false, [
+    'sign',
+  ])
+  return new Uint8Array(await subtle.sign('HMAC', hmacKey, data as BufferSource))
+}
+
+function labeledExtract(subtle: SubtleCrypto, suite: Uint8Array, salt: Uint8Array, label: string, ikm: Uint8Array) {
+  return hmac(subtle, salt, concat(version, suite, encoder.encode(label), ikm))
+}
+
+async function labeledExpand(
+  subtle: SubtleCrypto,
+  suite: Uint8Array,
+  prk: Uint8Array,
+  label: string,
+  info: Uint8Array,
+  length: number,
+): Promise<Uint8Array> {
+  const block = await hmac(
+    subtle,
+    prk,
+    concat(Uint8Array.of(length >> 8, length & 0xff), version, suite, encoder.encode(label), info, Uint8Array.of(1)),
+  )
+  return block.slice(0, length)
+}
+
+/**
+ * Seals with a given ephemeral key pair and AEAD id: the steps of `Hpke.Seal` in `Axis.Tenancy.Keys`. Only the RFC 9180
+ * test vector uses it, with its fixed ephemeral key and aead 1. Everything else goes through {@link sealForAgentHost},
+ * see docs/reference/keys-and-data-protection.md#the-agent-hosts-public-key.
+ */
+export async function sealWithEphemeral(
+  recipient: CryptoKey,
+  ephemeral: CryptoKeyPair,
+  aeadId: 1 | 2,
+  plaintext: Uint8Array,
+  info: Uint8Array,
+  aad: Uint8Array,
+): Promise<Uint8Array> {
+  const subtle = globalThis.crypto?.subtle
+  if (!subtle) {
+    throw new Error('Web Crypto is not available, so the value cannot be sealed.')
+  }
+  const dh = new Uint8Array(await subtle.deriveBits({ name: 'ECDH', public: recipient }, ephemeral.privateKey, 256))
+  const enc = new Uint8Array(await subtle.exportKey('raw', ephemeral.publicKey))
+  const recipientPoint = new Uint8Array(await subtle.exportKey('raw', recipient))
+  const empty = new Uint8Array(0)
+  const eaePrk = await labeledExtract(subtle, kemSuite, empty, 'eae_prk', dh)
+  const shared = await labeledExpand(subtle, kemSuite, eaePrk, 'shared_secret', concat(enc, recipientPoint), 32)
+
+  const suite = hpkeSuite(aeadId)
+  const pskIdHash = await labeledExtract(subtle, suite, empty, 'psk_id_hash', empty)
+  const infoHash = await labeledExtract(subtle, suite, empty, 'info_hash', info)
+  const context = concat(Uint8Array.of(0), pskIdHash, infoHash)
+  const secret = await labeledExtract(subtle, suite, shared, 'secret', empty)
+  const key = await labeledExpand(subtle, suite, secret, 'key', context, aeadId === 1 ? 16 : 32)
+  const baseNonce = await labeledExpand(subtle, suite, secret, 'base_nonce', context, 12)
+
+  const aesKey = await subtle.importKey('raw', key as BufferSource, 'AES-GCM', false, ['encrypt'])
+  const ciphertext = new Uint8Array(
+    await subtle.encrypt(
+      { name: 'AES-GCM', iv: baseNonce as BufferSource, additionalData: aad as BufferSource, tagLength: 128 },
+      aesKey,
+      plaintext as BufferSource,
+    ),
+  )
+  return concat(enc, ciphertext)
+}
+
+/**
+ * Seals `plaintext` with HPKE (RFC 9180) in base mode so that only the agent host opens it. The suite is the key's own:
+ * DHKEM(P-256, HKDF-SHA256), HKDF-SHA256 and AES-256-GCM, with a fresh ephemeral key per value. The result is `enc`
+ * (65 bytes), the ciphertext and the 16-byte tag, see
+ * docs/reference/keys-and-data-protection.md#the-agent-hosts-public-key.
+ */
+export async function sealForAgentHost(
+  key: AgentHostKey,
+  plaintext: Uint8Array,
+  info: Uint8Array,
+  aad: Uint8Array,
+): Promise<Uint8Array> {
+  const subtle = globalThis.crypto?.subtle
+  if (!subtle) {
+    throw new Error('Web Crypto is not available, so the value cannot be sealed.')
+  }
+  const ephemeral = await subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveBits'])
+  return sealWithEphemeral(key.publicKey, ephemeral, 2, plaintext, info, aad)
 }
