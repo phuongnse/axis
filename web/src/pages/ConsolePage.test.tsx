@@ -561,7 +561,7 @@ describe('ConsolePage', () => {
     await waitFor(() => expect(requested(schedulesPath)).toHaveLength(1))
     const schedules = new URL(requested(schedulesPath)[0].replace('GET ', ''), 'http://localhost').searchParams
     expect([...schedules.keys()]).toEqual([])
-    expect(await within(view).findByText('1–20 of 33')).toBeVisible()
+    expect(await within(view).findByText(text('shell.table.range', { from: 1, to: 20, total: 33 }))).toBeVisible()
 
     await user.click(within(view).getByRole('combobox'))
     await user.click(await screen.findByTitle('50 / page'))
@@ -629,7 +629,7 @@ describe('ConsolePage', () => {
     await waitFor(() => expect(requested(schedulesPath)).toHaveLength(1))
     const schedules = new URL(requested(schedulesPath)[0].replace('GET ', ''), 'http://localhost').searchParams
     expect([...schedules.keys()]).toEqual([])
-    expect(await within(view).findByText('1–20 of 33')).toBeVisible()
+    expect(await within(view).findByText(text('shell.table.range', { from: 1, to: 20, total: 33 }))).toBeVisible()
 
     await user.click(within(view).getByRole('combobox'))
     await user.click(await screen.findByTitle('50 / page'))
@@ -751,7 +751,7 @@ describe('ConsolePage', () => {
     expect(first.get('search')).toBe('Travel')
     expect(first.get('filter')).toBe(filter)
     expect(first.get('sort')).toBe('-nextOccurrenceAt')
-    expect(await within(view).findByText('1–20 of 33')).toBeVisible()
+    expect(await within(view).findByText(text('shell.table.range', { from: 1, to: 20, total: 33 }))).toBeVisible()
 
     await user.click(within(view).getByRole('combobox'))
     await user.click(await screen.findByTitle('50 / page'))

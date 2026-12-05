@@ -151,7 +151,11 @@ describe('ConsoleInstancePage', () => {
     await userEvent.click(screen.getByRole('tab', { name: text('shell.inspector.tabs.history') }))
 
     const history = within(screen.getByTestId('inspector-history'))
-    expect(history.getByText('createOrder (Purchasing) has an unknown outcome.')).toBeVisible()
+    expect(
+      history.getByText(
+        text('shell.inspector.happened.callUnknown', { operation: 'createOrder', target: 'Purchasing' }),
+      ),
+    ).toBeVisible()
     expect(history.queryByText('System.InvalidOperationException')).toBeNull()
     expect(history.queryByText('Input: Hidden')).toBeNull()
     expect(within(screen.getByTestId('inspector-failure')).getByText(/System.InvalidOperationException/)).toBeVisible()
