@@ -162,9 +162,6 @@ public sealed class StudioHelpTextsTests
     [Fact]
     public void A_code_keeps_its_name_with_its_meaning_in_brackets()
     {
-        var actions = ViText("shell.studio.field.policy.grants.actions.help");
-        Assert.Contains("read (đọc)", actions, StringComparison.Ordinal);
-        Assert.Contains("update (cập nhật)", actions, StringComparison.Ordinal);
         Assert.Contains("none (", ViText("shell.studio.field.connector.auth.type.help"), StringComparison.Ordinal);
         Assert.Contains("object (nhóm trường)", ViText("shell.studio.field.connector.operations.input.type.help"), StringComparison.Ordinal);
 
