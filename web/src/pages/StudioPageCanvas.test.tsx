@@ -4,7 +4,6 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { chartWidget, detailWidget, formWidget, kpiWidget, tableWidget } from '../designSystem/fixtures'
 import type { ChartProps } from '../platform/Chart'
 import type { NavigateAction, PageMetadata, PageParameter, PageWidgetMetadata } from '../platform/site'
@@ -19,6 +18,7 @@ import { StudioEditor } from './StudioEditor'
 import { StudioPageCanvas } from './StudioPageCanvas'
 import { editJson, jsonText } from '../test/jsonView'
 import { expectNothingHappened } from '../test/nothingHappened'
+import { platformCatalog, text } from '../test/texts'
 
 // The drag library draws as it is, and the test calls the drop handler that the page designer gives it, because jsdom
 // has no layout to hit-test.
@@ -195,7 +195,7 @@ function renderEditor(provided: StudioNames = names) {
   render(
     <MemoryRouter initialEntries={['/studio?app=Shop&resource=dashboard']}>
       <ThemeModeProvider>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+        <TextProvider catalogs={[platformCatalog]} development={false}>
           <StudioNamesContext.Provider value={provided}>
             <StudioEditor
               application="Shop"
@@ -245,7 +245,7 @@ describe('a module page', () => {
     render(
       <MemoryRouter>
         <ThemeModeProvider>
-          <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+          <TextProvider catalogs={[platformCatalog]} development={false}>
             <StudioNamesContext.Provider value={names}>
               <StudioPageCanvas
                 application="Shop"
@@ -274,9 +274,9 @@ describe('the Design tab of a page', () => {
 
     await screen.findByTestId('studio-page-canvas')
     const design = await screen.findByTestId('studio-design-panel')
-    expect(within(design).getByRole('group', { name: 'Widgets' })).toHaveAccessibleDescription(
-      platformEnglish['shell.studio.field.page.widgets.help'],
-    )
+    expect(
+      within(design).getByRole('group', { name: text('shell.studio.section.page.widgets') }),
+    ).toHaveAccessibleDescription(text('shell.studio.field.page.widgets.help'))
   })
 
   it('opens on the Design tab, then draws the posted draft, and draws again after an edit in the Form tab and the JSON tab', async () => {
@@ -292,7 +292,10 @@ describe('the Design tab of a page', () => {
     expect(within(canvas).queryByTestId('chart-widget')).not.toBeInTheDocument()
 
     await openTab('Form')
-    await chooseOption('chart', await screen.findByRole('combobox', { name: 'Add widget' }).then(selectRoot))
+    await chooseOption(
+      'chart',
+      await screen.findByRole('combobox', { name: text('shell.studio.page.addWidget') }).then(selectRoot),
+    )
     await openTab('Design')
     expect(await screen.findByTestId('chart-widget')).toHaveTextContent('Requests by status')
     expect(posts.at(-1)!.widgets.map((widget) => widget.type)).toEqual(['kpi', 'chart'])
@@ -335,7 +338,7 @@ describe('the Design tab of a page', () => {
     await screen.findByTestId('studio-page-editor')
     await openTab('Design')
     const box = await screen.findByTestId('studio-canvas-placeholder')
-    expect(box).toHaveTextContent('This widget has errors')
+    expect(box).toHaveTextContent(text('shell.studio.design.placeholder'))
     expect(within(box).getByTestId('studio-canvas-placeholder-type')).toHaveTextContent('columns')
     expect(box).toHaveAttribute('data-path', '/widgets/1')
     expect(screen.getByTestId('kpi-tile')).toBeInTheDocument()
@@ -352,7 +355,7 @@ describe('the Design tab of a page', () => {
     await screen.findByTestId('studio-page-editor')
     await openTab('Design')
     expect(await screen.findByTestId('studio-canvas-cannot-draw')).toHaveTextContent(
-      'The page cannot show until its errors are fixed.',
+      text('shell.studio.design.cannotDraw'),
     )
     expect(screen.queryByTestId('kpi-tile')).not.toBeInTheDocument()
   })
@@ -365,7 +368,7 @@ describe('the Design tab of a page', () => {
     await openTab('Form')
     await screen.findByTestId('studio-page-editor')
     await openTab('Design')
-    expect(await screen.findByTestId('studio-canvas-failed')).toHaveTextContent('The page could not be shown.')
+    expect(await screen.findByTestId('studio-canvas-failed')).toHaveTextContent(text('shell.studio.design.loadFailed'))
   })
 
   it('marks the widget that a diagnostic names, and no other', async () => {
@@ -402,7 +405,7 @@ describe('the Design tab of a page', () => {
     await openTab('Design')
     const canvas = await screen.findByTestId('studio-page-canvas')
     const box = await within(canvas).findByTestId('studio-canvas-placeholder')
-    expect(box).toHaveTextContent('This widget has errors')
+    expect(box).toHaveTextContent(text('shell.studio.design.placeholder'))
     expect(within(box).getByTestId('studio-canvas-placeholder-type')).toHaveTextContent('chart')
     expect(within(box).getByTestId('studio-canvas-placeholder-diagnostic')).toHaveTextContent(
       "UnknownWidgetDataSource: The data source 'MissingSource' was not found. No loaded data source has that name.",
@@ -431,7 +434,7 @@ describe('the Design tab of a page', () => {
     expect(cells[0]).toHaveStyle({ gridColumn: 'span 4' })
     expect(cells[1]).toHaveStyle({ gridColumn: 'span 8' })
 
-    await userEvent.click(screen.getByText('Phone'))
+    await userEvent.click(screen.getByText(text('shell.studio.design.phone')))
 
     expect(within(canvas).getByTestId('studio-canvas-frame')).toHaveStyle({ width: '375px' })
     for (const cell of cells) {
@@ -486,7 +489,10 @@ describe('the Design tab of a page', () => {
       const { design, posts } = await openDesign([{ type: 'kpi' }])
       expect(within(design).queryByTestId('chart-widget')).not.toBeInTheDocument()
 
-      await chooseOption('chart', selectRoot(within(design).getByRole('combobox', { name: 'Widget type' })))
+      await chooseOption(
+        'chart',
+        selectRoot(within(design).getByRole('combobox', { name: text('shell.studio.field.page.widgets.type') })),
+      )
 
       expect(await screen.findByTestId('chart-widget')).toBeInTheDocument()
       expect(posts.at(-1)!.widgets[0].type).toBe('chart')
@@ -665,13 +671,13 @@ describe('the Design tab of a page', () => {
 
         await userEvent.click(within(design).getByTestId('chart-widget'))
         const title = within(design.querySelector('[data-testid="studio-field-/widgets/1/title"]') as HTMLElement)
-        await userEvent.type(title.getByRole('textbox', { name: 'English' }), 'Requests')
+        await userEvent.type(title.getByRole('textbox', { name: text('shell.locale.en') }), 'Requests')
         await act(() => vi.advanceTimersByTimeAsync(300))
         await waitFor(() => expect(canvas).toHaveAttribute('aria-busy', 'false'))
         expect(within(canvas).getByRole('group', { name: /has problems$/ })).toHaveAttribute('data-marked', 'true')
 
         // Save holds at the text write. The draft is unchanged, so nothing posts and the stale drawing stays.
-        await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+        await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
         const before = posts.length
         await act(() => vi.advanceTimersByTimeAsync(1000))
         expect(posts).toHaveLength(before)
@@ -840,13 +846,13 @@ describe('the Design tab of a page', () => {
       const { design } = await openActions()
       const list = within(design).getByTestId('studio-field-/widgets/0/rowActions')
 
-      await userEvent.click(within(list).getByRole('button', { name: 'Add navigate action' }))
+      await userEvent.click(within(list).getByRole('button', { name: text('shell.studio.page.addNavigateAction') }))
 
       expect(within(list).getByTestId('studio-action-2')).toHaveAttribute('aria-current', 'true')
       expect(within(list).getByTestId('studio-action-1')).not.toHaveAttribute('aria-current')
 
       const action = within(list).getByTestId('studio-action-2')
-      await userEvent.click(within(action).getByRole('button', { name: 'Remove action' }))
+      await userEvent.click(within(action).getByRole('button', { name: text('shell.studio.page.removeAction') }))
 
       expect(within(list).queryByTestId('studio-action-2')).not.toBeInTheDocument()
       expect(within(list).getByTestId('studio-action-1')).not.toHaveAttribute('aria-current')
@@ -1025,9 +1031,7 @@ describe('the Design tab of a page', () => {
 
       dropOn('section', { kind: 'list', pointer: '/widgets/0/widgets/0/widgets/0/widgets' })
 
-      expect(palette.getByTestId('studio-palette-announcement')).toHaveTextContent(
-        'A container here would nest past level 4.',
-      )
+      expect(palette.getByTestId('studio-palette-announcement')).toHaveTextContent(text('shell.studio.palette.tooDeep'))
       expect(
         within(design).queryByTestId('studio-widget-/widgets/0/widgets/0/widgets/0/widgets/1'),
       ).not.toBeInTheDocument()
@@ -1152,27 +1156,27 @@ describe('the Design tab of a page', () => {
       ]) {
         expect(data.getByTestId(`studio-data-${kind}-${name}`)).toHaveRole('button')
       }
-      expect(data.getByText('Entities')).toBeInTheDocument()
-      expect(data.getByText('Data sources')).toBeInTheDocument()
+      expect(data.getByText(text('shell.studio.data.entities'))).toBeInTheDocument()
+      expect(data.getByText(text('shell.studio.data.dataSources'))).toBeInTheDocument()
     })
 
     it('titles the two lists as groups, described by their help, inside the Data group', async () => {
       const { design } = await openDesign([{ type: 'kpi' }])
 
-      const group = within(within(design).getByRole('group', { name: 'Data' }))
-      expect(group.getByRole('group', { name: 'Entities' })).toHaveAccessibleDescription(
-        platformEnglish['shell.studio.data.entities.help'],
+      const group = within(within(design).getByRole('group', { name: text('shell.studio.data') }))
+      expect(group.getByRole('group', { name: text('shell.studio.data.entities') })).toHaveAccessibleDescription(
+        text('shell.studio.data.entities.help'),
       )
-      expect(group.getByRole('group', { name: 'Data sources' })).toHaveAccessibleDescription(
-        platformEnglish['shell.studio.data.dataSources.help'],
+      expect(group.getByRole('group', { name: text('shell.studio.data.dataSources') })).toHaveAccessibleDescription(
+        text('shell.studio.data.dataSources.help'),
       )
     })
 
     it('says in one line when a list has no names, and lists no button for it', async () => {
       const { data } = await openDesign([{ type: 'kpi' }], names)
 
-      expect(data.getByText(platformEnglish['shell.studio.data.noEntities'])).toBeInTheDocument()
-      expect(data.getByText(platformEnglish['shell.studio.data.noDataSources'])).toBeInTheDocument()
+      expect(data.getByText(text('shell.studio.data.noEntities'))).toBeInTheDocument()
+      expect(data.getByText(text('shell.studio.data.noDataSources'))).toBeInTheDocument()
       expect(data.queryAllByTestId(/^studio-data-(entity|dataSource)-/)).toHaveLength(0)
     })
 
@@ -1208,7 +1212,7 @@ describe('the Design tab of a page', () => {
       const before = posts.length
 
       dropBinding({ kind: 'dataSource', name: 'Totals' }, '/widgets/0', 10)
-      await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+      await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.data.cancel') }))
 
       await expectNothingHappened(() => {
         expect(posts).toHaveLength(before)
@@ -1368,7 +1372,9 @@ describe('the Design tab of a page', () => {
       act(() => frame('/widgets/1').focus())
       await userEvent.keyboard('{Alt>}{ArrowDown}{/Alt}')
 
-      expect(palette.getByTestId('studio-palette-announcement')).toHaveTextContent('The widget cannot move further.')
+      expect(palette.getByTestId('studio-palette-announcement')).toHaveTextContent(
+        text('shell.studio.palette.cannotMoveFurther'),
+      )
       await expectNothingHappened(() => expect(posts).toHaveLength(before))
     })
 
@@ -1393,8 +1399,10 @@ describe('the Design tab of a page', () => {
 
       drag('/widgets/0', { kind: 'list', pointer: '/widgets/0/widgets' }, { drop: false })
 
-      expect(screen.getByTestId('studio-drag-refusal')).toHaveTextContent('A widget cannot go inside itself.')
-      expect(palette.getByTestId('studio-palette-announcement')).toHaveTextContent('A widget cannot go inside itself.')
+      expect(screen.getByTestId('studio-drag-refusal')).toHaveTextContent(text('shell.studio.palette.insideItself'))
+      expect(palette.getByTestId('studio-palette-announcement')).toHaveTextContent(
+        text('shell.studio.palette.insideItself'),
+      )
 
       act(() =>
         dnd.props!.onDragEnd!({
@@ -1419,9 +1427,7 @@ describe('the Design tab of a page', () => {
 
       drag('/widgets/1', { kind: 'list', pointer: '/widgets/0/widgets/0/widgets' })
 
-      expect(palette.getByTestId('studio-palette-announcement')).toHaveTextContent(
-        'A container here would nest past level 4.',
-      )
+      expect(palette.getByTestId('studio-palette-announcement')).toHaveTextContent(text('shell.studio.palette.tooDeep'))
       await expectDraftUnchanged(nest)
     })
 
@@ -1431,7 +1437,7 @@ describe('the Design tab of a page', () => {
 
       drag('/widgets/1', { kind: 'list', pointer: '/widgets/0/widgets/0/widgets' }, { drop: false })
 
-      expect(screen.getByTestId('studio-drag-refusal')).toHaveTextContent('A container here would nest past level 4.')
+      expect(screen.getByTestId('studio-drag-refusal')).toHaveTextContent(text('shell.studio.palette.tooDeep'))
     })
 
     it('changes nothing and says nothing when a widget is dropped on itself', async () => {

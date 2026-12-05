@@ -2,12 +2,12 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { describe, expect, it, vi } from 'vitest'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { TextProvider } from '../platform/TextProvider'
 import type { StudioNames } from '../platform/studio'
 import { StudioNamesContext } from '../platform/studioNames'
 import { ThemeModeProvider } from '../platform/theme'
 import { buttonVariant } from '../test/antd'
+import { platformCatalog, text } from '../test/texts'
 import { BindingChoice, PageDataPanel } from './PageDataPanel'
 
 const names = {
@@ -19,7 +19,7 @@ const names = {
 function withTexts(children: ReactNode) {
   return (
     <ThemeModeProvider>
-      <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+      <TextProvider catalogs={[platformCatalog]} development={false}>
         <StudioNamesContext.Provider value={names}>{children}</StudioNamesContext.Provider>
       </TextProvider>
     </ThemeModeProvider>
@@ -59,7 +59,7 @@ describe('BindingChoice', () => {
     await userEvent.click(screen.getByTestId('studio-binding-form'))
     expect(onChoose).toHaveBeenLastCalledWith('form')
 
-    const cancel = screen.getByRole('button', { name: 'Cancel' })
+    const cancel = screen.getByRole('button', { name: text('shell.studio.data.cancel') })
     expect(buttonVariant(cancel)).toBe('outlined')
     await userEvent.click(cancel)
     expect(onCancel).toHaveBeenCalled()
