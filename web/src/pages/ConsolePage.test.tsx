@@ -17,7 +17,7 @@ import { expectTitleAloneInBand } from '../test/pageBand'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { PlatformContext, type Platform } from './context'
 import { ConsolePage } from './ConsolePage'
-import { platformCatalog } from '../test/texts'
+import { platformCatalog, text } from '../test/texts'
 
 const platform: Platform = {
   site: {
@@ -38,7 +38,7 @@ const tenant: ConsoleTenant = {
   applications: [
     {
       id: 'a1',
-      name: 'Leave',
+      name: 'Travel',
       releaseId: 'r1',
       releaseNumber: 3,
       releaseLabel: 'Spring',
@@ -59,7 +59,7 @@ function delivery(overrides: Partial<ConsoleWebhookDelivery>): ConsoleWebhookDel
   return {
     id: 'd1',
     applicationId: 'a1',
-    application: 'Leave',
+    application: 'Travel',
     webhookId: 'w1',
     webhook: 'LeaveHook',
     eventId: 'e1',
@@ -74,7 +74,7 @@ function delivery(overrides: Partial<ConsoleWebhookDelivery>): ConsoleWebhookDel
 }
 
 const webhooks = [
-  { id: 'w1', name: 'LeaveHook', applicationId: 'a1', application: 'Leave' },
+  { id: 'w1', name: 'LeaveHook', applicationId: 'a1', application: 'Travel' },
   { id: 'w2', name: 'OrderHook', applicationId: 'a2', application: 'Purchasing' },
 ]
 
@@ -105,7 +105,7 @@ const failedWork: ConsoleFailedWorkPage = {
     {
       kind: 'connector',
       applicationId: 'a1',
-      application: 'Leave',
+      application: 'Travel',
       process: 'Approve',
       instanceId: 'i-1',
       step: 'send',
@@ -135,7 +135,7 @@ const failedWork: ConsoleFailedWorkPage = {
   pageSize: 20,
   totalCount: 45,
   processes: [
-    { id: 'p1', name: 'Approve', applicationId: 'a1', application: 'Leave' },
+    { id: 'p1', name: 'Approve', applicationId: 'a1', application: 'Travel' },
     { id: 'p2', name: 'Review', applicationId: 'a2', application: 'Purchasing' },
   ],
 }
@@ -249,7 +249,7 @@ describe('ConsolePage', () => {
 
     await screen.findByTestId('console-tenant')
 
-    expectTitleAloneInBand('Operator console')
+    expectTitleAloneInBand(text('shell.console.title'))
   })
 
   it('shows the status and each application with its active release', async () => {
@@ -258,12 +258,19 @@ describe('ConsolePage', () => {
 
     const view = await screen.findByTestId('console-tenant')
     expect(fetchMock.mock.calls).toContainEqual(['/api/console/tenant', expect.anything()])
-    expect(within(view).getByText('Active')).toBeVisible()
-    expect(within(view).getByText('Active').closest('[data-tone]')).toHaveAttribute('data-tone', 'neutral')
-    for (const title of ['Application', 'Live release', 'Activated']) {
+    expect(within(view).getByText(text('shell.console.tenant.status.active'))).toBeVisible()
+    expect(within(view).getByText(text('shell.console.tenant.status.active')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'neutral',
+    )
+    for (const title of [
+      text('shell.console.tenant.application'),
+      text('shell.console.tenant.release'),
+      text('shell.console.tenant.activatedAt'),
+    ]) {
       expect(within(view).getByRole('columnheader', { name: title })).toBeVisible()
     }
-    const leave = within(view).getByText('Leave').closest('tr')!
+    const leave = within(view).getByText('Travel').closest('tr')!
     expect(within(leave).getByText('#3 Spring')).toBeVisible()
     const purchasing = within(view).getByText('Purchasing').closest('tr')!
     expect(within(purchasing).getByText('—')).toBeVisible()
@@ -276,15 +283,22 @@ describe('ConsolePage', () => {
 
     const view = await screen.findByTestId('console-tenant')
     expect(await within(view).findByText('#3 Spring')).toBeVisible()
-    expect(within(view).queryByRole('link', { name: 'Leave' })).toBeNull()
+    expect(within(view).queryByRole('link', { name: 'Travel' })).toBeNull()
     expect(within(view).queryByRole('link', { name: '#3 Spring' })).toBeNull()
-    const leave = within(view).getByText('Leave').closest('tr')!
-    expect(within(leave).getByRole('link', { name: 'Open in Studio' })).toHaveAttribute('href', '/studio?app=Leave')
+    const leave = within(view).getByText('Travel').closest('tr')!
+    expect(within(leave).getByRole('link', { name: text('shell.studio.openInStudio') })).toHaveAttribute(
+      'href',
+      '/studio?app=Travel',
+    )
     // Open in Studio is a link with the export icon, with no Actions menu.
-    expect(within(leave).getByRole('link', { name: 'Open in Studio' }).querySelector('.anticon-export')).not.toBeNull()
-    expect(within(view).queryByRole('button', { name: 'Actions' })).toBeNull()
+    expect(
+      within(leave)
+        .getByRole('link', { name: text('shell.studio.openInStudio') })
+        .querySelector('.anticon-export'),
+    ).not.toBeNull()
+    expect(within(view).queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
     const purchasing = within(view).getByText('Purchasing').closest('tr')!
-    expect(within(purchasing).getByRole('link', { name: 'Open in Studio' })).toHaveAttribute(
+    expect(within(purchasing).getByRole('link', { name: text('shell.studio.openInStudio') })).toHaveAttribute(
       'href',
       '/studio?app=Purchasing',
     )
@@ -302,16 +316,16 @@ describe('ConsolePage', () => {
     expect(await within(view).findByText('#3 Spring')).toBeVisible()
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/me', expect.anything()))
     expect(within(view).queryByRole('link')).toBeNull()
-    expect(within(view).queryByRole('button', { name: 'Open in Studio' })).toBeNull()
+    expect(within(view).queryByRole('button', { name: text('shell.studio.openInStudio') })).toBeNull()
   })
 
   it('narrows the tenant applications by a filter in the address, and hides the others', async () => {
-    const filter = encodeURIComponent(JSON.stringify({ all: [{ field: 'application', op: 'eq', value: 'Leave' }] }))
+    const filter = encodeURIComponent(JSON.stringify({ all: [{ field: 'application', op: 'eq', value: 'Travel' }] }))
     stubServer(tenantAndFailedWork)
     renderPage(`/console?applications.filter=${filter}`)
 
     const view = await screen.findByTestId('console-tenant')
-    expect(await within(view).findByText('Leave')).toBeVisible()
+    expect(await within(view).findByText('Travel')).toBeVisible()
     expect(within(view).queryByText('Purchasing')).not.toBeInTheDocument()
   })
 
@@ -320,9 +334,12 @@ describe('ConsolePage', () => {
     renderPage()
 
     const view = await screen.findByTestId('console-tenant')
-    expect(within(view).getByText('Read-only')).toBeVisible()
-    expect(within(view).getByText('Read-only').closest('[data-tone]')).toHaveAttribute('data-tone', 'attention')
-    expect(within(view).queryByText('Active')).toBeNull()
+    expect(within(view).getByText(text('shell.console.tenant.status.readOnly'))).toBeVisible()
+    expect(within(view).getByText(text('shell.console.tenant.status.readOnly')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'attention',
+    )
+    expect(within(view).queryByText(text('shell.console.tenant.status.active'))).toBeNull()
   })
 
   it('shows each monitor as a part named by its heading, and no card', async () => {
@@ -338,7 +355,7 @@ describe('ConsolePage', () => {
       ['shell.console.schedules.title', 'console-schedules'],
     ] as const
     for (const [title, testId] of monitors) {
-      expect(await screen.findByRole('region', { name: platformEnglish[title] })).toBe(screen.getByTestId(testId))
+      expect(await screen.findByRole('region', { name: text(title) })).toBe(screen.getByTestId(testId))
     }
     expect(cards()).toEqual([])
   })
@@ -348,7 +365,7 @@ describe('ConsolePage', () => {
     renderPage()
 
     const forbidden = await screen.findByTestId('console-forbidden')
-    expect(within(forbidden).getByText('This page is for operators.')).toBeVisible()
+    expect(within(forbidden).getByText(text('shell.console.forbidden'))).toBeVisible()
     expect(screen.queryByTestId('console-tenant')).toBeNull()
     expect(screen.queryAllByRole('region')).toHaveLength(0)
   })
@@ -368,11 +385,18 @@ describe('ConsolePage', () => {
     const view = await screen.findByTestId('console-failed-work')
     expect(await within(view).findByText('Timed out.')).toBeVisible()
     expect(failedWorkRequests(fetchMock)).toEqual(['/api/console/failed-work'])
-    for (const title of ['Application', 'Process', 'Instance', 'Step or call', 'Failed', 'Error']) {
+    for (const title of [
+      text('shell.console.failedWork.application'),
+      text('shell.console.failedWork.process'),
+      text('shell.console.failedWork.instance'),
+      text('shell.console.failedWork.stepOrCall'),
+      text('shell.console.failedWork.failedAt'),
+      text('shell.console.failedWork.error'),
+    ]) {
       expect(within(view).getByRole('columnheader', { name: title })).toBeVisible()
     }
     const call = within(view).getByText('Timed out.').closest('tr')!
-    expect(within(call).getByText('Leave')).toBeVisible()
+    expect(within(call).getByText('Travel')).toBeVisible()
     expect(within(call).getByText('Approve')).toBeVisible()
     expect(within(call).getByText('i-1')).toBeVisible()
     expect(within(call).getByText('send: Payroll createRecord')).toBeVisible()
@@ -400,10 +424,10 @@ describe('ConsolePage', () => {
     renderPage()
     const view = await screen.findByTestId('console-failed-work')
     expect(await within(view).findByText('Timed out.')).toBeVisible()
-    expect(within(view).getByRole('searchbox', { name: 'Search' })).toBeVisible()
-    expect(within(view).getByRole('button', { name: 'Columns' })).toBeVisible()
+    expect(within(view).getByRole('searchbox', { name: text('shell.table.search') })).toBeVisible()
+    expect(within(view).getByRole('button', { name: text('shell.table.columns') })).toBeVisible()
 
-    await userEvent.click(within(view).getByRole('button', { name: 'Refresh' }))
+    await userEvent.click(within(view).getByRole('button', { name: text('shell.table.refresh') }))
 
     await waitFor(() =>
       expect(failedWorkRequests(fetchMock)).toEqual(['/api/console/failed-work', '/api/console/failed-work']),
@@ -416,7 +440,7 @@ describe('ConsolePage', () => {
     const view = await screen.findByTestId('console-failed-work')
     expect(await within(view).findByText('Timed out.')).toBeVisible()
 
-    await userEvent.type(within(view).getByRole('searchbox', { name: 'Search' }), 'timeout{Enter}')
+    await userEvent.type(within(view).getByRole('searchbox', { name: text('shell.table.search') }), 'timeout{Enter}')
 
     await waitFor(() =>
       expect(new URLSearchParams(failedWorkRequests(fetchMock).at(-1)!.split('?')[1]).get('search')).toBe('timeout'),
@@ -442,10 +466,17 @@ describe('ConsolePage', () => {
     const view = await screen.findByTestId('console-failed-work')
     expect(await within(view).findByText('Timed out.')).toBeVisible()
 
-    await userEvent.click(within(view).getByRole('button', { name: 'Filter' }))
-    await userEvent.click(within(dialog()).getByRole('combobox', { name: 'Column' }))
+    await userEvent.click(within(view).getByRole('button', { name: text('shell.table.filter') }))
+    await userEvent.click(within(dialog()).getByRole('combobox', { name: text('shell.table.filterColumn') }))
 
-    expect(optionTexts()).toEqual(['Application', 'Process', 'Instance', 'Step or call', 'Failed', 'Error'])
+    expect(optionTexts()).toEqual([
+      text('shell.console.failedWork.application'),
+      text('shell.console.failedWork.process'),
+      text('shell.console.failedWork.instance'),
+      text('shell.console.failedWork.stepOrCall'),
+      text('shell.console.failedWork.failedAt'),
+      text('shell.console.failedWork.error'),
+    ])
   })
 
   it('requests the failed work with the filter and keeps it in the address', async () => {
@@ -456,10 +487,10 @@ describe('ConsolePage', () => {
     await userEvent.click(within(view).getByTitle('2'))
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('failedWork.page=2'))
 
-    await userEvent.click(within(view).getByRole('button', { name: 'Filter' }))
-    await pick('Column', 0, 'Application')
-    await pick('Value', 0, 'Purchasing')
-    await clickInDialog('Apply')
+    await userEvent.click(within(view).getByRole('button', { name: text('shell.table.filter') }))
+    await pick(text('shell.table.filterColumn'), 0, text('shell.console.failedWork.application'))
+    await pick(text('shell.table.filterValue'), 0, 'Purchasing')
+    await clickInDialog(text('shell.table.filterApply'))
 
     const filter = JSON.stringify({ all: [{ field: 'application', op: 'eq', value: 'a2' }] })
     await waitFor(() =>
@@ -479,16 +510,28 @@ describe('ConsolePage', () => {
     renderPage()
 
     const view = await screen.findByTestId('console-webhook-deliveries')
-    for (const title of ['Application', 'Webhook', 'Event', 'State', 'Attempts', 'Status code', 'Delivered']) {
+    for (const title of [
+      text('shell.console.webhooks.application'),
+      text('shell.console.webhooks.webhook'),
+      text('shell.console.webhooks.event'),
+      text('shell.console.webhooks.state'),
+      text('shell.console.webhooks.attempts'),
+      text('shell.console.webhooks.statusCode'),
+      text('shell.console.webhooks.deliveredAt'),
+    ]) {
       expect(await within(view).findByRole('columnheader', { name: title })).toBeVisible()
     }
     const leave = (await within(view).findByText('LeaveHook')).closest('tr')!
-    expect(tagOf(within(leave).getByText('Delivered'))).toBeVisible()
-    expect(within(leave).getByText('Delivered').closest('[data-tone]')).toHaveAttribute('data-tone', 'success')
+    expect(tagOf(within(leave).getByText(text('shell.console.webhooks.state.delivered')))).toBeVisible()
+    expect(
+      within(leave).getByText(text('shell.console.webhooks.state.delivered')).closest('[data-tone]'),
+    ).toHaveAttribute('data-tone', 'success')
     expect(within(leave).getByText('200')).toBeVisible()
     const order = within(view).getByText('OrderHook').closest('tr')!
-    expect(within(order).getByText('Dead-lettered')).toBeVisible()
-    expect(within(order).getByText('Dead-lettered').closest('[data-tone]')).toHaveAttribute('data-tone', 'danger')
+    expect(within(order).getByText(text('shell.console.webhooks.state.deadLettered'))).toBeVisible()
+    expect(
+      within(order).getByText(text('shell.console.webhooks.state.deadLettered')).closest('[data-tone]'),
+    ).toHaveAttribute('data-tone', 'danger')
     expect(within(order).getByText('5')).toBeVisible()
     expect(within(order).getByText('503')).toBeVisible()
     expect(within(order).getByText('—')).toBeVisible()
@@ -518,7 +561,7 @@ describe('ConsolePage', () => {
     await waitFor(() => expect(requested(schedulesPath)).toHaveLength(1))
     const schedules = new URL(requested(schedulesPath)[0].replace('GET ', ''), 'http://localhost').searchParams
     expect([...schedules.keys()]).toEqual([])
-    expect(await within(view).findByText('1–20 of 33')).toBeVisible()
+    expect(await within(view).findByText(text('shell.table.range', { from: 1, to: 20, total: 33 }))).toBeVisible()
 
     await user.click(within(view).getByRole('combobox'))
     await user.click(await screen.findByTitle('50 / page'))
@@ -536,20 +579,32 @@ describe('ConsolePage', () => {
     const view = await screen.findByTestId('console-dead-letters')
     expect(await within(view).findByText('webhook.deliver')).toBeVisible()
     expect(server.requests).toContain(`GET ${deadLettersPath}`)
-    for (const title of ['Application', 'Kind', 'Event', 'Trigger or webhook', 'Attempts', 'Last error', 'State']) {
+    for (const title of [
+      text('shell.console.deadLetters.application'),
+      text('shell.inspector.deadLetters.kind'),
+      text('shell.console.deadLetters.event'),
+      text('shell.console.deadLetters.target'),
+      text('shell.inspector.deadLetters.attempts'),
+      text('shell.inspector.deadLetters.lastError'),
+      text('shell.console.deadLetters.state'),
+    ]) {
       expect(within(view).getByRole('columnheader', { name: title })).toBeVisible()
     }
     const webhook = within(view).getByText('webhook.deliver').closest('tr')!
     expect(within(webhook).getByText('Purchasing')).toBeVisible()
     expect(within(webhook).getByText('w-d2')).toBeVisible()
-    expect(within(webhook).getByText('Open')).toBeVisible()
-    expect(within(webhook).getByText('Open').closest('[data-tone]')).toHaveAttribute('data-tone', 'attention')
+    expect(within(webhook).getByText(text('shell.console.deadLetters.state.open'))).toBeVisible()
+    expect(
+      within(webhook).getByText(text('shell.console.deadLetters.state.open')).closest('[data-tone]'),
+    ).toHaveAttribute('data-tone', 'attention')
     expect(within(view).getByTestId('console-dead-letter-redeliver-d2')).toBeVisible()
     expect(within(view).getByTestId('console-dead-letter-redeliver-d2').querySelector('.anticon-send')).not.toBeNull()
     expect(within(view).getByTestId('console-dead-letter-discard-d2').querySelector('.anticon-delete')).not.toBeNull()
     const discarded = within(view).getByText('trigger.fanOut').closest('tr')!
-    expect(within(discarded).getByText('Discarded')).toBeVisible()
-    expect(within(discarded).getByText('Discarded').closest('[data-tone]')).toHaveAttribute('data-tone', 'muted')
+    expect(within(discarded).getByText(text('shell.console.deadLetters.state.discarded'))).toBeVisible()
+    expect(
+      within(discarded).getByText(text('shell.console.deadLetters.state.discarded')).closest('[data-tone]'),
+    ).toHaveAttribute('data-tone', 'muted')
     expect(within(discarded).queryByRole('button')).toBeNull()
   })
 
@@ -574,7 +629,7 @@ describe('ConsolePage', () => {
     await waitFor(() => expect(requested(schedulesPath)).toHaveLength(1))
     const schedules = new URL(requested(schedulesPath)[0].replace('GET ', ''), 'http://localhost').searchParams
     expect([...schedules.keys()]).toEqual([])
-    expect(await within(view).findByText('1–20 of 33')).toBeVisible()
+    expect(await within(view).findByText(text('shell.table.range', { from: 1, to: 20, total: 33 }))).toBeVisible()
 
     await user.click(within(view).getByRole('combobox'))
     await user.click(await screen.findByTitle('50 / page'))
@@ -586,24 +641,27 @@ describe('ConsolePage', () => {
   })
 
   it.each([
-    ['redeliver', 'Redeliver'],
-    ['discard', 'Discard'],
-  ])('asks for a reason before it sends %s', async (command, title) => {
+    ['redeliver', 'shell.inspector.commands.redeliver'],
+    ['discard', 'shell.inspector.commands.discard'],
+  ] as const)('asks for a reason before it sends %s', async (command, title) => {
     const server = stubServer(tenantAndFailedWork, () => json(allLetters))
     const user = userEvent.setup()
     renderPage()
 
     await user.click(await screen.findByTestId(`console-dead-letter-${command}-d2`))
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByText(title)).toBeInTheDocument()
+    expect(within(dialog).getByText(text(title))).toBeInTheDocument()
     expect(server.requests.filter((request) => request.startsWith('POST'))).toEqual([])
 
-    await user.click(within(dialog).getByRole('button', { name: 'Send' }))
-    expect(await within(dialog).findByText('Enter a reason.')).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: text('shell.inspector.commands.send') }))
+    expect(await within(dialog).findByText(text('shell.inspector.commands.reasonRequired'))).toBeInTheDocument()
     expect(server.requests.filter((request) => request.startsWith('POST'))).toEqual([])
 
-    await user.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'The receiver is back')
-    await user.click(within(dialog).getByRole('button', { name: 'Send' }))
+    await user.type(
+      within(dialog).getByRole('textbox', { name: text('shell.inspector.commands.reason') }),
+      'The receiver is back',
+    )
+    await user.click(within(dialog).getByRole('button', { name: text('shell.inspector.commands.send') }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     const post = server.requests.indexOf(`POST ${deadLettersPath}/d2/${command}`)
@@ -629,7 +687,7 @@ describe('ConsolePage', () => {
       items: [
         {
           applicationId: 'a1',
-          application: 'Leave',
+          application: 'Travel',
           triggerId: 't1',
           trigger: 'followups/RemindFollowups',
           process: 'followups/Remind',
@@ -656,11 +714,18 @@ describe('ConsolePage', () => {
 
     const view = await screen.findByTestId('console-schedules')
     await within(view).findByText('Asia/Ho_Chi_Minh', { exact: false })
-    for (const title of ['Application', 'Trigger', 'Process', 'Schedule', 'Last occurrence', 'Next occurrence']) {
+    for (const title of [
+      text('shell.console.schedules.application'),
+      text('shell.console.schedules.trigger'),
+      text('shell.console.schedules.process'),
+      text('shell.console.schedules.schedule'),
+      text('shell.console.schedules.lastOccurrence'),
+      text('shell.console.schedules.nextOccurrence'),
+    ]) {
       expect(within(view).getByRole('columnheader', { name: title })).toBeVisible()
     }
     const first = within(view).getByText('0 6 * * * Asia/Ho_Chi_Minh').closest('tr')!
-    expect(within(first).getByText('Leave')).toBeVisible()
+    expect(within(first).getByText('Travel')).toBeVisible()
     expect(within(first).getByText('followups/RemindFollowups')).toBeVisible()
     expect(within(first).getByText(new Date('2026-10-30T23:00:00Z').toLocaleString('en'))).toBeVisible()
     expect(within(first).getByText(new Date('2026-10-31T23:00:00Z').toLocaleString('en'))).toBeVisible()
@@ -671,8 +736,8 @@ describe('ConsolePage', () => {
   })
 
   it('keeps the search, filter, sort and page size of the schedules in the address and the request', async () => {
-    const filter = JSON.stringify({ all: [{ field: 'application', op: 'eq', value: 'Leave' }] })
-    const address = `/console?${new URLSearchParams({ search: 'Leave', filter, sort: '-nextOccurrenceAt' })}`
+    const filter = JSON.stringify({ all: [{ field: 'application', op: 'eq', value: 'Travel' }] })
+    const address = `/console?${new URLSearchParams({ search: 'Travel', filter, sort: '-nextOccurrenceAt' })}`
     const server = stubServer(tenantAndFailedWork, undefined, () =>
       json({ ...emptySchedules, totalCount: 33 } satisfies ConsoleSchedulePage),
     )
@@ -683,10 +748,10 @@ describe('ConsolePage', () => {
     const requested = () => server.requests.filter((request) => request.startsWith(`GET ${schedulesPath}`))
     await waitFor(() => expect(requested()).toHaveLength(1))
     const first = new URL(requested()[0].replace('GET ', ''), 'http://localhost').searchParams
-    expect(first.get('search')).toBe('Leave')
+    expect(first.get('search')).toBe('Travel')
     expect(first.get('filter')).toBe(filter)
     expect(first.get('sort')).toBe('-nextOccurrenceAt')
-    expect(await within(view).findByText('1–20 of 33')).toBeVisible()
+    expect(await within(view).findByText(text('shell.table.range', { from: 1, to: 20, total: 33 }))).toBeVisible()
 
     await user.click(within(view).getByRole('combobox'))
     await user.click(await screen.findByTitle('50 / page'))

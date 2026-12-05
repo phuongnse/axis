@@ -19,6 +19,8 @@ import {
 import { expectTitleAloneInBand } from '../test/pageBand'
 import { expectNothingHappened } from '../test/nothingHappened'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
+import { escapeRegExp } from '../test/textPattern'
+import { text } from '../test/texts'
 import { PlatformContext, type Platform } from './context'
 import { UsersPage } from './UsersPage'
 
@@ -146,15 +148,18 @@ function posts(fetchMock: ReturnType<typeof stubServer>) {
   return fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')
 }
 
+/** The label of a form field, with the `*` that marks a required field left out, as the form draws it. */
+const requiredLabel = (label: string) => new RegExp(`^${escapeRegExp(label)}\\*?$`)
+
 /** Opens the invite form, fills it and asks to invite, which opens the confirmation. */
 async function fillInvitation(vietnamese = false) {
   renderPage('/users', vietnamese)
   const words: Record<string, string> = vietnamese ? platformVietnamese : platformEnglish
   await userEvent.click(await screen.findByRole('button', { name: words['shell.users.invite'] }))
   const form = await confirmation(words['shell.users.invite.title'])
-  await userEvent.type(within(form).getByLabelText(/^Email\*?$/), 'new@axis.local')
+  await userEvent.type(within(form).getByLabelText(requiredLabel(words['shell.users.invite.email'])), 'new@axis.local')
   await userEvent.type(
-    within(form).getByLabelText(new RegExp(`^${words['shell.users.invite.displayName']}\\*?$`)),
+    within(form).getByLabelText(requiredLabel(words['shell.users.invite.displayName'])),
     'New Person',
   )
   return form
@@ -204,7 +209,7 @@ describe('UsersPage', () => {
 
     await screen.findByText('Ann Invited')
 
-    expectTitleAloneInBand('Users')
+    expectTitleAloneInBand(text('shell.users.title'))
   })
 
   it('shows the columns and a row of each kind', async () => {
@@ -212,21 +217,36 @@ describe('UsersPage', () => {
     renderPage()
 
     const row = (await screen.findByText('Ann Invited')).closest('tr')!
-    expect(screen.getAllByText('Users').length).toBeGreaterThan(0)
-    for (const title of ['Name', 'Email', 'Signs in with', 'Status', 'Last sign-in']) {
+    expect(screen.getAllByText(text('shell.users.title')).length).toBeGreaterThan(0)
+    for (const title of [
+      text('shell.users.displayName'),
+      text('shell.users.email'),
+      text('shell.users.signIn'),
+      text('shell.users.status'),
+      text('shell.users.lastSignedInAt'),
+    ]) {
       expect(screen.getByRole('columnheader', { name: title })).toBeVisible()
     }
     expect(within(row).getByText('ann@axis.local')).toBeVisible()
-    expect(within(row).getByText('Account')).toBeVisible()
-    expect(within(row).getByText('Invited')).toBeVisible()
-    expect(within(row).getByText('Invited').closest('[data-tone]')).toHaveAttribute('data-tone', 'attention')
+    expect(within(row).getByText(text('shell.users.account'))).toBeVisible()
+    expect(within(row).getByText(text('shell.users.status.invited'))).toBeVisible()
+    expect(within(row).getByText(text('shell.users.status.invited')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'attention',
+    )
     expect(within(row).getByText('—')).toBeVisible()
     const other = screen.getByText('Bob Active').closest('tr')!
     expect(within(other).getByText('google')).toBeVisible()
-    expect(within(other).getByText('Active')).toBeVisible()
-    expect(within(other).getByText('Active').closest('[data-tone]')).toHaveAttribute('data-tone', 'neutral')
+    expect(within(other).getByText(text('shell.users.status.active'))).toBeVisible()
+    expect(within(other).getByText(text('shell.users.status.active')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'neutral',
+    )
     const disabled = screen.getByText('Cid Disabled').closest('tr')!
-    expect(within(disabled).getByText('Disabled').closest('[data-tone]')).toHaveAttribute('data-tone', 'muted')
+    expect(within(disabled).getByText(text('shell.users.status.disabled')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'muted',
+    )
   })
 
   it('shows the Connected apps tab next to People when the outside clients route answers 200', async () => {
@@ -244,11 +264,13 @@ describe('UsersPage', () => {
     )
     renderPage()
 
-    expect(await screen.findByRole('tab', { name: 'People', selected: true })).toBeVisible()
+    expect(await screen.findByRole('tab', { name: text('shell.users.people'), selected: true })).toBeVisible()
     expect(screen.getByText('Ann Invited')).toBeVisible()
-    await userEvent.click(screen.getByRole('tab', { name: 'Connected apps' }))
+    await userEvent.click(screen.getByRole('tab', { name: text('shell.users.connectedApps.title') }))
     expect(await screen.findByTestId('connected-apps')).toBeVisible()
-    expect(screen.getByRole('radio', { name: /^Allow list/ })).toBeChecked()
+    expect(
+      screen.getByRole('radio', { name: new RegExp(`^${text('shell.users.connectedApps.allowList')}`) }),
+    ).toBeChecked()
     expect(screen.getByText('claude')).toBeVisible()
   })
 
@@ -266,8 +288,8 @@ describe('UsersPage', () => {
     renderPage()
 
     expect(await screen.findByText('Ann Invited')).toBeVisible()
-    expect(screen.getByRole('tab', { name: 'People' })).toBeVisible()
-    expect(screen.queryByRole('tab', { name: 'Connected apps' })).toBeNull()
+    expect(screen.getByRole('tab', { name: text('shell.users.people') })).toBeVisible()
+    expect(screen.queryByRole('tab', { name: text('shell.users.connectedApps.title') })).toBeNull()
   })
 
   it('shows Export data, Usage, Hosts, Model key and Application packages as parts under the table, each with a rule above', async () => {
@@ -295,7 +317,13 @@ describe('UsersPage', () => {
     renderPage()
 
     expect(await screen.findByText('Ann Invited')).toBeVisible()
-    for (const name of ['Export data', 'Usage', 'Hosts', 'Model key', 'Application packages']) {
+    for (const name of [
+      text('shell.users.export.title'),
+      text('shell.users.usage.title'),
+      text('shell.users.hosts.title'),
+      text('shell.users.modelKey.title'),
+      text('shell.users.applicationPackages.title'),
+    ]) {
       const region = await screen.findByRole('region', { name })
       expect(within(region).getByRole('heading', { level: 2, name })).toBeVisible()
     }
@@ -347,7 +375,7 @@ describe('UsersPage', () => {
     await screen.findByText('Ann Invited')
     expect(requested(fetchMock).filter(isList)).toEqual(['/api/users'])
 
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Search' }), 'ann{Enter}')
+    await userEvent.type(screen.getByRole('searchbox', { name: text('shell.table.search') }), 'ann{Enter}')
     await vi.waitFor(() => expect(requested(fetchMock)).toContain('/api/users?search=ann'))
 
     await userEvent.click(await screen.findByTitle('2'))
@@ -360,7 +388,7 @@ describe('UsersPage', () => {
     renderPage()
     await screen.findByText('Bob Active')
 
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Search' }), 'ann{Enter}')
+    await userEvent.type(screen.getByRole('searchbox', { name: text('shell.table.search') }), 'ann{Enter}')
 
     await vi.waitFor(() => expect(requested(fetchMock)).toContain('/api/users?search=ann'))
     expect(screen.getByTestId('location')).toHaveTextContent('search=ann')
@@ -374,7 +402,7 @@ describe('UsersPage', () => {
 
     expect(await screen.findByText('Ann Invited')).toBeVisible()
     expect(requested(fetchMock).find(isList)).toBe('/api/users?search=ann&page=2')
-    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveValue('ann')
+    expect(screen.getByRole('searchbox', { name: text('shell.table.search') })).toHaveValue('ann')
   })
 
   it('keeps the search, filter, sort and page size in the address and the request', async () => {
@@ -387,8 +415,8 @@ describe('UsersPage', () => {
     expect(first.get('search')).toBe('ann')
     expect(first.get('filter')).toBe(filter)
     expect(first.get('sort')).toBe('-lastSignedInAt')
-    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveValue('ann')
-    expect(await screen.findByText('1–20 of 45')).toBeVisible()
+    expect(screen.getByRole('searchbox', { name: text('shell.table.search') })).toHaveValue('ann')
+    expect(await screen.findByText(text('shell.table.range', { from: 1, to: 20, total: 45 }))).toBeVisible()
 
     await userEvent.click(screen.getByRole('combobox'))
     await userEvent.click(await screen.findByTitle('50 / page'))
@@ -404,20 +432,26 @@ describe('UsersPage', () => {
     renderPage()
     await screen.findByText('Ann Invited')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Filter' }))
-    const column = () => within(dialog()).getByRole('combobox', { name: 'Column' })
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
+    const column = () => within(dialog()).getByRole('combobox', { name: text('shell.table.filterColumn') })
     await userEvent.click(column())
     expect([...optionTexts(await openDropdown())].sort()).toEqual(
-      ['Name', 'Email', 'Signs in with', 'Status', 'Last sign-in'].sort(),
+      [
+        text('shell.users.displayName'),
+        text('shell.users.email'),
+        text('shell.users.signIn'),
+        text('shell.users.status'),
+        text('shell.users.lastSignedInAt'),
+      ].sort(),
     )
     // The list is closed again, so the picks below open it as a person does.
     await userEvent.click(column())
 
-    await pick('Column', 0, 'Name')
-    expect(within(dialog()).getByRole('textbox', { name: 'Value' })).toBeInTheDocument()
-    await pick('Column', 0, 'Status')
-    expect(within(dialog()).getByRole('combobox', { name: 'Value' })).toBeInTheDocument()
-    await pick('Column', 0, 'Last sign-in')
+    await pick(text('shell.table.filterColumn'), 0, text('shell.users.displayName'))
+    expect(within(dialog()).getByRole('textbox', { name: text('shell.table.filterValue') })).toBeInTheDocument()
+    await pick(text('shell.table.filterColumn'), 0, text('shell.users.status'))
+    expect(within(dialog()).getByRole('combobox', { name: text('shell.table.filterValue') })).toBeInTheDocument()
+    await pick(text('shell.table.filterColumn'), 0, text('shell.users.lastSignedInAt'))
     expect(datePicker(dialog())).not.toBeNull()
   })
 
@@ -426,10 +460,10 @@ describe('UsersPage', () => {
     renderPage('/users?page=2')
     await screen.findByText('Ann Invited')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Filter' }))
-    await pick('Column', 0, 'Status')
-    await pick('Value', 0, 'Invited')
-    await clickInDialog('Apply')
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
+    await pick(text('shell.table.filterColumn'), 0, text('shell.users.status'))
+    await pick(text('shell.table.filterValue'), 0, text('shell.users.status.invited'))
+    await clickInDialog(text('shell.table.filterApply'))
 
     const filter = JSON.stringify({ all: [{ field: 'status', op: 'eq', value: 'invited' }] })
     await vi.waitFor(() => {
@@ -444,7 +478,7 @@ describe('UsersPage', () => {
     stubServer(() => new Response(null, { status: 403 }))
     renderPage()
 
-    expect(await screen.findByText('This page is for administrators.')).toBeVisible()
+    expect(await screen.findByText(text('shell.users.forbidden'))).toBeVisible()
     expect(screen.getByTestId('users-forbidden')).toBeVisible()
   })
 
@@ -452,9 +486,9 @@ describe('UsersPage', () => {
     const fetchMock = stubServer(() => json(users))
     renderPage()
     await screen.findByText('Ann Invited')
-    const people = within(screen.getByRole('tabpanel', { name: 'People' }))
+    const people = within(screen.getByRole('tabpanel', { name: text('shell.users.people') }))
 
-    await userEvent.click(people.getByRole('button', { name: 'Refresh' }))
+    await userEvent.click(people.getByRole('button', { name: text('shell.table.refresh') }))
 
     await vi.waitFor(() => expect(requested(fetchMock).filter(isList)).toEqual(['/api/users', '/api/users']))
   })
@@ -465,7 +499,7 @@ describe('UsersPage', () => {
 
     expect(await screen.findByTestId('users-forbidden')).toBeVisible()
     expect(screen.queryByRole('table')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.table.refresh') })).toBeNull()
   })
 
   it('shows the not-found page on a 404', async () => {
@@ -480,7 +514,7 @@ describe('UsersPage', () => {
     stubServer(() => new Response(null, { status: 500 }))
     renderPage()
 
-    expect(await screen.findByTestId('users-error')).toHaveTextContent('The users could not be loaded.')
+    expect(await screen.findByTestId('users-error')).toHaveTextContent(text('shell.users.loadFailed'))
   })
 
   it('links the name to the page of the person and offers no Edit button', async () => {
@@ -503,8 +537,10 @@ describe('UsersPage', () => {
     renderPage()
 
     const own = await screen.findByRole('link', { name: 'Admin' })
-    expect(own.closest('td')).toHaveTextContent('Admin (you)')
-    expect(screen.getByRole('link', { name: 'Ann Invited' }).closest('td')).not.toHaveTextContent('(you)')
+    expect(own.closest('td')).toHaveTextContent(`Admin ${text('shell.person.you')}`)
+    expect(screen.getByRole('link', { name: 'Ann Invited' }).closest('td')).not.toHaveTextContent(
+      text('shell.person.you'),
+    )
   })
 
   it('shows the name as plain text, with no link, to a reader who may not administer users', async () => {
@@ -525,18 +561,24 @@ describe('UsersPage', () => {
       }),
     )
     await userEvent.click(
-      within(within(form).getByRole('region', { name: 'Platform' })).getByRole('checkbox', { name: 'operator' }),
+      within(within(form).getByRole('region', { name: text('shell.users.roles.platform') })).getByRole('checkbox', {
+        name: 'operator',
+      }),
     )
-    await userEvent.click(within(form).getByRole('button', { name: 'Invite' }))
+    await userEvent.click(within(form).getByRole('button', { name: text('shell.users.invite.send') }))
 
-    const dialog = await confirmation('Invite this person?')
-    expect(within(dialog).getByTestId('users-invite-confirm')).toHaveTextContent('Email: new@axis.local')
-    expect(dialog).toHaveTextContent('Name: New Person')
-    expect(dialog).toHaveTextContent('Roles: approver (Purchasing) and operator (Platform)')
+    const dialog = await confirmation(text('shell.users.invite.confirm'))
+    expect(within(dialog).getByTestId('users-invite-confirm')).toHaveTextContent(
+      `${text('shell.users.invite.email')}: new@axis.local`,
+    )
+    expect(dialog).toHaveTextContent(`${text('shell.users.displayName')}: New Person`)
+    expect(dialog).toHaveTextContent(
+      `${text('shell.users.invite.roles')}: approver (Purchasing) and operator (${text('shell.users.roles.platform')})`,
+    )
     expect(posts(fetchMock)).toHaveLength(0)
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Invite' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.users.invite.send') }))
 
-    expect(await screen.findByTestId('users-done')).toHaveTextContent('The invitation was sent.')
+    expect(await screen.findByTestId('users-done')).toHaveTextContent(text('shell.users.invite.done'))
     const [post] = posts(fetchMock)
     expect(post[0]).toBe('/api/users/invite')
     expect(JSON.parse(post[1]!.body as string)).toEqual({
@@ -577,12 +619,12 @@ describe('UsersPage', () => {
     })
     const form = await fillInvitation()
     expect(await within(form).findByTestId('users-invite-roles-failed')).toHaveTextContent(
-      'The roles could not be loaded. You can invite without roles.',
+      text('shell.users.invite.rolesFailed'),
     )
-    await userEvent.click(within(form).getByRole('button', { name: 'Invite' }))
-    const dialog = await confirmation('Invite this person?')
-    expect(dialog).toHaveTextContent('Roles: —')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Invite' }))
+    await userEvent.click(within(form).getByRole('button', { name: text('shell.users.invite.send') }))
+    const dialog = await confirmation(text('shell.users.invite.confirm'))
+    expect(dialog).toHaveTextContent(`${text('shell.users.invite.roles')}: —`)
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.users.invite.send') }))
 
     await screen.findByTestId('users-done')
     expect(JSON.parse(posts(fetchMock)[0][1]!.body as string).roles).toEqual([])
@@ -591,8 +633,8 @@ describe('UsersPage', () => {
   it('lays the invite form out with each label above its input', async () => {
     stubInvitations()
     renderPage()
-    await userEvent.click(await screen.findByRole('button', { name: 'Invite…' }))
-    const form = await confirmation('Invite a person')
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.users.invite') }))
+    const form = await confirmation(text('shell.users.invite.title'))
 
     expect(isVerticalForm(form.querySelector('form')!)).toBe(true)
   })
@@ -600,84 +642,85 @@ describe('UsersPage', () => {
   it('gives the email and the display name of the invite form their help', async () => {
     stubInvitations()
     renderPage()
-    await userEvent.click(await screen.findByRole('button', { name: 'Invite…' }))
-    const form = await confirmation('Invite a person')
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.users.invite') }))
+    const form = await confirmation(text('shell.users.invite.title'))
 
-    expect(within(form).getByLabelText(/^Email\*?$/)).toHaveAccessibleDescription(
-      'The invitation goes to this address.',
+    expect(within(form).getByLabelText(requiredLabel(text('shell.users.invite.email')))).toHaveAccessibleDescription(
+      text('shell.users.invite.email.help'),
     )
-    expect(within(form).getByLabelText(/^Display name\*?$/)).toHaveAccessibleDescription(
-      'The name that shows for the person in the users list.',
-    )
+    expect(
+      within(form).getByLabelText(requiredLabel(text('shell.users.invite.displayName'))),
+    ).toHaveAccessibleDescription(text('shell.users.invite.displayName.help'))
   })
 
   it('marks the email and the display name of the invite form required, and groups the roles with their help', async () => {
     stubInvitations()
     renderPage()
-    await userEvent.click(await screen.findByRole('button', { name: 'Invite…' }))
-    const form = await confirmation('Invite a person')
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.users.invite') }))
+    const form = await confirmation(text('shell.users.invite.title'))
 
-    expect(isRequiredLabel(within(form).getByText('Email'))).toBe(true)
-    expect(isRequiredLabel(within(form).getByText('Display name'))).toBe(true)
-    const group = await within(form).findByRole('group', { name: 'Roles' })
-    expect(group).toHaveAccessibleDescription('Tick the roles to give the person. You can change them later.')
+    expect(isRequiredLabel(within(form).getByText(text('shell.users.invite.email')))).toBe(true)
+    expect(isRequiredLabel(within(form).getByText(text('shell.users.invite.displayName')))).toBe(true)
+    const group = await within(form).findByRole('group', { name: text('shell.users.invite.roles') })
+    expect(group).toHaveAccessibleDescription(text('shell.users.invite.roles.help'))
     expect(within(group).getByRole('checkbox', { name: 'approver' })).toBeInTheDocument()
   })
 
   it('asks for the fields of the form before it asks to invite', async () => {
     const fetchMock = stubInvitations()
     renderPage()
-    await userEvent.click(await screen.findByRole('button', { name: 'Invite…' }))
-    const form = await confirmation('Invite a person')
-    await userEvent.type(within(form).getByLabelText(/^Email\*?$/), 'not-an-email')
-    await userEvent.click(within(form).getByRole('button', { name: 'Invite' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.users.invite') }))
+    const form = await confirmation(text('shell.users.invite.title'))
+    await userEvent.type(within(form).getByLabelText(requiredLabel(text('shell.users.invite.email'))), 'not-an-email')
+    await userEvent.click(within(form).getByRole('button', { name: text('shell.users.invite.send') }))
 
     await vi.waitFor(() => expect(formItems(form).filter(hasFieldError)).toHaveLength(2))
-    expect(await within(form).findByText('Enter a display name.')).toBeInTheDocument()
-    expect(screen.queryByText('Invite this person?')).toBeNull()
+    expect(await within(form).findByText(text('shell.users.invite.displayNameRequired'))).toBeInTheDocument()
+    expect(screen.queryByText(text('shell.users.invite.confirm'))).toBeNull()
     expect(posts(fetchMock)).toHaveLength(0)
   })
 
   it('puts the focus on the empty email and sends nothing', async () => {
     const fetchMock = stubInvitations()
     renderPage()
-    await userEvent.click(await screen.findByRole('button', { name: 'Invite…' }))
-    const form = await confirmation('Invite a person')
-    await userEvent.click(within(form).getByRole('button', { name: 'Invite' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.users.invite') }))
+    const form = await confirmation(text('shell.users.invite.title'))
+    await userEvent.click(within(form).getByRole('button', { name: text('shell.users.invite.send') }))
 
-    expect(await within(form).findByText('Enter an email.')).toBeInTheDocument()
-    expect(within(form).getByLabelText(/^Email\*?$/)).toHaveFocus()
-    expect(screen.queryByText('Invite this person?')).toBeNull()
+    expect(await within(form).findByText(text('shell.users.invite.emailRequired'))).toBeInTheDocument()
+    expect(within(form).getByLabelText(requiredLabel(text('shell.users.invite.email')))).toHaveFocus()
+    expect(screen.queryByText(text('shell.users.invite.confirm'))).toBeNull()
     expect(posts(fetchMock)).toHaveLength(0)
   })
 
   it.each([
-    [403, 'Sign in again to give a platform role.'],
-    [409, 'An account already uses this email.'],
-  ])('shows a fixed text when the invite answers %i', async (status, text) => {
+    [403, 'shell.users.invite.forbidden'],
+    [409, 'shell.users.invite.conflict'],
+  ] as const)('shows a fixed text when the invite answers %i', async (status, key) => {
     stubInvitations(status)
     const form = await fillInvitation()
-    await userEvent.click(within(form).getByRole('button', { name: 'Invite' }))
-    const dialog = await confirmation('Invite this person?')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Invite' }))
+    await userEvent.click(within(form).getByRole('button', { name: text('shell.users.invite.send') }))
+    const dialog = await confirmation(text('shell.users.invite.confirm'))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.users.invite.send') }))
 
-    expect(await screen.findByTestId('users-invite-problem')).toHaveTextContent(text)
+    expect(await screen.findByTestId('users-invite-problem')).toHaveTextContent(text(key))
     expect(screen.queryByTestId('users-done')).toBeNull()
-    expect(within(form).getByLabelText(/^Email\*?$/)).toHaveValue('new@axis.local')
+    expect(within(form).getByLabelText(requiredLabel(text('shell.users.invite.email')))).toHaveValue('new@axis.local')
   })
 
   it('shows a generic text and loads the list again when the invite fails', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const fetchMock = stubInvitations(502)
     const form = await fillInvitation()
-    await userEvent.click(within(form).getByRole('button', { name: 'Invite' }))
-    const dialog = await confirmation('Invite this person?')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Invite' }))
+    await userEvent.click(within(form).getByRole('button', { name: text('shell.users.invite.send') }))
+    const dialog = await confirmation(text('shell.users.invite.confirm'))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.users.invite.send') }))
 
     const problem = await screen.findByTestId('users-invite-problem')
-    expect(problem).toHaveTextContent('The invitation could not be sent.')
+    expect(problem).toHaveTextContent(text('shell.users.invite.failed'))
     expect(
-      problem.compareDocumentPosition(within(form).getByLabelText(/^Email\*?$/)) & Node.DOCUMENT_POSITION_FOLLOWING,
+      problem.compareDocumentPosition(within(form).getByLabelText(requiredLabel(text('shell.users.invite.email')))) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     await vi.waitFor(() => expect(requested(fetchMock).filter(isList)).toHaveLength(2))
   })
@@ -686,17 +729,17 @@ describe('UsersPage', () => {
     const fetchMock = stubInvitations()
     renderPage()
     const row = (await screen.findByText('Ann Invited')).closest('tr')!
-    expect(screen.getAllByRole('button', { name: 'Resend invitation' })).toHaveLength(1)
-    expect(within(row).getByRole('button', { name: 'Resend invitation' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: text('shell.users.resend') })).toHaveLength(1)
+    expect(within(row).getByRole('button', { name: text('shell.users.resend') })).toBeInTheDocument()
 
-    await chooseCommand(row, 'Resend invitation')
-    const dialog = await confirmation('Resend the invitation?')
-    expect(dialog).toHaveTextContent('Person: Ann Invited')
-    expect(dialog).toHaveTextContent('Email: ann@axis.local')
+    await chooseCommand(row, text('shell.users.resend'))
+    const dialog = await confirmation(text('shell.users.resend.confirm'))
+    expect(dialog).toHaveTextContent(`${text('shell.users.roles.person')}: Ann Invited`)
+    expect(dialog).toHaveTextContent(`${text('shell.users.email')}: ann@axis.local`)
     expect(posts(fetchMock)).toHaveLength(0)
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Resend' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.users.resend.ok') }))
 
-    expect(await screen.findByTestId('users-done')).toHaveTextContent('The invitation was sent again.')
+    expect(await screen.findByTestId('users-done')).toHaveTextContent(text('shell.users.resend.done'))
     const [post] = posts(fetchMock)
     expect(post[0]).toBe('/api/users/u1/resend-invitation')
     expect(post[1]!.body).toBeUndefined()
@@ -706,18 +749,18 @@ describe('UsersPage', () => {
   })
 
   it.each([
-    [403, 'This page is for administrators.'],
-    [409, 'This person has a password or signs in through a provider, so they cannot get a new invitation.'],
-    [502, 'The invitation could not be sent.'],
-  ])('shows a fixed text when the resend answers %i', async (status, text) => {
+    [403, 'shell.users.forbidden'],
+    [409, 'shell.users.resend.conflict'],
+    [502, 'shell.users.invite.failed'],
+  ] as const)('shows a fixed text when the resend answers %i', async (status, key) => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     stubInvitations(status)
     renderPage()
-    await chooseCommand((await screen.findByText('Ann Invited')).closest('tr')!, 'Resend invitation')
-    const dialog = await confirmation('Resend the invitation?')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Resend' }))
+    await chooseCommand((await screen.findByText('Ann Invited')).closest('tr')!, text('shell.users.resend'))
+    const dialog = await confirmation(text('shell.users.resend.confirm'))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.users.resend.ok') }))
 
-    expect(await screen.findByTestId('users-command-problem')).toHaveTextContent(text)
+    expect(await screen.findByTestId('users-command-problem')).toHaveTextContent(text(key))
     expect(screen.queryByTestId('users-done')).toBeNull()
   })
 
@@ -727,53 +770,55 @@ describe('UsersPage', () => {
     await screen.findByText('Ann Invited')
     const icons = (person: string) => {
       const row = within(screen.getByText(person).closest('tr')!)
-      expect(row.queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
+      expect(row.queryByRole('button', { name: text('shell.table.rowActions') })).not.toBeInTheDocument()
       return row.getAllByRole('button').filter((button) => button.querySelector('.anticon') !== null)
     }
     const named = (buttons: HTMLElement[]) => buttons.map((button) => button.getAttribute('aria-label'))
 
     const ann = icons('Ann Invited')
-    expect(named(ann)).toEqual(['Resend invitation', 'Disable', 'Reset authenticator'])
+    expect(named(ann)).toEqual([text('shell.users.resend'), text('shell.users.disable'), text('shell.users.reset')])
     expect(ann[0].querySelector('.anticon-mail')).not.toBeNull()
     expect(ann[1].querySelector('.anticon-stop')).not.toBeNull()
     expect(ann[2].querySelector('.anticon-key')).not.toBeNull()
     const cid = icons('Cid Disabled')
-    expect(named(cid)).toEqual(['Enable', 'Reset authenticator'])
+    expect(named(cid)).toEqual([text('shell.users.enable'), text('shell.users.reset')])
     expect(cid[0].querySelector('.anticon-check-circle')).not.toBeNull()
     // A person who signs in through a provider has one command, which is an icon button and no menu.
     const bob = within(screen.getByText('Bob Active').closest('tr')!)
-    expect(bob.getByRole('button', { name: 'Disable' })).toBeInTheDocument()
-    expect(bob.queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
+    expect(bob.getByRole('button', { name: text('shell.users.disable') })).toBeInTheDocument()
+    expect(bob.queryByRole('button', { name: text('shell.table.rowActions') })).not.toBeInTheDocument()
   })
 
   it.each([
-    ['Ann Invited', 'u1', 'Disable', 'Disable this person?', 'disable', 'The person was disabled.'],
-    ['Cid Disabled', 'u3', 'Enable', 'Enable this person?', 'enable', 'The person was enabled.'],
+    ['Ann Invited', 'u1', 'shell.users.disable', 'shell.users.disable.confirm', 'disable', 'shell.users.disable.done'],
+    ['Cid Disabled', 'u3', 'shell.users.enable', 'shell.users.enable.confirm', 'enable', 'shell.users.enable.done'],
     [
       'Cid Disabled',
       'u3',
-      'Reset authenticator',
-      'Reset the authenticator?',
+      'shell.users.reset',
+      'shell.users.reset.confirm',
       'reset-authenticator',
-      'The authenticator was reset.',
+      'shell.users.reset.done',
     ],
-  ])(
+  ] as const)(
     'asks before %s gets %s, then calls the route and loads the list again',
     async (person, id, button, title, route, done) => {
       const fetchMock = stubInvitations()
       renderPage()
       const row = (await screen.findByText(person)).closest('tr')!
 
-      await chooseCommand(row, button)
-      const dialog = await confirmation(title)
-      expect(within(dialog).getByTestId('users-command-confirm')).toHaveTextContent(`Person: ${person}`)
-      expect(dialog).toHaveTextContent(`Email: ${users.items.find((user) => user.id === id)!.email}`)
-      expect(posts(fetchMock)).toHaveLength(0)
-      await userEvent.click(
-        within(dialog).getByRole('button', { name: button === 'Reset authenticator' ? 'Reset' : button }),
+      await chooseCommand(row, text(button))
+      const dialog = await confirmation(text(title))
+      expect(within(dialog).getByTestId('users-command-confirm')).toHaveTextContent(
+        `${text('shell.users.roles.person')}: ${person}`,
       )
+      expect(dialog).toHaveTextContent(
+        `${text('shell.users.email')}: ${users.items.find((user) => user.id === id)!.email}`,
+      )
+      expect(posts(fetchMock)).toHaveLength(0)
+      await userEvent.click(within(dialog).getByRole('button', { name: text(`${button}.ok`) }))
 
-      expect(await screen.findByTestId('users-done')).toHaveTextContent(done)
+      expect(await screen.findByTestId('users-done')).toHaveTextContent(text(done))
       const [post] = posts(fetchMock)
       expect(post[0]).toBe(`/api/users/${id}/${route}`)
       expect(post[1]!.body).toBeUndefined()
@@ -782,20 +827,20 @@ describe('UsersPage', () => {
   )
 
   it.each([
-    [403, 'Sign in again to disable a person.'],
-    [409, 'An administrator cannot disable themselves.'],
-    [502, 'The change was not made.'],
-  ])('shows a fixed text when the disable answers %i', async (status, text) => {
+    [403, 'shell.users.disable.forbidden'],
+    [409, 'shell.users.disable.conflict'],
+    [502, 'shell.users.command.failed'],
+  ] as const)('shows a fixed text when the disable answers %i', async (status, key) => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const fetchMock = stubInvitations(status)
     renderPage()
     const row = (await screen.findByText('Bob Active')).closest('tr')!
-    await chooseCommand(row, 'Disable')
-    const dialog = await confirmation('Disable this person?')
-    expect(dialog).toHaveTextContent('Their sessions end and they cannot sign in until they are enabled.')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Disable' }))
+    await chooseCommand(row, text('shell.users.disable'))
+    const dialog = await confirmation(text('shell.users.disable.confirm'))
+    expect(dialog).toHaveTextContent(text('shell.users.disable.effect'))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.users.disable.ok') }))
 
-    expect(await screen.findByTestId('users-command-problem')).toHaveTextContent(text)
+    expect(await screen.findByTestId('users-command-problem')).toHaveTextContent(text(key))
     expect(screen.queryByTestId('users-done')).toBeNull()
     await vi.waitFor(() => expect(requested(fetchMock).filter(isList)).toHaveLength(2))
   })
@@ -804,14 +849,12 @@ describe('UsersPage', () => {
     stubInvitations(403)
     renderPage()
     const row = (await screen.findByText('Cid Disabled')).closest('tr')!
-    await chooseCommand(row, 'Reset authenticator')
-    const dialog = await confirmation('Reset the authenticator?')
-    expect(dialog).toHaveTextContent(
-      'Their sessions end, and their next sign-in asks them to add an authenticator again.',
-    )
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Reset' }))
+    await chooseCommand(row, text('shell.users.reset'))
+    const dialog = await confirmation(text('shell.users.reset.confirm'))
+    expect(dialog).toHaveTextContent(text('shell.users.reset.effect'))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.users.reset.ok') }))
 
-    expect(await screen.findByTestId('users-command-problem')).toHaveTextContent('The change was not made.')
+    expect(await screen.findByTestId('users-command-problem')).toHaveTextContent(text('shell.users.command.failed'))
   })
 
   it('offers the Vietnamese lock action on an active person', async () => {
@@ -827,8 +870,9 @@ describe('UsersPage', () => {
       </PlatformContext.Provider>,
     )
 
+    const words: Record<string, string> = platformVietnamese
     const row = (await screen.findByText('Bob Active')).closest('tr')!
-    expect(within(row).getByRole('button', { name: 'Khóa' })).toBeVisible()
-    expect(within(row).queryByRole('button', { name: 'Thao tác' })).toBeNull()
+    expect(within(row).getByRole('button', { name: words['shell.users.disable'] })).toBeVisible()
+    expect(within(row).queryByRole('button', { name: words['shell.table.rowActions'] })).toBeNull()
   })
 })

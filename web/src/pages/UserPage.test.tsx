@@ -7,6 +7,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import type { UserRoles } from '../platform/users'
 import { TextProvider } from '../platform/TextProvider'
 import { expectTitleAloneInBand } from '../test/pageBand'
+import { text } from '../test/texts'
 import { PlatformContext, type Platform } from './context'
 import { UserPage } from './UserPage'
 
@@ -102,26 +103,28 @@ describe('UserPage', () => {
     expect(await within(page).findByText('Purchasing')).toBeVisible()
     const heading = within(screen.getByTestId('page-heading'))
     expect(heading.getByRole('heading', { level: 1, name: 'Ann Invited' })).toBeVisible()
-    expect(heading.getByText('User')).toBeVisible()
+    expect(heading.getByText(text('shell.users.user.kind'))).toBeVisible()
     const email = within(within(page).getByTestId('user-email'))
-    expect(email.getByText('Email', { selector: 'dt' })).toBeVisible()
+    expect(email.getByText(text('shell.users.email'), { selector: 'dt' })).toBeVisible()
     expect(email.getByText('ann@axis.local', { selector: 'dd' })).toBeVisible()
     expect(fetchMock.mock.calls.map(([input]) => input)).toContain('/api/users/u1/roles')
-    expect(within(roleRow(page, 'buyer')).getByText('Given')).toBeVisible()
-    expect(within(roleRow(page, 'buyer')).getByText('Given').closest('[data-tone]')).toHaveAttribute(
-      'data-tone',
-      'neutral',
-    )
-    expect(within(roleRow(page, 'buyer')).queryByText('Not declared')).toBeNull()
-    expect(within(roleRow(page, 'dropped')).getByText('Given')).toBeVisible()
-    expect(within(roleRow(page, 'dropped')).getByText('Not declared')).toBeVisible()
-    expect(within(roleRow(page, 'dropped')).getByText('Not declared').closest('[data-tone]')).toHaveAttribute(
-      'data-tone',
-      'attention',
-    )
-    expect(within(roleRow(page, 'approver')).getByRole('button', { name: 'Give' })).toBeVisible()
-    expect(within(page).getByText('Platform')).toBeVisible()
-    expect(within(roleRow(page, 'administrator')).getByRole('button', { name: 'Give' })).toBeVisible()
+    expect(within(roleRow(page, 'buyer')).getByText(text('shell.users.roles.given'))).toBeVisible()
+    expect(
+      within(roleRow(page, 'buyer')).getByText(text('shell.users.roles.given')).closest('[data-tone]'),
+    ).toHaveAttribute('data-tone', 'neutral')
+    expect(within(roleRow(page, 'buyer')).queryByText(text('shell.users.roles.notDeclared'))).toBeNull()
+    expect(within(roleRow(page, 'dropped')).getByText(text('shell.users.roles.given'))).toBeVisible()
+    expect(within(roleRow(page, 'dropped')).getByText(text('shell.users.roles.notDeclared'))).toBeVisible()
+    expect(
+      within(roleRow(page, 'dropped')).getByText(text('shell.users.roles.notDeclared')).closest('[data-tone]'),
+    ).toHaveAttribute('data-tone', 'attention')
+    expect(
+      within(roleRow(page, 'approver')).getByRole('button', { name: text('shell.users.roles.give') }),
+    ).toBeVisible()
+    expect(within(page).getByText(text('shell.users.roles.platform'))).toBeVisible()
+    expect(
+      within(roleRow(page, 'administrator')).getByRole('button', { name: text('shell.users.roles.give') }),
+    ).toBeVisible()
   })
 
   it('shows each place where roles are given as a part named by its heading, with a rule between', async () => {
@@ -129,7 +132,7 @@ describe('UserPage', () => {
     const page = await openAnn()
     await within(page).findByText('Purchasing')
 
-    for (const name of ['Purchasing', 'Platform']) {
+    for (const name of ['Purchasing', text('shell.users.roles.platform')]) {
       const region = within(page).getByRole('region', { name })
       expect(within(region).getByRole('heading', { level: 2, name })).toBeVisible()
     }
@@ -144,7 +147,9 @@ describe('UserPage', () => {
     const page = await openAnn()
 
     expect(await within(page).findByText('Purchasing')).toBeVisible()
-    expect(within(roleRow(page, 'developer')).getByRole('button', { name: 'Give' })).toBeVisible()
+    expect(
+      within(roleRow(page, 'developer')).getByRole('button', { name: text('shell.users.roles.give') }),
+    ).toBeVisible()
   })
 
   it('shows Given and Remove on the developer role of a person who holds it', async () => {
@@ -154,15 +159,19 @@ describe('UserPage', () => {
     const page = await openAnn()
 
     expect(await within(page).findByText('Purchasing')).toBeVisible()
-    expect(within(roleRow(page, 'developer')).getByText('Given')).toBeVisible()
-    expect(within(roleRow(page, 'developer')).getByRole('button', { name: 'Remove' })).toBeVisible()
+    expect(within(roleRow(page, 'developer')).getByText(text('shell.users.roles.given'))).toBeVisible()
+    expect(
+      within(roleRow(page, 'developer')).getByRole('button', { name: text('shell.users.roles.remove') }),
+    ).toBeVisible()
   })
 
   it('shows Not set for a person without an email', async () => {
     stubRoles(undefined, () => json({ ...roles, email: null }))
     const page = await openAnn()
 
-    expect(await within(page).findByTestId('user-email')).toHaveTextContent('EmailNot set')
+    expect(await within(page).findByTestId('user-email')).toHaveTextContent(
+      `${text('shell.users.email')}${text('shell.value.notSet')}`,
+    )
   })
 
   it('gives a role after a confirmation and loads the roles again', async () => {
@@ -170,13 +179,17 @@ describe('UserPage', () => {
     const page = await openAnn()
     await within(page).findByText('Purchasing')
 
-    await userEvent.click(within(roleRow(page, 'approver')).getByRole('button', { name: 'Give' }))
-    const dialog = await confirmation('Give this role?')
-    expect(within(dialog).getByTestId('user-roles-confirm')).toHaveTextContent('Role: approver')
-    expect(dialog).toHaveTextContent('In: Purchasing')
-    expect(dialog).toHaveTextContent('Person: Ann Invited')
+    await userEvent.click(
+      within(roleRow(page, 'approver')).getByRole('button', { name: text('shell.users.roles.give') }),
+    )
+    const dialog = await confirmation(text('shell.users.roles.confirmGive'))
+    expect(within(dialog).getByTestId('user-roles-confirm')).toHaveTextContent(
+      `${text('shell.users.roles.role')}: approver`,
+    )
+    expect(dialog).toHaveTextContent(`${text('shell.users.roles.place')}: Purchasing`)
+    expect(dialog).toHaveTextContent(`${text('shell.users.roles.person')}: Ann Invited`)
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(0)
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Give' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.users.roles.give') }))
 
     await vi.waitFor(() =>
       expect(fetchMock.mock.calls.filter(([input]) => input === '/api/users/u1/roles')).toHaveLength(2),
@@ -191,16 +204,20 @@ describe('UserPage', () => {
     const page = await openAnn()
     await within(page).findByText('Purchasing')
 
-    await userEvent.click(within(roleRow(page, 'buyer')).getByRole('button', { name: 'Remove' }))
-    const remove = await confirmation('Remove this role?')
-    expect(within(remove).getByRole('button', { name: 'Remove' })).toHaveStyle({
+    await userEvent.click(
+      within(roleRow(page, 'buyer')).getByRole('button', { name: text('shell.users.roles.remove') }),
+    )
+    const remove = await confirmation(text('shell.users.roles.confirmRemove'))
+    expect(within(remove).getByRole('button', { name: text('shell.users.roles.remove') })).toHaveStyle({
       background: designTokensFor('light').colour.danger,
     })
-    await userEvent.click(within(remove).getByRole('button', { name: 'Cancel' }))
+    await userEvent.click(within(remove).getByRole('button', { name: text('shell.users.roles.cancel') }))
 
-    await userEvent.click(within(roleRow(page, 'approver')).getByRole('button', { name: 'Give' }))
-    const give = await confirmation('Give this role?')
-    expect(within(give).getByRole('button', { name: 'Give' }).style.background).toBe('')
+    await userEvent.click(
+      within(roleRow(page, 'approver')).getByRole('button', { name: text('shell.users.roles.give') }),
+    )
+    const give = await confirmation(text('shell.users.roles.confirmGive'))
+    expect(within(give).getByRole('button', { name: text('shell.users.roles.give') }).style.background).toBe('')
   })
 
   it('shows that an administrator cannot remove their own administrator role on a 409', async () => {
@@ -208,13 +225,13 @@ describe('UserPage', () => {
     const page = await openAnn()
     await within(page).findByText('Purchasing')
 
-    await userEvent.click(within(roleRow(page, 'buyer')).getByRole('button', { name: 'Remove' }))
-    const dialog = await confirmation('Remove this role?')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Remove' }))
-
-    expect(await screen.findByTestId('user-roles-problem')).toHaveTextContent(
-      'An administrator cannot remove their own administrator role.',
+    await userEvent.click(
+      within(roleRow(page, 'buyer')).getByRole('button', { name: text('shell.users.roles.remove') }),
     )
+    const dialog = await confirmation(text('shell.users.roles.confirmRemove'))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.users.roles.remove') }))
+
+    expect(await screen.findByTestId('user-roles-problem')).toHaveTextContent(text('shell.users.roles.conflict'))
   })
 
   it('asks for a new sign-in on a 403', async () => {
@@ -222,20 +239,20 @@ describe('UserPage', () => {
     const page = await openAnn()
     await within(page).findByText('Purchasing')
 
-    await userEvent.click(within(roleRow(page, 'administrator')).getByRole('button', { name: 'Give' }))
-    const dialog = await confirmation('Give this role?')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Give' }))
-
-    expect(await screen.findByTestId('user-roles-problem')).toHaveTextContent(
-      'Sign in again to change a platform role.',
+    await userEvent.click(
+      within(roleRow(page, 'administrator')).getByRole('button', { name: text('shell.users.roles.give') }),
     )
+    const dialog = await confirmation(text('shell.users.roles.confirmGive'))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.users.roles.give') }))
+
+    expect(await screen.findByTestId('user-roles-problem')).toHaveTextContent(text('shell.users.roles.forbidden'))
   })
 
   it('says the page is for administrators when the roles route answers 403', async () => {
     stubRoles(undefined, () => new Response(null, { status: 403 }))
     renderPage()
 
-    expect(await screen.findByTestId('users-forbidden')).toHaveTextContent('This page is for administrators.')
+    expect(await screen.findByTestId('users-forbidden')).toHaveTextContent(text('shell.users.forbidden'))
     expect(screen.queryByTestId('user-roles')).toBeNull()
   })
 
@@ -254,11 +271,14 @@ describe('UserPage', () => {
     expect(section.getByRole('heading', { name: 'Purchasing' })).toBeVisible()
     expect(within(page).queryByRole('link', { name: 'Purchasing' })).not.toBeInTheDocument()
     // The button has an address, so it is a link element, which Ctrl+click opens in a new tab.
-    expect(section.getByRole('link', { name: 'Open in Studio' })).toHaveAttribute('href', '/studio?app=Purchasing')
+    expect(section.getByRole('link', { name: text('shell.studio.openInStudio') })).toHaveAttribute(
+      'href',
+      '/studio?app=Purchasing',
+    )
     // The platform's section has no application to open, so it has no button.
-    const platform = within(page).getByRole('region', { name: 'Platform' })
-    expect(within(platform).queryByRole('link', { name: 'Open in Studio' })).not.toBeInTheDocument()
-    expect(within(page).getAllByRole('link', { name: 'Open in Studio' })).toHaveLength(1)
+    const platform = within(page).getByRole('region', { name: text('shell.users.roles.platform') })
+    expect(within(platform).queryByRole('link', { name: text('shell.studio.openInStudio') })).not.toBeInTheDocument()
+    expect(within(page).getAllByRole('link', { name: text('shell.studio.openInStudio') })).toHaveLength(1)
   })
 
   it('leaves the section titles plain text, with no Open in Studio button, for a reader who may not use Studio', async () => {
@@ -268,7 +288,7 @@ describe('UserPage', () => {
     expect(await within(page).findByRole('heading', { name: 'Purchasing' })).toBeVisible()
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/me', expect.anything()))
     expect(within(page).queryByRole('link')).not.toBeInTheDocument()
-    expect(within(page).queryByRole('link', { name: 'Open in Studio' })).not.toBeInTheDocument()
+    expect(within(page).queryByRole('link', { name: text('shell.studio.openInStudio') })).not.toBeInTheDocument()
   })
 
   it('leaves the section of an application that is not active plain text, even for a reader who may use Studio', async () => {
@@ -282,7 +302,9 @@ describe('UserPage', () => {
     expect(within(page).queryByRole('link', { name: gone })).not.toBeInTheDocument()
     // The active application keeps its button, and the section of this one has none.
     expect(
-      within(within(page).getByRole('region', { name: gone })).queryByRole('link', { name: 'Open in Studio' }),
+      within(within(page).getByRole('region', { name: gone })).queryByRole('link', {
+        name: text('shell.studio.openInStudio'),
+      }),
     ).not.toBeInTheDocument()
   })
 })

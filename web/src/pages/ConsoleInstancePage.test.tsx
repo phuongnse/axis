@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { expectTitleAloneInBand } from '../test/pageBand'
 import { ShellAsideHost } from '../test/shellAsideHost'
+import { text } from '../test/texts'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
 import { PlatformContext, type Platform } from './context'
@@ -139,15 +140,22 @@ describe('ConsoleInstancePage', () => {
     const step = await screen.findByTestId('rf__node-managerApproval')
     expect(fetchMock.mock.calls[0]).toEqual([`/api/console/instances/${instanceId}`, expect.anything()])
     expect(within(step).getByText('managerApproval')).toBeVisible()
-    expect(within(step).getByRole('img', { name: 'Failed' })).toHaveAttribute('data-tone', 'danger')
+    expect(within(step).getByRole('img', { name: text('shell.inspector.runStates.failed') })).toHaveAttribute(
+      'data-tone',
+      'danger',
+    )
     expect(within(step).getByRole('button', { name: 'managerApproval' })).toHaveAttribute('aria-current', 'true')
     expect(screen.queryByText('purchaseRequest.managerApproval')).toBeNull()
     expect(screen.queryByText('Approve')).toBeNull()
 
-    await userEvent.click(screen.getByRole('tab', { name: 'History' }))
+    await userEvent.click(screen.getByRole('tab', { name: text('shell.inspector.tabs.history') }))
 
     const history = within(screen.getByTestId('inspector-history'))
-    expect(history.getByText('createOrder (Purchasing) has an unknown outcome.')).toBeVisible()
+    expect(
+      history.getByText(
+        text('shell.inspector.happened.callUnknown', { operation: 'createOrder', target: 'Purchasing' }),
+      ),
+    ).toBeVisible()
     expect(history.queryByText('System.InvalidOperationException')).toBeNull()
     expect(history.queryByText('Input: Hidden')).toBeNull()
     expect(within(screen.getByTestId('inspector-failure')).getByText(/System.InvalidOperationException/)).toBeVisible()
@@ -175,10 +183,13 @@ describe('ConsoleInstancePage', () => {
 
     const panel = within(await screen.findByTestId('inspector-step-run'))
     expect(panel.getByRole('heading', { name: 'managerApproval' })).toBeVisible()
-    expect(panel.getByText('Failed').closest('[data-tone]')).toHaveAttribute('data-tone', 'danger')
+    expect(panel.getByText(text('shell.inspector.runStates.failed')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'danger',
+    )
     expect(panel.getByText('ChildJob')).toBeVisible()
     expect(panel.queryByRole('link', { name: 'ChildJob' })).toBeNull()
-    await userEvent.click(panel.getByRole('tab', { name: 'Error' }))
+    await userEvent.click(panel.getByRole('tab', { name: text('shell.inspector.run.tabs.error') }))
     expect(panel.getByText('System.InvalidOperationException')).toBeVisible()
   })
 
@@ -190,8 +201,11 @@ describe('ConsoleInstancePage', () => {
 
     const heading = within(screen.getByTestId('page-heading'))
     expect(await heading.findByRole('heading', { level: 1, name: 'PurchaseRequestApproval' })).toBeVisible()
-    expect(heading.getByText('Process')).toBeVisible()
-    expect(heading.getByText('Failed').closest('[data-tone]')).toHaveAttribute('data-tone', 'danger')
+    expect(heading.getByText(text('shell.inspector.process'))).toBeVisible()
+    expect(heading.getByText(text('shell.inspector.states.failed')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'danger',
+    )
   })
 
   it('shows the instance in parts: its facts, then the tabs, with a rule before every part but the first', async () => {
@@ -226,10 +240,10 @@ describe('ConsoleInstancePage', () => {
 
     await userEvent.click(await screen.findByTestId('inspector-command-retry'))
     const dialog = await screen.findByRole('dialog')
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Reason' }), {
+    fireEvent.change(within(dialog).getByRole('textbox', { name: text('shell.inspector.commands.reason') }), {
       target: { value: 'The manager is set now' },
     })
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Send' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.inspector.commands.send') }))
 
     await waitFor(() => expect(screen.queryByTestId('inspector-command-retry')).toBeNull())
     const post = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')!
@@ -242,7 +256,7 @@ describe('ConsoleInstancePage', () => {
     renderPage()
 
     const message = await screen.findByTestId('console-instance-not-found')
-    expect(within(message).getByText('This instance does not exist.')).toBeVisible()
+    expect(within(message).getByText(text('shell.console.instance.notFound'))).toBeVisible()
   })
 
   it('shows the forbidden page on a 403', async () => {
@@ -250,7 +264,7 @@ describe('ConsoleInstancePage', () => {
     renderPage()
 
     const forbidden = await screen.findByTestId('console-forbidden')
-    expect(within(forbidden).getByText('This page is for operators.')).toBeVisible()
+    expect(within(forbidden).getByText(text('shell.console.forbidden'))).toBeVisible()
   })
 
   it('shows an error when the instance cannot be loaded', async () => {
