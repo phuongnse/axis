@@ -2933,7 +2933,7 @@ describe('StudioPage publishing', () => {
       const fetchMock = stubCreate(201)
       renderPage()
 
-      await fillDialog('Language', 'de', 'Locale')
+      await fillDialog(text('shell.studio.nav.kindOne.text'), 'de', text('shell.studio.newResource.locale'))
 
       await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(`resource=${newId}`))
       const [, init] = fetchMock.mock.calls.find(([, call]) => call?.method === 'POST')!
@@ -2954,7 +2954,11 @@ describe('StudioPage publishing', () => {
       const fetchMock = stubCreate(201)
       renderPage()
 
-      await fillDialog('Webhook', 'NoteClosedChat', 'Name')
+      await fillDialog(
+        text('shell.studio.nav.kindOne.webhook'),
+        'NoteClosedChat',
+        text('shell.studio.newResource.name'),
+      )
 
       await waitFor(() => expect(fetchMock.mock.calls.map(([, call]) => call?.method)).toContain('POST'))
       const [, init] = fetchMock.mock.calls.find(([, call]) => call?.method === 'POST')!
@@ -2980,7 +2984,7 @@ describe('StudioPage publishing', () => {
       )
       renderPage()
 
-      await fillDialog('Language', 'vi', 'Locale')
+      await fillDialog(text('shell.studio.nav.kindOne.text'), 'vi', text('shell.studio.newResource.locale'))
 
       await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(`resource=${newId}`))
       const [, init] = fetchMock.mock.calls.find(([, call]) => call?.method === 'POST')!
@@ -2994,7 +2998,7 @@ describe('StudioPage publishing', () => {
       stubCreate(409)
       renderPage()
 
-      await fillDialog('Entity', 'CostCentre', 'Name')
+      await fillDialog(text('shell.studio.nav.kindOne.entity'), 'CostCentre', text('shell.studio.newResource.name'))
 
       expect(await screen.findByText(text('shell.studio.newResource.exists'))).toBeInTheDocument()
       expect(screen.getByRole('textbox', { name: text('shell.studio.newResource.name') })).toBeInTheDocument()
@@ -3005,7 +3009,7 @@ describe('StudioPage publishing', () => {
       stubCreate(400)
       renderPage()
 
-      await fillDialog('Entity', 'Cost Centre', 'Name')
+      await fillDialog(text('shell.studio.nav.kindOne.entity'), 'Cost Centre', text('shell.studio.newResource.name'))
 
       expect(await screen.findByText(/This name or locale is not allowed/)).toBeInTheDocument()
     })

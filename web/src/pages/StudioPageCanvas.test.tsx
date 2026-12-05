@@ -291,18 +291,18 @@ describe('the Design tab of a page', () => {
     expect(posts).toEqual([content([{ type: 'kpi' }])])
     expect(within(canvas).queryByTestId('chart-widget')).not.toBeInTheDocument()
 
-    await openTab('Form')
+    await openTab(text('shell.studio.form'))
     await chooseOption(
       'chart',
       await screen.findByRole('combobox', { name: text('shell.studio.page.addWidget') }).then(selectRoot),
     )
-    await openTab('Design')
+    await openTab(text('shell.studio.design'))
     expect(await screen.findByTestId('chart-widget')).toHaveTextContent('Requests by status')
     expect(posts.at(-1)!.widgets.map((widget) => widget.type)).toEqual(['kpi', 'chart'])
 
-    await openTab('JSON')
+    await openTab(text('shell.studio.json'))
     await editJson(JSON.stringify(content([{ type: 'kpi' }])))
-    await openTab('Design')
+    await openTab(text('shell.studio.design'))
     await waitFor(() => expect(posts.at(-1)!.widgets).toEqual([{ type: 'kpi' }]))
     await waitFor(() => expect(screen.queryByTestId('chart-widget')).not.toBeInTheDocument())
     expect(screen.getByTestId('kpi-tile')).toBeInTheDocument()
@@ -314,9 +314,9 @@ describe('the Design tab of a page', () => {
     const { fetchMock } = stub(content([{ type: 'kpi', navigate: { page: 'Tickets' } }]))
     renderEditor()
 
-    await openTab('Form')
+    await openTab(text('shell.studio.form'))
     await screen.findByTestId('studio-page-editor')
-    await openTab('Design')
+    await openTab(text('shell.studio.design'))
     const canvas = await screen.findByTestId('studio-page-canvas')
     const button = await within(canvas).findByRole('button', { name: 'Show tickets' })
     expect(within(canvas).queryByRole('link')).not.toBeInTheDocument()
@@ -334,9 +334,9 @@ describe('the Design tab of a page', () => {
     stub(content([{ type: 'kpi' }, { type: 'columns' }]))
     renderEditor()
 
-    await openTab('Form')
+    await openTab(text('shell.studio.form'))
     await screen.findByTestId('studio-page-editor')
-    await openTab('Design')
+    await openTab(text('shell.studio.design'))
     const box = await screen.findByTestId('studio-canvas-placeholder')
     expect(box).toHaveTextContent(text('shell.studio.design.placeholder'))
     expect(within(box).getByTestId('studio-canvas-placeholder-type')).toHaveTextContent('columns')
@@ -351,9 +351,9 @@ describe('the Design tab of a page', () => {
     )
     renderEditor()
 
-    await openTab('Form')
+    await openTab(text('shell.studio.form'))
     await screen.findByTestId('studio-page-editor')
-    await openTab('Design')
+    await openTab(text('shell.studio.design'))
     expect(await screen.findByTestId('studio-canvas-cannot-draw')).toHaveTextContent(
       text('shell.studio.design.cannotDraw'),
     )
@@ -365,9 +365,9 @@ describe('the Design tab of a page', () => {
     stub(content([{ type: 'kpi' }]), () => new Response(null, { status: 500 }))
     renderEditor()
 
-    await openTab('Form')
+    await openTab(text('shell.studio.form'))
     await screen.findByTestId('studio-page-editor')
-    await openTab('Design')
+    await openTab(text('shell.studio.design'))
     expect(await screen.findByTestId('studio-canvas-failed')).toHaveTextContent(text('shell.studio.design.loadFailed'))
   })
 
@@ -377,9 +377,9 @@ describe('the Design tab of a page', () => {
     )
     renderEditor()
 
-    await openTab('Form')
+    await openTab(text('shell.studio.form'))
     await screen.findByTestId('studio-page-editor')
-    await openTab('Design')
+    await openTab(text('shell.studio.design'))
     const canvas = await screen.findByTestId('studio-page-canvas')
     await within(canvas).findByTestId('chart-widget')
     const marked = within(canvas).getByRole('group', { name: 'chart, has problems' })
@@ -400,9 +400,9 @@ describe('the Design tab of a page', () => {
     })
     renderEditor()
 
-    await openTab('Form')
+    await openTab(text('shell.studio.form'))
     await screen.findByTestId('studio-page-editor')
-    await openTab('Design')
+    await openTab(text('shell.studio.design'))
     const canvas = await screen.findByTestId('studio-page-canvas')
     const box = await within(canvas).findByTestId('studio-canvas-placeholder')
     expect(box).toHaveTextContent(text('shell.studio.design.placeholder'))
@@ -426,9 +426,9 @@ describe('the Design tab of a page', () => {
     stub(content([{ type: 'columns' }]), (draft) => respond({ ...metadataOf(draft), widgets: [columns] }, []))
     renderEditor()
 
-    await openTab('Form')
+    await openTab(text('shell.studio.form'))
     await screen.findByTestId('studio-page-editor')
-    await openTab('Design')
+    await openTab(text('shell.studio.design'))
     const canvas = await screen.findByTestId('studio-page-canvas')
     const cells = await within(canvas).findAllByTestId('column')
     expect(cells[0]).toHaveStyle({ gridColumn: 'span 4' })
@@ -446,9 +446,9 @@ describe('the Design tab of a page', () => {
     async function openDesign(widgets: Record<string, unknown>[]) {
       const stubbed = stub(content(widgets))
       renderEditor()
-      await openTab('Form')
+      await openTab(text('shell.studio.form'))
       await screen.findByTestId('studio-page-editor')
-      await openTab('Design')
+      await openTab(text('shell.studio.design'))
       const design = await screen.findByTestId('studio-page-design')
       await within(design).findByTestId('kpi-tile')
       return { ...stubbed, design }
@@ -526,8 +526,8 @@ describe('the Design tab of a page', () => {
       await screen.findByTestId('chart-widget')
       await userEvent.click(within(design).getByTestId('chart-widget'))
 
-      await openTab('Form')
-      await openTab('Design')
+      await openTab(text('shell.studio.form'))
+      await openTab(text('shell.studio.design'))
 
       const again = await screen.findByTestId('studio-page-design')
       await within(again).findByTestId('chart-widget')
@@ -542,9 +542,9 @@ describe('the Design tab of a page', () => {
     ) {
       const stubbed = stub(content(widgets), answer)
       renderEditor()
-      await openTab('Form')
+      await openTab(text('shell.studio.form'))
       await screen.findByTestId('studio-page-editor')
-      await openTab('Design')
+      await openTab(text('shell.studio.design'))
       const design = await screen.findByTestId('studio-page-design')
       await within(design).findByTestId('chart-widget')
       return { ...stubbed, design }
@@ -662,9 +662,9 @@ describe('the Design tab of a page', () => {
           return base(input, init)
         })
         renderEditor()
-        await openTab('Form')
+        await openTab(text('shell.studio.form'))
         await screen.findByTestId('studio-page-editor')
-        await openTab('Design')
+        await openTab(text('shell.studio.design'))
         const design = await screen.findByTestId('studio-page-design')
         const canvas = within(design).getByTestId('studio-page-canvas')
         await within(design).findByTestId('chart-widget')
@@ -743,9 +743,9 @@ describe('the Design tab of a page', () => {
     async function openActions() {
       const stubbed = stub(content(draftWidgets), answer)
       renderEditor()
-      await openTab('Form')
+      await openTab(text('shell.studio.form'))
       await screen.findByTestId('studio-page-editor')
-      await openTab('Design')
+      await openTab(text('shell.studio.design'))
       const design = await screen.findByTestId('studio-page-design')
       await within(design).findByTestId('kpi-tile')
       await waitFor(() => expect(design.querySelector('[data-action="rowActions/0"]')).not.toBeNull())
@@ -911,9 +911,9 @@ describe('the Design tab of a page', () => {
     async function openDesign(widgets: Record<string, unknown>[]) {
       const stubbed = stub(content(widgets))
       renderEditor()
-      await openTab('Form')
+      await openTab(text('shell.studio.form'))
       await screen.findByTestId('studio-page-editor')
-      await openTab('Design')
+      await openTab(text('shell.studio.design'))
       const design = await screen.findByTestId('studio-design-panel')
       await screen.findByTestId('studio-page-canvas')
       return { ...stubbed, design, palette: within(within(design).getByTestId('studio-palette')) }
@@ -982,7 +982,7 @@ describe('the Design tab of a page', () => {
 
       const button = palette.getByTestId('studio-palette-table')
       expect(button).toBeDisabled()
-      expect(button).toHaveAccessibleDescription('The page already holds a table. A page holds at most one.')
+      expect(button).toHaveAccessibleDescription(text('shell.studio.palette.oneTable'))
       expect(palette.getByTestId('studio-palette-kpi')).toBeEnabled()
     })
 
@@ -993,7 +993,7 @@ describe('the Design tab of a page', () => {
       for (const type of ['section', 'columns', 'tabs']) {
         const button = palette.getByTestId(`studio-palette-${type}`)
         expect(button).toBeDisabled()
-        expect(button).toHaveAccessibleDescription('A container here would nest past level 4.')
+        expect(button).toHaveAccessibleDescription(text('shell.studio.palette.tooDeep'))
       }
       expect(palette.getByTestId('studio-palette-kpi')).toBeEnabled()
     })
@@ -1005,9 +1005,9 @@ describe('the Design tab of a page', () => {
     async function openDesign(widgets: Record<string, unknown>[]) {
       const stubbed = stub(content(widgets))
       renderEditor()
-      await openTab('Form')
+      await openTab(text('shell.studio.form'))
       await screen.findByTestId('studio-page-editor')
-      await openTab('Design')
+      await openTab(text('shell.studio.design'))
       const design = await screen.findByTestId('studio-design-panel')
       await screen.findByTestId('studio-page-canvas')
       return { ...stubbed, design, palette: within(within(design).getByTestId('studio-palette')) }
@@ -1035,7 +1035,7 @@ describe('the Design tab of a page', () => {
       expect(
         within(design).queryByTestId('studio-widget-/widgets/0/widgets/0/widgets/0/widgets/1'),
       ).not.toBeInTheDocument()
-      await openTab('JSON')
+      await openTab(text('shell.studio.json'))
       expect(JSON.parse(await jsonText())).toEqual(content(nest))
     })
 
@@ -1123,9 +1123,9 @@ describe('the Design tab of a page', () => {
     async function openDesign(widgets: Record<string, unknown>[], provided: StudioNames = bound) {
       const stubbed = stub(content(widgets))
       renderEditor(provided)
-      await openTab('Form')
+      await openTab(text('shell.studio.form'))
       await screen.findByTestId('studio-page-editor')
-      await openTab('Design')
+      await openTab(text('shell.studio.design'))
       const design = await screen.findByTestId('studio-design-panel')
       await screen.findByTestId('studio-page-canvas')
       return { ...stubbed, design, data: within(within(design).getByTestId('studio-data-panel')) }
@@ -1242,7 +1242,7 @@ describe('the Design tab of a page', () => {
       const choice = await screen.findByTestId('studio-binding-choice')
       const table = within(choice).getByTestId('studio-binding-table')
       expect(table).toBeDisabled()
-      expect(table).toHaveAccessibleDescription('The page already holds a table. A page holds at most one.')
+      expect(table).toHaveAccessibleDescription(text('shell.studio.palette.oneTable'))
       expect(within(choice).getByTestId('studio-binding-form')).toBeEnabled()
     })
   })
@@ -1253,9 +1253,9 @@ describe('the Design tab of a page', () => {
     async function openDesign(widgets: Record<string, unknown>[]) {
       const stubbed = stub(content(widgets))
       renderEditor()
-      await openTab('Form')
+      await openTab(text('shell.studio.form'))
       await screen.findByTestId('studio-page-editor')
-      await openTab('Design')
+      await openTab(text('shell.studio.design'))
       const design = await screen.findByTestId('studio-design-panel')
       await screen.findByTestId('studio-page-canvas')
       return { ...stubbed, design, palette: within(within(design).getByTestId('studio-palette')) }
@@ -1292,7 +1292,7 @@ describe('the Design tab of a page', () => {
     }
 
     async function expectDraftUnchanged(widgets: Record<string, unknown>[]) {
-      await openTab('JSON')
+      await openTab(text('shell.studio.json'))
       expect(JSON.parse(await jsonText())).toEqual(content(widgets))
     }
 
