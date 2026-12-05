@@ -4,7 +4,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { designTokensFor } from '../platform/designTokens'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
-import { buttonVariant } from '../test/antd'
+import { buttonVariant, dialogBox } from '../test/antd'
 import { text } from '../test/texts'
 import { EntityMigrationQuestions } from './EntityMigrationQuestions'
 
@@ -50,5 +50,33 @@ describe('the removal question', () => {
     expect(buttonVariant(keep)).toBe('solid')
     expect(buttonVariant(drop)).toBe('text')
     expect(drop).toHaveStyle({ color: designTokensFor('light').colour.dangerText })
+  })
+})
+
+describe('the dialog width', () => {
+  function renderQuestion(question: Parameters<typeof EntityMigrationQuestions>[0]['questions'][number]) {
+    render(
+      <ThemeModeProvider initialMode="light">
+        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+          <EntityMigrationQuestions questions={[question]} onDone={vi.fn()} onCancel={vi.fn()} />
+        </TextProvider>
+      </ThemeModeProvider>,
+    )
+  }
+
+  it('opens a convert question, which asks for an expression, at the medium width', () => {
+    renderQuestion({ type: 'convert', origin: 'code', field: 'code', reason: 'type' })
+
+    expect(dialogBox(screen.getByRole('dialog'))).toHaveStyle({
+      width: `${designTokensFor('light').size.dialog.medium}px`,
+    })
+  })
+
+  it('opens a rename question, which has no field, at the small width', () => {
+    renderQuestion({ type: 'rename', from: 'a', to: 'b' })
+
+    expect(dialogBox(screen.getByRole('dialog'))).toHaveStyle({
+      width: `${designTokensFor('light').size.dialog.small}px`,
+    })
   })
 })

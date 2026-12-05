@@ -183,7 +183,7 @@ function Point({ value }: { value: string }) {
       )}
       <Modal
         open={open}
-        width={size.dialog.small}
+        width={size.dialog.medium}
         title={t('shell.studio.contract.relaxTitle')}
         footer={
           <DialogFooter

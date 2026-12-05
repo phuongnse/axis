@@ -200,7 +200,7 @@ function SetKeyDialog({
   return (
     <Modal
       open
-      width={size.dialog.small}
+      width={size.dialog.medium}
       title={title}
       footer={
         <DialogFooter

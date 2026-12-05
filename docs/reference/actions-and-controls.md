@@ -448,12 +448,12 @@ A thing opens at one of three levels, chosen by what the person does, never by t
 
 These rules hold for every dialog, through the shared `ConfigProvider`.
 
-- **Three sizes, by what a dialog holds:** `small` for a confirmation or one question, `medium` for a
-  short form of two to six fields, and `large` for content that needs the width, such as a list to
-  choose from or an import's preview. There is no larger size, because what needs more is a page. At
-  narrow width every dialog takes the window's width less its `spacing-xl` margins. The size is a
-  token that a dialog names, never a width of its own. A Vitest test fails on a dialog that names no
-  size token.
+- **Three sizes, by what a dialog holds:** `small` only for a confirmation or a notice with no field, such as
+  Remove, Delete, Discard or Revoke. `medium` for every form, from one field to six, such as a name or a
+  reason, and for a confirmation that asks for a typed value. `large` for content that needs the width, such
+  as a list to choose from or an import's preview. There is no larger size, because what needs more is a page.
+  At narrow width every dialog takes the window's width less its `spacing-xl` margins. The size is a token
+  that a dialog names, never a width of its own. A Vitest test fails on a dialog that names no size token.
 - **Its place and height.** A dialog opens centred in the window and is as tall as its content, at
   most the window less its `spacing-xl` margins. Its body scrolls while its title and buttons stay, and it
   stops at its end, as a [scroll area](#scroll-areas) does.

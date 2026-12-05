@@ -33,8 +33,6 @@ interface ReasonDialogProps {
   maxLength?: number
   /** The text the field starts with, such as the current name in a rename. Defaults to empty. */
   initialValue?: string
-  /** The width of the dialog, as a size token of the dialog. Defaults to `small`. */
-  size?: 'small' | 'medium'
   /** What the dialog shows when the command fails with no answer from the server. */
   failedText?: string
 }
@@ -59,7 +57,6 @@ export function ReasonDialog({
   tooLongMessage,
   maxLength = 500,
   initialValue,
-  size: dialogSize = 'small',
   failedText,
 }: ReasonDialogProps) {
   const t = useText()
@@ -90,7 +87,7 @@ export function ReasonDialog({
   return (
     <Modal
       open
-      width={dialogSize === 'medium' ? size.dialog.medium : size.dialog.small}
+      width={size.dialog.medium}
       title={title}
       footer={
         <DialogFooter

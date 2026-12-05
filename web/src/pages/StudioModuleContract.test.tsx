@@ -4,10 +4,11 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import platformVietnamese from '../../../src/Axis.Presentation/Texts/vi.json'
+import { designTokensFor } from '../platform/designTokens'
 import { TextProvider } from '../platform/TextProvider'
 import { StudioConnectionContext } from '../platform/studioConnection'
 import { ThemeModeProvider } from '../platform/theme'
-import { buttonColor, buttonVariant, chooseOption, formItem } from '../test/antd'
+import { buttonColor, buttonVariant, chooseOption, dialogBox, formItem } from '../test/antd'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { followLink, renderGuarded } from '../test/leaveGuard'
 import { text } from '../test/texts'
@@ -561,6 +562,16 @@ describe('StudioModuleContract', () => {
     function okButton() {
       return within(screen.getByRole('dialog')).getByRole('button', { name: text('shell.studio.contract.relax') })
     }
+
+    it('opens the relax dialog at the medium width, since it asks for a reason', async () => {
+      renderRelax(manifestWith([{ id: 'checklists', version: '^1.0.0' }]))
+
+      await openRelax()
+
+      expect(dialogBox(screen.getByRole('dialog'))).toHaveStyle({
+        width: `${designTokensFor('light').size.dialog.medium}px`,
+      })
+    })
 
     it('keeps Relax on, and a click with a blank or whitespace-only reason asks for a reason and sends no write', async () => {
       const { patches } = renderRelax(manifestWith([{ id: 'checklists', version: '^1.0.0' }]))

@@ -529,7 +529,7 @@ export function CellTenantPage() {
       {confirming && (
         <Modal
           open
-          width={size.dialog.small}
+          width={confirming === 'delete' ? size.dialog.medium : size.dialog.small}
           data-testid="cell-tenant-confirm"
           title={t(actionTexts[confirming].confirm).replace('{tenant}', id)}
           footer={
