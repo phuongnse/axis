@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axis.Configuration.Tests;
 using Axis.Data.Audit;
+using Axis.Hosting.Problems;
 using Axis.Processes.Instances;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.TaskApiFixture;
@@ -133,6 +134,8 @@ public sealed class TaskCompletionTests(TaskApiFixture fixture) : IClassFixture<
         using var response = await CompleteAsync(maria, task, TenantA, """{ "outcome": "settle" }""");
 
         using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.BadRequest);
+        Assert.Equal(ProblemTypes.InvalidRequest.TypeUri, problem.RootElement.GetProperty("type").GetString());
+        Assert.Equal("One or more validation errors occurred.", problem.RootElement.GetProperty("title").GetString());
         var errors = problem.RootElement.GetProperty("errors");
         Assert.Equal(["/values/comment"], errors.EnumerateObject().Select(property => property.Name));
         Assert.Equal(["Required."], errors.GetProperty("/values/comment").EnumerateArray().Select(message => message.GetString()));
@@ -283,6 +286,23 @@ public sealed class TaskCompletionTests(TaskApiFixture fixture) : IClassFixture<
 
         using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Forbidden);
         Assert.Equal("This task is assigned to someone else.", problem.RootElement.GetProperty("title").GetString());
+        Assert.Equal(ProblemTypes.NotAssignee.TypeUri, problem.RootElement.GetProperty("type").GetString());
+        Assert.Equal(waiting, await fixture.SnapshotAsync(TenantA, instance));
+    }
+
+    [Fact]
+    public async Task A_completion_with_a_stale_version_is_409_with_the_stale_version_type()
+    {
+        var (task, _, instance) = await CreateTaskAsync(TenantA, "Decide");
+        var waiting = await fixture.SnapshotAsync(TenantA, instance);
+        using var maria = fixture.CreateClient().SignedInAs("maria");
+
+        using var response = await CompleteAsync(
+            maria, task, TenantA, """{ "outcome": "approve", "values": { "comment": "Fine" }, "version": 99 }""");
+
+        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Conflict);
+        Assert.Equal(ProblemTypes.StaleVersion.TypeUri, problem.RootElement.GetProperty("type").GetString());
+        Assert.Equal(["/version"], problem.RootElement.GetProperty("errors").EnumerateObject().Select(property => property.Name));
         Assert.Equal(waiting, await fixture.SnapshotAsync(TenantA, instance));
     }
 

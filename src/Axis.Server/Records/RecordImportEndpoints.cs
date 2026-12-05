@@ -1,6 +1,7 @@
 using Axis.Configuration.Model;
 using Axis.Core.Tenancy;
 using Axis.Data.Records;
+using Axis.Hosting.Problems;
 using Axis.Policy;
 using Axis.Processes.Work;
 using Axis.Server.Applications;
@@ -79,17 +80,17 @@ internal static class RecordImportEndpoints
 
         if (key is not null && !model.Fields.Any(field => field.Unique && field.HasColumn && field.Name.Equals(key, StringComparison.OrdinalIgnoreCase)))
         {
-            return Results.ValidationProblem(new Dictionary<string, string[]> { ["key"] = ["Must be the name of a unique field of the entity."] });
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, new Dictionary<string, string[]> { ["key"] = ["Must be the name of a unique field of the entity."] });
         }
 
         if (Format(request) is not { } format)
         {
-            return Results.Problem(statusCode: StatusCodes.Status415UnsupportedMediaType, title: "The request body must be text/csv or an xlsx workbook.");
+            return ProblemAnswer.Of(ProblemTypes.UnsupportedMediaType, "The request body must be text/csv or an xlsx workbook.");
         }
 
         if (await ReadFileAsync(request, settings.MaxBytes, cancellationToken) is not { } file)
         {
-            return Results.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: "The file is larger than the import limit.");
+            return ProblemAnswer.Of(ProblemTypes.ContentTooLarge, "The file is larger than the import limit.");
         }
 
         var tenantId = (tenants.Current ?? throw new InvalidOperationException("No tenant context is set.")).TenantId;
@@ -202,12 +203,12 @@ internal static class RecordImportEndpoints
 
         if (queued == RecordImportCommitQueued.WrongState)
         {
-            return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "Only a checked import with no commit queued can be committed.");
+            return ProblemAnswer.Of(ProblemTypes.StateConflict, "Only a checked import with no commit queued can be committed.");
         }
 
         if (queued == RecordImportCommitQueued.FileDeleted)
         {
-            return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "The file of this import was deleted.");
+            return ProblemAnswer.Of(ProblemTypes.StateConflict, "The file of this import was deleted.");
         }
 
         var import = await RecordImports.FindAsync(connection, importId, application.Manifest.Id, model.Id, user.Id, cancellationToken)
@@ -273,7 +274,7 @@ internal static class RecordImportEndpoints
     }
 
     private static IResult ImportNotFound() =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "No import has this id.");
+        ProblemAnswer.Of(ProblemTypes.NotFound, "No import has this id.");
 }
 
 /// <summary>

@@ -5,7 +5,6 @@ import { ConfigProvider } from 'antd'
 import { useState, type ReactNode } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import raw from '../../../src/Axis.Configuration/Schemas/process.schema.json'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import type { StudioNames } from '../platform/studio'
 import { TextProvider } from '../platform/TextProvider'
 import { setAt } from '../platform/jsonPatch'
@@ -21,6 +20,8 @@ import {
   optionTexts,
   selectRoot,
 } from '../test/antd'
+import { escapeRegExp } from '../test/textPattern'
+import { platformCatalog, text, type TextKey } from '../test/texts'
 import { ExpressionCheckContext } from './expressionCheckContext'
 import { forbiddenOperationKeys, operationJsonOnlyKeys, withOperation } from './operationKeys'
 import { ProcessEditor } from './ProcessEditor'
@@ -179,7 +180,7 @@ function renderEditor(known = true, value: Record<string, unknown> = process, on
     <ConfigProvider componentDisabled={readOnly}>
       <ThemeModeProvider>
         <ThemeRoot>
-          <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+          <TextProvider catalogs={[platformCatalog]} development={false}>
             {known ? (
               <ExpressionCheckContext.Provider
                 value={{ application: 'Shop', resourceId: '4b60c03e', kind: 'process', draft: () => value, names }}
@@ -221,7 +222,7 @@ function renderStateful() {
   render(
     <ThemeModeProvider>
       <ThemeRoot>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+        <TextProvider catalogs={[platformCatalog]} development={false}>
           <Harness />
         </TextProvider>
       </ThemeRoot>
@@ -229,19 +230,33 @@ function renderStateful() {
   )
 }
 
-/** Replaces the text of the expression editor in the field with the test id. */
-async function editExpression(fieldTestId: string, text: string) {
-  const box = within(screen.getByTestId(fieldTestId)).getByRole('textbox', { name: 'Expression' })
-  const view = EditorView.findFromDOM(box)!
-  view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } })
-  // The editor reports an edit after a short pause.
-  await waitFor(() => expect(screen.getByTestId('draft')).toHaveTextContent(`"${text}"`))
+/** The text of a field or group of the process resource, by its path under `shell.studio.field.process`. */
+function processText(path: string): string {
+  return text(`shell.studio.field.process.${path}` as TextKey)
 }
 
-/** Whether the label of the field in `scope` that starts with `text` draws the required mark, the `*` that is hidden from a screen reader. */
-function isMarked(scope: HTMLElement, text: string): boolean {
-  const found = Array.from(scope.querySelectorAll('label')).find((item) => item.textContent?.startsWith(text))
-  expect(found, text).toBeDefined()
+/**
+ * A pattern for the start of a text. A radio's name also holds its help, so a radio is matched by the start of its label.
+ */
+function startsWith(value: string): RegExp {
+  return new RegExp(`^${escapeRegExp(value)}`)
+}
+
+/** Replaces the text of the expression editor in the field with the test id. */
+async function editExpression(fieldTestId: string, value: string) {
+  const box = within(screen.getByTestId(fieldTestId)).getByRole('textbox', {
+    name: text('shell.studio.field.process.steps.input.value'),
+  })
+  const view = EditorView.findFromDOM(box)!
+  view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } })
+  // The editor reports an edit after a short pause.
+  await waitFor(() => expect(screen.getByTestId('draft')).toHaveTextContent(`"${value}"`))
+}
+
+/** Whether the label of the field in `scope` that starts with `label` draws the required mark, the `*` that is hidden from a screen reader. */
+function isMarked(scope: HTMLElement, label: string): boolean {
+  const found = Array.from(scope.querySelectorAll('label')).find((item) => item.textContent?.startsWith(label))
+  expect(found, label).toBeDefined()
   return found!.querySelector('[aria-hidden="true"]') !== null
 }
 
@@ -326,15 +341,27 @@ describe.each(['light', 'dark'])('The operation panel in %s mode', (mode) => {
     const root = screen.getByTestId('studio-field-/steps/0/operation')
     expect(root.closest(`[data-theme-mode=${mode}]`)).not.toBeNull()
     expect(root).toBeVisible()
-    expect(selectRoot(step(0).getByRole('combobox', { name: 'Operation' }))).toBeVisible()
     expect(
-      within(screen.getByTestId('studio-field-/steps/0/set/status')).getByRole('textbox', { name: 'Expression' }),
+      selectRoot(step(0).getByRole('combobox', { name: text('shell.studio.field.process.steps.operation') })),
     ).toBeVisible()
-    expect(selectRoot(step(1).getByRole('combobox', { name: 'Connector' }))).toBeVisible()
-    expect(step(1).getByRole('spinbutton', { name: 'Attempts' })).toBeVisible()
-    expect(step(1).getByRole('textbox', { name: 'Backoff' })).toBeVisible()
-    expect(selectRoot(step(2).getByRole('combobox', { name: 'Event' }))).toBeVisible()
-    expect(step(3).getByRole('textbox', { name: 'Package operation' })).toBeVisible()
+    expect(
+      within(screen.getByTestId('studio-field-/steps/0/set/status')).getByRole('textbox', {
+        name: text('shell.studio.process.expression'),
+      }),
+    ).toBeVisible()
+    expect(
+      selectRoot(step(1).getByRole('combobox', { name: text('shell.studio.field.process.steps.connector.name') })),
+    ).toBeVisible()
+    expect(
+      step(1).getByRole('spinbutton', { name: text('shell.studio.field.process.steps.retry.attempts') }),
+    ).toBeVisible()
+    expect(step(1).getByRole('textbox', { name: text('shell.studio.field.process.steps.retry.backoff') })).toBeVisible()
+    expect(
+      selectRoot(step(2).getByRole('combobox', { name: text('shell.studio.field.process.steps.event') })),
+    ).toBeVisible()
+    expect(
+      step(3).getByRole('textbox', { name: text('shell.studio.field.process.steps.packageOperation') }),
+    ).toBeVisible()
   })
 })
 
@@ -368,7 +395,7 @@ describe('The operations of the process schema', () => {
     })
 
     if (builtIn.some((item) => item.operation === operation)) {
-      await userEvent.click(step(0).getByRole('combobox', { name: 'Operation' }))
+      await userEvent.click(step(0).getByRole('combobox', { name: text('shell.studio.field.process.steps.operation') }))
       expect(optionTexts()).toContain(operation)
     }
     for (const key of allowed) {
@@ -399,59 +426,68 @@ describe('A notify step', () => {
   it('writes a recipient to its pointer and switches its kind', async () => {
     const onChange = render()
 
-    await userEvent.type(field('/steps/0/to/0/user').getByRole('textbox', { name: 'User' }), 'X')
+    await userEvent.type(
+      field('/steps/0/to/0/user').getByRole('textbox', { name: text('shell.studio.field.process.steps.to.user') }),
+      'X',
+    )
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/to/0/user', 'requesterX')
 
     // The radio input is hidden, so the click goes to its label. A radio's name holds its help, so it is matched by its start.
     const switchTo = (name: RegExp) =>
       userEvent.click(field('/steps/0/to/0').getByRole('radio', { name }).closest('label')!)
-    await switchTo(/^Role/)
+    await switchTo(startsWith(text('shell.studio.field.process.steps.to.kind.role')))
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/to/0', { role: '' })
-    await switchTo(/^Email/)
+    await switchTo(startsWith(text('shell.studio.field.process.steps.to.kind.email')))
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/to/0', { email: '' })
   })
 
   it('types a role while the names are unknown, and shows an email recipient', async () => {
     const onChange = render({ ...notify, to: [{ role: 'manager' }, { email: 'a@b.c' }] })
 
-    await userEvent.type(field('/steps/0/to/0/role').getByRole('textbox', { name: 'Role' }), 'X')
+    await userEvent.type(
+      field('/steps/0/to/0/role').getByRole('textbox', { name: text('shell.studio.field.process.steps.to.role') }),
+      'X',
+    )
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/to/0/role', 'managerX')
-    expect(field('/steps/0/to/1/email').getByRole('textbox', { name: 'Email' })).toHaveValue('a@b.c')
+    expect(
+      field('/steps/0/to/1/email').getByRole('textbox', { name: text('shell.studio.field.process.steps.to.email') }),
+    ).toHaveValue('a@b.c')
   })
 
   it('adds a recipient to the array and removes one', async () => {
     const onChange = render()
 
-    await userEvent.click(field('/steps/0/to').getByRole('button', { name: 'Add recipient' }))
+    await userEvent.click(field('/steps/0/to').getByRole('button', { name: text('shell.studio.process.addRecipient') }))
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/to', [{ user: 'requester' }, { user: '' }])
-    expect(field('/steps/0/to/0').getByRole('button', { name: 'Remove recipient' })).toBeVisible()
-    expect(field('/steps/0/to/0').queryByRole('button', { name: 'Actions' })).toBeNull()
-    await chooseRowAction(screen.getByTestId('studio-field-/steps/0/to/0'), 'Remove recipient')
+    expect(
+      field('/steps/0/to/0').getByRole('button', { name: text('shell.studio.process.removeRecipient') }),
+    ).toBeVisible()
+    expect(field('/steps/0/to/0').queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
+    await chooseRowAction(
+      screen.getByTestId('studio-field-/steps/0/to/0'),
+      text('shell.studio.process.removeRecipient'),
+    )
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/to/0', undefined)
   })
 
   it('adds the first recipient to a step that has none', async () => {
     const onChange = render({ ...notify, to: [] })
 
-    await userEvent.click(field('/steps/0/to').getByRole('button', { name: 'Add recipient' }))
+    await userEvent.click(field('/steps/0/to').getByRole('button', { name: text('shell.studio.process.addRecipient') }))
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/to', [{ user: '' }])
   })
 
   it('draws the kind as a radio group of Information, Warning and Needs action, each option with its help', () => {
-    const text = (path: string) =>
-      (platformEnglish as Record<string, string>)[`shell.studio.field.process.steps.${path}`]
     render()
 
-    const group = field('/steps/0/kind').getByRole('radiogroup', { name: text('kind') })
-    expect(group).toHaveAccessibleDescription(text('kind.help'))
-    expect(within(group).getByRole('radio', { name: /^Information/ })).toBeChecked()
-    for (const [option, name] of [
-      ['info', 'Information'],
-      ['warning', 'Warning'],
-      ['action', 'Needs action'],
-    ]) {
-      const radio = within(group).getByRole('radio', { name: new RegExp(`^${name}`) })
-      expect(radio).toHaveAccessibleDescription(text(`kind.${option}.help`))
+    const group = field('/steps/0/kind').getByRole('radiogroup', { name: processText('steps.kind') })
+    expect(group).toHaveAccessibleDescription(processText('steps.kind.help'))
+    expect(
+      within(group).getByRole('radio', { name: startsWith(text('shell.studio.field.process.steps.kind.info')) }),
+    ).toBeChecked()
+    for (const option of ['info', 'warning', 'action']) {
+      const radio = within(group).getByRole('radio', { name: startsWith(processText(`steps.kind.${option}`)) })
+      expect(radio).toHaveAccessibleDescription(processText(`steps.kind.${option}.help`))
     }
   })
 
@@ -460,19 +496,23 @@ describe('A notify step', () => {
 
     const pick = (name: RegExp) =>
       userEvent.click(field('/steps/0/kind').getByRole('radio', { name }).closest('label')!)
-    await pick(/^Needs action/)
+    await pick(startsWith(text('shell.studio.field.process.steps.kind.action')))
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/kind', 'action')
-    await pick(/^Warning/)
+    await pick(startsWith(text('shell.studio.field.process.steps.kind.warning')))
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/kind', 'warning')
   })
 
   it('removes the kind when Information is picked on a step that has one', async () => {
     const onChange = render({ ...notify, kind: 'action' })
 
-    expect(field('/steps/0/kind').getByRole('radio', { name: /^Needs action/ })).toBeChecked()
+    expect(
+      field('/steps/0/kind').getByRole('radio', {
+        name: startsWith(text('shell.studio.field.process.steps.kind.action')),
+      }),
+    ).toBeChecked()
     await userEvent.click(
       field('/steps/0/kind')
-        .getByRole('radio', { name: /^Information/ })
+        .getByRole('radio', { name: startsWith(text('shell.studio.field.process.steps.kind.info')) })
         .closest('label')!,
     )
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/kind', undefined)
@@ -481,36 +521,61 @@ describe('A notify step', () => {
   it('writes the channels in a fixed order and keeps an empty list', async () => {
     const onChange = render()
 
-    await userEvent.click(field('/steps/0/channels').getByRole('checkbox', { name: 'Email' }))
+    await userEvent.click(
+      field('/steps/0/channels').getByRole('checkbox', { name: text('shell.studio.process.channelEmail') }),
+    )
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/channels', ['inApp', 'email'])
-    await userEvent.click(field('/steps/0/channels').getByRole('checkbox', { name: 'In-app' }))
+    await userEvent.click(
+      field('/steps/0/channels').getByRole('checkbox', { name: text('shell.studio.process.channelInApp') }),
+    )
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/channels', [])
   })
 
   it('writes the subject and body keys, and the placeholder values', async () => {
     const onChange = render()
 
-    await userEvent.type(field('/steps/0/message/subject').getByRole('textbox', { name: 'Text key' }), 'X')
+    await userEvent.type(
+      field('/steps/0/message/subject').getByRole('textbox', { name: text('shell.studio.labelKey') }),
+      'X',
+    )
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/message/subject/textKey', 'sX')
-    await userEvent.type(field('/steps/0/message/body').getByRole('textbox', { name: 'Text key' }), 'X')
+    await userEvent.type(
+      field('/steps/0/message/body').getByRole('textbox', { name: text('shell.studio.labelKey') }),
+      'X',
+    )
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/message/body/textKey', 'bX')
 
-    await userEvent.type(field('/steps/0/message/values/n').getByRole('textbox', { name: 'Expression' }), 'X')
+    await userEvent.type(
+      field('/steps/0/message/values/n').getByRole('textbox', { name: text('shell.studio.process.expression') }),
+      'X',
+    )
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/message/values/n', 'numberX')
-    await userEvent.type(field('/steps/0/message/values/n').getByRole('textbox', { name: 'Placeholder' }), 'X')
+    await userEvent.type(
+      field('/steps/0/message/values/n').getByRole('textbox', { name: text('shell.studio.process.placeholder') }),
+      'X',
+    )
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/message/values', { nX: 'number' })
-    await userEvent.click(field('/steps/0/message/values').getByRole('button', { name: 'Add row' }))
+    await userEvent.click(
+      field('/steps/0/message/values').getByRole('button', { name: text('shell.studio.process.addMapping') }),
+    )
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/message/values/', '')
   })
 
   it('opens a page and writes its name and parameters', async () => {
     const onChange = render()
 
-    await userEvent.type(field('/steps/0/open/page').getByRole('textbox', { name: 'Page' }), 'X')
+    await userEvent.type(
+      field('/steps/0/open/page').getByRole('textbox', { name: text('shell.studio.field.process.steps.open.page') }),
+      'X',
+    )
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/open/page', 'PX')
-    await userEvent.click(field('/steps/0/open/parameters').getByRole('button', { name: 'Add row' }))
+    await userEvent.click(
+      field('/steps/0/open/parameters').getByRole('button', { name: text('shell.studio.process.addMapping') }),
+    )
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/open/parameters/', '')
-    await userEvent.click(field('/steps/0/open').getByRole('checkbox', { name: 'Open a page' }))
+    await userEvent.click(
+      field('/steps/0/open').getByRole('checkbox', { name: text('shell.studio.field.process.steps.open') }),
+    )
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/open', undefined)
   })
 
@@ -518,7 +583,9 @@ describe('A notify step', () => {
     const onChange = render({ ...notify, open: undefined })
 
     expect(screen.queryByTestId('studio-field-/steps/0/open/page')).toBeNull()
-    await userEvent.click(field('/steps/0/open').getByRole('checkbox', { name: 'Open a page' }))
+    await userEvent.click(
+      field('/steps/0/open').getByRole('checkbox', { name: text('shell.studio.field.process.steps.open') }),
+    )
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/open', { page: '' })
   })
 
@@ -540,9 +607,6 @@ describe('A notify step', () => {
   })
 
   describe('its fields and groups', () => {
-    const text = (path: string) =>
-      (platformEnglish as Record<string, string>)[`shell.studio.field.process.steps.${path}`]
-
     beforeEach(() => {
       render({ ...notify, to: [{ user: 'u' }, { role: 'r' }, { email: 'e' }] })
     })
@@ -554,9 +618,9 @@ describe('A notify step', () => {
       ['open', 'checkbox', 'open'],
       ['open/page', 'textbox', 'open.page'],
     ])('describes its %s field by its label and help', (pointer, role, path) => {
-      expect(field(`/steps/0/${pointer}`).getByRole(role, { name: text(path) })).toHaveAccessibleDescription(
-        text(`${path}.help`),
-      )
+      expect(
+        field(`/steps/0/${pointer}`).getByRole(role, { name: processText(`steps.${path}`) }),
+      ).toHaveAccessibleDescription(processText(`steps.${path}.help`))
     })
 
     it.each([
@@ -567,18 +631,20 @@ describe('A notify step', () => {
       ['message/values', 'message.values'],
       ['open/parameters', 'open.parameters'],
     ])('describes its %s group by its title and help', (pointer, path) => {
-      expect(field(`/steps/0/${pointer}`).getByRole('group', { name: text(path) })).toHaveAccessibleDescription(
-        text(`${path}.help`),
-      )
+      expect(
+        field(`/steps/0/${pointer}`).getByRole('group', { name: processText(`steps.${path}`) }),
+      ).toHaveAccessibleDescription(processText(`steps.${path}.help`))
     })
 
     it('draws the recipient type of each row as a radio group, each option with its help', () => {
       for (const row of ['0', '1', '2']) {
-        const group = field(`/steps/0/to/${row}`).getByRole('radiogroup', { name: text('to.kind') })
-        expect(group).toHaveAccessibleDescription(text('to.kind.help'))
+        const group = field(`/steps/0/to/${row}`).getByRole('radiogroup', {
+          name: text('shell.studio.field.process.steps.to.kind'),
+        })
+        expect(group).toHaveAccessibleDescription(text('shell.studio.field.process.steps.to.kind.help'))
         for (const option of ['user', 'role', 'email']) {
-          const radio = within(group).getByRole('radio', { name: new RegExp(`^${text(`to.kind.${option}`)}`) })
-          expect(radio).toHaveAccessibleDescription(text(`to.kind.${option}.help`))
+          const radio = within(group).getByRole('radio', { name: startsWith(processText(`steps.to.kind.${option}`)) })
+          expect(radio).toHaveAccessibleDescription(processText(`steps.to.kind.${option}.help`))
         }
       }
     })
@@ -586,19 +652,19 @@ describe('A notify step', () => {
     it('marks the recipient type, its value and the page required, and leaves Open a page unmarked', () => {
       const element = (pointer: string) => screen.getByTestId(`studio-field-${pointer}`)
 
-      expect(isMarked(element('/steps/0/to/0'), text('to.kind'))).toBe(true)
-      expect(isMarked(element('/steps/0/to/0/user'), text('to.user'))).toBe(true)
-      expect(isMarked(element('/steps/0/to/1/role'), text('to.role'))).toBe(true)
-      expect(isMarked(element('/steps/0/to/2/email'), text('to.email'))).toBe(true)
-      expect(isMarked(element('/steps/0/open/page'), text('open.page'))).toBe(true)
-      expect(isMarked(element('/steps/0/open'), text('open'))).toBe(false)
+      expect(isMarked(element('/steps/0/to/0'), text('shell.studio.field.process.steps.to.kind'))).toBe(true)
+      expect(isMarked(element('/steps/0/to/0/user'), text('shell.studio.field.process.steps.to.user'))).toBe(true)
+      expect(isMarked(element('/steps/0/to/1/role'), text('shell.studio.field.process.steps.to.role'))).toBe(true)
+      expect(isMarked(element('/steps/0/to/2/email'), text('shell.studio.field.process.steps.to.email'))).toBe(true)
+      expect(isMarked(element('/steps/0/open/page'), text('shell.studio.field.process.steps.open.page'))).toBe(true)
+      expect(isMarked(element('/steps/0/open'), text('shell.studio.field.process.steps.open'))).toBe(false)
     })
   })
 
   it('removes the notify keys and keeps next when the operation is changed to updateRecord', async () => {
     const onChange = render({ ...notify, kind: 'action' })
 
-    await userEvent.click(step(0).getByRole('combobox', { name: 'Operation' }))
+    await userEvent.click(step(0).getByRole('combobox', { name: text('shell.studio.field.process.steps.operation') }))
     await chooseOption('updateRecord')
 
     const [pointer, next] = onChange.mock.lastCall as [string, Record<string, unknown>]
@@ -643,24 +709,28 @@ describe('A read-only operation panel', () => {
       '/steps/1/output/orderNumber',
     ]) {
       const row = within(screen.getByTestId(`studio-field-${pointer}`))
-      expect(row.queryByRole('button', { name: 'Actions' })).toBeNull()
-      expect(row.queryByRole('button', { name: /^Remove/ })).toBeNull()
+      expect(row.queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
+      expect(row.queryByRole('button', { name: startsWith(text('shell.studio.process.removeMapping')) })).toBeNull()
     }
     expect(screen.getByTestId('studio-field-/steps/1/input/address/fields')).toBeVisible()
-    expect(screen.queryByRole('button', { name: 'Add recipient' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Add row' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Actions' })).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.studio.process.addRecipient') })).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.studio.process.addMapping') })).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
   })
 
   it('shows them again when the editor is editable', () => {
     renderEditor(false, readOnly)
 
-    expect(screen.getByRole('button', { name: 'Add recipient' })).toBeVisible()
+    expect(screen.getByRole('button', { name: text('shell.studio.process.addRecipient') })).toBeVisible()
     expect(
-      within(screen.getByTestId('studio-field-/steps/1/input')).getAllByRole('button', { name: 'Add row' }),
+      within(screen.getByTestId('studio-field-/steps/1/input')).getAllByRole('button', {
+        name: text('shell.studio.process.addMapping'),
+      }),
     ).toHaveLength(2)
     expect(
-      within(screen.getByTestId('studio-field-/steps/0/to/0')).getByRole('button', { name: 'Remove recipient' }),
+      within(screen.getByTestId('studio-field-/steps/0/to/0')).getByRole('button', {
+        name: text('shell.studio.process.removeRecipient'),
+      }),
     ).toBeVisible()
   })
 })
@@ -670,13 +740,15 @@ describe('An updateRecord step', () => {
     renderEditor()
     await screen.findAllByTestId('studio-expression-type')
 
-    expect(selectRoot(step(0).getByRole('combobox', { name: 'Operation' }))).toBeVisible()
+    expect(
+      selectRoot(step(0).getByRole('combobox', { name: text('shell.studio.field.process.steps.operation') })),
+    ).toBeVisible()
     for (const key of ['status', 'totalAmount']) {
       const row = within(screen.getByTestId(`studio-field-/steps/0/set/${key}`))
-      expect(row.getByRole('combobox', { name: 'Field' })).toBeVisible()
-      expect(row.getByRole('textbox', { name: 'Expression' })).toBeVisible()
-      expect(row.getByRole('button', { name: 'Remove' })).toBeVisible()
-      expect(row.queryByRole('button', { name: 'Actions' })).toBeNull()
+      expect(row.getByRole('combobox', { name: text('shell.studio.process.field') })).toBeVisible()
+      expect(row.getByRole('textbox', { name: text('shell.studio.process.expression') })).toBeVisible()
+      expect(row.getByRole('button', { name: text('shell.studio.process.removeMapping') })).toBeVisible()
+      expect(row.queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
     }
     expect(step(0).queryByTestId('studio-json-only')).toBeNull()
   })
@@ -684,7 +756,11 @@ describe('An updateRecord step', () => {
   it('adds a row for an unmapped field of the entity', async () => {
     const onChange = renderEditor()
 
-    await userEvent.click(step(0).getByRole('combobox', { name: 'Add Set' }))
+    await userEvent.click(
+      step(0).getByRole('combobox', {
+        name: text('shell.studio.list.addTitle', { name: text('shell.studio.field.process.steps.set') }),
+      }),
+    )
     const options = optionTexts()
     expect(options).toEqual(['purchaseOrderNumber', 'lines'])
     await chooseOption('purchaseOrderNumber')
@@ -696,7 +772,7 @@ describe('An updateRecord step', () => {
     const onChange = renderEditor()
 
     const row = within(screen.getByTestId('studio-field-/steps/0/set/status'))
-    await userEvent.click(row.getByRole('combobox', { name: 'Field' }))
+    await userEvent.click(row.getByRole('combobox', { name: text('shell.studio.process.field') }))
     await chooseOption('purchaseOrderNumber')
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/set', {
       purchaseOrderNumber: "'submitted'",
@@ -704,7 +780,10 @@ describe('An updateRecord step', () => {
     })
     expect(Object.keys(onChange.mock.calls[0][1] as object)).toEqual(['purchaseOrderNumber', 'totalAmount'])
 
-    await chooseRowAction(screen.getByTestId('studio-field-/steps/0/set/status'), 'Remove')
+    await chooseRowAction(
+      screen.getByTestId('studio-field-/steps/0/set/status'),
+      text('shell.studio.process.removeMapping'),
+    )
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/set/status', undefined)
   })
 
@@ -712,11 +791,11 @@ describe('An updateRecord step', () => {
     const onChange = renderEditor(false)
 
     const row = within(screen.getByTestId('studio-field-/steps/0/set/totalAmount'))
-    await userEvent.type(row.getByRole('textbox', { name: 'Expression' }), '2')
+    await userEvent.type(row.getByRole('textbox', { name: text('shell.studio.process.expression') }), '2')
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/set/totalAmount', '12')
-    await userEvent.type(row.getByRole('textbox', { name: 'Field' }), 'X')
+    await userEvent.type(row.getByRole('textbox', { name: text('shell.studio.process.field') }), 'X')
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/set', { status: "'submitted'", totalAmountX: '1' })
-    await userEvent.click(step(0).getByRole('button', { name: 'Add row' }))
+    await userEvent.click(step(0).getByRole('button', { name: text('shell.studio.process.addMapping') }))
     expect(onChange).toHaveBeenLastCalledWith('/steps/0/set/', '')
   })
 
@@ -724,8 +803,11 @@ describe('An updateRecord step', () => {
     const onChange = renderEditor(false)
 
     const row = within(screen.getByTestId('studio-field-/steps/0/set/status'))
-    await userEvent.type(row.getByRole('textbox', { name: 'Expression' }), 'a')
-    await chooseRowAction(screen.getByTestId('studio-field-/steps/0/set/status'), 'Remove')
+    await userEvent.type(row.getByRole('textbox', { name: text('shell.studio.process.expression') }), 'a')
+    await chooseRowAction(
+      screen.getByTestId('studio-field-/steps/0/set/status'),
+      text('shell.studio.process.removeMapping'),
+    )
 
     const pointers = onChange.mock.calls.map(([pointer]) => pointer as string)
     expect(pointers.length).toBeGreaterThan(0)
@@ -735,7 +817,7 @@ describe('An updateRecord step', () => {
   it('changes the operation and keeps what the new one allows', async () => {
     const onChange = renderEditor()
 
-    await userEvent.click(step(0).getByRole('combobox', { name: 'Operation' }))
+    await userEvent.click(step(0).getByRole('combobox', { name: text('shell.studio.field.process.steps.operation') }))
     await chooseOption('raiseEvent')
 
     const [pointer, next] = onChange.mock.lastCall as [string, Record<string, unknown>]
@@ -746,8 +828,8 @@ describe('An updateRecord step', () => {
   it('switches to a package operation without keeping its forbidden keys and adds no empty key', async () => {
     const onChange = renderEditor()
 
-    await userEvent.click(step(0).getByRole('combobox', { name: 'Operation' }))
-    await chooseOption('Package operation')
+    await userEvent.click(step(0).getByRole('combobox', { name: text('shell.studio.field.process.steps.operation') }))
+    await chooseOption(text('shell.studio.process.packageOperation'))
 
     expect(onChange).toHaveBeenLastCalledWith('/steps/0', {
       name: 'update',
@@ -771,13 +853,21 @@ describe('A callConnector step', () => {
       within(screen.getByTestId('studio-field-/steps/1/connector/operation')).getByText('createPurchaseOrder'),
     ).toBeVisible()
     const input = within(screen.getByTestId('studio-field-/steps/1/input/amount'))
-    expect(input.getByRole('textbox', { name: 'Name' })).toHaveValue('amount')
-    expect(input.getByRole('textbox', { name: 'Expression' })).toBeVisible()
+    expect(input.getByRole('textbox', { name: text('shell.studio.field.process.steps.input.name') })).toHaveValue(
+      'amount',
+    )
+    expect(input.getByRole('textbox', { name: text('shell.studio.field.process.steps.input.value') })).toBeVisible()
     const output = within(screen.getByTestId('studio-field-/steps/1/output/orderNumber'))
-    expect(output.getByRole('textbox', { name: 'Connector output' })).toHaveValue('orderNumber')
-    expect(output.getByRole('combobox', { name: 'Entity field' })).toBeVisible()
-    expect(step(1).getByRole('spinbutton', { name: 'Attempts' })).toHaveValue('3')
-    expect(step(1).getByRole('textbox', { name: 'Backoff' })).toHaveValue('PT30S')
+    expect(output.getByRole('textbox', { name: text('shell.studio.process.connectorOutput') })).toHaveValue(
+      'orderNumber',
+    )
+    expect(output.getByRole('combobox', { name: text('shell.studio.process.entityField') })).toBeVisible()
+    expect(
+      step(1).getByRole('spinbutton', { name: text('shell.studio.field.process.steps.retry.attempts') }),
+    ).toHaveValue('3')
+    expect(step(1).getByRole('textbox', { name: text('shell.studio.field.process.steps.retry.backoff') })).toHaveValue(
+      'PT30S',
+    )
   })
 
   it('draws an input row as a name, a kind and an expression, one to a line, each with its label and help', () => {
@@ -786,37 +876,41 @@ describe('A callConnector step', () => {
     // The fields sit in a column that fills the row, and the row's Remove is beside it.
     const fields = row.children[0] as HTMLElement
     const [name, kind, expression] = Array.from(fields.children) as HTMLElement[]
-    const texts = platformEnglish as Record<string, string>
 
-    expect(within(name).getByRole('textbox', { name: 'Name' })).toHaveAccessibleDescription(
-      texts['shell.studio.field.process.steps.input.name.help'],
-    )
-    expect(within(kind).getByRole('radiogroup', { name: 'Kind' })).toHaveAccessibleDescription(
-      texts['shell.studio.field.process.steps.input.kind.help'],
-    )
+    expect(
+      within(name).getByRole('textbox', { name: text('shell.studio.field.process.steps.input.name') }),
+    ).toHaveAccessibleDescription(text('shell.studio.field.process.steps.input.name.help'))
+    expect(
+      within(kind).getByRole('radiogroup', { name: text('shell.studio.field.process.steps.input.kind') }),
+    ).toHaveAccessibleDescription(text('shell.studio.field.process.steps.input.kind.help'))
     for (const option of ['value', 'object', 'list']) {
-      const key = `shell.studio.field.process.steps.input.kind.${option}`
-      expect(within(kind).getByRole('radio', { name: new RegExp(`^${texts[key]}`) })).toHaveAccessibleDescription(
-        texts[`${key}.help`],
-      )
+      expect(
+        within(kind).getByRole('radio', { name: startsWith(processText(`steps.input.kind.${option}`)) }),
+      ).toHaveAccessibleDescription(processText(`steps.input.kind.${option}.help`))
     }
-    expect(within(expression).getByRole('textbox', { name: 'Expression' })).toHaveAccessibleDescription(
-      texts['shell.studio.field.process.steps.input.value.help'],
-    )
+    expect(
+      within(expression).getByRole('textbox', { name: text('shell.studio.field.process.steps.input.value') }),
+    ).toHaveAccessibleDescription(text('shell.studio.field.process.steps.input.value.help'))
     expect(fields.children).toHaveLength(3)
     expect(row.children).toHaveLength(2)
-    expect(row.children[1]).toContainElement(within(row).getByRole('button', { name: 'Remove' }))
+    expect(row.children[1]).toContainElement(
+      within(row).getByRole('button', { name: text('shell.studio.process.removeMapping') }),
+    )
   })
 
   it('marks the name, the kind and the expression of an input row required, and says so to a screen reader', () => {
     renderEditor(false)
     const row = screen.getByTestId('studio-field-/steps/1/input/amount')
 
-    expect(isMarked(row, 'Name')).toBe(true)
-    expect(isMarked(row, 'Kind')).toBe(true)
-    expect(isMarked(row, 'Expression')).toBe(true)
-    expect(within(row).getByRole('textbox', { name: 'Name' })).toHaveAttribute('aria-required', 'true')
-    expect(within(row).getByRole('textbox', { name: 'Expression' })).toHaveAttribute('aria-required', 'true')
+    expect(isMarked(row, text('shell.studio.field.process.steps.input.name'))).toBe(true)
+    expect(isMarked(row, text('shell.studio.field.process.steps.input.kind'))).toBe(true)
+    expect(isMarked(row, text('shell.studio.field.process.steps.input.value'))).toBe(true)
+    expect(
+      within(row).getByRole('textbox', { name: text('shell.studio.field.process.steps.input.name') }),
+    ).toHaveAttribute('aria-required', 'true')
+    expect(
+      within(row).getByRole('textbox', { name: text('shell.studio.field.process.steps.input.value') }),
+    ).toHaveAttribute('aria-required', 'true')
   })
 
   it('shows a list input as its From picker and nested rows, and no json-only text', async () => {
@@ -830,16 +924,22 @@ describe('A callConnector step', () => {
 
     const row = within(screen.getByTestId('studio-field-/steps/1/input/lines'))
     expect(row.queryByTestId('studio-json-only')).toBeNull()
-    expect(row.getByRole('combobox', { name: 'From' })).toBeVisible()
+    expect(row.getByRole('combobox', { name: text('shell.studio.field.process.steps.input.from') })).toBeVisible()
     expect(row.getByText('lines')).toBeVisible()
-    expect(row.getAllByRole('radio', { name: /^List/ })[0]).toBeChecked()
+    expect(
+      row.getAllByRole('radio', { name: startsWith(text('shell.studio.field.process.steps.input.kind.list')) })[0],
+    ).toBeChecked()
     const nested = within(screen.getByTestId('studio-field-/steps/1/input/lines/fields/sku'))
-    expect(nested.getByRole('textbox', { name: 'Name' })).toHaveValue('sku')
-    expect(nested.getByRole('radiogroup', { name: 'Kind' })).toBeVisible()
-    expect(nested.getByRole('textbox', { name: 'Expression' })).toBeVisible()
+    expect(nested.getByRole('textbox', { name: text('shell.studio.field.process.steps.input.name') })).toHaveValue(
+      'sku',
+    )
+    expect(nested.getByRole('radiogroup', { name: text('shell.studio.field.process.steps.input.kind') })).toBeVisible()
+    expect(nested.getByRole('textbox', { name: text('shell.studio.field.process.steps.input.value') })).toBeVisible()
     const amount = within(screen.getByTestId('studio-field-/steps/1/input/amount'))
-    expect(amount.getByRole('radio', { name: /^Value/ })).toBeChecked()
-    expect(amount.getByRole('textbox', { name: 'Expression' })).toBeVisible()
+    expect(
+      amount.getByRole('radio', { name: startsWith(text('shell.studio.field.process.steps.input.kind.value')) }),
+    ).toBeChecked()
+    expect(amount.getByRole('textbox', { name: text('shell.studio.field.process.steps.input.value') })).toBeVisible()
   })
 
   it('shows the json-only text for an input row that is neither text nor an object', async () => {
@@ -850,7 +950,7 @@ describe('A callConnector step', () => {
     await screen.findAllByTestId('studio-expression-type')
 
     const row = within(screen.getByTestId('studio-field-/steps/1/input/lines'))
-    expect(row.getByTestId('studio-json-only')).toHaveTextContent('Edit this value in the JSON view.')
+    expect(row.getByTestId('studio-json-only')).toHaveTextContent(text('shell.studio.editInJson'))
   })
 
   it('maps a list input from a child collection and an object input, and saves the matching step', async () => {
@@ -861,14 +961,17 @@ describe('A callConnector step', () => {
     const pick = (row: string, name: RegExp) =>
       userEvent.click(within(screen.getByTestId(row)).getAllByRole('radio', { name })[0].closest('label')!)
 
-    await userEvent.click(input().getByRole('button', { name: 'Add row' }))
+    await userEvent.click(input().getByRole('button', { name: text('shell.studio.process.addMapping') }))
     await userEvent.type(screen.getByTestId('studio-field-/steps/1/input/').querySelector('input')!, 'lines')
-    await pick('studio-field-/steps/1/input/lines', /^List/)
+    await pick(
+      'studio-field-/steps/1/input/lines',
+      startsWith(text('shell.studio.field.process.steps.input.kind.list')),
+    )
     await chooseOption('lines', screen.getByTestId('studio-field-/steps/1/input/lines/from'))
 
     const rows = () => within(screen.getByTestId('studio-field-/steps/1/input/lines/fields'))
     for (const name of ['sku', 'quantity']) {
-      await userEvent.click(rows().getByRole('button', { name: 'Add row' }))
+      await userEvent.click(rows().getByRole('button', { name: text('shell.studio.process.addMapping') }))
       await userEvent.type(
         screen.getByTestId('studio-field-/steps/1/input/lines/fields/').querySelector('input')!,
         name,
@@ -876,11 +979,14 @@ describe('A callConnector step', () => {
       await editExpression(`studio-field-/steps/1/input/lines/fields/${name}`, name)
     }
 
-    await userEvent.click(input().getAllByRole('button', { name: 'Add row' })[0])
+    await userEvent.click(input().getAllByRole('button', { name: text('shell.studio.process.addMapping') })[0])
     await userEvent.type(screen.getByTestId('studio-field-/steps/1/input/').querySelector('input')!, 'address')
-    await pick('studio-field-/steps/1/input/address', /^Object/)
+    await pick(
+      'studio-field-/steps/1/input/address',
+      startsWith(text('shell.studio.field.process.steps.input.kind.object')),
+    )
     const address = () => within(screen.getByTestId('studio-field-/steps/1/input/address/fields'))
-    await userEvent.click(address().getByRole('button', { name: 'Add row' }))
+    await userEvent.click(address().getByRole('button', { name: text('shell.studio.process.addMapping') }))
     await userEvent.type(
       screen.getByTestId('studio-field-/steps/1/input/address/fields/').querySelector('input')!,
       'city',
@@ -901,11 +1007,11 @@ describe('A callConnector step', () => {
     const row = () => within(screen.getByTestId('studio-field-/steps/1/input/amount'))
     const pick = (name: RegExp) => userEvent.click(row().getByRole('radio', { name }).closest('label')!)
 
-    await pick(/^Value/)
+    await pick(startsWith(text('shell.studio.field.process.steps.input.kind.value')))
     expect(onChange).not.toHaveBeenCalled()
-    await pick(/^Object/)
+    await pick(startsWith(text('shell.studio.field.process.steps.input.kind.object')))
     expect(onChange).toHaveBeenLastCalledWith('/steps/1/input/amount', { fields: {} })
-    await pick(/^List/)
+    await pick(startsWith(text('shell.studio.field.process.steps.input.kind.list')))
     expect(onChange).toHaveBeenLastCalledWith('/steps/1/input/amount', { from: '', fields: {} })
   })
 
@@ -932,7 +1038,7 @@ describe('A callConnector step', () => {
     renderEditor(true, { ...process, steps })
 
     const row = within(screen.getByTestId('studio-field-/steps/1/input/lines/fields/quantity'))
-    const box = await row.findByRole('textbox', { name: 'Expression' })
+    const box = await row.findByRole('textbox', { name: text('shell.studio.field.process.steps.input.value') })
     const view = EditorView.findFromDOM(box)!
     view.dispatch({ changes: { from: view.state.doc.length, insert: 'x' } })
 
@@ -948,7 +1054,9 @@ describe('A callConnector step', () => {
   it('picks the connector operation from the operations of the connector', async () => {
     const onChange = renderEditor()
 
-    await userEvent.click(step(1).getByRole('combobox', { name: 'Connector operation' }))
+    await userEvent.click(
+      step(1).getByRole('combobox', { name: text('shell.studio.field.process.steps.connector.operation') }),
+    )
     await chooseOption('cancelPurchaseOrder')
 
     expect(onChange).toHaveBeenLastCalledWith('/steps/1/connector/operation', 'cancelPurchaseOrder')
@@ -958,7 +1066,7 @@ describe('A callConnector step', () => {
     const onChange = renderEditor()
 
     const row = within(screen.getByTestId('studio-field-/steps/1/output/orderNumber'))
-    await userEvent.click(row.getByRole('combobox', { name: 'Entity field' }))
+    await userEvent.click(row.getByRole('combobox', { name: text('shell.studio.process.entityField') }))
     await chooseOption('status')
 
     expect(onChange).toHaveBeenLastCalledWith('/steps/1/output/orderNumber', 'status')
@@ -967,19 +1075,28 @@ describe('A callConnector step', () => {
   it('types the connector, its operation and the names of the input and the output while the names are unknown', async () => {
     const onChange = renderEditor(false)
 
-    await userEvent.type(step(1).getByRole('textbox', { name: 'Connector' }), 'X')
+    await userEvent.type(
+      step(1).getByRole('textbox', { name: text('shell.studio.field.process.steps.connector.name') }),
+      'X',
+    )
     expect(onChange).toHaveBeenLastCalledWith('/steps/1/connector/name', 'PurchasingSystemX')
-    await userEvent.type(step(1).getByRole('textbox', { name: 'Connector operation' }), 'X')
+    await userEvent.type(
+      step(1).getByRole('textbox', { name: text('shell.studio.field.process.steps.connector.operation') }),
+      'X',
+    )
     expect(onChange).toHaveBeenLastCalledWith('/steps/1/connector/operation', 'createPurchaseOrderX')
     const input = within(screen.getByTestId('studio-field-/steps/1/input/amount'))
-    await userEvent.type(input.getByRole('textbox', { name: 'Name' }), 'X')
+    await userEvent.type(input.getByRole('textbox', { name: text('shell.studio.field.process.steps.input.name') }), 'X')
     expect(onChange).toHaveBeenLastCalledWith('/steps/1/input', { amountX: 'totalAmount' })
-    await userEvent.type(input.getByRole('textbox', { name: 'Expression' }), 'X')
+    await userEvent.type(
+      input.getByRole('textbox', { name: text('shell.studio.field.process.steps.input.value') }),
+      'X',
+    )
     expect(onChange).toHaveBeenLastCalledWith('/steps/1/input/amount', 'totalAmountX')
     const output = within(screen.getByTestId('studio-field-/steps/1/output/orderNumber'))
-    await userEvent.type(output.getByRole('textbox', { name: 'Connector output' }), 'X')
+    await userEvent.type(output.getByRole('textbox', { name: text('shell.studio.process.connectorOutput') }), 'X')
     expect(onChange).toHaveBeenLastCalledWith('/steps/1/output', { orderNumberX: 'purchaseOrderNumber' })
-    await userEvent.type(output.getByRole('textbox', { name: 'Entity field' }), 'X')
+    await userEvent.type(output.getByRole('textbox', { name: text('shell.studio.process.entityField') }), 'X')
     expect(onChange).toHaveBeenLastCalledWith('/steps/1/output/orderNumber', 'purchaseOrderNumberX')
   })
 
@@ -987,28 +1104,42 @@ describe('A callConnector step', () => {
     const onChange = renderEditor(false)
 
     await userEvent.click(
-      within(screen.getByTestId('studio-field-/steps/1/input')).getByRole('button', { name: 'Add row' }),
+      within(screen.getByTestId('studio-field-/steps/1/input')).getByRole('button', {
+        name: text('shell.studio.process.addMapping'),
+      }),
     )
     expect(onChange).toHaveBeenLastCalledWith('/steps/1/input/', '')
-    await chooseRowAction(screen.getByTestId('studio-field-/steps/1/input/amount'), 'Remove')
+    await chooseRowAction(
+      screen.getByTestId('studio-field-/steps/1/input/amount'),
+      text('shell.studio.process.removeMapping'),
+    )
     expect(onChange).toHaveBeenLastCalledWith('/steps/1/input/amount', undefined)
   })
 
   it('saves the attempts and the backoff of the retry, and removes a cleared one', async () => {
     const onChange = renderEditor(false)
 
-    await userEvent.type(step(1).getByRole('textbox', { name: 'Backoff' }), 'X')
+    await userEvent.type(
+      step(1).getByRole('textbox', { name: text('shell.studio.field.process.steps.retry.backoff') }),
+      'X',
+    )
     expect(onChange).toHaveBeenLastCalledWith('/steps/1/retry/backoff', 'PT30SX')
-    await userEvent.clear(step(1).getByRole('textbox', { name: 'Backoff' }))
+    await userEvent.clear(
+      step(1).getByRole('textbox', { name: text('shell.studio.field.process.steps.retry.backoff') }),
+    )
     expect(onChange).toHaveBeenLastCalledWith('/steps/1/retry/backoff', undefined)
-    await userEvent.clear(step(1).getByRole('spinbutton', { name: 'Attempts' }))
+    await userEvent.clear(
+      step(1).getByRole('spinbutton', { name: text('shell.studio.field.process.steps.retry.attempts') }),
+    )
     expect(onChange).toHaveBeenLastCalledWith('/steps/1/retry/attempts', undefined)
   })
 
   it('removes retry when its last value is cleared', async () => {
     const onChange = renderEditor(false)
 
-    await userEvent.clear(step(3).getByRole('spinbutton', { name: 'Attempts' }))
+    await userEvent.clear(
+      step(3).getByRole('spinbutton', { name: text('shell.studio.field.process.steps.retry.attempts') }),
+    )
     expect(onChange).toHaveBeenLastCalledWith('/steps/3/retry', undefined)
   })
 })
@@ -1020,10 +1151,14 @@ describe('A raiseEvent step', () => {
 
     expect(within(screen.getByTestId('studio-field-/steps/2/event')).getByText('PurchaseRequestApproved')).toBeVisible()
     const row = within(screen.getByTestId('studio-field-/steps/2/fields/reason'))
-    expect(row.getByRole('combobox', { name: 'Event field' })).toBeVisible()
-    expect(row.getByRole('textbox', { name: 'Expression' })).toBeVisible()
+    expect(row.getByRole('combobox', { name: text('shell.studio.process.eventField') })).toBeVisible()
+    expect(row.getByRole('textbox', { name: text('shell.studio.process.expression') })).toBeVisible()
 
-    await userEvent.click(step(2).getByRole('combobox', { name: 'Add Event fields' }))
+    await userEvent.click(
+      step(2).getByRole('combobox', {
+        name: text('shell.studio.list.addTitle', { name: text('shell.studio.field.process.steps.fields') }),
+      }),
+    )
     const options = optionTexts()
     expect(options).toEqual(['amount'])
     await chooseOption('amount')
@@ -1033,10 +1168,10 @@ describe('A raiseEvent step', () => {
   it('types the event and its field names while the names are unknown', async () => {
     const onChange = renderEditor(false)
 
-    await userEvent.type(step(2).getByRole('textbox', { name: 'Event' }), 'X')
+    await userEvent.type(step(2).getByRole('textbox', { name: text('shell.studio.field.process.steps.event') }), 'X')
     expect(onChange).toHaveBeenLastCalledWith('/steps/2/event', 'PurchaseRequestApprovedX')
     const row = within(screen.getByTestId('studio-field-/steps/2/fields/reason'))
-    await userEvent.type(row.getByRole('textbox', { name: 'Event field' }), 'X')
+    await userEvent.type(row.getByRole('textbox', { name: text('shell.studio.process.eventField') }), 'X')
     expect(onChange).toHaveBeenLastCalledWith('/steps/2/fields', { reasonX: 'status' })
   })
 
@@ -1057,11 +1192,15 @@ describe('A createRecord step', () => {
 
     expect(within(screen.getByTestId('studio-field-/steps/5/entity')).getByText('ApprovalNote')).toBeVisible()
     const row = within(screen.getByTestId('studio-field-/steps/5/set/text'))
-    expect(row.getByRole('combobox', { name: 'Field' })).toBeVisible()
-    expect(row.getByRole('textbox', { name: 'Expression' })).toBeVisible()
+    expect(row.getByRole('combobox', { name: text('shell.studio.process.field') })).toBeVisible()
+    expect(row.getByRole('textbox', { name: text('shell.studio.process.expression') })).toBeVisible()
 
     // The rows are keyed by the fields of the step's entity, not of the process's entity.
-    await userEvent.click(step(5).getByRole('combobox', { name: 'Add Set' }))
+    await userEvent.click(
+      step(5).getByRole('combobox', {
+        name: text('shell.studio.list.addTitle', { name: text('shell.studio.field.process.steps.set') }),
+      }),
+    )
     expect(optionTexts()).toEqual(['author'])
     await chooseOption('author')
     expect(onChange).toHaveBeenLastCalledWith('/steps/5/set/author', '')
@@ -1070,7 +1209,7 @@ describe('A createRecord step', () => {
   it('writes the picked entity to the draft', async () => {
     const onChange = renderEditor()
 
-    await userEvent.click(step(5).getByRole('combobox', { name: 'Entity to create' }))
+    await userEvent.click(step(5).getByRole('combobox', { name: text('shell.studio.field.process.steps.entity') }))
     await chooseOption('PurchaseRequest')
     expect(onChange).toHaveBeenLastCalledWith('/steps/5/entity', 'PurchaseRequest')
   })
@@ -1078,19 +1217,19 @@ describe('A createRecord step', () => {
   it('types the entity and its field names while the names are unknown', async () => {
     const onChange = renderEditor(false)
 
-    await userEvent.type(step(5).getByRole('textbox', { name: 'Entity to create' }), 'X')
+    await userEvent.type(step(5).getByRole('textbox', { name: text('shell.studio.field.process.steps.entity') }), 'X')
     expect(onChange).toHaveBeenLastCalledWith('/steps/5/entity', 'ApprovalNoteX')
     const row = within(screen.getByTestId('studio-field-/steps/5/set/text'))
-    await userEvent.type(row.getByRole('textbox', { name: 'Expression' }), 'X')
+    await userEvent.type(row.getByRole('textbox', { name: text('shell.studio.process.expression') }), 'X')
     expect(onChange).toHaveBeenLastCalledWith('/steps/5/set/text', 'statusX')
-    await userEvent.type(row.getByRole('textbox', { name: 'Field' }), 'X')
+    await userEvent.type(row.getByRole('textbox', { name: text('shell.studio.process.field') }), 'X')
     expect(onChange).toHaveBeenLastCalledWith('/steps/5/set', { textX: 'status' })
   })
 
   it('is picked from the operation list and keeps the keys it allows', async () => {
     const onChange = renderEditor()
 
-    await userEvent.click(step(0).getByRole('combobox', { name: 'Operation' }))
+    await userEvent.click(step(0).getByRole('combobox', { name: text('shell.studio.field.process.steps.operation') }))
     await chooseOption('createRecord')
 
     const [pointer, next] = onChange.mock.lastCall as [string, Record<string, unknown>]
@@ -1120,43 +1259,54 @@ describe('A package operation step', () => {
     renderEditor()
     await screen.findAllByTestId('studio-expression-type')
 
-    expect(step(3).getByRole('textbox', { name: 'Package operation' })).toHaveValue(
-      'payment-references/creditorReference',
-    )
-    expect(selectRoot(step(3).getByRole('combobox', { name: 'Operation' }))).toBeVisible()
+    expect(
+      step(3).getByRole('textbox', { name: text('shell.studio.field.process.steps.packageOperation') }),
+    ).toHaveValue('payment-references/creditorReference')
+    expect(
+      selectRoot(step(3).getByRole('combobox', { name: text('shell.studio.field.process.steps.operation') })),
+    ).toBeVisible()
     expect(screen.getByTestId('studio-field-/steps/3/input/reference')).toBeVisible()
     expect(screen.getByTestId('studio-field-/steps/3/output/creditorReference')).toBeVisible()
-    expect(step(3).getByRole('spinbutton', { name: 'Attempts' })).toHaveValue('2')
-    expect(step(3).queryByRole('combobox', { name: 'Connector' })).toBeNull()
-    expect(step(3).queryByRole('combobox', { name: 'Event' })).toBeNull()
+    expect(
+      step(3).getByRole('spinbutton', { name: text('shell.studio.field.process.steps.retry.attempts') }),
+    ).toHaveValue('2')
+    expect(
+      step(3).queryByRole('combobox', { name: text('shell.studio.field.process.steps.connector.name') }),
+    ).toBeNull()
+    expect(step(3).queryByRole('combobox', { name: text('shell.studio.field.process.steps.event') })).toBeNull()
   })
 
   it('saves its name and each mapping at its pointer', async () => {
     const onChange = renderEditor(false)
 
-    await userEvent.type(step(3).getByRole('textbox', { name: 'Package operation' }), 'X')
+    await userEvent.type(
+      step(3).getByRole('textbox', { name: text('shell.studio.field.process.steps.packageOperation') }),
+      'X',
+    )
     expect(onChange).toHaveBeenLastCalledWith('/steps/3/operation', 'payment-references/creditorReferenceX')
     await userEvent.type(
-      within(screen.getByTestId('studio-field-/steps/3/input/reference')).getByRole('textbox', { name: 'Expression' }),
+      within(screen.getByTestId('studio-field-/steps/3/input/reference')).getByRole('textbox', {
+        name: text('shell.studio.process.expression'),
+      }),
       'X',
     )
     expect(onChange).toHaveBeenLastCalledWith('/steps/3/input/reference', 'numberX')
     await userEvent.type(
       within(screen.getByTestId('studio-field-/steps/3/output/creditorReference')).getByRole('textbox', {
-        name: 'Entity field',
+        name: text('shell.studio.process.entityField'),
       }),
       'X',
     )
     expect(onChange).toHaveBeenLastCalledWith('/steps/3/output/creditorReference', 'purchaseOrderNumberX')
-    await userEvent.type(step(3).getByRole('textbox', { name: 'Backoff' }), 'P')
+    await userEvent.type(
+      step(3).getByRole('textbox', { name: text('shell.studio.field.process.steps.retry.backoff') }),
+      'P',
+    )
     expect(onChange).toHaveBeenLastCalledWith('/steps/3/retry/backoff', 'P')
   })
 })
 
 describe('The operation panel field texts', () => {
-  const texts = platformEnglish as Record<string, string>
-  const label = (path: string) => texts[`shell.studio.field.process.${path}`]
-  const help = (path: string) => texts[`shell.studio.field.process.${path}.help`]
   const renderStep = (value: Record<string, unknown>) =>
     renderEditor(false, {
       ...process,
@@ -1184,7 +1334,7 @@ describe('The operation panel field texts', () => {
   ])('describes the %s field by its help', (path, role, value) => {
     renderStep(value)
 
-    expect(screen.getByRole(role, { name: label(path) })).toHaveAccessibleDescription(help(path))
+    expect(screen.getByRole(role, { name: processText(path) })).toHaveAccessibleDescription(processText(`${path}.help`))
   })
 
   it.each([
@@ -1199,14 +1349,16 @@ describe('The operation panel field texts', () => {
   ])('titles the %s group and describes it by its help', (path, value) => {
     renderStep(value)
 
-    expect(screen.getAllByRole('group', { name: label(path) })[0]).toHaveAccessibleDescription(help(path))
+    expect(screen.getAllByRole('group', { name: processText(path) })[0]).toHaveAccessibleDescription(
+      processText(`${path}.help`),
+    )
   })
 
   it('shows the empty line of an input with no rows inside the input group', () => {
     renderStep({ operation: 'callConnector', connector, input: {} })
 
     expect(
-      emptyDescription(texts['shell.studio.process.noMappings'], screen.getByTestId('studio-field-/steps/0/input')),
+      emptyDescription(text('shell.studio.process.noMappings'), screen.getByTestId('studio-field-/steps/0/input')),
     ).toBeInTheDocument()
   })
 
@@ -1217,10 +1369,10 @@ describe('The operation panel field texts', () => {
       input: { address: { fields: { city: 'c' } }, lines: { from: 'lines', fields: { sku: 'sku' } } },
     })
 
-    const groups = screen.getAllByRole('group', { name: label('steps.input.fields') })
+    const groups = screen.getAllByRole('group', { name: processText('steps.input.fields') })
     expect(groups).toHaveLength(2)
     for (const group of groups) {
-      expect(group).toHaveAccessibleDescription(help('steps.input.fields'))
+      expect(group).toHaveAccessibleDescription(processText('steps.input.fields.help'))
     }
   })
 })
@@ -1309,20 +1461,24 @@ describe('The fields of a step, one to a row', () => {
   it('stacks an operation and its package operation', () => {
     renderEditor()
 
-    const operation = step(3).getByRole('combobox', { name: 'Operation' })
+    const operation = step(3).getByRole('combobox', { name: text('shell.studio.field.process.steps.operation') })
     const row = flexOf(operation)
     expect(isVerticalFlex(row)).toBe(true)
     expect(row.children[0]).toContainElement(operation)
-    expect(row.children[1]).toContainElement(step(3).getByRole('textbox', { name: 'Package operation' }))
+    expect(row.children[1]).toContainElement(
+      step(3).getByRole('textbox', { name: text('shell.studio.field.process.steps.packageOperation') }),
+    )
   })
 
   it('stacks the attempts and the backoff of a retry', () => {
     renderEditor()
 
-    const attempts = step(1).getByRole('spinbutton', { name: 'Attempts' })
+    const attempts = step(1).getByRole('spinbutton', { name: text('shell.studio.field.process.steps.retry.attempts') })
     const row = flexOf(attempts)
     expect(isVerticalFlex(row)).toBe(true)
     expect(row.children[0]).toContainElement(attempts)
-    expect(row.children[1]).toContainElement(step(1).getByRole('textbox', { name: 'Backoff' }))
+    expect(row.children[1]).toContainElement(
+      step(1).getByRole('textbox', { name: text('shell.studio.field.process.steps.retry.backoff') }),
+    )
   })
 })

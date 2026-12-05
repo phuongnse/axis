@@ -6,6 +6,7 @@ using Axis.Configuration.Releases;
 using Axis.Configuration.Resources;
 using Axis.Configuration.Templates;
 using Axis.Core.Tenancy;
+using Axis.Hosting.Problems;
 using Axis.Server.Tenancy;
 using Axis.Studio;
 using Axis.Tenancy;
@@ -47,7 +48,7 @@ internal static class StudioApplicationEndpoints
         options = StudioEndpoints.ForRequest(httpContext, options);
         if (options.ApplicationsPath is null)
         {
-            return StudioEndpoints.Problem(StatusCodes.Status403Forbidden, "Studio cannot create applications here.");
+            return StudioEndpoints.Problem(ProblemTypes.NoGrant, "Studio cannot create applications here.");
         }
 
         // Outside a cell, or for a tenant with no limit, Limit answers null and the tenant database is never read.
@@ -65,7 +66,7 @@ internal static class StudioApplicationEndpoints
         if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var mediaType)
             || !mediaType.MediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase))
         {
-            return StudioEndpoints.Problem(StatusCodes.Status415UnsupportedMediaType, "The body must be application/json.");
+            return StudioEndpoints.Problem(ProblemTypes.UnsupportedMediaType, "The body must be application/json.");
         }
 
         JsonNode? body;
@@ -75,12 +76,12 @@ internal static class StudioApplicationEndpoints
         }
         catch (JsonException)
         {
-            return StudioEndpoints.Problem(StatusCodes.Status400BadRequest, "The body is not valid JSON.");
+            return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, "The body is not valid JSON.");
         }
 
         if (body is not JsonObject content || content.Any(pair => pair.Key is not ("name" or "template")))
         {
-            return StudioEndpoints.Problem(StatusCodes.Status400BadRequest, "The body must be an object with a name and an optional template.");
+            return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, "The body must be an object with a name and an optional template.");
         }
 
         if (content["name"] is not JsonValue nameValue
@@ -88,13 +89,13 @@ internal static class StudioApplicationEndpoints
             || !StudioFileNames.IsName(name))
         {
             return StudioEndpoints.Problem(
-                StatusCodes.Status400BadRequest, "The name must be letters and digits, start with a letter and have at most 60 characters.");
+                ProblemTypes.InvalidRequest, "The name must be letters and digits, start with a letter and have at most 60 characters.");
         }
 
         var kebab = StudioFileNames.Kebab(name);
         if (kebab.Length > SitePaths.MaxLength || SitePaths.Reserved.Contains(kebab))
         {
-            return StudioEndpoints.Problem(StatusCodes.Status400BadRequest, "The site path of the name is too long or reserved.");
+            return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, "The site path of the name is too long or reserved.");
         }
 
         string? templateId = null;
@@ -102,7 +103,7 @@ internal static class StudioApplicationEndpoints
         {
             if (content["template"] is not JsonValue templateValue || !templateValue.TryGetValue<string>(out templateId))
             {
-                return StudioEndpoints.Problem(StatusCodes.Status400BadRequest, "The template must be a template id.");
+                return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, "The template must be a template id.");
             }
         }
 
@@ -121,9 +122,9 @@ internal static class StudioApplicationEndpoints
         switch (outcome)
         {
             case StudioCreateOutcome.Unavailable:
-                return StudioEndpoints.Problem(StatusCodes.Status503ServiceUnavailable, StudioEndpoints.WriteLockUnavailable);
+                return StudioEndpoints.Problem(ProblemTypes.WriteLockUnavailable, StudioEndpoints.WriteLockUnavailable);
             case StudioCreateOutcome.Exists:
-                return StudioEndpoints.Problem(StatusCodes.Status409Conflict, "An application with this name or folder already exists.");
+                return StudioEndpoints.Problem(ProblemTypes.ValueNotUnique, "An application with this name or folder already exists.");
         }
 
         var target = Path.Combine(Path.TrimEndingDirectorySeparator(options.ApplicationsPath), kebab);

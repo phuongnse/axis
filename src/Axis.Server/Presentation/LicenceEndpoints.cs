@@ -1,3 +1,4 @@
+using Axis.Hosting.Problems;
 using Axis.Server.Http;
 using Axis.Server.Users;
 
@@ -22,7 +23,7 @@ internal static class LicenceEndpoints
             var path = Path.Combine(environment.ContentRootPath, "licences.json");
             return File.Exists(path)
                 ? Results.File(path, "application/json")
-                : Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "The licence list was not built.");
+                : ProblemAnswer.Of(ProblemTypes.NotFound, "The licence list was not built.");
         });
     }
 }

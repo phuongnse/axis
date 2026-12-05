@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Axis.Core.Tenancy;
+using Axis.Hosting.Problems;
 using Axis.Server.Authentication;
 using Axis.Server.Http;
 using Axis.Tenancy;
@@ -59,7 +60,7 @@ internal static partial class AuthenticatorEndpoints
         catch (Exception exception) when (exception is InvalidOperationException or HttpRequestException)
         {
             LogListFailed(logger, tenant.TenantId, exception.Message);
-            return Results.Problem(statusCode: StatusCodes.Status502BadGateway, title: "The identity provider could not read the authenticators.");
+            return ProblemAnswer.Of(ProblemTypes.IdentityProviderFailed, "The identity provider could not read the authenticators.");
         }
     }
 

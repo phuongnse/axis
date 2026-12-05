@@ -7,6 +7,7 @@ using Axis.Expressions.Diagnostics;
 using Axis.Expressions.Functions;
 using Axis.Expressions.Reading;
 using Axis.Expressions.Typing;
+using Axis.Hosting.Problems;
 using Axis.Presentation.Texts;
 using Axis.Server.Presentation;
 using Axis.Studio;
@@ -93,7 +94,7 @@ internal static class StudioExpressionEndpoints
     {
         null => Results.Ok(answer),
         StudioEndpoints.NoResource => StudioEndpoints.NotFound(StudioEndpoints.NoResource),
-        _ => StudioEndpoints.Problem(StatusCodes.Status400BadRequest, problem),
+        _ => StudioEndpoints.Problem(ProblemTypes.InvalidRequest, problem),
     };
 
     /// <summary>The body both routes read. <c>Expression</c> is set only for the check.</summary>
@@ -123,7 +124,7 @@ internal static class StudioExpressionEndpoints
         if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var mediaType)
             || !mediaType.MediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase))
         {
-            return (null, StudioEndpoints.Problem(StatusCodes.Status415UnsupportedMediaType, "The body must be application/json."));
+            return (null, StudioEndpoints.Problem(ProblemTypes.UnsupportedMediaType, "The body must be application/json."));
         }
 
         JsonObject? body;
@@ -145,7 +146,7 @@ internal static class StudioExpressionEndpoints
             || (withExpression && (body["expression"] is not JsonValue expressionValue || !expressionValue.TryGetValue(out expression)))
             || body["draft"] is not (null or JsonObject))
         {
-            return (null, StudioEndpoints.Problem(StatusCodes.Status400BadRequest, badTitle));
+            return (null, StudioEndpoints.Problem(ProblemTypes.InvalidRequest, badTitle));
         }
 
         var (resources, files) = StudioFolder.ListWithContent(folder);

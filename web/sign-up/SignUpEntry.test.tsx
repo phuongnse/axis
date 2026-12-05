@@ -5,6 +5,7 @@ import { designTokensFor } from '../src/platform/designTokens'
 import { alertType, buttonColor, buttonVariant, formItem, isRequiredLabel } from '../src/test/antd'
 import { withAntdStyles } from '../src/test/antdStyles'
 import { SignUpEntry } from './SignUpEntry'
+import { signUpTexts } from './texts'
 
 // Web Crypto is unreliable under jsdom, so the solver answers at once. The end-to-end sign-up journey runs the real one.
 const solveChallenge = vi.hoisted(() =>
@@ -168,7 +169,7 @@ describe('SignUpEntry', () => {
     expect(document.documentElement.lang).toBe('vi')
 
     await user.click(screen.getByRole('button', { name: 'Ngôn ngữ và giao diện' }))
-    await user.click(await screen.findByRole('menuitemradio', { name: 'English' }))
+    await user.click(await screen.findByRole('menuitemradio', { name: signUpTexts.en['shell.locale.en'] }))
 
     expect(await screen.findByRole('heading', { name: 'Sign up' })).toBeInTheDocument()
     expect(document.documentElement.lang).toBe('en')
@@ -195,8 +196,8 @@ describe('SignUpEntry', () => {
       screen.getByRole('textbox', { name: 'Work email' }),
       screen.getByRole('textbox', { name: 'Business name' }),
       screen.getByRole('textbox', { name: 'Subdomain' }),
-      screen.getByRole('combobox', { name: 'Language' }),
-      screen.getByRole('radiogroup', { name: 'Start from' }),
+      screen.getByRole('combobox', { name: signUpTexts.en['signUp.language'] }),
+      screen.getByRole('radiogroup', { name: signUpTexts.en['signUp.startFrom'] }),
       screen.getByRole('checkbox'),
       screen.getByRole('button', { name: 'Sign up' }),
     ]
@@ -221,8 +222,8 @@ describe('SignUpEntry', () => {
         formItem(screen.getByRole('textbox', { name: 'Work email' })),
         formItem(screen.getByRole('textbox', { name: 'Business name' })),
         formItem(screen.getByRole('textbox', { name: 'Subdomain' })),
-        formItem(screen.getByRole('combobox', { name: 'Language' })),
-        formItem(screen.getByRole('radiogroup', { name: 'Start from' })),
+        formItem(screen.getByRole('combobox', { name: signUpTexts.en['signUp.language'] })),
+        formItem(screen.getByRole('radiogroup', { name: signUpTexts.en['signUp.startFrom'] })),
         formItem(screen.getByRole('checkbox')),
         screen.getByRole('button', { name: 'Sign up' }),
       ]
@@ -272,13 +273,13 @@ describe('SignUpEntry', () => {
       ['Work email', 'The link to confirm the sign-up goes to this email, and you sign in with it.'],
       ['Business name', 'The name shown for the business. The subdomain is suggested from it.'],
       ['Subdomain', 'The first part of the address you sign in at. It cannot be changed later.'],
-      ['Language', 'The language of the screens and of every email.'],
+      [signUpTexts.en['signUp.language'], 'The language of the screens and of every email.'],
     ]
     for (const [label, help] of fields) {
       expect(isRequiredLabel(screen.getByText(label))).toBe(true)
       expect(screen.getByText(help)).toBeInTheDocument()
     }
-    expect(isRequiredLabel(screen.getByText('Start from'))).toBe(false)
+    expect(isRequiredLabel(screen.getByText(signUpTexts.en['signUp.startFrom']))).toBe(false)
     expect(
       screen.getByText('The application that is there when you first sign in. Blank starts empty, to build in Studio.'),
     ).toBeInTheDocument()
@@ -343,7 +344,7 @@ describe('SignUpEntry', () => {
     const user = userEvent.setup()
     render(<SignUpEntry />)
 
-    expect(await screen.findByRole('radio', { name: 'Blank' })).toBeChecked()
+    expect(await screen.findByRole('radio', { name: signUpTexts.en['signUp.startFrom.blank'] })).toBeChecked()
     await user.click(screen.getByRole('radio', { name: /Approvals/ }))
     expect(screen.getByRole('radio', { name: /Approvals/ })).toBeChecked()
     await fillForm(user)
@@ -362,7 +363,7 @@ describe('SignUpEntry', () => {
       await screen.findByText('The applications could not be loaded. You can still start from a blank one.'),
     ).toBeInTheDocument()
     expect(screen.getAllByRole('radio')).toHaveLength(1)
-    expect(screen.getByRole('radio', { name: 'Blank' })).toBeChecked()
+    expect(screen.getByRole('radio', { name: signUpTexts.en['signUp.startFrom.blank'] })).toBeChecked()
   })
 
   it('names the terms and the data processing agreement as links that open in a new tab', async () => {
@@ -370,10 +371,10 @@ describe('SignUpEntry', () => {
     stubServer()
     render(<SignUpEntry />)
 
-    const terms = await screen.findByRole('link', { name: 'Terms of service' })
+    const terms = await screen.findByRole('link', { name: signUpTexts.en['signUp.terms.termsOfService'] })
     expect(terms).toHaveAttribute('href', 'https://axis.example.com/terms')
     expect(terms).toHaveAttribute('target', '_blank')
-    const dpa = screen.getByRole('link', { name: 'Data processing agreement' })
+    const dpa = screen.getByRole('link', { name: signUpTexts.en['signUp.terms.dpa'] })
     expect(dpa).toHaveAttribute('href', 'https://axis.example.com/dpa')
     expect(dpa).toHaveAttribute('target', '_blank')
   })
@@ -383,7 +384,7 @@ describe('SignUpEntry', () => {
     stubServer()
     render(<SignUpEntry />)
 
-    const privacy = await screen.findByRole('link', { name: 'Privacy policy' })
+    const privacy = await screen.findByRole('link', { name: signUpTexts.en['signUp.privacyNotice.privacyPolicy'] })
     const fullName = screen.getByRole('textbox', { name: 'Full name' })
     expect(privacy.compareDocumentPosition(fullName) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(privacy).toHaveAttribute('href', 'https://axis.example.com/privacy')
@@ -391,7 +392,7 @@ describe('SignUpEntry', () => {
     expect(screen.getByText(/Your name and email are used/)).toHaveTextContent(
       'Your name and email are used to set up and run your account, as the Privacy policy says.',
     )
-    expect(screen.getAllByRole('link', { name: 'Privacy policy' })).toHaveLength(1)
+    expect(screen.getAllByRole('link', { name: signUpTexts.en['signUp.privacyNotice.privacyPolicy'] })).toHaveLength(1)
 
     // Nothing between the terms box and the Sign up button tells the Privacy policy again.
     const box = screen.getByRole('checkbox')
@@ -411,13 +412,16 @@ describe('SignUpEntry', () => {
     stubServer()
     render(<SignUpEntry />)
 
-    const legal = await screen.findByRole('navigation', { name: 'Legal' })
-    expect(within(legal).getByRole('link', { name: 'Privacy' })).toHaveAttribute(
+    const legal = await screen.findByRole('navigation', { name: signUpTexts.en['shell.legal.label'] })
+    expect(within(legal).getByRole('link', { name: signUpTexts.en['shell.legal.privacy'] })).toHaveAttribute(
       'href',
       'https://axis.example.com/privacy',
     )
-    expect(within(legal).getByRole('link', { name: 'Terms' })).toHaveAttribute('href', 'https://axis.example.com/terms')
-    expect(within(legal).getByRole('link', { name: 'Licences' })).toHaveAttribute(
+    expect(within(legal).getByRole('link', { name: signUpTexts.en['shell.legal.terms'] })).toHaveAttribute(
+      'href',
+      'https://axis.example.com/terms',
+    )
+    expect(within(legal).getByRole('link', { name: signUpTexts.en['shell.legal.licences'] })).toHaveAttribute(
       'href',
       'https://axis.example.com/licences',
     )
@@ -432,10 +436,12 @@ describe('SignUpEntry', () => {
     expect(screen.getByRole('checkbox').closest('label')).toHaveTextContent(
       'On behalf of my business, I accept the Terms of service and the Data processing agreement.',
     )
-    expect(screen.queryByRole('link', { name: 'Terms of service' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Data processing agreement' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Privacy policy' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('navigation', { name: 'Legal' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: signUpTexts.en['signUp.terms.termsOfService'] })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: signUpTexts.en['signUp.terms.dpa'] })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('link', { name: signUpTexts.en['signUp.privacyNotice.privacyPolicy'] }),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: signUpTexts.en['shell.legal.label'] })).not.toBeInTheDocument()
   })
 
   it('ends the subdomain field in the tenant domain', async () => {
@@ -575,7 +581,7 @@ describe('SignUpEntry', () => {
     expect(
       screen.getByText('If it is not there, look in the spam folder, wait a minute or send it again.'),
     ).toBeInTheDocument()
-    const sendAgain = screen.getByRole('button', { name: 'Send again' })
+    const sendAgain = screen.getByRole('button', { name: signUpTexts.en['signUp.inbox.sendAgain'] })
     expect(buttonColor(sendAgain)).toBe('default')
     expect(buttonVariant(sendAgain)).toBe('outlined')
     expect(buttonVariant(screen.getByRole('button', { name: 'Change email' }))).toBe('text')
@@ -713,7 +719,7 @@ describe('SignUpEntry', () => {
     const user = userEvent.setup()
     render(<SignUpEntry />)
     await fillForm(user)
-    expect(await screen.findByRole('link', { name: 'Terms of service' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: signUpTexts.en['signUp.terms.termsOfService'] })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: 'Sign up' }))
 
@@ -749,7 +755,7 @@ describe('SignUpEntry', () => {
     const user = userEvent.setup()
     render(<SignUpEntry />)
     await fillForm(user)
-    expect(await screen.findByRole('link', { name: 'Terms of service' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: signUpTexts.en['signUp.terms.termsOfService'] })).toHaveAttribute(
       'href',
       'https://axis.example.com/terms',
     )
@@ -765,7 +771,7 @@ describe('SignUpEntry', () => {
     expect(box).toHaveFocus()
     await waitFor(() => expect(documentFetches()).toBeGreaterThan(before))
     await waitFor(() =>
-      expect(screen.getByRole('link', { name: 'Terms of service' })).toHaveAttribute(
+      expect(screen.getByRole('link', { name: signUpTexts.en['signUp.terms.termsOfService'] })).toHaveAttribute(
         'href',
         'https://axis.example.com/terms-2',
       ),

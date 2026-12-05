@@ -10,6 +10,7 @@ import { ThemeModeProvider } from '../platform/theme'
 import { chooseOption, formItem, hasFieldError } from '../test/antd'
 import { StudioNewPackage } from './StudioNewPackage'
 import { StudioPackages } from './StudioPackages'
+import { text } from '../test/texts'
 
 const files = '/api/studio/apps/Shop/package-files'
 const fileRoute = (pkg: string, path: string) => `/api/studio/apps/Shop/packages/${pkg}/files/${path}`
@@ -101,7 +102,7 @@ describe('StudioPackages', () => {
     )
     renderInRouter(<StudioPackages application="Shop" folderRevision={0} />)
 
-    expect(await screen.findByText('The application has no packages yet.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.studio.packages.empty'))).toBeInTheDocument()
   })
 
   it('shows the load failure', async () => {
@@ -113,7 +114,7 @@ describe('StudioPackages', () => {
     renderInRouter(<StudioPackages application="Shop" folderRevision={0} />)
 
     expect(await screen.findByTestId('studio-packages-load-error')).toHaveTextContent(
-      'The packages could not be loaded.',
+      text('shell.studio.packages.failed'),
     )
     warn.mockRestore()
   })
@@ -142,12 +143,15 @@ describe('StudioNewPackage', () => {
   }
 
   async function fill(id: string, language: string | null) {
-    await userEvent.click(await screen.findByRole('button', { name: 'New package…' }))
-    await userEvent.type(screen.getByRole('textbox', { name: 'ID' }), id)
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.newPackage.button') }))
+    await userEvent.type(screen.getByRole('textbox', { name: text('shell.studio.newPackage.id') }), id)
     if (language !== null) {
-      await chooseOption(language, formItem(screen.getByRole('combobox', { name: 'Language' })))
+      await chooseOption(
+        language,
+        formItem(screen.getByRole('combobox', { name: text('shell.studio.newPackage.language') })),
+      )
     }
-    await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.newResource.create') }))
   }
 
   it("writes each file of the language's starter with If-None-Match, the manifest first, and calls onCreated", async () => {
@@ -192,8 +196,8 @@ describe('StudioNewPackage', () => {
 
     await fill('tools', 'Python')
 
-    expect(await screen.findByText('A package with this ID already exists.')).toBeInTheDocument()
-    expect(hasFieldError(screen.getByRole('textbox', { name: 'ID' }))).toBe(true)
+    expect(await screen.findByText(text('shell.studio.newPackage.exists'))).toBeInTheDocument()
+    expect(hasFieldError(screen.getByRole('textbox', { name: text('shell.studio.newPackage.id') }))).toBe(true)
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(writes.map((write) => write.path)).toEqual(['axis-package.json'])
     expect(onCreated).not.toHaveBeenCalled()
@@ -205,9 +209,7 @@ describe('StudioNewPackage', () => {
 
     await fill('Tools', 'Python')
 
-    expect(
-      await screen.findByText('Use lower-case letters, digits and hyphens, and start with a letter.'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.studio.newPackage.idInvalid'))).toBeInTheDocument()
     expect(writes).toHaveLength(0)
   })
 
@@ -215,11 +217,11 @@ describe('StudioNewPackage', () => {
     const writes = stubWrites()
     renderInRouter(<StudioNewPackage application="Shop" onCreated={vi.fn()} />)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'New package…' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.newPackage.button') }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.newResource.create') }))
 
-    expect(await screen.findByText('Enter an ID.')).toBeInTheDocument()
-    expect(screen.getByText('Choose a language.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.studio.newPackage.idRequired'))).toBeInTheDocument()
+    expect(screen.getByText(text('shell.studio.newPackage.languageRequired'))).toBeInTheDocument()
     expect(writes).toHaveLength(0)
   })
 
@@ -231,9 +233,7 @@ describe('StudioNewPackage', () => {
 
     await fill('tools', 'Python')
 
-    expect(
-      await screen.findByText('The package could not be created. Some of its files may have been written.'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.studio.newPackage.failed'))).toBeInTheDocument()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(onCreated).toHaveBeenCalledTimes(1)
     warn.mockRestore()

@@ -10,6 +10,7 @@ import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
 import { expectNothingHappened } from '../test/nothingHappened'
 import { StudioKindList } from './StudioKindList'
+import { text } from '../test/texts'
 
 const application = 'PurchaseRequests'
 const path = `/api/studio/apps/${application}/kinds/entity/resources`
@@ -85,7 +86,7 @@ describe('StudioKindList', () => {
     expect(query.get('filter')).toBe(filter)
     expect(query.get('sort')).toBe('-modifiedAt')
     expect(query.get('locale')).toBe('en')
-    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveValue('supp')
+    expect(screen.getByRole('searchbox', { name: text('shell.table.search') })).toHaveValue('supp')
   })
 
   it('keeps a search typed in the Search box in the address and asks the server again', async () => {
@@ -93,7 +94,7 @@ describe('StudioKindList', () => {
     renderList()
     await screen.findByText('Supplier')
 
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Search' }), 'supp{Enter}')
+    await userEvent.type(screen.getByRole('searchbox', { name: text('shell.table.search') }), 'supp{Enter}')
 
     await vi.waitFor(() => expect(requested()).toContain(`${path}?locale=en&search=supp`))
     expect(screen.getByTestId('location')).toHaveTextContent('search=supp')
@@ -122,7 +123,7 @@ describe('StudioKindList', () => {
     renderList()
     await screen.findByText('Supplier')
 
-    await user.click(screen.getByRole('columnheader', { name: 'Description' }))
+    await user.click(screen.getByRole('columnheader', { name: text('shell.studio.list.description') }))
 
     await expectNothingHappened(() => {
       expect(requested()).toEqual([`${path}?locale=en`])
@@ -172,15 +173,15 @@ describe('StudioKindList', () => {
     )
     const changed = within(link.closest('tr')!)
     expect(changed.getByText('Who we buy from.')).toBeVisible()
-    expect(changed.getByText('Changed')).toBeVisible()
+    expect(changed.getByText(text('shell.studio.list.status.changed'))).toBeVisible()
     expect(changed.getByText('Linh Nguyen')).toBeVisible()
     expect(changed.getByText(time)).toBeVisible()
     const cells = within(within(group).getByRole('link', { name: 'Department' }).closest('tr')!).getAllByRole('cell')
     expect(cells[1]).toHaveTextContent('—')
-    expect(cells[2]).toHaveTextContent('New')
+    expect(cells[2]).toHaveTextContent(text('shell.studio.list.status.new'))
     expect(cells[3]).toHaveTextContent('—')
     expect(cells[4]).toHaveTextContent('—')
-    expect(within(group).getByText('Published')).toBeVisible()
+    expect(within(group).getByText(text('shell.studio.list.status.published'))).toBeVisible()
   })
 
   it('shows no Loading or Unavailable in the Status cell', async () => {
@@ -188,7 +189,7 @@ describe('StudioKindList', () => {
     renderList()
 
     await screen.findByText('Supplier')
-    expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
+    expect(screen.queryByText(text('shell.kpi.loading'))).not.toBeInTheDocument()
     expect(screen.queryByText('Unavailable')).not.toBeInTheDocument()
   })
 
@@ -238,7 +239,7 @@ describe('StudioKindList', () => {
     renderList()
     await screen.findByText('Supplier')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.refresh') }))
 
     await vi.waitFor(() => expect(requested()).toHaveLength(2))
   })
@@ -248,7 +249,7 @@ describe('StudioKindList', () => {
     stubList(() => new Response(null, { status: 500 }))
     renderList()
 
-    expect(await screen.findByTestId('studio-list-error')).toHaveTextContent('The list could not be loaded.')
+    expect(await screen.findByTestId('studio-list-error')).toHaveTextContent(text('shell.studio.list.loadFailed'))
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('failed'), expect.anything())
   })
 })

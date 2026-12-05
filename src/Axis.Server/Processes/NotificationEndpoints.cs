@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Axis.Configuration.Model;
 using Axis.Configuration.Resources;
 using Axis.Data.Profiles;
+using Axis.Hosting.Problems;
 using Axis.Policy;
 using Axis.Processes.Instances;
 using Axis.Server.Applications;
@@ -73,7 +74,7 @@ internal static class NotificationEndpoints
 
         if (!paging || errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         var roles = PolicyEvaluator.HeldRoles(active.Model, user.RolesIn(active.Model));
@@ -246,10 +247,10 @@ internal static class NotificationEndpoints
     }
 
     private static IResult ApplicationNotFound() =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "No application is active under this name.");
+        ProblemAnswer.Of(ProblemTypes.NotFound, "No application is active under this name.");
 
     internal static IResult NotificationNotFound() =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "No notification exists with this id.");
+        ProblemAnswer.Of(ProblemTypes.NotFound, "No notification exists with this id.");
 
     internal static bool TryParseId(string id, out Guid notificationId) =>
         Guid.TryParseExact(id, "D", out notificationId) && id.Length == 36;

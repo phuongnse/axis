@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Axis.Data.Naming;
+using Axis.Hosting.Problems;
 using static Axis.Integration.Tests.RecordApiFixture;
 
 namespace Axis.Integration.Tests;
@@ -71,6 +72,7 @@ public sealed class RecordWriteEndpointTests(RecordApiFixture fixture) : IClassF
         using var stale = await PatchJsonAsync(id, """{ "version": 1, "values": { "quantity": 7 } }""", HttpStatusCode.Conflict);
 
         Assert.Equal("The record has changed since this version was read.", stale.RootElement.GetProperty("title").GetString());
+        Assert.Equal(ProblemTypes.StaleVersion.TypeUri, stale.RootElement.GetProperty("type").GetString());
 
         using var cleared = await PatchJsonAsync(id, """{ "version": 2, "values": { "quantity": null } }""", HttpStatusCode.OK);
 

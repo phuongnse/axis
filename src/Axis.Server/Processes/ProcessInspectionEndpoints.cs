@@ -6,6 +6,7 @@ using Axis.Configuration.Packages;
 using Axis.Core.Tenancy;
 using Axis.Data.Profiles;
 using Axis.Data.Records;
+using Axis.Hosting.Problems;
 using Axis.Policy;
 using Axis.Processes.Instances;
 using Axis.Processes.Records;
@@ -155,7 +156,7 @@ internal static class ProcessInspectionEndpoints
 
         if (errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         // An instance of a process without a subject has no record to read, so the inspect grant is enough.
@@ -202,7 +203,7 @@ internal static class ProcessInspectionEndpoints
                 RecordFilterLog.ListFailed(logger, filter.Policy, filter.Grant, entity.Name);
             }
 
-            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "A record filter could not be evaluated for these records.");
+            return ProblemAnswer.Of(ProblemTypes.InvalidRequest, "A record filter could not be evaluated for these records.");
         }
 
         // The query reads the display field of every listed instance. The label shows only when the user may
@@ -992,7 +993,7 @@ internal static class ProcessInspectionEndpoints
         NotFound("No instance of this process exists with this id.");
 
     private static IResult NotFound(string title) =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: title);
+        ProblemAnswer.Of(ProblemTypes.NotFound, title);
 }
 
 /// <summary>

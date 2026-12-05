@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Axis.Core.Tenancy;
+using Axis.Hosting.Problems;
 using Axis.Tenancy;
 using Axis.Tenancy.Platform;
 using Npgsql;
@@ -66,7 +67,7 @@ internal sealed partial class QueryLeases(
     public static IResult Busy(HttpContext context)
     {
         context.Response.Headers.RetryAfter = "1";
-        return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "This tenant is busy. Try again in a moment.");
+        return ProblemAnswer.Of(ProblemTypes.TenantBusy, "This tenant is busy. Try again in a moment.");
     }
 
     [LoggerMessage(LogLevel.Warning, "A {Quota} lease of tenant {TenantId} could not be taken over ConnectionStrings:Platform ({Cause}). The read runs without one.")]

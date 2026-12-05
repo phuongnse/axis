@@ -6,6 +6,7 @@ using Axis.Configuration.Packages;
 using Axis.Configuration.Releases;
 using Axis.Core.Tenancy;
 using Axis.Data.Records;
+using Axis.Hosting.Problems;
 using Axis.Policy;
 using Axis.Processes.Instances;
 using Axis.Server.Applications;
@@ -124,7 +125,7 @@ internal static class ProcessOperatorEndpoints
         var (reason, errors) = ReadReason(await ReadBodyAsync(request, cancellationToken));
         if (errors is not null)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         if (id is not { Length: 36 } || !Guid.TryParseExact(id, "D", out var instanceId))
@@ -176,11 +177,11 @@ internal static class ProcessOperatorEndpoints
             {
                 ProcessCancelOutcome.NotFound => InstanceNotFound(),
                 ProcessCancelOutcome.PendingFilter => Grants.PendingFilter(),
-                ProcessCancelOutcome.NotActive => Results.Problem(
-                    statusCode: StatusCodes.Status409Conflict,
+                ProcessCancelOutcome.NotActive => ProblemAnswer.Of(
+                    ProblemTypes.StateConflict,
                     title: "The instance is not running or waiting."),
-                _ => Results.Problem(
-                    statusCode: StatusCodes.Status409Conflict,
+                _ => ProblemAnswer.Of(
+                    ProblemTypes.StateConflict,
                     title: "A call of this instance may have reached the other system. It must settle or be resolved first.",
                     extensions: new Dictionary<string, object?> { ["callId"] = result.CallId }),
             };
@@ -258,7 +259,7 @@ internal static class ProcessOperatorEndpoints
         var (reason, errors) = ReadReason(await ReadBodyAsync(request, cancellationToken));
         if (errors is not null)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         if (id is not { Length: 36 } || !Guid.TryParseExact(id, "D", out var instanceId))
@@ -325,11 +326,11 @@ internal static class ProcessOperatorEndpoints
             {
                 ProcessRetryOutcome.NotFound => InstanceNotFound(),
                 ProcessRetryOutcome.PendingFilter => Grants.PendingFilter(),
-                ProcessRetryOutcome.NotFailed => Results.Problem(
-                    statusCode: StatusCodes.Status409Conflict,
+                ProcessRetryOutcome.NotFailed => ProblemAnswer.Of(
+                    ProblemTypes.StateConflict,
                     title: "The instance is not failed."),
-                ProcessRetryOutcome.MigrationChanged => Results.Problem(
-                    statusCode: StatusCodes.Status409Conflict,
+                ProcessRetryOutcome.MigrationChanged => ProblemAnswer.Of(
+                    ProblemTypes.StateConflict,
                     title: "A migration changed a column that the instance's release uses."),
                 _ => model.Entity is null ? ProcessStartEndpoints.AlreadyRunningWithoutSubject() : ProcessStartEndpoints.AlreadyRunning(),
             };
@@ -411,7 +412,7 @@ internal static class ProcessOperatorEndpoints
         var (body, errors) = ReadResolve(await ReadBodyAsync(request, cancellationToken));
         if (errors is not null)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         if (id is not { Length: 36 } || !Guid.TryParseExact(id, "D", out var instanceId))
@@ -493,13 +494,13 @@ internal static class ProcessOperatorEndpoints
                 CallResolveOutcome.NotFound => InstanceNotFound(),
                 CallResolveOutcome.CallNotFound => CallNotFound(),
                 CallResolveOutcome.PendingFilter => Grants.PendingFilter(),
-                CallResolveOutcome.NotUnknown => Results.Problem(
-                    statusCode: StatusCodes.Status409Conflict,
+                CallResolveOutcome.NotUnknown => ProblemAnswer.Of(
+                    ProblemTypes.StateConflict,
                     title: "The call's outcome is not unknown."),
-                CallResolveOutcome.NotWaiting => Results.Problem(
-                    statusCode: StatusCodes.Status409Conflict,
+                CallResolveOutcome.NotWaiting => ProblemAnswer.Of(
+                    ProblemTypes.StateConflict,
                     title: "The instance is not waiting on the call's step."),
-                _ => Results.ValidationProblem(result.Errors!),
+                _ => ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, result.Errors!),
             };
         }
 
@@ -745,7 +746,7 @@ internal static class ProcessOperatorEndpoints
     private static IResult CallNotFound() => NotFound("No call of this instance exists with this id.");
 
     private static IResult NotFound(string title) =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: title);
+        ProblemAnswer.Of(ProblemTypes.NotFound, title);
 }
 
 /// <summary>The body of a resolve: the reason, whether the call succeeded, and the output of a succeeded call.</summary>

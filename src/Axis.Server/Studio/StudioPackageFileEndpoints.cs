@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axis.Configuration.Modules;
 using Axis.Configuration.Packages;
+using Axis.Hosting.Problems;
 using Axis.Server.Mcp;
 using Axis.Server.Tenancy;
 using Axis.Server.Users;
@@ -155,7 +156,7 @@ internal static class StudioPackageFileEndpoints
 
         if (StudioPackageFiles.File(package, path) is not { } file)
         {
-            return StudioEndpoints.Problem(StatusCodes.Status400BadRequest, BadPath);
+            return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, BadPath);
         }
 
         var request = httpContext.Request;
@@ -164,19 +165,19 @@ internal static class StudioPackageFileEndpoints
         if (!hasIfMatch && !hasIfNoneMatch)
         {
             return StudioEndpoints.Problem(
-                StatusCodes.Status428PreconditionRequired,
+                ProblemTypes.VersionRequired,
                 "The save needs the file's version in If-Match, or If-None-Match: * when there is no file.");
         }
 
         if (hasIfMatch && hasIfNoneMatch)
         {
-            return StudioEndpoints.Problem(StatusCodes.Status400BadRequest, "Send If-Match or If-None-Match, not both.");
+            return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, "Send If-Match or If-None-Match, not both.");
         }
 
         if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var mediaType)
             || !mediaType.MediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase))
         {
-            return StudioEndpoints.Problem(StatusCodes.Status415UnsupportedMediaType, "The body must be application/json.");
+            return StudioEndpoints.Problem(ProblemTypes.UnsupportedMediaType, "The body must be application/json.");
         }
 
         string content;
@@ -190,13 +191,13 @@ internal static class StudioPackageFileEndpoints
         }
         catch (JsonException)
         {
-            return StudioEndpoints.Problem(StatusCodes.Status400BadRequest, "The body must be an object with a string content.");
+            return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, "The body must be an object with a string content.");
         }
 
         // A tag other than * in If-None-Match matches no state of the file, so the save is stale.
         if (hasIfNoneMatch && request.Headers.IfNoneMatch.ToString() != "*")
         {
-            return StudioEndpoints.Problem(StatusCodes.Status409Conflict, StalePackageFile);
+            return StudioEndpoints.Problem(ProblemTypes.StaleVersion, StalePackageFile);
         }
 
         if (draft is not null)
@@ -214,7 +215,7 @@ internal static class StudioPackageFileEndpoints
             hasIfMatch ? request.Headers.IfMatch.ToString() : null,
             hasIfNoneMatch,
             httpContext.RequestAborted);
-        if (Refused(outcome.Refusal, StudioEndpoints.Problem(StatusCodes.Status400BadRequest, BadPath)) is { } refused)
+        if (Refused(outcome.Refusal, StudioEndpoints.Problem(ProblemTypes.InvalidRequest, BadPath)) is { } refused)
         {
             return refused;
         }
@@ -248,7 +249,7 @@ internal static class StudioPackageFileEndpoints
         var request = httpContext.Request;
         if (request.Headers.IfMatch.Count == 0)
         {
-            return StudioEndpoints.Problem(StatusCodes.Status428PreconditionRequired, "The delete needs the file's version in If-Match.");
+            return StudioEndpoints.Problem(ProblemTypes.VersionRequired, "The delete needs the file's version in If-Match.");
         }
 
         if (draft is not null)
@@ -275,7 +276,7 @@ internal static class StudioPackageFileEndpoints
             file,
             request.Headers.IfMatch.ToString(),
             httpContext.RequestAborted);
-        if (Refused(outcome.Refusal, StudioEndpoints.Problem(StatusCodes.Status400BadRequest, BadPath)) is { } refused)
+        if (Refused(outcome.Refusal, StudioEndpoints.Problem(ProblemTypes.InvalidRequest, BadPath)) is { } refused)
         {
             return refused;
         }
@@ -301,14 +302,14 @@ internal static class StudioPackageFileEndpoints
 
         if (!StudioPackageFiles.IsPackage(package))
         {
-            return StudioEndpoints.Problem(StatusCodes.Status400BadRequest, BadPath);
+            return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, BadPath);
         }
 
         var request = httpContext.Request;
         if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var mediaType)
             || !mediaType.MediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase))
         {
-            return StudioEndpoints.Problem(StatusCodes.Status415UnsupportedMediaType, "The body must be application/json.");
+            return StudioEndpoints.Problem(ProblemTypes.UnsupportedMediaType, "The body must be application/json.");
         }
 
         var moves = new List<(string From, string To, string Version)>();
@@ -336,7 +337,7 @@ internal static class StudioPackageFileEndpoints
         }
         catch (JsonException)
         {
-            return StudioEndpoints.Problem(StatusCodes.Status400BadRequest, BadMoves);
+            return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, BadMoves);
         }
 
         var mapped = new List<(string From, string To, string Version)>();
@@ -344,7 +345,7 @@ internal static class StudioPackageFileEndpoints
         {
             if (StudioPackageFiles.File(package, from) is not { } source || StudioPackageFiles.File(package, to) is not { } target)
             {
-                return StudioEndpoints.Problem(StatusCodes.Status400BadRequest, BadPath);
+                return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, BadPath);
             }
 
             mapped.Add((source, target, version));
@@ -356,7 +357,7 @@ internal static class StudioPackageFileEndpoints
             || mapped.Any(move => move.From == move.To
                 || mapped.Any(other => move.To.StartsWith(other.To + "/", StringComparison.Ordinal))))
         {
-            return StudioEndpoints.Problem(StatusCodes.Status400BadRequest, BadMoves);
+            return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, BadMoves);
         }
 
         if (draft is not null)
@@ -383,7 +384,7 @@ internal static class StudioPackageFileEndpoints
             package,
             mapped,
             httpContext.RequestAborted);
-        if (Refused(outcome.Refusal, StudioEndpoints.Problem(StatusCodes.Status400BadRequest, BadPath)) is { } refused)
+        if (Refused(outcome.Refusal, StudioEndpoints.Problem(ProblemTypes.InvalidRequest, BadPath)) is { } refused)
         {
             return refused;
         }
@@ -459,8 +460,8 @@ internal static class StudioPackageFileEndpoints
     private static IResult? Refused(StudioWriteRefusal? refusal, IResult? otherwise = null) => refusal switch
     {
         null => null,
-        StudioWriteRefusal.Unavailable => StudioEndpoints.Problem(StatusCodes.Status503ServiceUnavailable, StudioEndpoints.WriteLockUnavailable),
-        StudioWriteRefusal.Stale or StudioWriteRefusal.Exists => StudioEndpoints.Problem(StatusCodes.Status409Conflict, StalePackageFile),
+        StudioWriteRefusal.Unavailable => StudioEndpoints.Problem(ProblemTypes.WriteLockUnavailable, StudioEndpoints.WriteLockUnavailable),
+        StudioWriteRefusal.Stale or StudioWriteRefusal.Exists => StudioEndpoints.Problem(ProblemTypes.StaleVersion, StalePackageFile),
         StudioWriteRefusal.FileMissing => StudioEndpoints.NotFound(NoPackageFile),
         _ => otherwise ?? StudioEndpoints.NotFound(StudioRevisionEndpoints.NoDraft),
     };

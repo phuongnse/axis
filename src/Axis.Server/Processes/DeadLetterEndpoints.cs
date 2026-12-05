@@ -1,4 +1,5 @@
 using Axis.Core.Tenancy;
+using Axis.Hosting.Problems;
 using Axis.Policy;
 using Axis.Processes.Instances;
 using Axis.Server.Applications;
@@ -107,7 +108,7 @@ internal static class DeadLetterEndpoints
 
         if (errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         var connection = await database.GetConnectionAsync(cancellationToken);
@@ -179,7 +180,7 @@ internal static class DeadLetterEndpoints
         var (reason, errors) = ProcessOperatorEndpoints.ReadReason(await ProcessOperatorEndpoints.ReadBodyAsync(request, cancellationToken));
         if (errors is not null)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         if (id is not { Length: 36 } || !Guid.TryParseExact(id, "D", out var deadLetterId))
@@ -235,10 +236,10 @@ internal static class DeadLetterEndpoints
     private static IResult DeadLetterNotFound() => NotFound("No dead letter of this process exists with this id.");
 
     private static IResult NotFound(string title) =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: title);
+        ProblemAnswer.Of(ProblemTypes.NotFound, title);
 
     private static IResult Conflict(string title) =>
-        Results.Problem(statusCode: StatusCodes.Status409Conflict, title: title);
+        ProblemAnswer.Of(ProblemTypes.StateConflict, title);
 }
 
 /// <summary>One page of the dead letters of a process, and the number of them on every page.</summary>

@@ -78,6 +78,20 @@ public sealed partial class ProblemTypesTests
     }
 
     [Fact]
+    public void An_untitled_validation_problem_keeps_the_default_title_of_the_framework()
+    {
+        var errors = new Dictionary<string, string[]> { ["/name"] = ["Required."] };
+
+        var result = Assert.IsType<ProblemHttpResult>(ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors));
+
+        var details = Assert.IsType<HttpValidationProblemDetails>(result.ProblemDetails);
+        Assert.Equal(StatusCodes.Status400BadRequest, result.StatusCode);
+        Assert.Equal("One or more validation errors occurred.", details.Title);
+        Assert.Equal(ProblemTypes.InvalidRequest.TypeUri, details.Type);
+        Assert.Equal(["Required."], details.Errors["/name"]);
+    }
+
+    [Fact]
     public void Details_for_an_exception_handler_hold_the_type_and_status()
     {
         var details = ProblemAnswer.Details(ProblemTypes.UnexpectedError, "A title.");

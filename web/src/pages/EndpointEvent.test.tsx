@@ -7,6 +7,7 @@ import type { StudioNames } from '../platform/studio'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
 import { chooseOption, clearSelect, openDropdown, optionTexts } from '../test/antd'
+import { platformCatalog, text } from '../test/texts'
 import { ExpressionCheckContext } from './expressionCheckContext'
 import { EndpointEvent } from './EndpointEvent'
 
@@ -34,7 +35,7 @@ const events: StudioNames['events'] = [
 function renderEvent(data: unknown, { names = true, onChange = vi.fn() } = {}) {
   render(
     <ThemeModeProvider>
-      <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+      <TextProvider catalogs={[platformCatalog]} development={false}>
         <ExpressionCheckContext.Provider
           value={{ application: 'Shop', resourceId: 'bc241668', kind: 'endpoint', draft: () => ({}), names: null }}
         >
@@ -67,14 +68,14 @@ describe('EndpointEvent', () => {
 
     expect(screen.getByTestId('studio-field-/event')).toBeVisible()
     expect(screen.getByTestId('studio-json-only')).toBeVisible()
-    expect(screen.queryByRole('combobox', { name: 'Event' })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: text('shell.studio.process.event') })).toBeNull()
     expect(screen.queryByTestId('studio-field-/event/fields')).toBeNull()
   })
 
   it('adds the event with empty fields on a first pick', async () => {
     const onChange = renderEvent(undefined)
 
-    await userEvent.click(screen.getByRole('combobox', { name: 'Event' }))
+    await userEvent.click(screen.getByRole('combobox', { name: text('shell.studio.process.event') }))
     await chooseOption('PaymentReceived')
 
     expect(onChange).toHaveBeenLastCalledWith('/event', { name: 'PaymentReceived', fields: {} })
@@ -83,7 +84,7 @@ describe('EndpointEvent', () => {
   it('types the event name while the events are unknown', async () => {
     const onChange = renderEvent(undefined, { names: false })
 
-    await userEvent.type(screen.getByRole('textbox', { name: 'Event' }), 'P')
+    await userEvent.type(screen.getByRole('textbox', { name: text('shell.studio.process.event') }), 'P')
 
     expect(onChange).toHaveBeenLastCalledWith('/event', { name: 'P', fields: {} })
   })
@@ -99,7 +100,7 @@ describe('EndpointEvent', () => {
   it('keeps the fields when another event is picked', async () => {
     const onChange = renderEvent({ name: 'PaymentReceived', fields: { amount: 'a' } })
 
-    await userEvent.click(screen.getByRole('combobox', { name: 'Event' }))
+    await userEvent.click(screen.getByRole('combobox', { name: text('shell.studio.process.event') }))
     await chooseOption('PaymentFailed')
 
     expect(onChange).toHaveBeenLastCalledWith('/event/name', 'PaymentFailed')
@@ -110,16 +111,20 @@ describe('EndpointEvent', () => {
     await screen.findAllByTestId('studio-expression-type')
 
     const row = screen.getByTestId('studio-field-/event/fields/amount')
-    expect(within(row).getByRole('combobox', { name: 'Event field' })).toBeVisible()
-    expect(within(row).getByRole('textbox', { name: 'Expression' })).toBeVisible()
-    expect(within(row).getByRole('button', { name: 'Remove' })).toBeVisible()
-    expect(within(row).queryByRole('button', { name: 'Actions' })).toBeNull()
+    expect(within(row).getByRole('combobox', { name: text('shell.studio.process.eventField') })).toBeVisible()
+    expect(within(row).getByRole('textbox', { name: text('shell.studio.process.expression') })).toBeVisible()
+    expect(within(row).getByRole('button', { name: text('shell.studio.process.removeMapping') })).toBeVisible()
+    expect(within(row).queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
   })
 
   it('lists the payload fields that have no row as the add choices', async () => {
     renderEvent({ name: 'PaymentReceived', fields: { amount: 'a' } })
 
-    await userEvent.click(screen.getByRole('combobox', { name: 'Add Event fields' }))
+    await userEvent.click(
+      screen.getByRole('combobox', {
+        name: text('shell.studio.list.addTitle', { name: text('shell.studio.field.endpoint.event.fields') }),
+      }),
+    )
     await openDropdown()
 
     expect(optionTexts()).toEqual(['reference', 'note'])
@@ -128,7 +133,11 @@ describe('EndpointEvent', () => {
   it('adds a row for a payload field with an empty expression', async () => {
     const onChange = renderEvent({ name: 'PaymentReceived', fields: { amount: 'a' } })
 
-    await userEvent.click(screen.getByRole('combobox', { name: 'Add Event fields' }))
+    await userEvent.click(
+      screen.getByRole('combobox', {
+        name: text('shell.studio.list.addTitle', { name: text('shell.studio.field.endpoint.event.fields') }),
+      }),
+    )
     await chooseOption('reference')
 
     expect(onChange).toHaveBeenLastCalledWith('/event/fields/reference', '')
@@ -138,7 +147,7 @@ describe('EndpointEvent', () => {
     const onChange = renderEvent({ name: 'PaymentReceived', fields: { amount: 'a', reference: 'r' } })
 
     const row = screen.getByTestId('studio-field-/event/fields/amount')
-    await userEvent.click(within(row).getByRole('combobox', { name: 'Event field' }))
+    await userEvent.click(within(row).getByRole('combobox', { name: text('shell.studio.process.eventField') }))
     await chooseOption('note')
 
     expect(onChange).toHaveBeenLastCalledWith('/event/fields', { note: 'a', reference: 'r' })
@@ -148,9 +157,9 @@ describe('EndpointEvent', () => {
   it('names the event fields as a group described by their help', () => {
     renderEvent({ name: 'PaymentReceived', fields: { amount: 'a' } })
 
-    expect(screen.getByRole('group', { name: 'Event fields' })).toHaveAccessibleDescription(
-      platformEnglish['shell.studio.field.endpoint.event.fields.help'],
-    )
+    expect(
+      screen.getByRole('group', { name: text('shell.studio.field.endpoint.event.fields') }),
+    ).toHaveAccessibleDescription(text('shell.studio.field.endpoint.event.fields.help'))
   })
 
   it('has a label and a help for the event fields in English and Vietnamese', () => {
@@ -164,7 +173,9 @@ describe('EndpointEvent', () => {
     const onChange = renderEvent({ name: 'PaymentReceived', fields: { amount: 'a' } })
 
     await userEvent.click(
-      within(screen.getByTestId('studio-field-/event/fields/amount')).getByRole('button', { name: 'Remove' }),
+      within(screen.getByTestId('studio-field-/event/fields/amount')).getByRole('button', {
+        name: text('shell.studio.process.removeMapping'),
+      }),
     )
 
     expect(onChange).toHaveBeenLastCalledWith('/event/fields/amount', undefined)

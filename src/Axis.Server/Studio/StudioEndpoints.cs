@@ -11,6 +11,7 @@ using Axis.Configuration.Releases;
 using Axis.Configuration.Resources;
 using Axis.Core.Tenancy;
 using Axis.Data.Profiles;
+using Axis.Hosting.Problems;
 using Axis.Server.Http;
 using Axis.Server.Tenancy;
 using Axis.Server.Users;
@@ -424,19 +425,19 @@ internal static class StudioEndpoints
         if (!hasIfMatch && !hasIfNoneMatch)
         {
             return Problem(
-                StatusCodes.Status428PreconditionRequired,
+                ProblemTypes.VersionRequired,
                 "The save needs the layer's version in If-Match, or If-None-Match: * when there is no layer.");
         }
 
         if (hasIfMatch && hasIfNoneMatch)
         {
-            return Problem(StatusCodes.Status400BadRequest, "Send If-Match or If-None-Match, not both.");
+            return Problem(ProblemTypes.InvalidRequest, "Send If-Match or If-None-Match, not both.");
         }
 
         if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var mediaType)
             || !mediaType.MediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase))
         {
-            return Problem(StatusCodes.Status415UnsupportedMediaType, "The body must be application/json.");
+            return Problem(ProblemTypes.UnsupportedMediaType, "The body must be application/json.");
         }
 
         JsonDocument body;
@@ -446,26 +447,26 @@ internal static class StudioEndpoints
         }
         catch (JsonException)
         {
-            return Problem(StatusCodes.Status400BadRequest, "The body is not a resource.");
+            return Problem(ProblemTypes.InvalidRequest, "The body is not a resource.");
         }
 
         using (body)
         {
             if (body.RootElement.ValueKind != JsonValueKind.Object)
             {
-                return Problem(StatusCodes.Status400BadRequest, "The body is not a resource.");
+                return Problem(ProblemTypes.InvalidRequest, "The body is not a resource.");
             }
 
             var (changes, layerRefusal) = LayerChanges(found, module, body.RootElement);
             if (layerRefusal is not null)
             {
-                return Problem(StatusCodes.Status400BadRequest, layerRefusal);
+                return Problem(ProblemTypes.InvalidRequest, layerRefusal);
             }
 
             // A tag other than * in If-None-Match matches no state of the layer, so the save is stale.
             if (hasIfNoneMatch && request.Headers.IfNoneMatch.ToString() != "*")
             {
-                return Problem(StatusCodes.Status409Conflict, StaleLayer);
+                return Problem(ProblemTypes.StaleVersion, StaleLayer);
             }
 
             var outcome = await StudioWrites.WriteLayerAsync(
@@ -538,11 +539,11 @@ internal static class StudioEndpoints
         switch (outcome.Refusal)
         {
             case StudioWriteRefusal.Unavailable:
-                return Problem(StatusCodes.Status503ServiceUnavailable, WriteLockUnavailable);
+                return Problem(ProblemTypes.WriteLockUnavailable, WriteLockUnavailable);
             case StudioWriteRefusal.UnsafePath:
-                return Problem(StatusCodes.Status400BadRequest, "The file name leads outside the application folder.");
+                return Problem(ProblemTypes.InvalidRequest, "The file name leads outside the application folder.");
             case not null:
-                return Problem(StatusCodes.Status409Conflict, StaleLayer);
+                return Problem(ProblemTypes.StaleVersion, StaleLayer);
         }
 
         if (outcome.Version is not null)
@@ -586,13 +587,13 @@ internal static class StudioEndpoints
         var request = httpContext.Request;
         if (request.Headers.IfMatch.Count == 0)
         {
-            return Problem(StatusCodes.Status428PreconditionRequired, "The reset needs the layer's version in If-Match.");
+            return Problem(ProblemTypes.VersionRequired, "The reset needs the layer's version in If-Match.");
         }
 
         if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var mediaType)
             || !mediaType.MediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase))
         {
-            return Problem(StatusCodes.Status415UnsupportedMediaType, "The body must be application/json.");
+            return Problem(ProblemTypes.UnsupportedMediaType, "The body must be application/json.");
         }
 
         JsonNode? body;
@@ -609,17 +610,17 @@ internal static class StudioEndpoints
             || fields["list"] is not JsonValue listValue || !listValue.TryGetValue<string>(out var list)
             || fields["key"] is not JsonValue keyValue || !keyValue.TryGetValue<string>(out var key))
         {
-            return Problem(StatusCodes.Status400BadRequest, "The body must be { list, key } with two strings.");
+            return Problem(ProblemTypes.InvalidRequest, "The body must be { list, key } with two strings.");
         }
 
         if (found.Kind == ResourceKinds.Scenario || found.Name is null)
         {
-            return Problem(StatusCodes.Status400BadRequest, "A layer cannot change this resource.");
+            return Problem(ProblemTypes.InvalidRequest, "A layer cannot change this resource.");
         }
 
         if (LayerChecker.KindsByName(found.Module)[found.Name].Distinct(StringComparer.Ordinal).Count() > 1)
         {
-            return Problem(StatusCodes.Status400BadRequest, "The module has more than one resource with this name.");
+            return Problem(ProblemTypes.InvalidRequest, "The module has more than one resource with this name.");
         }
 
         var ifMatch = request.Headers.IfMatch.ToString();
@@ -627,11 +628,11 @@ internal static class StudioEndpoints
         switch (reset.Refusal)
         {
             case StudioModuleResetRefusal.Stale:
-                return Problem(StatusCodes.Status409Conflict, StaleLayer);
+                return Problem(ProblemTypes.StaleVersion, StaleLayer);
             case StudioModuleResetRefusal.WholeResource:
-                return Problem(StatusCodes.Status400BadRequest, "The layer removes the whole resource. Use Reset all.");
+                return Problem(ProblemTypes.InvalidRequest, "The layer removes the whole resource. Use Reset all.");
             case StudioModuleResetRefusal.Unreadable:
-                return Problem(StatusCodes.Status400BadRequest, "The layer cannot be read back as a difference. Use Reset all.");
+                return Problem(ProblemTypes.InvalidRequest, "The layer cannot be read back as a difference. Use Reset all.");
             case StudioModuleResetRefusal.NotFound:
                 return NotFound("The resource has no element with this key in this list.");
         }
@@ -639,12 +640,12 @@ internal static class StudioEndpoints
         var difference = LayerDifference.Compare(found.Kind, found.Root, reset.Edited!.Value);
         if (difference.Refusal is not null)
         {
-            return Problem(StatusCodes.Status400BadRequest, "The reset cannot be saved as a layer.");
+            return Problem(ProblemTypes.InvalidRequest, "The reset cannot be saved as a layer.");
         }
 
         if (!LayerAllowed(found, module, difference.Changes))
         {
-            return Problem(StatusCodes.Status400BadRequest, "A layer on a contract only adds states and transitions.");
+            return Problem(ProblemTypes.InvalidRequest, "A layer on a contract only adds states and transitions.");
         }
 
         var outcome = await StudioWrites.WriteLayerAsync(
@@ -800,13 +801,13 @@ internal static class StudioEndpoints
         var request = httpContext.Request;
         if (request.Headers.IfMatch.Count == 0)
         {
-            return Problem(StatusCodes.Status428PreconditionRequired, "The patch needs the version it was made from in If-Match.");
+            return Problem(ProblemTypes.VersionRequired, "The patch needs the version it was made from in If-Match.");
         }
 
         if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var mediaType)
             || !mediaType.MediaType.Equals("application/json-patch+json", StringComparison.OrdinalIgnoreCase))
         {
-            return Problem(StatusCodes.Status415UnsupportedMediaType, "The body must be application/json-patch+json.");
+            return Problem(ProblemTypes.UnsupportedMediaType, "The body must be application/json-patch+json.");
         }
 
         JsonPatch patch;
@@ -817,7 +818,7 @@ internal static class StudioEndpoints
         }
         catch (Exception exception) when (exception is JsonException or ArgumentException or NotSupportedException or InvalidOperationException)
         {
-            return Problem(StatusCodes.Status400BadRequest, "The body is not a valid JSON Patch.");
+            return Problem(ProblemTypes.InvalidRequest, "The body is not a valid JSON Patch.");
         }
 
         var outcome = await StudioWrites.PatchAsync(
@@ -831,15 +832,15 @@ internal static class StudioEndpoints
         switch (outcome.Refusal)
         {
             case StudioWriteRefusal.Unavailable:
-                return Problem(StatusCodes.Status503ServiceUnavailable, WriteLockUnavailable);
+                return Problem(ProblemTypes.WriteLockUnavailable, WriteLockUnavailable);
             case StudioWriteRefusal.NotFound:
                 return NotFound(NoResource);
             case StudioWriteRefusal.DoesNotApply:
-                return Problem(StatusCodes.Status400BadRequest, "The patch does not apply to the resource.");
+                return Problem(ProblemTypes.InvalidRequest, "The patch does not apply to the resource.");
             case StudioWriteRefusal.ChangesIdOrKind:
-                return Problem(StatusCodes.Status400BadRequest, "A patch may not change id or kind.");
+                return Problem(ProblemTypes.InvalidRequest, "A patch may not change id or kind.");
             case StudioWriteRefusal.Stale:
-                return Problem(StatusCodes.Status409Conflict, "The resource has changed since this version. Read it again.");
+                return Problem(ProblemTypes.StaleVersion, "The resource has changed since this version. Read it again.");
         }
 
         httpContext.Response.Headers.ETag = $"\"{outcome.Version}\"";
@@ -865,7 +866,7 @@ internal static class StudioEndpoints
         if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var mediaType)
             || !mediaType.MediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase))
         {
-            return Problem(StatusCodes.Status415UnsupportedMediaType, "The body must be application/json.");
+            return Problem(ProblemTypes.UnsupportedMediaType, "The body must be application/json.");
         }
 
         JsonObject content;
@@ -876,12 +877,12 @@ internal static class StudioEndpoints
         }
         catch (JsonException)
         {
-            return Problem(StatusCodes.Status400BadRequest, "The body is not a resource.");
+            return Problem(ProblemTypes.InvalidRequest, "The body is not a resource.");
         }
 
         if (StudioFileNames.NewFile(content, out var id, out var problem) is not { } file)
         {
-            return Problem(StatusCodes.Status400BadRequest, problem!);
+            return Problem(ProblemTypes.InvalidRequest, problem!);
         }
 
         var outcome = await StudioWrites.CreateAsync(
@@ -889,11 +890,11 @@ internal static class StudioEndpoints
         switch (outcome.Refusal)
         {
             case StudioWriteRefusal.Exists:
-                return Problem(StatusCodes.Status409Conflict, "A resource with this id or file already exists.");
+                return Problem(ProblemTypes.ValueNotUnique, "A resource with this id or file already exists.");
             case StudioWriteRefusal.Unavailable:
-                return Problem(StatusCodes.Status503ServiceUnavailable, WriteLockUnavailable);
+                return Problem(ProblemTypes.WriteLockUnavailable, WriteLockUnavailable);
             case not null:
-                return Problem(StatusCodes.Status400BadRequest, "The file name leads outside the application folder.");
+                return Problem(ProblemTypes.InvalidRequest, "The file name leads outside the application folder.");
         }
 
         var location = $"/api/studio/apps/{Uri.EscapeDataString(application)}/resources/{id:D}";
@@ -926,7 +927,7 @@ internal static class StudioEndpoints
         if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var mediaType)
             || !mediaType.MediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase))
         {
-            return Problem(StatusCodes.Status415UnsupportedMediaType, "The body must be application/json.");
+            return Problem(ProblemTypes.UnsupportedMediaType, "The body must be application/json.");
         }
 
         // The shape of the list: an object with only `changes`, holding 1 to 20 changes, each of them exactly
@@ -940,12 +941,12 @@ internal static class StudioEndpoints
         }
         catch (JsonException)
         {
-            return Problem(StatusCodes.Status400BadRequest, BadChanges);
+            return Problem(ProblemTypes.InvalidRequest, BadChanges);
         }
 
         if (list.Count is < 1 or > MaxChanges || list.Any(item => !IsChangeShape(item)))
         {
-            return Problem(StatusCodes.Status400BadRequest, BadChanges);
+            return Problem(ProblemTypes.InvalidRequest, BadChanges);
         }
 
         var items = list.Select(item => (JsonObject)item!).ToList();
@@ -960,7 +961,7 @@ internal static class StudioEndpoints
 
         if (items.Any(item => item.ContainsKey("patch") && !item.ContainsKey("version")))
         {
-            return Problem(StatusCodes.Status428PreconditionRequired, "A patch change needs the version it was made from.");
+            return Problem(ProblemTypes.VersionRequired, "A patch change needs the version it was made from.");
         }
 
         var changes = new List<StudioChange>(items.Count);
@@ -970,7 +971,7 @@ internal static class StudioEndpoints
             {
                 if (StudioFileNames.NewFile(content, out var id, out var problem) is not { } file)
                 {
-                    return Problem(StatusCodes.Status400BadRequest, problem!);
+                    return Problem(ProblemTypes.InvalidRequest, problem!);
                 }
 
                 changes.Add(new StudioCreateChange(id, file, content));
@@ -984,12 +985,12 @@ internal static class StudioEndpoints
             }
             catch (Exception exception) when (exception is JsonException or ArgumentException or NotSupportedException or InvalidOperationException)
             {
-                return Problem(StatusCodes.Status400BadRequest, "The body is not a valid JSON Patch.");
+                return Problem(ProblemTypes.InvalidRequest, "The body is not a valid JSON Patch.");
             }
 
             if (item["version"] is not JsonValue version || !version.TryGetValue<string>(out var text))
             {
-                return Problem(StatusCodes.Status400BadRequest, BadChanges);
+                return Problem(ProblemTypes.InvalidRequest, BadChanges);
             }
 
             changes.Add(new StudioPatchChange(Guid.ParseExact((string)item["id"]!, "D"), patch, text));
@@ -999,7 +1000,7 @@ internal static class StudioEndpoints
             || changes.OfType<StudioCreateChange>().Select(change => change.File).Distinct(StringComparer.Ordinal).Count()
                 != changes.OfType<StudioCreateChange>().Count())
         {
-            return Problem(StatusCodes.Status400BadRequest, "Each change must name a different resource and file.");
+            return Problem(ProblemTypes.InvalidRequest, "Each change must name a different resource and file.");
         }
 
         var outcome = await StudioWrites.ChangesAsync(
@@ -1007,18 +1008,18 @@ internal static class StudioEndpoints
         switch (outcome.Refusal)
         {
             case StudioWriteRefusal.Unavailable:
-                return Problem(StatusCodes.Status503ServiceUnavailable, WriteLockUnavailable);
+                return Problem(ProblemTypes.WriteLockUnavailable, WriteLockUnavailable);
             case StudioWriteRefusal.DoesNotApply:
-                return Problem(StatusCodes.Status400BadRequest, "The patch does not apply to the resource.");
+                return Problem(ProblemTypes.InvalidRequest, "The patch does not apply to the resource.");
             case StudioWriteRefusal.ChangesIdOrKind:
-                return Problem(StatusCodes.Status400BadRequest, "A patch may not change id or kind.");
+                return Problem(ProblemTypes.InvalidRequest, "A patch may not change id or kind.");
             case StudioWriteRefusal.UnsafePath:
-                return Problem(StatusCodes.Status400BadRequest, "The file name leads outside the application folder.");
+                return Problem(ProblemTypes.InvalidRequest, "The file name leads outside the application folder.");
             case StudioWriteRefusal.Exists:
-                return Problem(StatusCodes.Status409Conflict, "A resource with this id or file already exists.");
+                return Problem(ProblemTypes.ValueNotUnique, "A resource with this id or file already exists.");
             case not null:
                 // Stale, or a patched resource that is gone under the lock.
-                return Problem(StatusCodes.Status409Conflict, "The resource has changed since this version. Read it again.");
+                return Problem(ProblemTypes.StaleVersion, "The resource has changed since this version. Read it again.");
         }
 
         var listed = StudioFolder.List(folder);
@@ -1083,7 +1084,7 @@ internal static class StudioEndpoints
         var request = httpContext.Request;
         if (request.Headers.IfMatch.Count == 0)
         {
-            return Problem(StatusCodes.Status428PreconditionRequired, "The delete needs the version it was read at in If-Match.");
+            return Problem(ProblemTypes.VersionRequired, "The delete needs the version it was read at in If-Match.");
         }
 
         var outcome = await StudioWrites.DeleteAsync(
@@ -1096,13 +1097,13 @@ internal static class StudioEndpoints
         switch (outcome.Refusal)
         {
             case StudioWriteRefusal.Unavailable:
-                return Problem(StatusCodes.Status503ServiceUnavailable, WriteLockUnavailable);
+                return Problem(ProblemTypes.WriteLockUnavailable, WriteLockUnavailable);
             case StudioWriteRefusal.NotFound:
                 return NotFound(NoResource);
             case StudioWriteRefusal.Manifest:
-                return Problem(StatusCodes.Status400BadRequest, "The manifest cannot be created or deleted.");
+                return Problem(ProblemTypes.InvalidRequest, "The manifest cannot be created or deleted.");
             case StudioWriteRefusal.Stale:
-                return Problem(StatusCodes.Status409Conflict, "The resource has changed since this version. Read it again.");
+                return Problem(ProblemTypes.StaleVersion, "The resource has changed since this version. Read it again.");
         }
 
         return Results.Ok(new StudioDeleteResponse(StudioDiagnostics.Compile(folder, packages, modules)));
@@ -1127,7 +1128,7 @@ internal static class StudioEndpoints
         if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var mediaType)
             || !mediaType.MediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase))
         {
-            return Problem(StatusCodes.Status415UnsupportedMediaType, "The body must be application/json.");
+            return Problem(ProblemTypes.UnsupportedMediaType, "The body must be application/json.");
         }
 
         var texts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -1149,13 +1150,13 @@ internal static class StudioEndpoints
         }
         catch (Exception exception) when (exception is JsonException or ArgumentException)
         {
-            return Problem(StatusCodes.Status400BadRequest, InvalidTextWrite);
+            return Problem(ProblemTypes.InvalidRequest, InvalidTextWrite);
         }
 
         var locales = StudioWrites.TextFiles(folder);
         if (locales.Count != texts.Count || locales.Any(file => !texts.ContainsKey(file.Locale)))
         {
-            return Problem(StatusCodes.Status400BadRequest, InvalidTextWrite);
+            return Problem(ProblemTypes.InvalidRequest, InvalidTextWrite);
         }
 
         var outcome = await StudioWrites.WriteTextAsync(
@@ -1163,13 +1164,13 @@ internal static class StudioEndpoints
         switch (outcome.Refusal)
         {
             case StudioWriteRefusal.Unavailable:
-                return Problem(StatusCodes.Status503ServiceUnavailable, WriteLockUnavailable);
+                return Problem(ProblemTypes.WriteLockUnavailable, WriteLockUnavailable);
             case StudioWriteRefusal.LocalesChanged:
-                return Problem(StatusCodes.Status400BadRequest, InvalidTextWrite);
+                return Problem(ProblemTypes.InvalidRequest, InvalidTextWrite);
             case StudioWriteRefusal.TextsNotObject:
-                return Problem(StatusCodes.Status409Conflict, "A text resource has no texts object.");
+                return Problem(ProblemTypes.StateConflict, "A text resource has no texts object.");
             case not null:
-                return Problem(StatusCodes.Status400BadRequest, "The file name leads outside the application folder.");
+                return Problem(ProblemTypes.InvalidRequest, "The file name leads outside the application folder.");
         }
 
         var written = StudioFolder.List(folder);
@@ -1221,12 +1222,12 @@ internal static class StudioEndpoints
 
         if (!options.Allows(user.Roles))
         {
-            return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "You do not hold the author role.");
+            return ProblemAnswer.Of(ProblemTypes.NoGrant, "You do not hold the author role.");
         }
 
         if (publisher && !options.AllowsPublish(user.Roles))
         {
-            return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "You do not hold the publisher role.");
+            return ProblemAnswer.Of(ProblemTypes.NoGrant, "You do not hold the publisher role.");
         }
 
         if (!developer)
@@ -1239,7 +1240,7 @@ internal static class StudioEndpoints
         var applicationPackages = services.GetRequiredService<ITenantContextAccessor>().Current is { } tenant
             && services.GetRequiredService<ITenantCatalog>().Find(tenant.TenantId) is { ApplicationPackages: true };
         return DeveloperRefusal(options, user.Roles, applicationPackages) is { } title
-            ? Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: title)
+            ? ProblemAnswer.Of(ProblemTypes.NoGrant, title)
             : null;
     }
 
@@ -1292,9 +1293,9 @@ internal static class StudioEndpoints
     internal static StudioOptions ForRequest(HttpContext httpContext, StudioOptions options) =>
         options.ForTenant(httpContext.RequestServices.GetRequiredService<ITenantContextAccessor>().Current?.TenantId);
 
-    internal static IResult NotFound(string title) => Problem(StatusCodes.Status404NotFound, title);
+    internal static IResult NotFound(string title) => ProblemAnswer.Of(ProblemTypes.NotFound, title);
 
-    internal static IResult Problem(int statusCode, string title) => Results.Problem(statusCode: statusCode, title: title);
+    internal static IResult Problem(ProblemType type, string title) => ProblemAnswer.Of(type, title);
 }
 
 /// <summary>The applications of the Studio folders, in folder order.</summary>

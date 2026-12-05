@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using Axis.Admin;
 using Axis.Configuration.Tests;
 using Axis.Data.Profiles;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -163,7 +164,9 @@ public sealed class StudioPublishTests : IAsyncLifetime
 
         using var refused = await SendAsync(employee, HttpMethod.Post, PublishUrl, HostA);
         Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
-        Assert.Equal("You do not hold the publisher role.", (await ReadAsync(refused)).RootElement.GetProperty("title").GetString());
+        using var refusal = await ReadAsync(refused);
+        Assert.Equal("You do not hold the publisher role.", refusal.RootElement.GetProperty("title").GetString());
+        Assert.Equal(ProblemTypes.NoGrant.TypeUri, refusal.RootElement.GetProperty("type").GetString());
         Assert.Equal(0L, await CountRequestsAsync(connectionString));
 
         using var accepted = await SendAsync(employee, HttpMethod.Post, ValidateUrl, HostA);

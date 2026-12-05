@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Axis.Hosting.Problems;
 using Axis.Server.Tenancy;
 using Axis.Studio;
 using Microsoft.Net.Http.Headers;
@@ -68,7 +69,7 @@ internal static class StudioRunInputEndpoints
 
         if (StudioRunInputs.File(package) is null)
         {
-            return StudioEndpoints.Problem(StatusCodes.Status400BadRequest, BadPackage);
+            return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, BadPackage);
         }
 
         var request = httpContext.Request;
@@ -77,19 +78,19 @@ internal static class StudioRunInputEndpoints
         if (!hasIfMatch && !hasIfNoneMatch)
         {
             return StudioEndpoints.Problem(
-                StatusCodes.Status428PreconditionRequired,
+                ProblemTypes.VersionRequired,
                 "The save needs the inputs' version in If-Match, or If-None-Match: * when none are saved.");
         }
 
         if (hasIfMatch && hasIfNoneMatch)
         {
-            return StudioEndpoints.Problem(StatusCodes.Status400BadRequest, "Send If-Match or If-None-Match, not both.");
+            return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, "Send If-Match or If-None-Match, not both.");
         }
 
         if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var mediaType)
             || !mediaType.MediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase))
         {
-            return StudioEndpoints.Problem(StatusCodes.Status415UnsupportedMediaType, "The body must be application/json.");
+            return StudioEndpoints.Problem(ProblemTypes.UnsupportedMediaType, "The body must be application/json.");
         }
 
         byte[] bytes;
@@ -101,13 +102,13 @@ internal static class StudioRunInputEndpoints
         }
         catch (JsonException)
         {
-            return StudioEndpoints.Problem(StatusCodes.Status400BadRequest, BadBody);
+            return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, BadBody);
         }
 
         // A tag other than * in If-None-Match matches no state of the inputs, so the save is stale.
         if (hasIfNoneMatch && request.Headers.IfNoneMatch.ToString() != "*")
         {
-            return StudioEndpoints.Problem(StatusCodes.Status409Conflict, StaleRunInputs);
+            return StudioEndpoints.Problem(ProblemTypes.StaleVersion, StaleRunInputs);
         }
 
         var outcome = await StudioWrites.WriteRunInputsAsync(
@@ -123,9 +124,9 @@ internal static class StudioRunInputEndpoints
         {
             return refused switch
             {
-                StudioWriteRefusal.Unavailable => StudioEndpoints.Problem(StatusCodes.Status503ServiceUnavailable, StudioEndpoints.WriteLockUnavailable),
-                StudioWriteRefusal.Stale or StudioWriteRefusal.Exists => StudioEndpoints.Problem(StatusCodes.Status409Conflict, StaleRunInputs),
-                _ => StudioEndpoints.Problem(StatusCodes.Status400BadRequest, BadPackage),
+                StudioWriteRefusal.Unavailable => StudioEndpoints.Problem(ProblemTypes.WriteLockUnavailable, StudioEndpoints.WriteLockUnavailable),
+                StudioWriteRefusal.Stale or StudioWriteRefusal.Exists => StudioEndpoints.Problem(ProblemTypes.StaleVersion, StaleRunInputs),
+                _ => StudioEndpoints.Problem(ProblemTypes.InvalidRequest, BadPackage),
             };
         }
 

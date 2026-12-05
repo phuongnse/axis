@@ -24,6 +24,8 @@ import {
   optionTexts,
   selectRoot,
 } from '../test/antd'
+import { escapeRegExp } from '../test/textPattern'
+import { platformCatalog, text } from '../test/texts'
 import { ExpressionCheckContext } from './expressionCheckContext'
 import { ProcessEditor } from './ProcessEditor'
 
@@ -33,6 +35,13 @@ const vietnamese: Record<string, string> = platformVietnamese
 /** The label and the help of a process field, by the path of its property. */
 const label = (path: string) => english[`shell.studio.field.process.${path}`]
 const help = (path: string) => english[`shell.studio.field.process.${path}.help`]
+
+/**
+ * A pattern for the start of a text. A radio's name also holds its help, so a radio is matched by the start of its label.
+ */
+function startsWith(value: string): RegExp {
+  return new RegExp(`^${escapeRegExp(value)}`)
+}
 
 /** Every path of the process file that the editor draws a field or a group for, see docs/reference/studio-resource-form.md#fields. */
 const drawnPaths = [
@@ -289,7 +298,7 @@ function renderEditor(value: Record<string, unknown> = process, checked = false,
   render(
     <ThemeModeProvider>
       <ThemeRoot>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+        <TextProvider catalogs={[platformCatalog]} development={false}>
           <StudioNamesContext.Provider value={names}>
             <ConfigProvider componentDisabled={readOnly}>
               <Harness />
@@ -339,7 +348,7 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
       expect(screen.getByTestId(`studio-step-${index}`)).toBeVisible()
     }
     expect(screen.getByTestId('studio-step-2')).toHaveTextContent('financeCheck, decision')
-    expect(selectRoot(screen.getByRole('combobox', { name: 'Add step' }))).toBeVisible()
+    expect(selectRoot(screen.getByRole('combobox', { name: text('shell.studio.process.addStep') }))).toBeVisible()
   })
 
   it('tags a transition that names no step as unknown', () => {
@@ -360,7 +369,9 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
     const set = screen.getByTestId('studio-field-/steps/0/set')
     expect(within(set).queryByTestId('studio-json-only')).toBeNull()
     expect(
-      within(screen.getByTestId('studio-field-/steps/0/set/status')).getByRole('textbox', { name: 'Expression' }),
+      within(screen.getByTestId('studio-field-/steps/0/set/status')).getByRole('textbox', {
+        name: text('shell.studio.process.expression'),
+      }),
     ).toHaveValue("'submitted'")
     expect(screen.getByTestId('studio-field-/steps/0/next')).toBeVisible()
     expect(within(screen.getByTestId('studio-step-1')).queryByTestId('studio-json-only')).toBeNull()
@@ -384,8 +395,12 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
       expect(within(card).getByTestId(`studio-field-${field}`)).toBeVisible()
     }
     expect(within(card).getByRole('textbox', { name: label('steps.dueIn') })).toHaveValue('P3D')
-    expect(within(card).getByRole('radio', { name: /^User/ })).toBeChecked()
-    expect(within(card).getByRole('button', { name: 'Add outcome' })).toBeVisible()
+    expect(
+      within(card).getByRole('radio', {
+        name: startsWith(text('shell.studio.field.process.steps.assignee.mode.user')),
+      }),
+    ).toBeChecked()
+    expect(within(card).getByRole('button', { name: text('shell.studio.process.addOutcome') })).toBeVisible()
   })
 
   it('edits a task through its own fields and keeps the keys the panel does not show', async () => {
@@ -398,11 +413,15 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
     await userEvent.type(within(field('/steps/1/outcomes/0/name')).getByRole('textbox'), 'accept')
     await chooseOption('task.return', field('/steps/1/outcomes/0/label/textKey'))
     await chooseOption('done', field('/steps/1/outcomes/0/next'))
-    await userEvent.click(within(screen.getByTestId('studio-step-1')).getByRole('button', { name: 'Add outcome' }))
+    await userEvent.click(
+      within(screen.getByTestId('studio-step-1')).getByRole('button', {
+        name: text('shell.studio.process.addOutcome'),
+      }),
+    )
     expect((stepOf(latest, 1).outcomes as unknown[]).length).toBe(3)
-    await chooseRowAction(field('/steps/1/outcomes/1'), 'Remove outcome')
+    await chooseRowAction(field('/steps/1/outcomes/1'), text('shell.studio.process.removeOutcome'))
     expect((stepOf(latest, 1).outcomes as unknown[])[1]).toEqual({ name: '', label: { textKey: '' }, next: '' })
-    await chooseRowAction(field('/steps/1/outcomes/1'), 'Remove outcome')
+    await chooseRowAction(field('/steps/1/outcomes/1'), text('shell.studio.process.removeOutcome'))
 
     expect(stepOf(latest, 1)).toEqual({
       name: 'managerApproval',
@@ -426,15 +445,15 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
     const card = screen.getByTestId('studio-step-1')
 
     const switchTo = (name: string) =>
-      userEvent.click(within(card).getByRole('radio', { name: new RegExp(`^${name}`) }))
+      userEvent.click(within(card).getByRole('radio', { name: new RegExp(`^${escapeRegExp(name)}`) }))
 
-    await switchTo('Role')
+    await switchTo(text('shell.studio.field.process.steps.assignee.mode.role'))
     expect(stepOf(latest, 1).assignee).toEqual({ role: '' })
     await chooseOption('finance-reviewer', screen.getByTestId('studio-field-/steps/1/assignee/role'))
     expect(stepOf(latest, 1).assignee).toEqual({ role: 'finance-reviewer' })
     expect(screen.queryByTestId('studio-field-/steps/1/assignee/user')).toBeNull()
 
-    await switchTo('User')
+    await switchTo(text('shell.studio.field.process.steps.assignee.mode.user'))
     expect(stepOf(latest, 1).assignee).toEqual({ user: '' })
     expect(screen.queryByTestId('studio-field-/steps/1/assignee/role')).toBeNull()
     await userEvent.type(within(screen.getByTestId('studio-field-/steps/1/assignee/user')).getByRole('textbox'), 'a')
@@ -460,7 +479,9 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
     const latest = renderEditor()
     const field = (pointer: string) => within(screen.getByTestId(`studio-field-${pointer}`))
 
-    await userEvent.click(field('/steps/1/escalations').getByRole('button', { name: 'Add escalation' }))
+    await userEvent.click(
+      field('/steps/1/escalations').getByRole('button', { name: text('shell.studio.process.addEscalation') }),
+    )
     expect(stepOf(latest, 1).escalations).toEqual([{ name: 'escalation1', after: '' }])
     await userEvent.type(field('/steps/1/escalations/0/after').getByRole('textbox'), 'P1D')
     await userEvent.click(
@@ -473,13 +494,29 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
     })
 
     const notify = '/steps/1/escalations/0/notify'
-    await userEvent.click(field(`${notify}/to`).getByRole('button', { name: 'Add recipient' }))
+    await userEvent.click(
+      field(`${notify}/to`).getByRole('button', { name: text('shell.studio.process.addRecipient') }),
+    )
     // The radio input of a button group has no pointer events, so the click goes to its label.
-    await userEvent.click(field(`${notify}/to/0`).getByRole('radio', { name: /^Role/ }).closest('label')!)
+    await userEvent.click(
+      field(`${notify}/to/0`)
+        .getByRole('radio', {
+          name: startsWith(text('shell.studio.field.process.steps.escalations.notify.to.kind.role')),
+        })
+        .closest('label')!,
+    )
     await chooseOption('finance-reviewer', screen.getByTestId(`studio-field-${notify}/to/0/role`))
-    await userEvent.click(field(`${notify}/channels`).getByRole('checkbox', { name: 'In-app' }))
-    await userEvent.type(field(`${notify}/message/subject`).getByRole('textbox', { name: 'Text key' }), 'task.approve')
-    await userEvent.type(field(`${notify}/message/body`).getByRole('textbox', { name: 'Text key' }), 'task.reject')
+    await userEvent.click(
+      field(`${notify}/channels`).getByRole('checkbox', { name: text('shell.studio.process.channelInApp') }),
+    )
+    await userEvent.type(
+      field(`${notify}/message/subject`).getByRole('textbox', { name: text('shell.studio.labelKey') }),
+      'task.approve',
+    )
+    await userEvent.type(
+      field(`${notify}/message/body`).getByRole('textbox', { name: text('shell.studio.labelKey') }),
+      'task.reject',
+    )
 
     expect(stepOf(latest, 1).escalations).toEqual([
       {
@@ -504,7 +541,9 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
     const latest = renderEditor()
     const field = (pointer: string) => within(screen.getByTestId(`studio-field-${pointer}`))
 
-    await userEvent.click(field('/steps/1/escalations').getByRole('button', { name: 'Add escalation' }))
+    await userEvent.click(
+      field('/steps/1/escalations').getByRole('button', { name: text('shell.studio.process.addEscalation') }),
+    )
     await userEvent.click(
       field('/steps/1/escalations/0').getByRole('switch', { name: label('steps.escalations.reassign') }),
     )
@@ -512,7 +551,11 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
 
     // The task's own assignee stays a user while the escalation's group switches.
     const reassign = field('/steps/1/escalations/0/reassign')
-    await userEvent.click(reassign.getByRole('radio', { name: /^Role/ }))
+    await userEvent.click(
+      reassign.getByRole('radio', {
+        name: startsWith(text('shell.studio.field.process.steps.escalations.reassign.mode.role')),
+      }),
+    )
     await chooseOption('finance-reviewer', screen.getByTestId('studio-field-/steps/1/escalations/0/reassign/role'))
     expect((stepOf(latest, 1).escalations as Record<string, unknown>[])[0].reassign).toEqual({
       role: 'finance-reviewer',
@@ -529,7 +572,7 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
     const latest = renderEditor()
     const field = (pointer: string) => within(screen.getByTestId(`studio-field-${pointer}`))
 
-    const add = field('/steps/1/deadline').getByRole('button', { name: 'Add deadline' })
+    const add = field('/steps/1/deadline').getByRole('button', { name: text('shell.studio.process.addDeadline') })
     expect(buttonVariant(add)).toBe('outlined')
     expect(add.closest('legend')).not.toBeNull()
     await userEvent.click(add)
@@ -538,27 +581,38 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
     await chooseOption('submit', screen.getByTestId('studio-field-/steps/1/deadline/next'))
     expect(stepOf(latest, 1).deadline).toEqual({ after: 'P5D', next: 'submit' })
 
-    const remove = field('/steps/1/deadline').getByRole('button', { name: 'Remove deadline' })
+    const remove = field('/steps/1/deadline').getByRole('button', { name: text('shell.studio.process.removeDeadline') })
     expect(buttonVariant(remove)).toBe('outlined')
     expect(remove.closest('legend')).not.toBeNull()
     await userEvent.click(remove)
     expect(stepOf(latest, 1)).not.toHaveProperty('deadline')
-    expect(field('/steps/1/deadline').getByRole('button', { name: 'Add deadline' })).toBeInTheDocument()
+    expect(
+      field('/steps/1/deadline').getByRole('button', { name: text('shell.studio.process.addDeadline') }),
+    ).toBeInTheDocument()
   })
 
   it('removes the escalations key when the only escalation is removed, and only the row otherwise', async () => {
     const latest = renderEditor()
     const field = (pointer: string) => within(screen.getByTestId(`studio-field-${pointer}`))
-    const add = () => userEvent.click(field('/steps/1/escalations').getByRole('button', { name: 'Add escalation' }))
+    const add = () =>
+      userEvent.click(
+        field('/steps/1/escalations').getByRole('button', { name: text('shell.studio.process.addEscalation') }),
+      )
 
     await add()
-    await chooseRowAction(screen.getByTestId('studio-field-/steps/1/escalations/0'), 'Remove escalation')
+    await chooseRowAction(
+      screen.getByTestId('studio-field-/steps/1/escalations/0'),
+      text('shell.studio.process.removeEscalation'),
+    )
     expect(stepOf(latest, 1)).not.toHaveProperty('escalations')
 
     await add()
     await add()
     await userEvent.type(field('/steps/1/escalations/1/after').getByRole('textbox'), 'P2D')
-    await chooseRowAction(screen.getByTestId('studio-field-/steps/1/escalations/0'), 'Remove escalation')
+    await chooseRowAction(
+      screen.getByTestId('studio-field-/steps/1/escalations/0'),
+      text('shell.studio.process.removeEscalation'),
+    )
     expect(stepOf(latest, 1).escalations).toEqual([{ name: 'escalation2', after: 'P2D' }])
   })
 
@@ -573,7 +627,9 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
     })
 
     await userEvent.click(
-      within(screen.getByTestId('studio-field-/steps/1/escalations')).getByRole('button', { name: 'Add escalation' }),
+      within(screen.getByTestId('studio-field-/steps/1/escalations')).getByRole('button', {
+        name: text('shell.studio.process.addEscalation'),
+      }),
     )
 
     expect(stepOf(latest, 1).escalations).toEqual([
@@ -588,18 +644,23 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
       (
         (await screen.findByRole('group', { name: label('steps.branches.when') })).getAttribute('data-options') ?? ''
       ).split(',')
-    const switchTo = (name: string) => userEvent.click(screen.getByRole('radio', { name: new RegExp(`^${name}`) }))
+    const switchTo = (name: string) =>
+      userEvent.click(screen.getByRole('radio', { name: new RegExp(`^${escapeRegExp(name)}`) }))
 
-    expect(screen.getByRole('radio', { name: /^Entity/ })).toBeChecked()
+    expect(
+      screen.getByRole('radio', {
+        name: new RegExp(`^${escapeRegExp(text('shell.studio.field.process.subject.entity'))}`),
+      }),
+    ).toBeChecked()
     expect(await offered()).toContain('totalAmount')
 
-    await switchTo('Parameters')
+    await switchTo(text('shell.studio.field.process.subject.parameters'))
     expect(latest.value).not.toHaveProperty('entity')
     expect(latest.value.parameters).toEqual([])
     expect(Object.keys(latest.value)).toEqual(['id', 'kind', 'name', 'formatVersion', 'parameters', 'start', 'steps'])
     expect(screen.queryByTestId('studio-field-/entity')).toBeNull()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add parameter' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.process.addParameter') }))
     expect(latest.value.parameters).toEqual([{ name: '', type: 'text' }])
     await userEvent.type(screen.getByRole('textbox', { name: label('parameters.name') }), 'daysOverdue')
     await chooseOption('integer', screen.getByTestId('studio-field-/parameters/0/type'))
@@ -609,10 +670,13 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
     expect(parameterOptions).not.toContain('totalAmount')
     expect(parameterOptions).not.toContain('id')
 
-    await chooseRowAction(screen.getByTestId('studio-field-/parameters/0'), 'Remove parameter')
+    await chooseRowAction(
+      screen.getByTestId('studio-field-/parameters/0'),
+      text('shell.studio.process.removeParameter'),
+    )
     expect(latest.value.parameters).toEqual([])
 
-    await switchTo('Entity')
+    await switchTo(text('shell.studio.field.process.subject.entity'))
     expect(latest.value).not.toHaveProperty('parameters')
     expect(latest.value.entity).toBe('')
     expect(Object.keys(latest.value)).toEqual(['id', 'kind', 'name', 'formatVersion', 'entity', 'start', 'steps'])
@@ -624,7 +688,9 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
   it('shows a process without a subject in parameters mode', () => {
     renderEditor({ ...process, entity: undefined, parameters: [{ name: 'daysOverdue', type: 'integer' }] })
 
-    expect(screen.getByRole('radio', { name: /^Parameters/ })).toBeChecked()
+    expect(
+      screen.getByRole('radio', { name: startsWith(text('shell.studio.field.process.subject.parameters')) }),
+    ).toBeChecked()
     expect(screen.getByRole('textbox', { name: label('parameters.name') })).toHaveValue('daysOverdue')
     expect(screen.getByTestId('studio-field-/parameters')).toBeVisible()
   })
@@ -646,7 +712,7 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
     expect(optionTexts(await openDropdown())).toEqual(types)
     await userEvent.keyboard('{Escape}')
 
-    await userEvent.click(screen.getByRole('combobox', { name: 'Add step' }))
+    await userEvent.click(screen.getByRole('combobox', { name: text('shell.studio.process.addStep') }))
     const dropdown = await openDropdown(types[0])
     expect(types).toContain('timer')
     expect(types).toContain('subProcess')
@@ -714,7 +780,7 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
 
     await chooseOption('PaymentReceived', screen.getByTestId('studio-field-/steps/0/event'))
     await userEvent.type(within(screen.getByTestId('studio-field-/steps/0/when')).getByRole('textbox'), 'amount > 0')
-    await userEvent.click(within(card).getByRole('button', { name: 'Add timeout' }))
+    await userEvent.click(within(card).getByRole('button', { name: text('shell.studio.process.addTimeout') }))
     expect(stepOf(latest, 0).timeout).toEqual({ after: '', next: '' })
     await userEvent.type(within(card).getByRole('textbox', { name: label('steps.timeout.after') }), 'P2D')
     await chooseOption('chase', screen.getByTestId('studio-field-/steps/0/timeout/next'))
@@ -747,14 +813,14 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
     const card = screen.getByTestId('studio-step-0')
     expect(within(card).getByRole('textbox', { name: label('steps.timeout.after') })).toHaveValue('P2D')
 
-    const remove = within(card).getByRole('button', { name: 'Remove timeout' })
+    const remove = within(card).getByRole('button', { name: text('shell.studio.process.removeTimeout') })
     expect(buttonVariant(remove)).toBe('outlined')
     expect(remove.closest('legend')).not.toBeNull()
     await userEvent.click(remove)
 
     expect(stepOf(latest, 0)).not.toHaveProperty('timeout')
     expect(within(card).queryByRole('textbox', { name: label('steps.timeout.after') })).toBeNull()
-    const add = within(card).getByRole('button', { name: 'Add timeout' })
+    const add = within(card).getByRole('button', { name: text('shell.studio.process.addTimeout') })
     expect(buttonVariant(add)).toBe('outlined')
     expect(add.closest('legend')).not.toBeNull()
     await userEvent.click(add)
@@ -916,7 +982,9 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
         const group = at(row).getByRole('radiogroup', { name: escalation('to.kind') })
         expect(group).toHaveAccessibleDescription(escalation('to.kind.help'))
         for (const option of ['user', 'role', 'email']) {
-          const radio = within(group).getByRole('radio', { name: new RegExp(`^${escalation(`to.kind.${option}`)}`) })
+          const radio = within(group).getByRole('radio', {
+            name: new RegExp(`^${escapeRegExp(escalation(`to.kind.${option}`))}`),
+          })
           expect(radio).toHaveAccessibleDescription(escalation(`to.kind.${option}.help`))
         }
       }
@@ -938,9 +1006,13 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
     const latest = renderEditor()
     const card = screen.getByTestId('studio-step-4')
     const switchTo = (name: string) =>
-      userEvent.click(within(card).getByRole('radio', { name: new RegExp(`^${name}`) }))
+      userEvent.click(within(card).getByRole('radio', { name: new RegExp(`^${escapeRegExp(name)}`) }))
 
-    expect(within(card).getByRole('radio', { name: /^Wait/ })).toBeChecked()
+    expect(
+      within(card).getByRole('radio', {
+        name: new RegExp(`^${escapeRegExp(text('shell.studio.field.process.steps.timer.mode.wait'))}`),
+      }),
+    ).toBeChecked()
     expect(within(card).getByRole('textbox', { name: label('steps.wait') })).toHaveValue('PT1H')
     await userEvent.type(within(card).getByRole('textbox', { name: label('steps.wait') }), '2')
     expect(stepOf(latest, 4).wait).toBe('PT1H2')
@@ -950,14 +1022,14 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
     await chooseOption('financeCheck', screen.getByTestId('studio-field-/steps/4/next'))
     expect(stepOf(latest, 4)).toEqual({ name: 'pause', type: 'timer', wait: 'PT2H', next: 'financeCheck' })
 
-    await switchTo('Until')
+    await switchTo(text('shell.studio.field.process.steps.timer.mode.until'))
     expect(stepOf(latest, 4)).toEqual({ name: 'pause', type: 'timer', until: '', next: 'financeCheck' })
     expect(Object.keys(stepOf(latest, 4))).toEqual(['name', 'type', 'until', 'next'])
     expect(screen.queryByTestId('studio-field-/steps/4/wait')).toBeNull()
     await userEvent.type(within(screen.getByTestId('studio-field-/steps/4/until')).getByRole('textbox'), 'dueDate')
     expect(stepOf(latest, 4).until).toBe('dueDate')
 
-    await switchTo('Wait')
+    await switchTo(text('shell.studio.field.process.steps.timer.mode.wait'))
     expect(stepOf(latest, 4)).toEqual({ name: 'pause', type: 'timer', wait: '', next: 'financeCheck' })
     expect(stepOf(latest, 4)).not.toHaveProperty('until')
     expect(screen.queryByTestId('studio-field-/steps/4/until')).toBeNull()
@@ -973,11 +1045,13 @@ describe.each(['light', 'dark'])('ProcessEditor in %s mode', (mode) => {
       ],
     })
 
-    expect(within(screen.getByTestId('studio-step-0')).getByRole('radio', { name: /^Until/ })).toBeChecked()
-    expect(within(screen.getByTestId('studio-step-1')).getByRole('radio', { name: /^Wait/ })).toBeChecked()
-    expect(within(screen.getByTestId('studio-step-2')).getByRole('radio', { name: /^Wait/ })).toBeChecked()
+    const until = startsWith(text('shell.studio.field.process.steps.timer.mode.until'))
+    const wait = startsWith(text('shell.studio.field.process.steps.timer.mode.wait'))
+    expect(within(screen.getByTestId('studio-step-0')).getByRole('radio', { name: until })).toBeChecked()
+    expect(within(screen.getByTestId('studio-step-1')).getByRole('radio', { name: wait })).toBeChecked()
+    expect(within(screen.getByTestId('studio-step-2')).getByRole('radio', { name: wait })).toBeChecked()
 
-    await userEvent.click(within(screen.getByTestId('studio-step-1')).getByRole('radio', { name: /^Until/ }))
+    await userEvent.click(within(screen.getByTestId('studio-step-1')).getByRole('radio', { name: until }))
     expect(stepOf(latest, 1)).toEqual({ name: 'b', type: 'timer', until: 'x', next: 'a' })
   })
 
@@ -1147,11 +1221,15 @@ describe('ProcessEditor sections', () => {
     expect(within(sections[0]).getByTestId('studio-field-/title')).toBeVisible()
     expect(within(sections[0]).getByTestId('studio-field-/description')).toBeVisible()
     expect(within(sections[0]).getByTestId('studio-field-/startCondition')).toBeVisible()
-    expect(within(sections[1]).getByRole('radio', { name: /^Entity/ })).toBeChecked()
+    expect(
+      within(sections[1]).getByRole('radio', {
+        name: new RegExp(`^${escapeRegExp(text('shell.studio.field.process.subject.entity'))}`),
+      }),
+    ).toBeChecked()
     expect(within(sections[1]).getByTestId('studio-field-/entity')).toBeVisible()
     expect(within(sections[2]).getByTestId('studio-field-/start')).toBeVisible()
     expect(within(sections[2]).getByTestId('studio-step-0')).toBeVisible()
-    expect(within(sections[2]).getByRole('combobox', { name: 'Add step' })).toBeVisible()
+    expect(within(sections[2]).getByRole('combobox', { name: text('shell.studio.process.addStep') })).toBeVisible()
     expect(screen.queryByTestId('studio-section-rest')).toBeNull()
   })
 
@@ -1181,7 +1259,7 @@ describe('ProcessEditor choices, rows and required fields', () => {
 
     expect(group).toHaveAccessibleDescription(help(path))
     for (const option of options) {
-      const radio = within(group).getByRole('radio', { name: new RegExp(`^${label(option)}`) })
+      const radio = within(group).getByRole('radio', { name: new RegExp(`^${escapeRegExp(label(option))}`) })
       const text = within(group).getByText(help(option))
       expect(radio).toHaveAttribute('aria-describedby', text.id)
       expect(radio).toHaveAccessibleDescription(help(option))
@@ -1197,7 +1275,7 @@ describe('ProcessEditor choices, rows and required fields', () => {
       expect(screen.getByTestId(`studio-field-${field}`).parentElement).toBe(column)
     }
     const remove = within(screen.getByTestId('studio-field-/steps/0/deadline')).getByRole('button', {
-      name: 'Remove deadline',
+      name: text('shell.studio.process.removeDeadline'),
     })
     expect(remove.closest('legend')).not.toBeNull()
     expect(column).not.toContainElement(remove)
@@ -1209,17 +1287,17 @@ describe('ProcessEditor choices, rows and required fields', () => {
     const rows: [HTMLElement, string, string[]][] = [
       [
         screen.getByTestId('studio-field-/parameters/0'),
-        'Remove parameter',
+        text('shell.studio.process.removeParameter'),
         ['/parameters/0/name', '/parameters/0/type'],
       ],
       [
         screen.getByTestId('studio-field-/steps/1/branches/0'),
-        'Remove branch',
+        text('shell.studio.process.removeBranch'),
         ['/steps/1/branches/0/when', '/steps/1/branches/0/label/textKey', '/steps/1/branches/0/next'],
       ],
       [
         screen.getByTestId('studio-field-/steps/0/outcomes/0'),
-        'Remove outcome',
+        text('shell.studio.process.removeOutcome'),
         ['/steps/0/outcomes/0/name', '/steps/0/outcomes/0/label/textKey', '/steps/0/outcomes/0/next'],
       ],
     ]
@@ -1233,7 +1311,7 @@ describe('ProcessEditor choices, rows and required fields', () => {
       const remove = within(row).getByRole('button', { name })
       expect(row.lastElementChild).toContainElement(remove)
       expect(remove.querySelector('.anticon-delete')).not.toBeNull()
-      expect(within(row).queryByRole('button', { name: 'Actions' })).toBeNull()
+      expect(within(row).queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
     }
   })
 
@@ -1287,29 +1365,53 @@ describe('ProcessEditor step actions', () => {
       within(buttons)
         .getAllByRole('button')
         .map((button) => button.getAttribute('aria-label')),
-    ).toEqual(['Move up', 'Move down', 'Delete'])
-    expect(within(buttons).getByRole('button', { name: 'Move up' }).querySelector('.anticon-arrow-up')).not.toBeNull()
+    ).toEqual([text('shell.studio.process.moveUp'), text('shell.studio.process.moveDown'), text('shell.studio.delete')])
     expect(
-      within(buttons).getByRole('button', { name: 'Move down' }).querySelector('.anticon-arrow-down'),
+      within(buttons)
+        .getByRole('button', { name: text('shell.studio.process.moveUp') })
+        .querySelector('.anticon-arrow-up'),
     ).not.toBeNull()
-    expect(within(buttons).getByRole('button', { name: 'Delete' }).querySelector('.anticon-delete')).not.toBeNull()
-    expect(within(buttons).queryByRole('button', { name: 'Actions' })).toBeNull()
+    expect(
+      within(buttons)
+        .getByRole('button', { name: text('shell.studio.process.moveDown') })
+        .querySelector('.anticon-arrow-down'),
+    ).not.toBeNull()
+    expect(
+      within(buttons)
+        .getByRole('button', { name: text('shell.studio.delete') })
+        .querySelector('.anticon-delete'),
+    ).not.toBeNull()
+    expect(within(buttons).queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
   })
 
   it('disables Move up on the first step and Move down on the last', () => {
     renderEditor()
 
-    expect(within(screen.getByTestId('studio-step-actions-0')).getByRole('button', { name: 'Move up' })).toBeDisabled()
-    expect(within(screen.getByTestId('studio-step-actions-0')).getByRole('button', { name: 'Move down' })).toBeEnabled()
-    expect(within(screen.getByTestId('studio-step-actions-4')).getByRole('button', { name: 'Move up' })).toBeEnabled()
     expect(
-      within(screen.getByTestId('studio-step-actions-4')).getByRole('button', { name: 'Move down' }),
+      within(screen.getByTestId('studio-step-actions-0')).getByRole('button', {
+        name: text('shell.studio.process.moveUp'),
+      }),
+    ).toBeDisabled()
+    expect(
+      within(screen.getByTestId('studio-step-actions-0')).getByRole('button', {
+        name: text('shell.studio.process.moveDown'),
+      }),
+    ).toBeEnabled()
+    expect(
+      within(screen.getByTestId('studio-step-actions-4')).getByRole('button', {
+        name: text('shell.studio.process.moveUp'),
+      }),
+    ).toBeEnabled()
+    expect(
+      within(screen.getByTestId('studio-step-actions-4')).getByRole('button', {
+        name: text('shell.studio.process.moveDown'),
+      }),
     ).toBeDisabled()
   })
 
   it("removes that step when Delete is chosen in the step's menu", async () => {
     const latest = renderEditor()
-    await chooseRowAction(screen.getByTestId('studio-step-actions-1'), 'Delete')
+    await chooseRowAction(screen.getByTestId('studio-step-actions-1'), text('shell.studio.delete'))
 
     expect((latest.value.steps as Record<string, unknown>[]).map((step) => step.name)).toEqual([
       'submit',
@@ -1323,8 +1425,8 @@ describe('ProcessEditor step actions', () => {
     renderEditor(process, false, true)
 
     expect(screen.queryAllByTestId(/^studio-step-actions-/)).toHaveLength(0)
-    expect(screen.queryAllByRole('button', { name: 'Actions' })).toHaveLength(0)
-    expect(screen.queryAllByRole('button', { name: 'Move up' })).toHaveLength(0)
+    expect(screen.queryAllByRole('button', { name: text('shell.table.rowActions') })).toHaveLength(0)
+    expect(screen.queryAllByRole('button', { name: text('shell.studio.process.moveUp') })).toHaveLength(0)
   })
 })
 
@@ -1332,12 +1434,15 @@ describe('ProcessEditor lists', () => {
   it('puts Add outcome on the outcomes title row as a secondary button, and removes an outcome by its trash icon', async () => {
     const latest = renderEditor()
     const outcomes = screen.getByTestId('studio-field-/steps/1/outcomes')
-    const add = within(outcomes).getByRole('button', { name: 'Add outcome' })
+    const add = within(outcomes).getByRole('button', { name: text('shell.studio.process.addOutcome') })
 
     expect(buttonVariant(add)).toBe('outlined')
     expect(add.closest('legend')).not.toBeNull()
 
-    await chooseRowAction(screen.getByTestId('studio-field-/steps/1/outcomes/1'), 'Remove outcome')
+    await chooseRowAction(
+      screen.getByTestId('studio-field-/steps/1/outcomes/1'),
+      text('shell.studio.process.removeOutcome'),
+    )
     expect(stepOf(latest, 1).outcomes).toEqual([
       { name: 'approve', label: { textKey: 'task.approve' }, next: 'financeCheck', note: 'x' },
     ])
@@ -1356,22 +1461,30 @@ describe('ProcessEditor lists', () => {
       true,
     )
 
-    for (const name of ['Add deadline', 'Add timeout', 'Add escalation']) {
+    for (const name of [
+      text('shell.studio.process.addDeadline'),
+      text('shell.studio.process.addTimeout'),
+      text('shell.studio.process.addEscalation'),
+    ]) {
       expect(screen.queryByRole('button', { name })).toBeNull()
     }
-    expect(screen.queryAllByRole('button', { name: 'Actions' })).toHaveLength(0)
-    expect(screen.queryAllByRole('button', { name: 'Move up' })).toHaveLength(0)
+    expect(screen.queryAllByRole('button', { name: text('shell.table.rowActions') })).toHaveLength(0)
+    expect(screen.queryAllByRole('button', { name: text('shell.studio.process.moveUp') })).toHaveLength(0)
     expect(screen.getByRole('group', { name: label('steps.timeout') })).toBeInTheDocument()
   })
 
   it('shows no Remove deadline, Remove timeout or Remove escalation while the editor is read-only', () => {
     renderEditor(complete, false, true)
 
-    for (const name of ['Remove deadline', 'Remove timeout', 'Remove escalation']) {
+    for (const name of [
+      text('shell.studio.process.removeDeadline'),
+      text('shell.studio.process.removeTimeout'),
+      text('shell.studio.process.removeEscalation'),
+    ]) {
       expect(screen.queryByRole('button', { name })).toBeNull()
     }
-    expect(screen.queryAllByRole('button', { name: 'Actions' })).toHaveLength(0)
-    expect(screen.queryAllByRole('button', { name: 'Move up' })).toHaveLength(0)
+    expect(screen.queryAllByRole('button', { name: text('shell.table.rowActions') })).toHaveLength(0)
+    expect(screen.queryAllByRole('button', { name: text('shell.studio.process.moveUp') })).toHaveLength(0)
     expect(screen.getByTestId('studio-field-/steps/0/escalations/0')).toBeInTheDocument()
   })
 
@@ -1382,14 +1495,22 @@ describe('ProcessEditor lists', () => {
       true,
     )
 
-    for (const name of ['Add parameter', 'Add branch', 'Add outcome']) {
+    for (const name of [
+      text('shell.studio.process.addParameter'),
+      text('shell.studio.process.addBranch'),
+      text('shell.studio.process.addOutcome'),
+    ]) {
       expect(screen.queryByRole('button', { name })).toBeNull()
     }
-    for (const name of ['Remove parameter', 'Remove branch', 'Remove outcome']) {
+    for (const name of [
+      text('shell.studio.process.removeParameter'),
+      text('shell.studio.process.removeBranch'),
+      text('shell.studio.process.removeOutcome'),
+    ]) {
       expect(screen.queryByRole('button', { name })).toBeNull()
     }
-    expect(screen.queryAllByRole('button', { name: 'Actions' })).toHaveLength(0)
-    expect(screen.queryAllByRole('button', { name: 'Move up' })).toHaveLength(0)
+    expect(screen.queryAllByRole('button', { name: text('shell.table.rowActions') })).toHaveLength(0)
+    expect(screen.queryAllByRole('button', { name: text('shell.studio.process.moveUp') })).toHaveLength(0)
   })
 })
 
@@ -1442,7 +1563,7 @@ describe('ProcessEditor lists', () => {
 
     expect(
       emptyDescription(
-        english['shell.studio.process.noRecipients'],
+        text('shell.studio.process.noRecipients'),
         screen.getByTestId('studio-field-/steps/0/escalations/0/notify/to'),
       ),
     ).toBeInTheDocument()
@@ -1453,7 +1574,7 @@ describe('ProcessEditor lists', () => {
 
     expect(
       within(screen.getByTestId('studio-field-/steps/0/escalations')).queryByText(
-        english['shell.studio.process.noEscalations'],
+        text('shell.studio.process.noEscalations'),
       ),
     ).toBeNull()
   })

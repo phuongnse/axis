@@ -6,6 +6,7 @@ using Axis.Data.Audit;
 using Axis.Data.DataSources;
 using Axis.Data.Exports;
 using Axis.Data.Records;
+using Axis.Hosting.Problems;
 using Axis.Policy;
 using Axis.Processes.Records;
 using Axis.Server.Applications;
@@ -155,14 +156,14 @@ internal static class DataSourceEndpoints
 
         if (errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         // A sort, a group field, a measure, a filter, a request filter or a search on a field that is being recomputed would decide from a stale stored value.
         var pending = await DataSourcePendingFields.ReadAsync(connection, database.ReadTransaction, application, model, order, searching, listFilter, cancellationToken);
         if (pending.Count > 0)
         {
-            return Results.ValidationProblem(pending.ToDictionary(), statusCode: StatusCodes.Status409Conflict, title: "A field is being recomputed.");
+            return ProblemAnswer.Invalid(ProblemTypes.FieldRecomputing, "A field is being recomputed.", pending.ToDictionary());
         }
 
         var condition = read.Filters is { } filters
@@ -182,9 +183,7 @@ internal static class DataSourceEndpoints
                 }
             }
 
-            return Results.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "The data source filter could not be evaluated for these rows.");
+            return ProblemAnswer.Of(ProblemTypes.InvalidRequest, "The data source filter could not be evaluated for these rows.");
         }
 
         return Results.Ok(new DataSourceRowsResponse([.. result.Items.Select(fields.Visible)], pageNumber, size, result.TotalCount));
@@ -263,14 +262,14 @@ internal static class DataSourceEndpoints
         ExportFile.TryParseFormat(format, errors, out var exportFormat);
         if (errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         // A sort, a group field, a measure, a filter, a request filter or a search on a field that is being recomputed would decide from a stale stored value.
         var pending = await DataSourcePendingFields.ReadAsync(connection, database.ReadTransaction, application, model, order, searching, listFilter, cancellationToken);
         if (pending.Count > 0)
         {
-            return Results.ValidationProblem(pending.ToDictionary(), statusCode: StatusCodes.Status409Conflict, title: "A field is being recomputed.");
+            return ProblemAnswer.Invalid(ProblemTypes.FieldRecomputing, "A field is being recomputed.", pending.ToDictionary());
         }
 
         var condition = read.Filters is { } filters
@@ -326,9 +325,7 @@ internal static class DataSourceEndpoints
                 }
             }
 
-            return Results.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "The data source filter could not be evaluated for these rows.");
+            return ProblemAnswer.Of(ProblemTypes.InvalidRequest, "The data source filter could not be evaluated for these rows.");
         }
     }
 
@@ -403,7 +400,7 @@ internal static class DataSourceEndpoints
         int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value);
 
     private static IResult NotFound(string title) =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: title);
+        ProblemAnswer.Of(ProblemTypes.NotFound, title);
 }
 
 /// <summary>One page of data source rows and the number of rows that pass the filter, or <see langword="null"/> when the count ran past the query timeout.</summary>
