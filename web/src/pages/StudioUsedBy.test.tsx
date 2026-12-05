@@ -11,6 +11,7 @@ import { renderGuarded } from '../test/leaveGuard'
 import { chooseOption, optionTexts } from '../test/antd'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { StudioUsedBy } from './StudioUsedBy'
+import { text } from '../test/texts'
 
 const application = 'PurchaseRequests'
 const folder = `/api/studio/apps/${application}`
@@ -139,8 +140,8 @@ describe('StudioUsedBy', () => {
 
     const table = await loadedTable()
     const row = within(table).getByRole('link', { name: 'Purchase request' }).closest('tr')!
-    expect(within(row).getByText('Entity')).toBeInTheDocument()
-    expect(within(row).getByText('A field refers to it')).toBeInTheDocument()
+    expect(within(row).getByText(text('shell.studio.nav.kindOne.entity'))).toBeInTheDocument()
+    expect(within(row).getByText(text('shell.studio.relation.fieldTarget'))).toBeInTheDocument()
     expect(table).not.toHaveTextContent('field target')
     expect(table).not.toHaveTextContent('/fields/')
     expect(table).not.toHaveTextContent('.json')
@@ -170,8 +171,8 @@ describe('StudioUsedBy', () => {
       within(table)
         .getAllByRole('link')
         .map((link) => link.textContent)
-    await userEvent.click(within(table).getByRole('columnheader', { name: 'Name' }))
-    await userEvent.click(within(table).getByRole('columnheader', { name: 'Name' }))
+    await userEvent.click(within(table).getByRole('columnheader', { name: text('shell.studio.usedBy.name') }))
+    await userEvent.click(within(table).getByRole('columnheader', { name: text('shell.studio.usedBy.name') }))
     expect(labels()).toEqual([
       'PurchaseRequestForm',
       'Purchase request totals by department',
@@ -179,9 +180,9 @@ describe('StudioUsedBy', () => {
       'Department',
     ])
 
-    await userEvent.click(within(table).getByRole('columnheader', { name: 'Kind' }))
+    await userEvent.click(within(table).getByRole('columnheader', { name: text('shell.studio.kind') }))
     expect(labels()[0]).toBe('Department')
-    await userEvent.click(within(table).getByRole('columnheader', { name: 'Kind' }))
+    await userEvent.click(within(table).getByRole('columnheader', { name: text('shell.studio.kind') }))
     expect(labels()[0]).toBe('PurchaseRequestForm')
   })
 
@@ -190,17 +191,17 @@ describe('StudioUsedBy', () => {
     renderTab()
 
     const table = await loadedTable()
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Search' }), 'totals')
+    await userEvent.type(screen.getByRole('searchbox', { name: text('shell.table.search') }), 'totals')
     expect(within(table).getAllByRole('link')).toHaveLength(4)
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Search' }), '{Enter}')
+    await userEvent.type(screen.getByRole('searchbox', { name: text('shell.table.search') }), '{Enter}')
     expect(
       within(table)
         .getAllByRole('link')
         .map((link) => link.textContent),
     ).toEqual(['Purchase request totals by department'])
 
-    await userEvent.clear(screen.getByRole('searchbox', { name: 'Search' }))
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Search' }), '{Enter}')
+    await userEvent.clear(screen.getByRole('searchbox', { name: text('shell.table.search') }))
+    await userEvent.type(screen.getByRole('searchbox', { name: text('shell.table.search') }), '{Enter}')
     expect(within(table).getAllByRole('link')).toHaveLength(4)
   })
 
@@ -213,7 +214,7 @@ describe('StudioUsedBy', () => {
     )
 
     const table = await loadedTable()
-    await userEvent.click(screen.getByRole('button', { name: 'Filter' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
     await pick('Column', 0, 'Kind')
     await pick('Value', 0, 'Form')
     await clickInDialog('Apply')
@@ -228,7 +229,7 @@ describe('StudioUsedBy', () => {
     expect(JSON.parse(new URLSearchParams(router.state.location.search).get('filter')!)).toEqual({
       all: [{ field: 'kind', op: 'eq', value: 'form' }],
     })
-    expect(screen.queryByRole('combobox', { name: 'Kind' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: text('shell.studio.kind') })).not.toBeInTheDocument()
   })
 
   it('offers Filter on Name, Kind and How it is used, and a How filter narrows the rows', async () => {
@@ -240,14 +241,14 @@ describe('StudioUsedBy', () => {
     )
 
     const table = await loadedTable()
-    await userEvent.click(screen.getByRole('button', { name: 'Filter' }))
-    await userEvent.click(within(dialog()).getByRole('combobox', { name: 'Column' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
+    await userEvent.click(within(dialog()).getByRole('combobox', { name: text('shell.table.filterColumn') }))
     expect(optionTexts()).toEqual(['Name', 'Kind', 'How it is used'])
     await chooseOption('Name')
-    expect(within(dialog()).getByRole('textbox', { name: 'Value' })).toBeVisible()
+    expect(within(dialog()).getByRole('textbox', { name: text('shell.table.filterValue') })).toBeVisible()
 
     await pick('Column', 0, 'Kind')
-    expect(within(dialog()).getByRole('combobox', { name: 'Value' })).toBeVisible()
+    expect(within(dialog()).getByRole('combobox', { name: text('shell.table.filterValue') })).toBeVisible()
     await pick('Column', 0, 'How it is used')
     await pick('Value', 0, 'A field refers to it')
     await clickInDialog('Apply')
@@ -278,10 +279,10 @@ describe('StudioUsedBy', () => {
     )
 
     const table = await loadedTable()
-    await userEvent.click(within(table).getByRole('columnheader', { name: 'Name' }))
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Search' }), 'totals{Enter}')
+    await userEvent.click(within(table).getByRole('columnheader', { name: text('shell.studio.usedBy.name') }))
+    await userEvent.type(screen.getByRole('searchbox', { name: text('shell.table.search') }), 'totals{Enter}')
 
-    expect(screen.queryByText('Leave without saving?')).not.toBeInTheDocument()
+    expect(screen.queryByText(text('shell.studio.leave.title'))).not.toBeInTheDocument()
     expect(router.state.location.search).toBe('?search=totals&sort=label')
     expect(
       within(table)
@@ -304,7 +305,7 @@ describe('StudioUsedBy', () => {
     )
 
     const table = await loadedTable()
-    await userEvent.click(screen.getByRole('button', { name: 'Filter' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
     await pick('Column', 0, 'Kind')
     await pick('Value', 0, 'Form')
     await clickInDialog('Apply')
@@ -316,14 +317,14 @@ describe('StudioUsedBy', () => {
           .map((link) => link.textContent),
       ).toEqual(['PurchaseRequestForm']),
     )
-    expect(screen.queryByText('Leave without saving?')).not.toBeInTheDocument()
+    expect(screen.queryByText(text('shell.studio.leave.title'))).not.toBeInTheDocument()
   })
 
   it('says that nothing uses the resource when no resource uses it', async () => {
     stubReferences({ usedBy: [] })
     renderTab()
 
-    expect(await screen.findByText('Nothing uses this resource.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.studio.usedBy.none'))).toBeInTheDocument()
   })
 
   it('shows a load error when the references do not load', async () => {
@@ -331,7 +332,7 @@ describe('StudioUsedBy', () => {
     stubReferences({ status: 500 })
     renderTab()
 
-    expect(await screen.findByText('The references could not be loaded.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.studio.referencesFailed'))).toBeInTheDocument()
     warn.mockRestore()
   })
 })

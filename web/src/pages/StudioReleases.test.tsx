@@ -9,6 +9,7 @@ import { ThemeModeProvider } from '../platform/theme'
 import { dialogFooter } from '../test/antd'
 import { expectNothingHappened } from '../test/nothingHappened'
 import { StudioReleasesList } from './StudioReleases'
+import { text } from '../test/texts'
 
 const listPath = '/api/studio/apps/PurchaseRequests/release-list'
 
@@ -110,7 +111,8 @@ async function renderList(
     await waitFor(() => {
       expect(document.querySelector('[aria-busy="true"]')).toBeNull()
       expect(
-        screen.queryAllByTestId('studio-release-row').length + screen.queryAllByText('No release yet.').length,
+        screen.queryAllByTestId('studio-release-row').length +
+          screen.queryAllByText(text('shell.studio.releases.empty')).length,
       ).toBeGreaterThan(0)
     })
   }
@@ -142,7 +144,7 @@ describe.each(['light', 'dark'])('StudioReleasesList in %s mode', (mode) => {
       'Note',
       'Actions',
     ])
-    expect(screen.queryByRole('columnheader', { name: 'Status' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: text('shell.studio.release.status') })).not.toBeInTheDocument()
   })
 
   it('shows the label, note and time that the server answers for a release', async () => {
@@ -159,10 +161,13 @@ describe.each(['light', 'dark'])('StudioReleasesList in %s mode', (mode) => {
 
     const rows = screen.getAllByTestId('studio-release-row')
     expect(rows.filter((row) => row.hasAttribute('data-active'))).toEqual([rows[2]])
-    expect(screen.getAllByText('Live')).toHaveLength(1)
+    expect(screen.getAllByText(text('shell.studio.releases.live'))).toHaveLength(1)
     const releaseCell = within(rows[2]).getAllByRole('cell')[0]
-    expect(within(releaseCell).getByText('Live')).toBeInTheDocument()
-    expect(within(releaseCell).getByText('Live').closest('[data-tone]')).toHaveAttribute('data-tone', 'neutral')
+    expect(within(releaseCell).getByText(text('shell.studio.releases.live'))).toBeInTheDocument()
+    expect(within(releaseCell).getByText(text('shell.studio.releases.live')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'neutral',
+    )
     expect(releaseCell).toHaveTextContent('2')
   })
 
@@ -234,7 +239,7 @@ describe.each(['light', 'dark'])('StudioReleasesList in %s mode', (mode) => {
     const rows = screen.getAllByTestId('studio-release-row')
     expect(rows.map((row) => row.getAttribute('data-off-standard'))).toEqual(['true', null])
     const releaseCell = within(rows[0]).getAllByRole('cell')[0]
-    expect(within(releaseCell).getByTestId('release-off-standard')).toHaveTextContent('Off-standard')
+    expect(within(releaseCell).getByTestId('release-off-standard')).toHaveTextContent(text('shell.studio.offStandard'))
     const points = within(releaseCell).getAllByTestId('release-relaxed-point')
     expect(points.map((point) => point.textContent)).toEqual([
       'audit Entry/fields/note: Pilot',
@@ -249,7 +254,7 @@ describe.each(['light', 'dark'])('StudioReleasesList in %s mode', (mode) => {
     stubServer([])
     await renderList({ history: { ...history, active: null } })
 
-    expect(screen.getByText('No release yet.')).toBeInTheDocument()
+    expect(screen.getByText(text('shell.studio.releases.empty'))).toBeInTheDocument()
   })
 
   it('shows no Activate… button to a user who is not a publisher', async () => {
@@ -294,8 +299,10 @@ describe.each(['light', 'dark'])('StudioReleasesList in %s mode', (mode) => {
     )
     expect(onActivate).not.toHaveBeenCalled()
 
-    await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Activate' })).toBeEnabled())
-    await user.click(within(dialog).getByRole('button', { name: 'Activate' }))
+    await waitFor(() =>
+      expect(within(dialog).getByRole('button', { name: text('shell.studio.activate.confirm') })).toBeEnabled(),
+    )
+    await user.click(within(dialog).getByRole('button', { name: text('shell.studio.activate.confirm') }))
 
     expect(onActivate).toHaveBeenCalledTimes(1)
     expect(onActivate.mock.calls[0][0]).toMatchObject({ releaseId: 'r1', number: 1 })
@@ -309,7 +316,7 @@ describe.each(['light', 'dark'])('StudioReleasesList in %s mode', (mode) => {
     await user.click(screen.getByRole('button', { name: 'Activate release 3' }))
     const dialog = await screen.findByRole('dialog')
     expect(await within(dialog).findByText('Release 3 replaces live release 2.')).toBeInTheDocument()
-    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await user.click(within(dialog).getByRole('button', { name: text('shell.studio.cancel') }))
 
     expect(onActivate).not.toHaveBeenCalled()
   })
@@ -335,7 +342,9 @@ describe.each(['light', 'dark'])('StudioReleasesList in %s mode', (mode) => {
       'Assets: the live release has 1.2.0, and this release lacks it',
       'Budgets: the live release has 2.0.0, and 1.0.0 lacks some of its entities or fields',
     ])
-    expect(within(dialog).queryByRole('button', { name: 'Activate' })).not.toBeInTheDocument()
+    expect(
+      within(dialog).queryByRole('button', { name: text('shell.studio.activate.confirm') }),
+    ).not.toBeInTheDocument()
     expect(within(dialog).queryByTestId('studio-activate-release')).not.toBeInTheDocument()
     const footer = dialogFooter(dialog)
     expect(
@@ -344,7 +353,7 @@ describe.each(['light', 'dark'])('StudioReleasesList in %s mode', (mode) => {
         .map((button) => button.textContent),
     ).toEqual(['Close'])
 
-    await user.click(within(footer).getByRole('button', { name: 'Close' }))
+    await user.click(within(footer).getByRole('button', { name: text('shell.studio.close') }))
 
     expect(onActivate).not.toHaveBeenCalled()
   })
@@ -357,7 +366,7 @@ describe.each(['light', 'dark'])('StudioReleasesList in %s mode', (mode) => {
     await user.click(screen.getByRole('button', { name: 'Activate release 1' }))
 
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByRole('button', { name: 'Activate' })).toBeDisabled()
+    expect(within(dialog).getByRole('button', { name: text('shell.studio.activate.confirm') })).toBeDisabled()
     expect(dialog.querySelector('[aria-busy="true"]')).not.toBeNull()
     expect(within(dialog).queryByTestId('studio-activate-release')).not.toBeInTheDocument()
   })
@@ -374,7 +383,7 @@ describe.each(['light', 'dark'])('StudioReleasesList in %s mode', (mode) => {
     expect(await within(dialog).findByTestId('studio-activate-release')).toHaveTextContent(
       'Release 1 replaces live release 2.',
     )
-    await user.click(within(dialog).getByRole('button', { name: 'Activate' }))
+    await user.click(within(dialog).getByRole('button', { name: text('shell.studio.activate.confirm') }))
 
     expect(onActivate).toHaveBeenCalledTimes(1)
   })
@@ -392,7 +401,7 @@ describe.each(['light', 'dark'])('StudioReleasesList in %s mode', (mode) => {
     expect(query.get('search')).toBe('cut')
     expect(query.get('filter')).toBe(filter)
     expect(query.get('sort')).toBe('-label')
-    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveValue('cut')
+    expect(screen.getByRole('searchbox', { name: text('shell.table.search') })).toHaveValue('cut')
   })
 
   it('sorts from the Label header into the address and asks the server again', async () => {
@@ -400,7 +409,7 @@ describe.each(['light', 'dark'])('StudioReleasesList in %s mode', (mode) => {
     const user = userEvent.setup()
     await renderList()
 
-    await user.click(screen.getByRole('columnheader', { name: 'Label' }))
+    await user.click(screen.getByRole('columnheader', { name: text('shell.studio.releases.label') }))
 
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('sort=label'))
     await waitFor(() => expect(requested()).toContainEqual(expect.stringContaining('sort=label')))
@@ -412,7 +421,7 @@ describe.each(['light', 'dark'])('StudioReleasesList in %s mode', (mode) => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     await renderList()
 
-    await user.click(screen.getByRole('columnheader', { name: 'Note' }))
+    await user.click(screen.getByRole('columnheader', { name: text('shell.studio.releases.note') }))
 
     await expectNothingHappened(() => {
       expect(requested()).toHaveLength(1)
@@ -442,6 +451,6 @@ describe.each(['light', 'dark'])('StudioReleasesList in %s mode', (mode) => {
     )
     await renderList({ wait: false })
 
-    expect(await screen.findByText('The releases could not be loaded.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.studio.releases.loadFailed'))).toBeInTheDocument()
   })
 })

@@ -11,7 +11,7 @@ import { ThemeModeProvider } from '../platform/theme'
 import { inputRoot } from '../test/antd'
 import { expectNothingHappened } from '../test/nothingHappened'
 import { StudioPackageWorkspace } from './StudioPackageWorkspace'
-import { platformCatalog } from '../test/texts'
+import { platformCatalog, text } from '../test/texts'
 
 const files = '/api/studio/apps/Shop/package-files'
 const fileRoutePrefix = '/api/studio/apps/Shop/packages/tools/files/'
@@ -278,18 +278,16 @@ describe('StudioPackageWorkspace', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Purchasing tools' })).toBeInTheDocument()
     expect(screen.getByText('Extension package, version 1.2.0')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 2, name: 'Files' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 2, name: text('shell.studio.packages.files') })).toBeInTheDocument()
     expect(treeNames()).toEqual(['lib', 'x.py', 'src', 'a.cs', 'b.ts', 'adapter.py', 'axis-package.json'])
-    expect(screen.getByText('No file is open.')).toBeInTheDocument()
+    expect(screen.getByText(text('shell.studio.packages.noFile'))).toBeInTheDocument()
   })
 
   it('warns when the application has no such package', async () => {
     stubPackage()
     renderWorkspace(true, 'nothing')
 
-    expect(await screen.findByTestId('studio-package-missing')).toHaveTextContent(
-      'The application has no package with this ID.',
-    )
+    expect(await screen.findByTestId('studio-package-missing')).toHaveTextContent(text('shell.studio.packages.missing'))
   })
 
   it('marks an edited file on its tab and its row, and the status line tells the cursor, language and unsaved files', async () => {
@@ -297,11 +295,11 @@ describe('StudioPackageWorkspace', () => {
     renderWorkspace(true)
     await screen.findByTestId('studio-package-tree')
     const status = screen.getByTestId('studio-package-status')
-    expect(status).toHaveTextContent('No unsaved files')
+    expect(status).toHaveTextContent(text('shell.studio.packages.unsavedNone'))
 
     const view = await openFile('b.ts', 'src/b.ts')
     expect(within(status).getByText('Line 1, column 1')).toBeInTheDocument()
-    expect(within(status).getByText('TypeScript')).toBeInTheDocument()
+    expect(within(status).getByText(text('shell.studio.code.language.typescript'))).toBeInTheDocument()
     expect(screen.queryByTestId('studio-package-unsaved')).not.toBeInTheDocument()
 
     typeAtStart(view)
@@ -311,7 +309,7 @@ describe('StudioPackageWorkspace', () => {
     expect(within(screen.getByRole('tab', { name: /b\.ts/ })).getByTestId('studio-package-unsaved')).toBeInTheDocument()
     expect(within(screen.getByTestId('studio-package-tree')).getByTestId('studio-package-unsaved')).toBeInTheDocument()
     expect(within(status).getByText('Line 1, column 2')).toBeInTheDocument()
-    expect(within(status).getByText('1 unsaved file')).toBeInTheDocument()
+    expect(within(status).getByText(text('shell.studio.packages.unsavedOne'))).toBeInTheDocument()
   })
 
   it('asks before it closes an edited tab, keeps the text on Cancel and drops it on Discard', async () => {
@@ -325,18 +323,20 @@ describe('StudioPackageWorkspace', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Close src/b.ts' }))
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText('Discard the unsaved changes in src/b.ts?')).toBeInTheDocument()
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.cancel') }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(view.state.doc.toString()).toBe('xconst b = 1')
     expect(screen.getByRole('tab', { name: /b\.ts/ })).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Close src/b.ts' }))
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Discard' }))
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: text('shell.studio.discard') }),
+    )
 
     await waitFor(() => expect(screen.queryByRole('tab', { name: /b\.ts/ })).not.toBeInTheDocument())
-    expect(screen.getByText('No file is open.')).toBeInTheDocument()
-    expect(screen.getByTestId('studio-package-status')).toHaveTextContent('No unsaved files')
+    expect(screen.getByText(text('shell.studio.packages.noFile'))).toBeInTheDocument()
+    expect(screen.getByTestId('studio-package-status')).toHaveTextContent(text('shell.studio.packages.unsavedNone'))
 
     // Opened again, the file is read as it was saved.
     expect((await openFile('b.ts', 'src/b.ts')).state.doc.toString()).toBe('const b = 1')
@@ -364,10 +364,8 @@ describe('StudioPackageWorkspace', () => {
 
     expect(view.state.readOnly).toBe(true)
     expect(view.state.doc.toString()).toBe('const b = 1')
-    expect(screen.getByTestId('studio-package-read-only')).toHaveTextContent(
-      'You can read these files. To edit them, you need the developer role.',
-    )
-    expect(screen.getByTestId('studio-package-status')).toHaveTextContent('No unsaved files')
+    expect(screen.getByTestId('studio-package-read-only')).toHaveTextContent(text('shell.studio.packages.readOnly'))
+    expect(screen.getByTestId('studio-package-status')).toHaveTextContent(text('shell.studio.packages.unsavedNone'))
   })
 
   it('accepts typing and shows no alert with the developer role', async () => {
@@ -409,7 +407,7 @@ describe('StudioPackageWorkspace', () => {
         { path: 'adapter.py', ifMatch: '"v-adapter.py"', body: { content: 'xprint(1)' } },
       ])
       expect(onWritten).toHaveBeenCalledTimes(1)
-      expect(screen.getByTestId('studio-package-status')).toHaveTextContent('No unsaved files')
+      expect(screen.getByTestId('studio-package-status')).toHaveTextContent(text('shell.studio.packages.unsavedNone'))
       await waitFor(() => expect(screen.queryByTestId('studio-package-save-bar')).not.toBeInTheDocument())
     })
 
@@ -471,7 +469,9 @@ describe('StudioPackageWorkspace', () => {
       await userEvent.keyboard('{Control>}s{/Control}')
 
       await userEvent.click(
-        within(await screen.findByTestId('studio-package-conflict')).getByRole('button', { name: 'Reload' }),
+        within(await screen.findByTestId('studio-package-conflict')).getByRole('button', {
+          name: text('shell.studio.reload'),
+        }),
       )
 
       await waitFor(() => expect(screen.queryByTestId('studio-package-conflict')).not.toBeInTheDocument())
@@ -502,9 +502,13 @@ describe('StudioPackageWorkspace', () => {
       const { b, adapter } = await editTwoFiles()
 
       await userEvent.click(
-        within(screen.getByTestId('studio-package-save-bar')).getByRole('button', { name: 'Discard' }),
+        within(screen.getByTestId('studio-package-save-bar')).getByRole('button', {
+          name: text('shell.studio.discard'),
+        }),
       )
-      await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Discard' }))
+      await userEvent.click(
+        within(await screen.findByRole('dialog')).getByRole('button', { name: text('shell.studio.discard') }),
+      )
 
       await waitFor(() => expect(screen.queryByTestId('studio-package-unsaved')).not.toBeInTheDocument())
       expect(b.state.doc.toString()).toBe('const b = 1')
@@ -529,7 +533,7 @@ describe('StudioPackageWorkspace', () => {
   describe('the explorer’s menus', () => {
     const tree = () => screen.getByTestId('studio-package-tree')
     const menuNames = async () => (await screen.findAllByRole('menuitem')).map((item) => item.textContent)
-    const filesPane = () => screen.getByRole('region', { name: 'Files' })
+    const filesPane = () => screen.getByRole('region', { name: text('shell.studio.packages.files') })
     /** Opens a node's menu with a right click and chooses `item`. */
     async function choose(node: string, item: string) {
       fireEvent.contextMenu(within(tree()).getByText(node, { exact: true }))
@@ -550,7 +554,7 @@ describe('StudioPackageWorkspace', () => {
       await screen.findByTestId('studio-package-tree')
 
       fireEvent.contextMenu(within(tree()).getByText('src', { exact: true }))
-      await screen.findByRole('menuitem', { name: 'Delete…' })
+      await screen.findByRole('menuitem', { name: text('shell.studio.packages.delete') })
       const entries = screen.getByRole('menu').querySelectorAll('[role="menuitem"], [role="separator"]')
       expect(
         Array.from(entries, (entry) => (entry.getAttribute('role') === 'separator' ? '---' : entry.textContent)),
@@ -589,7 +593,7 @@ describe('StudioPackageWorkspace', () => {
           .getAllByRole('button')
           .map((button) => button.getAttribute('aria-label')),
       ).toEqual(['New', 'Refresh'])
-      await userEvent.click(within(filesPane()).getByRole('button', { name: 'New' }))
+      await userEvent.click(within(filesPane()).getByRole('button', { name: text('shell.studio.packages.new') }))
       expect(await menuNames()).toEqual(['New file…', 'New folder…'])
     })
 
@@ -632,7 +636,9 @@ describe('StudioPackageWorkspace', () => {
       const before = listed()
 
       await userEvent.click(
-        within(screen.getByRole('region', { name: 'Files' })).getByRole('button', { name: 'Refresh' }),
+        within(screen.getByRole('region', { name: text('shell.studio.packages.files') })).getByRole('button', {
+          name: text('shell.studio.packages.refresh'),
+        }),
       )
 
       await waitFor(() => expect(listed()).toBe(before + 1))
@@ -742,8 +748,12 @@ describe('StudioPackageWorkspace', () => {
       const onWritten = renderWorkspace(true)
       await screen.findByTestId('studio-package-tree')
 
-      await userEvent.click(within(screen.getByRole('region', { name: 'Files' })).getByRole('button', { name: 'New' }))
-      await userEvent.click(await screen.findByRole('menuitem', { name: 'New folder…' }))
+      await userEvent.click(
+        within(screen.getByRole('region', { name: text('shell.studio.packages.files') })).getByRole('button', {
+          name: text('shell.studio.packages.new'),
+        }),
+      )
+      await userEvent.click(await screen.findByRole('menuitem', { name: text('shell.studio.packages.newFolder') }))
       await submitName('lib2', 'Create')
 
       await waitFor(() => expect(treeNames()).toContain('lib2'))
@@ -783,7 +793,7 @@ describe('StudioPackageWorkspace', () => {
       const dialog = await screen.findByRole('dialog')
       expect(within(dialog).getByText('Delete the folder src and the 2 files in it?')).toBeInTheDocument()
       expect(writesSent()).toEqual([])
-      await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+      await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.packages.deleteOk') }))
 
       await waitFor(() => expect(writesSent()).toHaveLength(2))
       expect(writesSent().map((request) => [request.method, request.url, request.headers.get('If-Match')])).toEqual([
@@ -812,7 +822,9 @@ describe('StudioPackageWorkspace', () => {
       await screen.findByTestId('studio-package-tree')
 
       await choose('adapter.py', 'Delete…')
-      await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+      await userEvent.click(
+        within(await screen.findByRole('dialog')).getByRole('button', { name: text('shell.studio.cancel') }),
+      )
 
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
       expect(writesSent()).toEqual([])
@@ -910,9 +922,11 @@ describe('StudioPackageWorkspace', () => {
         renderWorkspace(true)
         await screen.findByTestId('studio-package-tree')
         await userEvent.click(
-          within(screen.getByRole('region', { name: 'Files' })).getByRole('button', { name: 'New' }),
+          within(screen.getByRole('region', { name: text('shell.studio.packages.files') })).getByRole('button', {
+            name: text('shell.studio.packages.new'),
+          }),
         )
-        await userEvent.click(await screen.findByRole('menuitem', { name: 'New folder…' }))
+        await userEvent.click(await screen.findByRole('menuitem', { name: text('shell.studio.packages.newFolder') }))
         await submitName('x.py', 'Create')
         await waitFor(() => expect(treeNames()).toContain('x.py'))
 
@@ -950,7 +964,7 @@ describe('StudioPackageWorkspace', () => {
       await screen.findByTestId('studio-package-tree')
 
       const panel = within(output()).getByRole('tabpanel')
-      expect(within(output()).getByRole('tab', { name: 'Problems' })).toBeInTheDocument()
+      expect(within(output()).getByRole('tab', { name: text('shell.studio.problems.title') })).toBeInTheDocument()
       expect(within(panel).getAllByTestId('studio-problem')).toHaveLength(1)
       expect(within(panel).queryByText('Problem in packages/other/axis-package.json')).not.toBeInTheDocument()
       expect(within(panel).queryByText('Problem in entities/a.json')).not.toBeInTheDocument()
@@ -1013,17 +1027,24 @@ describe('StudioPackageWorkspace', () => {
       renderWorkspace(true, 'tools', [problem('packages/other/axis-package.json')])
       await screen.findByTestId('studio-package-tree')
 
-      expect(within(within(output()).getByRole('tabpanel')).getByText('No problems.')).toBeInTheDocument()
+      expect(
+        within(within(output()).getByRole('tabpanel')).getByText(text('shell.studio.problems.none')),
+      ).toBeInTheDocument()
     })
   })
   describe('Run tab', () => {
-    const runPanel = () => within(screen.getByTestId('studio-package-output')).getByRole('tabpanel', { name: 'Run' })
+    const runPanel = () =>
+      within(screen.getByTestId('studio-package-output')).getByRole('tabpanel', {
+        name: text('shell.studio.packages.run.tab'),
+      })
     const jsonOf = async () =>
-      EditorView.findFromDOM(await screen.findByRole('textbox', { name: 'JSON' }))!.state.doc.toString()
+      EditorView.findFromDOM(
+        await screen.findByRole('textbox', { name: text('shell.studio.json') }),
+      )!.state.doc.toString()
 
     async function openRun() {
       await screen.findByTestId('studio-package-tree')
-      await userEvent.click(await screen.findByRole('button', { name: 'Run…' }))
+      await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.packages.run.open') }))
       return runPanel()
     }
 
@@ -1031,8 +1052,9 @@ describe('StudioPackageWorkspace', () => {
       stubPackage()
       renderWorkspace(true)
       const panel = await openRun()
-      const pane = within(panel).getByRole('region', { name: 'Input' })
-      const row = within(pane).getByRole('heading', { level: 2, name: 'Input' }).parentElement!.parentElement!
+      const pane = within(panel).getByRole('region', { name: text('shell.studio.packages.run.input') })
+      const row = within(pane).getByRole('heading', { level: 2, name: text('shell.studio.packages.run.input') })
+        .parentElement!.parentElement!
       const content = row.nextElementSibling as HTMLElement
       const bar = pane.querySelector<HTMLElement>('[data-action-bar]')!
       const inset = `${designTokensFor('light').spacing.md}px`
@@ -1049,25 +1071,38 @@ describe('StudioPackageWorkspace', () => {
       renderWorkspace(true)
       const panel = await openRun()
 
-      expect(within(screen.getByTestId('studio-package-output')).getByRole('tab', { name: 'Run' })).toHaveAttribute(
-        'aria-selected',
-        'true',
-      )
-      expect(within(panel).getByRole('heading', { level: 2, name: 'Input' })).toBeInTheDocument()
-      expect(within(panel).getByRole('combobox', { name: 'Operation' })).toBeInTheDocument()
-      expect(within(panel).getByRole('combobox', { name: 'Saved input' })).toBeInTheDocument()
-      expect(within(panel).getByRole('tab', { name: 'Form' })).toBeInTheDocument()
-      expect(within(panel).getByRole('tab', { name: 'JSON' })).toBeInTheDocument()
+      expect(
+        within(screen.getByTestId('studio-package-output')).getByRole('tab', {
+          name: text('shell.studio.packages.run.tab'),
+        }),
+      ).toHaveAttribute('aria-selected', 'true')
+      expect(
+        within(panel).getByRole('heading', { level: 2, name: text('shell.studio.packages.run.input') }),
+      ).toBeInTheDocument()
+      expect(
+        within(panel).getByRole('combobox', { name: text('shell.studio.packages.run.operation') }),
+      ).toBeInTheDocument()
+      expect(
+        within(panel).getByRole('combobox', { name: text('shell.studio.packages.run.savedInput') }),
+      ).toBeInTheDocument()
+      expect(within(panel).getByRole('tab', { name: text('shell.studio.form') })).toBeInTheDocument()
+      expect(within(panel).getByRole('tab', { name: text('shell.studio.json') })).toBeInTheDocument()
       expect(within(panel).getByRole('textbox', { name: /^name/ })).toBeInTheDocument()
-      expect(within(panel).getByRole('heading', { level: 2, name: 'Output' })).toBeInTheDocument()
+      expect(
+        within(panel).getByRole('heading', { level: 2, name: text('shell.studio.packages.run.output') }),
+      ).toBeInTheDocument()
 
       await userEvent.type(within(panel).getByRole('textbox', { name: /^name/ }), 'Ada')
-      await userEvent.click(within(panel).getByRole('button', { name: 'Run' }))
+      await userEvent.click(within(panel).getByRole('button', { name: text('shell.studio.packages.run.run') }))
 
-      expect(await within(panel).findByTestId('studio-run-outcome')).toHaveTextContent('Succeeded')
+      expect(await within(panel).findByTestId('studio-run-outcome')).toHaveTextContent(
+        text('shell.studio.packages.run.outcome.succeeded'),
+      )
       expect(within(panel).getByTestId('studio-run-duration')).toHaveTextContent('Duration: 1.2 sec')
       expect(within(panel).getByTestId('studio-run-log')).toHaveTextContent('hello from greet')
-      const output = EditorView.findFromDOM(await within(panel).findByRole('textbox', { name: 'Output' }))!
+      const output = EditorView.findFromDOM(
+        await within(panel).findByRole('textbox', { name: text('shell.studio.packages.run.output') }),
+      )!
       expect(JSON.parse(output.state.doc.toString())).toEqual({ greeting: 'Hello Ada' })
       expect(output.state.readOnly).toBe(true)
       expect(callsTo('POST', runRoute)[0].body).toEqual({
@@ -1115,13 +1150,13 @@ describe('StudioPackageWorkspace', () => {
       renderWorkspace(true)
       const panel = await openRun()
 
-      await userEvent.click(within(panel).getByRole('tab', { name: 'JSON' }))
+      await userEvent.click(within(panel).getByRole('tab', { name: text('shell.studio.json') }))
       expect(JSON.parse(await jsonOf())).toEqual({ name: null, count: null })
       expect(await jsonOf()).toBe('{\n  "name": null,\n  "count": null\n}')
 
-      await userEvent.click(within(panel).getByRole('tab', { name: 'Form' }))
+      await userEvent.click(within(panel).getByRole('tab', { name: text('shell.studio.form') }))
       await userEvent.type(within(panel).getByRole('textbox', { name: /^count/ }), '3')
-      await userEvent.click(within(panel).getByRole('tab', { name: 'JSON' }))
+      await userEvent.click(within(panel).getByRole('tab', { name: text('shell.studio.json') }))
       expect(JSON.parse(await jsonOf())).toEqual({ name: null, count: 3 })
     })
 
@@ -1131,9 +1166,9 @@ describe('StudioPackageWorkspace', () => {
       await screen.findByTestId('studio-package-tree')
       typeAtStart(await openFile('b.ts', 'src/b.ts'))
       await screen.findAllByTestId('studio-package-unsaved')
-      await userEvent.click(screen.getByRole('button', { name: 'Run…' }))
+      await userEvent.click(screen.getByRole('button', { name: text('shell.studio.packages.run.open') }))
 
-      await userEvent.click(within(runPanel()).getByRole('button', { name: 'Run' }))
+      await userEvent.click(within(runPanel()).getByRole('button', { name: text('shell.studio.packages.run.run') }))
 
       await within(runPanel()).findByTestId('studio-run-outcome')
       const sent = requests.filter((call) => call.method !== 'GET').map((call) => `${call.method} ${call.url}`)
@@ -1147,13 +1182,14 @@ describe('StudioPackageWorkspace', () => {
       const panel = await openRun()
 
       await userEvent.type(within(panel).getByRole('textbox', { name: /^name/ }), 'Ada')
-      await userEvent.click(within(panel).getByRole('button', { name: 'Run' }))
+      await userEvent.click(within(panel).getByRole('button', { name: text('shell.studio.packages.run.run') }))
 
       const alert = await within(panel).findByTestId('studio-run-error')
-      expect(alert).toHaveTextContent('The run could not be started or checked.')
+      expect(alert).toHaveTextContent(text('shell.studio.packages.run.startFailed'))
       expect(
-        alert.compareDocumentPosition(within(panel).getByRole('combobox', { name: 'Operation' })) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
+        alert.compareDocumentPosition(
+          within(panel).getByRole('combobox', { name: text('shell.studio.packages.run.operation') }),
+        ) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy()
     })
 
@@ -1163,16 +1199,16 @@ describe('StudioPackageWorkspace', () => {
       await screen.findByTestId('studio-package-tree')
       typeAtStart(await openFile('b.ts', 'src/b.ts'))
       await screen.findAllByTestId('studio-package-unsaved')
-      await userEvent.click(screen.getByRole('button', { name: 'Run…' }))
+      await userEvent.click(screen.getByRole('button', { name: text('shell.studio.packages.run.open') }))
 
-      await userEvent.click(within(runPanel()).getByRole('button', { name: 'Run' }))
+      await userEvent.click(within(runPanel()).getByRole('button', { name: text('shell.studio.packages.run.run') }))
 
       expect(await screen.findByTestId('studio-package-conflict')).toHaveTextContent('Someone else changed this file.')
       expect(callsTo('POST', runRoute)).toHaveLength(0)
       expect(within(runPanel()).queryByTestId('studio-run-outcome')).not.toBeInTheDocument()
 
       // The file is still in conflict, so a second Run stops too.
-      await userEvent.click(within(runPanel()).getByRole('button', { name: 'Run' }))
+      await userEvent.click(within(runPanel()).getByRole('button', { name: text('shell.studio.packages.run.run') }))
       await waitFor(() => expect(screen.getByRole('tab', { name: /b\.ts/ })).toHaveAttribute('aria-selected', 'true'))
       expect(callsTo('POST', runRoute)).toHaveLength(0)
     })
@@ -1185,16 +1221,21 @@ describe('StudioPackageWorkspace', () => {
       await userEvent.type(within(panel).getByRole('textbox', { name: /^name/ }), 'Ada')
 
       const manage = async () => {
-        await userEvent.click(within(panel).getByRole('combobox', { name: 'Saved input' }))
-        await userEvent.click(await screen.findByRole('menuitem', { name: 'Manage saved inputs…' }))
-        return within(await screen.findByRole('dialog', { name: 'Saved inputs' }))
+        await userEvent.click(
+          within(panel).getByRole('combobox', { name: text('shell.studio.packages.run.savedInput') }),
+        )
+        await userEvent.click(await screen.findByRole('menuitem', { name: text('shell.studio.packages.run.manage') }))
+        return within(await screen.findByRole('dialog', { name: text('shell.studio.packages.runInputs.title') }))
       }
       const lastPut = () => callsTo('PUT', runInputs).at(-1)!
 
       // The first save has no version.
       let dialog = await manage()
-      await userEvent.type(dialog.getByRole('textbox', { name: 'Name' }), 'Ada case')
-      await userEvent.click(dialog.getByRole('button', { name: 'Save input' }))
+      await userEvent.type(
+        dialog.getByRole('textbox', { name: text('shell.studio.packages.runInputs.name') }),
+        'Ada case',
+      )
+      await userEvent.click(dialog.getByRole('button', { name: text('shell.studio.packages.runInputs.save') }))
       await waitFor(() => expect(callsTo('PUT', runInputs)).toHaveLength(1))
       expect(lastPut().headers.get('If-None-Match')).toBe('*')
       expect(lastPut().headers.get('If-Match')).toBeNull()
@@ -1202,13 +1243,15 @@ describe('StudioPackageWorkspace', () => {
         items: [{ name: 'Ada case', operation: 'greet', input: { name: 'Ada', count: null } }],
       })
       await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-      expect(within(panel).getByRole('combobox', { name: 'Saved input' })).toBeInTheDocument()
+      expect(
+        within(panel).getByRole('combobox', { name: text('shell.studio.packages.run.savedInput') }),
+      ).toBeInTheDocument()
 
       // Overwrite takes what the form shows now.
       await userEvent.type(within(panel).getByRole('textbox', { name: /^count/ }), '2')
       dialog = await manage()
       await userEvent.click(dialog.getByRole('button', { name: 'Overwrite Ada case' }))
-      await userEvent.click(dialog.getByRole('button', { name: 'Overwrite' }))
+      await userEvent.click(dialog.getByRole('button', { name: text('shell.studio.packages.runInputs.overwrite') }))
       await waitFor(() => expect(callsTo('PUT', runInputs)).toHaveLength(2))
       expect(lastPut().headers.get('If-Match')).toBe('"v0"')
       expect(lastPut().body).toEqual({
@@ -1217,20 +1260,24 @@ describe('StudioPackageWorkspace', () => {
 
       // Rename.
       await userEvent.click(dialog.getByRole('button', { name: 'More actions Ada case' }))
-      await userEvent.click(await screen.findByRole('menuitem', { name: 'Rename' }))
+      await userEvent.click(
+        await screen.findByRole('menuitem', { name: text('shell.studio.packages.runInputs.rename') }),
+      )
       // The line's own Name field comes before the one that saves a new input.
-      const name = dialog.getAllByRole('textbox', { name: 'Name' })[0]
+      const name = dialog.getAllByRole('textbox', { name: text('shell.studio.packages.runInputs.name') })[0]
       await userEvent.clear(name)
       await userEvent.type(name, 'Ada two')
-      await userEvent.click(dialog.getByRole('button', { name: 'Save' }))
+      await userEvent.click(dialog.getByRole('button', { name: text('shell.form.save') }))
       await waitFor(() => expect(callsTo('PUT', runInputs)).toHaveLength(3))
       expect(lastPut().headers.get('If-Match')).toBe('"v1"')
       expect(lastPut().body).toMatchObject({ items: [{ name: 'Ada two' }] })
 
       // Delete.
       await userEvent.click(await dialog.findByRole('button', { name: 'More actions Ada two' }))
-      await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
-      await userEvent.click(dialog.getByRole('button', { name: 'Delete' }))
+      await userEvent.click(
+        await screen.findByRole('menuitem', { name: text('shell.studio.packages.runInputs.delete') }),
+      )
+      await userEvent.click(dialog.getByRole('button', { name: text('shell.studio.packages.runInputs.delete') }))
       await waitFor(() => expect(callsTo('PUT', runInputs)).toHaveLength(4))
       expect(lastPut().headers.get('If-Match')).toBe('"v2"')
       expect(lastPut().body).toEqual({ items: [] })
@@ -1242,7 +1289,7 @@ describe('StudioPackageWorkspace', () => {
       const panel = await openRun()
       await waitFor(() => expect(callsTo('GET', runInputs)).toHaveLength(1))
 
-      await userEvent.click(within(panel).getByRole('combobox', { name: 'Saved input' }))
+      await userEvent.click(within(panel).getByRole('combobox', { name: text('shell.studio.packages.run.savedInput') }))
       await userEvent.click(await screen.findByText('Grace case'))
 
       await waitFor(() => expect(within(panel).getByRole('textbox', { name: /^name/ })).toHaveValue('Grace'))
@@ -1254,14 +1301,18 @@ describe('StudioPackageWorkspace', () => {
       renderWorkspace(false)
       await screen.findByTestId('studio-package-tree')
 
-      expect(screen.queryByRole('button', { name: 'Run…' })).not.toBeInTheDocument()
-      expect(within(screen.getByTestId('studio-package-output')).queryByRole('tab', { name: 'Run' })).toBeNull()
+      expect(screen.queryByRole('button', { name: text('shell.studio.packages.run.open') })).not.toBeInTheDocument()
+      expect(
+        within(screen.getByTestId('studio-package-output')).queryByRole('tab', {
+          name: text('shell.studio.packages.run.tab'),
+        }),
+      ).toBeNull()
       expect(callsTo('GET', runInputs)).toHaveLength(0)
     })
   })
 
   describe('Build', () => {
-    const buildButton = () => screen.getByRole('button', { name: 'Build' })
+    const buildButton = () => screen.getByRole('button', { name: text('shell.studio.packages.build') })
 
     it('saves every changed file before it posts the build of the package, and opens the Output tab', async () => {
       const calls: string[] = []
@@ -1273,7 +1324,9 @@ describe('StudioPackageWorkspace', () => {
 
       await waitFor(() => expect(calls).toHaveLength(3))
       expect(calls).toEqual(['PUT src/b.ts', 'PUT adapter.py', 'POST build {"package":"tools"}'])
-      expect(await screen.findByRole('tab', { name: 'Output', selected: true })).toBeInTheDocument()
+      expect(
+        await screen.findByRole('tab', { name: text('shell.studio.packages.output'), selected: true }),
+      ).toBeInTheDocument()
     })
 
     it('posts nothing when a file changed elsewhere, and opens that file with its notice', async () => {
@@ -1304,13 +1357,19 @@ describe('StudioPackageWorkspace', () => {
       await userEvent.click(buildButton())
 
       const panel = within(screen.getByTestId('studio-package-output'))
-      await waitFor(() => expect(panel.getByTestId('studio-package-build-state')).toHaveTextContent('Failed'))
-      expect(panel.getByRole('heading', { level: 2, name: 'Build' })).toBeInTheDocument()
+      await waitFor(() =>
+        expect(panel.getByTestId('studio-package-build-state')).toHaveTextContent(
+          text('shell.studio.packages.buildFailed'),
+        ),
+      )
+      expect(
+        panel.getByRole('heading', { level: 2, name: text('shell.studio.packages.buildTitle') }),
+      ).toBeInTheDocument()
       expect(panel.getByTestId('studio-package-build-output')).toHaveTextContent(
         'Compiled 1 Python file. lib/x.py: invalid syntax',
       )
 
-      await userEvent.click(panel.getByRole('tab', { name: 'Problems' }))
+      await userEvent.click(panel.getByRole('tab', { name: text('shell.studio.problems.title') }))
       await userEvent.click(await screen.findByRole('link', { name: 'packages/tools/lib/x.py' }))
 
       const view = EditorView.findFromDOM(await screen.findByRole('textbox', { name: 'lib/x.py' }))!
@@ -1328,7 +1387,7 @@ describe('StudioPackageWorkspace', () => {
 
       await userEvent.click(buildButton())
 
-      expect(await screen.findByText('The request could not be sent or checked.')).toBeInTheDocument()
+      expect(await screen.findByText(text('shell.studio.request.sendFailed'))).toBeInTheDocument()
       await waitFor(() => expect(buildButton()).toBeEnabled())
       expect(buildButton()).not.toHaveAttribute('aria-busy', 'true')
     })
@@ -1338,11 +1397,11 @@ describe('StudioPackageWorkspace', () => {
       renderWorkspace(true)
       await screen.findByTestId('studio-package-tree')
 
-      await userEvent.click(screen.getByRole('tab', { name: 'Output' }))
+      await userEvent.click(screen.getByRole('tab', { name: text('shell.studio.packages.output') }))
 
-      expect(await screen.findByText('Nothing has been built or tested yet.')).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Run tests' })).toBeEnabled()
-      expect(screen.getByRole('group', { name: 'Build and test' })).toBeInTheDocument()
+      expect(await screen.findByText(text('shell.studio.packages.noBuild'))).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: text('shell.studio.runTests') })).toBeEnabled()
+      expect(screen.getByRole('group', { name: text('shell.studio.packages.actions') })).toBeInTheDocument()
     })
 
     it('builds on Ctrl+Shift+B', async () => {
@@ -1364,8 +1423,8 @@ describe('StudioPackageWorkspace', () => {
 
       await userEvent.keyboard('{Control>}{Shift>}b{/Shift}{/Control}')
 
-      expect(screen.queryByRole('group', { name: 'Build and test' })).not.toBeInTheDocument()
-      expect(screen.queryByRole('button', { name: 'Build' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('group', { name: text('shell.studio.packages.actions') })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: text('shell.studio.packages.build') })).not.toBeInTheDocument()
       expect(calls).toEqual([])
     })
   })
@@ -1385,7 +1444,9 @@ describe('StudioPackageWorkspace', () => {
 
       await waitFor(() => expect(calls).toHaveLength(3))
       expect(calls).toEqual(['PUT src/b.ts', 'PUT adapter.py', 'POST test {"package":"tools"}'])
-      expect(await screen.findByRole('tab', { name: 'Tests', selected: true })).toBeInTheDocument()
+      expect(
+        await screen.findByRole('tab', { name: text('shell.studio.packages.tests'), selected: true }),
+      ).toBeInTheDocument()
     })
 
     it('posts nothing when a file changed elsewhere, and opens that file with its notice', async () => {
@@ -1413,9 +1474,9 @@ describe('StudioPackageWorkspace', () => {
       renderWorkspace(true)
       await screen.findByTestId('studio-package-tree')
 
-      await userEvent.click(screen.getByRole('tab', { name: 'Tests' }))
+      await userEvent.click(screen.getByRole('tab', { name: text('shell.studio.packages.tests') }))
 
-      expect(await screen.findByText('No tests have run yet.')).toBeInTheDocument()
+      expect(await screen.findByText(text('shell.studio.packages.noTests'))).toBeInTheDocument()
     })
 
     it('lists each test with its result, name, duration and message, and the failed place opens its line', async () => {
@@ -1433,7 +1494,7 @@ describe('StudioPackageWorkspace', () => {
       expect(failed).toHaveAttribute('data-outcome', 'failed')
       expect(failed).toHaveTextContent('Failedtest_greets< 1 sec')
       expect(failed).toHaveTextContent('AssertionError: Hello Ada != Hi Ada')
-      expect(panel.queryByRole('heading', { name: 'Test results' })).not.toBeInTheDocument()
+      expect(panel.queryByRole('heading', { name: text('shell.studio.tests.title') })).not.toBeInTheDocument()
 
       await userEvent.click(within(failed).getByRole('link', { name: 'packages/tools/lib/x.py, line 3' }))
 
@@ -1454,7 +1515,7 @@ describe('StudioPackageWorkspace', () => {
 
       await waitFor(() => expect(testButton()).toBeDisabled())
       expect(buildButton()).toBeDisabled()
-      expect(screen.getByText('The results show when the run ends.')).toBeInTheDocument()
+      expect(screen.getByText(text('shell.studio.tests.pending'))).toBeInTheDocument()
       ended = true
       await waitFor(() => expect(testButton()).toBeEnabled())
       expect(buildButton()).toBeEnabled()
@@ -1468,10 +1529,14 @@ describe('StudioPackageWorkspace', () => {
       await userEvent.click(testButton())
       const panel = within(screen.getByTestId('studio-package-output'))
       await waitFor(() => expect(panel.getAllByTestId('studio-test-result')).toHaveLength(2))
-      await userEvent.click(panel.getByRole('tab', { name: 'Output' }))
+      await userEvent.click(panel.getByRole('tab', { name: text('shell.studio.packages.output') }))
 
-      expect(panel.getByRole('heading', { level: 2, name: 'Tests' })).toBeInTheDocument()
-      expect(panel.getByTestId('studio-package-build-state')).toHaveTextContent('Failed')
+      expect(
+        panel.getByRole('heading', { level: 2, name: text('shell.studio.packages.testTitle') }),
+      ).toBeInTheDocument()
+      expect(panel.getByTestId('studio-package-build-state')).toHaveTextContent(
+        text('shell.studio.packages.testFailed'),
+      )
       expect(panel.getByTestId('studio-package-build-output')).toHaveTextContent('collected 2 tests 1 failed, 1 passed')
     })
 
@@ -1488,8 +1553,8 @@ describe('StudioPackageWorkspace', () => {
 
       await userEvent.click(testButton())
       const panel = within(screen.getByTestId('studio-package-output'))
-      expect(await panel.findByText('No test ran. See the problems.')).toBeInTheDocument()
-      await userEvent.click(panel.getByRole('tab', { name: 'Problems' }))
+      expect(await panel.findByText(text('shell.studio.tests.noPackageTests'))).toBeInTheDocument()
+      await userEvent.click(panel.getByRole('tab', { name: text('shell.studio.problems.title') }))
 
       expect(await screen.findByRole('link', { name: 'packages/tools/lib/x.py' })).toBeInTheDocument()
     })
