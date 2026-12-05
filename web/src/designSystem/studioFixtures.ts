@@ -28,6 +28,7 @@ import type {
   StudioRevision,
   StudioRevisionChange,
   StudioRevisionDiff,
+  StudioAiStatus,
 } from '../platform/studio'
 import {
   application,
@@ -37,6 +38,7 @@ import {
   formWidget,
   locale,
   noTableChoices,
+  ownAiConnectionsRoute,
   tableWidget,
 } from './fixtures'
 import type { FixtureRoute } from './fixtureFetch'
@@ -1187,6 +1189,11 @@ const liveDiff = {
   cursor: null,
 } satisfies StudioLiveDiff & { cursor: string | null }
 
+/** Proposed (#3926): `GET /api/studio/ai` with and without an AI connection. */
+const studioAiMcp = 'https://acme.axis.example/mcp'
+const studioAiReady: StudioAiStatus = { connected: true, mcp: studioAiMcp }
+const studioAiDisconnected: StudioAiStatus = { connected: false, mcp: studioAiMcp }
+
 /**
  * The routes of the Authoring request state: Typical's, with the ready request, its draft's changes and the author's
  * Ask AI.
@@ -1196,6 +1203,22 @@ const authoringRequestRoutes: Record<string, FixtureRoute> = {
   [`${folderPath}/authoring-requests/${authoringRequestId}`]: () => readyRequest,
   [`${folderPath}/authoring-requests/${authoringRequestId}/diff`]: () => draftDiff,
   '/api/me': () => ({ ...currentUser, studioAi: true }),
+  '/api/studio/ai': () => studioAiReady,
+}
+
+/** Proposed (#3926): Studio with Ask AI enabled and the author having no AI connection yet. */
+const askAiWithoutConnectionRoutes: Record<string, FixtureRoute> = {
+  ...workspaceRoutes(typicalFolder),
+  '/api/me': () => ({ ...currentUser, studioAi: true }),
+  '/api/studio/ai': () => studioAiDisconnected,
+  '/api/me/ai-connections': ownAiConnectionsRoute(true),
+}
+
+/** Proposed (#3926): Studio with Ask AI enabled and the author having an AI connection ready. */
+const askAiReadyRoutes: Record<string, FixtureRoute> = {
+  ...workspaceRoutes(typicalFolder),
+  '/api/me': () => ({ ...currentUser, studioAi: true }),
+  '/api/studio/ai': () => studioAiReady,
 }
 
 /**
@@ -1212,6 +1235,8 @@ const publishPageRoutes: Record<string, FixtureRoute> = {
 export const studioFixtures = {
   typical: workspaceRoutes(typicalFolder),
   authoringRequest: authoringRequestRoutes,
+  askAiWithoutConnection: askAiWithoutConnectionRoutes,
+  askAiReady: askAiReadyRoutes,
   publishPage: publishPageRoutes,
   withExpressions,
   empty: { [appsPath]: () => ({ items: [] }) satisfies { items: StudioApplication[] } },

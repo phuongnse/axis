@@ -2,6 +2,7 @@ import type { ChartKind } from '../platform/chartOption'
 import type { CurrentUser, OperatorTermsDocument } from '../platform/currentUser'
 import type { LegalLinks } from '../platform/LegalLine'
 import type { NotificationPage } from '../platform/notifications'
+import type { OwnAiConnections } from '../platform/ownAiConnections'
 import type { OwnAuthenticators } from '../platform/ownAuthenticators'
 import type { OwnNotificationPreferences } from '../platform/ownNotificationPreferences'
 import type { OwnSecrets } from '../platform/ownSecrets'
@@ -1272,6 +1273,49 @@ export const ownSecretNameTaken: FixtureRoute = (init) =>
       })
     : ownSecrets
 
+/**
+ * Proposed (#3926): the person's AI connections, showing one linked to an existing secret, one referencing a secret
+ * that was removed (`Missing`), and one self-served endpoint needing no secret.
+ */
+const ownAiConnections: OwnAiConnections = {
+  connections: [
+    {
+      id: 'claude-work',
+      name: 'Claude (Work)',
+      provider: 'anthropic',
+      endpoint: null,
+      secretName: 'ANTHROPIC_API_KEY',
+    },
+    {
+      id: 'backup-claude',
+      name: 'Backup Claude',
+      provider: 'anthropic',
+      endpoint: null,
+      secretName: 'CLAUDE_OLD',
+    },
+    {
+      id: 'local-vllm',
+      name: 'Local vLLM',
+      provider: 'openai-compatible',
+      endpoint: 'https://llm.internal.example/v1',
+      secretName: null,
+    },
+  ],
+}
+
+/** Proposed (#3926): the person's AI connections, or none with `empty`. */
+export function ownAiConnectionsRoute(empty = false): FixtureRoute {
+  return (init) => {
+    if (init?.method === 'POST') {
+      return new Response(null, { status: 201 })
+    }
+    if (init?.method === 'PUT' || init?.method === 'DELETE') {
+      return new Response(null, { status: 204 })
+    }
+    return empty ? { connections: [] } : ownAiConnections
+  }
+}
+
 const ownSessions: OwnSessions = {
   endAllowed: true,
   sessions: [
@@ -1901,6 +1945,8 @@ export const routes: Record<string, FixtureRoute> = {
   '/api/sites': () => ({ sites: listedSites }),
   '/api/me': () => currentUser,
   '/api/me/authenticators': () => ownAuthenticators,
+  '/api/me/secrets': ownSecretsRoute(),
+  '/api/me/ai-connections': ownAiConnectionsRoute(),
   '/api/me/sessions': () => ownSessions,
   // A save is a PUT, which the page answers with its status alone, so 204 is enough.
   '/api/me/notification-preferences': (init) =>

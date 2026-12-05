@@ -21,6 +21,7 @@ import { recordPageSize } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { useAddressTab } from '../platform/useAddressTab'
 import { useTableView } from '../platform/useTableView'
+import { AccountAi } from './AccountAi'
 import { AccountNotifications } from './AccountNotifications'
 import { AccountSecrets } from './AccountSecrets'
 import { usePlatform } from './context'
@@ -38,7 +39,7 @@ const sessionFields = [
 ] as const
 
 /** The account page's tabs, in order. Security, the first, is left out of the address. */
-const accountTabs = ['security', 'notifications', 'secrets'] as const
+const accountTabs = ['security', 'notifications', 'secrets', 'ai'] as const
 
 /**
  * The person's account page, titled Your account, with a Security tab, which opens first, a Notifications tab, see
@@ -319,6 +320,7 @@ export function AccountPage() {
           },
           { key: 'notifications', label: t('shell.account.tabs.notifications'), children: <AccountNotifications /> },
           { key: 'secrets', label: t('shell.account.tabs.secrets'), children: <AccountSecrets /> },
+          { key: 'ai', label: t('shell.account.tabs.ai'), children: <AccountAi /> },
         ]}
       />
     </PageLayout>

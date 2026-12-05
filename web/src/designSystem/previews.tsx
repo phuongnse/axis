@@ -65,6 +65,7 @@ import {
   newTermsDocument,
   instanceId,
   noRowsPath,
+  ownAiConnectionsRoute,
   ownSecretsRoute,
   ownSecretNameTaken,
   type PreviewFieldType,
@@ -464,6 +465,54 @@ export const previews: Record<string, readonly PreviewState[]> = {
       frameHeight: shellFrameHeight,
       fixtures: { '/api/me/secrets': ownSecretsRoute() },
     },
+    // Proposed (#3926): the account page's AI tab, where a person configures AI connections referencing their secrets.
+    {
+      caption: 'Account AI none',
+      draw: () => <ShellPreview />,
+      entry: '/account?tab=ai',
+      frameHeight: shellFrameHeight,
+      fixtures: { '/api/me/ai-connections': ownAiConnectionsRoute(true) },
+    },
+    {
+      caption: 'Account AI',
+      draw: () => <ShellPreview />,
+      entry: '/account?tab=ai',
+      frameHeight: shellFrameHeight,
+      fixtures: { '/api/me/ai-connections': ownAiConnectionsRoute() },
+    },
+    {
+      caption: 'Account AI add',
+      draw: () => (
+        <ClickOnMount selector='[data-testid="account-ai-add"]'>
+          <ShellPreview />
+        </ClickOnMount>
+      ),
+      entry: '/account?tab=ai',
+      frameHeight: shellFrameHeight,
+      fixtures: { '/api/me/ai-connections': ownAiConnectionsRoute() },
+    },
+    {
+      caption: 'Account AI edit',
+      draw: () => (
+        <ClickOnMount selector='[data-testid="account-ai-edit-claude-work"]'>
+          <ShellPreview />
+        </ClickOnMount>
+      ),
+      entry: '/account?tab=ai',
+      frameHeight: shellFrameHeight,
+      fixtures: { '/api/me/ai-connections': ownAiConnectionsRoute() },
+    },
+    {
+      caption: 'Account AI remove',
+      draw: () => (
+        <ClickOnMount selector='[data-testid="account-ai-remove-claude-work"]'>
+          <ShellPreview />
+        </ClickOnMount>
+      ),
+      entry: '/account?tab=ai',
+      frameHeight: shellFrameHeight,
+      fixtures: { '/api/me/ai-connections': ownAiConnectionsRoute() },
+    },
     { caption: 'Users page', draw: () => <ShellPreview />, entry: '/users', frameHeight: shellFrameHeight },
     {
       caption: 'User page',
@@ -568,7 +617,28 @@ export const previews: Record<string, readonly PreviewState[]> = {
       fixtures: studioFixtures.publishPage,
       entry: `/studio?app=${application}&view=publish`,
     },
-  ].map((state) => ({ ...state, draw: () => <ShellPreview />, frameHeight: 640 })),
+    // Proposed (#3926): Studio's Ask AI panel when the author has no AI connection yet and when one is configured.
+    {
+      caption: 'Ask AI without a connection',
+      fixtures: studioFixtures.askAiWithoutConnection,
+      entry: `/studio?app=${application}`,
+      draw: () => (
+        <ClickOnMount selector='[data-testid="studio-ask-ai"]'>
+          <ShellPreview />
+        </ClickOnMount>
+      ),
+    },
+    {
+      caption: 'Ask AI',
+      fixtures: studioFixtures.askAiReady,
+      entry: `/studio?app=${application}`,
+      draw: () => (
+        <ClickOnMount selector='[data-testid="studio-ask-ai"]'>
+          <ShellPreview />
+        </ClickOnMount>
+      ),
+    },
+  ].map((state) => ({ draw: () => <ShellPreview />, ...state, frameHeight: 640 })),
   studioPageDesign: studioDesignerStates(typicalPageId),
   studioFormDesign: studioDesignerStates(typicalFormId),
   studioProcessDesign: studioDesignerStates(typicalProcessId),

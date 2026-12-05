@@ -1893,6 +1893,29 @@ export async function fetchStudioRelease(
   return (await response.json()) as StudioRelease
 }
 
+/**
+ * Proposed (#3926): what `GET /api/studio/ai` answers for the signed-in author. `connected` is `true` when the author
+ * has at least one AI connection on `/account?tab=ai` (or the installation needs none). `mcp` is the MCP server address
+ * for an outside AI app.
+ */
+export interface StudioAiStatus {
+  connected: boolean
+  mcp: string
+}
+
+/**
+ * Proposed (#3926): loads whether the signed-in author has an AI connection ready, and the MCP server address, from
+ * `GET /api/studio/ai`. No API answers it yet.
+ */
+export async function fetchStudioAi(signal?: AbortSignal): Promise<StudioAiStatus> {
+  const path = '/api/studio/ai'
+  const response = await studioFetch(path, { signal })
+  if (!response.ok) {
+    throw new Error(`Loading '${path}' failed with status ${response.status}.`)
+  }
+  return (await response.json()) as StudioAiStatus
+}
+
 /** Loads the settings of an application that the tenant database keeps. A 401 shows the sign-in prompt and throws, as any other failure does. */
 export async function fetchStudioSettings(application: string, signal?: AbortSignal): Promise<{ autoAccept: boolean }> {
   const path = `/api/studio/apps/${encodeURIComponent(application)}/settings`
