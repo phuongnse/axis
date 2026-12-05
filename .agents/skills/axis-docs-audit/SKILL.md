@@ -15,7 +15,7 @@ it opens issues and edits only the broken links of open issues.
 `scripts/docs-audit.mjs` does the steps that need no judgement, and the workflow runs it:
 
 1. `pages <run number>` picks the run's pages: every `*.md` that git tracks under `docs/` and
-   `.claude/skills/`, plus `AGENTS.md`, in order, whose index modulo 4 equals the run number modulo 4,
+   `.agents/skills/`, plus `AGENTS.md`, in order, whose index modulo 4 equals the run number modulo 4,
    so every page is read once in four runs.
 2. `read <run number>` splits those pages into groups of about eight. It asks Claude Code once per group,
    at most four at a time, with the tools `Read`, `Grep` and `Glob` only and no GitHub token. Each

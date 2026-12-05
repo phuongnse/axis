@@ -20,7 +20,7 @@ Each kind of content has one home. Write a fact in its home and link to it from 
 | A choice between real alternatives, with its reasons           | A [decision](#decisions)                                                                                              |
 | How Axis behaves: configuration, APIs, screens, commands       | A [reference page](#reference-pages)                                                                                  |
 | How the work is done                                           | [Delivery](delivery.md), [Development](development.md) and this page                                                  |
-| How an agent applies a rule, step by step                      | A skill under `.claude/skills/`, which links the rule and does not restate it                                         |
+| How an agent applies a rule, step by step                      | A skill under `.agents/skills/`, which links the rule and does not restate it                                         |
 | A picture of how parts fit or how a flow runs | A Mermaid diagram in the page that owns the topic, see [diagrams](#diagrams) |
 | Milestone status                                               | The [roadmap](roadmap.md)                                                                                             |
 | Who builds what, and its progress                              | GitHub issues and pull requests                                                                                       |
@@ -215,7 +215,7 @@ pull requests rarely edit the same lines.
   continuation lines, holds at most 60 words, because every session reads the whole file and a long
   line dodges a line count. `CLAUDE.md` only
   imports it.
-- **Short skills.** A skill under `.claude/skills/` holds the steps of one role's workflow and links
+- **Short skills.** A skill under `.agents/skills/` holds the steps of one role's workflow and links
   the rules it applies, which live in `docs/`. Its `description` says what it does, when to use it and
   when not to. `SKILL.md` routes to the parts of the workflow. A part that few runs need is a file of
   its own in the skill's folder that `SKILL.md` links, so a run reads it only when it needs it.
@@ -307,10 +307,10 @@ agrees.
    with a change to that file and no other. The review refuses a value copied from it.
 9. **An audit reads the docs against the code every few merges.** The docs audit workflow reads a
    quarter of the pages each run, in turn. The pages are every Markdown page under `docs/`, every Markdown file of a
-   skill under `.claude/skills/` and AGENTS.md. It reads them as the
-   [`axis-docs-audit` skill](../.claude/skills/axis-docs-audit/SKILL.md) says. Its model only reads; a
+   skill under `.agents/skills/` and AGENTS.md. It reads them as the
+   [`axis-docs-audit` skill](../.agents/skills/axis-docs-audit/SKILL.md) says. Its model only reads; a
    job with no model opens at most ten NexKit issues a run, milestone issues first, as
-   [the skill's milestones](../.claude/skills/axis-docs-audit/milestones.md) say, then code and test fixes
+   [the skill's milestones](../.agents/skills/axis-docs-audit/milestones.md) say, then code and test fixes
    before docs fixes and split issues last, and a finding that the cap leaves out is reported again by its page's next run. A docs fix
    that holds a *wrong* finding is labelled `bug`, so it runs before the milestones' features: a wrong page
    misleads every agent that reads it. The same job counts the words of every doc under `docs/` each run,

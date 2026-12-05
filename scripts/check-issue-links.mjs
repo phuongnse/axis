@@ -18,7 +18,7 @@ import { slugify } from './check-links.mjs'
 // Both read the working tree as main. The listing job runs with `issues: read`, the audit's read-only Claude
 // step chooses the homes, and the `file` job, which runs no model, runs relink and changes nothing in an
 // issue but the link. GH names the command, so the tests can replace it. The rules for a home are in
-// .claude/skills/axis-docs-audit/broken-links.md, under "A link's new home".
+// .agents/skills/axis-docs-audit/broken-links.md, under "A link's new home".
 
 const scriptRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const linkPattern = /github\.com\/phuongnse\/axis\/blob\/main\/([^\s)#"'>]+)(?:#([^\s)"'>]+))?/g
