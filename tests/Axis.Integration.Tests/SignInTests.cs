@@ -3,6 +3,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using Axis.Hosting.Problems;
 using Axis.Server.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
@@ -248,8 +249,7 @@ public sealed partial class SignInTests(KeycloakFixture keycloak, PostgreSqlFixt
         var otherTenant = await GetMeWithCookieAsync(cookieless, HostB, signIn.SessionCookie);
 
         Assert.Equal(HttpStatusCode.OK, sameTenant.StatusCode);
-        using var problem = await RecordApiFixture.ReadProblemAsync(otherTenant, HttpStatusCode.Unauthorized);
-        Assert.Equal("Sign in to read or write this data.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(otherTenant, ProblemTypes.AuthenticationRequired);
     }
 
     [Fact]

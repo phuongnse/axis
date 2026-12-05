@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Axis.Data.Storage;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using Microsoft.AspNetCore.Mvc.Testing;
 using static Axis.Integration.Tests.TaskApiFixture;
@@ -270,8 +271,7 @@ public sealed class NotificationEndpointTests(TaskApiFixture fixture) : IClassFi
         }
 
         using var read = await PostAsync(fiona, $"{Notifications}/{id:D}/read", TenantB);
-        using var missing = await RecordApiFixture.ReadProblemAsync(read, HttpStatusCode.NotFound);
-        Assert.Equal("No notification exists with this id.", missing.RootElement.GetProperty("title").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(read, ProblemTypes.NotFound);
 
         // The user row stays, and its texts come from the release the notification was stored with.
         using var own = await GetJsonAsync(maria, Notifications, TenantB);
@@ -339,8 +339,7 @@ public sealed class NotificationEndpointTests(TaskApiFixture fixture) : IClassFi
         }
 
         using var denied = await PostAsync(otto, $"{Notifications}/{older:D}/read");
-        using var problem = await RecordApiFixture.ReadProblemAsync(denied, HttpStatusCode.NotFound);
-        Assert.Equal("No notification exists with this id.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(denied, ProblemTypes.NotFound);
 
         using var otherAll = await PostAsync(otto, $"{Notifications}/read-all");
         Assert.Equal(HttpStatusCode.NoContent, otherAll.StatusCode);
@@ -359,8 +358,7 @@ public sealed class NotificationEndpointTests(TaskApiFixture fixture) : IClassFi
         foreach (var id in new[] { "not-an-id", Guid.NewGuid().ToString("D") })
         {
             using var response = await PostAsync(maria, $"{Notifications}/{id}/read");
-            using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.NotFound);
-            Assert.Equal("No notification exists with this id.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.NotFound);
         }
     }
 
@@ -388,8 +386,7 @@ public sealed class NotificationEndpointTests(TaskApiFixture fixture) : IClassFi
         foreach (var unknown in new[] { "not-an-id", Guid.NewGuid().ToString("D"), id.ToString("D") })
         {
             using var response = await PostAsync(otto, $"{Notifications}/{unknown}/clear");
-            using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.NotFound);
-            Assert.Equal("No notification exists with this id.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.NotFound);
         }
 
         using (var otherAll = await PostAsync(otto, $"{Notifications}/clear-all"))
@@ -417,14 +414,12 @@ public sealed class NotificationEndpointTests(TaskApiFixture fixture) : IClassFi
         foreach (var unknown in new[] { "not-an-id", Guid.NewGuid().ToString("D") })
         {
             using var response = await PostAsync(admin, $"{TenantNotices}/{unknown}/clear");
-            using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.NotFound);
-            Assert.Equal("No notification exists with this id.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.NotFound);
         }
 
         using (var denied = await PostAsync(nobody, $"{TenantNotices}/{notice:D}/clear"))
         {
-            using var problem = await RecordApiFixture.ReadProblemAsync(denied, HttpStatusCode.NotFound);
-            Assert.Equal("No notification exists with this id.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(denied, ProblemTypes.NotFound);
         }
 
         using (var deniedAll = await PostAsync(nobody, $"{TenantNotices}/clear-all"))
@@ -601,15 +596,13 @@ public sealed class NotificationEndpointTests(TaskApiFixture fixture) : IClassFi
 
         using (var list = await SendAsync(anonymous, Notifications))
         {
-            using var problem = await RecordApiFixture.ReadProblemAsync(list, HttpStatusCode.Unauthorized);
-            Assert.Equal("Sign in to read or write this data.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(list, ProblemTypes.AuthenticationRequired);
         }
 
         foreach (var path in new[] { $"{Notifications}/{id:D}/read", $"{Notifications}/read-all", $"{Notifications}/{id:D}/clear", $"{Notifications}/clear-all" })
         {
             using var response = await PostAsync(anonymous, path);
-            using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Unauthorized);
-            Assert.Equal("Sign in to read or write this data.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.AuthenticationRequired);
         }
 
         using var maria = fixture.CreateClient().SignedInAs("maria");
@@ -618,8 +611,7 @@ public sealed class NotificationEndpointTests(TaskApiFixture fixture) : IClassFi
             using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative));
             request.Headers.Host = Host(TenantA);
             using var response = await maria.SendAsync(request, CancellationToken);
-            using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Forbidden);
-            Assert.Equal("The request must carry the X-Axis-Csrf header.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.CsrfHeaderMissing);
         }
 
         Assert.Equal(0L, await fixture.ScalarAsync(TenantA, "SELECT count(*) FROM axis.notification_reads"));
@@ -712,8 +704,7 @@ public sealed class NotificationEndpointTests(TaskApiFixture fixture) : IClassFi
 
         using (var denied = await PostAsync(otto, $"{TenantNotices}/{id:D}/read"))
         {
-            using var problem = await RecordApiFixture.ReadProblemAsync(denied, HttpStatusCode.NotFound);
-            Assert.Equal("No notification exists with this id.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(denied, ProblemTypes.NotFound);
         }
 
         using (var all = await PostAsync(otto, $"{TenantNotices}/read-all"))
@@ -740,15 +731,13 @@ public sealed class NotificationEndpointTests(TaskApiFixture fixture) : IClassFi
 
         using (var list = await SendAsync(anonymous, TenantNotices))
         {
-            using var problem = await RecordApiFixture.ReadProblemAsync(list, HttpStatusCode.Unauthorized);
-            Assert.Equal("Sign in to read or write this data.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(list, ProblemTypes.AuthenticationRequired);
         }
 
         foreach (var path in new[] { $"{TenantNotices}/{id:D}/read", $"{TenantNotices}/read-all", $"{TenantNotices}/{id:D}/clear", $"{TenantNotices}/clear-all" })
         {
             using var response = await PostAsync(anonymous, path);
-            using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Unauthorized);
-            Assert.Equal("Sign in to read or write this data.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.AuthenticationRequired);
         }
 
         using var maria = factory.CreateClient().SignedInAs("maria");
@@ -757,8 +746,7 @@ public sealed class NotificationEndpointTests(TaskApiFixture fixture) : IClassFi
             using var request = new HttpRequestMessage(HttpMethod.Post, new Uri(path, UriKind.Relative));
             request.Headers.Host = Host(TenantA);
             using var response = await maria.SendAsync(request, CancellationToken);
-            using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Forbidden);
-            Assert.Equal("The request must carry the X-Axis-Csrf header.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.CsrfHeaderMissing);
         }
 
         Assert.Equal(0L, await fixture.ScalarAsync(TenantA, "SELECT count(*) FROM axis.notification_reads"));
@@ -792,8 +780,7 @@ public sealed class NotificationEndpointTests(TaskApiFixture fixture) : IClassFi
             foreach (var action in new[] { "read", "clear" })
             {
                 using var denied = await PostAsync(other, $"{TenantNotices}/{id:D}/{action}");
-                using var problem = await RecordApiFixture.ReadProblemAsync(denied, HttpStatusCode.NotFound);
-                Assert.Equal("No notification exists with this id.", problem.RootElement.GetProperty("title").GetString());
+                using var _ = await RecordApiFixture.ReadProblemAsync(denied, ProblemTypes.NotFound);
             }
 
             foreach (var action in new[] { "read-all", "clear-all" })

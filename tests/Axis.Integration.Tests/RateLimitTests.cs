@@ -5,6 +5,8 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Server.Authentication;
 using Axis.Server.Http;
 using Axis.Server.Tests;
@@ -176,11 +178,7 @@ public sealed class RateLimitTests(KeycloakFixture keycloak) : IAsyncLifetime
         using var withHeader = await SendAsync(HttpMethod.Post, "/api/auth/sign-out", HostA, session: requester, csrf: true);
         using var anonymous = await SendAsync(HttpMethod.Get, "/api/me", HostA);
 
-        Assert.Equal(HttpStatusCode.Forbidden, withoutHeader.StatusCode);
-        using (var problem = JsonDocument.Parse(await withoutHeader.Content.ReadAsStringAsync(CancellationToken)))
-        {
-            Assert.Equal("The request must carry the X-Axis-Csrf header.", problem.RootElement.GetProperty("title").GetString());
-        }
+        using var _ = await ProblemAssert.HasTypeAsync(withoutHeader, ProblemTypes.CsrfHeaderMissing, CancellationToken);
 
         await AssertRefusedAsync(withHeader);
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
@@ -306,11 +304,7 @@ public sealed class RateLimitTests(KeycloakFixture keycloak) : IAsyncLifetime
 
     private static async Task AssertRefusedAsync(HttpResponseMessage response)
     {
-        var body = await response.Content.ReadAsStringAsync(CancellationToken);
-        Assert.True(response.StatusCode == HttpStatusCode.TooManyRequests, $"{response.StatusCode}: {body}");
-        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        using var problem = JsonDocument.Parse(body);
-        Assert.Equal("Too many requests.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ProblemAssert.HasTypeAsync(response, ProblemTypes.TooManyRequests, CancellationToken);
         var seconds = int.Parse(Assert.Single(response.Headers.GetValues("Retry-After")), CultureInfo.InvariantCulture);
         Assert.InRange(seconds, 1, int.MaxValue);
     }

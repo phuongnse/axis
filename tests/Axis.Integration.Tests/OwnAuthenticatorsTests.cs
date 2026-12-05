@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Axis.Admin;
 using Axis.Core.Tenancy;
+using Axis.Hosting.Problems;
 using Axis.Server.Authentication;
 using Axis.Server.Tenancy;
 using Axis.Server.Tests;
@@ -121,8 +122,7 @@ public sealed class OwnAuthenticatorsTests(KeycloakFixture keycloak, PostgreSqlF
     public async Task A_signed_out_caller_and_a_bearer_token_get_401()
     {
         using var signedOut = await GetAsync("/api/me/authenticators", cookie: null);
-        using var problem = await RecordApiFixture.ReadProblemAsync(signedOut, HttpStatusCode.Unauthorized);
-        Assert.Equal("Sign in to read or write this data.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(signedOut, ProblemTypes.AuthenticationRequired);
 
         using var content = new FormUrlEncodedContent(new Dictionary<string, string>
         {

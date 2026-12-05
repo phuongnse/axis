@@ -9,6 +9,7 @@ using Axis.Admin;
 using Axis.Administration;
 using Axis.Configuration.Tests;
 using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Server.Tests;
 using Axis.Tenancy.Platform;
 using Microsoft.AspNetCore.Hosting;
@@ -1540,25 +1541,22 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
         var full = await SeedJobAsync("create", "d", "failed", CreateSteps("pending", "pending", "pending", "pending", "pending"));
         var before = await CountAsync("platform.jobs");
 
-        var answers = new List<(string Name, HttpStatusCode Status, string? Title)>();
-        foreach (var (name, id) in new[] { ("queued", queued), ("running", running), ("succeeded", succeeded), ("purge", purge), ("superseded", superseded), ("deleted", deleted), ("full", full) })
+        // Five refusals share the state-conflict type, so a refusal for another of these reasons would pass here.
+        foreach (var (name, id, type) in new[]
+        {
+            ("queued", queued, ProblemTypes.StateConflict),
+            ("running", running, ProblemTypes.StateConflict),
+            ("succeeded", succeeded, ProblemTypes.StateConflict),
+            ("purge", purge, ProblemTypes.StateConflict),
+            ("superseded", superseded, ProblemTypes.StateConflict),
+            ("deleted", deleted, ProblemTypes.ValueNotUnique),
+            ("full", full, ProblemTypes.CellFull),
+        })
         {
             using var response = await PostJobAsync(client, $"/api/cell/jobs/{id:D}/run-again", token, $"refused-{name}");
-            answers.Add((name, response.StatusCode, (await response.Content.ReadFromJsonAsync<JsonElement>(CancellationToken)).GetProperty("title").GetString()));
+            using var _ = await ProblemAssert.HasTypeAsync(response, type, CancellationToken);
         }
 
-        Assert.All(answers, answer => Assert.Equal(HttpStatusCode.Conflict, answer.Status));
-        Assert.Equal(
-            [
-                "Only a failed job can be run again.",
-                "Only a failed job can be run again.",
-                "Only a failed job can be run again.",
-                "The publisher queues a failed purge job again on its own.",
-                "The tenant has a newer job of this kind.",
-                "A tenant of the cell already has this id.",
-                "This cell is full.",
-            ],
-            answers.Select(answer => answer.Title));
         Assert.Equal(before, await CountAsync("platform.jobs"));
     }
 
@@ -1979,9 +1977,7 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
 
             using var response = await PostJobAsync(client, "/api/cell/tenants", token, "full-d", CreateBody("d"));
 
-            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-            var problem = await response.Content.ReadFromJsonAsync<JsonElement>(CancellationToken);
-            Assert.Equal("This cell is full.", problem.GetProperty("title").GetString());
+            using var _ = await ProblemAssert.HasTypeAsync(response, ProblemTypes.CellFull, CancellationToken);
             Assert.Equal(0, await CountAsync("platform.jobs"));
         }
 
@@ -1993,8 +1989,7 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
         using var over = await PostJobAsync(roomClient, "/api/cell/tenants", roomToken, "room-e", CreateBody("e"));
 
         Assert.Equal(HttpStatusCode.Accepted, last.StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, over.StatusCode);
-        Assert.Equal("This cell is full.", (await over.Content.ReadFromJsonAsync<JsonElement>(CancellationToken)).GetProperty("title").GetString());
+        using var overProblem = await ProblemAssert.HasTypeAsync(over, ProblemTypes.CellFull, CancellationToken);
         Assert.Equal(1, await CountAsync("platform.jobs"));
     }
 

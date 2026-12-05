@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.RecordApiFixture;
 
@@ -355,8 +356,7 @@ public sealed class SiteEndpointTests(RecordApiFixture fixture) : IClassFixture<
 
         using var response = await client.SendAsync(request, CancellationToken);
 
-        using var problem = await ReadProblemAsync(response, HttpStatusCode.Forbidden);
-        Assert.Equal("You have no grant for this action.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(response, ProblemTypes.NoGrant);
     }
 
     [Theory]
@@ -369,8 +369,7 @@ public sealed class SiteEndpointTests(RecordApiFixture fixture) : IClassFixture<
 
         using var response = await client.SendAsync(request, CancellationToken);
 
-        using var problem = await ReadProblemAsync(response, HttpStatusCode.NotFound);
-        Assert.Equal("The site's application has no entity with this name.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(response, ProblemTypes.NotFound);
     }
 
     [Fact]
@@ -381,8 +380,7 @@ public sealed class SiteEndpointTests(RecordApiFixture fixture) : IClassFixture<
 
         using var response = await client.SendAsync(request, CancellationToken);
 
-        using var problem = await ReadProblemAsync(response, HttpStatusCode.NotFound);
-        Assert.Equal("No site is active under this path.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(response, ProblemTypes.NotFound);
     }
 
     [Fact]
@@ -417,8 +415,7 @@ public sealed class SiteEndpointTests(RecordApiFixture fixture) : IClassFixture<
 
         using var response = await client.SendAsync(request, CancellationToken);
 
-        using var problem = await ReadProblemAsync(response, HttpStatusCode.Unauthorized);
-        Assert.Equal("Sign in to read or write this data.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(response, ProblemTypes.AuthenticationRequired);
     }
 
     [Fact]
@@ -471,8 +468,7 @@ public sealed class SiteEndpointTests(RecordApiFixture fixture) : IClassFixture<
 
         using var response = await client.SendAsync(request, CancellationToken);
 
-        using var problem = await ReadProblemAsync(response, HttpStatusCode.Forbidden);
-        Assert.Equal("You have no grant for this action.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(response, ProblemTypes.NoGrant);
     }
 
     [Fact]
@@ -620,22 +616,21 @@ public sealed class SiteEndpointTests(RecordApiFixture fixture) : IClassFixture<
     }
 
     [Theory]
-    [InlineData("/api/sites/unknown", HostA, "No site is active under this path.")]
-    [InlineData("/api/sites/api", HostA, "No site is active under this path.")]
-    [InlineData("/api/sites/unknown/texts/en", HostA, "No site is active under this path.")]
-    [InlineData("/api/sites/unknown/pages/Items", HostA, "No site is active under this path.")]
-    [InlineData("/api/sites/records/texts/fr", HostA, "No text resources exist for this locale.")]
-    [InlineData("/api/sites/records/pages/Unknown", HostA, "The site's application has no page with this name.")]
-    [InlineData("/api/sites/second", HostB, "No site is active under this path.")]
-    [InlineData("/api/sites/second/pages/Tasks", HostB, "No site is active under this path.")]
-    public async Task Unknown_site_page_or_locale_is_a_404_problem(string path, string host, string title)
+    [InlineData("/api/sites/unknown", HostA)]
+    [InlineData("/api/sites/api", HostA)]
+    [InlineData("/api/sites/unknown/texts/en", HostA)]
+    [InlineData("/api/sites/unknown/pages/Items", HostA)]
+    [InlineData("/api/sites/records/texts/fr", HostA)]
+    [InlineData("/api/sites/records/pages/Unknown", HostA)]
+    [InlineData("/api/sites/second", HostB)]
+    [InlineData("/api/sites/second/pages/Tasks", HostB)]
+    public async Task Unknown_site_page_or_locale_is_a_404_problem(string path, string host)
     {
         using var request = Request(path, host);
 
         using var response = await fixture.Client.SendAsync(request, CancellationToken);
 
-        using var problem = await ReadProblemAsync(response, HttpStatusCode.NotFound);
-        Assert.Equal(title, problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(response, ProblemTypes.NotFound);
     }
 
     private Task<JsonDocument> GetJsonAsync(string path, string host) => GetJsonAsync(fixture.Client, path, host);

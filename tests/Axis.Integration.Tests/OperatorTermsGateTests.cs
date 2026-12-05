@@ -4,6 +4,8 @@ using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
 using Axis.Admin;
+using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Server.Tenancy;
 using Axis.Server.Tests;
 using Axis.Tenancy;
@@ -55,9 +57,7 @@ public sealed class OperatorTermsGateTests(PostgreSqlFixture database, KeycloakF
             Assert.True(await IsRefusedAsync(users), "GET /api/users");
             Assert.True(await IsRefusedAsync(write), "a record write");
             Assert.True(await IsRefusedAsync(unrouted), "a path with no route");
-            Assert.Equal(HttpStatusCode.Forbidden, users.StatusCode);
-            using var problem = JsonDocument.Parse(await users.Content.ReadAsStringAsync(CancellationToken));
-            Assert.Equal("Accept the new terms to go on.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await ProblemAssert.HasTypeAsync(users, ProblemTypes.OperatorTermsPending, CancellationToken);
 
             // Each open route exists, so the open list names no route that is gone.
             var routes = ApiRoutes.From(factory.Services).Select(route => route.Name).ToHashSet(StringComparer.Ordinal);

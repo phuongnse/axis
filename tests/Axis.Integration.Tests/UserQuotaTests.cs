@@ -5,6 +5,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axis.Admin;
 using Axis.Core.Tenancy;
+using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Server.Authentication;
 using Axis.Server.Tenancy;
 using Axis.Server.Tests;
@@ -92,13 +94,12 @@ public sealed class UserQuotaTests(KeycloakFixture keycloak, MailpitFixture mail
 
         foreach (var response in new[] { refused, malformed })
         {
-            Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-            var problem = await response.Content.ReadFromJsonAsync<JsonElement>(CancellationToken);
+            using var document = await ProblemAssert.HasTypeAsync(response, ProblemTypes.QuotaExceeded, CancellationToken);
+            var problem = document.RootElement;
             Assert.Equal("quota-exceeded", problem.GetProperty("reason").GetString());
             Assert.Equal("users", problem.GetProperty("quota").GetString());
             Assert.Equal(2, problem.GetProperty("limit").GetInt64());
             Assert.Equal(2, problem.GetProperty("used").GetInt64());
-            Assert.Equal("This tenant has reached its users quota.", problem.GetProperty("title").GetString());
         }
 
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);

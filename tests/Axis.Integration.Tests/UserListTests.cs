@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using Axis.Configuration.Tests;
 using Axis.Data.Profiles;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using Npgsql;
 
@@ -186,8 +187,7 @@ public sealed class UserListTests(KeycloakFixture keycloak) : IAsyncLifetime
         using var unauthorized = await StudioPublishTests.SendAsync(nobody, HttpMethod.Get, "/api/users", HostA);
 
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
-        using var problem = await RecordApiFixture.ReadProblemAsync(unauthorized, HttpStatusCode.Unauthorized);
-        Assert.Equal("Sign in to read or write this data.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(unauthorized, ProblemTypes.AuthenticationRequired);
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.RecordApiFixture;
 
@@ -30,8 +31,7 @@ public sealed class StorageQuotaEndpointCallTests(EndpointCallFixture fixture) :
             using var refused = await CallAsync(client, """{ "input": { "title": "Desk", "status": "open" } }""");
             using var malformed = await CallAsync(client, "{");
 
-            using var problem = await ReadProblemAsync(refused, HttpStatusCode.Forbidden);
-            Assert.Equal("This tenant has reached its storage quota.", problem.RootElement.GetProperty("title").GetString());
+            using var problem = await ReadProblemAsync(refused, ProblemTypes.QuotaExceeded);
             Assert.Equal("quota-exceeded", problem.RootElement.GetProperty("reason").GetString());
             Assert.Equal("storage", problem.RootElement.GetProperty("quota").GetString());
             Assert.Equal(1000, problem.RootElement.GetProperty("limit").GetInt64());

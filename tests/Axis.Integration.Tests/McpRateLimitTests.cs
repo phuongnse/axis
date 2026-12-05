@@ -4,6 +4,8 @@ using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Axis.Core.Telemetry;
+using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Server.Http;
 using Axis.Server.Tests;
 using Microsoft.AspNetCore.Hosting;
@@ -46,10 +48,8 @@ public sealed class McpRateLimitTests(KeycloakFixture keycloak, PostgreSqlFixtur
         using var refused = await PostAsync(token);
         using var otherClient = await PostAsync(other);
 
-        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        using var _ = await ProblemAssert.HasTypeAsync(refused, ProblemTypes.TooManyRequests, CancellationToken);
         Assert.True(refused.Headers.RetryAfter?.Delta > TimeSpan.Zero);
-        using var problem = JsonDocument.Parse(await refused.Content.ReadAsStringAsync(CancellationToken));
-        Assert.Equal("Too many requests.", problem.RootElement.GetProperty("title").GetString());
         Assert.Equal(HttpStatusCode.OK, otherClient.StatusCode);
     }
 
