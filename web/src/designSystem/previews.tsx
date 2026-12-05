@@ -493,12 +493,8 @@ export const previews: Record<string, readonly PreviewState[]> = {
     },
     {
       caption: 'Account AI edit',
-      draw: () => (
-        <ClickOnMount selector='[data-testid="account-ai-edit-claude-work"]'>
-          <ShellPreview />
-        </ClickOnMount>
-      ),
-      entry: '/account?tab=ai',
+      draw: () => <ShellPreview />,
+      entry: '/account?tab=ai&connection=claude-work',
       frameHeight: shellFrameHeight,
       fixtures: { '/api/me/ai-connections': ownAiConnectionsRoute() },
     },

@@ -1243,8 +1243,17 @@ const ownAuthenticators: OwnAuthenticators = {
  */
 const ownSecrets: OwnSecrets = {
   secrets: [
-    { name: 'ANTHROPIC_API_KEY', updatedAt: '2026-11-28T09:14:00Z' },
-    { name: 'OPENAI_API_KEY', updatedAt: '2026-10-03T16:40:00Z' },
+    {
+      name: 'ANTHROPIC_API_KEY',
+      updatedAt: '2026-11-28T09:14:00Z',
+      lastUsedAt: '2026-12-05T11:30:00Z',
+      lastUsedBy: {
+        application,
+        requestId: '5d1e0000-0000-4000-8000-000000000701',
+        title: 'Raise the approval limit',
+      },
+    },
+    { name: 'OPENAI_API_KEY', updatedAt: '2026-10-03T16:40:00Z', lastUsedAt: null, lastUsedBy: null },
   ],
 }
 
@@ -1292,6 +1301,7 @@ const ownAiConnections: OwnAiConnections = {
       provider: 'anthropic',
       endpoint: null,
       secretName: 'ANTHROPIC_API_KEY',
+      lastUsedAt: '2026-12-05T11:30:00Z',
     },
     {
       id: 'backup-claude',
@@ -1299,6 +1309,7 @@ const ownAiConnections: OwnAiConnections = {
       provider: 'anthropic',
       endpoint: null,
       secretName: 'CLAUDE_OLD',
+      lastUsedAt: null,
     },
     {
       id: 'local-vllm',
@@ -1306,6 +1317,7 @@ const ownAiConnections: OwnAiConnections = {
       provider: 'openai-compatible',
       endpoint: 'https://llm.internal.example/v1',
       secretName: null,
+      lastUsedAt: null,
     },
   ],
 }

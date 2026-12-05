@@ -1,12 +1,15 @@
 import { Form, Input, Modal, Typography } from 'antd'
 import dayjs from 'dayjs'
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import { AxisAlert } from '../platform/AxisAlert'
 import { AxisButton } from '../platform/AxisButton'
 import { AxisField, type AxisFieldStatus } from '../platform/AxisField'
 import { AxisForm } from '../platform/AxisForm'
 import { AxisTable } from '../platform/AxisTable'
 import { DialogFooter } from '../platform/DialogFooter'
+import { EmptyDash } from '../platform/EmptyValue'
+import { EventTime } from '../platform/EventTime'
 import { fillText } from '../platform/fillText'
 import { formatValue } from '../platform/formatValue'
 import {
@@ -20,6 +23,7 @@ import {
   type SecretSaveFailure,
 } from '../platform/ownSecrets'
 import { SectionPart, SectionParts } from '../platform/SectionParts'
+import { studioRequestAddress } from '../platform/studioAddress'
 import { recordPageSize } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
@@ -31,6 +35,8 @@ const noParameters: string[] = []
 const secretFields = [
   { name: 'name', type: 'text' },
   { name: 'updatedAt', type: 'date' },
+  { name: 'lastUsedAt', type: 'date' },
+  { name: 'lastUsedBy', type: 'text' },
 ] as const
 
 type Dialog = { kind: 'add' } | { kind: 'change'; name: string } | { kind: 'remove'; name: string }
@@ -155,6 +161,31 @@ export function AccountSecrets() {
                   formatValue({ name: 'updatedAt', type: 'date-time' }, secret.updatedAt, {}, { locale, text: t }),
                 filter: { kind: 'date', value: (secret) => dayjs(secret.updatedAt).format('YYYY-MM-DD') },
               },
+              {
+                key: 'lastUsedAt',
+                kind: 'fixed',
+                title: t('shell.account.secrets.lastUsed'),
+                render: (_value, secret) =>
+                  secret.lastUsedAt === null ? <EmptyDash /> : <EventTime value={secret.lastUsedAt} />,
+                filter: {
+                  kind: 'date',
+                  value: (secret) => (secret.lastUsedAt ? dayjs(secret.lastUsedAt).format('YYYY-MM-DD') : null),
+                },
+              },
+              {
+                key: 'lastUsedBy',
+                kind: 'freeText',
+                title: t('shell.account.secrets.lastUsedBy'),
+                render: (_value, secret) =>
+                  secret.lastUsedBy === null ? (
+                    <EmptyDash />
+                  ) : (
+                    <Link to={studioRequestAddress(secret.lastUsedBy.application, secret.lastUsedBy.requestId)}>
+                      {secret.lastUsedBy.title}
+                    </Link>
+                  ),
+                filter: { kind: 'text', value: (secret) => secret.lastUsedBy?.title ?? null },
+              },
             ]}
             rowActions={{
               configured: 2,
@@ -255,7 +286,7 @@ function SecretDialog({ name, onSaved, onCancel }: { name?: string; onSaved: () 
   return (
     <Modal
       open
-      width={size.dialog.small}
+      width={size.dialog.medium}
       title={adding ? t('shell.account.secrets.addTitle') : fillText(t('shell.account.secrets.changeTitle'), { name })}
       footer={
         <DialogFooter

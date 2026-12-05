@@ -1,5 +1,7 @@
 import { Flex, Form, Input, Modal, Select, Typography } from 'antd'
+import dayjs from 'dayjs'
 import { useEffect, useState } from 'react'
+import { Link, useSearchParams } from 'react-router'
 import { AxisAlert } from '../platform/AxisAlert'
 import { AxisButton } from '../platform/AxisButton'
 import { AxisField, type AxisFieldStatus } from '../platform/AxisField'
@@ -8,6 +10,7 @@ import { AxisTable } from '../platform/AxisTable'
 import { ChoiceActions } from '../platform/ChoiceActions'
 import { DialogFooter } from '../platform/DialogFooter'
 import { EmptyDash } from '../platform/EmptyValue'
+import { EventTime } from '../platform/EventTime'
 import { fillText } from '../platform/fillText'
 import {
   addOwnAiConnection,
@@ -36,10 +39,15 @@ const connectionFields = [
   { name: 'provider', type: 'enum' },
   { name: 'endpoint', type: 'text' },
   { name: 'secretName', type: 'text' },
+  { name: 'lastUsedAt', type: 'date' },
 ] as const
 
-type Dialog =
-  { kind: 'add' } | { kind: 'edit'; connection: OwnAiConnection } | { kind: 'remove'; connection: OwnAiConnection }
+type Dialog = { kind: 'add' } | { kind: 'remove'; connection: OwnAiConnection }
+
+/** Proposed (#3926): the address that opens an AI connection in its edit dialog, see docs/reference/tables.md#tables. */
+function connectionAddress(id: string): string {
+  return `/account?tab=ai&connection=${encodeURIComponent(id)}`
+}
 
 function isHttpUrl(value: string): boolean {
   try {
@@ -59,6 +67,7 @@ function isHttpUrl(value: string): boolean {
 export function AccountAi() {
   const t = useText()
   const { size } = useDesignTokens()
+  const [search, setSearch] = useSearchParams()
   const [connections, setConnections] = useState<OwnAiConnections | 'failed'>()
   const [secrets, setSecrets] = useState<OwnSecret[]>()
   const [dialog, setDialog] = useState<Dialog>()
@@ -100,6 +109,17 @@ export function AccountAi() {
   const loaded = connections && connections !== 'failed' ? connections : undefined
   const secretNames = secrets ? new Set(secrets.map((secret) => secret.name)) : undefined
   const providerLabel = (kind: AiProviderKind) => t(`shell.account.ai.provider.${kind}`)
+  const editingId = search.get('connection')
+  const editing = editingId ? loaded?.connections.find((connection) => connection.id === editingId) : undefined
+
+  function closeEditor() {
+    setDialog(undefined)
+    if (search.has('connection')) {
+      const next = new URLSearchParams(search)
+      next.delete('connection')
+      setSearch(next, { replace: true })
+    }
+  }
 
   function open(next: Dialog) {
     setRemoveFailed(false)
@@ -107,7 +127,7 @@ export function AccountAi() {
   }
 
   function changed() {
-    setDialog(undefined)
+    closeEditor()
     setReload((count) => count + 1)
   }
 
@@ -168,7 +188,11 @@ export function AccountAi() {
                 key: 'name',
                 kind: 'freeText',
                 title: t('shell.account.ai.name'),
-                render: (_value, connection) => connection.name,
+                render: (_value, connection) => (
+                  <Link to={connectionAddress(connection.id)} data-testid={`account-ai-open-${connection.id}`}>
+                    {connection.name}
+                  </Link>
+                ),
                 filter: { kind: 'text', value: (connection) => connection.name },
               },
               {
@@ -206,17 +230,22 @@ export function AccountAi() {
                   ),
                 filter: { kind: 'text', value: (connection) => connection.secretName },
               },
+              {
+                key: 'lastUsedAt',
+                kind: 'fixed',
+                title: t('shell.account.ai.lastUsed'),
+                render: (_value, connection) =>
+                  connection.lastUsedAt === null ? <EmptyDash /> : <EventTime value={connection.lastUsedAt} />,
+                filter: {
+                  kind: 'date',
+                  value: (connection) =>
+                    connection.lastUsedAt ? dayjs(connection.lastUsedAt).format('YYYY-MM-DD') : null,
+                },
+              },
             ]}
             rowActions={{
-              configured: 2,
+              configured: 1,
               actions: (connection) => [
-                {
-                  key: 'edit',
-                  labelKey: 'shell.account.ai.edit',
-                  meaning: 'change',
-                  attributes: { 'data-testid': `account-ai-edit-${connection.id}` },
-                  onClick: () => open({ kind: 'edit', connection }),
-                },
                 {
                   key: 'remove',
                   labelKey: 'shell.account.ai.remove',
@@ -228,13 +257,8 @@ export function AccountAi() {
             }}
           />
         )}
-        {(dialog?.kind === 'add' || dialog?.kind === 'edit') && (
-          <AiConnectionDialog
-            connection={dialog.kind === 'edit' ? dialog.connection : undefined}
-            secrets={secrets ?? []}
-            onSaved={changed}
-            onCancel={() => setDialog(undefined)}
-          />
+        {(dialog?.kind === 'add' || editing !== undefined) && (
+          <AiConnectionDialog connection={editing} secrets={secrets ?? []} onSaved={changed} onCancel={closeEditor} />
         )}
         <Modal
           open={dialog?.kind === 'remove'}
@@ -329,7 +353,7 @@ function AiConnectionDialog({
   return (
     <Modal
       open
-      width={size.dialog.small}
+      width={size.dialog.medium}
       title={
         adding ? t('shell.account.ai.addTitle') : fillText(t('shell.account.ai.editTitle'), { name: connection.name })
       }

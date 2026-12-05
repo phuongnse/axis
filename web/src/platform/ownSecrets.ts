@@ -1,5 +1,12 @@
 import { apiFetch } from './api'
 
+/** Proposed (#3926): the authoring request that last used a secret, as D149 asks. */
+export interface SecretLastUsedBy {
+  application: string
+  requestId: string
+  title: string
+}
+
 /**
  * Proposed (#3926): one of the person's secrets. Its value is never answered, not even in part, as D149 agrees. A setting that needs a person's value, such as the API key of a model binding, reads it by `name`.
  */
@@ -8,6 +15,10 @@ export interface OwnSecret {
   name: string
   /** When the value was added or last changed, as an ISO 8601 time. */
   updatedAt: string
+  /** When the secret was last used, as an ISO 8601 time, or `null` when never used, as D149 asks. */
+  lastUsedAt: string | null
+  /** Which request last used the secret, or `null` when never used, as D149 asks. */
+  lastUsedBy: SecretLastUsedBy | null
 }
 
 /**

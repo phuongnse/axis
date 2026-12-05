@@ -19,6 +19,8 @@ export interface OwnAiConnection {
   endpoint: string | null
   /** Name of the person's secret holding the API key, or `null` when the endpoint needs no key. */
   secretName: string | null
+  /** When the connection was last used, as an ISO 8601 time, or `null` when never used. */
+  lastUsedAt: string | null
 }
 
 /** Proposed (#3926): `GET /api/me/ai-connections`, sorted by `name`. No API answers it yet. */
