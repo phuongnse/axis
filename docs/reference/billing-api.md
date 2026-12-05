@@ -75,6 +75,8 @@ body. The first check that fails gives the answer.
 
 Each call names its own `409` and `422` cases below.
 
+The `type` of each problem answer names its kind, see [problem types](problem-types.md#problem-types).
+
 ## Setting the plan and add-ons
 
 This call sets the tenant's plan and its user packs at once. The packs are add-ons, and the plan and

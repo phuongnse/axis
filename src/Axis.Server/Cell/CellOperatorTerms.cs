@@ -1,6 +1,7 @@
 using System.Net;
 using Axis.Administration;
 using Axis.Core.Tenancy;
+using Axis.Hosting.Problems;
 using Axis.Server.Authentication;
 using Axis.Server.Http;
 using Axis.Server.Users;
@@ -63,7 +64,7 @@ internal static class CellOperatorTerms
     {
         if (Problem(request) is { } problem)
         {
-            return RefusedRequests.Problem(httpContext, StatusCodes.Status400BadRequest, problem, "The operator terms in the request are not valid.");
+            return RefusedRequests.Problem(httpContext, ProblemTypes.InvalidRequest, problem, "The operator terms in the request are not valid.");
         }
 
         var rows = new (string Document, CellOperatorTermsDocumentRequest Body)[]
@@ -76,7 +77,7 @@ internal static class CellOperatorTerms
         await using var transaction = await platform.Database.BeginTransactionAsync(cancellationToken);
         if (!await platform.Tenants.AnyAsync(row => row.Id == id && row.PreviewOf == null, cancellationToken))
         {
-            return RefusedRequests.Problem(httpContext, StatusCodes.Status404NotFound, "No tenant has this id.");
+            return RefusedRequests.Problem(httpContext, ProblemTypes.NotFound, "No tenant has this id.");
         }
 
         var now = time.GetUtcNow();
@@ -120,7 +121,7 @@ internal static class CellOperatorTerms
         await using var platform = CellEndpoints.Open(dataSource);
         if (!await platform.Tenants.AsNoTracking().AnyAsync(row => row.Id == id && row.PreviewOf == null, cancellationToken))
         {
-            return RefusedRequests.Problem(httpContext, StatusCodes.Status404NotFound, "No tenant has this id.");
+            return RefusedRequests.Problem(httpContext, ProblemTypes.NotFound, "No tenant has this id.");
         }
 
         var rows = await platform.TenantOperatorTermsAcceptances.AsNoTracking()
@@ -186,7 +187,7 @@ internal static class CellOperatorTerms
             services.GetRequiredService<CellOptions>(), services.GetRequiredService<ITenantCatalog>(), services.GetRequiredService<ITenantContextAccessor>());
         if (tenantId is null)
         {
-            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "This tenant has no operator terms.");
+            return ProblemAnswer.Of(ProblemTypes.NotFound, "This tenant has no operator terms.");
         }
 
         await using var platform = CellEndpoints.Open(dataSource);
@@ -204,7 +205,7 @@ internal static class CellOperatorTerms
         CheckVersion(rows, recorded, Privacy, request?.PrivacyVersion, "/privacyVersion", errors);
         if (errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         var userAgent = httpContext.Request.Headers.UserAgent.ToString();

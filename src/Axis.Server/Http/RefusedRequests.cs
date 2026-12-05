@@ -1,3 +1,4 @@
+using Axis.Hosting.Problems;
 using Axis.Server.CellApi;
 using Microsoft.AspNetCore.WebUtilities;
 
@@ -16,10 +17,10 @@ internal static partial class RefusedRequests
     /// of the request, and it is the title unless the title quotes a value, see
     /// <c>docs/reference/tenant-lifecycle.md#provisioning-api</c>.
     /// </summary>
-    public static IResult Problem(HttpContext context, int statusCode, string title, string? reason = null)
+    public static IResult Problem(HttpContext context, ProblemType type, string title, string? reason = null)
     {
         context.Items[_reasonKey] = reason ?? title;
-        return Results.Problem(statusCode: statusCode, title: title);
+        return ProblemAnswer.Of(type, title);
     }
 
     /// <summary>

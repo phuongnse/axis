@@ -1,4 +1,5 @@
 using System.Net;
+using Axis.Hosting.Problems;
 using Axis.Tenancy;
 
 namespace Axis.Server.CellApi;
@@ -24,9 +25,9 @@ internal static class ConsoleNetworks
         {
             if (CellOperatorSession.IsConsoleHost(context, cell.ConsoleHost) && !IsAllowed(context.Connection.RemoteIpAddress, networks))
             {
-                await Results.Problem(
-                        statusCode: StatusCodes.Status403Forbidden,
-                        title: "This address may not reach the cell console.")
+                await ProblemAnswer.Of(
+                        ProblemTypes.NetworkNotAllowed,
+                        "This address may not reach the cell console.")
                     .ExecuteAsync(context);
                 return;
             }

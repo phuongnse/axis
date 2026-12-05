@@ -2,6 +2,7 @@ using System.Diagnostics.Metrics;
 using System.Globalization;
 using System.Threading.RateLimiting;
 using Axis.Core.Telemetry;
+using Axis.Hosting.Problems;
 
 namespace Axis.ControlPlane;
 
@@ -34,6 +35,6 @@ internal sealed class RateLimitRefusals
         var seconds = lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter) ? (long)Math.Ceiling(retryAfter.TotalSeconds) : 1;
         context.Response.Headers.RetryAfter = Math.Max(1, seconds).ToString(CultureInfo.InvariantCulture);
         _refused.Add(1, new KeyValuePair<string, object?>(AxisTelemetry.PartitionTag, partition));
-        return Results.Problem(statusCode: StatusCodes.Status429TooManyRequests, title: "Too many requests.", extensions: extensions);
+        return ProblemAnswer.Of(ProblemTypes.TooManyRequests, "Too many requests.", extensions);
     }
 }

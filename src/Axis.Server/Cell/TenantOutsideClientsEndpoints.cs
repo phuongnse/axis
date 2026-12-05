@@ -4,6 +4,7 @@ using Axis.Administration;
 using Axis.Core.Tenancy;
 using Axis.Data.Audit;
 using Axis.Data.Storage;
+using Axis.Hosting.Problems;
 using Axis.Server.Authentication;
 using Axis.Server.Http;
 using Axis.Server.Tenancy;
@@ -102,22 +103,22 @@ internal static partial class TenantOutsideClientsEndpoints
 
         if (body is null || body.OutsideClients is not (TenantOutsideClients.All or TenantOutsideClients.AllowList or TenantOutsideClients.None))
         {
-            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "The request needs an outside clients setting.");
+            return ProblemAnswer.Of(ProblemTypes.InvalidRequest, "The request needs an outside clients setting.");
         }
 
         var requested = body.AllowedClients ?? [];
         if (requested.Any(string.IsNullOrWhiteSpace))
         {
-            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "Each allowed client needs a client id.");
+            return ProblemAnswer.Of(ProblemTypes.InvalidRequest, "Each allowed client needs a client id.");
         }
 
         // Each domain is an exact DNS host name that a tenant could own, so the check of a tenant's own host applies, and loopback names never pass.
         var domains = (body.ClientDocumentDomains ?? []).Select(domain => domain?.Trim().ToLowerInvariant() ?? "").ToArray();
         if (domains.Any(domain => !CellHostRequests.IsValidHost(domain) || domain == "localhost" || domain.EndsWith(".localhost", StringComparison.Ordinal)))
         {
-            return Results.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "Each client document domain must be a DNS name such as apps.example.com.");
+            return ProblemAnswer.Of(
+                ProblemTypes.InvalidRequest,
+                "Each client document domain must be a DNS name such as apps.example.com.");
         }
 
         var mode = body.OutsideClients;
@@ -153,7 +154,7 @@ internal static partial class TenantOutsideClientsEndpoints
         catch (Exception exception) when (exception is InvalidOperationException or HttpRequestException)
         {
             LogRealmFailed(services.GetRequiredService<ILogger<UserLog>>(), open.TenantId, exception.Message);
-            return Results.Problem(statusCode: StatusCodes.Status502BadGateway, title: "The identity provider could not apply the change.");
+            return ProblemAnswer.Of(ProblemTypes.IdentityProviderFailed, "The identity provider could not apply the change.");
         }
 
         return Results.NoContent();
@@ -190,7 +191,7 @@ internal static partial class TenantOutsideClientsEndpoints
         catch (Exception exception) when (exception is InvalidOperationException or HttpRequestException)
         {
             LogListConnectedAppsFailed(services.GetRequiredService<ILogger<UserLog>>(), open.TenantId, exception.Message);
-            return Results.Problem(statusCode: StatusCodes.Status502BadGateway, title: "The identity provider could not list the connected apps.");
+            return ProblemAnswer.Of(ProblemTypes.IdentityProviderFailed, "The identity provider could not list the connected apps.");
         }
 
         var names = outsideClients.ToDictionary(client => client.ClientId, client => client.Name, StringComparer.Ordinal);
@@ -245,7 +246,7 @@ internal static partial class TenantOutsideClientsEndpoints
                 .ListOutsideClientsAsync(open.Realm.Name, open.Realm.ActivationClientSecret.Reveal(), cancellationToken);
             if (!outsideClients.Any(outsideClient => string.Equals(outsideClient.ClientId, clientId, StringComparison.Ordinal)))
             {
-                return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "This tenant has no outside client with this id.");
+                return ProblemAnswer.Of(ProblemTypes.NotFound, "This tenant has no outside client with this id.");
             }
 
             userIds =
@@ -260,7 +261,7 @@ internal static partial class TenantOutsideClientsEndpoints
         catch (Exception exception) when (exception is InvalidOperationException or HttpRequestException)
         {
             LogListConsentsFailed(logger, open.TenantId, exception.Message);
-            return Results.Problem(statusCode: StatusCodes.Status502BadGateway, title: "The identity provider could not revoke the consent.");
+            return ProblemAnswer.Of(ProblemTypes.IdentityProviderFailed, "The identity provider could not revoke the consent.");
         }
 
         // The revoke and its record commit before the consents go, so a failed delete never leaves a revoke without a record.
@@ -293,7 +294,7 @@ internal static partial class TenantOutsideClientsEndpoints
         catch (Exception exception) when (exception is InvalidOperationException or HttpRequestException)
         {
             LogRevokeFailed(logger, open.TenantId, exception.Message);
-            return Results.Problem(statusCode: StatusCodes.Status502BadGateway, title: "The identity provider could not revoke the consent.");
+            return ProblemAnswer.Of(ProblemTypes.IdentityProviderFailed, "The identity provider could not revoke the consent.");
         }
 
         await using var platform = writer.Open();
@@ -302,7 +303,7 @@ internal static partial class TenantOutsideClientsEndpoints
     }
 
     private static IResult NoSetting() =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "This tenant has no outside clients setting.");
+        ProblemAnswer.Of(ProblemTypes.NotFound, "This tenant has no outside clients setting.");
 
     // A signed-in user from the session only, because a service account's bearer token has no right here (401), the administrator
     // role (403) and a tenant with a directory row that is not a preview tenant and has realm details (404).

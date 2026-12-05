@@ -1,5 +1,6 @@
 using Axis.Administration;
 using Axis.Core.Tenancy;
+using Axis.Hosting.Problems;
 using Axis.Server.Authentication;
 using Axis.Server.Http;
 using Axis.Server.Users;
@@ -105,7 +106,7 @@ internal static class TenantExportEndpoints
             services.GetRequiredService<CellOptions>(), services.GetRequiredService<ITenantCatalog>(), services.GetRequiredService<ITenantContextAccessor>());
         if (tenantId is null)
         {
-            return (null, Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "This tenant has no exports."));
+            return (null, ProblemAnswer.Of(ProblemTypes.NotFound, "This tenant has no exports."));
         }
 
         return (new Opening(tenantId, caller.Id), null);

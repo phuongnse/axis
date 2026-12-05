@@ -1,4 +1,5 @@
 using Axis.Core.Tenancy;
+using Axis.Hosting.Problems;
 using Axis.Server.Authentication;
 using Axis.Server.Http;
 using Axis.Server.Users;
@@ -78,7 +79,7 @@ internal static class TenantHostsEndpoints
             services.GetRequiredService<CellOptions>(), services.GetRequiredService<ITenantCatalog>(), services.GetRequiredService<ITenantContextAccessor>());
         if (tenantId is null)
         {
-            return (null, Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "This tenant cannot add hosts."));
+            return (null, ProblemAnswer.Of(ProblemTypes.NotFound, "This tenant cannot add hosts."));
         }
 
         return (new Opening(tenantId, caller.Id), null);

@@ -21,6 +21,7 @@ wherever it is answered. The title still tells the cases of one kind apart.
 | `operator-terms-pending`        | 403    | The operator's new terms wait for a tenant administrator to accept them.                                                        |
 | `recent-sign-in-required`       | 403    | The action needs a recent sign-in at the identity provider.                                                                     |
 | `origin-not-allowed`            | 403    | The request comes from an origin the route does not serve.                                                                      |
+| `network-not-allowed`           | 403    | The request comes from a network address the route does not serve.                                                              |
 | `not-assignee`                  | 403    | The task is assigned to someone else, so the caller cannot act on it.                                                           |
 | `not-found`                     | 404    | Nothing is served at this host or path, or the thing asked for does not exist.                                                  |
 | `access-check-pending`          | 409    | Access cannot be decided yet, because a field it depends on is being recomputed.                                                |
@@ -28,16 +29,22 @@ wherever it is answered. The title still tells the cases of one kind apart.
 | `field-recomputing`             | 409    | A field the request sorts, searches, filters or groups on is being recomputed.                                                  |
 | `value-not-unique`              | 409    | A value repeats one that must be unique, such as a unique field, a view name or an email address.                               |
 | `state-conflict`                | 409    | The current state of the thing the request changes does not allow the change.                                                   |
+| `cell-full`                     | 409    | The cell holds as many tenants as it may, so the control plane picks another cell.                                              |
+| `gone`                          | 410    | The thing existed but was deleted for good, such as an export after 7 days.                                                     |
 | `content-too-large`             | 413    | The request body or a file in it is larger than the limit.                                                                      |
 | `unsupported-media-type`        | 415    | The request body, or a file in it, has a media type the route does not accept.                                                  |
+| `unprocessable-value`           | 422    | The request is well formed, but a value in it names nothing known or breaks a rule that its title names.                        |
 | `idempotency-key-reused`        | 422    | The idempotency key was used before with a different input.                                                                     |
 | `version-required`              | 428    | The write must name the version it was made from in `If-Match`, or send `If-None-Match: *` for a thing that does not exist yet. |
 | `too-many-requests`             | 429    | The caller has used up its rate limit and must wait for the `Retry-After` time.                                                 |
 | `identity-provider-failed`      | 502    | The identity provider failed, so the action was not done.                                                                       |
+| `cell-unreachable`              | 502    | A cell that the request needs could not be read, so the action was not done.                                                    |
 | `query-timeout`                 | 503    | A database query ran past its time limit.                                                                                       |
 | `tenant-unavailable`            | 503    | The tenant's host is known, but the tenant cannot be served now.                                                                |
 | `tenant-busy`                   | 503    | The tenant has no free query lease, so the client waits for the `Retry-After` time.                                             |
 | `release-changed`               | 503    | The application's active release changed on every attempt, so nothing was written and the client sends the request again.       |
+| `not-configured`                | 503    | A setting the route needs is missing, so an operator must configure it.                                                         |
+| `temporarily-unavailable`       | 503    | A read failed for now, so nothing was changed and the client tries again in a moment.                                           |
 | `write-lock-unavailable`        | 503    | The application's write lock could not be taken, so nothing was written and the client tries again.                             |
 | `identity-provider-unavailable` | 503    | The identity provider did not answer, so nothing was done and the client tries again later.                                     |
 

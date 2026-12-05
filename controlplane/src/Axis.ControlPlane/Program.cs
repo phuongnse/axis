@@ -12,6 +12,7 @@ using Axis.ControlPlane.SignUp;
 using Axis.ControlPlane.Storage;
 using Axis.ControlPlane.Subscriptions;
 using Axis.ControlPlane.Telemetry;
+using Axis.Hosting.Problems;
 using Axis.Server.Http;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -158,7 +159,8 @@ if (!string.IsNullOrWhiteSpace(options.DirectoryConnectionString))
 // The billing client's sign-in and the policy of the billing routes, see docs/reference/billing-api.md#signing-in.
 builder.Services.AddBillingApiClient(options.Billing);
 
-builder.Services.AddProblemDetails();
+// Gives the exception handler's 500 and a framework 400 their type, see docs/reference/problem-types.md#defaults.
+builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ProblemTypeDefaults.Apply);
 builder.Services.AddControlPlaneTelemetry(builder.Configuration, builder.Environment);
 
 var app = builder.Build();

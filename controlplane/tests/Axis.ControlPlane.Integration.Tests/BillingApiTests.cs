@@ -16,6 +16,7 @@ using Axis.ControlPlane.Plans;
 using Axis.ControlPlane.RegionDirectory;
 using Axis.ControlPlane.Subscriptions;
 using Axis.Core.Telemetry;
+using Axis.Hosting.Problems;
 using Axis.Tenancy;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
@@ -366,6 +367,7 @@ public sealed class BillingApiTests : IAsyncLifetime
             await first.Content.ReadAsStringAsync(TestContext.Current.CancellationToken),
             await second.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, another.StatusCode);
+        Assert.Equal(ProblemTypes.IdempotencyKeyReused.TypeUri, await ProblemTypeAsync(another));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, elsewhere.StatusCode);
         Assert.Equal("readOnly", await StateAsync(otherTenant));
         Assert.Equal($"{_paidThrough:yyyy-MM-dd}", await TextAsync($"SELECT to_char(paid_through, 'YYYY-MM-DD') FROM control_plane.subscriptions WHERE id = '{id}'"));
@@ -452,6 +454,7 @@ public sealed class BillingApiTests : IAsyncLifetime
         var response = await PutAsync(Tenant, "paid-through:deleting", $$"""{"paidThrough":"{{_paidThrough:yyyy-MM-dd}}"}""", Token());
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(ProblemTypes.StateConflict.TypeUri, await ProblemTypeAsync(response));
         await AssertUnchangedAsync(id, state);
     }
 
@@ -1167,6 +1170,12 @@ public sealed class BillingApiTests : IAsyncLifetime
 
     private static string Team(int version, params (string Code, int Quantity)[] addOns) =>
         JsonSerializer.Serialize(new { code = "team", version, addOns = addOns.Select(a => new { code = a.Code, quantity = a.Quantity }) });
+
+    private static async Task<string?> ProblemTypeAsync(HttpResponseMessage response)
+    {
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        return body.RootElement.GetProperty("type").GetString();
+    }
 
     private Task<HttpResponseMessage> PutPlanAsync(string tenant, string? key, string body, string? token) => PutAsync(tenant, key, body, token, "plan");
 

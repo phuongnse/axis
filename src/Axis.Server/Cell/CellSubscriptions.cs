@@ -1,3 +1,4 @@
+using Axis.Hosting.Problems;
 using Axis.Server.Http;
 using Axis.Tenancy;
 using Microsoft.EntityFrameworkCore;
@@ -35,7 +36,7 @@ internal static class CellSubscriptions
     {
         if (Problem(request) is { } problem)
         {
-            return RefusedRequests.Problem(httpContext, StatusCodes.Status400BadRequest, problem, "The subscription in the request is not valid.");
+            return RefusedRequests.Problem(httpContext, ProblemTypes.InvalidRequest, problem, "The subscription in the request is not valid.");
         }
 
         var planEn = request!.PlanName![English]!;
@@ -46,7 +47,7 @@ internal static class CellSubscriptions
         await using var transaction = await platform.Database.BeginTransactionAsync(cancellationToken);
         if (!await platform.Tenants.AnyAsync(row => row.Id == id && row.PreviewOf == null, cancellationToken))
         {
-            return RefusedRequests.Problem(httpContext, StatusCodes.Status404NotFound, "No tenant has this id.");
+            return RefusedRequests.Problem(httpContext, ProblemTypes.NotFound, "No tenant has this id.");
         }
 
         var now = time.GetUtcNow();
