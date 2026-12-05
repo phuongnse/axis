@@ -4,6 +4,7 @@ using Axis.Configuration.Packages;
 using Axis.Core.Tenancy;
 using Axis.Data.Records;
 using Axis.Data.Storage;
+using Axis.Hosting.Problems;
 using Axis.Processes.Instances;
 using Axis.Server.Applications;
 using Axis.Server.Authentication;
@@ -56,8 +57,8 @@ internal static class PackageRunnerEndpoints
         using var body = await ReadBodyAsync(context.Request, cancellationToken);
         if (body is null || ReadManifests(body.RootElement) is not { } manifests)
         {
-            return Results.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
+            return ProblemAnswer.Of(
+                ProblemTypes.InvalidRequest,
                 title: "The body needs a list of packages, each with a manifest that has an id and a version.");
         }
 
@@ -70,12 +71,12 @@ internal static class PackageRunnerEndpoints
             switch (await RegisteredManifestCheck.CheckAsync(connection, manifest, packages, cancellationToken))
             {
                 case RegisteredManifestOutcome.Different:
-                    return Results.Problem(
-                        statusCode: StatusCodes.Status409Conflict,
+                    return ProblemAnswer.Of(
+                        ProblemTypes.StateConflict,
                         title: $"The manifest of package '{id}' version {version} differs from the one a release in use pins.");
                 case RegisteredManifestOutcome.NotPinned:
-                    return Results.Problem(
-                        statusCode: StatusCodes.Status409Conflict,
+                    return ProblemAnswer.Of(
+                        ProblemTypes.StateConflict,
                         title: $"No release in use pins package '{id}' version {version} as customer-hosted.");
             }
         }
@@ -97,8 +98,8 @@ internal static class PackageRunnerEndpoints
         using var body = await ReadBodyAsync(context.Request, cancellationToken);
         if (body is null || ReadPackages(body.RootElement) is not { } held)
         {
-            return Results.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
+            return ProblemAnswer.Of(
+                ProblemTypes.InvalidRequest,
                 title: "The body needs a list of packages, each with an id and a version.");
         }
 
@@ -140,8 +141,8 @@ internal static class PackageRunnerEndpoints
         using var body = await ReadBodyAsync(context.Request, cancellationToken);
         if (body is null || ReadResult(body.RootElement) is not { } result)
         {
-            return Results.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
+            return ProblemAnswer.Of(
+                ProblemTypes.InvalidRequest,
                 title: "The body needs the outcome succeeded with an output object, retryable, or failed with an error.");
         }
 
@@ -175,8 +176,8 @@ internal static class PackageRunnerEndpoints
                 return LeaseNotKnown();
             case PackageCallResultOutcome.Conflict:
                 await transaction.RollbackAsync(cancellationToken);
-                return Results.Problem(
-                    statusCode: StatusCodes.Status409Conflict,
+                return ProblemAnswer.Of(
+                    ProblemTypes.StateConflict,
                     title: "The lease has ended or its call already has a result.");
             default:
                 await transaction.CommitAsync(cancellationToken);
@@ -185,7 +186,7 @@ internal static class PackageRunnerEndpoints
     }
 
     private static IResult LeaseNotKnown() =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "The lease is not known.");
+        ProblemAnswer.Of(ProblemTypes.NotFound, "The lease is not known.");
 
     /// <summary>The parsed body, or null when it is not JSON.</summary>
     private static async Task<JsonDocument?> ReadBodyAsync(HttpRequest request, CancellationToken cancellationToken)

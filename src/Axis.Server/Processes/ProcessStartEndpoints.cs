@@ -7,6 +7,7 @@ using Axis.Configuration.Model;
 using Axis.Configuration.Releases;
 using Axis.Core.Tenancy;
 using Axis.Data.Records;
+using Axis.Hosting.Problems;
 using Axis.Policy;
 using Axis.Processes.Instances;
 using Axis.Processes.Records;
@@ -156,7 +157,7 @@ internal static class ProcessStartEndpoints
 
         if (via is not null && !HasStartAction(application, model, via))
         {
-            return Results.ValidationProblem(new Dictionary<string, string[]>
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, new Dictionary<string, string[]>
             {
                 [ViaPointer] = ["Must be the label text key of a start action of this process."],
             });
@@ -202,8 +203,8 @@ internal static class ProcessStartEndpoints
                 ?? throw new InvalidOperationException("The receipt of a claimed Idempotency-Key could not be found.");
             return receipt.SubjectId == subjectId
                 ? Results.Json(JsonSerializer.Deserialize<ProcessInstanceResponse>(receipt.Body, JsonSerializerOptions.Web), statusCode: receipt.StatusCode)
-                : Results.Problem(
-                    statusCode: StatusCodes.Status422UnprocessableEntity,
+                : ProblemAnswer.Of(
+                    ProblemTypes.IdempotencyKeyReused,
                     title: "This Idempotency-Key was used with a different subject record.");
         }
 
@@ -284,7 +285,7 @@ internal static class ProcessStartEndpoints
 
         if (!TryReadParameters(await ReadBodyAsync(request, cancellationToken), model, out var parameters, out var errors))
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         if (!TryReadIdempotencyKey(request.Headers[IdempotencyKeyHeader], out var key))
@@ -319,8 +320,8 @@ internal static class ProcessStartEndpoints
                 ?? throw new InvalidOperationException("The receipt of a claimed Idempotency-Key could not be found.");
             return receipt.SubjectId is null && SameParameters(model, receipt.Parameters, parameters)
                 ? Results.Json(JsonSerializer.Deserialize<ProcessInstanceResponse>(receipt.Body, JsonSerializerOptions.Web), statusCode: receipt.StatusCode)
-                : Results.Problem(
-                    statusCode: StatusCodes.Status422UnprocessableEntity,
+                : ProblemAnswer.Of(
+                    ProblemTypes.IdempotencyKeyReused,
                     title: "This Idempotency-Key was used with different parameters.");
         }
 
@@ -342,7 +343,7 @@ internal static class ProcessStartEndpoints
         {
             await transaction.RollbackAsync(cancellationToken);
             return started.Outcome == ProcessStartOutcome.ConditionFailed
-                ? Results.ValidationProblem(new Dictionary<string, string[]> { [ParametersPointer] = [started.TextKey!] })
+                ? ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, new Dictionary<string, string[]> { [ParametersPointer] = [started.TextKey!] })
                 : AlreadyRunningWithoutSubject();
         }
 
@@ -368,7 +369,7 @@ internal static class ProcessStartEndpoints
 
     /// <summary>The 400 for an <c>Idempotency-Key</c> header that <see cref="TryReadIdempotencyKey"/> refuses.</summary>
     internal static IResult IdempotencyKeyProblem() =>
-        Results.ValidationProblem(new Dictionary<string, string[]>
+        ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, new Dictionary<string, string[]>
         {
             [IdempotencyKeyHeader] = [$"Must be 1 to {MaxIdempotencyKeyLength} characters."],
         });
@@ -547,21 +548,21 @@ internal static class ProcessStartEndpoints
 
     /// <summary>The problem of a start that found an instance already running or waiting for the record.</summary>
     internal static IResult AlreadyRunning() =>
-        Results.Problem(
-            statusCode: StatusCodes.Status409Conflict,
+        ProblemAnswer.Of(
+            ProblemTypes.StateConflict,
             title: "A running or waiting instance of this process already exists for this record.");
 
     /// <summary>The problem of a start or retry that found an instance already running or waiting for a process without a subject.</summary>
     internal static IResult AlreadyRunningWithoutSubject() =>
-        Results.Problem(
-            statusCode: StatusCodes.Status409Conflict,
+        ProblemAnswer.Of(
+            ProblemTypes.StateConflict,
             title: "A running or waiting instance of this process already exists.");
 
     private static IResult SubjectProblem(string message) =>
-        Results.ValidationProblem(new Dictionary<string, string[]> { [SubjectIdPointer] = [message] });
+        ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, new Dictionary<string, string[]> { [SubjectIdPointer] = [message] });
 
     private static IResult NotFound(string title) =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: title);
+        ProblemAnswer.Of(ProblemTypes.NotFound, title);
 }
 
 /// <summary>A started process instance, as a start returns it. The subject is <see langword="null"/> for a process without a subject.</summary>

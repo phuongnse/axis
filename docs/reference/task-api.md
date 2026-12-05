@@ -396,7 +396,7 @@ is a `403` before any of these checks, and so is one in a
 
   ```json
   {
-    "type": "https://tools.ietf.org/html/rfc9110#section-15.5.5",
+    "type": "https://github.com/phuongnse/axis/blob/main/docs/reference/problem-types.md#not-found",
     "title": "No task exists with this id.",
     "status": 404
   }
@@ -409,7 +409,7 @@ is a `403` before any of these checks, and so is one in a
 
   ```json
   {
-    "type": "https://tools.ietf.org/html/rfc9110#section-15.5.4",
+    "type": "https://github.com/phuongnse/axis/blob/main/docs/reference/problem-types.md#not-assignee",
     "title": "This task is assigned to someone else.",
     "status": 403
   }
@@ -427,7 +427,7 @@ is a `403` before any of these checks, and so is one in a
 
   ```json
   {
-    "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+    "type": "https://github.com/phuongnse/axis/blob/main/docs/reference/problem-types.md#state-conflict",
     "title": "This task is already completed.",
     "status": 409
   }
@@ -474,7 +474,7 @@ is a `403` before any of these checks, and so is one in a
 
   ```json
   {
-    "type": "https://tools.ietf.org/html/rfc9110#section-15.5.10",
+    "type": "https://github.com/phuongnse/axis/blob/main/docs/reference/problem-types.md#stale-version",
     "title": "The record has changed since this version was read.",
     "status": 409,
     "errors": {
@@ -495,7 +495,7 @@ is a `403` before any of these checks, and so is one in a
 
   ```json
   {
-    "type": "https://tools.ietf.org/html/rfc9110#section-15.6.4",
+    "type": "https://github.com/phuongnse/axis/blob/main/docs/reference/problem-types.md#release-changed",
     "title": "The application's active release changed while the request ran. Try again.",
     "status": 503
   }

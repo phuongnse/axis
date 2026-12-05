@@ -1,6 +1,7 @@
 using Axis.Configuration.Releases;
 using Axis.Data.Profiles;
 using Axis.Data.Records;
+using Axis.Hosting.Problems;
 using Axis.Server.Http;
 using Axis.Server.Studio;
 using Axis.Server.Tenancy;
@@ -61,14 +62,14 @@ internal static class ConsolePublishingEndpoints
     {
         if (id is not { Length: 36 } || !Guid.TryParseExact(id, "D", out var applicationId))
         {
-            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "No application exists with this id.");
+            return ProblemAnswer.Of(ProblemTypes.NotFound, "No application exists with this id.");
         }
 
         var errors = new SortedDictionary<string, string[]>(StringComparer.Ordinal);
         var query = ListQuery<ConsolePublishRequest>.Read(httpContext.Request, _columns, errors);
         if (errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         var store = new ActiveReleaseStore(await database.GetConfigurationAsync(cancellationToken));

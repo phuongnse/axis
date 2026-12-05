@@ -1,3 +1,5 @@
+using Axis.Hosting.Problems;
+
 namespace Axis.Server.Applications;
 
 /// <summary>
@@ -11,7 +13,7 @@ internal static class ReleaseRetry
 
     /// <summary>The <c>503</c> for a request whose release changed on every attempt.</summary>
     public static IResult Changed() =>
-        Results.Problem(
-            statusCode: StatusCodes.Status503ServiceUnavailable,
+        ProblemAnswer.Of(
+            ProblemTypes.ReleaseChanged,
             title: "The application's active release changed while the request ran. Try again.");
 }

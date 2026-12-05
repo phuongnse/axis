@@ -6,6 +6,7 @@ using Axis.Configuration.Releases;
 using Axis.Core.Tenancy;
 using Axis.Data.Audit;
 using Axis.Data.Records;
+using Axis.Hosting.Problems;
 using Axis.Policy;
 using Axis.Processes.Instances;
 using Axis.Processes.Records;
@@ -154,7 +155,7 @@ internal static class InboundEndpoints
         var parsed = RecordInputParser.ParseEndpointInput(body, endpoint, application);
         if (parsed.Errors is { } errors)
         {
-            return new(Results.ValidationProblem(errors));
+            return new(ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors));
         }
 
         if (!ProcessStartEndpoints.TryReadIdempotencyKey(request.Headers[ProcessStartEndpoints.IdempotencyKeyHeader], out var key))
@@ -173,7 +174,7 @@ internal static class InboundEndpoints
         var mapped = EndpointInputMapper.Map(application, entity, endpoint, parsed.Input!);
         if (mapped.Errors is { } mapErrors)
         {
-            return new(Results.ValidationProblem(mapErrors));
+            return new(ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, mapErrors));
         }
 
         var tenantId = (tenants.Current ?? throw new InvalidOperationException("No tenant context is set.")).TenantId;
@@ -220,7 +221,7 @@ internal static class InboundEndpoints
         if (defaults.Errors is { } defaultErrors)
         {
             await transaction.RollbackAsync(cancellationToken);
-            return new(Results.ValidationProblem(defaultErrors));
+            return new(ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, defaultErrors));
         }
 
         var values = await RecordMatcher.WithMatchesAsync(connection, application, entity, RecordCreator.WithCreator(entity, defaults.Values, caller.Id), null, cancellationToken);
@@ -228,13 +229,13 @@ internal static class InboundEndpoints
         if (computed.Errors is { } computeErrors)
         {
             await transaction.RollbackAsync(cancellationToken);
-            return new(Results.ValidationProblem(computeErrors));
+            return new(ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, computeErrors));
         }
 
         if (RecordValidator.ValidateCreate(application, entity, computed.Values, computed.Rows, now) is { } failures)
         {
             await transaction.RollbackAsync(cancellationToken);
-            return new(Results.ValidationProblem(failures));
+            return new(ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, failures));
         }
 
         var write = new RecordWriteContext(caller.Id, null);
@@ -249,7 +250,7 @@ internal static class InboundEndpoints
 
             // A module contract's refusal answers as a validation failure does, keyed by the state field.
             RecordLifecycleLog.Refused(loggerFactory, entity.Id, result.Point, null);
-            return new(Results.ValidationProblem(result.Errors!));
+            return new(ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, result.Errors!));
         }
 
         await AuditRecords.AppendAsync(
@@ -300,7 +301,7 @@ internal static class InboundEndpoints
             {
                 await transaction.RollbackAsync(cancellationToken);
                 return new(started.Outcome == ProcessStartOutcome.ConditionFailed
-                    ? Results.ValidationProblem(new Dictionary<string, string[]> { [InputPointer] = [started.TextKey!] })
+                    ? ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, new Dictionary<string, string[]> { [InputPointer] = [started.TextKey!] })
                     : ProcessStartEndpoints.AlreadyRunning());
             }
         }
@@ -313,7 +314,7 @@ internal static class InboundEndpoints
             if (mappedEvent.Errors is { } eventErrors)
             {
                 await transaction.RollbackAsync(cancellationToken);
-                return new(Results.ValidationProblem(eventErrors));
+                return new(ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, eventErrors));
             }
 
             var @event = application.Events.FirstOrDefault(candidate => string.Equals(candidate.Name, raised.Name, StringComparison.OrdinalIgnoreCase))
@@ -394,8 +395,8 @@ internal static class InboundEndpoints
     {
         if (!receipt.SameInput)
         {
-            return Results.Problem(
-                statusCode: StatusCodes.Status422UnprocessableEntity,
+            return ProblemAnswer.Of(
+                ProblemTypes.IdempotencyKeyReused,
                 title: "This idempotency key was used with a different input.");
         }
 
@@ -517,10 +518,10 @@ internal static class InboundEndpoints
     private static IResult Unauthorized(HttpRequest request) => Grants.EndpointTokenRequired(request.HttpContext);
 
     private static IResult NotFound() =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "No endpoint exists with this name.");
+        ProblemAnswer.Of(ProblemTypes.NotFound, "No endpoint exists with this name.");
 
     private static IResult InstanceNotFound() =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "No instance of this endpoint exists with this id.");
+        ProblemAnswer.Of(ProblemTypes.NotFound, "No instance of this endpoint exists with this id.");
 }
 
 /// <summary>
