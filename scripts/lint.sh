@@ -11,7 +11,7 @@ npx --prefix tests/e2e tsc -p tests/e2e/tsconfig.json
 node scripts/check-ant-classes.mjs
 
 # Specs match accessible names and texts exactly, and only a pattern matches part of one. The axis/exact-locators rule checks this.
-# A platform text comes by its key, and the axis/platform-texts rule refuses one written out that its baseline does not list.
+# A platform text comes by its key, and the axis/platform-texts rule refuses one written out, see docs/testing.md#rules-for-tests.
 npx --prefix web oxlint --deny-warnings --report-unused-disable-directives -c tests/e2e/.oxlintrc.json tests/e2e
 
 # The SPA's raw HTML, prototype pollution and shared widget rules run in oxlint above. A disable comment never turns off a
