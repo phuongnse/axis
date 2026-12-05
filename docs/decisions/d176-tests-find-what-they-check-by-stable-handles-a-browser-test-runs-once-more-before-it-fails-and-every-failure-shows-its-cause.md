@@ -33,8 +33,8 @@ test container drops.
   run passes the check. Unit and integration tests run once, because their causes, such as the clock,
   waits, shared state and test containers, lie in Axis's own code and fixtures, where a guard fixes
   them for every test.
-- **A browser test that passes only on its second run is recorded as flaky.** _(planned, #5484)_ It
-  goes on a `nexkit:flaky` issue, as a flaky run on `main` does.
+- **A browser test that passes only on its second run is recorded as flaky.** It goes
+  on a `nexkit:flaky` issue, as a flaky run on `main` does.
 - **Tests find and check a screen text by its key.** A test of the platform takes each text from the
   text resources through one helper for each test runner, so a reworded text changes no test and a
   removed key fails the type check. The wording itself is checked where texts are written. The texts
