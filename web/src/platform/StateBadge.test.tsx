@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
+import { text, type TextKey } from '../test/texts'
 import { colourTokens } from './designTokens'
 import type { RunState } from './inspection'
 import { StateBadge } from './StateBadge'
@@ -12,14 +13,14 @@ type ColourName = keyof typeof colourTokens
 
 const catalogs = [{ texts: platformEnglish, fallbackTexts: platformEnglish }]
 
-/** Each run state's words, its tone and the icon colour of that tone, as the process graph's rules say. */
-const states: [RunState, string, StatusTone, ColourName][] = [
-  ['done', 'Done', 'success', 'successText'],
-  ['running', 'Running', 'neutral', 'infoText'],
-  ['waitingForEvent', 'Waiting for an event', 'neutral', 'infoText'],
-  ['waitingForPerson', 'Waiting for a person', 'attention', 'warningText'],
-  ['failed', 'Failed', 'danger', 'dangerText'],
-  ['cancelled', 'Cancelled', 'muted', 'textMuted'],
+/** Each run state, the key of its words, its tone and the icon colour of that tone, as the process graph's rules say. */
+const states: [RunState, TextKey, StatusTone, ColourName][] = [
+  ['done', 'shell.inspector.runStates.done', 'success', 'successText'],
+  ['running', 'shell.inspector.runStates.running', 'neutral', 'infoText'],
+  ['waitingForEvent', 'shell.inspector.runStates.waitingForEvent', 'neutral', 'infoText'],
+  ['waitingForPerson', 'shell.inspector.runStates.waitingForPerson', 'attention', 'warningText'],
+  ['failed', 'shell.inspector.runStates.failed', 'danger', 'dangerText'],
+  ['cancelled', 'shell.inspector.runStates.cancelled', 'muted', 'textMuted'],
 ]
 
 function renderBadge(state: RunState | undefined) {
@@ -33,10 +34,10 @@ function renderBadge(state: RunState | undefined) {
 }
 
 describe('StateBadge', () => {
-  it.each(states)('draws %s in its tone, with its words as its name', (state, words, tone, iconColour) => {
+  it.each(states)('draws %s in its tone, with its words as its name', (state, key, tone, iconColour) => {
     renderBadge(state)
 
-    const badge = screen.getByRole('img', { name: words })
+    const badge = screen.getByRole('img', { name: text(key) })
 
     expect(badge).toHaveAttribute('data-tone', tone)
     expect(badge).toHaveStyle({ color: colourTokens[iconColour].light, background: colourTokens.surface.light })
@@ -45,7 +46,9 @@ describe('StateBadge', () => {
   it('draws an icon on the disc', () => {
     renderBadge('done')
 
-    expect(screen.getByRole('img', { name: 'Done' }).querySelector('.anticon')).toBeInTheDocument()
+    expect(
+      screen.getByRole('img', { name: text('shell.inspector.runStates.done') }).querySelector('.anticon'),
+    ).toBeInTheDocument()
   })
 
   it('draws nothing for a step that was not reached', () => {

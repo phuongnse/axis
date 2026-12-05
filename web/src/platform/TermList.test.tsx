@@ -4,8 +4,8 @@ import { TermList } from './TermList'
 import { NarrowWidthOverride } from './useNarrowWidth'
 
 const facts = [
-  { key: 'record', term: 'Record', value: 'Laptop' },
-  { key: 'due', term: 'Due', value: 'Tomorrow' },
+  { key: 'record', term: 'Parcel', value: 'Laptop' },
+  { key: 'due', term: 'Cut-off', value: 'Tomorrow' },
   { key: 'owner', term: 'Owner', value: 'Mai' },
 ]
 
@@ -39,13 +39,13 @@ describe('TermList', () => {
 
   it('spans a fact over its width in twelfths, and the whole row at narrow width', () => {
     const halves = [
-      { key: 'a', term: 'Start', value: '1 May', width: 6 },
-      { key: 'b', term: 'End', value: '9 May', width: 6 },
+      { key: 'a', term: 'Opens', value: '1 May', width: 6 },
+      { key: 'b', term: 'Closes', value: '9 May', width: 6 },
     ]
     const { unmount } = render(<TermList terms={halves} />)
 
-    expect(screen.getByText('Start').parentElement).toHaveStyle({ gridColumn: 'span 6' })
-    expect(screen.getByText('End').parentElement).toHaveStyle({ gridColumn: 'span 6' })
+    expect(screen.getByText('Opens').parentElement).toHaveStyle({ gridColumn: 'span 6' })
+    expect(screen.getByText('Closes').parentElement).toHaveStyle({ gridColumn: 'span 6' })
     unmount()
 
     render(
@@ -54,7 +54,7 @@ describe('TermList', () => {
       </NarrowWidthOverride>,
     )
 
-    expect(screen.getByText('Start').parentElement).toHaveStyle({ gridColumn: 'span 12' })
-    expect(screen.getByText('End').parentElement).toHaveStyle({ gridColumn: 'span 12' })
+    expect(screen.getByText('Opens').parentElement).toHaveStyle({ gridColumn: 'span 12' })
+    expect(screen.getByText('Closes').parentElement).toHaveStyle({ gridColumn: 'span 12' })
   })
 })

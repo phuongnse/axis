@@ -75,13 +75,13 @@ describe('AxisFieldGroup', () => {
 
   it('draws its secondary action on the title row with its border, and names the group by its title alone', () => {
     renderGroup(
-      <AxisFieldGroup title="Rows" help="" action={<AxisButton role="secondary">Add row</AxisButton>}>
+      <AxisFieldGroup title="Rows" help="" action={<AxisButton role="secondary">Add line</AxisButton>}>
         <Input aria-label="Row" />
       </AxisFieldGroup>,
     )
 
     const group = screen.getByRole('group', { name: 'Rows' })
-    const add = within(group).getByRole('button', { name: 'Add row' })
+    const add = within(group).getByRole('button', { name: 'Add line' })
     expect(buttonVariant(add)).toBe('outlined')
     expect(buttonVariant(add)).not.toBe('text')
     expect(within(group).getByRole('textbox', { name: 'Row' })).toBeInTheDocument()

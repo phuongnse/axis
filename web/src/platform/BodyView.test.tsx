@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import { BodyView } from './BodyView'
-import { platformCatalog } from '../test/texts'
+import { platformCatalog, text } from '../test/texts'
 import { TextProvider } from './TextProvider'
 
 function renderBody(body: string) {
@@ -18,8 +18,8 @@ describe('BodyView', () => {
     const { container } = renderBody('{"title":"Paper","lines":[{"quantity":2}]}')
 
     expect(screen.getByTestId('body')).toContainElement(screen.getByRole('tablist'))
-    expect(screen.getByRole('tab', { name: 'Table' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('tab', { name: 'JSON' })).toHaveAttribute('aria-selected', 'false')
+    expect(screen.getByRole('tab', { name: text('shell.value.table') })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: text('shell.value.json') })).toHaveAttribute('aria-selected', 'false')
     expect(screen.getByRole('cell', { name: 'lines[0].quantity' })).toBeInTheDocument()
     expect(container.querySelector('pre')).toBeNull()
     expect(screen.queryByRole('radiogroup')).not.toBeInTheDocument()
@@ -28,17 +28,17 @@ describe('BodyView', () => {
   it('switches between the table and the indented JSON both ways, with the chosen tab marked', async () => {
     const { container } = renderBody('{"title":"Paper"}')
 
-    await userEvent.click(screen.getByRole('tab', { name: 'JSON' }))
+    await userEvent.click(screen.getByRole('tab', { name: text('shell.value.json') }))
 
-    expect(screen.getByRole('tab', { name: 'JSON' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('tab', { name: 'Table' })).toHaveAttribute('aria-selected', 'false')
+    expect(screen.getByRole('tab', { name: text('shell.value.json') })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: text('shell.value.table') })).toHaveAttribute('aria-selected', 'false')
     expect(container.querySelector('pre')?.textContent).toBe('{\n  "title": "Paper"\n}')
     expect(screen.queryByRole('cell')).not.toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('tab', { name: 'Table' }))
+    await userEvent.click(screen.getByRole('tab', { name: text('shell.value.table') }))
 
-    expect(screen.getByRole('tab', { name: 'Table' })).toHaveAttribute('aria-selected', 'true')
-    expect(screen.getByRole('tab', { name: 'JSON' })).toHaveAttribute('aria-selected', 'false')
+    expect(screen.getByRole('tab', { name: text('shell.value.table') })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: text('shell.value.json') })).toHaveAttribute('aria-selected', 'false')
     expect(screen.getByRole('cell', { name: 'title' })).toBeInTheDocument()
     expect(container.querySelector('pre')).toBeNull()
   })

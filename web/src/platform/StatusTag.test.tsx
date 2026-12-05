@@ -87,12 +87,12 @@ describe('StatusTag', () => {
     render(
       <ThemeModeProvider initialMode="light">
         <StatusTag tone="neutral" role="note" aria-label="supplier, added by this application">
-          Added
+          Included
         </StatusTag>
       </ThemeModeProvider>,
     )
 
-    expect(screen.getByRole('note', { name: 'supplier, added by this application' })).toHaveTextContent('Added')
+    expect(screen.getByRole('note', { name: 'supplier, added by this application' })).toHaveTextContent('Included')
   })
 
   it('gives each tone its icon colour', () => {
