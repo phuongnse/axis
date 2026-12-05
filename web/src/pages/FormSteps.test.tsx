@@ -4,6 +4,7 @@ import { ConfigProvider } from 'antd'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
+import { platformCatalog, text } from '../test/texts'
 import { designTokensFor } from '../platform/designTokens'
 import { TextProvider } from '../platform/TextProvider'
 import type { StudioNames } from '../platform/studio'
@@ -52,7 +53,7 @@ function renderSteps(value: unknown, onChange = vi.fn(), available: unknown = se
     <ConfigProvider componentDisabled={readOnly}>
       <ThemeModeProvider>
         <ThemeRoot>
-          <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+          <TextProvider catalogs={[platformCatalog]} development={false}>
             <StudioNamesContext.Provider value={names}>
               <LabelTextsContext.Provider value={labelContext}>
                 <FormSteps steps={value} sections={available} onChange={onChange} />
@@ -85,12 +86,16 @@ describe.each(['light', 'dark'])('FormSteps in %s mode', (mode) => {
     for (const index of [0, 1]) {
       const row = screen.getByTestId(`studio-field-/steps/${index}`)
       expect(row).toBeVisible()
-      for (const name of ['Move up', 'Move down', 'Delete step']) {
+      for (const name of [
+        text('shell.studio.formSteps.moveUp'),
+        text('shell.studio.formSteps.moveDown'),
+        text('shell.studio.formSteps.removeStep'),
+      ]) {
         expect(within(row).getByRole('button', { name })).toBeVisible()
       }
-      expect(within(row).queryByRole('button', { name: 'Actions' })).toBeNull()
+      expect(within(row).queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
     }
-    expect(screen.getByRole('button', { name: 'Add step' })).toBeVisible()
+    expect(screen.getByRole('button', { name: text('shell.studio.formSteps.addStep') })).toBeVisible()
   })
 })
 
@@ -116,11 +121,12 @@ describe('FormSteps', () => {
 
     const part = screen.getByTestId('studio-section-steps')
     const body = screen.getByTestId('studio-field-/steps')
-    expect(within(part).getAllByRole('button', { name: 'Add step' })).toHaveLength(1)
-    expect(within(body).queryByRole('button', { name: 'Add step' })).toBeNull()
+    expect(within(part).getAllByRole('button', { name: text('shell.studio.formSteps.addStep') })).toHaveLength(1)
+    expect(within(body).queryByRole('button', { name: text('shell.studio.formSteps.addStep') })).toBeNull()
     expect(
-      within(part).getByRole('button', { name: 'Add step' }).compareDocumentPosition(body) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+      within(part)
+        .getByRole('button', { name: text('shell.studio.formSteps.addStep') })
+        .compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
   })
 
@@ -128,7 +134,9 @@ describe('FormSteps', () => {
     renderSteps(steps)
 
     const part = screen.getByTestId('studio-section-steps')
-    expect(buttonVariant(within(part).getByRole('button', { name: 'Add step' }))).toBe('outlined')
+    expect(buttonVariant(within(part).getByRole('button', { name: text('shell.studio.formSteps.addStep') }))).toBe(
+      'outlined',
+    )
   })
 
   it('shows Move up, Move down and Delete step as three icon buttons in that order, with no Actions menu', () => {
@@ -144,23 +152,23 @@ describe('FormSteps', () => {
     expect(stepButton(0, 'Move down').querySelector('.anticon-arrow-down')).not.toBeNull()
     expect(stepButton(0, 'Delete step').querySelector('.anticon-delete')).not.toBeNull()
     expect(stepButton(0, 'Delete step')).toHaveStyle({ color: designTokensFor('light').colour.dangerText })
-    expect(within(row).queryByRole('button', { name: 'Actions' })).toBeNull()
+    expect(within(row).queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
   })
 
   it('hides Add step and every step button when the editor is read-only', () => {
     renderSteps(steps, vi.fn(), sections, true)
 
     expect(screen.getByTestId('studio-field-/steps/0')).toBeVisible()
-    expect(screen.queryByRole('button', { name: 'Add step' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Actions' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Move up' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Delete step' })).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.studio.formSteps.addStep') })).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.studio.formSteps.moveUp') })).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.studio.formSteps.removeStep') })).toBeNull()
   })
 
   it('adds the first step by creating the steps', async () => {
     const onChange = renderSteps(undefined)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add step' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.formSteps.addStep') }))
 
     expect(onChange).toHaveBeenLastCalledWith('/steps', [{ name: 'step1', title: { textKey: '' }, sections: [] }])
   })
@@ -168,7 +176,7 @@ describe('FormSteps', () => {
   it('adds a step after the last one', async () => {
     const onChange = renderSteps(steps)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add step' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.formSteps.addStep') }))
 
     expect(onChange).toHaveBeenLastCalledWith('/steps', [
       ...steps,
@@ -180,7 +188,7 @@ describe('FormSteps', () => {
     const existing = [{ name: 'Step1', title: { textKey: 'review.stepOne' }, sections: ['request'] }]
     const onChange = renderSteps(existing)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add step' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.formSteps.addStep') }))
 
     expect(onChange).toHaveBeenLastCalledWith('/steps', [
       ...existing,
@@ -211,7 +219,7 @@ describe('FormSteps', () => {
     const onChange = renderSteps(steps)
     const row = screen.getByTestId('studio-field-/steps/0')
 
-    const sections = within(row).getByRole('combobox', { name: 'Sections' })
+    const sections = within(row).getByRole('combobox', { name: text('shell.studio.field.form.steps.sections') })
     expect(sections).toHaveAccessibleDescription(platformEnglish['shell.studio.field.form.steps.sections.help'])
     await userEvent.click(sections)
     await waitFor(() => expect(optionTexts(shownDropdown()!)).toEqual(['request', 'decision']))
@@ -240,16 +248,16 @@ describe('FormSteps', () => {
     renderSteps(steps)
 
     const row = screen.getByTestId('studio-field-/steps/1')
-    expect(within(row).getByRole('group', { name: 'Title' })).toHaveAccessibleDescription(
-      platformEnglish['shell.studio.field.form.steps.title.help'],
-    )
-    expect(within(row).getByRole('textbox', { name: 'English' })).toHaveValue('Decision')
+    expect(
+      within(row).getByRole('group', { name: text('shell.studio.field.form.steps.title') }),
+    ).toHaveAccessibleDescription(platformEnglish['shell.studio.field.form.steps.title.help'])
+    expect(within(row).getByRole('textbox', { name: text('shell.locale.en') })).toHaveValue('Decision')
   })
 
   it('leaves steps that are not a list to the JSON view', () => {
     renderSteps({ title: 'x' })
 
     expect(screen.getByTestId('studio-json-only')).toBeVisible()
-    expect(screen.queryByRole('button', { name: 'Add step' })).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.studio.formSteps.addStep') })).toBeNull()
   })
 })

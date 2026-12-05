@@ -25,6 +25,7 @@ import {
   tabTo,
 } from '../test/antd'
 import { withAntdStyles } from '../test/antdStyles'
+import { platformCatalog, text } from '../test/texts'
 import { LabelTextsContext } from './labelTextsContext'
 import { PageEditor } from './PageEditor'
 
@@ -134,7 +135,7 @@ function renderEditor(
   render(
     <ThemeModeProvider>
       <ThemeRoot>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+        <TextProvider catalogs={[platformCatalog]} development={false}>
           <StudioNamesContext.Provider value={loaded ?? undefined}>
             <LabelTextsContext.Provider value={resource ? labelContext : null}>
               <PageEditor value={value} onChange={onChange} />
@@ -176,17 +177,17 @@ describe.each(['light', 'dark'])('PageEditor in %s mode', (mode) => {
     const editor = screen.getByTestId('studio-page-editor')
     expect(editor.closest(`[data-theme-mode=${mode}]`)).not.toBeNull()
     expect(editor).toBeVisible()
-    expect(screen.getByRole('textbox', { name: 'Name' })).toBeVisible()
-    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('ReviewList')
+    expect(screen.getByRole('textbox', { name: text('shell.studio.field.page.name') })).toBeVisible()
+    expect(screen.getByRole('textbox', { name: text('shell.studio.field.page.name') })).toHaveValue('ReviewList')
     expect(screen.getByTestId('studio-field-/title')).toBeVisible()
-    expect(screen.getAllByRole('textbox', { name: 'English' })[0]).toBeVisible()
+    expect(screen.getAllByRole('textbox', { name: text('shell.locale.en') })[0]).toBeVisible()
     expect(screen.getByTestId('studio-widget-/widgets/0')).toBeVisible()
     expect(screen.getByTestId('studio-widget-/widgets/0')).toHaveTextContent('form, PurchaseRequest')
     expect(screen.getByTestId('studio-field-/widgets/0/type')).toBeVisible()
-    expect(screen.getByRole('combobox', { name: 'Widget type' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: text('shell.studio.field.page.widgets.type') })).toBeInTheDocument()
     expect(screen.getByTestId('studio-field-/widgets/0/entity')).toBeVisible()
     expect(screen.getByTestId('studio-action-0')).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Add action' })).toBeVisible()
+    expect(screen.getByRole('button', { name: text('shell.studio.page.addAction') })).toBeVisible()
   })
 })
 
@@ -194,7 +195,7 @@ describe('PageEditor page', () => {
   it('edits the name at its pointer', async () => {
     const onChange = renderEditor(page(table))
 
-    await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'X')
+    await userEvent.type(screen.getByRole('textbox', { name: text('shell.studio.field.page.name') }), 'X')
     expect(onChange).toHaveBeenLastCalledWith('/name', 'ReviewListX')
   })
 
@@ -202,16 +203,16 @@ describe('PageEditor page', () => {
     renderEditor(page(table))
 
     const title = within(screen.getByTestId('studio-field-/title'))
-    expect(title.getByRole('textbox', { name: 'English' })).toHaveValue('Review')
+    expect(title.getByRole('textbox', { name: text('shell.locale.en') })).toHaveValue('Review')
     expect(title.queryByRole('textbox', { name: 'Vietnamese' })).toBeNull()
-    expect(title.queryByRole('textbox', { name: 'Text key' })).toBeNull()
+    expect(title.queryByRole('textbox', { name: text('shell.studio.labelKey') })).toBeNull()
   })
 
   it('shows the description after the name and the title and writes its texts', async () => {
     renderEditor(page(table, { description: { textKey: 'pages.review.description' } }))
 
     const description = screen.getByTestId('studio-field-/description')
-    const box = within(description).getByRole('textbox', { name: 'English' })
+    const box = within(description).getByRole('textbox', { name: text('shell.locale.en') })
     expect(box).toHaveValue('Where requests wait')
     for (const before of ['/name', '/title']) {
       expect(
@@ -236,7 +237,7 @@ describe('PageEditor page', () => {
 
     const title = within(screen.getByTestId('studio-field-/title'))
     expect(title.getByRole('textbox')).toBeDisabled()
-    expect(screen.queryByRole('textbox', { name: 'Text key' })).toBeNull()
+    expect(screen.queryByRole('textbox', { name: text('shell.studio.labelKey') })).toBeNull()
     await userEvent.type(within(screen.getByTestId('studio-field-/widgets/0/entity')).getByRole('textbox'), 'S')
     expect(onChange).toHaveBeenCalledWith('/widgets/0/entity', 'S')
   })
@@ -256,7 +257,9 @@ describe('PageEditor page', () => {
     expect(screen.getByTestId('studio-widget-/widgets/0')).toHaveTextContent('gauge')
     const panel = screen.getByTestId('studio-field-/widgets/0')
     expect(panel.querySelector(':scope > [data-testid="studio-json-only"]')).not.toBeNull()
-    expect(screen.queryByRole('combobox', { name: 'Widget type' })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('combobox', { name: text('shell.studio.field.page.widgets.type') }),
+    ).not.toBeInTheDocument()
   })
 })
 
@@ -268,9 +271,9 @@ describe('PageEditor sections', () => {
   it('draws General, Parameters and Widgets in that order, each with its heading and line', () => {
     renderEditor(page(table, { parameters: [{ name: 'request', type: 'text' }] }))
 
-    const general = screen.getByRole('region', { name: 'General' })
-    const parameters = screen.getByRole('region', { name: 'Parameters' })
-    const widgets = screen.getByRole('region', { name: 'Widgets' })
+    const general = screen.getByRole('region', { name: text('shell.studio.section.page.general') })
+    const parameters = screen.getByRole('region', { name: text('shell.studio.section.page.parameters') })
+    const widgets = screen.getByRole('region', { name: text('shell.studio.section.page.widgets') })
     expect(general).toHaveTextContent(english['shell.studio.section.page.general.line'])
     expect(parameters).toHaveTextContent(english['shell.studio.section.page.parameters.line'])
     expect(widgets).toHaveTextContent(english['shell.studio.section.page.widgets.line'])
@@ -281,9 +284,15 @@ describe('PageEditor sections', () => {
   it('labels and helps the name, the title and the description of the page', () => {
     renderEditor(page(table, { description: { textKey: 'pages.review.description' } }))
 
-    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveAccessibleDescription(help('name'))
-    expect(screen.getByRole('group', { name: 'Title' })).toHaveAccessibleDescription(help('title'))
-    expect(screen.getByRole('group', { name: 'Description' })).toHaveAccessibleDescription(help('description'))
+    expect(screen.getByRole('textbox', { name: text('shell.studio.field.page.name') })).toHaveAccessibleDescription(
+      help('name'),
+    )
+    expect(screen.getByRole('group', { name: text('shell.studio.field.page.title') })).toHaveAccessibleDescription(
+      help('title'),
+    )
+    expect(
+      screen.getByRole('group', { name: text('shell.studio.field.page.description') }),
+    ).toHaveAccessibleDescription(help('description'))
   })
 
   it('labels and helps each field of a parameter', () => {
@@ -292,22 +301,26 @@ describe('PageEditor sections', () => {
     )
 
     const item = screen.getByTestId('studio-field-/parameters/0')
-    expect(within(item).getByRole('textbox', { name: 'Parameter name' })).toHaveAccessibleDescription(
-      help('parameters.name'),
-    )
-    expect(within(item).getByRole('combobox', { name: 'Type' })).toHaveAccessibleDescription(help('parameters.type'))
-    expect(within(item).getByRole('switch', { name: 'Required' })).toHaveAccessibleDescription(
-      help('parameters.required'),
-    )
-    expect(within(item).getByRole('combobox', { name: 'Target entity' })).toHaveAccessibleDescription(
-      help('parameters.target'),
-    )
+    expect(
+      within(item).getByRole('textbox', { name: text('shell.studio.field.page.parameters.name') }),
+    ).toHaveAccessibleDescription(help('parameters.name'))
+    expect(
+      within(item).getByRole('combobox', { name: text('shell.studio.field.page.parameters.type') }),
+    ).toHaveAccessibleDescription(help('parameters.type'))
+    expect(
+      within(item).getByRole('switch', { name: text('shell.studio.field.page.parameters.required') }),
+    ).toHaveAccessibleDescription(help('parameters.required'))
+    expect(
+      within(item).getByRole('combobox', { name: text('shell.studio.field.page.parameters.target') }),
+    ).toHaveAccessibleDescription(help('parameters.target'))
   })
 
   it('labels and helps the values of an enum parameter', () => {
     renderEditor(page(table, { parameters: [{ name: 'state', type: 'enum', values: ['open'] }] }))
 
-    expect(screen.getByRole('combobox', { name: 'Values' })).toHaveAccessibleDescription(help('parameters.values'))
+    expect(
+      screen.getByRole('combobox', { name: text('shell.studio.field.page.parameters.values') }),
+    ).toHaveAccessibleDescription(help('parameters.values'))
   })
 
   it('labels and helps the name pickers of a widget from their paths', () => {
@@ -318,13 +331,15 @@ describe('PageEditor sections', () => {
       }),
     )
 
-    expect(screen.getByRole('combobox', { name: 'Entity' })).toHaveAccessibleDescription(help('widgets.entity'))
-    expect(screen.getByRole('combobox', { name: 'Data source' })).toHaveAccessibleDescription(
-      help('widgets.dataSource'),
-    )
-    expect(screen.getByRole('combobox', { name: 'Target page' })).toHaveAccessibleDescription(
-      help('widgets.rowActions.page'),
-    )
+    expect(
+      screen.getByRole('combobox', { name: text('shell.studio.field.page.widgets.entity') }),
+    ).toHaveAccessibleDescription(help('widgets.entity'))
+    expect(
+      screen.getByRole('combobox', { name: text('shell.studio.field.page.widgets.dataSource') }),
+    ).toHaveAccessibleDescription(help('widgets.dataSource'))
+    expect(
+      screen.getByRole('combobox', { name: text('shell.studio.field.page.widgets.rowActions.page') }),
+    ).toHaveAccessibleDescription(help('widgets.rowActions.page'))
   })
 
   it('labels and helps the form, the process of an action and the target page of an action of a form', () => {
@@ -340,13 +355,15 @@ describe('PageEditor sections', () => {
       }),
     )
 
-    expect(screen.getByRole('combobox', { name: 'Form' })).toHaveAccessibleDescription(help('widgets.form'))
-    expect(screen.getByRole('combobox', { name: 'Action process' })).toHaveAccessibleDescription(
-      help('widgets.actions.process'),
-    )
-    expect(screen.getByRole('combobox', { name: 'Target page' })).toHaveAccessibleDescription(
-      help('widgets.actions.page'),
-    )
+    expect(
+      screen.getByRole('combobox', { name: text('shell.studio.field.page.widgets.form') }),
+    ).toHaveAccessibleDescription(help('widgets.form'))
+    expect(
+      screen.getByRole('combobox', { name: text('shell.studio.field.page.widgets.actions.process') }),
+    ).toHaveAccessibleDescription(help('widgets.actions.process'))
+    expect(
+      screen.getByRole('combobox', { name: text('shell.studio.field.page.widgets.actions.page') }),
+    ).toHaveAccessibleDescription(help('widgets.actions.page'))
   })
 
   it('labels and helps the target page of a toolbar action', () => {
@@ -359,7 +376,7 @@ describe('PageEditor sections', () => {
 
     expect(
       within(screen.getByTestId('studio-field-/widgets/0/toolbarActions')).getByRole('combobox', {
-        name: 'Target page',
+        name: text('shell.studio.field.page.widgets.toolbarActions.page'),
       }),
     ).toHaveAccessibleDescription(help('widgets.toolbarActions.page'))
   })
@@ -367,7 +384,9 @@ describe('PageEditor sections', () => {
   it('labels and helps the process of a process inspector', () => {
     renderEditor(page({ type: 'processInspector', process: 'PurchaseRequestApproval' }))
 
-    expect(screen.getByRole('combobox', { name: 'Process' })).toHaveAccessibleDescription(help('widgets.process'))
+    expect(
+      screen.getByRole('combobox', { name: text('shell.studio.field.page.widgets.process') }),
+    ).toHaveAccessibleDescription(help('widgets.process'))
   })
 
   it('labels and helps the data source and the target page of a KPI with a navigate action', () => {
@@ -379,20 +398,20 @@ describe('PageEditor sections', () => {
       }),
     )
 
-    expect(screen.getByRole('combobox', { name: 'Data source' })).toHaveAccessibleDescription(
-      help('widgets.dataSource'),
-    )
-    expect(screen.getByRole('combobox', { name: 'Target page' })).toHaveAccessibleDescription(
-      help('widgets.navigate.page'),
-    )
+    expect(
+      screen.getByRole('combobox', { name: text('shell.studio.field.page.widgets.dataSource') }),
+    ).toHaveAccessibleDescription(help('widgets.dataSource'))
+    expect(
+      screen.getByRole('combobox', { name: text('shell.studio.field.page.widgets.navigate.page') }),
+    ).toHaveAccessibleDescription(help('widgets.navigate.page'))
   })
 
   it('puts Add parameter in the Parameters heading row, before the list of parameters', () => {
     renderEditor(page(table, { parameters: [{ name: 'request', type: 'text' }] }))
 
-    const parameters = screen.getByRole('region', { name: 'Parameters' })
-    const heading = within(parameters).getByRole('heading', { name: 'Parameters' })
-    const add = within(parameters).getByRole('button', { name: 'Add parameter' })
+    const parameters = screen.getByRole('region', { name: text('shell.studio.section.page.parameters') })
+    const heading = within(parameters).getByRole('heading', { name: text('shell.studio.section.page.parameters') })
+    const add = within(parameters).getByRole('button', { name: text('shell.studio.page.addParameter') })
     const list = screen.getByTestId('studio-field-/parameters')
     expect(heading.parentElement?.parentElement).toContainElement(add)
     expect(list).not.toContainElement(add)
@@ -402,8 +421,8 @@ describe('PageEditor sections', () => {
   it('says on a page with no parameters that it takes none', () => {
     renderEditor(page(table))
 
-    const parameters = screen.getByRole('region', { name: 'Parameters' })
-    expect(within(parameters).getByRole('button', { name: 'Add parameter' })).toBeInTheDocument()
+    const parameters = screen.getByRole('region', { name: text('shell.studio.section.page.parameters') })
+    expect(within(parameters).getByRole('button', { name: text('shell.studio.page.addParameter') })).toBeInTheDocument()
     expect(within(parameters).getByText(english['shell.studio.page.noParameters'])).toBeVisible()
   })
 
@@ -416,8 +435,10 @@ describe('PageEditor sections', () => {
   it('offers no Add parameter and no empty line when the parameters are not a list', () => {
     const onChange = renderEditor(page(table, { parameters: 'broken' }))
 
-    const parameters = screen.getByRole('region', { name: 'Parameters' })
-    expect(within(parameters).queryByRole('button', { name: 'Add parameter' })).not.toBeInTheDocument()
+    const parameters = screen.getByRole('region', { name: text('shell.studio.section.page.parameters') })
+    expect(
+      within(parameters).queryByRole('button', { name: text('shell.studio.page.addParameter') }),
+    ).not.toBeInTheDocument()
     expect(within(parameters).queryByText(english['shell.studio.page.noParameters'])).not.toBeInTheDocument()
     expect(within(parameters).getByTestId('studio-json-only')).toBeVisible()
     expect(onChange).not.toHaveBeenCalled()
@@ -427,7 +448,9 @@ describe('PageEditor sections', () => {
     renderEditor(page(table))
 
     expect(
-      within(screen.getByRole('region', { name: 'Widgets' })).queryByRole('group', { name: 'Widgets' }),
+      within(screen.getByRole('region', { name: text('shell.studio.section.page.widgets') })).queryByRole('group', {
+        name: text('shell.studio.field.page.widgets'),
+      }),
     ).not.toBeInTheDocument()
   })
 
@@ -657,7 +680,9 @@ describe('PageEditor form panel', () => {
     expect(action.getByText('startProcess')).toBeVisible()
     expect(screen.getByTestId('studio-field-/widgets/0/actions/0/process')).toHaveTextContent('PurchaseRequestApproval')
     expect(
-      within(screen.getByTestId('studio-field-/widgets/0/actions/0/label')).getByRole('textbox', { name: 'English' }),
+      within(screen.getByTestId('studio-field-/widgets/0/actions/0/label')).getByRole('textbox', {
+        name: text('shell.locale.en'),
+      }),
     ).toHaveValue('Review')
   })
 
@@ -688,7 +713,7 @@ describe('PageEditor form panel', () => {
   it('adds an action after the others and removes one by its index', async () => {
     const onChange = renderEditor(page(form))
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add action' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.page.addAction') }))
     expect(onChange).toHaveBeenLastCalledWith('/widgets/0/actions', [
       ...form.actions,
       { type: 'startProcess', name: 'startProcess1', process: '', label: { textKey: '' } },
@@ -701,7 +726,7 @@ describe('PageEditor form panel', () => {
   it('adds the first action to a form that has none', async () => {
     const onChange = renderEditor(page({ type: 'form', entity: 'PurchaseRequest' }))
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add action' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.page.addAction') }))
     expect(onChange).toHaveBeenLastCalledWith('/widgets/0/actions', [
       { type: 'startProcess', name: 'startProcess1', process: '', label: { textKey: '' } },
     ])
@@ -732,7 +757,7 @@ function renderStateful(initial: Record<string, unknown>, loaded: StudioNames | 
   }
   render(
     <ThemeModeProvider>
-      <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+      <TextProvider catalogs={[platformCatalog]} development={false}>
         <StudioNamesContext.Provider value={loaded ?? undefined}>
           <LabelTextsContext.Provider value={resource ? labelContext : null}>
             <Harness />
@@ -752,9 +777,11 @@ describe('PageEditor delete actions', () => {
     const existing = { type: 'navigate', page: 'ReviewForm', label: { textKey: 'pages.review.title' } }
     const onChange = renderEditor(page({ ...table, rowActions: [existing] }))
     const toolbar = within(screen.getByTestId('studio-field-/widgets/0/toolbarActions'))
-    expect(toolbar.queryByRole('button', { name: 'Add delete action' })).not.toBeInTheDocument()
+    expect(toolbar.queryByRole('button', { name: text('shell.studio.page.addDeleteAction') })).not.toBeInTheDocument()
 
-    await userEvent.click(within(screen.getByTestId(rows)).getByRole('button', { name: 'Add delete action' }))
+    await userEvent.click(
+      within(screen.getByTestId(rows)).getByRole('button', { name: text('shell.studio.page.addDeleteAction') }),
+    )
     expect(onChange).toHaveBeenLastCalledWith('/widgets/0/rowActions', [
       existing,
       { type: 'delete', name: 'delete1', label: { textKey: '' } },
@@ -770,12 +797,20 @@ describe('PageEditor delete actions', () => {
     )
 
     expect(screen.getByTestId(`${rows}/0/label`)).toBeVisible()
-    expect(screen.getByRole('textbox', { name: 'Visible when' })).toHaveValue('done')
+    expect(
+      screen.getByRole('textbox', { name: text('shell.studio.field.page.widgets.rowActions.visibleWhen') }),
+    ).toHaveValue('done')
     expect(screen.getByTestId('studio-action-0').querySelector('[data-testid="studio-json-only"]')).toBeNull()
 
-    await userEvent.type(screen.getByRole('textbox', { name: 'Visible when' }), '!')
+    await userEvent.type(
+      screen.getByRole('textbox', { name: text('shell.studio.field.page.widgets.rowActions.visibleWhen') }),
+      '!',
+    )
     expect(onChange).toHaveBeenLastCalledWith('/widgets/0/rowActions/0/visibleWhen', 'done!')
-    await userEvent.type(within(screen.getByTestId(`${rows}/0/label`)).getByRole('textbox', { name: 'Text key' }), 'x')
+    await userEvent.type(
+      within(screen.getByTestId(`${rows}/0/label`)).getByRole('textbox', { name: text('shell.studio.labelKey') }),
+      'x',
+    )
     expect(onChange).toHaveBeenLastCalledWith('/widgets/0/rowActions/0/label/textKey', 'notes.deletex')
   })
 
@@ -789,8 +824,13 @@ describe('PageEditor delete actions', () => {
       false,
     )
 
-    await userEvent.type(within(screen.getByTestId(`${rows}/0/label`)).getByRole('textbox', { name: 'Text key' }), 'x')
-    await userEvent.clear(screen.getByRole('textbox', { name: 'Visible when' }))
+    await userEvent.type(
+      within(screen.getByTestId(`${rows}/0/label`)).getByRole('textbox', { name: text('shell.studio.labelKey') }),
+      'x',
+    )
+    await userEvent.clear(
+      screen.getByRole('textbox', { name: text('shell.studio.field.page.widgets.rowActions.visibleWhen') }),
+    )
 
     const action = ((saved().widgets as Record<string, unknown>[])[0].rowActions as Record<string, unknown>[])[0]
     expect(action.note).toBe('kept')
@@ -815,14 +855,14 @@ describe('PageEditor navigate actions', () => {
 
     expect(screen.getByTestId(rows)).toBeVisible()
     expect(screen.getByTestId('studio-field-/widgets/0/toolbarActions')).toBeVisible()
-    expect(screen.getAllByRole('button', { name: 'Add navigate action' })).toHaveLength(2)
-    expect(screen.queryByRole('button', { name: 'Add action' })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: text('shell.studio.page.addNavigateAction') })).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: text('shell.studio.page.addAction') })).not.toBeInTheDocument()
   })
 
   it('draws the Adds of the row actions as one group of secondary buttons on the title row', () => {
     renderEditor(page(table))
 
-    const group = within(screen.getByTestId(rows)).getByRole('group', { name: 'Add an action' })
+    const group = within(screen.getByTestId(rows)).getByRole('group', { name: text('shell.studio.page.addActions') })
     for (const name of ['Add navigate action', 'Add delete action']) {
       const add = within(group).getByRole('button', { name })
       expect(add.closest('legend')).not.toBeNull()
@@ -833,7 +873,9 @@ describe('PageEditor navigate actions', () => {
   it('saves a row navigate with its page and record', async () => {
     const saved = renderStateful(page(table))
 
-    await userEvent.click(within(screen.getByTestId(rows)).getByRole('button', { name: 'Add navigate action' }))
+    await userEvent.click(
+      within(screen.getByTestId(rows)).getByRole('button', { name: text('shell.studio.page.addNavigateAction') }),
+    )
     await chooseOption('ReviewForm', screen.getByTestId(`${rows}/0/page`))
     await userEvent.type(within(screen.getByTestId(`${rows}/0/record`)).getByRole('textbox'), 'id')
 
@@ -845,7 +887,7 @@ describe('PageEditor navigate actions', () => {
 
   it('adds a navigate action to a form and to a table toolbar', async () => {
     const onChange = renderEditor(page(form))
-    await userEvent.click(screen.getByRole('button', { name: 'Add navigate action' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.page.addNavigateAction') }))
     expect(onChange).toHaveBeenLastCalledWith('/widgets/0/actions', [
       ...form.actions,
       { type: 'navigate', name: 'navigate1', page: '', label: { textKey: '' } },
@@ -857,7 +899,7 @@ describe('PageEditor navigate actions', () => {
 
     await userEvent.click(
       within(screen.getByTestId('studio-field-/widgets/0/toolbarActions')).getByRole('button', {
-        name: 'Add navigate action',
+        name: text('shell.studio.page.addNavigateAction'),
       }),
     )
     expect(onChange).toHaveBeenLastCalledWith('/widgets/0/toolbarActions', [
@@ -886,13 +928,21 @@ describe('PageEditor navigate actions', () => {
   it('types the parameter name and writes its expression when the page is not in the names', async () => {
     const saved = renderStateful(page({ ...table, rowActions: [{ ...navigate, page: 'Unsaved' }] }))
 
-    await userEvent.click(within(screen.getByTestId(`${rows}/0/parameters`)).getByRole('button', { name: 'Add row' }))
+    await userEvent.click(
+      within(screen.getByTestId(`${rows}/0/parameters`)).getByRole('button', {
+        name: text('shell.studio.process.addMapping'),
+      }),
+    )
     await userEvent.type(
-      within(screen.getByTestId(`${rows}/0/parameters/`)).getByRole('textbox', { name: 'Parameter' }),
+      within(screen.getByTestId(`${rows}/0/parameters/`)).getByRole('textbox', {
+        name: text('shell.studio.page.parameterName'),
+      }),
       'item',
     )
     await userEvent.type(
-      within(screen.getByTestId(`${rows}/0/parameters/item`)).getByRole('textbox', { name: 'Expression' }),
+      within(screen.getByTestId(`${rows}/0/parameters/item`)).getByRole('textbox', {
+        name: text('shell.studio.process.expression'),
+      }),
       'id',
     )
 
@@ -930,9 +980,11 @@ describe('PageEditor navigate actions', () => {
     expect(within(row).getByLabelText('request')).toHaveAccessibleDescription(
       platformEnglish['shell.studio.page.requiredParameterExpression.help'].replace('{type}', 'reference'),
     )
-    expect(within(row).getByRole('textbox', { name: 'Expression' })).toHaveValue('')
+    expect(within(row).getByRole('textbox', { name: text('shell.studio.process.expression') })).toHaveValue('')
     expect(
-      within(screen.getByTestId(`${rows}/0/parameters`)).queryByRole('button', { name: 'Add row' }),
+      within(screen.getByTestId(`${rows}/0/parameters`)).queryByRole('button', {
+        name: text('shell.studio.process.addMapping'),
+      }),
     ).not.toBeInTheDocument()
   })
 
@@ -984,11 +1036,11 @@ describe('PageEditor navigate actions', () => {
     )
 
     const row = screen.getByTestId(`${rows}/0/parameters/extra`)
-    expect(row).toHaveTextContent('Not a parameter of this page')
+    expect(row).toHaveTextContent(text('shell.studio.page.undeclaredParameter'))
     expect(within(row).getByLabelText('extra')).toHaveAccessibleDescription(
       platformEnglish['shell.studio.page.undeclaredParameter.help'],
     )
-    expect(within(row).getByRole('textbox', { name: 'Expression' })).toHaveValue('id')
+    expect(within(row).getByRole('textbox', { name: text('shell.studio.process.expression') })).toHaveValue('id')
     // The undeclared value's Remove is the trash icon, named with its parameter's key.
     const remove = within(row).getByRole('button', { name: 'Remove extra' })
     expect(remove.querySelector('.anticon-delete')).not.toBeNull()
@@ -1014,16 +1066,22 @@ describe('PageEditor parameters', () => {
     )
 
     const item = screen.getByTestId(`${parameters}/0`)
-    expect(within(item).getByRole('textbox', { name: 'Parameter name' })).toHaveValue('request')
-    expect(within(item).getByRole('combobox', { name: 'Type' })).toBeInTheDocument()
-    expect(within(item).getByRole('switch', { name: 'Required' })).toBeChecked()
+    expect(within(item).getByRole('textbox', { name: text('shell.studio.field.page.parameters.name') })).toHaveValue(
+      'request',
+    )
+    expect(
+      within(item).getByRole('combobox', { name: text('shell.studio.field.page.parameters.type') }),
+    ).toBeInTheDocument()
+    expect(
+      within(item).getByRole('switch', { name: text('shell.studio.field.page.parameters.required') }),
+    ).toBeChecked()
     expect(screen.getByTestId(`${parameters}/0/target`)).toHaveTextContent('Supplier')
   })
 
   it('adds a parameter with a name and the text type', async () => {
     const onChange = renderEditor(page(table))
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add parameter' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.page.addParameter') }))
     expect(onChange).toHaveBeenLastCalledWith('/parameters', [{ name: '', type: 'text' }])
   })
 
@@ -1043,7 +1101,7 @@ describe('PageEditor parameters', () => {
     }
     render(
       <ThemeModeProvider>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+        <TextProvider catalogs={[platformCatalog]} development={false}>
           <StudioNamesContext.Provider value={names}>
             <LabelTextsContext.Provider value={labelContext}>
               <Harness />
@@ -1053,15 +1111,18 @@ describe('PageEditor parameters', () => {
       </ThemeModeProvider>,
     )
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add parameter' }))
-    await userEvent.type(screen.getByRole('textbox', { name: 'Parameter name' }), 'request')
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.page.addParameter') }))
+    await userEvent.type(
+      screen.getByRole('textbox', { name: text('shell.studio.field.page.parameters.name') }),
+      'request',
+    )
     await chooseOption('reference', screen.getByTestId(`${parameters}/0/type`))
     await chooseOption('Supplier', screen.getByTestId(`${parameters}/0/target`))
-    await userEvent.click(screen.getByRole('switch', { name: 'Required' }))
+    await userEvent.click(screen.getByRole('switch', { name: text('shell.studio.field.page.parameters.required') }))
 
     expect(draft.parameters).toEqual([{ name: 'request', type: 'reference', target: 'Supplier', required: true }])
 
-    await userEvent.click(screen.getByRole('switch', { name: 'Required' }))
+    await userEvent.click(screen.getByRole('switch', { name: text('shell.studio.field.page.parameters.required') }))
     expect(draft.parameters).toEqual([{ name: 'request', type: 'reference', target: 'Supplier' }])
 
     await chooseOption('text', screen.getByTestId(`${parameters}/0/type`))
@@ -1092,8 +1153,12 @@ describe('PageEditor parameters', () => {
     renderEditor(page(table, { parameters: [{ name: 'request', type: 'text' }] }))
 
     const section = screen.getByTestId('studio-section-parameters')
-    expect(buttonVariant(within(section).getByRole('button', { name: 'Add parameter' }))).toBe('outlined')
-    const remove = within(screen.getByTestId(`${parameters}/0`)).getByRole('button', { name: 'Remove parameter' })
+    expect(buttonVariant(within(section).getByRole('button', { name: text('shell.studio.page.addParameter') }))).toBe(
+      'outlined',
+    )
+    const remove = within(screen.getByTestId(`${parameters}/0`)).getByRole('button', {
+      name: text('shell.studio.page.removeParameter'),
+    })
     expect(remove.querySelector('.anticon-delete')).not.toBeNull()
   })
 
@@ -1113,10 +1178,10 @@ describe('PageEditor parameters', () => {
       renderEditor(page(table, { parameters: [{ name: 'request', type: 'text' }] }))
 
       const row = screen.getByTestId(`${parameters}/0`)
-      const remove = within(row).getByRole('button', { name: 'Remove parameter' })
+      const remove = within(row).getByRole('button', { name: text('shell.studio.page.removeParameter') })
       expect(remove.querySelector('.anticon-delete')).not.toBeNull()
       expect(remove).toHaveStyle({ color: designTokensFor('dark').colour.dangerText })
-      expect(within(row).queryByRole('button', { name: 'Actions' })).toBeNull()
+      expect(within(row).queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
       await tabTo(remove)
 
       // Other tooltips the tab passed may stay open, so the one of Remove parameter is found among them.
@@ -1131,7 +1196,7 @@ describe('PageEditor parameters', () => {
 
     const item = screen.getByTestId(`${parameters}/0`)
     expect(within(item).getByTestId('studio-json-only')).toBeVisible()
-    expect(within(item).queryByRole('button', { name: 'Actions' })).toBeNull()
+    expect(within(item).queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
   })
 
   it('points to the JSON view when the parameters are not a list', () => {
@@ -1145,7 +1210,7 @@ describe('PageEditor taskInbox panel', () => {
   it('has the type and no other property', () => {
     renderEditor(page({ type: 'taskInbox' }))
 
-    expect(screen.getByRole('combobox', { name: 'Widget type' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: text('shell.studio.field.page.widgets.type') })).toBeInTheDocument()
     for (const key of ['entity', 'dataSource', 'form', 'process', 'actions']) {
       expect(screen.queryByTestId(`studio-field-/widgets/0/${key}`)).not.toBeInTheDocument()
     }
@@ -1239,14 +1304,17 @@ describe('PageEditor detail panel', () => {
   it('offers Add action and Add navigate action', () => {
     renderEditor(page({ type: 'detail', entity: 'PurchaseRequest', record: 'request', actions: [] }))
 
-    expect(screen.getByRole('button', { name: 'Add action' })).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Add navigate action' })).toBeVisible()
+    expect(screen.getByRole('button', { name: text('shell.studio.page.addAction') })).toBeVisible()
+    expect(screen.getByRole('button', { name: text('shell.studio.page.addNavigateAction') })).toBeVisible()
   })
 
   it('adds a new detail with an empty record', async () => {
     const onChange = renderEditor(page(table))
 
-    await chooseOption('detail', selectRoot(screen.getByRole('combobox', { name: 'Add widget' })))
+    await chooseOption(
+      'detail',
+      selectRoot(screen.getByRole('combobox', { name: text('shell.studio.page.addWidget') })),
+    )
     expect(onChange).toHaveBeenLastCalledWith('/widgets', [table, { type: 'detail', name: 'detail1', record: '' }])
   })
 
@@ -1355,7 +1423,7 @@ describe('PageEditor widget tree', () => {
     const remove = rowButton('/widgets/1', 'Delete')
     expect(remove.querySelector('.anticon-delete')).not.toBeNull()
     expect(remove).toHaveStyle({ color: designTokensFor('light').colour.dangerText })
-    expect(row('/widgets/1').queryByRole('button', { name: 'Actions' })).toBeNull()
+    expect(row('/widgets/1').queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
   })
 
   it('shows Move up, Move down and Delete as three icon buttons in that order, with no Actions menu', () => {
@@ -1368,7 +1436,7 @@ describe('PageEditor widget tree', () => {
     ).toEqual(['Move up', 'Move down', 'Delete'])
     expect(rowButton('/widgets/0', 'Move up').querySelector('.anticon-arrow-up')).not.toBeNull()
     expect(rowButton('/widgets/0', 'Move down').querySelector('.anticon-arrow-down')).not.toBeNull()
-    expect(row('/widgets/0').queryByRole('button', { name: 'Actions' })).toBeNull()
+    expect(row('/widgets/0').queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
   })
 
   it('shows the three icon buttons on every row, and no Actions menu', () => {
@@ -1378,7 +1446,7 @@ describe('PageEditor widget tree', () => {
       for (const name of ['Move up', 'Move down', 'Delete']) {
         expect(rowButton(pointer, name)).toBeInTheDocument()
       }
-      expect(row(pointer).queryByRole('button', { name: 'Actions' })).toBeNull()
+      expect(row(pointer).queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
     }
   })
 
@@ -1443,7 +1511,7 @@ describe('PageEditor widget tree', () => {
   })
 
   async function moveToOptions(pointer: string) {
-    await userEvent.click(row(pointer).getByRole('combobox', { name: 'Move to' }))
+    await userEvent.click(row(pointer).getByRole('combobox', { name: text('shell.studio.page.moveTo') }))
     return waitFor(() => {
       expect(shownDropdown()).not.toBeNull()
       return optionTexts(shownDropdown()!)
@@ -1470,7 +1538,7 @@ describe('PageEditor widget tree', () => {
 
   it('adds the default shape of each container at the end of the list', async () => {
     const onChange = renderEditor(page(inbox, { widgets: [inbox] }))
-    const adder = () => selectRoot(screen.getAllByRole('combobox', { name: 'Add widget' })[0])
+    const adder = () => selectRoot(screen.getAllByRole('combobox', { name: text('shell.studio.page.addWidget') })[0])
 
     await chooseOption('columns', adder())
     expect(onChange).toHaveBeenLastCalledWith('/widgets', [
@@ -1504,7 +1572,7 @@ describe('PageEditor widget tree', () => {
   it('adds a widget to the list inside a container', async () => {
     const onChange = renderEditor(tree())
     const list = screen.getByTestId('studio-widget-list-/widgets/0/columns/0/widgets')
-    const adder = within(list.parentElement!).getByRole('combobox', { name: 'Add widget' })
+    const adder = within(list.parentElement!).getByRole('combobox', { name: text('shell.studio.page.addWidget') })
 
     await chooseOption('table', selectRoot(adder))
     expect(onChange).toHaveBeenLastCalledWith('/widgets/0/columns/0/widgets', [
@@ -1515,7 +1583,9 @@ describe('PageEditor widget tree', () => {
 
   it('moves a top-level widget into a column with the keyboard alone', async () => {
     const onChange = renderEditor(tree())
-    const picker = within(screen.getByTestId('studio-widget-row-/widgets/1')).getByRole('combobox', { name: 'Move to' })
+    const picker = within(screen.getByTestId('studio-widget-row-/widgets/1')).getByRole('combobox', {
+      name: text('shell.studio.page.moveTo'),
+    })
 
     for (let presses = 0; presses < 60 && document.activeElement !== picker; presses++) {
       await userEvent.tab()
@@ -1539,10 +1609,12 @@ describe('PageEditor widget tree', () => {
 
     await userEvent.click(screen.getByTestId('studio-widget-/widgets/0'))
     const panel = screen.getByTestId('studio-field-/widgets/0')
-    const type = within(panel).getByRole('textbox', { name: 'Widget type' })
+    const type = within(panel).getByRole('textbox', { name: text('shell.studio.field.page.widgets.type') })
     expect(type).toHaveValue('columns')
     expect(type).toHaveAttribute('readonly')
-    expect(within(panel).queryByRole('combobox', { name: 'Widget type' })).not.toBeInTheDocument()
+    expect(
+      within(panel).queryByRole('combobox', { name: text('shell.studio.field.page.widgets.type') }),
+    ).not.toBeInTheDocument()
     expect(within(panel).queryByTestId('studio-json-only')).not.toBeInTheDocument()
     expect(within(panel).getByTestId('studio-field-/widgets/0/columns/0/width')).toBeVisible()
   })
@@ -1552,7 +1624,7 @@ describe('PageEditor widget tree', () => {
 
     await userEvent.click(screen.getByTestId('studio-widget-/widgets/0'))
     const panel = screen.getByTestId('studio-field-/widgets/0')
-    const type = within(panel).getByRole('textbox', { name: 'Widget type' })
+    const type = within(panel).getByRole('textbox', { name: text('shell.studio.field.page.widgets.type') })
     expect(type).toHaveValue('columns')
     expect(type).toHaveAttribute('readonly')
     expect(within(panel).getByTestId('studio-json-only')).toBeVisible()
@@ -1562,7 +1634,7 @@ describe('PageEditor widget tree', () => {
     renderEditor(tree())
 
     await userEvent.click(screen.getByTestId('studio-widget-/widgets/1'))
-    await userEvent.click(screen.getByRole('combobox', { name: 'Widget type' }))
+    await userEvent.click(screen.getByRole('combobox', { name: text('shell.studio.field.page.widgets.type') }))
     await waitFor(() =>
       expect(optionTexts(shownDropdown()!)).toEqual([
         'table',
@@ -1595,7 +1667,7 @@ describe('PageEditor kpi and chart panels', () => {
     }
     render(
       <ThemeModeProvider>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+        <TextProvider catalogs={[platformCatalog]} development={false}>
           <StudioNamesContext.Provider value={names}>
             <LabelTextsContext.Provider value={labelContext}>
               <Harness />
@@ -1644,26 +1716,28 @@ describe('PageEditor kpi and chart panels', () => {
     await chooseOption('urgentCount')
     expect(saved()).toMatchObject({ widgets: [{ dataSource: 'OpenTotals', measure: 'urgentCount' }] })
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add comparison' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.page.addComparison') }))
     expect(saved()).toMatchObject({ widgets: [{ comparison: { measure: '', label: { textKey: '' } } }] })
     expect(await listed('studio-field-/widgets/0/comparison/measure')).toEqual(['openCount', 'urgentCount'])
     await chooseOption('openCount')
     expect(saved()).toMatchObject({ widgets: [{ comparison: { measure: 'openCount' } }] })
 
     // Remove comparison removes one setting, so it stays a text button, not the trash icon.
-    expect(screen.getByRole('button', { name: 'Remove comparison' }).querySelector('.anticon-delete')).toBeNull()
-    await userEvent.click(screen.getByRole('button', { name: 'Remove comparison' }))
+    expect(
+      screen.getByRole('button', { name: text('shell.studio.page.removeComparison') }).querySelector('.anticon-delete'),
+    ).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.page.removeComparison') }))
     expect(saved()).not.toHaveProperty('widgets.0.comparison')
   })
 
   it('adds and removes the navigate action of a KPI', async () => {
     const saved = renderStateful(page(kpi))
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add navigate action' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.page.addNavigateAction') }))
     expect(saved()).toMatchObject({ widgets: [{ navigate: { type: 'navigate', page: '' } }] })
     expect(screen.getByTestId('studio-field-/widgets/0/navigate/page')).toBeVisible()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Remove navigate action' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.page.removeNavigate') }))
     expect(saved()).not.toHaveProperty('widgets.0.navigate')
   })
 
@@ -1688,7 +1762,7 @@ describe('PageEditor kpi and chart panels', () => {
     const saved = renderStateful(page(chart))
 
     expect(await itemAction(screen.getByTestId('studio-measure-0'), 'Remove measure')).toBeDisabled()
-    await userEvent.click(screen.getByRole('button', { name: 'Add measure' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.page.addMeasure') }))
     expect(saved()).toMatchObject({ widgets: [{ measures: [{ name: '' }, { name: '', label: { textKey: '' } }] }] })
     await userEvent.click(await itemAction(screen.getByTestId('studio-measure-0'), 'Remove measure'))
     expect(saved()).toMatchObject({ widgets: [{ measures: [{ name: '' }] }] })
@@ -1697,10 +1771,12 @@ describe('PageEditor kpi and chart panels', () => {
   it('draws Add measure as a secondary button on the Measures title row, and Remove measure as a trash icon in a measure', () => {
     renderEditor(page(chart))
 
-    const add = screen.getByRole('button', { name: 'Add measure' })
+    const add = screen.getByRole('button', { name: text('shell.studio.page.addMeasure') })
     expect(add.closest('legend')).not.toBeNull()
     expect(buttonVariant(add)).toBe('outlined')
-    const remove = within(screen.getByTestId('studio-measure-0')).getByRole('button', { name: 'Remove measure' })
+    const remove = within(screen.getByTestId('studio-measure-0')).getByRole('button', {
+      name: text('shell.studio.page.removeMeasure'),
+    })
     expect(remove.querySelector('.anticon-delete')).not.toBeNull()
   })
 
@@ -1818,7 +1894,7 @@ describe('PageEditor container panels', () => {
       columns: [columns.columns[0], columns.columns[1]].map((c) => ({ ...c, width: 4 })),
     })
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add column' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.page.addColumn') }))
     expect(onChange).toHaveBeenLastCalledWith('/widgets/0/columns', [
       { width: 4, widgets: [inbox] },
       { width: 4, widgets: [inbox], 'x-note': 'keep' },
@@ -1832,7 +1908,7 @@ describe('PageEditor container panels', () => {
   it('adds a column of width 1 when the widths use all of 12', async () => {
     const onChange = await open(columns)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add column' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.page.addColumn') }))
 
     expect(onChange.mock.lastCall![1]).toEqual([
       columns.columns[0],
@@ -1847,19 +1923,19 @@ describe('PageEditor container panels', () => {
       columns: [{ name: 'COLUMN1', width: 6, widgets: [] }],
     }
     let onChange = await open(named)
-    await userEvent.click(screen.getByRole('button', { name: 'Add column' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.page.addColumn') }))
     expect((onChange.mock.lastCall![1] as { name: string }[])[1].name).toBe('column2')
     cleanup()
 
     onChange = await open({ type: 'tabs', tabs: [{ name: 'Tab1', label: { textKey: '' }, widgets: [] }] })
-    await userEvent.click(screen.getByRole('button', { name: 'Add tab' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.page.addTab') }))
     expect((onChange.mock.lastCall![1] as { name: string }[])[1].name).toBe('tab2')
     cleanup()
 
     onChange = renderEditor(page({ ...table, rowActions: [{ type: 'navigate', name: 'NAVIGATE1', page: '' }] }))
     await userEvent.click(
       within(screen.getByTestId('studio-field-/widgets/0/rowActions')).getByRole('button', {
-        name: 'Add navigate action',
+        name: text('shell.studio.page.addNavigateAction'),
       }),
     )
     expect((onChange.mock.lastCall![1] as { name: string }[])[1].name).toBe('navigate2')
@@ -1874,18 +1950,22 @@ describe('PageEditor container panels', () => {
   it('draws Add column and Add tab as secondary buttons on their title rows, and a trash icon in each item', async () => {
     await open(columns)
 
-    const addColumn = screen.getByRole('button', { name: 'Add column' })
+    const addColumn = screen.getByRole('button', { name: text('shell.studio.page.addColumn') })
     expect(addColumn.closest('legend')).not.toBeNull()
     expect(buttonVariant(addColumn)).toBe('outlined')
-    const removeColumn = within(screen.getByTestId('studio-column-0')).getByRole('button', { name: 'Remove column' })
+    const removeColumn = within(screen.getByTestId('studio-column-0')).getByRole('button', {
+      name: text('shell.studio.page.removeColumn'),
+    })
     expect(removeColumn.querySelector('.anticon-delete')).not.toBeNull()
     cleanup()
 
     await open(tabs)
-    const addTab = screen.getByRole('button', { name: 'Add tab' })
+    const addTab = screen.getByRole('button', { name: text('shell.studio.page.addTab') })
     expect(addTab.closest('legend')).not.toBeNull()
     expect(buttonVariant(addTab)).toBe('outlined')
-    const removeTab = within(screen.getByTestId('studio-tab-0')).getByRole('button', { name: 'Remove tab' })
+    const removeTab = within(screen.getByTestId('studio-tab-0')).getByRole('button', {
+      name: text('shell.studio.page.removeTab'),
+    })
     expect(removeTab.querySelector('.anticon-delete')).not.toBeNull()
   })
 
@@ -1893,7 +1973,7 @@ describe('PageEditor container panels', () => {
     const onChange = await open(tabs)
 
     const label = within(screen.getByTestId('studio-field-/widgets/0/tabs/1/label'))
-    await userEvent.type(label.getByRole('textbox', { name: 'English' }), 'S')
+    await userEvent.type(label.getByRole('textbox', { name: text('shell.locale.en') }), 'S')
 
     expect(labelContext.onTextsChange).toHaveBeenCalledWith('/widgets/0/tabs/1/label', 'tabs.two', { en: 'S', vi: '' })
     expect(onChange).not.toHaveBeenCalled()
@@ -1911,7 +1991,7 @@ describe('PageEditor container panels', () => {
   it('adds a tab with an empty label and removes a tab, and disables Remove tab on the last one', async () => {
     const onChange = await open(tabs)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add tab' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.page.addTab') }))
     expect(onChange).toHaveBeenLastCalledWith('/widgets/0/tabs', [
       tabs.tabs[0],
       tabs.tabs[1],
@@ -1941,7 +2021,7 @@ describe('PageEditor container panels', () => {
     await open(section)
 
     const title = within(screen.getByTestId('studio-field-/widgets/0/title'))
-    expect(title.getByRole('textbox', { name: 'English' })).toHaveValue('Review')
+    expect(title.getByRole('textbox', { name: text('shell.locale.en') })).toHaveValue('Review')
     expect(title.queryByRole('textbox', { name: 'Vietnamese' })).toBeNull()
   })
 
@@ -1949,7 +2029,7 @@ describe('PageEditor container panels', () => {
     const onChange = await open(section)
 
     const collapsed = within(screen.getByTestId('studio-field-/widgets/0/collapsed')).getByRole('switch', {
-      name: 'Collapsed',
+      name: text('shell.studio.field.page.widgets.collapsed'),
     })
     expect(collapsed).not.toBeChecked()
     expect(collapsed).toHaveAccessibleDescription(
@@ -1963,7 +2043,7 @@ describe('PageEditor container panels', () => {
     const onChange = await open({ ...section, collapsed: true })
 
     const collapsed = within(screen.getByTestId('studio-field-/widgets/0/collapsed')).getByRole('switch', {
-      name: 'Collapsed',
+      name: text('shell.studio.field.page.widgets.collapsed'),
     })
     expect(collapsed).toBeChecked()
     await userEvent.click(collapsed)
@@ -1975,7 +2055,7 @@ describe('PageEditor container panels', () => {
     const width = within(screen.getByTestId('studio-field-/widgets/0/columns/1/width')).getByRole('spinbutton')
     await userEvent.clear(width)
     await userEvent.type(width, '4')
-    await userEvent.click(screen.getByRole('button', { name: 'Add column' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.page.addColumn') }))
     await userEvent.click(await itemAction(screen.getByTestId('studio-column-0'), 'Remove column'))
 
     const pointers = onChange.mock.calls.map(([pointer]) => pointer)
@@ -1989,7 +2069,7 @@ describe('PageEditor container panels', () => {
 
   it('keeps a key it does not show on a tab and on a section through an edit', async () => {
     const tabChange = await open(tabs)
-    await userEvent.click(screen.getByRole('button', { name: 'Add tab' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.page.addTab') }))
     expect(tabChange.mock.lastCall![1]).toContainEqual(tabs.tabs[1])
     await userEvent.click(await itemAction(screen.getByTestId('studio-tab-0'), 'Remove tab'))
     expect(tabChange.mock.lastCall![1]).toContainEqual(tabs.tabs[1])
@@ -1997,10 +2077,14 @@ describe('PageEditor container panels', () => {
 
     // An edit of a section is a write at one key of it, so the other keys stay in the saved file.
     const sectionChange = await open(section)
-    const key = within(screen.getByTestId('studio-field-/widgets/0/title')).getByRole('textbox', { name: 'English' })
+    const key = within(screen.getByTestId('studio-field-/widgets/0/title')).getByRole('textbox', {
+      name: text('shell.locale.en'),
+    })
     await userEvent.type(key, '!')
     await userEvent.click(
-      within(screen.getByTestId('studio-field-/widgets/0/collapsed')).getByRole('switch', { name: 'Collapsed' }),
+      within(screen.getByTestId('studio-field-/widgets/0/collapsed')).getByRole('switch', {
+        name: text('shell.studio.field.page.widgets.collapsed'),
+      }),
     )
     const pointers = sectionChange.mock.calls.map(([pointer]) => pointer)
     expect(pointers.filter((pointer) => !pointer.startsWith('/widgets/0/'))).toEqual([])
@@ -2011,7 +2095,7 @@ describe('PageEditor container panels', () => {
     const onChange = await open(section)
 
     const title = within(screen.getByTestId('studio-field-/widgets/0/title'))
-    await userEvent.type(title.getByRole('textbox', { name: 'English' }), '!')
+    await userEvent.type(title.getByRole('textbox', { name: text('shell.locale.en') }), '!')
 
     expect(labelContext.onTextsChange).toHaveBeenCalledWith('/widgets/0/title', 'pages.review.title', {
       en: 'Review!',
@@ -2024,7 +2108,9 @@ describe('PageEditor container panels', () => {
     const onChange = await open(section)
 
     await userEvent.click(
-      within(screen.getByTestId('studio-field-/widgets/0/collapsed')).getByRole('switch', { name: 'Collapsed' }),
+      within(screen.getByTestId('studio-field-/widgets/0/collapsed')).getByRole('switch', {
+        name: text('shell.studio.field.page.widgets.collapsed'),
+      }),
     )
 
     expect(onChange).toHaveBeenCalledTimes(1)
@@ -2054,7 +2140,7 @@ describe('PageEditor action selection', () => {
     const onChange = vi.fn()
     render(
       <ThemeModeProvider>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+        <TextProvider catalogs={[platformCatalog]} development={false}>
           <StudioNamesContext.Provider value={names}>
             <LabelTextsContext.Provider value={labelContext}>
               <PageEditor value={value} onChange={onChange} selected={selected} onSelect={onSelect} />
@@ -2113,7 +2199,7 @@ describe('PageEditor action selection', () => {
 
   it('selects the new start action of a form and the new navigate action of a KPI', async () => {
     const forms = renderSelecting(page({ ...form, actions: [] }), '/widgets/0')
-    await userEvent.click(screen.getByRole('button', { name: 'Add action' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.page.addAction') }))
     expect(forms.onSelect).toHaveBeenLastCalledWith('/widgets/0/actions/0')
     cleanup()
 
@@ -2121,7 +2207,7 @@ describe('PageEditor action selection', () => {
       page({ type: 'kpi', dataSource: '', measure: '', label: { textKey: '' } }),
       '/widgets/0',
     )
-    await userEvent.click(screen.getByRole('button', { name: 'Add navigate action' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.page.addNavigateAction') }))
     expect(kpi.onSelect).toHaveBeenLastCalledWith('/widgets/0/navigate')
   })
 
