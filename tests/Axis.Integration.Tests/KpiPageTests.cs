@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.RecordApiFixture;
 
@@ -61,8 +62,7 @@ public sealed class KpiPageTests(RecordApiFixture fixture) : IClassFixture<Recor
 
         using var response = await client.SendAsync(request, CancellationToken);
 
-        using var problem = await ReadProblemAsync(response, HttpStatusCode.Forbidden);
-        Assert.Equal("You have no grant for this action.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(response, ProblemTypes.NoGrant);
     }
 
     [Fact]

@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.RecordApiFixture;
 
@@ -17,7 +18,6 @@ public sealed class FileDownloadTests(RecordApiFixture fixture) : IClassFixture<
     private const string Receipt = "/api/apps/FilesApp/entities/Claim/fields/receipt/files";
     private const string Attachment = "/api/apps/FilesApp/entities/Claim/fields/attachments/file/files";
     private const string Pdf = "%PDF-1.7\n";
-    private const string NotFoundTitle = "No file has this id.";
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
@@ -62,8 +62,7 @@ public sealed class FileDownloadTests(RecordApiFixture fixture) : IClassFixture<
     private static async Task AssertNotFoundAsync(HttpClient client, string id)
     {
         using var response = await DownloadAsync(client, id);
-        using var problem = await ReadProblemAsync(response, HttpStatusCode.NotFound);
-        Assert.Equal(NotFoundTitle, problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(response, ProblemTypes.NotFound);
     }
 
     // A claim with a receipt and a child row file, both attached.

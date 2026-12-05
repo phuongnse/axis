@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Axis.Data.Naming;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.RecordApiFixture;
 
@@ -98,8 +99,7 @@ public sealed class RecordReferencesEndpointTests(RecordApiFixture fixture) : IC
         var bundleId = bundle.RootElement.GetProperty("id").GetString()!;
 
         using var refused = await DeleteAsync($"{Products}/{desk:D}");
-        using var problem = await ReadProblemAsync(refused, HttpStatusCode.Conflict);
-        Assert.Equal("Another record references this record.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(refused, ProblemTypes.StateConflict);
 
         Assert.True(fixture.Model.TryGetEntity("Bundle", out var entity));
         var junction = EntityNaming.QualifiedTable(EntityNaming.Junction(entity.Id, "products"));

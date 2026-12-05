@@ -6,6 +6,7 @@ using Axis.Data.Naming;
 using Axis.Data.Records;
 using Axis.Data.Tests;
 using Axis.Expressions.Tests;
+using Axis.Hosting.Problems;
 using Axis.Processes.Instances;
 using Axis.Processes.Records;
 using Axis.Processes.Work;
@@ -661,8 +662,7 @@ public sealed class RecordImportEndpointTests(RecordApiFixture fixture) : IClass
         using var refused = await CommitAsync(fixture.Client, Tickets, old.Id);
         using var accepted = await CommitAsync(fixture.Client, Tickets, fresh.Id);
 
-        using var problem = await ReadProblemAsync(refused, HttpStatusCode.Conflict);
-        Assert.Equal("The file of this import was deleted.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(refused, ProblemTypes.StateConflict);
         Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
         Assert.Equal(1L, (long)(await fixture.ScalarAsync(TenantA, $"SELECT count(*) FROM axis.process_work_items WHERE kind = '{RecordImports.CommitWorkItemKind}'"))!);
         Assert.Equal(1, await RunCommitsAsync());

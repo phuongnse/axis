@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.TaskApiFixture;
 
@@ -17,8 +18,6 @@ public sealed class PendingComputedRefusalTests(TaskApiFixture fixture) : IClass
 
     private const string Instances = "/api/apps/StepApp/processes/Decide/instances";
 
-    private const string PolicyTitle = "Your access to this entity cannot be checked while a field is being recomputed.";
-
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -31,8 +30,7 @@ public sealed class PendingComputedRefusalTests(TaskApiFixture fixture) : IClass
         using var refused = await SendAsync(maria, HttpMethod.Get, $"{Records}?sort=-doubled", TenantA);
 
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
-        using var problem = await ReadAsync(refused);
-        Assert.Equal("A field is being recomputed.", problem.RootElement.GetProperty("title").GetString());
+        using var problem = await RecordApiFixture.ReadProblemAsync(refused, ProblemTypes.FieldRecomputing);
         Assert.Contains("doubled", problem.RootElement.GetProperty("errors").GetProperty("sort")[0].GetString(), StringComparison.Ordinal);
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(maria, HttpMethod.Get, Records, TenantA)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await SendAsync(maria, HttpMethod.Get, $"{Records}?sort=-divisor", TenantA)).StatusCode);
@@ -54,8 +52,7 @@ public sealed class PendingComputedRefusalTests(TaskApiFixture fixture) : IClass
         using var refused = await SendAsync(maria, HttpMethod.Get, $"{Records}?filter={onPending}", TenantA);
 
         Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
-        using var problem = await ReadAsync(refused);
-        Assert.Equal("A field is being recomputed.", problem.RootElement.GetProperty("title").GetString());
+        using var problem = await RecordApiFixture.ReadProblemAsync(refused, ProblemTypes.FieldRecomputing);
         Assert.Contains("doubled", problem.RootElement.GetProperty("errors").GetProperty("filter")[0].GetString(), StringComparison.Ordinal);
         using var refusedExport = await SendAsync(maria, HttpMethod.Get, $"{Records}/export?format=csv&filter={onPending}", TenantA);
         Assert.Equal(HttpStatusCode.Conflict, refusedExport.StatusCode);
@@ -226,8 +223,7 @@ public sealed class PendingComputedRefusalTests(TaskApiFixture fixture) : IClass
     private static async Task AssertPolicyConflictAsync(HttpResponseMessage response)
     {
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        using var problem = await ReadAsync(response);
-        Assert.Equal(PolicyTitle, problem.RootElement.GetProperty("title").GetString());
+        using var problem = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.AccessCheckPending);
         Assert.False(problem.RootElement.TryGetProperty("errors", out _));
     }
 

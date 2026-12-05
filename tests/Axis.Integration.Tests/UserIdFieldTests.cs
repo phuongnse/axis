@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.TaskApiFixture;
 
@@ -45,13 +46,11 @@ public sealed class UserIdFieldTests(TaskApiFixture fixture) : IClassFixture<Tas
         {
             using var client = fixture.CreateClient().SignedInAs(user);
             using var denied = await GetAsync(client, TenantA, Manager + "?search=quill");
-            using var problem = await RecordApiFixture.ReadProblemAsync(denied, HttpStatusCode.Forbidden);
-            Assert.Equal("You have no grant for this action.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(denied, ProblemTypes.NoGrant);
         }
 
         using var anonymous = await GetAsync(fixture.CreateClient(), TenantA, Manager + "?search=quill");
-        using var anonymousProblem = await RecordApiFixture.ReadProblemAsync(anonymous, HttpStatusCode.Unauthorized);
-        Assert.Equal("Sign in to read or write this data.", anonymousProblem.RootElement.GetProperty("title").GetString());
+        using var anonymousProblem = await RecordApiFixture.ReadProblemAsync(anonymous, ProblemTypes.AuthenticationRequired);
     }
 
     [Theory]

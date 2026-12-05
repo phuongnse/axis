@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Axis.Data.Naming;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.SampleAppFixture;
 using static Axis.Server.Tests.Polling;
@@ -189,9 +190,8 @@ public sealed class PurchaseRequestConcurrencyTests(SampleAppFixture fixture) : 
 
         var winner = Assert.Single(new[] { ("finance-reviewer", first), ("reviewer", second) }, pair => pair.Item2.StatusCode == HttpStatusCode.OK).Item1;
         var loser = first.StatusCode == HttpStatusCode.OK ? second : first;
-        using (var problem = await RecordApiFixture.ReadProblemAsync(loser, HttpStatusCode.Conflict))
+        using (var _ = await RecordApiFixture.ReadProblemAsync(loser, ProblemTypes.StateConflict))
         {
-            Assert.Equal("This task is already completed.", problem.RootElement.GetProperty("title").GetString());
         }
 
         Assert.Equal(winner, await fixture.ScalarAsync("SELECT completed_by FROM axis.process_tasks WHERE id = @task", ("task", task)));

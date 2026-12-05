@@ -5,6 +5,7 @@ using System.Text.Json;
 using Axis.Configuration.Model;
 using Axis.Data.DataSources;
 using Axis.Data.Records;
+using Axis.Hosting.Problems;
 using Axis.Policy;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.RecordApiFixture;
@@ -21,8 +22,6 @@ namespace Axis.Integration.Tests;
 /// </summary>
 public sealed class DataSourcePolicyTests(RecordApiFixture fixture) : IClassFixture<RecordApiFixture>
 {
-    private const string ForbiddenTitle = "You have no grant for this action.";
-
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
     [Fact]
@@ -75,7 +74,8 @@ public sealed class DataSourcePolicyTests(RecordApiFixture fixture) : IClassFixt
         await InsertItemAsync("Desk", active: true, status: "open");
         using var client = fixture.CreateClient().SignedInAs(user);
 
-        await AssertProblemAsync(await SendAsync(client, Path(dataSource)), HttpStatusCode.Forbidden, ForbiddenTitle);
+        using var denied = await SendAsync(client, Path(dataSource));
+        using var _ = await ReadProblemAsync(denied, ProblemTypes.NoGrant);
     }
 
     [Fact]
@@ -195,8 +195,7 @@ public sealed class DataSourcePolicyTests(RecordApiFixture fixture) : IClassFixt
 
         using (var response = await SendAsync(faye, Path("ActiveItems")))
         {
-            using var problem = await ReadProblemAsync(response, HttpStatusCode.BadRequest);
-            Assert.Equal("The data source filter could not be evaluated for these rows.", problem.RootElement.GetProperty("title").GetString());
+            using var problem = await ReadProblemAsync(response, ProblemTypes.InvalidRequest);
             Assert.False(problem.RootElement.TryGetProperty("items", out _));
         }
 
@@ -229,15 +228,6 @@ public sealed class DataSourcePolicyTests(RecordApiFixture fixture) : IClassFixt
 
     private static List<Guid> RowIds(JsonDocument page) =>
         [.. page.RootElement.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetGuid()).Order()];
-
-    private static async Task AssertProblemAsync(HttpResponseMessage response, HttpStatusCode status, string title)
-    {
-        using (response)
-        {
-            using var problem = await ReadProblemAsync(response, status);
-            Assert.Equal(title, problem.RootElement.GetProperty("title").GetString());
-        }
-    }
 
     private static async Task<HttpResponseMessage> SendAsync(HttpClient client, string path)
     {

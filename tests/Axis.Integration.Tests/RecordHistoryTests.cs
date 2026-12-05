@@ -1,6 +1,7 @@
 using System.Net;
 using System.Text.Json;
 using Axis.Data.Audit;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.TaskApiFixture;
 
@@ -215,19 +216,18 @@ public sealed class RecordHistoryTests(TaskApiFixture fixture) : IClassFixture<T
         var onlyA = await CreateAsync(maria, TenantA, """{ "values": { "title": "Only A" } }""");
         using var request = RecordApiFixture.Request($"{Records}/{onlyA:D}/history", Host(TenantB));
         using var response = await fiona.SendAsync(request, CancellationToken);
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.NotFound);
-        Assert.Equal("No record has this id.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.NotFound);
     }
 
     [Theory]
-    [InlineData(Records + "/0192f4b1-7a2c-7d3e-8f40-5b6c7d8e9f01/history", HttpStatusCode.NotFound, "No record has this id.", "")]
-    [InlineData(Records + "/not-a-uuid/history", HttpStatusCode.NotFound, "No record has this id.", "")]
-    [InlineData(Records + "/not-a-uuid/history?pageSize=0", HttpStatusCode.NotFound, "No record has this id.", "")]
-    [InlineData("/api/apps/StepApp/entities/Nope/records/0192f4b1-7a2c-7d3e-8f40-5b6c7d8e9f01/history", HttpStatusCode.NotFound, "The application has no entity with this name.", "")]
-    [InlineData("/api/apps/NoSuchApp/entities/Request/records/0192f4b1-7a2c-7d3e-8f40-5b6c7d8e9f01/history", HttpStatusCode.NotFound, "No application is active under this name.", "")]
-    [InlineData("{record}/history?pageSize=0", HttpStatusCode.BadRequest, null, "pageSize")]
-    [InlineData("{record}/history?page=0&pageSize=101", HttpStatusCode.BadRequest, null, "page,pageSize")]
-    public async Task An_unknown_record_is_404_and_invalid_paging_is_400(string path, HttpStatusCode status, string? title, string keys)
+    [InlineData(Records + "/0192f4b1-7a2c-7d3e-8f40-5b6c7d8e9f01/history", "not-found", "")]
+    [InlineData(Records + "/not-a-uuid/history", "not-found", "")]
+    [InlineData(Records + "/not-a-uuid/history?pageSize=0", "not-found", "")]
+    [InlineData("/api/apps/StepApp/entities/Nope/records/0192f4b1-7a2c-7d3e-8f40-5b6c7d8e9f01/history", "not-found", "")]
+    [InlineData("/api/apps/NoSuchApp/entities/Request/records/0192f4b1-7a2c-7d3e-8f40-5b6c7d8e9f01/history", "not-found", "")]
+    [InlineData("{record}/history?pageSize=0", "invalid-request", "pageSize")]
+    [InlineData("{record}/history?page=0&pageSize=101", "invalid-request", "page,pageSize")]
+    public async Task An_unknown_record_is_404_and_invalid_paging_is_400(string path, string type, string keys)
     {
         using var client = fixture.CreateClient().SignedInAs("maria");
         if (path.StartsWith("{record}", StringComparison.Ordinal))
@@ -239,11 +239,8 @@ public sealed class RecordHistoryTests(TaskApiFixture fixture) : IClassFixture<T
         using var request = RecordApiFixture.Request(path, Host(TenantA));
         using var response = await client.SendAsync(request, CancellationToken);
 
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, status);
-        if (title is not null)
-        {
-            Assert.Equal(title, problem.RootElement.GetProperty("title").GetString());
-        }
+        var problemType = ProblemTypes.All.Single(known => known.Name == type);
+        using var problem = await RecordApiFixture.ReadProblemAsync(response, problemType);
 
         if (keys.Length > 0)
         {

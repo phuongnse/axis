@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.RecordApiFixture;
 
@@ -63,8 +64,8 @@ public sealed class KpiPageParameterTests(RecordApiFixture fixture) : IClassFixt
         using var page = await GetAsync("rita", "/api/sites/records/pages/itemdepartmentkpi", HttpStatusCode.Forbidden);
         using var rows = await GetAsync("rita", $"{Rows}?inDepartment={sales:D}", HttpStatusCode.Forbidden);
 
-        Assert.Equal("You have no grant for this action.", page.RootElement.GetProperty("title").GetString());
-        Assert.Equal("You have no grant for this action.", rows.RootElement.GetProperty("title").GetString());
+        Assert.Equal(ProblemTypes.NoGrant.TypeUri, page.RootElement.GetProperty("type").GetString());
+        Assert.Equal(ProblemTypes.NoGrant.TypeUri, rows.RootElement.GetProperty("type").GetString());
     }
 
     private static string TotalRow(JsonDocument rows) =>

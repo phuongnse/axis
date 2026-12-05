@@ -3,6 +3,7 @@ using System.Text.Json;
 using Axis.Configuration.Releases;
 using Axis.Data.Naming;
 using Axis.Data.Records;
+using Axis.Hosting.Problems;
 using Axis.Processes.Instances;
 using Axis.Processes.Storage;
 using Axis.Server.Tests;
@@ -17,8 +18,6 @@ namespace Axis.Integration.Tests;
 /// </summary>
 public sealed class RecordDeleteRunningProcessTests(ProcessStartFixture fixture) : IClassFixture<ProcessStartFixture>
 {
-    private const string Title = "A running process works on this record.";
-
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
     [Theory]
@@ -34,9 +33,8 @@ public sealed class RecordDeleteRunningProcessTests(ProcessStartFixture fixture)
         using var response = await DeleteAsync(client, subject);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        var raw = await response.Content.ReadAsStringAsync(CancellationToken);
-        using var body = JsonDocument.Parse(raw);
-        Assert.Equal(Title, body.RootElement.GetProperty("title").GetString());
+        using var body = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.StateConflict);
+        var raw = body.RootElement.GetRawText();
         Assert.DoesNotContain("Submit", raw, StringComparison.Ordinal);
         Assert.Equal(1L, await CountRecordAsync(subject));
     }

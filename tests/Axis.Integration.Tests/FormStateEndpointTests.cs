@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.RecordApiFixture;
 
@@ -100,8 +101,7 @@ public sealed class FormStateEndpointTests(RecordApiFixture fixture) : IClassFix
 
         using var response = await SendAsync(manager, """{ "recordId": null, "values": {}, "touched": [] }""");
 
-        using var problem = await ReadProblemAsync(response, HttpStatusCode.Forbidden);
-        Assert.Equal("You have no grant for this action.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(response, ProblemTypes.NoGrant);
     }
 
     [Fact]
@@ -111,8 +111,7 @@ public sealed class FormStateEndpointTests(RecordApiFixture fixture) : IClassFix
 
         using var response = await SendAsync(rita, "[]");
 
-        using var problem = await ReadProblemAsync(response, HttpStatusCode.Forbidden);
-        Assert.Equal("You have no grant for this action.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(response, ProblemTypes.NoGrant);
     }
 
     [Fact]
@@ -127,11 +126,9 @@ public sealed class FormStateEndpointTests(RecordApiFixture fixture) : IClassFix
         using var allowed = await SendAsync(fern, $$"""{ "recordId": "{{shown:D}}", "values": {}, "touched": [] }""");
         using var missing = await SendAsync(fern, $$"""{ "recordId": "{{Guid.NewGuid():D}}", "values": {}, "touched": [] }""");
 
-        using var problem = await ReadProblemAsync(refused, HttpStatusCode.NotFound);
-        Assert.Equal("No record has this id.", problem.RootElement.GetProperty("title").GetString());
+        using var refusedProblem = await ReadProblemAsync(refused, ProblemTypes.NotFound);
         Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
-        using var missingProblem = await ReadProblemAsync(missing, HttpStatusCode.NotFound);
-        Assert.Equal("No record has this id.", missingProblem.RootElement.GetProperty("title").GetString());
+        using var missingProblem = await ReadProblemAsync(missing, ProblemTypes.NotFound);
     }
 
     [Fact]
@@ -148,9 +145,8 @@ public sealed class FormStateEndpointTests(RecordApiFixture fixture) : IClassFix
 
         using var signIn = await ReadProblemAsync(unauthorized, HttpStatusCode.Unauthorized);
         using var type = await ReadProblemAsync(unsupported, HttpStatusCode.UnsupportedMediaType);
-        using var form = await ReadProblemAsync(unknownForm, HttpStatusCode.NotFound);
+        using var _ = await ReadProblemAsync(unknownForm, ProblemTypes.NotFound);
         using var app = await ReadProblemAsync(unknownApp, HttpStatusCode.NotFound);
-        Assert.Equal("The application has no form with this name.", form.RootElement.GetProperty("title").GetString());
     }
 
     [Theory]

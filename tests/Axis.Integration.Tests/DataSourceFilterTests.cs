@@ -7,6 +7,7 @@ using Axis.Data.DataSources;
 using Axis.Expressions.Evaluation;
 using Axis.Expressions.Parsing;
 using Axis.Expressions.Typing;
+using Axis.Hosting.Problems;
 using Npgsql;
 using static Axis.Integration.Tests.RecordApiFixture;
 
@@ -264,8 +265,7 @@ public sealed class DataSourceFilterTests(RecordApiFixture fixture) : IClassFixt
         using var request = Request("/api/apps/RecordsApp/data-sources/ItemsOverflow/rows", HostA);
         using var response = await fixture.Client.SendAsync(request, CancellationToken);
 
-        using var problem = await ReadProblemAsync(response, HttpStatusCode.BadRequest);
-        Assert.Equal("The data source filter could not be evaluated for these rows.", problem.RootElement.GetProperty("title").GetString());
+        using var problem = await ReadProblemAsync(response, ProblemTypes.InvalidRequest);
         Assert.False(problem.RootElement.TryGetProperty("errors", out _));
         Assert.DoesNotContain("quantity", problem.RootElement.GetRawText(), StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("overflow", problem.RootElement.GetRawText(), StringComparison.OrdinalIgnoreCase);

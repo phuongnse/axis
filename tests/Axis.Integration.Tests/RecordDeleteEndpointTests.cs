@@ -29,8 +29,7 @@ public sealed class RecordDeleteEndpointTests(RecordApiFixture fixture) : IClass
         foreach (var missing in new[] { Guid.NewGuid().ToString("D"), "not-a-guid", id.ToString("D") })
         {
             using var missingResponse = await DeleteAsync($"{Items}/{missing}", HostA);
-            using var problem = await ReadProblemAsync(missingResponse, HttpStatusCode.NotFound);
-            Assert.Equal("No record has this id.", problem.RootElement.GetProperty("title").GetString());
+            using var problem = await ReadProblemAsync(missingResponse, ProblemTypes.NotFound);
             Assert.Equal(ProblemTypes.NotFound.TypeUri, problem.RootElement.GetProperty("type").GetString());
         }
     }
@@ -44,8 +43,7 @@ public sealed class RecordDeleteEndpointTests(RecordApiFixture fixture) : IClass
 
         using var response = await DeleteAsync($"{Departments}/{department:D}", HostA);
 
-        using var problem = await ReadProblemAsync(response, HttpStatusCode.Conflict);
-        Assert.Equal("Another record references this record.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ReadProblemAsync(response, ProblemTypes.StateConflict);
         using var record = await GetJsonAsync($"{Departments}/{department:D}", HostA);
         Assert.Equal("\"Sales\"", record.RootElement.GetProperty("values").GetProperty("name").GetRawText());
     }
