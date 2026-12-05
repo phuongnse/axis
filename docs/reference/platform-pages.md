@@ -13,7 +13,7 @@ Keycloak's account console client and removes `manage-account` from the realm's 
 
 ### Tabs
 
-The page is titled "Your account" ("Tài khoản của bạn"), from `shell.account.title`, and the account
+The page is titled "Account" ("Tài khoản"), from `shell.account.title`, and the account
 menu's entry that opens it reads the same. It has two tabs:
 
 - **Security** (`shell.account.tabs.security`). Holds Change password, Authenticators and Sessions, as the

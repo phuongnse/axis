@@ -91,7 +91,7 @@ describe('the design-system shell states', () => {
   const state = (caption: string) => previews.shell.find((candidate) => candidate.caption === caption)!
 
   it.each([
-    ['Account page', 'Your account', 'button', 'End all other sessions'],
+    ['Account page', text('shell.account.title'), 'button', 'End all other sessions'],
     ['Users page', 'Users', 'link', 'Priya Raman'],
     ['User page', 'Priya Raman', 'heading', 'Priya Raman'],
   ] as const)(

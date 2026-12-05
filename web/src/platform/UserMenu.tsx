@@ -19,7 +19,7 @@ function initials(displayName: string): string {
 /**
  * The account button in the shell header. With nobody signed in, it is a sign-in button that goes
  * to the identity provider and back to the current page. With someone signed in, it shows their
- * initials on an avatar, their name and a caret, with a menu. Its Your account entry opens the account page. Its sign-out entry ends the
+ * initials on an avatar, their name and a caret, with a menu. Its Account entry opens the account page. Its sign-out entry ends the
  * session, then sends the browser to the identity provider's sign-out page. It renders nothing while
  * the user loads, when loading fails, or with nobody signed in on the home page, which starts sign-in or shows a sign-in card.
  */
@@ -45,7 +45,7 @@ export function UserMenu() {
     )
   }
 
-  // Your account is the menu's one choice, marked while the account page is open. Sign out is an action
+  // Account is the menu's one choice, marked while the account page is open. Sign out is an action
   // after a divider.
   const menu = menuOf(
     [

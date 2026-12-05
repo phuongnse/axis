@@ -221,7 +221,7 @@ describe('a menu marks its current choice on the selected tint', () => {
   const { colour } = designTokensFor('light')
   const tint = theme.getDesignToken(antThemeFor('light')).controlItemBgActive
 
-  it('marks Your account on the account page as a link to it, with Sign out after a divider', async () => {
+  it('marks Account on the account page as a link to it, with Sign out after a divider', async () => {
     renderInTheme(<UserMenu />, '/account')
 
     await userEvent.click(await screen.findByRole('button', { name: 'Requester User' }))
@@ -239,7 +239,7 @@ describe('a menu marks its current choice on the selected tint', () => {
     expect(entries).toEqual([text('shell.account.title'), 'divider', text('shell.account.signOut')])
   })
 
-  it('does not mark Your account away from the account page', async () => {
+  it('does not mark Account away from the account page', async () => {
     renderInTheme(<UserMenu />, '/studio')
 
     await userEvent.click(await screen.findByRole('button', { name: 'Requester User' }))

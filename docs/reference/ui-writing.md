@@ -85,6 +85,11 @@ Each kind of text has its own shape, the same on every screen:
 
 A label, a title and a button take sentence case in English: "Display field", not "Display Field".
 
+A page title, a section heading and a field label name the thing directly, with no "Your" / "của bạn": "Account" /
+"Tài khoản", "Request" / "Yêu cầu", not "Your account", as the tabs Security and Notifications do. A sentence or an
+email subject keeps "your" where it needs it, such as "Your session has ended" or "Your daily digest", as
+[Vietnamese](#vietnamese) says for "của bạn".
+
 A label or a column title does not repeat what its section, table, row or dialog is about: the Fields table's columns
 are Name, Label and Type, not Field name, Field label and Field type, and a step's settings say Name, not Step name. An
 accessible name that no visible heading explains, such as an input's `aria-label` in a row with no title, keeps the

@@ -190,7 +190,7 @@ bar, never in the heading. Only the request's author sees its actions.
 | --------------------------------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | AI writes the plan                            | AI is writing the plan                                   | none                                                                                                              | Drop…                                                               |
 | The plan waits, for its author                | Plan ready for your approval                             | Approve plan                                                                                                      | Drop…, Change the plan…                                             |
-| The plan waits with questions, for its author | "1 question to answer", or "<n> questions to answer"     | Answer…, which opens the reply as "Your answers"                                                                  | Drop…                                                               |
+| The plan waits with questions, for its author | "1 question to answer", or "<n> questions to answer"     | Answer…, which opens the reply as "Answers"                                                                       | Drop…                                                               |
 | The plan waits, for anyone else               | Waiting for its author's approval                        | none                                                                                                              | none                                                                |
 | AI works, checks or reviews                   | AI is working on it                                      | none                                                                                                              | Drop…                                                               |
 | AI waits for an outside app _(planned for M35)_ | The app's line, as [below](#an-outside-apps-request) gives it | none                                                                                                         | Drop…                                                               |
@@ -202,7 +202,7 @@ bar, never in the heading. Only the request's author sees its actions.
 | Failed                                        | AI could not finish                                      | Send again, which sends its words and its auto-accept choice as a new request, and opens it                       | Drop…                                                               |
 | Accepted                                      | Accepted. Live once published                            | none                                                                                                              | none                                                                |
 | Dropped                                       | Dropped. Nothing changed                                 | none                                                                                                              | none                                                                |
-| AI asks a question _(planned for M35)_        | "AI has a question for you"                              | Answer…, which opens the reply as "Your answer"                                                                   | Drop…                                                               |
+| AI asks a question _(planned for M35)_        | "AI has a question for you"                              | Answer…, which opens the reply as "Answer"                                                                        | Drop…                                                               |
 | AI waits for the usage limit _(planned for M35)_ | "Paused until <time>. AI carries on then"             | none                                                                                                              | Drop…                                                               |
 | The parts run _(planned for M35)_             | "<n> of <m> parts are done"                              | none                                                                                                              | Drop…                                                               |
 | The plan found no change _(planned for M35)_  | "No change needed"                                       | none                                                                                                              | none                                                                |
@@ -215,10 +215,10 @@ to 2,000 characters, and its dialog has Cancel. A failure shows inside the dialo
 - **Change the plan…** is a secondary action for a plan that waits with no questions. Its `medium` dialog,
   "Change the plan", asks "What should the plan do differently?", and its button is **Ask for a new plan**.
 - **Answering a question** _(planned for M35)_. **Answer…** is the main action while AI waits for an answer. Its `medium` dialog, "Answer AI's question",
-  asks for "Your answer", and its button is **Send the answer**. It sends the answer route, see
+  asks for "Answer", and its button is **Send the answer**. It sends the answer route, see
   [authoring requests on NexKit's engine](authoring-request-engine.md#what-the-engine-adds).
 - **Answer…** is the main action while the plan has questions. Its `medium` dialog, "Answer the plan's
-  questions", asks for "Your answers". Its help says "AI writes the plan again with your answers, and you
+  questions", asks for "Answers". Its help says "AI writes the plan again with your answers, and you
   approve it." Its button is **Ask for a new plan**, and it sends the answers as a change of plan.
 - **Ask for other changes…** is a secondary action for a ready draft with no conflict. Its `medium` dialog,
   "Ask for other changes", asks "What should AI change?". Its help says "AI works on the same draft with your
@@ -524,7 +524,7 @@ changed what and can undo it.
 
 A tenant administrator manages outside MCP clients, see
 [client registration](mcp-server.md#client-registration). The request panel ends, under a rule, with
-**Use your own AI app**. Under it, in `textMuted`, comes the sentence "An AI app that supports MCP can work
+**External AI app**. Under it, in `textMuted`, comes the sentence "An AI app that supports MCP can work
 on your applications once your administrator allows it. Give it this address:". The address, in code style,
 `https://<tenant host>/mcp`, with a copy button, ends that line, right after "Give it this address:".
 

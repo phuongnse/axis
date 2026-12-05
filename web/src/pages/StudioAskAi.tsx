@@ -28,7 +28,7 @@ type Values = { text: string; autoAccept?: boolean }
  * value. After a send, the field is empty, the panel stays open and the main area opens the request's address,
  * `/studio?app=<application>&view=requests&request=<id>`. An empty request is refused on click, with a message under the
  * field. A failed send shows one error message above the form, and a server that does not answer starts the reconnect.
- * The panel has no list of requests and no count. It ends, under a rule, with "Use your own AI app" and the MCP address
+ * The panel has no list of requests and no count. It ends, under a rule, with "External AI app" and the MCP address
  * of the page's host with a copy button, see docs/reference/ai-authoring-in-studio.md#connected-apps. `onClose` runs
  * from the close button.
  */
