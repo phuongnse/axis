@@ -1,10 +1,10 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import type { StudioRevision, StudioRevisionChange } from '../platform/studio'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
+import { platformCatalog, text } from '../test/texts'
 import { StudioRevisionPage } from './StudioHistory'
 
 const application = 'PurchaseRequests'
@@ -38,7 +38,7 @@ function renderPage() {
   render(
     <MemoryRouter>
       <ThemeModeProvider>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+        <TextProvider catalogs={[platformCatalog]} development={false}>
           <StudioRevisionPage application={application} revisionId="r1" resources={[]} />
         </TextProvider>
       </ThemeModeProvider>
@@ -63,13 +63,12 @@ describe('StudioRevisionPage', () => {
 
     const heading = within(await screen.findByTestId('page-heading'))
     expect(heading.getByRole('heading', { level: 1, name: 'Added the supplier field' })).toBeVisible()
-    expect(heading.getByText('Revision')).toBeVisible()
-    expect(fact('Who').getByText('Linh Nguyen')).toBeVisible()
-    expect(fact('When').getByText((_, element) => element?.tagName === 'TIME')).toHaveAttribute(
-      'datetime',
-      revision.time,
-    )
-    expect(fact('Through').getByText('Studio')).toBeVisible()
+    expect(heading.getByText(text('shell.studio.revision.kind'))).toBeVisible()
+    expect(fact(text('shell.studio.history.who')).getByText('Linh Nguyen')).toBeVisible()
+    expect(
+      fact(text('shell.studio.history.when')).getByText((_, element) => element?.tagName === 'TIME'),
+    ).toHaveAttribute('datetime', revision.time)
+    expect(fact(text('shell.studio.history.through')).getByText(text('shell.studio.title'))).toBeVisible()
   })
 
   it('links the author to the user page for a reader who may administer users', async () => {
@@ -84,7 +83,7 @@ describe('StudioRevisionPage', () => {
     renderPage()
 
     await screen.findByTestId('studio-section-facts')
-    expect(fact('Who').getByText('Linh Nguyen')).toBeVisible()
+    expect(fact(text('shell.studio.history.who')).getByText('Linh Nguyen')).toBeVisible()
     // /api/me has answered once the page stays without a link.
     await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/me', expect.anything()))
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
@@ -122,8 +121,8 @@ describe('StudioRevisionPage', () => {
     renderPage()
 
     await screen.findByTestId('studio-section-facts')
-    expect(fact('Who').getByText('System')).toBeVisible()
+    expect(fact(text('shell.studio.history.who')).getByText(text('shell.studio.releases.system'))).toBeVisible()
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
-    expect(screen.queryByText('Through')).not.toBeInTheDocument()
+    expect(screen.queryByText(text('shell.studio.history.through'))).not.toBeInTheDocument()
   })
 })

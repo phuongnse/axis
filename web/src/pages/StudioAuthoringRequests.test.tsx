@@ -2,10 +2,10 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import type { AuthoringRequest, AuthoringRequestState } from '../platform/studio'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
+import { platformCatalog, text } from '../test/texts'
 import { StudioAuthoringRequests } from './StudioAuthoringRequests'
 
 const application = 'PurchaseRequests'
@@ -66,7 +66,7 @@ function renderRequests(address = '/studio?app=PurchaseRequests&view=requests') 
   render(
     <MemoryRouter initialEntries={[address]}>
       <ThemeModeProvider>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+        <TextProvider catalogs={[platformCatalog]} development={false}>
           <StudioAuthoringRequests application={application} />
           <Location />
         </TextProvider>
@@ -103,9 +103,9 @@ describe('StudioAuthoringRequests', () => {
     renderRequests()
 
     const [waiting, fixing] = await screen.findAllByTestId('studio-ai-requests-state')
-    expect(waiting).toHaveTextContent('Awaiting approval')
+    expect(waiting).toHaveTextContent(text('shell.studio.aiRequest.state.awaitingApproval'))
     expect(waiting).toHaveAttribute('data-tone', 'attention')
-    expect(fixing).toHaveTextContent('Working')
+    expect(fixing).toHaveTextContent(text('shell.studio.aiRequest.state.working'))
     expect(fixing).toHaveAttribute('data-tone', 'neutral')
   })
 
@@ -133,7 +133,7 @@ describe('StudioAuthoringRequests', () => {
     expect(query.get('sort')).toBe('-state')
     expect(query.get('page')).toBe('2')
     expect(query.get('pageSize')).toBe('50')
-    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveValue('cost')
+    expect(screen.getByRole('searchbox', { name: text('shell.table.search') })).toHaveValue('cost')
   })
 
   it('keeps a search typed in the Search box in the address and asks the server again', async () => {
@@ -141,7 +141,7 @@ describe('StudioAuthoringRequests', () => {
     renderRequests()
     await screen.findByText('Cost centre')
 
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Search' }), 'report{Enter}')
+    await userEvent.type(screen.getByRole('searchbox', { name: text('shell.table.search') }), 'report{Enter}')
 
     await vi.waitFor(() => expect(requested()).toContain(`${path}?search=report`))
     expect(screen.getByTestId('location')).toHaveTextContent('search=report')

@@ -10,7 +10,7 @@ import {
   type StudioRevisionChange,
 } from '../platform/studio'
 import { TextProvider } from '../platform/TextProvider'
-import { platformCatalog } from '../test/texts'
+import { platformCatalog, text } from '../test/texts'
 import { designTokensFor } from '../platform/designTokens'
 import { ThemeModeProvider } from '../platform/theme'
 import { StudioChanges, type StudioChangedFile } from './StudioChanges'
@@ -164,8 +164,8 @@ describe('StudioChanges', () => {
 
     const added = fileSection('roles/approver.json')
     expect(within(added).getByText('Approver')).toBeVisible()
-    expect(within(added).getByText('Role')).toBeVisible()
-    expect(within(added).getByText('Added')).toBeVisible()
+    expect(within(added).getByText(text('shell.studio.nav.kindOne.role'))).toBeVisible()
+    expect(within(added).getByText(text('shell.studio.overview.change.added'))).toBeVisible()
     expect(await within(added).findByRole('textbox', { name: 'Approver' })).toBeVisible()
     expect(added.querySelector('.cm-removedFile')).toBeNull()
     expect(added.querySelector('.cm-changedLine')).toHaveTextContent('{')
@@ -173,14 +173,14 @@ describe('StudioChanges', () => {
 
     const changed = fileSection('roles/buyer.json')
     expect(within(changed).getByText('Buyer')).toBeVisible()
-    expect(within(changed).getByText('Role')).toBeVisible()
-    expect(within(changed).getByText('Changed')).toBeVisible()
+    expect(within(changed).getByText(text('shell.studio.nav.kindOne.role'))).toBeVisible()
+    expect(within(changed).getByText(text('shell.studio.overview.change.changed'))).toBeVisible()
     expect(await within(changed).findByRole('textbox', { name: 'Buyer' })).toBeVisible()
     await waitFor(() => expect(changed.querySelector('.cm-deletedLine')).toHaveTextContent('"label": "first"'))
     expect(changed.querySelector('.cm-changedLine')).toHaveTextContent('"label": "second"')
 
     const removed = fileSection('notes/old.json')
-    expect(within(removed).getByText('Removed')).toBeVisible()
+    expect(within(removed).getByText(text('shell.studio.overview.change.removed'))).toBeVisible()
     expect(await within(removed).findByRole('textbox', { name: 'notes/old.json' })).toBeVisible()
     expect(removed.querySelector('.cm-removedFile')).not.toBeNull()
     expect(removed).toHaveTextContent('"gone": true')
@@ -300,7 +300,7 @@ describe('StudioChanges with Changed by', () => {
   })
 
   it('names a revision the server made System, and shows no line for a file no revision changed', () => {
-    const buyer: LiveFile = { ...files[1], titles: null, by: [revision('c', null, 'Axis')] }
+    const buyer: LiveFile = { ...files[1], titles: null, by: [revision('c', null, 'Ops bot')] }
     const approver: LiveFile = { ...files[0], titles: null, by: [] }
     renderWith([buyer, approver], changedBy(new Map()))
 
@@ -340,13 +340,13 @@ describe('StudioChanges folded', () => {
     const section = fileSection(layerFile.file)
     expect(within(section).getByText('PurchaseRequest')).toBeVisible()
     expect(within(section).getByRole('note', { name: 'supplier, added by this application' })).toHaveTextContent(
-      'Added',
+      text('shell.studio.module.added'),
     )
     expect(within(section).getByRole('note', { name: 'amount, changed by this application' })).toHaveTextContent(
-      'Changed',
+      text('shell.studio.module.changed'),
     )
     expect(within(section).getByRole('note', { name: 'notes, removed by this application' })).toHaveTextContent(
-      'Removed',
+      text('shell.studio.module.removed'),
     )
     expect(within(section).queryByRole('button', { name: /Reset/ })).not.toBeInTheDocument()
 
@@ -358,7 +358,7 @@ describe('StudioChanges folded', () => {
   })
 
   it('shows Changed by under the header of a folded file', () => {
-    const buyer: LiveFile = { ...files[1], titles: null, by: [revision('c', null, 'Axis')] }
+    const buyer: LiveFile = { ...files[1], titles: null, by: [revision('c', null, 'Ops bot')] }
     renderWith(
       [buyer],
       { application: 'PurchaseRequests', authors: (file: LiveFile) => changeAuthors(file.by, new Map()) },
@@ -376,21 +376,21 @@ describe('StudioChanges package files', () => {
     const changed = fileSection('packages/approval-rules/adapter.py')
     const editor = await within(changed).findByRole('textbox', { name: 'packages/approval-rules/adapter.py' })
     expect(editor).toBeVisible()
-    expect(within(changed).getByText('Package file')).toBeVisible()
-    expect(within(changed).getByText('Changed')).toBeVisible()
+    expect(within(changed).getByText(text('shell.studio.changes.packageFile'))).toBeVisible()
+    expect(within(changed).getByText(text('shell.studio.overview.change.changed'))).toBeVisible()
     await waitFor(() => expect(changed.querySelector('.cm-deletedLine')).toHaveTextContent('return 1000'))
     expect(changed.querySelector('.cm-changedLine')).toHaveTextContent('return 5000')
 
     const added = fileSection('packages/approval-rules/new.py')
     expect(await within(added).findByRole('textbox', { name: 'packages/approval-rules/new.py' })).toBeVisible()
-    expect(within(added).getByText('Added')).toBeVisible()
+    expect(within(added).getByText(text('shell.studio.overview.change.added'))).toBeVisible()
     expect(added.querySelectorAll('.cm-changedLine')).toHaveLength(2)
     expect(added.querySelector('.cm-changedLine')).toHaveTextContent('def fresh():')
     expect(added.querySelector('.cm-removedFile')).toBeNull()
 
     const removed = fileSection('packages/approval-rules/old.py')
     expect(await within(removed).findByRole('textbox', { name: 'packages/approval-rules/old.py' })).toBeVisible()
-    expect(within(removed).getByText('Removed')).toBeVisible()
+    expect(within(removed).getByText(text('shell.studio.overview.change.removed'))).toBeVisible()
     expect(removed.querySelector('.cm-removedFile')).not.toBeNull()
     expect(removed.querySelector('.cm-changedLine')).toHaveTextContent('def gone():')
   })
