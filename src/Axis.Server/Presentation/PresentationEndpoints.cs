@@ -1,4 +1,5 @@
 using Axis.Core.Tenancy;
+using Axis.Hosting.Problems;
 using Axis.Presentation.Sites;
 using Axis.Presentation.Texts;
 using Axis.Server.CellApi;
@@ -25,7 +26,7 @@ internal static class PresentationEndpoints
         endpoints.MapGet("/api/texts/{locale}", (string locale, ITextResourceProvider texts) =>
             texts.GetTexts(locale) is { } found
                 ? Results.Ok(found)
-                : Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "No text resources exist for this locale."))
+                : ProblemAnswer.Of(ProblemTypes.NotFound, "No text resources exist for this locale."))
             .WithMetadata(CellConsoleRoute.Instance);
     }
 }

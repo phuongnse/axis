@@ -1,5 +1,6 @@
 using Axis.Configuration.Model;
 using Axis.Core.Tenancy;
+using Axis.Hosting.Problems;
 using Axis.Policy;
 using Axis.Presentation.Sites;
 using Axis.Server.Applications;
@@ -112,7 +113,7 @@ internal static class SiteEndpoints
                 if (!Guid.TryParseExact(release, "D", out var releaseId) || release.Length != 36
                     || await resolver.FindReleaseModelAsync(model.Manifest.Id, releaseId, cancellationToken) is not { } found)
                 {
-                    return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "No release of the site's application exists with this id.");
+                    return ProblemAnswer.Of(ProblemTypes.NotFound, "No release of the site's application exists with this id.");
                 }
 
                 model = found;
@@ -120,7 +121,7 @@ internal static class SiteEndpoints
 
             return ApplicationSites.FindTexts(model, locale) is { } texts
                 ? Results.Ok(texts)
-                : Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "No text resources exist for this locale.");
+                : ProblemAnswer.Of(ProblemTypes.NotFound, "No text resources exist for this locale.");
         });
 
         // A page of the application has one segment, and a page of a module has the module id and the
@@ -163,7 +164,7 @@ internal static class SiteEndpoints
 
         if (ApplicationSites.FindPage(active.Application, name) is not { } metadata)
         {
-            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "The site's application has no page with this name.");
+            return ProblemAnswer.Of(ProblemTypes.NotFound, "The site's application has no page with this name.");
         }
 
         // The metadata holds the page's declared name, so the lookup always succeeds.
@@ -200,7 +201,7 @@ internal static class SiteEndpoints
 
         if (ApplicationSites.RecordPage(active.Application, name) is not { } page)
         {
-            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "The site's application has no entity with this name.");
+            return ProblemAnswer.Of(ProblemTypes.NotFound, "The site's application has no entity with this name.");
         }
 
         var roles = user.RolesIn(active.Application);
@@ -223,5 +224,5 @@ internal static class SiteEndpoints
     }
 
     private static IResult SiteNotFound() =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "No site is active under this path.");
+        ProblemAnswer.Of(ProblemTypes.NotFound, "No site is active under this path.");
 }

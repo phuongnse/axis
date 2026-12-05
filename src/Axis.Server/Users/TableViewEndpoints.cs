@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Axis.Data.Storage;
+using Axis.Hosting.Problems;
 using Axis.Server.Authentication;
 using Axis.Server.Http;
 using Axis.Server.Tenancy;
@@ -68,9 +69,7 @@ internal static partial class TableViewEndpoints
             || columns.Any(string.IsNullOrEmpty)
             || columns.Distinct(StringComparer.Ordinal).Count() != columns.Length)
         {
-            return Results.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: "The columns are a list of at most 100 keys, none empty and none repeated.");
+            return ProblemAnswer.Of(ProblemTypes.InvalidRequest, "The columns are a list of at most 100 keys, none empty and none repeated.");
         }
 
         var connection = await database.GetConnectionAsync(cancellationToken);
@@ -116,8 +115,7 @@ internal static partial class TableViewEndpoints
         return await TableViews.SaveAsync(connection, userId, key, view, cancellationToken) switch
         {
             TableViews.WriteResult.Done => Results.Created($"/api/me/tables/{key}/views/{view.Id}", ToResponse(view)),
-            TableViews.WriteResult.TooMany => Results.Problem(
-                statusCode: StatusCodes.Status409Conflict, title: "A person keeps at most 50 views for a table."),
+            TableViews.WriteResult.TooMany => ProblemAnswer.Of(ProblemTypes.StateConflict, "A person keeps at most 50 views for a table."),
             _ => NameTaken(),
         };
     }
@@ -225,18 +223,16 @@ internal static partial class TableViewEndpoints
     private static TableViewResponse ToResponse(TableViews.View view) => new(view.Id, view.Name, view.Search, view.Filter, view.Sort);
 
     private static IResult BadKey() =>
-        Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "The table key is not in the form of a table key.");
+        ProblemAnswer.Of(ProblemTypes.InvalidRequest, "The table key is not in the form of a table key.");
 
     private static IResult BadView() =>
-        Results.Problem(
-            statusCode: StatusCodes.Status400BadRequest,
-            title: "A view needs a name of 1 to 80 characters, and its search, filter and sort are at most 8,192 bytes together.");
+        ProblemAnswer.Of(ProblemTypes.InvalidRequest, "A view needs a name of 1 to 80 characters, and its search, filter and sort are at most 8,192 bytes together.");
 
     private static IResult NameTaken() =>
-        Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "Another view of this table has this name.");
+        ProblemAnswer.Of(ProblemTypes.ValueNotUnique, "Another view of this table has this name.");
 
     private static IResult NotFound() =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "The person has no view of this table with this id.");
+        ProblemAnswer.Of(ProblemTypes.NotFound, "The person has no view of this table with this id.");
 
     [GeneratedRegex(@"^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$", RegexOptions.CultureInvariant)]
     private static partial Regex KeyPattern();

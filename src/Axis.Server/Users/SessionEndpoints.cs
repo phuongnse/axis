@@ -2,6 +2,7 @@ using System.Buffers.Text;
 using System.Security.Claims;
 using Axis.Core.Tenancy;
 using Axis.Data.Storage;
+using Axis.Hosting.Problems;
 using Axis.Server.Authentication;
 using Axis.Server.Http;
 using Axis.Server.Tenancy;
@@ -64,7 +65,7 @@ internal static class SessionEndpoints
         var connection = await database.GetConnectionAsync(cancellationToken);
         return Decode(id) is { } hash && await OwnSessions.EndOneAsync(connection, caller.User.Id, tenants.Current?.SitePath, hash, now, cancellationToken) > 0
             ? Results.NoContent()
-            : Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "The person has no live session with this id.");
+            : ProblemAnswer.Of(ProblemTypes.NotFound, "The person has no live session with this id.");
     }
 
     private static async Task<IResult> EndOthersAsync(
@@ -101,7 +102,7 @@ internal static class SessionEndpoints
         Base64Url.IsValid(id) ? Base64Url.DecodeFromChars(id) : null;
 
     private static IResult LoginNeeded() =>
-        Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Log in again at the identity provider to end sessions.");
+        ProblemAnswer.Of(ProblemTypes.RecentSignInRequired, "Log in again at the identity provider to end sessions.");
 }
 
 /// <summary>One live session of the signed-in person. <c>Current</c> marks the session that made the request.</summary>

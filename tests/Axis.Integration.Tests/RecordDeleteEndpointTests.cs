@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using static Axis.Integration.Tests.RecordApiFixture;
 
 namespace Axis.Integration.Tests;
@@ -30,6 +31,7 @@ public sealed class RecordDeleteEndpointTests(RecordApiFixture fixture) : IClass
             using var missingResponse = await DeleteAsync($"{Items}/{missing}", HostA);
             using var problem = await ReadProblemAsync(missingResponse, HttpStatusCode.NotFound);
             Assert.Equal("No record has this id.", problem.RootElement.GetProperty("title").GetString());
+            Assert.Equal(ProblemTypes.NotFound.TypeUri, problem.RootElement.GetProperty("type").GetString());
         }
     }
 

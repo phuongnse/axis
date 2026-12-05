@@ -4,6 +4,7 @@ using System.Text.Json.Nodes;
 using Axis.Configuration.Modules;
 using Axis.Configuration.Packages;
 using Axis.Core.Tenancy;
+using Axis.Hosting.Problems;
 using Axis.Server.Authentication;
 using Axis.Server.Http;
 using Axis.Server.Studio;
@@ -244,7 +245,7 @@ internal static partial class McpServer
                 var tenant = context.RequestServices.GetRequiredService<ITenantContextAccessor>().Current;
                 if (tenant is not null && StudioPreview.IsPreview(context.RequestServices.GetRequiredService<ITenantCatalog>(), tenant.TenantId))
                 {
-                    await Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Nothing is served at this path on this host.")
+                    await ProblemAnswer.Of(ProblemTypes.NotFound, "Nothing is served at this path on this host.")
                         .ExecuteAsync(context);
                     return;
                 }
@@ -254,7 +255,7 @@ internal static partial class McpServer
                 && context.Request.Headers.Origin.ToString() is { Length: > 0 } origin
                 && !string.Equals(origin, $"{context.Request.Scheme}://{context.Request.Host}", StringComparison.OrdinalIgnoreCase))
             {
-                await Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "The request comes from another origin.")
+                await ProblemAnswer.Of(ProblemTypes.OriginNotAllowed, "The request comes from another origin.")
                     .ExecuteAsync(context);
                 return;
             }
@@ -271,7 +272,7 @@ internal static partial class McpServer
         {
             var authority = tenants.Current is { } tenant ? settings.Find(tenant.TenantId)?.Authority : null;
             return string.IsNullOrWhiteSpace(authority)
-                ? Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "This tenant has no identity provider.")
+                ? ProblemAnswer.Of(ProblemTypes.NotFound, "This tenant has no identity provider.")
                 : Results.Json(new JsonObject
                 {
                     ["resource"] = McpCaller.Resource(context.Request),
@@ -302,7 +303,7 @@ internal static partial class McpServer
         var (body, tooLarge) = await ReadBodyAsync(context.Request);
         if (tooLarge)
         {
-            return Results.Problem(statusCode: StatusCodes.Status413PayloadTooLarge, title: "The request body is larger than 1 MiB.");
+            return ProblemAnswer.Of(ProblemTypes.ContentTooLarge, "The request body is larger than 1 MiB.");
         }
 
         if (body is null)

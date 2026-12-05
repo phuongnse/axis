@@ -1,4 +1,5 @@
 using System.Buffers.Text;
+using Axis.Hosting.Problems;
 using Axis.Server.Http;
 using Axis.Tenancy.Keys;
 using Axis.Tenancy.Platform;
@@ -26,7 +27,7 @@ internal static class AgentHostKeyEndpoints
 
         if (await hostKeys.FindAsync(HostKeyStore.AgentHost, cancellationToken) is not var (keyId, publicKey) || publicKey.Length != Hpke.EncLength)
         {
-            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "No agent host key is published.");
+            return ProblemAnswer.Of(ProblemTypes.NotFound, "No agent host key is published.");
         }
 
         return Results.Ok(new AgentHostKeyResponse(

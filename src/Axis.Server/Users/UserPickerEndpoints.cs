@@ -1,4 +1,5 @@
 using Axis.Data.Profiles;
+using Axis.Hosting.Problems;
 using Axis.Policy;
 using Axis.Server.Applications;
 using Axis.Server.Http;
@@ -38,7 +39,7 @@ internal static class UserPickerEndpoints
 
         if (await resolver.ResolveReleaseAsync(app, cancellationToken) is not { } active)
         {
-            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "No application is active under this name.");
+            return ProblemAnswer.Of(ProblemTypes.NotFound, "No application is active under this name.");
         }
 
         if (!PolicyEvaluator.AllowsReassignAny(active.Model, user.RolesIn(active.Model)))

@@ -470,8 +470,8 @@ stale version (`409`). The client then reads the record again and retries.
 Every error is problem details (`application/problem+json`). The titles are
 fixed and never contain text from the request.
 
-**Problem types.** _(planned, #5480)_ Each answer's `type` names its kind of problem, see
-[errors](../architecture.md#errors).
+**Problem types.** Each answer's `type` names its kind of problem, see
+[problem types](problem-types.md#problem-types) and [errors](../architecture.md#errors).
 
 A request is checked in this order, and the first failure is the response:
 
