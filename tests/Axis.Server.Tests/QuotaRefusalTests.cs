@@ -1,3 +1,4 @@
+using Axis.Hosting.Problems;
 using Axis.Server.Tenancy;
 using Axis.Tenancy;
 using Microsoft.AspNetCore.Http;
@@ -17,7 +18,7 @@ public sealed class QuotaRefusalTests
         Assert.Equal(StatusCodes.Status403Forbidden, Assert.IsAssignableFrom<IStatusCodeHttpResult>(result).StatusCode);
         var problem = Assert.IsAssignableFrom<ProblemDetails>(Assert.IsAssignableFrom<IValueHttpResult>(result).Value);
         Assert.Equal(StatusCodes.Status403Forbidden, problem.Status);
-        Assert.Equal("This tenant has reached its applications quota.", problem.Title);
+        Assert.Equal(ProblemTypes.QuotaExceeded.TypeUri, problem.Type);
         Assert.Equal(
             new Dictionary<string, object?> { ["reason"] = "quota-exceeded", ["quota"] = "applications", ["limit"] = 10L, ["used"] = 12L },
             problem.Extensions);
@@ -34,7 +35,10 @@ public sealed class QuotaRefusalTests
         var problem = Assert.IsAssignableFrom<ProblemDetails>(
             Assert.IsAssignableFrom<IValueHttpResult>(QuotaRefusal.Problem(quota, 1, 1)).Value);
 
+        // The wording is checked on purpose: the title must name the quota in words and no tenant. Other checks of
+        // a refusal use its type, see docs/testing.md#rules-for-tests.
         Assert.Equal($"This tenant has reached its {words} quota.", problem.Title);
+        Assert.Equal(ProblemTypes.QuotaExceeded.TypeUri, problem.Type);
         Assert.Null(problem.Detail);
     }
 

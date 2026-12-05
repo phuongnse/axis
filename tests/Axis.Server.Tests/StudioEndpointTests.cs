@@ -8,6 +8,7 @@ using Axis.Configuration.Diagnostics;
 using Axis.Configuration.Modules;
 using Axis.Configuration.Tests;
 using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Server.Studio;
 using Axis.Studio;
 using Microsoft.AspNetCore.Hosting;
@@ -1402,8 +1403,7 @@ public sealed class StudioEndpointTests : IAsyncLifetime
 
         var response = await PutText(client, body);
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-        Assert.Equal("The body is not a valid text write.", await TitleAsync(response));
+        using var _ = await ProblemAssert.HasTypeAsync(response, ProblemTypes.InvalidRequest, CancellationToken);
         Assert.Equal(before, TextBytes());
     }
 
@@ -1444,8 +1444,7 @@ public sealed class StudioEndpointTests : IAsyncLifetime
 
         var response = await PutText(client, """{"texts":{"en":"A","vi":"B"}}""");
 
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Equal("A text resource has no texts object.", await TitleAsync(response));
+        using var _ = await ProblemAssert.HasTypeAsync(response, ProblemTypes.StateConflict, CancellationToken);
         Assert.Equal(before, TextBytes());
     }
 
@@ -1548,12 +1547,6 @@ public sealed class StudioEndpointTests : IAsyncLifetime
         }
 
         return await client.SendAsync(request, CancellationToken);
-    }
-
-    private static async Task<string?> TitleAsync(HttpResponseMessage response)
-    {
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(CancellationToken));
-        return body.RootElement.GetProperty("title").GetString();
     }
 
     private List<string> TextBytes() =>

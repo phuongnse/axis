@@ -9,6 +9,8 @@ using Axis.Data;
 using Axis.Data.Naming;
 using Axis.Data.Schema;
 using Axis.Data.Storage;
+using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Processes.Instances;
 using Axis.Processes.Storage;
 using Axis.Server.Http;
@@ -350,6 +352,17 @@ public sealed class RecordApiFixture : IAsyncLifetime
         Assert.Equal(expected, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
         var problem = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        AssertNoLeak(problem);
+        return problem;
+    }
+
+    /// <summary>
+    /// Asserts that <paramref name="response"/> answers <paramref name="type"/>, see <c>ProblemAssert.HasTypeAsync</c>, and that it
+    /// passes <see cref="AssertNoLeak"/>. Returns its parsed body.
+    /// </summary>
+    public static async Task<JsonDocument> ReadProblemAsync(HttpResponseMessage response, ProblemType type)
+    {
+        var problem = await ProblemAssert.HasTypeAsync(response, type, TestContext.Current.CancellationToken);
         AssertNoLeak(problem);
         return problem;
     }

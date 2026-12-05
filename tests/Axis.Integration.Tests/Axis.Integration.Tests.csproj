@@ -41,6 +41,7 @@
     <Compile Include="..\Axis.Configuration.Tests\ModelAssert.cs" Link="ModelAssert.cs" />
     <Compile Include="..\Axis.Configuration.Tests\CommandAssert.cs" Link="CommandAssert.cs" />
     <Compile Include="..\Axis.Configuration.Tests\JsonAssert.cs" Link="JsonAssert.cs" />
+    <Compile Include="..\Axis.Hosting.Tests\ProblemAssert.cs" Link="ProblemAssert.cs" />
     <Compile Include="..\Axis.Configuration.Tests\TemporaryFolder.cs" Link="TemporaryFolder.cs" />
     <Compile Include="..\Axis.Configuration.Tests\SamplePackages.cs" Link="SamplePackages.cs" />
     <Compile Include="..\Axis.Configuration.Tests\TestPackages.cs" Link="TestPackages.cs" />

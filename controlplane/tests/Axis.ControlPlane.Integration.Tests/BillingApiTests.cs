@@ -17,6 +17,7 @@ using Axis.ControlPlane.RegionDirectory;
 using Axis.ControlPlane.Subscriptions;
 using Axis.Core.Telemetry;
 using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Tenancy;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
@@ -1096,9 +1097,7 @@ public sealed class BillingApiTests : IAsyncLifetime
         var refused = await PutAsync(Tenant, "paid-through:limit-2", body, Token(), client: limited);
 
         Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
-        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
-        Assert.Equal("application/problem+json", refused.Content.Headers.ContentType?.MediaType);
-        Assert.Equal("Too many requests.", JsonNode.Parse(await refused.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!["title"]!.GetValue<string>());
+        using var _ = await ProblemAssert.HasTypeAsync(refused, ProblemTypes.TooManyRequests, TestContext.Current.CancellationToken);
         Assert.True(long.Parse(Assert.Single(refused.Headers.GetValues("Retry-After")), System.Globalization.CultureInfo.InvariantCulture) >= 1);
         lock (measurements)
         {
