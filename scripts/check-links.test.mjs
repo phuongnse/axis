@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, before, describe, test } from 'node:test'
@@ -74,6 +74,22 @@ describe('CLI', () => {
     assert.match(result.stderr, /^a\.md:12: broken link 'missing-reference\.md': file not found$/m)
     assert.match(result.stderr, /^\.agents\/skills\/x\/workflow\.md:1: broken link '[^']*missing-skill\.md': file not found$/m)
     assert.equal(result.stderr.trim().split('\n').length, 4)
+  })
+
+  test('reports a broken link in a skill once, when Claude Code reaches the skill through a link', () => {
+    const linked = mkdtempSync(path.join(tmpdir(), 'check-links-'))
+    try {
+      mkdirSync(path.join(linked, '.agents/skills/x'), { recursive: true })
+      writeFileSync(path.join(linked, '.agents/skills/x/workflow.md'), '[gone](missing.md)\n')
+      mkdirSync(path.join(linked, '.claude/skills'), { recursive: true })
+      symlinkSync('../../.agents/skills/x', path.join(linked, '.claude/skills/x'))
+
+      const { stderr } = runCli(['--root', linked])
+
+      assert.equal(stderr, ".agents/skills/x/workflow.md:1: broken link 'missing.md': file not found\n")
+    } finally {
+      rmSync(linked, { recursive: true, force: true })
+    }
   })
 
   test('ignores code, external links and installed packages', () => {
