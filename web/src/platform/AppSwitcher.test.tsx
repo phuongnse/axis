@@ -10,6 +10,7 @@ import type { CurrentUser } from './currentUser'
 import type { SiteListItem } from './site'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
+import { text } from '../test/texts'
 
 const requester: CurrentUser = {
   id: 'requester',
@@ -98,7 +99,7 @@ function renderSwitcher(locale = 'en', texts: Record<string, string> = platformE
   )
 }
 
-async function openSwitcher(name = 'Switch to') {
+async function openSwitcher(name = text('shell.appSwitcher.label')) {
   await userEvent.click(await screen.findByRole('button', { name }))
   return within(await screen.findByRole('menu', { name }))
 }
@@ -133,8 +134,8 @@ describe('AppSwitcher', () => {
 
     expect(menu.getByRole('link', { name: 'E2E notes' })).toHaveAttribute('href', '/e2e')
     expect(menu.getByRole('link', { name: 'Purchase requests' })).toHaveAttribute('href', '/purchasing')
-    expect(menu.queryByRole('link', { name: 'Studio' })).not.toBeInTheDocument()
-    expect(menu.queryByRole('link', { name: 'Operator console' })).not.toBeInTheDocument()
+    expect(menu.queryByRole('link', { name: text('shell.appSwitcher.studio') })).not.toBeInTheDocument()
+    expect(menu.queryByRole('link', { name: text('shell.appSwitcher.console') })).not.toBeInTheDocument()
   })
 
   it('lists Studio after the sites for an author', async () => {
@@ -143,13 +144,13 @@ describe('AppSwitcher', () => {
 
     const menu = await openSwitcher()
 
-    expect(menu.getByRole('link', { name: 'Studio' })).toHaveAttribute('href', '/studio')
+    expect(menu.getByRole('link', { name: text('shell.appSwitcher.studio') })).toHaveAttribute('href', '/studio')
     expect(menu.getByRole('link', { name: 'E2E notes' })).toBeInTheDocument()
-    expect(menu.queryByRole('link', { name: 'Operator console' })).not.toBeInTheDocument()
+    expect(menu.queryByRole('link', { name: text('shell.appSwitcher.console') })).not.toBeInTheDocument()
     expect(menu.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([
       'E2E notes',
       'Purchase requests',
-      'Studio',
+      text('shell.appSwitcher.studio'),
     ])
   })
 
@@ -159,8 +160,8 @@ describe('AppSwitcher', () => {
 
     const menu = await openSwitcher()
 
-    expect(menu.getByRole('link', { name: 'Operator console' })).toHaveAttribute('href', '/console')
-    expect(menu.queryByRole('link', { name: 'Studio' })).not.toBeInTheDocument()
+    expect(menu.getByRole('link', { name: text('shell.appSwitcher.console') })).toHaveAttribute('href', '/console')
+    expect(menu.queryByRole('link', { name: text('shell.appSwitcher.studio') })).not.toBeInTheDocument()
   })
 
   it('lists Users after the operator console for an administrator, and only then', async () => {
@@ -169,13 +170,13 @@ describe('AppSwitcher', () => {
 
     const menu = await openSwitcher()
 
-    expect(menu.getByRole('link', { name: 'Users' })).toHaveAttribute('href', '/users')
+    expect(menu.getByRole('link', { name: text('shell.appSwitcher.users') })).toHaveAttribute('href', '/users')
     expect(
       menu
         .getAllByRole('menuitem')
         .slice(-2)
         .map((item) => item.textContent),
-    ).toEqual(['Operator console', 'Users'])
+    ).toEqual([text('shell.appSwitcher.console'), text('shell.appSwitcher.users')])
   })
 
   it('lists Billing after Users for an administrator with a billing address, linking to it', async () => {
@@ -184,7 +185,7 @@ describe('AppSwitcher', () => {
 
     const menu = await openSwitcher()
 
-    expect(menu.getByRole('link', { name: 'Billing' })).toHaveAttribute(
+    expect(menu.getByRole('link', { name: text('shell.appSwitcher.billing') })).toHaveAttribute(
       'href',
       'https://billing.example.test/tenants/quiz',
     )
@@ -193,7 +194,7 @@ describe('AppSwitcher', () => {
         .getAllByRole('menuitem')
         .slice(-2)
         .map((item) => item.textContent),
-    ).toEqual(['Users', 'Billing'])
+    ).toEqual([text('shell.appSwitcher.users'), text('shell.appSwitcher.billing')])
     expect(markedNames(menu)).toEqual([])
   })
 
@@ -203,8 +204,8 @@ describe('AppSwitcher', () => {
 
     const menu = await openSwitcher()
 
-    expect(menu.getByRole('link', { name: 'Users' })).toBeInTheDocument()
-    expect(menu.queryByRole('link', { name: 'Billing' })).not.toBeInTheDocument()
+    expect(menu.getByRole('link', { name: text('shell.appSwitcher.users') })).toBeInTheDocument()
+    expect(menu.queryByRole('link', { name: text('shell.appSwitcher.billing') })).not.toBeInTheDocument()
   })
 
   it('lists no Users link for a user who is not an administrator', async () => {
@@ -213,8 +214,8 @@ describe('AppSwitcher', () => {
 
     const menu = await openSwitcher()
 
-    expect(menu.getByRole('link', { name: 'Operator console' })).toBeInTheDocument()
-    expect(menu.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
+    expect(menu.getByRole('link', { name: text('shell.appSwitcher.console') })).toBeInTheDocument()
+    expect(menu.queryByRole('link', { name: text('shell.appSwitcher.users') })).not.toBeInTheDocument()
   })
 
   it('marks the site of the current page as the current page, and no other entry', async () => {
@@ -242,7 +243,7 @@ describe('AppSwitcher', () => {
 
     const menu = await openSwitcher()
 
-    expect(markedNames(menu)).toEqual(['Studio'])
+    expect(markedNames(menu)).toEqual([text('shell.appSwitcher.studio')])
   })
 
   it('marks no entry on the platform home page', async () => {
@@ -274,7 +275,7 @@ describe('AppSwitcher', () => {
 
     const menu = await openSwitcher()
 
-    expect(menu.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['Studio'])
+    expect(menu.getAllByRole('menuitem').map((item) => item.textContent)).toEqual([text('shell.appSwitcher.studio')])
     expect(warn).toHaveBeenCalled()
     warn.mockRestore()
   })
@@ -283,11 +284,11 @@ describe('AppSwitcher', () => {
     stubServer(requester)
     renderSwitcher()
 
-    await screen.findByRole('button', { name: 'Switch to' })
+    await screen.findByRole('button', { name: text('shell.appSwitcher.label') })
     await userEvent.tab()
 
-    expect(screen.getByRole('button', { name: 'Switch to' })).toHaveFocus()
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Switch to')
+    expect(screen.getByRole('button', { name: text('shell.appSwitcher.label') })).toHaveFocus()
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(text('shell.appSwitcher.label'))
   })
 
   it('shows the sites under the heading Sites and the tools under the heading Tools', async () => {
@@ -295,13 +296,13 @@ describe('AppSwitcher', () => {
     renderSwitcher()
 
     const menu = await openSwitcher()
-    const sites = menu.getByText('Sites')
-    const tools = menu.getByText('Tools')
+    const sites = menu.getByText(text('shell.appSwitcher.sites'))
+    const tools = menu.getByText(text('shell.appSwitcher.tools'))
 
     expect(sites.compareDocumentPosition(menu.getByRole('link', { name: 'E2E notes' }))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     )
-    expect(tools.compareDocumentPosition(menu.getByRole('link', { name: 'Studio' }))).toBe(
+    expect(tools.compareDocumentPosition(menu.getByRole('link', { name: text('shell.appSwitcher.studio') }))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     )
     expect(sites.compareDocumentPosition(tools) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -313,8 +314,8 @@ describe('AppSwitcher', () => {
 
     const menu = await openSwitcher()
 
-    expect(menu.getByText('Sites')).toBeInTheDocument()
-    expect(menu.queryByText('Tools')).not.toBeInTheDocument()
+    expect(menu.getByText(text('shell.appSwitcher.sites'))).toBeInTheDocument()
+    expect(menu.queryByText(text('shell.appSwitcher.tools'))).not.toBeInTheDocument()
   })
 
   it('renders nothing when loading the user fails', async () => {
