@@ -1,29 +1,10 @@
-import { existsSync, readFileSync } from 'node:fs'
-import path from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import en from '../../../src/Axis.Presentation/Texts/en.json'
 import { fillText } from '../platform/fillText'
 import { platformCatalog, text, textPattern } from './texts'
 
-const webRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..')
 // A text with a placeholder: "Go to {page}".
 const key = 'shell.record.goToList'
-
-/**
- * The files of a baseline that are neither a `*.test.ts(x)` file nor under `src/test/`, or that do not exist. The
- * baseline is keyed by path from web/, see docs/testing.md#rules-for-tests.
- */
-function strayFiles(baseline: Record<string, string[]>, exists: (file: string) => boolean): string[] {
-  return Object.keys(baseline).filter(
-    (file) => !exists(file) || (!/\.test\.tsx?$/.test(file) && !/^src\/test\//.test(file)),
-  )
-}
-
-/** The files of a baseline under `src/platform/`, whose tests take every platform text by its key, see docs/testing.md#rules-for-tests. */
-function platformFilesIn(baseline: Record<string, string[]>): string[] {
-  return Object.keys(baseline).filter((file) => file.startsWith('src/platform/'))
-}
 
 describe('text', () => {
   it('fills the placeholders as the SPA does', () => {
@@ -64,28 +45,5 @@ describe('textPattern', () => {
   it('throws for a key that no platform text has', () => {
     // @ts-expect-error The key is not a platform text.
     expect(() => textPattern('no.such.key')).toThrow('No platform text has the key no.such.key')
-  })
-})
-
-describe('the platform texts baseline', () => {
-  const baseline: Record<string, string[]> = JSON.parse(
-    readFileSync(path.join(webRoot, 'platform-texts-baseline.json'), 'utf8'),
-  )
-
-  it('names only files that exist, as *.test.ts(x) files or under src/test/', () => {
-    const fixture = {
-      'src/a.test.tsx': ['x'],
-      'src/gone.test.tsx': ['x'],
-      'src/platform/Foo.tsx': ['x'],
-    }
-    const exists = (file: string) => file !== 'src/gone.test.tsx'
-    expect(strayFiles(fixture, exists)).toEqual(['src/gone.test.tsx', 'src/platform/Foo.tsx'])
-    expect(strayFiles(baseline, (file) => existsSync(path.join(webRoot, file)))).toEqual([])
-  })
-
-  it('names no file under src/platform/', () => {
-    const fixture = { 'src/App.test.tsx': ['x'], 'src/platform/Foo.test.tsx': ['x'], 'src/platformer.test.tsx': ['x'] }
-    expect(platformFilesIn(fixture)).toEqual(['src/platform/Foo.test.tsx'])
-    expect(platformFilesIn(baseline)).toEqual([])
   })
 })

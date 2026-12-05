@@ -570,7 +570,6 @@ describe('axis/platform-texts', () => {
   const english = JSON.parse(readFileSync(path.join(webRoot, '../src/Axis.Presentation/Texts/en.json'), 'utf8'))
   // Real platform texts, so that rewording one does not break the test.
   const home = english['shell.nav.home']
-  const goTo = english['shell.record.goToList']
   const rule = 'axis(platform-texts)'
   const file = 'a.spec.ts'
   const reported = (source) => lint(source, { rules: { 'axis/platform-texts': 'error' }, extension: 'ts', name: file })
@@ -644,15 +643,8 @@ describe('axis/platform-texts', () => {
 
   describe('in a Vitest test', () => {
     const testFile = 'a.test.tsx'
-    const baselineFile = path.join(folder, 'platform-texts-baseline.json')
-    const reportedInTest = (source, baseline) => {
-      writeFileSync(baselineFile, JSON.stringify(baseline ?? {}))
-      return lint(source, {
-        rules: { 'axis/platform-texts': ['error', { baseline: baselineFile }] },
-        extension: 'tsx',
-        name: testFile,
-      })
-    }
+    const reportedInTest = (source) =>
+      lint(source, { rules: { 'axis/platform-texts': 'error' }, extension: 'tsx', name: testFile })
 
     it('refuses a platform text in a Testing Library query, a Role name and toHaveTextContent', () => {
       const source = [
@@ -688,30 +680,9 @@ describe('axis/platform-texts', () => {
       expect(reportedInTest(source)).toEqual([])
     })
 
-    it('accepts a listed text, and refuses one the baseline does not list', () => {
-      const source = `screen.getByLabelText('${home}')\nscreen.getByLabelText('${goTo}')\n`
-      expect(reportedInTest(source, { [testFile]: [home, goTo] })).toEqual([])
-      expect(reportedInTest(source, { [testFile]: [home] })).toEqual([`${rule}:2`])
-    })
-
-    it('reports a listed text that the test no longer uses', () => {
-      const source = `screen.getByLabelText('${home}')\n`
-      expect(reportedInTest(source, { [testFile]: [home, goTo] })).toEqual([`${rule}:1`])
-    })
-
-    it('keys a file by its path from the baseline, with / separators', () => {
-      mkdirSync(path.join(folder, 'src'), { recursive: true })
-      const source = `screen.getByLabelText('${home}')\n`
-      writeFileSync(baselineFile, JSON.stringify({ 'src/b.test.tsx': [home] }))
-      const rules = { 'axis/platform-texts': ['error', { baseline: baselineFile }] }
-      expect(lint(source, { rules, extension: 'tsx', name: 'src/b.test.tsx' })).toEqual([])
-      expect(lint(source, { rules, extension: 'tsx', name: 'src/c.test.tsx' })).toEqual([`${rule}:1`])
-    })
-
     it('reports a platform text in a shared helper under src/test/', () => {
       mkdirSync(path.join(folder, 'src/test'), { recursive: true })
-      writeFileSync(baselineFile, JSON.stringify({}))
-      const rules = { 'axis/platform-texts': ['error', { baseline: baselineFile }] }
+      const rules = { 'axis/platform-texts': 'error' }
       const source = `screen.getByLabelText('${home}')\n`
       expect(lint(source, { rules, extension: 'tsx', name: 'src/test/helper.tsx' })).toEqual([`${rule}:1`])
     })
@@ -1026,6 +997,30 @@ describe('the rules of web/.oxlintrc.json', () => {
         .map((diagnostic) => diagnostic.code)
     expect(run('src/pages/Page.test.tsx')).toEqual(['axis(no-platform-text-catalogue)'])
     expect(run('src/test/helper.ts')).toEqual(['axis(no-platform-text-catalogue)'])
+    expect(run('src/pages/Page.tsx')).toEqual([])
+  })
+
+  it('refuses a written-out platform text in a test file or a shared helper and allows it in production code', () => {
+    const copy = path.join(folder, 'real-config-platform-texts')
+    mkdirSync(path.join(copy, 'src/pages'), { recursive: true })
+    mkdirSync(path.join(copy, 'src/test'), { recursive: true })
+    const configFile = path.join(copy, '.oxlintrc.json')
+    const home = JSON.parse(readFileSync(path.join(webRoot, '../src/Axis.Presentation/Texts/en.json'), 'utf8'))[
+      'shell.nav.home'
+    ]
+    const source = `screen.getByText('${home}')\n`
+    writeFileSync(configFile, JSON.stringify(realConfig))
+    writeFileSync(path.join(copy, 'src/pages/Page.test.tsx'), source)
+    writeFileSync(path.join(copy, 'src/test/helper.ts'), source)
+    writeFileSync(path.join(copy, 'src/pages/Page.tsx'), source)
+    const run = (file) =>
+      JSON.parse(
+        spawnSync(oxlint, ['-c', configFile, '--format', 'json', file], { cwd: copy, encoding: 'utf8' }).stdout,
+      )
+        .diagnostics.filter((diagnostic) => diagnostic.code === 'axis(platform-texts)')
+        .map((diagnostic) => diagnostic.code)
+    expect(run('src/pages/Page.test.tsx')).toEqual(['axis(platform-texts)'])
+    expect(run('src/test/helper.ts')).toEqual(['axis(platform-texts)'])
     expect(run('src/pages/Page.tsx')).toEqual([])
   })
 

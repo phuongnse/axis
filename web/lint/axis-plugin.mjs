@@ -1,8 +1,7 @@
 // Axis's lint rules, run by oxlint through `jsPlugins`. The rules for the SPA's source are on in
 // web/.oxlintrc.json, which includes no-compound-boolean-assertion for the Vitest files. The rules for the end-to-end
 // tests, exact-locators, platform-texts and wait-for-state, are on in tests/e2e/.oxlintrc.json. platform-texts is also
-// on for the Vitest files and src/test/ in web/.oxlintrc.json, with a baseline of the texts those tests still write out.
-// no-platform-text-catalogue is on for the same files, with no baseline.
+// on for the Vitest files and src/test/ in web/.oxlintrc.json, and so is no-platform-text-catalogue.
 //
 // They are written against ESLint's rule API only, so ESLint can run them if oxlint's JS plugins change.
 // Each rule reads the syntax tree, so a comment or a string that names a forbidden call is not reported.
@@ -481,13 +480,6 @@ for (const [key, value] of Object.entries(platformEnglish)) {
 }
 const platformKeys = new Set(Object.keys(platformEnglish))
 
-const baselines = new Map()
-// The texts that each file may still write out, by the file's path from the baseline's folder.
-function readBaseline(file) {
-  if (!baselines.has(file)) baselines.set(file, JSON.parse(readFileSync(file, 'utf8')))
-  return baselines.get(file)
-}
-
 // The string a literal or a template with no value holds.
 const stringValue = (node) =>
   isString(node)
@@ -509,27 +501,14 @@ const platformTextsRule = {
     messages: {
       platformText:
         '"{{text}}" is a platform text ({{key}}). Use text() or textPattern() from tests/e2e/texts.ts or web/src/test/texts.ts.',
-      staleBaseline:
-        '"{{text}}" is listed for this file in the platform texts baseline but no longer used. Remove it from the baseline.',
     },
-    schema: [{ type: 'object', properties: { baseline: { type: 'string' } }, additionalProperties: false }],
+    schema: [],
   },
   create(context) {
-    const option = context.options[0]?.baseline
-    const baselineFile = option === undefined ? undefined : path.resolve(repoRoot, option)
-    const key = baselineFile
-      ? path.relative(path.dirname(baselineFile), path.resolve(context.filename)).split(path.sep).join('/')
-      : undefined
-    const entries = baselineFile ? readBaseline(baselineFile) : {}
-    const listed = new Set(key !== undefined && Object.hasOwn(entries, key) ? entries[key] : [])
-    const used = new Set()
-
     function check(node) {
       const value = stringValue(resolve(node))
       if (value === undefined || !platformTexts.has(value)) return
-      used.add(value)
-      if (!listed.has(value))
-        context.report({ node, messageId: 'platformText', data: { text: value, key: platformTexts.get(value) } })
+      context.report({ node, messageId: 'platformText', data: { text: value, key: platformTexts.get(value) } })
     }
 
     return {
@@ -560,18 +539,12 @@ const platformTextsRule = {
           if (second) check(second)
         }
       },
-      'Program:exit'(node) {
-        for (const value of listed) {
-          if (!used.has(value)) context.report({ node, messageId: 'staleBaseline', data: { text: value } })
-        }
-      },
     }
   },
 }
 
 // A Vitest test or shared helper maps no platform text key to a written-out text, see docs/testing.md#rules-for-tests.
-// A key held in a variable is the way to write a deliberate override, so only a literal key is checked. The rule has
-// no baseline.
+// A key held in a variable is the way to write a deliberate override, so only a literal key is checked.
 const noPlatformTextCatalogue = {
   meta: {
     type: 'problem',
