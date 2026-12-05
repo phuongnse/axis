@@ -5,6 +5,7 @@ import { designTokensFor } from '../platform/designTokens'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
 import { buttonVariant } from '../test/antd'
+import { text } from '../test/texts'
 import { EntityMigrationQuestions } from './EntityMigrationQuestions'
 
 describe('the rename question', () => {
@@ -44,7 +45,7 @@ describe('the removal question', () => {
       </ThemeModeProvider>,
     )
 
-    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.studio.cancel') })).not.toBeInTheDocument()
     const [drop, keep] = ['Drop data', 'Keep field'].map((name) => screen.getByRole('button', { name }))
     expect(buttonVariant(keep)).toBe('solid')
     expect(buttonVariant(drop)).toBe('text')

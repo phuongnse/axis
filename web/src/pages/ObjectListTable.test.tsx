@@ -3,13 +3,13 @@ import { useContext, useDeferredValue, type ComponentProps } from 'react'
 import userEvent from '@testing-library/user-event'
 import { Input } from 'antd'
 import { describe, expect, it, vi } from 'vitest'
-import english from '../../../src/Axis.Presentation/Texts/en.json'
 import { AxisField } from '../platform/AxisField'
 import { ContentInsetContext } from '../platform/contentInsetContext'
 import { designTokensFor } from '../platform/designTokens'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
 import { buttonColor, buttonVariant, dialogBox } from '../test/antd'
+import { platformCatalog, text } from '../test/texts'
 import { ObjectListTable, type ObjectListColumn } from './ObjectListTable'
 
 const items = [
@@ -18,9 +18,9 @@ const items = [
 ]
 
 const columns: ObjectListColumn[] = [
-  { key: 'name', title: 'Module', kind: 'freeText' },
-  { key: 'version', title: 'Version', kind: 'fixed' },
-  { key: 'connectors', title: 'Connectors', kind: 'freeText' },
+  { key: 'name', title: 'Unit', kind: 'freeText' },
+  { key: 'version', title: 'Edition', kind: 'fixed' },
+  { key: 'connectors', title: 'Links', kind: 'freeText' },
 ]
 
 function renderList(
@@ -32,7 +32,7 @@ function renderList(
   render(
     <ContentInsetContext.Provider value={inset}>
       <ThemeModeProvider initialMode="light">
-        <TextProvider catalogs={[{ texts: english, fallbackTexts: english }]} development={false}>
+        <TextProvider catalogs={[platformCatalog]} development={false}>
           <ObjectListTable
             pointer="/modules"
             items={items}
@@ -77,10 +77,10 @@ describe('the list of objects', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Add module…' }))
     const dialog = await screen.findByRole('dialog', { name: 'Add module' })
-    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Module' }), 'payroll')
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Unit' }), 'payroll')
 
     expect(bodyRows()).toHaveLength(2)
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.cancel') }))
 
     expect(onChange).not.toHaveBeenCalled()
     expect(bodyRows()).toHaveLength(2)
@@ -91,8 +91,8 @@ describe('the list of objects', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Add module…' }))
     const dialog = await screen.findByRole('dialog', { name: 'Add module' })
-    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Module' }), 'payroll')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Unit' }), 'payroll')
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.list.done') }))
 
     expect(onChange).toHaveBeenCalledTimes(1)
     expect(onChange).toHaveBeenCalledWith('/modules', [...items, { name: 'payroll', version: '' }])
@@ -103,10 +103,10 @@ describe('the list of objects', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'budget' }))
     const dialog = await screen.findByRole('dialog', { name: 'Edit module' })
-    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Version' }), '.1')
+    await userEvent.type(within(dialog).getByRole('textbox', { name: 'Edition' }), '.1')
 
     expect(onChange).not.toHaveBeenCalled()
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.list.done') }))
 
     expect(onChange).toHaveBeenCalledTimes(1)
     expect(onChange).toHaveBeenCalledWith('/modules/0', { name: 'budget', version: '^1.0.0.1' })
@@ -117,9 +117,9 @@ describe('the list of objects', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'budget' }))
     const dialog = await screen.findByRole('dialog', { name: 'Edit module' })
-    await userEvent.clear(within(dialog).getByRole('textbox', { name: 'Module' }))
+    await userEvent.clear(within(dialog).getByRole('textbox', { name: 'Unit' }))
 
-    expect(within(dialog).getByRole('button', { name: 'Done' })).toBeEnabled()
+    expect(within(dialog).getByRole('button', { name: text('shell.studio.list.done') })).toBeEnabled()
   })
 
   it('shows what to fill in under an empty required field, focuses it and keeps the dialog open on Done', async () => {
@@ -127,12 +127,12 @@ describe('the list of objects', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'budget' }))
     const dialog = await screen.findByRole('dialog', { name: 'Edit module' })
-    await userEvent.clear(within(dialog).getByRole('textbox', { name: 'Module' }))
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+    await userEvent.clear(within(dialog).getByRole('textbox', { name: 'Unit' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.list.done') }))
 
-    expect(within(dialog).getByText('Fill in this field.')).toBeVisible()
-    expect(within(dialog).getByRole('textbox', { name: 'Module' })).toHaveAttribute('aria-invalid', 'true')
-    expect(within(dialog).getByRole('textbox', { name: 'Module' })).toHaveFocus()
+    expect(within(dialog).getByText(text('shell.studio.list.required'))).toBeVisible()
+    expect(within(dialog).getByRole('textbox', { name: 'Unit' })).toHaveAttribute('aria-invalid', 'true')
+    expect(within(dialog).getByRole('textbox', { name: 'Unit' })).toHaveFocus()
     expect(dialog).toBeVisible()
     expect(onChange).not.toHaveBeenCalled()
   })
@@ -172,11 +172,11 @@ describe('the list of objects', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'Add module…' }))
     const dialog = await screen.findByRole('dialog', { name: 'Add module' })
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.list.done') }))
 
-    expect(within(dialog).getAllByText('Fill in this field.')).toHaveLength(2)
-    expect(within(dialog).getByRole('textbox', { name: 'Module' })).toHaveAttribute('aria-invalid', 'true')
-    expect(within(dialog).getByRole('textbox', { name: 'Module' })).toHaveFocus()
+    expect(within(dialog).getAllByText(text('shell.studio.list.required'))).toHaveLength(2)
+    expect(within(dialog).getByRole('textbox', { name: 'Unit' })).toHaveAttribute('aria-invalid', 'true')
+    expect(within(dialog).getByRole('textbox', { name: 'Unit' })).toHaveFocus()
   })
 
   it('removes the message and the mark once the field is filled, then Done writes the item with one change', async () => {
@@ -184,15 +184,15 @@ describe('the list of objects', () => {
 
     await userEvent.click(screen.getByRole('button', { name: 'budget' }))
     const dialog = await screen.findByRole('dialog', { name: 'Edit module' })
-    const name = within(dialog).getByRole('textbox', { name: 'Module' })
+    const name = within(dialog).getByRole('textbox', { name: 'Unit' })
     await userEvent.clear(name)
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.list.done') }))
     expect(name).toHaveAttribute('aria-invalid', 'true')
     await userEvent.type(name, 'budget2')
 
-    expect(within(dialog).queryByText('Fill in this field.')).toBeNull()
+    expect(within(dialog).queryByText(text('shell.studio.list.required'))).toBeNull()
     expect(name).not.toHaveAttribute('aria-invalid')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Done' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.list.done') }))
 
     expect(onChange).toHaveBeenCalledTimes(1)
     expect(onChange).toHaveBeenCalledWith('/modules/0', { name: 'budget2', version: '^1.0.0' })
@@ -201,13 +201,13 @@ describe('the list of objects', () => {
   it('leaves out a column that is empty on every row, while the dialog keeps its field', async () => {
     renderList()
 
-    expect(screen.getByRole('columnheader', { name: 'Version' })).toBeInTheDocument()
-    expect(screen.queryByRole('columnheader', { name: 'Connectors' })).not.toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'Edition' })).toBeInTheDocument()
+    expect(screen.queryByRole('columnheader', { name: 'Links' })).not.toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'budget' }))
     const dialog = await screen.findByRole('dialog', { name: 'Edit module' })
 
-    expect(within(dialog).getByRole('textbox', { name: 'Connectors' })).toBeInTheDocument()
+    expect(within(dialog).getByRole('textbox', { name: 'Links' })).toBeInTheDocument()
   })
 
   it('writes nothing at the item on Remove', async () => {
@@ -234,11 +234,15 @@ describe('the list of objects', () => {
     renderList(onChange, false, { onDone: () => calls.push('done'), onCancel: () => calls.push('cancel') })
 
     await userEvent.click(screen.getByRole('button', { name: 'budget' }))
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: text('shell.studio.cancel') }),
+    )
     expect(calls).toEqual(['cancel'])
 
     await userEvent.click(screen.getByRole('button', { name: 'budget' }))
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Done' }))
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: text('shell.studio.list.done') }),
+    )
     expect(calls).toEqual(['cancel', 'change', 'done'])
   })
 
@@ -255,10 +259,10 @@ describe('the list of objects', () => {
   })
 
   it('draws the mark of a row after the link in its first cell', () => {
-    renderList(vi.fn(), false, { firstCellMark: (index) => (index === 1 ? <span>Added</span> : null) })
+    renderList(vi.fn(), false, { firstCellMark: (index) => (index === 1 ? <span>Marked</span> : null) })
 
-    expect(within(bodyRows()[0]).queryByText('Added')).toBeNull()
-    expect(within(bodyRows()[1]).getByText('Added')).toBeVisible()
+    expect(within(bodyRows()[0]).queryByText('Marked')).toBeNull()
+    expect(within(bodyRows()[1]).getByText('Marked')).toBeVisible()
   })
 
   it('gives the fields of the item dialog no page inset, beside a row of the list that keeps the inset of the page', async () => {

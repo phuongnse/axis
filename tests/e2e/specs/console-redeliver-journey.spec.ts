@@ -4,6 +4,7 @@ import { fieldLabel } from '../fields'
 import { appPath, createRequest, decide, env, requestNumber, submit, webhookDeliveries } from '../purchase-requests'
 import { expect, test } from '../test'
 import { useSession } from '../sessions'
+import { text } from '../texts'
 
 const processPath = `${appPath}/processes/PurchaseRequestApproval`
 
@@ -77,25 +78,25 @@ test('the platform operator redelivers a failed webhook from the console, and th
 
   await page.goto('/console')
   const deliveryRow = page.getByTestId('console-webhook-deliveries').locator(`tr[data-row-key="${deliveryId}"]`)
-  await expect(deliveryRow).toContainText('Dead-lettered')
+  await expect(deliveryRow).toContainText(text('shell.console.webhooks.state.deadLettered'))
   await expect(deliveryRow).toContainText('500')
   const letterRow = page.getByTestId('console-dead-letters').locator(`tr[data-row-key="${letterId}"]`)
-  await expect(letterRow).toContainText('Open')
+  await expect(letterRow).toContainText(text('shell.console.deadLetters.state.open'))
 
   const accept = await page.request.post(`${stub}/test/accept-webhook/${number}`)
   expect(accept.status()).toBe(204)
   await page.getByTestId(`console-dead-letter-redeliver-${letterId}`).click()
   const dialog = await waitForDialog(page)
   const reason = `The purchasing system is back ${Date.now()}`
-  await dialog.getByLabel(fieldLabel('Reason')).fill(reason)
-  await dialog.getByRole('button', { name: 'Send', exact: true }).click()
+  await dialog.getByLabel(fieldLabel(text('shell.inspector.commands.reason'))).fill(reason)
+  await dialog.getByRole('button', { name: text('shell.inspector.commands.send'), exact: true }).click()
   await expect(dialog).toBeHidden()
-  await expect(letterRow).toContainText('Redelivered')
+  await expect(letterRow).toContainText(text('shell.console.deadLetters.state.redelivered'))
 
   // The webhook deliveries view does not refresh after a redeliver, so the page is reloaded until the row shows it.
   await expect(async () => {
     await page.reload()
-    await expect(deliveryRow).toContainText('Delivered', { timeout: 1_000 })
+    await expect(deliveryRow).toContainText(text('shell.console.webhooks.state.delivered'), { timeout: 1_000 })
     await expect(deliveryRow).toContainText('204')
   }).toPass({ timeout: 30_000 })
 

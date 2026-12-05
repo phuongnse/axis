@@ -1,9 +1,9 @@
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
+import { platformCatalog, text } from '../test/texts'
 import { StudioAutoAccept } from './StudioAutoAccept'
 
 /** Answers the settings' GET with `autoAccept` off, and a PUT, or a GET when `answer` gives none, with `answer`. */
@@ -17,7 +17,7 @@ function renderSetting(publisher: boolean, answer?: (init?: RequestInit) => Resp
   )
   render(
     <ThemeModeProvider>
-      <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+      <TextProvider catalogs={[platformCatalog]} development={false}>
         <StudioAutoAccept application="crm" publisher={publisher} />
       </TextProvider>
     </ThemeModeProvider>,
@@ -32,9 +32,9 @@ describe('StudioAutoAccept', () => {
   it('draws its label, then its help, then the switch, which the label names and the help describes', async () => {
     renderSetting(true)
 
-    const toggle = await screen.findByRole('switch', { name: 'Let AI accept its own drafts' })
+    const toggle = await screen.findByRole('switch', { name: text('shell.studio.autoAccept.label') })
     await waitFor(() => expect(toggle).toBeEnabled())
-    const label = screen.getByText('Let AI accept its own drafts')
+    const label = screen.getByText(text('shell.studio.autoAccept.label'))
     const help = screen.getByText(/AI can accept a draft it made for this application/)
     expect(label.compareDocumentPosition(help) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(help.nextElementSibling).toBe(toggle)
@@ -45,7 +45,7 @@ describe('StudioAutoAccept', () => {
   it('disables the switch for an author who is not a publisher and ends its help with who can change it', async () => {
     renderSetting(false)
 
-    const toggle = await screen.findByRole('switch', { name: 'Let AI accept its own drafts' })
+    const toggle = await screen.findByRole('switch', { name: text('shell.studio.autoAccept.label') })
     await waitFor(() => expect(toggle).toBeDisabled())
     expect(toggle).toHaveAccessibleDescription(publisherOnly)
     expect(screen.getByText(publisherOnly).nextElementSibling).toBe(toggle)
@@ -54,12 +54,12 @@ describe('StudioAutoAccept', () => {
   it('shows a failed save above the switch, and puts the value back', async () => {
     renderSetting(true, (init) => (init?.method === 'PUT' ? new Response(null, { status: 500 }) : undefined))
 
-    const toggle = await screen.findByRole('switch', { name: 'Let AI accept its own drafts' })
+    const toggle = await screen.findByRole('switch', { name: text('shell.studio.autoAccept.label') })
     await waitFor(() => expect(toggle).toBeEnabled())
     await userEvent.click(toggle)
 
     const notice = await screen.findByTestId('studio-auto-accept-save-error')
-    expect(notice).toHaveTextContent('The setting was not saved. It is back to its earlier value.')
+    expect(notice).toHaveTextContent(text('shell.studio.autoAccept.saveFailed'))
     expect(notice.compareDocumentPosition(toggle)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     expect(toggle).not.toBeChecked()
   })
@@ -68,8 +68,8 @@ describe('StudioAutoAccept', () => {
     renderSetting(true, () => new Response(null, { status: 500 }))
 
     const notice = await screen.findByTestId('studio-auto-accept-load-error')
-    const toggle = screen.getByRole('switch', { name: 'Let AI accept its own drafts' })
-    expect(notice).toHaveTextContent('The setting could not be loaded.')
+    const toggle = screen.getByRole('switch', { name: text('shell.studio.autoAccept.label') })
+    expect(notice).toHaveTextContent(text('shell.studio.autoAccept.loadFailed'))
     expect(notice.compareDocumentPosition(toggle)).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
     expect(toggle).toBeDisabled()
   })

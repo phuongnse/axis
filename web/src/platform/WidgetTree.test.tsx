@@ -7,6 +7,7 @@ import type { PageWidgetMetadata, SectionWidgetMetadata, WidgetMetadata } from '
 import { TableWidget } from './TableWidget'
 import { TaskInboxWidget } from './TaskInboxWidget'
 import { TextProvider } from './TextProvider'
+import { platformCatalog, text } from '../test/texts'
 import { NarrowWidthOverride } from './useNarrowWidth'
 import { WidgetTree } from './WidgetTree'
 
@@ -68,26 +69,15 @@ const noteTable = leaf('table', {
 })
 const inbox = leaf('taskInbox', { tasksPath })
 
-const texts = {
-  'shell.table.empty': 'No records yet.',
-  'shell.table.loadFailed': 'The records could not be loaded.',
-  'shell.tasks.task': 'Task',
-  'shell.tasks.subject': 'Record',
-  'shell.tasks.dueAt': 'Due',
-  'shell.tasks.overdue': 'Overdue',
-  'shell.tasks.claimedBy': 'Claimed by {name}',
-  'shell.tasks.empty': 'No open tasks.',
-  'shell.tasks.loadFailed': 'The tasks could not be loaded.',
+const site = {
   'note.title': 'Title',
   'tab.requests': 'Requests',
-  'tab.tasks': 'Tasks',
+  'tab.tasks': 'To do',
   'tab.more': 'More',
   'section.totals': 'Totals',
   'section.inner': 'Inner',
-  'shell.section.show': 'Show section {title}',
-  'shell.section.hide': 'Hide section {title}',
 }
-const catalogs = [{ texts, fallbackTexts: texts }]
+const catalogs = [{ texts: site, fallbackTexts: site }, platformCatalog]
 
 // A stand-in leaf that names its widget by `process`, which the tests set to tell the widgets apart.
 function Probe({ widget }: { widget: WidgetMetadata }) {
@@ -206,7 +196,7 @@ describe('WidgetTree', () => {
     it('shows one header per tab with its label, and the first tab without a tab parameter', () => {
       renderTree([tabsWidget()])
 
-      expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Requests', 'Tasks', 'More'])
+      expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Requests', 'To do', 'More'])
       expect(screen.getByRole('tab', { name: 'Requests' })).toHaveAttribute('aria-selected', 'true')
       expect(screen.getByTestId('leaf')).toHaveTextContent('first')
     })
@@ -214,7 +204,7 @@ describe('WidgetTree', () => {
     it('selects the tab that tab names, counted from 1', () => {
       renderTree([tabsWidget()], '/e2e/page?tab=2')
 
-      expect(screen.getByRole('tab', { name: 'Tasks' })).toHaveAttribute('aria-selected', 'true')
+      expect(screen.getByRole('tab', { name: 'To do' })).toHaveAttribute('aria-selected', 'true')
       expect(screen.getByTestId('leaf')).toHaveTextContent('second')
     })
 
@@ -246,7 +236,7 @@ describe('WidgetTree', () => {
       expect(within(first).getByRole('tab', { name: 'Requests' })).toHaveAttribute('aria-selected', 'true')
       expect(within(second).getByRole('tab', { name: 'More' })).toHaveAttribute('aria-selected', 'true')
 
-      await userEvent.click(within(first).getByRole('tab', { name: 'Tasks' }))
+      await userEvent.click(within(first).getByRole('tab', { name: 'To do' }))
 
       expect(screen.getByTestId('url')).toHaveTextContent('/e2e/page?tab2=3&tab=2')
     })
@@ -256,7 +246,7 @@ describe('WidgetTree', () => {
 
       expect(screen.getAllByTestId('leaf').map((element) => element.textContent)).toEqual(['first'])
 
-      await userEvent.click(screen.getByRole('tab', { name: 'Tasks' }))
+      await userEvent.click(screen.getByRole('tab', { name: 'To do' }))
 
       expect(screen.getAllByTestId('leaf').map((element) => element.textContent)).toContain('second')
     })
@@ -308,13 +298,13 @@ describe('WidgetTree', () => {
       renderTree([totals({ collapsed: true })])
 
       const section = screen.getByRole('region', { name: 'Totals' })
-      const show = within(section).getByRole('button', { name: 'Show section Totals' })
+      const show = within(section).getByRole('button', { name: text('shell.section.show', { title: 'Totals' }) })
       expect(show).toHaveAttribute('aria-expanded', 'false')
       expect(screen.queryByTestId('leaf')).not.toBeInTheDocument()
 
       await userEvent.click(show)
 
-      const hide = within(section).getByRole('button', { name: 'Hide section Totals' })
+      const hide = within(section).getByRole('button', { name: text('shell.section.hide', { title: 'Totals' }) })
       expect(hide).toHaveAttribute('aria-expanded', 'true')
       expect(screen.getByTestId('leaf')).toBeVisible()
       expect(section.querySelector(`#${hide.getAttribute('aria-controls')}`)).toContainElement(
@@ -323,7 +313,10 @@ describe('WidgetTree', () => {
 
       await userEvent.click(hide)
 
-      expect(screen.getByRole('button', { name: 'Show section Totals' })).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.getByRole('button', { name: text('shell.section.show', { title: 'Totals' }) })).toHaveAttribute(
+        'aria-expanded',
+        'false',
+      )
       expect(screen.queryByTestId('leaf')).not.toBeInTheDocument()
     })
   })
@@ -360,12 +353,12 @@ describe('WidgetTree', () => {
     )
 
     const failed = await screen.findByTestId('records-error')
-    expect(failed).toHaveTextContent('The records could not be loaded.')
-    expect(await screen.findByText('No open tasks.')).toBeInTheDocument()
+    expect(failed).toHaveTextContent(text('shell.table.loadFailed'))
+    expect(await screen.findByText(text('shell.tasks.empty'))).toBeInTheDocument()
     const columns = Array.from(screen.getAllByTestId('column'))
     expect(within(columns[0]).getByTestId('records-error')).toBe(failed)
-    expect(within(columns[0]).queryByText('No open tasks.')).not.toBeInTheDocument()
-    expect(within(columns[1]).getByText('No open tasks.')).toBeInTheDocument()
+    expect(within(columns[0]).queryByText(text('shell.tasks.empty'))).not.toBeInTheDocument()
+    expect(within(columns[1]).getByText(text('shell.tasks.empty'))).toBeInTheDocument()
     expect(within(columns[1]).queryByTestId('records-error')).not.toBeInTheDocument()
   })
 
@@ -395,12 +388,12 @@ describe('WidgetTree', () => {
       renderReal,
     )
 
-    await screen.findByRole('tab', { name: 'Tasks' })
+    await screen.findByRole('tab', { name: 'To do' })
     expect(rowRequests()).toHaveLength(0)
 
-    await userEvent.click(screen.getByRole('tab', { name: 'Tasks' }))
+    await userEvent.click(screen.getByRole('tab', { name: 'To do' }))
 
-    expect(await screen.findByText('No records yet.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.table.empty'))).toBeInTheDocument()
     expect(rowRequests()).toHaveLength(1)
   })
 })

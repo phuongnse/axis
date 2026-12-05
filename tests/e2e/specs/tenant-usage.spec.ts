@@ -6,6 +6,7 @@ import { addAuthenticator, submitCode, submitPassword } from '../keycloak'
 import { psql } from '../postgres'
 import { addRealmAccount, setRealmPassword } from '../tenant-realm'
 import { liveTotp } from '../totp'
+import { text } from '../texts'
 
 // tenant create makes a database, two roles and a realm, and the realm step waits on Keycloak.
 test.setTimeout(240_000)
@@ -15,6 +16,8 @@ const tenant = 'usage-made'
 const host = `${tenant}.localhost`
 const signIn = `https://${host}/api/auth/sign-in?returnUrl=/`
 const billing = `https://billing.localhost/tenants/${tenant}`
+// Not a platform text, so the check of the plan name cannot pass on a badge or a label.
+const planName = 'E2E starter'
 
 test('an administrator of a trial cell tenant sees the plan, its state, its next date and each quota in the Plan and usage section, and a member does not', async () => {
   const created = await runAdmin(['tenant', 'create', tenant, '--host', host, '--administrator', `first-admin@${tenant}.test`])
@@ -32,7 +35,7 @@ test('an administrator of a trial cell tenant sees the plan, its state, its next
   psql(
     'axis',
     `INSERT INTO platform.tenant_subscriptions (tenant_id, plan_name_en, plan_name_vi, state, next_at, updated_at)
-     VALUES ('${tenant}', 'Trial', 'Dùng thử', 'trialing', '2026-12-16T00:00:00Z', now())
+     VALUES ('${tenant}', '${planName}', 'Dùng thử', 'trialing', '2026-12-16T00:00:00Z', now())
      ON CONFLICT (tenant_id) DO UPDATE SET plan_name_en = EXCLUDED.plan_name_en, plan_name_vi = EXCLUDED.plan_name_vi,
        state = EXCLUDED.state, next_at = EXCLUDED.next_at, updated_at = EXCLUDED.updated_at`,
   )
@@ -60,8 +63,8 @@ test('an administrator of a trial cell tenant sees the plan, its state, its next
     await memberPage.waitForURL(`https://${host}/`)
     await memberPage.goto(`https://${host}/users`)
     await expect(memberPage.getByTestId('users-forbidden')).toBeVisible()
-    await expect(memberPage.getByRole('region', { name: 'Plan and usage', exact: true })).toHaveCount(0)
-    await expect(memberPage.getByRole('region', { name: 'Usage', exact: true })).toHaveCount(0)
+    await expect(memberPage.getByRole('region', { name: text('shell.users.usage.titleWithPlan'), exact: true })).toHaveCount(0)
+    await expect(memberPage.getByRole('region', { name: text('shell.users.usage.title'), exact: true })).toHaveCount(0)
     const answer = await memberPage.goto(`https://${host}/api/tenant/usage`)
     expect(answer?.status()).toBe(403)
 
@@ -73,13 +76,13 @@ test('an administrator of a trial cell tenant sees the plan, its state, its next
     await adminPage.waitForURL(`https://${host}/`)
     await adminPage.goto(`https://${host}/users`)
 
-    const usage = adminPage.getByRole('region', { name: 'Plan and usage', exact: true })
-    await expect(usage.getByRole('heading', { name: 'Plan and usage', exact: true })).toBeVisible()
+    const usage = adminPage.getByRole('region', { name: text('shell.users.usage.titleWithPlan'), exact: true })
+    await expect(usage.getByRole('heading', { name: text('shell.users.usage.titleWithPlan'), exact: true })).toBeVisible()
     const plan = usage.getByTestId('tenant-usage-plan')
-    await expect(plan).toContainText('Plan')
-    await expect(plan).toContainText('Trial')
-    await expect(plan.locator('[data-tone="neutral"]')).toHaveText('Trial')
-    await expect(plan).toContainText('Trial ends')
+    await expect(plan).toContainText(text('shell.users.usage.plan'))
+    await expect(plan).toContainText(planName)
+    await expect(plan.locator('[data-tone="neutral"]')).toHaveText(text('shell.users.usage.state.trialing'))
+    await expect(plan).toContainText(text('shell.users.usage.next.trialing'))
     await expect(plan).toContainText('12/16/2026')
     const quotas = usage.getByTestId('tenant-usage-quotas')
     for (const key of [
@@ -97,17 +100,17 @@ test('an administrator of a trial cell tenant sees the plan, its state, its next
       await expect(quotas.locator(`tr[data-row-key="${key}"]`)).toHaveCount(1)
     }
     const storage = quotas.locator('tr[data-row-key="storage"]')
-    await expect(storage).toContainText('Storage')
+    await expect(storage).toContainText(text('shell.users.usage.quota.storage'))
     await expect(storage).toContainText('1.5 GB')
     await expect(storage).toContainText('2 GB')
-    await expect(storage.getByRole('progressbar', { name: 'Storage', exact: true })).toBeVisible()
+    await expect(storage.getByRole('progressbar', { name: text('shell.users.usage.quota.storage'), exact: true })).toBeVisible()
 
     // The billing link opens the operator's billing page with the tenant's id. The page is not part of the cell, so a
     // stub page stands in for it.
     await adminContext.route('https://billing.localhost/**', (route) =>
       route.fulfill({ contentType: 'text/html', body: '<title>Billing</title>' }),
     )
-    await usage.getByRole('link', { name: 'Open billing page', exact: true }).click()
+    await usage.getByRole('link', { name: text('shell.users.usage.billing'), exact: true }).click()
     await adminPage.waitForURL(billing)
   } finally {
     await browser.close()

@@ -84,8 +84,8 @@ flowchart LR
   worker, in a container for each runtime, see [images](reference/installation.md#images). The worker
   sends each attempt to a runner, and loads package code itself only in Development. An installation's package runs in runners
   that every tenant shares. See [package runners](reference/package-runners.md#package-runners).
-- **The application package host.** The `application-package-host` container runs the `axis-package-host-node`
-  image under gVisor (`runsc`). It runs an application's own packages in runners that serve only its tenant.
+- **The application package host.** The `application-package-host` container runs the `axis-package-host`
+  image, which holds every runtime and the build tools, under gVisor (`runsc`). It runs an application's own packages in runners that serve only its tenant.
   Compose starts it behind the `application-packages` profile, and the chart does so with
   `applicationPackageHost.enabled`. With `Extensions:ApplicationPackages` on, the worker checks at start that it runs under gVisor.
   See [an application's packages](reference/package-runners.md#an-applications-packages).
@@ -112,7 +112,7 @@ flowchart LR
 - **Axis.ControlPlane** is the service, apart from the cells, that runs sign-up, trials, the
   subscription's clock and the plans of Axis SaaS. It reaches a cell only through the provisioning API,
   see [control plane](reference/control-plane.md#what-it-is).
-- **The operator's billing system** _(planned for M34)_. The operator's own system calls the control
+- **The operator's billing system.** The operator's own system calls the control
   plane's billing API and receives its signed events. It holds the prices, the invoices and the
   payments, which Axis does not.
 - **The platform database** holds installation-level data: the
@@ -198,8 +198,10 @@ Axis ships as production images, as
 - `axis-server`, `axis-worker` and `axis-agent` run the hosts. They hold no sample and no development setting.
 - `axis-admin` runs `Axis.Admin` and the publisher, `axis-admin publisher`, and holds the
   PostgreSQL 18 client tools.
-- `axis-package-host-dotnet`, `axis-package-host-node` and `axis-package-host-python` build extension packages
-  and run package runners for their runtime, see [images](reference/installation.md#images).
+- `axis-package-host-dotnet`, `axis-package-host-node` and `axis-package-host-python` run package runners for their
+  runtime and hold no build tool. `axis-package-host` holds every runtime and the build tools: the operator builds
+  an installation's packages with it, and `application-package-host` runs it for an application's packages, see
+  [images](reference/installation.md#images).
 - `axis-controlplane` runs `Axis.ControlPlane` and also holds the operator's commands,
   `Axis.ControlPlane.Admin`. It is not part of an installation, and
   `deploy/helm/axis-controlplane/` installs it, see [control plane](reference/control-plane.md#image-and-chart).
@@ -533,4 +535,4 @@ The `/health/live` and `/health/ready` answers of the server and the worker are 
 _(planned, #5480)_
 
 Every error answer of every Axis API is problem details, as RFC 9457 defines. Its `type` URI names its
-kind of problem and never changes with its title. One reference page lists the types.
+kind of problem and never changes with its title. One reference page, [problem types](reference/problem-types.md), lists the types.

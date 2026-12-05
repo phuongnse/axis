@@ -4,7 +4,6 @@ import { ConfigProvider, Dropdown, theme, type ConfigProviderProps } from 'antd'
 import type { ReactElement } from 'react'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { withAntdStyles } from '../test/antdStyles'
 import { isSelectedItem, menuPadding, menuPopup, shownMenu } from '../test/antd'
 import { RowActions } from './AxisTable'
@@ -15,6 +14,7 @@ import { designTokensFor, sizeTokens } from './designTokens'
 import { PreferencesMenu } from './PreferencesMenu'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
+import { platformCatalog, text } from '../test/texts'
 import { UserMenu } from './UserMenu'
 
 // Every dropdown menu has one look from the shared theme, see docs/reference/actions-and-controls.md#menus.
@@ -35,11 +35,11 @@ const requester = {
   tenantStatus: 'active',
   billingUrl: null,
   tenantExports: false,
+  pastDueUntil: null,
   operatorTerms: null,
 }
 
 const texts = {
-  ...platformEnglish,
   'test.open': 'Open',
   'test.copy': 'Copy',
   'test.rename': 'Rename',
@@ -64,7 +64,7 @@ beforeEach(() => {
 function renderInTheme(element: ReactElement, path = '/') {
   render(
     <ThemeModeProvider initialMode="light">
-      <TextProvider catalogs={[{ texts, fallbackTexts: texts }]} development={false}>
+      <TextProvider catalogs={[{ texts, fallbackTexts: texts }, platformCatalog]} development={false}>
         <MemoryRouter initialEntries={[path]}>{element}</MemoryRouter>
       </TextProvider>
     </ThemeModeProvider>,
@@ -85,19 +85,24 @@ const splitMenu: AxisAction[] = [
 
 describe('every dropdown menu is at least the menu token wide', () => {
   it.each([
-    ['the account menu', <UserMenu key="account" />, 'Requester User', 'Account'],
+    ['the account menu', <UserMenu key="account" />, 'Requester User', text('shell.account.label')],
     [
       'the language and theme menu',
       <PreferencesMenu key="preferences" locales={['en', 'vi']} locale="en" onLocaleChange={vi.fn()} />,
-      'Language and theme',
-      'Language and theme',
+      text('shell.preferences.label'),
+      text('shell.preferences.label'),
     ],
-    ['a row’s “…” menu', <RowActions key="row" actions={rowActions} />, 'Actions', 'Actions'],
+    [
+      'a row’s “…” menu',
+      <RowActions key="row" actions={rowActions} />,
+      text('shell.table.rowActions'),
+      text('shell.table.rowActions'),
+    ],
     [
       'a More actions menu',
       <AxisSplitButton key="split" action={splitAction} menu={splitMenu} />,
-      'More actions',
-      'More actions',
+      text('shell.actionRow.more'),
+      text('shell.actionRow.more'),
     ],
   ])('gives %s the menu size as its least width', async (_name, element, trigger, menuName) => {
     renderInTheme(element)
@@ -176,11 +181,11 @@ async function insetUnder(config: ConfigProviderProps) {
           'aria-label': 'Inset',
         }}
       >
-        <button type="button">Open</button>
+        <button type="button">Choose</button>
       </Dropdown>
     </ConfigProvider>,
   )
-  await userEvent.click(screen.getByRole('button', { name: 'Open' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Choose' }))
   const tokens = menuPadding(await shownMenu('Inset'))
   unmount()
   return tokens
@@ -220,38 +225,43 @@ describe('a menu marks its current choice on the selected tint', () => {
     renderInTheme(<UserMenu />, '/account')
 
     await userEvent.click(await screen.findByRole('button', { name: 'Requester User' }))
-    const menu = await shownMenu('Account')
-    const account = within(menu).getByRole('menuitem', { name: 'Your account' })
+    const menu = await shownMenu(text('shell.account.label'))
+    const account = within(menu).getByRole('menuitem', { name: text('shell.account.title') })
     expect(isSelectedItem(account)).toBe(true)
     expect(selectedColours(account)).toEqual({ background: tint, color: colour.primaryText })
-    expect(within(account).getByRole('link', { name: 'Your account' })).toHaveAttribute('aria-current', 'page')
+    expect(within(account).getByRole('link', { name: text('shell.account.title') })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
     const entries = [...menu.querySelectorAll('[role="menuitem"], [role="separator"]')].map((entry) =>
       entry.getAttribute('role') === 'separator' ? 'divider' : entry.textContent,
     )
-    expect(entries).toEqual(['Your account', 'divider', 'Sign out'])
+    expect(entries).toEqual([text('shell.account.title'), 'divider', text('shell.account.signOut')])
   })
 
   it('does not mark Your account away from the account page', async () => {
     renderInTheme(<UserMenu />, '/studio')
 
     await userEvent.click(await screen.findByRole('button', { name: 'Requester User' }))
-    const account = within(await shownMenu('Account')).getByRole('menuitem', { name: 'Your account' })
+    const account = within(await shownMenu(text('shell.account.label'))).getByRole('menuitem', {
+      name: text('shell.account.title'),
+    })
     expect(isSelectedItem(account)).toBe(false)
-    expect(within(account).getByRole('link', { name: 'Your account' })).not.toHaveAttribute('aria-current')
+    expect(within(account).getByRole('link', { name: text('shell.account.title') })).not.toHaveAttribute('aria-current')
   })
 
   it('marks the current language and theme as checked entries on the selected tint', async () => {
     renderInTheme(<PreferencesMenu locales={['en', 'vi']} locale="en" onLocaleChange={vi.fn()} />)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Language and theme' }))
-    const menu = await shownMenu('Language and theme')
-    for (const name of ['English', 'Light']) {
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.preferences.label') }))
+    const menu = await shownMenu(text('shell.preferences.label'))
+    for (const name of [text('shell.locale.en'), text('shell.theme.light')]) {
       const entry = within(menu).getByRole('menuitemradio', { name })
       expect(entry).toHaveAttribute('aria-checked', 'true')
       expect(isSelectedItem(entry)).toBe(true)
       expect(selectedColours(entry)).toEqual({ background: tint, color: colour.primaryText })
     }
-    const dark = within(menu).getByRole('menuitemradio', { name: 'Dark' })
+    const dark = within(menu).getByRole('menuitemradio', { name: text('shell.theme.dark') })
     expect(dark).toHaveAttribute('aria-checked', 'false')
     expect(isSelectedItem(dark)).toBe(false)
   })

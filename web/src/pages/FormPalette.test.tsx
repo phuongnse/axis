@@ -3,12 +3,12 @@ import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useEffect, useState } from 'react'
 import { describe, expect, it } from 'vitest'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { setAt } from '../platform/jsonPatch'
 import type { StudioNames } from '../platform/studio'
 import { StudioNamesContext } from '../platform/studioNames'
 import { TextProvider } from '../platform/TextProvider'
 import { emptyDescription } from '../test/antd'
+import { platformCatalog, text } from '../test/texts'
 import { FormPalette } from './FormPalette'
 import { FormProperties } from './FormProperties'
 
@@ -56,7 +56,7 @@ function Harness({ start = null, withProperties = false }: { start?: string | nu
   const onChange = (pointer: string, value: unknown) =>
     setDraft((current) => setAt(current, pointer, value) as typeof current)
   return (
-    <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+    <TextProvider catalogs={[platformCatalog]} development={false}>
       <StudioNamesContext.Provider value={names}>
         <DndContext sensors={sensors}>
           <FormPalette
@@ -143,7 +143,7 @@ describe('FormPalette', () => {
     render(<Harness start="/sections/1/fields/0" withProperties />)
     expect(paletteButtons()).not.toContain('Status')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Remove field' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.design.removeField') }))
 
     expect(paletteButtons()).toContain('Status')
     expect(screen.getByTestId('studio-form-palette-announcement')).toHaveTextContent('Removed status from details.')

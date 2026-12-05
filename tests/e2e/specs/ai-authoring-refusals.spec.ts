@@ -27,6 +27,7 @@ import { addAuthenticator, submitCode, submitPassword } from '../keycloak'
 import { platformSecretKey, required } from '../server-settings'
 import { chooseTheme } from '../shell'
 import { setRealmPassword } from '../tenant-realm'
+import { text } from '../texts'
 import { liveTotp } from '../totp'
 import { agentHostSettings, keycloakAdmin, mapPlatformRoles, tenantHost } from '../../../scripts/lib/ai-eval-stack.mjs'
 
@@ -140,14 +141,14 @@ test.afterAll(async () => {
  * contract scenario that failed. The request offers no Accept. `scope` is the page, or the root of the dark theme.
  */
 async function expectRefused(scope: Page | Locator) {
-  await expect(scope.getByTestId('studio-ai-request-state')).toHaveText('Failed')
+  await expect(scope.getByTestId('studio-ai-request-state')).toHaveText(text('shell.studio.aiRequest.state.failed'))
   const alert = scope.getByTestId('studio-ai-request-failure')
   await expect(alert).toContainText('AI could not finish this request.')
-  await expect(alert).toContainText('The checks still failed after the last fix round.')
+  await expect(alert).toContainText(text('shell.studio.aiRequest.failure.checks'))
 
   const checks = scope.getByTestId('studio-ai-request-checks')
-  await expect(checks).toContainText('Failed')
-  await checks.getByRole('button', { name: 'Show the checks', exact: true }).click()
+  await expect(checks).toContainText(text('shell.studio.aiRequest.checks.failed'))
+  await checks.getByRole('button', { name: text('shell.studio.aiRequest.checks.show'), exact: true }).click()
   const row = scope
     .getByTestId('studio-ai-request-checks-detail')
     .getByTestId('studio-test-result')
@@ -155,7 +156,7 @@ async function expectRefused(scope: Page | Locator) {
   await expect(row).toHaveCount(1)
   await expect(row).toHaveAttribute('data-outcome', 'failed')
 
-  await expect(scope.getByRole('button', { name: 'Accept', exact: true })).toHaveCount(0)
+  await expect(scope.getByRole('button', { name: text('shell.studio.aiRequest.accept'), exact: true })).toHaveCount(0)
 }
 
 test("a request that lets a requester decide their own request is refused by the approvals contract: it ends Failed with its checks and no Accept, and nothing is written, in light and dark mode", async () => {
@@ -226,14 +227,20 @@ test("a request that lets a requester decide their own request is refused by the
 
     await askAi(page, host, application, refusedRequest)
     const requestId = new URL(page.url()).searchParams.get('request')
-    await expect(page.getByTestId('studio-ai-request-state')).toHaveText('Awaiting approval', { timeout: 120_000 })
+    await expect(page.getByTestId('studio-ai-request-state')).toHaveText(
+      text('shell.studio.aiRequest.state.awaitingApproval'),
+      { timeout: 120_000 },
+    )
     await expect(page.getByText(refusedPlan, { exact: true })).toBeVisible()
 
     publisher = await startSpecPublisher(applications)
     try {
-      await page.getByRole('button', { name: 'Approve plan', exact: true }).click()
+      await page.getByRole('button', { name: text('shell.studio.aiRequest.approve'), exact: true }).click()
       try {
-        await expect(page.getByTestId('studio-ai-request-state')).toHaveText('Failed', { timeout: 600_000 })
+        await expect(page.getByTestId('studio-ai-request-state')).toHaveText(
+          text('shell.studio.aiRequest.state.failed'),
+          { timeout: 600_000 },
+        )
       } catch (error) {
         // The cause is in what the host and the publisher printed and in the request's steps.
         const steps = await readText(page, `${api}/authoring-requests/${requestId}`)
@@ -321,16 +328,19 @@ test("an outside MCP client registers once the administrator allows all clients,
     await addAuthenticator(adminPage)
     await adminPage.waitForURL(`https://${host}/`)
     await adminPage.goto(`https://${host}/users`)
-    await adminPage.getByRole('tab', { name: 'Connected apps', exact: true }).click()
+    await adminPage.getByRole('tab', { name: text('shell.users.connectedApps.title'), exact: true }).click()
     // The pattern does not match "Allow list".
     const all = adminPage.getByTestId('connected-apps').getByRole('radio', { name: /^All\b/ })
     await all.check()
-    await adminPage.getByTestId('connected-apps').getByRole('button', { name: 'Save', exact: true }).click()
-    await expect(adminPage.getByTestId('connected-apps-notice')).toHaveText('The setting was saved.')
+    await adminPage
+      .getByTestId('connected-apps')
+      .getByRole('button', { name: text('shell.users.connectedApps.save'), exact: true })
+      .click()
+    await expect(adminPage.getByTestId('connected-apps-notice')).toHaveText(text('shell.users.connectedApps.saved'))
 
     await chooseTheme(adminPage, 'shell.theme.dark')
     await adminPage.reload()
-    await adminPage.getByRole('tab', { name: 'Connected apps', exact: true }).click()
+    await adminPage.getByRole('tab', { name: text('shell.users.connectedApps.title'), exact: true }).click()
     const dark = adminPage.locator('[data-theme-mode="dark"]').first()
     await expect(dark.getByTestId('connected-apps').getByRole('radio', { name: /^All\b/ })).toBeChecked()
     await chooseTheme(adminPage, 'shell.theme.light')

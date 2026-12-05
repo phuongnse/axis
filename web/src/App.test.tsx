@@ -21,6 +21,7 @@ import type {
 import { ThemeModeProvider } from './platform/theme'
 import { dialogWrap, isBlockButton, isMultilineEllipsis, typographyOf } from './test/antd'
 import { withAntdStyles } from './test/antdStyles'
+import { text, type TextKey } from './test/texts'
 import { stubWindowWidth } from './test/windowWidth'
 
 vi.mock('./platform/navigation')
@@ -32,62 +33,8 @@ const site: SiteMetadata = {
   navigation: [{ key: 'home', path: '/', labelKey: 'shell.nav.home' }],
 }
 
-const texts: Record<string, Record<string, string>> = {
-  en: {
-    'shell.title': 'Axis',
-    'shell.nav.home': 'Home',
-    'shell.appSwitcher.label': 'Switch to',
-    'shell.appSwitcher.studio': 'Studio',
-    'shell.appSwitcher.console': 'Operator console',
-    'shell.appSwitcher.users': 'Users',
-    'shell.preferences.label': 'Language and theme',
-    'shell.theme.label': 'Theme',
-    'shell.theme.system': 'System',
-    'shell.theme.light': 'Light',
-    'shell.theme.dark': 'Dark',
-    'shell.locale.label': 'Language',
-    'shell.locale.en': 'English',
-    'shell.locale.vi': 'Tiếng Việt',
-    'shell.locale.loadFailed': 'The texts for this language could not be loaded.',
-    'shell.home.studio.description': 'Build and publish applications.',
-    'shell.home.console.description': 'See what failed and run the commands that fix it.',
-    'shell.home.users.description': 'Invite people and give them roles.',
-    'shell.home.applications.title': 'Applications',
-    'shell.home.tools.title': 'Tools',
-    'shell.home.applications.empty': 'No application is active yet.',
-    'shell.home.applications.loadFailed': 'The sites could not be loaded.',
-    'shell.home.signIn.title': 'Sign in',
-    'shell.home.signedOut.title': 'You have signed out',
-    'shell.home.signedOut.message': 'You can close this page, or sign in again.',
-    'shell.home.signedOut.signIn': 'Sign in again',
-    'shell.home.signInFailed': 'Sign-in did not finish. Try again.',
-    'shell.home.signInDeclined': 'You need to accept the terms to sign in. Sign in again to accept them.',
-    'shell.account.signIn': 'Sign in',
-    'shell.signInPrompt.title': 'Your session has ended',
-    'shell.signInPrompt.message': 'Sign in again to continue.',
-    'shell.licences.title': 'Open source licences',
-    'shell.licences.axis': 'Axis is free software under the AGPL.',
-    'shell.licences.npm': 'npm packages',
-    'shell.licences.nuget': 'NuGet packages',
-    'shell.notFound.title': 'Page not found',
-    'shell.notFound.message': 'There is nothing at this address.',
-    'shell.notFound.home': 'Go to the home page',
-    'shell.record.notFound': 'This record does not exist, or you cannot open it.',
-    'shell.record.goToList': 'Go to {page}',
-    'shell.form.save': 'Save',
-    'shell.form.cancel': 'Cancel',
-    'shell.form.newRecord': 'New {entity}',
-    'shell.table.empty': 'No records yet.',
-  },
-  vi: {
-    'shell.nav.home': 'Trang chủ',
-    'shell.home.applications.title': 'Ứng dụng',
-    'shell.preferences.label': 'Ngôn ngữ và giao diện',
-    'shell.locale.label': 'Ngôn ngữ',
-    'shell.locale.en': 'English',
-    'shell.locale.vi': 'Tiếng Việt',
-  },
-}
+/** The platform texts that the server answers for each locale: the real `en.json` and `vi.json`. */
+const localeTexts: Record<string, Record<string, string>> = { en: platformEnglish, vi: platformVietnamese }
 
 const serviceDesk = {
   name: 'ServiceDesk',
@@ -136,6 +83,7 @@ const signedInUser: CurrentUser = {
   tenantStatus: 'active',
   billingUrl: null,
   tenantExports: false,
+  pastDueUntil: null,
   operatorTerms: null,
 }
 
@@ -149,7 +97,9 @@ const e2eSite: ApplicationSite = {
   ],
 }
 
-// The site texts carry their own 'shell.theme.dark', which wins over the platform text inside the site.
+// The site texts carry their own 'shell.theme.dark', which wins over the platform text inside the site. The key is a
+// typed constant, so the override is deliberate and not a copy of a platform text.
+const siteOverriddenKey: TextKey = 'shell.theme.dark'
 const siteTexts: Record<string, Record<string, string>> = {
   en: {
     'site.title': 'E2E notes',
@@ -160,7 +110,7 @@ const siteTexts: Record<string, Record<string, string>> = {
     'notes.new': 'New',
     'pages.nestedForm.section': 'Nested note',
     'demo.pages.notes.title': 'Module notes',
-    'shell.theme.dark': 'Night',
+    [siteOverriddenKey]: 'Night',
   },
   vi: {
     'site.title': 'Ghi chú E2E',
@@ -169,7 +119,7 @@ const siteTexts: Record<string, Record<string, string>> = {
     'pages.notes.title': 'Tất cả ghi chú',
     'pages.noteForm.title': 'Ghi chú',
     'notes.new': 'Tạo mới',
-    'shell.theme.dark': 'Đêm',
+    [siteOverriddenKey]: 'Đêm',
   },
 }
 
@@ -470,7 +420,7 @@ function stubServer({
     if (locale === failingLocale) {
       return json({}, 500)
     }
-    return locale in texts ? json({ locale, texts: texts[locale] }) : json({}, 404)
+    return locale in localeTexts ? json({ locale, texts: localeTexts[locale] }) : json({}, 404)
   })
   vi.stubGlobal('fetch', fetchMock)
 }
@@ -1243,7 +1193,7 @@ describe('App', () => {
 
     expect(await screen.findByRole('heading', { name: 'All notes' })).toBeInTheDocument()
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/notes$/)
-    const navigation = within(screen.getByRole('navigation', { name: 'shell.navigation.menu' }))
+    const navigation = within(screen.getByRole('navigation', { name: text('shell.navigation.menu') }))
     expect(navigation.getByRole('link', { name: 'Notes' })).toHaveAttribute('href', '/notes')
     expect(navigation.getByRole('link', { name: 'Categories' })).toHaveAttribute('href', '/categories')
     await userEvent.click(screen.getByRole('button', { name: 'New' }))
@@ -1259,7 +1209,7 @@ describe('App', () => {
 
     expect(await screen.findByRole('heading', { name: 'All notes' })).toBeInTheDocument()
     expect(screen.getByTestId('location')).toHaveTextContent('/e2e/notes')
-    const navigation = within(screen.getByRole('navigation', { name: 'shell.navigation.menu' }))
+    const navigation = within(screen.getByRole('navigation', { name: text('shell.navigation.menu') }))
     expect(navigation.getByRole('link', { name: 'Notes' })).toHaveAttribute('href', '/e2e/notes')
     expect(navigation.getByRole('link', { name: 'Categories' })).toHaveAttribute('href', '/e2e/categories')
   })
@@ -1316,7 +1266,7 @@ describe('App', () => {
     await userEvent.click(screen.getByRole('button', { name: 'New' }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'New Note' })).toBeInTheDocument()
-    const navigation = within(screen.getByRole('navigation', { name: 'shell.navigation.menu' }))
+    const navigation = within(screen.getByRole('navigation', { name: text('shell.navigation.menu') }))
     expect(navigation.getByRole('link', { name: 'Notes' })).toHaveAttribute('aria-current', 'page')
   })
 
@@ -1326,7 +1276,7 @@ describe('App', () => {
     renderApp('/e2e/noteform/new')
 
     expect(await screen.findByRole('heading', { level: 1, name: 'New Note' })).toBeInTheDocument()
-    const navigation = within(screen.getByRole('navigation', { name: 'shell.navigation.menu' }))
+    const navigation = within(screen.getByRole('navigation', { name: text('shell.navigation.menu') }))
     for (const link of navigation.getAllByRole('link')) {
       expect(link).not.toHaveAttribute('aria-current')
     }
@@ -1368,7 +1318,7 @@ describe('App', () => {
 
     expect(await screen.findByRole('heading', { name: 'Note' })).toBeInTheDocument()
     expect(await screen.findByRole('textbox', { name: 'title' })).toHaveValue('First note')
-    const navigation = within(screen.getByRole('navigation', { name: 'shell.navigation.menu' }))
+    const navigation = within(screen.getByRole('navigation', { name: text('shell.navigation.menu') }))
     expect(navigation.getByRole('link', { name: 'Notes' })).toHaveAttribute('aria-current', 'page')
     expect(fetch).toHaveBeenCalledWith('/api/sites/e2e/records/note', expect.anything())
     expect(fetch).toHaveBeenCalledWith(`${noteEntity.recordsPath}/${knownNoteId}`, expect.anything())
@@ -1403,7 +1353,7 @@ describe('App', () => {
       const { unmount } = renderApp(`/e2e/records/${entity}/${knownNoteId}`)
 
       expect(await screen.findByTestId('not-found')).toBeInTheDocument()
-      expect(screen.getByRole('navigation', { name: 'shell.navigation.menu' })).toBeInTheDocument()
+      expect(screen.getByRole('navigation', { name: text('shell.navigation.menu') })).toBeInTheDocument()
       expect(screen.queryByTestId('shell-error')).not.toBeInTheDocument()
       unmount()
     }

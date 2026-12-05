@@ -30,11 +30,11 @@ function renderForm(field: React.ReactNode, finish = vi.fn()) {
 
 describe('AxisCheckboxField', () => {
   it('draws its label, then its help, then the checkbox, which the label names and the help describes', () => {
-    renderForm(<AxisCheckboxField label="Active" help="An inactive item is hidden." name="active" />)
+    renderForm(<AxisCheckboxField label="Enabled" help="An inactive item is hidden." name="active" />)
 
-    const label = screen.getByText('Active')
+    const label = screen.getByText('Enabled')
     const help = screen.getByText('An inactive item is hidden.')
-    const box = screen.getByRole('checkbox', { name: 'Active' })
+    const box = screen.getByRole('checkbox', { name: 'Enabled' })
     expect(label.compareDocumentPosition(help) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(help.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(box).toHaveAccessibleDescription('An inactive item is hidden.')
@@ -43,30 +43,30 @@ describe('AxisCheckboxField', () => {
   it('marks a required field with *, refuses an empty submit and drops the message once the box is ticked', async () => {
     const finish = renderForm(
       <AxisCheckboxField
-        label="Active"
+        label="Enabled"
         help="An inactive item is hidden."
         name="active"
-        requiredMessage="Tick Active."
+        requiredMessage="Tick Enabled."
       />,
     )
-    const box = screen.getByRole('checkbox', { name: 'Active' })
-    expect(isRequiredLabel(screen.getByText('Active'))).toBe(true)
+    const box = screen.getByRole('checkbox', { name: 'Enabled' })
+    expect(isRequiredLabel(screen.getByText('Enabled'))).toBe(true)
     expect(screen.getByText('*')).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('button', { name: 'Submit' }))
 
-    expect(await screen.findByText('Tick Active.')).toBeInTheDocument()
+    expect(await screen.findByText('Tick Enabled.')).toBeInTheDocument()
     expect(hasFieldError(box)).toBe(true)
     expect(finish).not.toHaveBeenCalled()
 
     await userEvent.click(box)
 
-    await waitFor(() => expect(screen.queryByText('Tick Active.')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByText('Tick Enabled.')).not.toBeInTheDocument())
   })
 
   it('starts at its initial value and sends the box state', async () => {
-    const finish = renderForm(<AxisCheckboxField label="Active" help="" name="active" initialValue />)
-    expect(screen.getByRole('checkbox', { name: 'Active' })).toBeChecked()
+    const finish = renderForm(<AxisCheckboxField label="Enabled" help="" name="active" initialValue />)
+    expect(screen.getByRole('checkbox', { name: 'Enabled' })).toBeChecked()
 
     await userEvent.click(screen.getByRole('button', { name: 'Submit' }))
 
@@ -74,9 +74,9 @@ describe('AxisCheckboxField', () => {
   })
 
   it('draws a switch named by the label, which sends true once clicked', async () => {
-    const finish = renderForm(<AxisCheckboxField label="Active" help="Turn it on." name="active" kind="switch" />)
+    const finish = renderForm(<AxisCheckboxField label="Enabled" help="Turn it on." name="active" kind="switch" />)
 
-    await userEvent.click(screen.getByRole('switch', { name: 'Active' }))
+    await userEvent.click(screen.getByRole('switch', { name: 'Enabled' }))
     await userEvent.click(screen.getByRole('button', { name: 'Submit' }))
 
     await waitFor(() => expect(finish).toHaveBeenCalledWith({ active: true }))
@@ -87,12 +87,12 @@ describe('AxisCheckboxField', () => {
     render(
       <ThemeModeProvider initialMode="light">
         <TextProvider catalogs={catalogs} development={false}>
-          <AxisCheckboxField kind="switch" label="Active" help="Turn it on." checked={false} onChange={onChange} />
+          <AxisCheckboxField kind="switch" label="Enabled" help="Turn it on." checked={false} onChange={onChange} />
         </TextProvider>
       </ThemeModeProvider>,
     )
 
-    const toggle = screen.getByRole('switch', { name: 'Active' })
+    const toggle = screen.getByRole('switch', { name: 'Enabled' })
     expect(toggle).toHaveAccessibleDescription('Turn it on.')
     expect(toggle).not.toBeChecked()
 
@@ -107,7 +107,7 @@ describe('AxisCheckboxField', () => {
         <TextProvider catalogs={catalogs} development={false}>
           <AxisCheckboxField
             kind="switch"
-            label="Active"
+            label="Enabled"
             help="Turn it on."
             checked
             onChange={vi.fn()}
@@ -117,10 +117,10 @@ describe('AxisCheckboxField', () => {
       </ThemeModeProvider>
     )
     const { rerender } = render(renderSwitch(true))
-    expect(screen.getByRole('switch', { name: 'Active' })).toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByRole('switch', { name: 'Enabled' })).toHaveAttribute('aria-busy', 'true')
 
     rerender(renderSwitch(false))
-    expect(screen.getByRole('switch', { name: 'Active' })).not.toHaveAttribute('aria-busy', 'true')
+    expect(screen.getByRole('switch', { name: 'Enabled' })).not.toHaveAttribute('aria-busy', 'true')
   })
 
   it('draws a checkbox the caller holds, with no form, and tells the screen the new state', async () => {
@@ -128,14 +128,14 @@ describe('AxisCheckboxField', () => {
     render(
       <ThemeModeProvider initialMode="light">
         <TextProvider catalogs={catalogs} development={false}>
-          <AxisCheckboxField label="Active" help="Turn it on." checked={false} onChange={onChange} />
+          <AxisCheckboxField label="Enabled" help="Turn it on." checked={false} onChange={onChange} />
           <AxisCheckboxField label="Visible" help="Show it." checked onChange={vi.fn()} />
         </TextProvider>
       </ThemeModeProvider>,
     )
 
     expect(screen.getByRole('checkbox', { name: 'Visible' })).toBeChecked()
-    const box = screen.getByRole('checkbox', { name: 'Active' })
+    const box = screen.getByRole('checkbox', { name: 'Enabled' })
     expect(box).not.toBeChecked()
     expect(box).toHaveAccessibleDescription('Turn it on.')
 
@@ -148,13 +148,13 @@ describe('AxisCheckboxField', () => {
     render(
       <ThemeModeProvider initialMode="light">
         <TextProvider catalogs={catalogs} development={false}>
-          <AxisCheckboxField label="Active" help="Turn it on." checked={false} onChange={vi.fn()} required />
+          <AxisCheckboxField label="Enabled" help="Turn it on." checked={false} onChange={vi.fn()} required />
           <AxisCheckboxField label="Visible" help="Show it." checked={false} onChange={vi.fn()} />
         </TextProvider>
       </ThemeModeProvider>,
     )
 
-    expect(screen.getByRole('checkbox', { name: 'Active' })).toHaveAttribute('aria-required', 'true')
+    expect(screen.getByRole('checkbox', { name: 'Enabled' })).toHaveAttribute('aria-required', 'true')
     expect(screen.getByRole('checkbox', { name: 'Visible' })).not.toHaveAttribute('aria-required')
     expect(screen.getAllByText('*')).toHaveLength(1)
   })
@@ -162,28 +162,28 @@ describe('AxisCheckboxField', () => {
   it('refuses a name together with checked or onChange, and required in a form', () => {
     expect([
       // @ts-expect-error A field with a `name` is in a form, which holds the value, so it takes no `checked`.
-      <AxisCheckboxField key="checked" label="Active" help="" name="active" checked />,
+      <AxisCheckboxField key="checked" label="Enabled" help="" name="active" checked />,
       // @ts-expect-error A field with a `name` is in a form, which holds the value, so it takes no `onChange`.
-      <AxisCheckboxField key="change" label="Active" help="" name="active" onChange={() => {}} />,
+      <AxisCheckboxField key="change" label="Enabled" help="" name="active" onChange={() => {}} />,
       // @ts-expect-error A field with a `name` is marked required by its `requiredMessage`, not by `required`.
-      <AxisCheckboxField key="required" label="Active" help="" name="active" required />,
+      <AxisCheckboxField key="required" label="Enabled" help="" name="active" required />,
     ]).toHaveLength(3)
   })
 
   it('does not take a click when disabled', () => {
-    renderForm(<AxisCheckboxField label="Active" help="" name="active" disabled />)
+    renderForm(<AxisCheckboxField label="Enabled" help="" name="active" disabled />)
 
-    expect(screen.getByRole('checkbox', { name: 'Active' })).toBeDisabled()
+    expect(screen.getByRole('checkbox', { name: 'Enabled' })).toBeDisabled()
   })
 
   it('requires help', () => {
     expect(
       // @ts-expect-error Every platform field has help.
-      <AxisCheckboxField label="Active" name="active" />,
+      <AxisCheckboxField label="Enabled" name="active" />,
     ).toBeDefined()
     expect(
       // @ts-expect-error Every platform field has help, also when the caller holds the value.
-      <AxisCheckboxField label="Active" checked onChange={vi.fn()} />,
+      <AxisCheckboxField label="Enabled" checked onChange={vi.fn()} />,
     ).toBeDefined()
   })
 
@@ -211,13 +211,13 @@ describe('AxisCheckboxField', () => {
   it('draws an unticked box in a field with an error in dangerText, level with the first line, until it is ticked', async () => {
     renderForm(
       <AxisCheckboxField
-        label="Active"
+        label="Enabled"
         help="An inactive item is hidden."
         name="active"
-        requiredMessage="Tick Active."
+        requiredMessage="Tick Enabled."
       />,
     )
-    const box = screen.getByRole('checkbox', { name: 'Active' })
+    const box = screen.getByRole('checkbox', { name: 'Enabled' })
     const icon = choiceBox(box)
     expect(icon?.style.borderColor).toBe('')
 
@@ -235,15 +235,15 @@ describe('AxisCheckboxField', () => {
     { kind: 'checkbox', props: {}, role: 'checkbox', root: inputRoot },
     { kind: 'switch', props: { kind: 'switch' as const }, role: 'switch', root: inputRoot },
   ])('keeps the width of a $kind in a form, so a click beside its label does not tick it', ({ props, role, root }) => {
-    renderForm(<AxisCheckboxField label="Active" help="An inactive item is hidden." name="active" {...props} />)
+    renderForm(<AxisCheckboxField label="Enabled" help="An inactive item is hidden." name="active" {...props} />)
 
-    expect(root(screen.getByRole(role, { name: 'Active' }))).not.toHaveStyle({ width: '100%' })
+    expect(root(screen.getByRole(role, { name: 'Enabled' }))).not.toHaveStyle({ width: '100%' })
   })
 
   it('keeps the own look of a ticked box in a field the server refused', () => {
     renderForm(
       <AxisCheckboxField
-        label="Active"
+        label="Enabled"
         help=""
         name="active"
         initialValue
@@ -251,6 +251,6 @@ describe('AxisCheckboxField', () => {
       />,
     )
 
-    expect(choiceBox(screen.getByRole('checkbox', { name: 'Active' })).style.borderColor).toBe('')
+    expect(choiceBox(screen.getByRole('checkbox', { name: 'Enabled' })).style.borderColor).toBe('')
   })
 })

@@ -1,12 +1,12 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { ContentInsetContext } from '../platform/contentInsetContext'
 import { colourTokens } from '../platform/designTokens'
 import { TextProvider } from '../platform/TextProvider'
 import type { StudioDiagnostic, StudioReleaseItem, StudioReleases } from '../platform/studio'
 import { ThemeModeProvider } from '../platform/theme'
+import { platformCatalog, text } from '../test/texts'
 import { StudioBand } from './StudioBand'
 
 function diagnostic(severity: 'error' | 'warning', code: string): StudioDiagnostic {
@@ -55,7 +55,7 @@ function renderBand(
 ) {
   render(
     <ThemeModeProvider>
-      <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+      <TextProvider catalogs={[platformCatalog]} development={false}>
         <ContentInsetContext.Provider value={inset}>
           <StudioBand
             diagnostics={diagnostics}
@@ -81,7 +81,9 @@ describe('StudioBand', () => {
     expect(button).toHaveAttribute('aria-expanded', 'false')
     expect(button).toHaveAttribute('aria-controls', 'studio-problems-panel')
     expect(screen.getByText('2 errors')).toHaveStyle({ color: colourTokens.dangerText.light })
-    expect(screen.getByText('1 warning')).toHaveStyle({ color: colourTokens.warningText.light })
+    expect(screen.getByText(text('shell.studio.problems.warning'))).toHaveStyle({
+      color: colourTokens.warningText.light,
+    })
   })
 
   it('says one error in the singular', () => {
@@ -124,40 +126,44 @@ describe('StudioBand', () => {
   it('says Changes not live when the folder differs from the live release', () => {
     renderBand({ ...live, folderContentHash: 'other' })
 
-    expect(screen.getByTestId('studio-folder-differs')).toHaveTextContent('Changes not live')
+    expect(screen.getByTestId('studio-folder-differs')).toHaveTextContent(text('shell.studio.band.changesNotLive'))
   })
 
   it('says Not published yet when there is no live release', () => {
     renderBand({ active: null, folderContentHash: null, changes: null, partChanges: null, items: [] })
 
-    expect(screen.getByText('Not published yet')).toBeInTheDocument()
+    expect(screen.getByText(text('shell.studio.band.notPublished'))).toBeInTheDocument()
     expect(screen.queryByTestId('studio-folder-differs')).not.toBeInTheDocument()
   })
 
   it('says which release is live when nothing needs attention', () => {
     renderBand(live)
 
-    expect(screen.getByText('Release 7 is live')).toHaveStyle({ color: colourTokens.textMuted.light })
+    expect(screen.getByText(text('shell.studio.band.live', { release: 7 }))).toHaveStyle({
+      color: colourTokens.textMuted.light,
+    })
     expect(screen.queryByTestId('studio-folder-differs')).not.toBeInTheDocument()
   })
 
   it('says the live release is off-standard when its history item is', () => {
     renderBand(release3(true))
 
-    expect(screen.getByText('Release 3 is live, off-standard')).toHaveStyle({ color: colourTokens.textMuted.light })
+    expect(screen.getByText(text('shell.studio.band.liveOffStandard', { release: 3 }))).toHaveStyle({
+      color: colourTokens.textMuted.light,
+    })
   })
 
   it('does not say off-standard when the live release is standard', () => {
     renderBand(release3(false))
 
-    expect(screen.getByText('Release 3 is live')).toBeInTheDocument()
+    expect(screen.getByText(text('shell.studio.band.live', { release: 3 }))).toBeInTheDocument()
     expect(screen.getByTestId('studio-band')).not.toHaveTextContent(/off-standard/i)
   })
 
   it('says Releases did not load in warningText', () => {
     renderBand('failed')
 
-    expect(screen.getByTestId('studio-releases-error')).toHaveTextContent('Releases did not load')
+    expect(screen.getByTestId('studio-releases-error')).toHaveTextContent(text('shell.studio.band.releasesFailed'))
     expect(screen.getByTestId('studio-releases-error')).toHaveStyle({ color: colourTokens.warningText.light })
   })
 

@@ -37,6 +37,7 @@ from the repository root. NexKit and CI run the scripts from `scripts/setup.sh` 
 | `scripts/shard-durations.mjs`   | CI's [shard durations](#shards) job: refreshes durations from recent runs, opens or updates their issue                                                           | Network                |
 | `scripts/load.sh`               | The load test against the reference stack                                                                                                                         | Docker                 |
 | `scripts/load-cell.sh`          | The cell load test against a staging cell                                                                                                                         | Docker, network        |
+| `scripts/reached-tests.mjs`     | On demand only: lists the Vitest tests and Playwright specs that a change reaches, with the commands that run them, see [the tests a change reaches](#tests-a-change-reaches) |                        |
 | `scripts/ai-eval.sh`            | On demand only: the authoring eval against one model binding, see [the authoring eval](reference/model-bindings.md#the-authoring-eval)                            | Docker, network        |
 | `scripts/dev.sh`                | The local stack with hot reload, see [hot reload](dev-script.md#hot-reload-with-scriptsdevsh)                                                                                  | Docker                 |
 
@@ -150,6 +151,9 @@ build also fails when the login theme has no `theme.properties`, `login.ftl` or
   which `scripts/check-test-assertions.mjs` checks, see [Testing](testing.md#rules-for-tests);
 - that no .NET test checks an exit code outside `CommandAssert.Exit` or `AdminResult.AssertExit`, which
   `scripts/check-test-assertions.mjs` checks, see [Testing](testing.md#rules-for-tests);
+- that no code under `src/` or `controlplane/src/` builds a problem details answer outside `ProblemAnswer`, except in
+  the files of the baseline, which `scripts/check-problem-types.mjs` checks, see
+  [problem types](reference/problem-types.md#how-the-list-stays-true);
 - that no .NET test takes a date from the real clock, see [Testing](testing.md#rules-for-tests);
 - that no .NET test waits for a time outside `Polling` and `MinioFixture`'s retry pause, which
   `scripts/check-test-waits.mjs` checks, see [Testing](testing.md#rules-for-tests);
@@ -279,10 +283,12 @@ NexKit's commit can reach the user interface, see [skipped suites](#skipped-suit
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `dev-script`      | Starts `scripts/dev.sh` in a copy of the repository                                                                                                             |
 | `compose`         | Runs the Compose stack                                                                                                                                          |
-| `images`          | Runs the production images and builds a package in each package host image, from `scripts/images.test.mjs`                                                      |
+| `images`          | Runs the production images, builds a package of each language in `axis-package-host`, runs one in each runner image and checks that a runner image holds no build tool and refuses `build`, from `scripts/images.test.mjs` |
 | `onprem`          | Installs `deploy/compose/` from the production images for two tenants                                                                                           |
 | `ai-eval-pass`    | Carries an authoring request to its plan on the eval stack with scripted answers, and runs `scripts/ai-eval.sh` against a stand-in model that passes every case |
 | `ai-eval-refusal` | Runs `scripts/ai-eval.sh` against a stand-in model that relaxes a refusal case's point, and expects the script to fail that case                                |
+
+When `onprem` fails, it writes the identity provider's log to `artifacts/test-results/onprem-identity.log`. The `test-results-smoke-<n>` artifact keeps that file with the other results.
 
 `dev-script` starts the Compose services of `scripts/dev.sh` once, on ports it picks before its first case, and
 its cases reuse them. Each start of `scripts/dev.sh` gets fresh ports for the server, the SPA, the worker, the
@@ -472,8 +478,25 @@ adds the owner's acceptance.
 
 ## Test runs and reports
 
-This section says which suites a run skips, how CI and NexKit split the slow suites into shards, what
+This section says which tests a change reaches, which suites a run skips, how CI and NexKit split the slow suites into shards, what
 the test checks build, where the results go, and how a flaky test is handled.
+
+### Tests a change reaches
+
+`node scripts/reached-tests.mjs` lists the Vitest tests and the Playwright specs that a change reaches, each
+group with the command that runs it, so an agent runs them before it finishes. It compares the working tree,
+untracked files included, with `--base REF`, else `NEXKIT_BASE_SHA`, else the merge base of `HEAD` with
+`origin/main`, and fails with exit code 2 when none is a commit. It starts nothing and changes no file.
+
+- **A changed text key** is a key added, removed or reworded in `src/Axis.Presentation/Texts/`. It reaches
+  every file under `web/` and `tests/e2e/` that names the key as a quoted string, and the tests that import
+  that file, directly or through other modules. The text resources are not import edges, so a change to
+  them counts by key only.
+- **A changed module** under `web/` or `tests/e2e/` reaches every test and spec that imports it, directly
+  or through other modules. Only relative imports count.
+- **Not listed:** a key built at run time, the Vite and Playwright configs, `web/src/test/setup.ts`, the
+  package files, SPA code that a spec only drives in the browser, and the .NET, integration and scripts'
+  own tests. NexKit's checks still run every suite in full.
 
 ### Skipped suites
 
@@ -505,8 +528,6 @@ change since NexKit's commit can affect.
   and which commit it compared with. A skipped suite is listed as skipped, and on GitHub Actions it
   gets a notice annotation, so the run's page lists what each check skipped. GitHub shows the check's
   job as passed, because the job decides what to skip only after it starts.
-- **The tests a change reaches.** _(planned, #5483)_ A script lists the tests that a change can reach,
-  so an agent runs them before it finishes.
 
 ### Shards
 

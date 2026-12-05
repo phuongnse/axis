@@ -1,5 +1,6 @@
 using Axis.Configuration.Resources;
 using Axis.Core.Tenancy;
+using Axis.Hosting.Problems;
 using Axis.Server.Applications;
 using Axis.Tenancy;
 
@@ -30,7 +31,7 @@ internal sealed class SiteHostMiddleware(
         {
             if (!await IsServedAsync(context, resolver, site))
             {
-                await Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "Nothing is served at this path on this host.")
+                await ProblemAnswer.Of(ProblemTypes.NotFound, "Nothing is served at this path on this host.")
                     .ExecuteAsync(context);
                 return;
             }

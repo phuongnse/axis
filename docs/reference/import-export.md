@@ -132,7 +132,8 @@ then checks as it checks a JSON body.
   has no time.
 - **Unreadable workbook.** A workbook that is not readable, which includes rows that are not in
   ascending order, or that unpacks to more than 1,000 entries or 100 MiB, is a header problem at
-  `/columns`.
+  `/columns`. So is a workbook whose XML holds a document type declaration (DTD), and no entity in
+  that XML is resolved.
 - **Cells.** An empty cell leaves the field out, so its default applies or `Required.` is
   reported. A cell of an integer, decimal or money field that is written as a JSON number is a
   number, and `true` or `false` in a boolean field is a boolean. Every other cell is text. The

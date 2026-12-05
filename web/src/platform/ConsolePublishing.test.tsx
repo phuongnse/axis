@@ -2,10 +2,10 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, useLocation } from 'react-router'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import type { ConsoleApplication, ConsolePublishing as Publishing } from './console'
 import { ConsolePublishing } from './ConsolePublishing'
 import { TextProvider } from './TextProvider'
+import { platformCatalog, text } from '../test/texts'
 
 const applications: ConsoleApplication[] = [
   {
@@ -70,7 +70,7 @@ const leave: Publishing = {
     release('r2', 2, { actor: 'operator', activatedAt: '2026-10-27T09:00:00Z' }),
   ],
   requests: [
-    request('q2', { kind: 'activate', status: 'failed', label: 'Undo', requestedByName: 'Alan Author' }),
+    request('q2', { kind: 'activate', status: 'failed', label: 'Roll back', requestedByName: 'Alan Author' }),
     request('q1', { requestedBy: 'u9' }),
   ],
   page: 1,
@@ -80,7 +80,7 @@ const leave: Publishing = {
 
 const purchasing: Publishing = {
   active: { releaseId: 'p1', number: 1, contentHash: 'hash-p1' },
-  releases: [release('p1', 1, { label: 'Initial' })],
+  releases: [release('p1', 1, { label: 'First cut' })],
   requests: [
     request('q3', { target: 'preview', status: 'queued', finishedAt: null, requestedByName: 'Pia Publisher' }),
   ],
@@ -112,7 +112,7 @@ const Location = () => <output data-testid="location">{useLocation().search}</ou
 
 function renderView(address = '/console') {
   render(
-    <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+    <TextProvider catalogs={[platformCatalog]} development={false}>
       <MemoryRouter initialEntries={[address]}>
         <ConsolePublishing applications={applications} locale="en" />
         <Location />
@@ -133,7 +133,14 @@ describe('ConsolePublishing', () => {
     const releases = await screen.findByTestId('console-publishing-releases')
     expect(await within(releases).findByText('#1')).toBeVisible()
     expect(calls).toEqual([{ url: '/api/console/applications/a1/publishing?', method: 'GET' }])
-    for (const title of ['Release', 'Label', 'Note', 'Activated by', 'Activated', 'Relaxed points']) {
+    for (const title of [
+      text('shell.console.publishing.number'),
+      text('shell.console.publishing.label'),
+      text('shell.console.publishing.note'),
+      text('shell.console.publishing.activatedBy'),
+      text('shell.console.publishing.activatedAt'),
+      text('shell.console.publishing.relaxed'),
+    ]) {
       expect(within(releases).getByRole('columnheader', { name: title })).toBeVisible()
     }
     const rows = within(releases).getAllByRole('row').slice(1)
@@ -142,25 +149,29 @@ describe('ConsolePublishing', () => {
     expect(within(rows[0]!).getByText('Spring')).toBeVisible()
     expect(within(rows[0]!).getByText('Back again')).toBeVisible()
     expect(within(rows[0]!).getByText('Rita Reader')).toBeVisible()
-    expect(within(rows[1]!).getByText('System')).toBeVisible()
-    expect(within(releases).getAllByText('Live')).toHaveLength(1)
-    expect(within(rows[0]!).getByText('Live')).toBeVisible()
-    expect(within(rows[0]!).getByText('Live').closest('[data-tone]')).toHaveAttribute('data-tone', 'neutral')
+    expect(within(rows[1]!).getByText(text('shell.studio.releases.system'))).toBeVisible()
+    expect(within(releases).getAllByText(text('shell.console.publishing.active'))).toHaveLength(1)
+    expect(within(rows[0]!).getByText(text('shell.console.publishing.active'))).toBeVisible()
+    expect(within(rows[0]!).getByText(text('shell.console.publishing.active')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'neutral',
+    )
 
     const requests = screen.getByTestId('console-publishing-requests')
     const requestRows = within(requests).getAllByRole('row').slice(1)
     expect(requestRows).toHaveLength(2)
     expect(within(requestRows[0]!).getByText('activate')).toBeVisible()
-    expect(within(requestRows[0]!).getByText('Failed')).toBeVisible()
-    expect(within(requestRows[0]!).getByText('Failed').closest('[data-tone]')).toHaveAttribute('data-tone', 'danger')
-    expect(within(requestRows[0]!).getByText('Undo')).toBeVisible()
+    expect(within(requestRows[0]!).getByText(text('shell.console.publishing.status.failed'))).toBeVisible()
+    expect(
+      within(requestRows[0]!).getByText(text('shell.console.publishing.status.failed')).closest('[data-tone]'),
+    ).toHaveAttribute('data-tone', 'danger')
+    expect(within(requestRows[0]!).getByText('Roll back')).toBeVisible()
     expect(within(requestRows[0]!).getByText('Alan Author')).toBeVisible()
     expect(within(requestRows[1]!).getByText('u9')).toBeVisible()
-    expect(within(requestRows[1]!).getByText('Succeeded')).toBeVisible()
-    expect(within(requestRows[1]!).getByText('Succeeded').closest('[data-tone]')).toHaveAttribute(
-      'data-tone',
-      'success',
-    )
+    expect(within(requestRows[1]!).getByText(text('shell.console.publishing.status.succeeded'))).toBeVisible()
+    expect(
+      within(requestRows[1]!).getByText(text('shell.console.publishing.status.succeeded')).closest('[data-tone]'),
+    ).toHaveAttribute('data-tone', 'success')
   })
 
   it('names who activated each release in words, and never shows an id that has no name', async () => {
@@ -179,9 +190,9 @@ describe('ConsolePublishing', () => {
     const releases = await screen.findByTestId('console-publishing-releases')
     expect(await within(releases).findByText('#3')).toBeVisible()
     const rows = within(releases).getAllByRole('row').slice(1)
-    expect(within(rows[0]!).getByText('System')).toBeVisible()
-    expect(within(rows[1]!).getByText('The platform operator')).toBeVisible()
-    expect(within(rows[2]!).getByText('Someone no longer known')).toBeVisible()
+    expect(within(rows[0]!).getByText(text('shell.studio.releases.system'))).toBeVisible()
+    expect(within(rows[1]!).getByText(text('shell.studio.releases.operator'))).toBeVisible()
+    expect(within(rows[2]!).getByText(text('shell.studio.releases.unknown'))).toBeVisible()
     expect(within(releases).queryByText('u7')).toBeNull()
   })
 
@@ -222,7 +233,7 @@ describe('ConsolePublishing', () => {
     const releases = await screen.findByTestId('console-publishing-releases')
     expect(await within(releases).findByText('#1')).toBeVisible()
     const rows = within(releases).getAllByRole('row').slice(1)
-    expect(within(rows[0]!).getByTestId('release-off-standard')).toHaveTextContent('Off-standard')
+    expect(within(rows[0]!).getByTestId('release-off-standard')).toHaveTextContent(text('shell.studio.offStandard'))
     const points = within(rows[0]!).getAllByTestId('release-relaxed-point')
     expect(points).toHaveLength(2)
     expect(points[0]).toHaveTextContent('department-budgets')
@@ -245,18 +256,18 @@ describe('ConsolePublishing', () => {
     expect(within(releases).getByText('#1')).toBeVisible()
     expect(within(releases).queryByRole('link', { name: '#2' })).toBeNull()
     expect(within(releases).queryByRole('link', { name: '#1' })).toBeNull()
-    const openLinks = within(releases).getAllByRole('link', { name: 'Open in Studio' })
+    const openLinks = within(releases).getAllByRole('link', { name: text('shell.studio.openInStudio') })
     // Each is a link with the export icon and no Actions menu.
     expect(openLinks.filter((link) => link.querySelector('.anticon-export') === null)).toEqual([])
-    expect(within(releases).queryByRole('button', { name: 'Actions' })).toBeNull()
+    expect(within(releases).queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
     expect(openLinks.map((link) => link.getAttribute('href'))).toEqual([
       '/studio?app=Leave&view=release&release=2',
       '/studio?app=Leave&view=release&release=1',
       '/studio?app=Leave&view=release&release=2',
     ])
-    expect(within(releases).getByText('System')).toBeVisible()
-    expect(within(releases).getByText('The platform operator')).toBeVisible()
-    expect(within(releases).queryByRole('link', { name: 'System' })).toBeNull()
+    expect(within(releases).getByText(text('shell.studio.releases.system'))).toBeVisible()
+    expect(within(releases).getByText(text('shell.studio.releases.operator'))).toBeVisible()
+    expect(within(releases).queryByRole('link', { name: text('shell.studio.releases.system') })).toBeNull()
     const requests = screen.getByTestId('console-publishing-requests')
     expect(within(requests).getByRole('link', { name: 'Alan Author' })).toHaveAttribute('href', '/users/u1')
   })
@@ -272,7 +283,7 @@ describe('ConsolePublishing', () => {
     expect(within(view).getByText('Rita Reader')).toBeVisible()
     await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/me', expect.anything()))
     expect(within(view).queryByRole('link')).toBeNull()
-    expect(within(view).queryByRole('button', { name: 'Open in Studio' })).toBeNull()
+    expect(within(view).queryByRole('button', { name: text('shell.studio.openInStudio') })).toBeNull()
     expect(calls).toHaveLength(1)
   })
 
@@ -282,16 +293,18 @@ describe('ConsolePublishing', () => {
     const view = await screen.findByTestId('console-publishing')
     await within(view).findByText('Back again')
 
-    await userEvent.click(within(view).getByRole('combobox', { name: 'Application' }))
+    await userEvent.click(within(view).getByRole('combobox', { name: text('shell.console.publishing.application') }))
     await userEvent.click(await screen.findByTitle('Purchasing'))
 
-    expect(await within(view).findByText('Initial')).toBeVisible()
+    expect(await within(view).findByText('First cut')).toBeVisible()
     expect(calls.at(-1)).toEqual({ url: '/api/console/applications/a2/publishing?', method: 'GET' })
     expect(within(view).getByText('Pia Publisher')).toBeVisible()
-    expect(within(view).getByText('Queued')).toBeVisible()
-    expect(within(view).getByText('Queued').closest('[data-tone]')).toHaveAttribute('data-tone', 'neutral')
+    expect(within(view).getByText(text('shell.console.publishing.status.queued'))).toBeVisible()
+    expect(
+      within(view).getByText(text('shell.console.publishing.status.queued')).closest('[data-tone]'),
+    ).toHaveAttribute('data-tone', 'neutral')
     expect(within(view).queryByText('Back again')).toBeNull()
-    expect(within(view).getAllByText('Live')).toHaveLength(1)
+    expect(within(view).getAllByText(text('shell.console.publishing.active'))).toHaveLength(1)
   })
 
   it('keeps the search, filter and sort of the publish requests in the address and sends them', async () => {
@@ -342,15 +355,15 @@ describe('ConsolePublishing', () => {
 
     const releases = await screen.findByTestId('console-publishing-releases')
     const releasesError = await within(releases).findByTestId('console-publishing-releases-error')
-    expect(releasesError).toHaveTextContent('The publishing could not be loaded.')
-    expect(within(releases).queryByText('Nothing to show.')).toBeNull()
+    expect(releasesError).toHaveTextContent(text('shell.console.publishing.loadFailed'))
+    expect(within(releases).queryByText(text('shell.console.publishing.empty'))).toBeNull()
 
     const requests = screen.getByTestId('console-publishing-requests')
     const requestsError = within(requests).getByTestId('console-publishing-requests-error')
-    expect(requestsError).toHaveTextContent('The publishing could not be loaded.')
-    expect(within(requests).queryByText('Nothing to show.')).toBeNull()
+    expect(requestsError).toHaveTextContent(text('shell.console.publishing.loadFailed'))
+    expect(within(requests).queryByText(text('shell.console.publishing.empty'))).toBeNull()
     // The toolbar stays, so the person can still search, filter and refresh.
-    expect(within(requests).getByRole('searchbox', { name: 'Search' })).toBeVisible()
-    expect(within(requests).getByRole('button', { name: 'Refresh' })).toBeVisible()
+    expect(within(requests).getByRole('searchbox', { name: text('shell.table.search') })).toBeVisible()
+    expect(within(requests).getByRole('button', { name: text('shell.table.refresh') })).toBeVisible()
   })
 })

@@ -123,13 +123,13 @@ describe('ConnectedAppsTab', () => {
     renderTab(none)
 
     const group = screen.getByRole('radiogroup', { name: 'Outside MCP clients' })
-    expect(group).toHaveAccessibleDescription('Choose which MCP clients from outside Axis may connect to this tenant.')
+    expect(group).toHaveAccessibleDescription('Choose which MCP clients from outside this tenant may connect to it.')
     const [all, allowList, noClients] = within(group).getAllByRole('radio')
-    expect(all).toHaveAccessibleDescription('Any MCP client from outside Axis may register itself and connect.')
+    expect(all).toHaveAccessibleDescription('Any MCP client from outside this tenant may register itself and connect.')
     expect(allowList).toHaveAccessibleDescription(
       'Only the clients whose IDs are listed below may connect. New clients cannot register.',
     )
-    expect(noClients).toHaveAccessibleDescription('No MCP client from outside Axis may connect.')
+    expect(noClients).toHaveAccessibleDescription('No MCP client from outside this tenant may connect.')
   })
 
   it('sends both values, then reads them again and shows what the server stored', async () => {

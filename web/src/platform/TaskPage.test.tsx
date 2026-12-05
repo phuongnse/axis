@@ -2,7 +2,6 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { formatValue } from './formatValue'
 import { isSignInNeeded } from './signInNeeded'
 import { assignLocation } from './navigation'
@@ -10,6 +9,7 @@ import { RecordPagesContext } from './recordPages'
 import type { FieldMetadata, FieldType, WidgetMetadata } from './site'
 import { TaskPage } from './TaskPage'
 import { followLink, renderGuarded } from '../test/leaveGuard'
+import { platformCatalog, text, type TextKey } from '../test/texts'
 import { formItem } from '../test/antd'
 import { TextProvider } from './TextProvider'
 import type { TextCatalog } from './texts'
@@ -155,14 +155,13 @@ const subject = JSON.stringify({
 })
 
 const texts = {
-  ...platformEnglish,
-  'page.tasks': 'Tasks',
+  'page.tasks': 'Inbox',
   'purchaseRequest.managerApproval': 'Manager approval',
-  'purchaseRequest.sections.decision': 'Decision',
-  'purchaseRequest.title': 'Title',
+  'purchaseRequest.sections.decision': 'Verdict',
+  'purchaseRequest.title': 'Headline',
   'purchaseRequest.decisionComments': 'Comments',
   'purchaseRequest.sections.comments': 'Remarks',
-  'purchaseRequest.sections.summary': 'Summary',
+  'purchaseRequest.sections.summary': 'Recap',
   'purchaseRequest.steps.comments': 'Step one',
   'purchaseRequest.steps.summary': 'Step two',
   'task.approve': 'Approve',
@@ -170,7 +169,7 @@ const texts = {
   'task.reject': 'Reject',
   'role.finance': 'Finance team',
 }
-const catalogs = [{ texts, fallbackTexts: texts }]
+const catalogs = [{ texts, fallbackTexts: texts }, platformCatalog]
 
 interface Answer {
   status: number
@@ -321,8 +320,8 @@ describe('TaskPage', () => {
     expect(screen.getByText('PR-2026-00042')).toBeInTheDocument()
     const due = formatValue({ name: 'dueAt', type: 'date-time' }, dueAt, {}, { locale: 'en', text: (key) => key })
     expect(screen.getByText(due)).toBeInTheDocument()
-    expect(screen.getByText('Decision')).toBeInTheDocument()
-    expect(screen.queryByRole('textbox', { name: 'Title' })).not.toBeInTheDocument()
+    expect(screen.getByText('Verdict')).toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Headline' })).not.toBeInTheDocument()
     expect(screen.getByLabelText('Comments')).not.toHaveAttribute('readonly')
     expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Approve', 'Return', 'Reject'])
   })
@@ -334,8 +333,8 @@ describe('TaskPage', () => {
 
     await screen.findByTestId('field-value-title')
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Manager approval')
-    expect(within(screen.getByTestId('page-heading')).getByText('Task')).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { level: 1, name: 'Tasks' })).not.toBeInTheDocument()
+    expect(within(screen.getByTestId('page-heading')).getByText(text('shell.task.kind'))).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { level: 1, name: 'Inbox' })).not.toBeInTheDocument()
   })
 
   it('lists Record and Due as the first part, and Record is a link where the entity has a record page', async () => {
@@ -347,7 +346,7 @@ describe('TaskPage', () => {
       within(facts)
         .getAllByRole('term')
         .map((term) => term.textContent),
-    ).toEqual(['Record', 'Due'])
+    ).toEqual([text('shell.tasks.subject'), text('shell.tasks.dueAt')])
     expect(within(facts).getByRole('link', { name: 'PR-2026-00042' })).toHaveAttribute(
       'href',
       `/e2e/requests/${subjectId}`,
@@ -371,7 +370,7 @@ describe('TaskPage', () => {
       within(facts)
         .getAllByRole('term')
         .map((term) => term.textContent),
-    ).toEqual(['Record'])
+    ).toEqual([text('shell.tasks.subject')])
   })
 
   it('puts the outcomes first as one group named Decision, and folds Release and Reassign… into More actions', async () => {
@@ -381,24 +380,24 @@ describe('TaskPage', () => {
 
     await screen.findByTestId('field-value-title')
     const actions = screen.getByTestId('page-actions')
-    const group = within(actions).getByRole('group', { name: 'Decision' })
+    const group = within(actions).getByRole('group', { name: text('shell.task.outcomes') })
     expect(
       within(group)
         .getAllByRole('button')
         .map((button) => button.textContent),
     ).toEqual(['Approve', 'Return', 'Reject'])
-    expect(screen.queryByRole('button', { name: 'Release' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Reassign…' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.task.release') })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.task.reassign') })).not.toBeInTheDocument()
     expect(within(screen.getByTestId('task-form')).queryByRole('button')).not.toBeInTheDocument()
 
-    await userEvent.click(within(actions).getByRole('button', { name: 'More actions' }))
-    const menu = await screen.findByRole('menu', { name: 'More actions' })
+    await userEvent.click(within(actions).getByRole('button', { name: text('shell.actionRow.more') }))
+    const menu = await screen.findByRole('menu', { name: text('shell.actionRow.more') })
     expect(
       within(menu)
         .getAllByRole('menuitem')
         .map((item) => item.textContent),
-    ).toEqual(['Release', 'Reassign…'])
-    await userEvent.click(within(menu).getByRole('menuitem', { name: 'Release' }))
+    ).toEqual([text('shell.task.release'), text('shell.task.reassign')])
+    await userEvent.click(within(menu).getByRole('menuitem', { name: text('shell.task.release') }))
 
     await waitFor(() => expect(api.commands()).toEqual([`${tasksPath}/${taskId}/release`]))
   })
@@ -411,12 +410,12 @@ describe('TaskPage', () => {
     await screen.findByTestId('field-value-title')
     const actions = screen.getByTestId('page-actions')
     expect(
-      within(within(actions).getByRole('group', { name: 'Decision' }))
+      within(within(actions).getByRole('group', { name: text('shell.task.outcomes') }))
         .getAllByRole('button')
         .map((button) => button.textContent),
     ).toEqual(['Approve', 'Return', 'Reject'])
-    expect(within(actions).getByRole('button', { name: 'Claim' })).toBeInTheDocument()
-    expect(within(actions).queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
+    expect(within(actions).getByRole('button', { name: text('shell.task.claim') })).toBeInTheDocument()
+    expect(within(actions).queryByRole('button', { name: text('shell.actionRow.more') })).not.toBeInTheDocument()
   })
 
   it('shows one outcome as a plain button', async () => {
@@ -428,7 +427,7 @@ describe('TaskPage', () => {
 
     await screen.findByTestId('field-value-title')
     expect(within(screen.getByTestId('page-actions')).getByRole('button', { name: 'Approve' })).toBeInTheDocument()
-    expect(screen.queryByRole('group', { name: 'Decision' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: text('shell.task.outcomes') })).not.toBeInTheDocument()
   })
 
   it("renders a label from the texts of the task's release when the site texts lack the key", async () => {
@@ -440,7 +439,7 @@ describe('TaskPage', () => {
     })
     const { 'purchaseRequest.managerApproval': _removed, ...siteTexts } = texts
 
-    renderPage([{ texts: siteTexts, fallbackTexts: siteTexts }])
+    renderPage([{ texts: siteTexts, fallbackTexts: siteTexts }, platformCatalog])
 
     expect(await screen.findByTestId('field-value-title')).toHaveTextContent('Laptops for Q4')
     expect(screen.getByText('Manager review')).toBeInTheDocument()
@@ -568,24 +567,24 @@ describe('TaskPage', () => {
   })
 
   it('shows that the task is assigned to someone else when the read answers 403', async () => {
-    stubTaskApi({ reads: [{ status: 403, body: { title: 'This task is assigned to someone else.', status: 403 } }] })
+    stubTaskApi({ reads: [{ status: 403, body: { title: text('shell.task.assignedElsewhere'), status: 403 } }] })
 
     renderPage()
 
-    expect(await screen.findByText('This task is assigned to someone else.')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Tasks')
+    expect(await screen.findByText(text('shell.task.assignedElsewhere'))).toBeInTheDocument()
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Inbox')
     expect(screen.queryByTestId('record-not-found')).not.toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
   })
 
   it('shows that the task is assigned to someone else when completing answers 403', async () => {
-    stubTaskApi({ complete: { status: 403, body: { title: 'This task is assigned to someone else.', status: 403 } } })
+    stubTaskApi({ complete: { status: 403, body: { title: text('shell.task.assignedElsewhere'), status: 403 } } })
     renderPage()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Approve' }))
 
-    expect(await screen.findByText('This task is assigned to someone else.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.task.assignedElsewhere'))).toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
@@ -601,7 +600,7 @@ describe('TaskPage', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Approve' }))
 
-    expect(await screen.findByText('This task is already done.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.task.completed'))).toBeInTheDocument()
     await waitFor(() => expect(api.taskReads()).toHaveLength(2))
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
@@ -632,7 +631,7 @@ describe('TaskPage', () => {
 
     renderPage()
 
-    expect(await screen.findByText('This task is already done.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.task.completed'))).toBeInTheDocument()
     expect(screen.getByText('Manager approval')).toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
@@ -643,37 +642,48 @@ describe('TaskPage', () => {
     stubTaskApi({ reads: [{ status: 200, body: { ...openTask, overdue: true } }] })
     const { unmount } = renderPage()
 
-    const tag = await within(await screen.findByTestId('page-heading')).findByText('Overdue')
+    const tag = await within(await screen.findByTestId('page-heading')).findByText(text('shell.tasks.overdue'))
     expect(tag.closest('[data-tone]')).toHaveAttribute('data-tone', 'attention')
-    expect(within(screen.getByTestId('task-facts')).queryByText('Overdue')).not.toBeInTheDocument()
+    expect(within(screen.getByTestId('task-facts')).queryByText(text('shell.tasks.overdue'))).not.toBeInTheDocument()
     unmount()
 
     stubTaskApi()
     renderPage()
     await screen.findByTestId('field-value-title')
-    expect(screen.queryByText('Overdue')).not.toBeInTheDocument()
+    expect(screen.queryByText(text('shell.tasks.overdue'))).not.toBeInTheDocument()
   })
 
   it('shows Claim, Release and Reassign exactly as the commands list them', async () => {
+    // The lists hold the text keys of the buttons, and of the menu items, that the commands show.
     for (const [commands, buttons, entries] of [
       [[], [], []],
-      [['claim'], ['Claim'], []],
-      [['release'], ['Release'], []],
-      [['reassign'], ['Reassign…'], []],
-      [['claim', 'release', 'reassign'], [], ['Release', 'Claim', 'Reassign…']],
+      [['claim'], ['shell.task.claim'], []],
+      [['release'], ['shell.task.release'], []],
+      [['reassign'], ['shell.task.reassign'], []],
+      [['claim', 'release', 'reassign'], [], ['shell.task.release', 'shell.task.claim', 'shell.task.reassign']],
     ] as const) {
+      const shown: readonly TextKey[] = buttons
+      const menu: readonly TextKey[] = entries
       stubTaskApi({ reads: [{ status: 200, body: { ...openTask, commands } }] })
       const { unmount } = renderPage()
 
       await screen.findByTestId('field-value-title')
-      expect(screen.queryByRole('button', { name: 'Claim' }) !== null).toBe(buttons.includes('Claim' as never))
-      expect(screen.queryByRole('button', { name: 'Release' }) !== null).toBe(buttons.includes('Release' as never))
-      expect(screen.queryByRole('button', { name: 'Reassign…' }) !== null).toBe(buttons.includes('Reassign…' as never))
+      expect(screen.queryByRole('button', { name: text('shell.task.claim') }) !== null).toBe(
+        shown.includes('shell.task.claim'),
+      )
+      expect(screen.queryByRole('button', { name: text('shell.task.release') }) !== null).toBe(
+        shown.includes('shell.task.release'),
+      )
+      expect(screen.queryByRole('button', { name: text('shell.task.reassign') }) !== null).toBe(
+        shown.includes('shell.task.reassign'),
+      )
       // The three outcomes, and the More actions button when the commands fold into it.
-      expect(screen.getAllByRole('button')).toHaveLength(buttons.length + 3 + (entries.length > 0 ? 1 : 0))
-      if (entries.length > 0) {
-        await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
-        expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(entries)
+      expect(screen.getAllByRole('button')).toHaveLength(shown.length + 3 + (menu.length > 0 ? 1 : 0))
+      if (menu.length > 0) {
+        await userEvent.click(screen.getByRole('button', { name: text('shell.actionRow.more') }))
+        expect((await screen.findAllByRole('menuitem')).map((item) => item.textContent)).toEqual(
+          menu.map((key) => text(key)),
+        )
       }
       unmount()
     }
@@ -684,10 +694,10 @@ describe('TaskPage', () => {
     renderPage()
 
     await userEvent.type(await screen.findByLabelText('Comments'), 'Fine')
-    await userEvent.click(screen.getByRole('button', { name: 'Claim' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.task.claim') }))
 
-    expect(await screen.findByRole('button', { name: 'Release' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Claim' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: text('shell.task.release') })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.task.claim') })).not.toBeInTheDocument()
     expect(api.commands()).toEqual([`${tasksPath}/${taskId}/claim`])
     expect(screen.getByLabelText('Comments')).toHaveValue('Fine')
     expect(api.subjectReads()).toHaveLength(1)
@@ -701,10 +711,10 @@ describe('TaskPage', () => {
     })
     renderPage()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Release' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.task.release') }))
 
-    expect(await screen.findByRole('button', { name: 'Claim' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Release' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: text('shell.task.claim') })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.task.release') })).not.toBeInTheDocument()
     expect(api.commands()).toEqual([`${tasksPath}/${taskId}/release`])
   })
 
@@ -719,13 +729,13 @@ describe('TaskPage', () => {
       })
       const { unmount } = renderPage()
 
-      await userEvent.click(await screen.findByRole('button', { name: 'Claim' }))
+      await userEvent.click(await screen.findByRole('button', { name: text('shell.task.claim') }))
 
-      expect(await screen.findByTestId('task-command-message')).toHaveTextContent(
-        'This action is no longer possible. The task was loaded again.',
-      )
+      expect(await screen.findByTestId('task-command-message')).toHaveTextContent(text('shell.task.commandRefused'))
       await waitFor(() => expect(api.taskReads()).toHaveLength(2))
-      await waitFor(() => expect(screen.queryByRole('button', { name: 'Claim' })).not.toBeInTheDocument())
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: text('shell.task.claim') })).not.toBeInTheDocument(),
+      )
       unmount()
     }
   })
@@ -759,7 +769,7 @@ describe('TaskPage', () => {
       expect(api.subjectReads()).toHaveLength(2)
       expect(screen.getByLabelText('Comments')).toHaveValue('Fine')
       expect(
-        within(within(screen.getByTestId('page-actions')).getByRole('group', { name: 'Decision' }))
+        within(within(screen.getByTestId('page-actions')).getByRole('group', { name: text('shell.task.outcomes') }))
           .getAllByRole('button')
           .map((button) => button.textContent),
       ).toEqual(['Approve', 'Return', 'Reject'])
@@ -784,10 +794,14 @@ describe('TaskPage', () => {
       const comments = await screen.findByLabelText('Comments')
 
       await userEvent.type(comments, 'Fine')
-      await userEvent.click(within(await screen.findByTestId('task-save-bar')).getByRole('button', { name: 'Discard' }))
-      expect(await screen.findByText('Discard all unsaved changes?')).toBeInTheDocument()
+      await userEvent.click(
+        within(await screen.findByTestId('task-save-bar')).getByRole('button', { name: text('shell.studio.discard') }),
+      )
+      expect(await screen.findByText(text('shell.studio.discardConfirm'))).toBeInTheDocument()
       expect(comments).toHaveValue('Fine')
-      await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Discard' }))
+      await userEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', { name: text('shell.studio.discard') }),
+      )
 
       await waitFor(() => expect(comments).toHaveValue(''))
       expect(screen.queryByTestId('task-save-bar')).not.toBeInTheDocument()
@@ -852,7 +866,7 @@ describe('TaskPage', () => {
     })
 
     it('shows that the task is assigned to someone else on a 403', async () => {
-      stubTaskApi({ save: { status: 403, body: { title: 'This task is assigned to someone else.', status: 403 } } })
+      stubTaskApi({ save: { status: 403, body: { title: text('shell.task.assignedElsewhere'), status: 403 } } })
       renderPage()
       await typeComment()
 
@@ -870,7 +884,7 @@ describe('TaskPage', () => {
 
       await userEvent.click(await screen.findByTestId('task-save'))
 
-      expect(await screen.findByTestId('form-error')).toHaveTextContent('The record could not be saved.')
+      expect(await screen.findByTestId('form-error')).toHaveTextContent(text('shell.form.saveFailed'))
       expect(screen.getByTestId('task-save-bar')).toBeInTheDocument()
     })
 
@@ -886,7 +900,7 @@ describe('TaskPage', () => {
 
       await userEvent.click(await screen.findByTestId('task-save'))
 
-      expect(await screen.findByTestId('form-error')).toHaveTextContent('The record could not be loaded.')
+      expect(await screen.findByTestId('form-error')).toHaveTextContent(text('shell.form.loadFailed'))
       expect(api.saves()).toHaveLength(1)
     })
 
@@ -899,7 +913,7 @@ describe('TaskPage', () => {
 
       await userEvent.type(await screen.findByLabelText('Comments'), 'Fine')
       expect(screen.queryByTestId('task-save-bar')).not.toBeInTheDocument()
-      await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+      await userEvent.click(screen.getByRole('button', { name: text('shell.form.next') }))
       await userEvent.click(await screen.findByTestId('task-save'))
 
       await waitFor(() => expect(api.saves()).toEqual(['{"version":3,"values":{"decisionComments":"Fine"}}']))
@@ -918,7 +932,7 @@ describe('TaskPage', () => {
         await userEvent.type(screen.getByLabelText('Comments'), 'Fine')
         await followLink()
 
-        expect(await screen.findByText('Leave without saving?')).toBeInTheDocument()
+        expect(await screen.findByText(text('shell.studio.leave.title'))).toBeInTheDocument()
         expect(router.state.location.pathname).toBe('/studio')
       })
 
@@ -930,7 +944,7 @@ describe('TaskPage', () => {
         await userEvent.click(screen.getByRole('button', { name: 'Approve' }))
 
         await waitFor(() => expect(router.state.location.pathname).toBe('/e2e/tasks'))
-        expect(screen.queryByText('Leave without saving?')).not.toBeInTheDocument()
+        expect(screen.queryByText(text('shell.studio.leave.title'))).not.toBeInTheDocument()
       })
 
       it('goes to the inbox with no prompt when the task is reassigned after a change', async () => {
@@ -945,15 +959,18 @@ describe('TaskPage', () => {
         const router = renderGuardedPage()
         await userEvent.type(await screen.findByLabelText('Comments'), 'Fine')
 
-        await userEvent.click(screen.getByRole('button', { name: 'Reassign…' }))
+        await userEvent.click(screen.getByRole('button', { name: text('shell.task.reassign') }))
         const dialog = await screen.findByRole('dialog')
-        await userEvent.click(within(dialog).getByRole('combobox', { name: 'Role' }))
+        await userEvent.click(within(dialog).getByRole('combobox', { name: text('shell.task.reassignRole') }))
         await userEvent.click(await screen.findByTitle('procurement'))
-        await userEvent.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Agent on leave.')
-        await userEvent.click(within(dialog).getByRole('button', { name: 'Reassign' }))
+        await userEvent.type(
+          within(dialog).getByRole('textbox', { name: text('shell.task.reassignReason') }),
+          'Agent on leave.',
+        )
+        await userEvent.click(within(dialog).getByRole('button', { name: text('shell.task.reassignSend') }))
 
         await waitFor(() => expect(router.state.location.pathname).toBe('/e2e/tasks'))
-        expect(screen.queryByText('Leave without saving?')).not.toBeInTheDocument()
+        expect(screen.queryByText(text('shell.studio.leave.title'))).not.toBeInTheDocument()
       })
     })
   })
@@ -976,7 +993,7 @@ describe('TaskPage', () => {
     }
 
     async function openDialog() {
-      await userEvent.click(await screen.findByRole('button', { name: 'Reassign…' }))
+      await userEvent.click(await screen.findByRole('button', { name: text('shell.task.reassign') }))
       return screen.findByRole('dialog')
     }
 
@@ -985,20 +1002,20 @@ describe('TaskPage', () => {
       renderPage()
       const dialog = await openDialog()
 
-      expect(within(dialog).getByRole('radiogroup', { name: 'Reassign to' })).toHaveAccessibleDescription(
-        platformEnglish['shell.task.reassignTarget.help'],
-      )
-      expect(within(dialog).getByRole('combobox', { name: 'Role' })).toHaveAccessibleDescription(
-        platformEnglish['shell.task.reassignRole.help'],
-      )
-      expect(within(dialog).getByRole('textbox', { name: 'Reason' })).toHaveAccessibleDescription(
-        platformEnglish['shell.task.reassignReason.help'],
-      )
+      expect(
+        within(dialog).getByRole('radiogroup', { name: text('shell.task.reassignTarget') }),
+      ).toHaveAccessibleDescription(text('shell.task.reassignTarget.help'))
+      expect(
+        within(dialog).getByRole('combobox', { name: text('shell.task.reassignRole') }),
+      ).toHaveAccessibleDescription(text('shell.task.reassignRole.help'))
+      expect(
+        within(dialog).getByRole('textbox', { name: text('shell.task.reassignReason') }),
+      ).toHaveAccessibleDescription(text('shell.task.reassignReason.help'))
 
-      await userEvent.click(within(dialog).getByRole('radio', { name: 'Person' }))
-      expect(within(dialog).getByRole('combobox', { name: 'Person' })).toHaveAccessibleDescription(
-        platformEnglish['shell.task.reassignPerson.help'],
-      )
+      await userEvent.click(within(dialog).getByRole('radio', { name: text('shell.task.reassignPerson') }))
+      expect(
+        within(dialog).getByRole('combobox', { name: text('shell.task.reassignPerson') }),
+      ).toHaveAccessibleDescription(text('shell.task.reassignPerson.help'))
     })
 
     it('sends the chosen role with the reason and goes to the inbox', async () => {
@@ -1006,12 +1023,15 @@ describe('TaskPage', () => {
       renderPage()
       const dialog = await openDialog()
 
-      await userEvent.click(within(dialog).getByRole('combobox', { name: 'Role' }))
+      await userEvent.click(within(dialog).getByRole('combobox', { name: text('shell.task.reassignRole') }))
       expect(await screen.findByTitle('procurement')).toBeInTheDocument()
       expect(screen.getByTitle('Finance team')).toBeInTheDocument()
       await userEvent.click(screen.getByTitle('procurement'))
-      await userEvent.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Agent on leave.')
-      await userEvent.click(within(dialog).getByRole('button', { name: 'Reassign' }))
+      await userEvent.type(
+        within(dialog).getByRole('textbox', { name: text('shell.task.reassignReason') }),
+        'Agent on leave.',
+      )
+      await userEvent.click(within(dialog).getByRole('button', { name: text('shell.task.reassignSend') }))
 
       await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/e2e\/tasks$/))
       expect(api.reassigns()).toEqual([{ role: 'procurement', reason: 'Agent on leave.' }])
@@ -1025,15 +1045,18 @@ describe('TaskPage', () => {
       renderPage()
       const dialog = await openDialog()
 
-      await userEvent.click(within(dialog).getByRole('radio', { name: 'Person' }))
-      const picker = within(dialog).getByRole('combobox', { name: 'Person' })
+      await userEvent.click(within(dialog).getByRole('radio', { name: text('shell.task.reassignPerson') }))
+      const picker = within(dialog).getByRole('combobox', { name: text('shell.task.reassignPerson') })
       await userEvent.click(picker)
       expect(await screen.findByTitle('Ann Lee')).toBeInTheDocument()
       await userEvent.type(picker, 'bao')
       await waitFor(() => expect(screen.queryByTitle('Ann Lee')).not.toBeInTheDocument())
       await userEvent.click(await screen.findByTitle('Bao Tran'))
-      await userEvent.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Knows the vendor.')
-      await userEvent.click(within(dialog).getByRole('button', { name: 'Reassign' }))
+      await userEvent.type(
+        within(dialog).getByRole('textbox', { name: text('shell.task.reassignReason') }),
+        'Knows the vendor.',
+      )
+      await userEvent.click(within(dialog).getByRole('button', { name: text('shell.task.reassignSend') }))
 
       await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/e2e\/tasks$/))
       expect(api.reassigns()).toEqual([{ user: 'u-bao', reason: 'Knows the vendor.' }])
@@ -1045,10 +1068,10 @@ describe('TaskPage', () => {
       renderPage()
       const dialog = await openDialog()
 
-      await userEvent.click(within(dialog).getByRole('button', { name: 'Reassign' }))
+      await userEvent.click(within(dialog).getByRole('button', { name: text('shell.task.reassignSend') }))
 
-      expect(await within(dialog).findByText('Choose who gets the task.')).toBeInTheDocument()
-      expect(within(dialog).getByText('Enter a reason.')).toBeInTheDocument()
+      expect(await within(dialog).findByText(text('shell.task.reassignTargetRequired'))).toBeInTheDocument()
+      expect(within(dialog).getByText(text('shell.task.reassignReasonRequired'))).toBeInTheDocument()
       expect(api.reassigns()).toEqual([])
     })
 
@@ -1057,10 +1080,10 @@ describe('TaskPage', () => {
       renderPage()
       const dialog = await openDialog()
 
-      await userEvent.click(within(dialog).getByRole('button', { name: 'Reassign' }))
+      await userEvent.click(within(dialog).getByRole('button', { name: text('shell.task.reassignSend') }))
 
-      expect(await within(dialog).findByText('Choose who gets the task.')).toBeInTheDocument()
-      expect(within(dialog).getByRole('combobox', { name: 'Role' })).toHaveFocus()
+      expect(await within(dialog).findByText(text('shell.task.reassignTargetRequired'))).toBeInTheDocument()
+      expect(within(dialog).getByRole('combobox', { name: text('shell.task.reassignRole') })).toHaveFocus()
       expect(api.reassigns()).toEqual([])
     })
 
@@ -1081,21 +1104,24 @@ describe('TaskPage', () => {
         const dialog = await openDialog()
 
         if (kind === 'user') {
-          await userEvent.click(within(dialog).getByRole('radio', { name: 'Person' }))
-          await userEvent.click(within(dialog).getByRole('combobox', { name: 'Person' }))
+          await userEvent.click(within(dialog).getByRole('radio', { name: text('shell.task.reassignPerson') }))
+          await userEvent.click(within(dialog).getByRole('combobox', { name: text('shell.task.reassignPerson') }))
           await userEvent.click(await screen.findByTitle('Ann Lee'))
         } else {
-          await userEvent.click(within(dialog).getByRole('combobox', { name: 'Role' }))
+          await userEvent.click(within(dialog).getByRole('combobox', { name: text('shell.task.reassignRole') }))
           await userEvent.click(await screen.findByTitle('procurement'))
         }
-        await userEvent.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Because.')
-        await userEvent.click(within(dialog).getByRole('button', { name: 'Reassign' }))
+        await userEvent.type(
+          within(dialog).getByRole('textbox', { name: text('shell.task.reassignReason') }),
+          'Because.',
+        )
+        await userEvent.click(within(dialog).getByRole('button', { name: text('shell.task.reassignSend') }))
 
         const message = await within(dialog).findByText('Not allowed here.')
         const field =
           kind === 'user'
-            ? within(dialog).getByRole('combobox', { name: 'Person' })
-            : within(dialog).getByRole('textbox', { name: 'Reason' })
+            ? within(dialog).getByRole('combobox', { name: text('shell.task.reassignPerson') })
+            : within(dialog).getByRole('textbox', { name: text('shell.task.reassignReason') })
         expect(formItem(message)).toContainElement(field)
         expect(screen.getByRole('dialog')).toBeInTheDocument()
         expect(screen.getByTestId('location')).toHaveTextContent(`/e2e/tasks/${taskId}`)
@@ -1112,10 +1138,10 @@ describe('TaskPage', () => {
       renderPage()
       const dialog = await openDialog()
 
-      await userEvent.click(within(dialog).getByRole('combobox', { name: 'Role' }))
+      await userEvent.click(within(dialog).getByRole('combobox', { name: text('shell.task.reassignRole') }))
       await userEvent.click(await screen.findByTitle('procurement'))
-      await userEvent.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Because.')
-      await userEvent.click(within(dialog).getByRole('button', { name: 'Reassign' }))
+      await userEvent.type(within(dialog).getByRole('textbox', { name: text('shell.task.reassignReason') }), 'Because.')
+      await userEvent.click(within(dialog).getByRole('button', { name: text('shell.task.reassignSend') }))
 
       expect(await within(dialog).findByTestId('task-reassign-error')).toHaveTextContent('Choose one target.')
     })
@@ -1129,11 +1155,11 @@ describe('TaskPage', () => {
       renderPage()
       const dialog = await openDialog()
 
-      await userEvent.click(within(dialog).getByRole('radio', { name: 'Person' }))
-      await userEvent.click(within(dialog).getByRole('combobox', { name: 'Person' }))
+      await userEvent.click(within(dialog).getByRole('radio', { name: text('shell.task.reassignPerson') }))
+      await userEvent.click(within(dialog).getByRole('combobox', { name: text('shell.task.reassignPerson') }))
       await userEvent.click(await screen.findByTitle('Ann Lee'))
-      await userEvent.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Because.')
-      await userEvent.click(within(dialog).getByRole('button', { name: 'Reassign' }))
+      await userEvent.type(within(dialog).getByRole('textbox', { name: text('shell.task.reassignReason') }), 'Because.')
+      await userEvent.click(within(dialog).getByRole('button', { name: text('shell.task.reassignSend') }))
 
       expect(await within(dialog).findByTestId('task-reassign-error')).toHaveTextContent('Not a role.')
     })
@@ -1147,17 +1173,20 @@ describe('TaskPage', () => {
         const { unmount } = renderPage()
         const dialog = await openDialog()
 
-        await userEvent.click(within(dialog).getByRole('combobox', { name: 'Role' }))
+        await userEvent.click(within(dialog).getByRole('combobox', { name: text('shell.task.reassignRole') }))
         await userEvent.click(await screen.findByTitle('procurement'))
-        await userEvent.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Because.')
-        await userEvent.click(within(dialog).getByRole('button', { name: 'Reassign' }))
+        await userEvent.type(
+          within(dialog).getByRole('textbox', { name: text('shell.task.reassignReason') }),
+          'Because.',
+        )
+        await userEvent.click(within(dialog).getByRole('button', { name: text('shell.task.reassignSend') }))
 
         await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-        expect(await screen.findByTestId('task-command-message')).toHaveTextContent(
-          'This action is no longer possible. The task was loaded again.',
-        )
+        expect(await screen.findByTestId('task-command-message')).toHaveTextContent(text('shell.task.commandRefused'))
         await waitFor(() => expect(api.taskReads()).toHaveLength(2))
-        await waitFor(() => expect(screen.queryByRole('button', { name: 'Reassign…' })).not.toBeInTheDocument())
+        await waitFor(() =>
+          expect(screen.queryByRole('button', { name: text('shell.task.reassign') })).not.toBeInTheDocument(),
+        )
         unmount()
       }
     })
@@ -1168,15 +1197,15 @@ describe('TaskPage', () => {
       renderPage()
       const dialog = await openDialog()
 
-      await userEvent.click(within(dialog).getByRole('combobox', { name: 'Role' }))
+      await userEvent.click(within(dialog).getByRole('combobox', { name: text('shell.task.reassignRole') }))
       await userEvent.click(await screen.findByTitle('procurement'))
-      await userEvent.type(within(dialog).getByRole('textbox', { name: 'Reason' }), 'Because.')
-      await userEvent.click(within(dialog).getByRole('button', { name: 'Reassign' }))
+      await userEvent.type(within(dialog).getByRole('textbox', { name: text('shell.task.reassignReason') }), 'Because.')
+      await userEvent.click(within(dialog).getByRole('button', { name: text('shell.task.reassignSend') }))
 
       expect(await within(dialog).findByTestId('task-reassign-error')).toHaveTextContent(
-        'The action could not be done.',
+        text('shell.task.commandFailed'),
       )
-      expect(within(dialog).getByRole('textbox', { name: 'Reason' })).toHaveValue('Because.')
+      expect(within(dialog).getByRole('textbox', { name: text('shell.task.reassignReason') })).toHaveValue('Because.')
     })
 
     it('keeps the dialog usable when the people cannot be listed', async () => {
@@ -1185,10 +1214,10 @@ describe('TaskPage', () => {
       renderPage()
       const dialog = await openDialog()
 
-      await userEvent.click(within(dialog).getByRole('radio', { name: 'Person' }))
-      await userEvent.click(within(dialog).getByRole('radio', { name: 'Role' }))
+      await userEvent.click(within(dialog).getByRole('radio', { name: text('shell.task.reassignPerson') }))
+      await userEvent.click(within(dialog).getByRole('radio', { name: text('shell.task.reassignRole') }))
 
-      expect(within(dialog).getByRole('combobox', { name: 'Role' })).toBeInTheDocument()
+      expect(within(dialog).getByRole('combobox', { name: text('shell.task.reassignRole') })).toBeInTheDocument()
     })
   })
 
@@ -1200,9 +1229,9 @@ describe('TaskPage', () => {
     })
     renderPage()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Claim' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.task.claim') }))
 
-    expect(await screen.findByTestId('task-command-message')).toHaveTextContent('The action could not be done.')
+    expect(await screen.findByTestId('task-command-message')).toHaveTextContent(text('shell.task.commandFailed'))
     expect(api.taskReads()).toHaveLength(1)
   })
 
@@ -1211,7 +1240,7 @@ describe('TaskPage', () => {
 
     renderPage()
 
-    expect(await screen.findByTestId('task-expired')).toHaveTextContent('This task is past its deadline.')
+    expect(await screen.findByTestId('task-expired')).toHaveTextContent(text('shell.task.expired'))
     expect(screen.queryByTestId('task-completed')).not.toBeInTheDocument()
     expect(screen.getByText('Manager approval')).toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
@@ -1224,9 +1253,12 @@ describe('TaskPage', () => {
     renderPage()
 
     const line = await screen.findByTestId('record-not-found')
-    expect(line).toHaveTextContent('This task does not exist, or you cannot open it.')
-    expect(within(line).getByRole('link', { name: 'Go to Tasks' })).toHaveAttribute('href', '/e2e/tasks')
-    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Tasks')
+    expect(line).toHaveTextContent(text('shell.task.notFound'))
+    expect(within(line).getByRole('link', { name: text('shell.record.goToList', { page: 'Inbox' }) })).toHaveAttribute(
+      'href',
+      '/e2e/tasks',
+    )
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Inbox')
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
   })
 
@@ -1248,14 +1280,14 @@ describe('TaskPage', () => {
     stubTaskApi({ reads: [{ status: 500 }] })
     const { unmount } = renderPage()
 
-    expect(await screen.findByText('The task could not be loaded.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.task.loadFailed'))).toBeInTheDocument()
     unmount()
 
     stubTaskApi({ complete: { status: 500 } })
     renderPage()
     await userEvent.click(await screen.findByRole('button', { name: 'Approve' }))
 
-    expect(await screen.findByTestId('form-error')).toHaveTextContent('The decision could not be saved.')
+    expect(await screen.findByTestId('form-error')).toHaveTextContent(text('shell.task.completeFailed'))
   })
 
   describe('a form with steps', () => {
@@ -1274,13 +1306,13 @@ describe('TaskPage', () => {
       renderPage()
 
       expect(await screen.findByLabelText('Comments')).toBeInTheDocument()
-      expect(screen.queryByRole('textbox', { name: 'Title' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('textbox', { name: 'Headline' })).not.toBeInTheDocument()
       expect(screen.getByTestId('steps-bar')).toHaveTextContent('Step one')
       expect(screen.getByTestId('steps-bar')).toHaveTextContent('Step two')
-      expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual(['Next'])
+      expect(screen.getAllByRole('button').map((button) => button.textContent)).toEqual([text('shell.form.next')])
       await waitFor(() => expect(api.stateRequests()).toHaveLength(1))
 
-      await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+      await userEvent.click(screen.getByRole('button', { name: text('shell.form.next') }))
       expect(await screen.findByTestId('field-error-decisionComments')).toHaveTextContent('Required.')
       expect(screen.getByLabelText('Comments')).toHaveFocus()
       expect(screen.getByLabelText('Comments')).toHaveAttribute('aria-invalid', 'true')
@@ -1288,9 +1320,9 @@ describe('TaskPage', () => {
       expect(api.stateRequests()[1].body).toEqual({ values: {}, touched: ['decisionComments'] })
 
       await userEvent.type(screen.getByLabelText('Comments'), 'Fine')
-      await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+      await userEvent.click(screen.getByRole('button', { name: text('shell.form.next') }))
       expect(await screen.findByTestId('field-value-title')).toBeInTheDocument()
-      expect(screen.queryByRole('textbox', { name: 'Title' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('textbox', { name: 'Headline' })).not.toBeInTheDocument()
       // The outcomes are on the heading, so Back is the only button under the fields. The save bar is not under them.
       expect(
         within(screen.getByTestId('page-actions'))
@@ -1302,9 +1334,9 @@ describe('TaskPage', () => {
           .getAllByRole('button')
           .filter((button) => !screen.getByTestId('task-save-bar').contains(button))
           .map((button) => button.textContent),
-      ).toEqual(['Back'])
+      ).toEqual([text('shell.form.back')])
 
-      await userEvent.click(screen.getByRole('button', { name: 'Back' }))
+      await userEvent.click(screen.getByRole('button', { name: text('shell.form.back') }))
       expect(await screen.findByLabelText('Comments')).toHaveValue('Fine')
     })
 
@@ -1314,11 +1346,11 @@ describe('TaskPage', () => {
 
       const comments = await screen.findByLabelText('Comments')
       const form = container.querySelector('form')!
-      const next = within(screen.getByTestId('task-form')).getByRole('button', { name: 'Next' })
+      const next = within(screen.getByTestId('task-form')).getByRole('button', { name: text('shell.form.next') })
       expect(form).toContainElement(comments)
       expect(form.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
       expect(within(screen.getByTestId('page-actions')).queryByRole('button')).not.toBeInTheDocument()
-      expect(screen.queryByRole('group', { name: 'Decision' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('group', { name: text('shell.task.outcomes') })).not.toBeInTheDocument()
     })
 
     it('completes with the changes from every step', async () => {
@@ -1326,7 +1358,7 @@ describe('TaskPage', () => {
       renderPage()
 
       await userEvent.type(await screen.findByLabelText('Comments'), 'Fine')
-      await userEvent.click(screen.getByRole('button', { name: 'Next' }))
+      await userEvent.click(screen.getByRole('button', { name: text('shell.form.next') }))
       await userEvent.click(await screen.findByRole('button', { name: 'Approve' }))
 
       await waitFor(() => expect(screen.getByTestId('location').textContent).toBe('/e2e/tasks'))

@@ -2,7 +2,6 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import type { ComponentProps } from 'react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { fetchSites, type SiteListItem } from '../platform/site'
 import type {
   StudioReleaseChange,
@@ -14,14 +13,13 @@ import { studioKinds } from '../platform/studioKinds'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
 import { emptyDescription } from '../test/antd'
+import { platformCatalog, text } from '../test/texts'
 import { StudioOverview } from './StudioOverview'
 
 vi.mock('../platform/site', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../platform/site')>()),
   fetchSites: vi.fn(),
 }))
-
-const english = platformEnglish as Record<string, string>
 
 function resource(id: string, kind: string, name: string, file: string): StudioResourceItem {
   return { id, kind, name, file, version: 'v', usedBy: 0 }
@@ -50,7 +48,7 @@ const withEntity = [resource('e1', 'entity', 'PurchaseRequest', 'entities/purcha
 function renderOverview(props: Partial<ComponentProps<typeof StudioOverview>> = {}) {
   render(
     <ThemeModeProvider>
-      <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+      <TextProvider catalogs={[platformCatalog]} development={false}>
         <MemoryRouter>
           <StudioOverview
             application="PurchaseRequests"
@@ -109,19 +107,19 @@ describe('Get started', () => {
       '/studio?app=PurchaseRequests&kind=site',
       '/studio?app=PurchaseRequests&view=releases',
     ])
-    expect(steps[0]).toHaveTextContent(english['shell.studio.overview.start.entity'])
+    expect(steps[0]).toHaveTextContent(text('shell.studio.overview.start.entity'))
   })
 
   it('is gone once the application has an entity', () => {
     renderOverview()
 
-    expect(screen.queryByRole('region', { name: 'Get started' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: text('shell.studio.overview.getStarted') })).not.toBeInTheDocument()
   })
 
   it('is gone when a module supplies the entity', () => {
     renderOverview({ resources: [], moduleKinds: new Set(['entity']) })
 
-    expect(screen.queryByRole('region', { name: 'Get started' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: text('shell.studio.overview.getStarted') })).not.toBeInTheDocument()
   })
 })
 
@@ -129,23 +127,23 @@ describe('Live', () => {
   it('says that the releases are loading while the history loads', () => {
     renderOverview({ history: undefined })
 
-    expect(section('Live').getByText('Loading the releases…')).toBeInTheDocument()
-    expect(screen.queryByText('Not set')).not.toBeInTheDocument()
+    expect(section('Live').getByText(text('shell.studio.overview.releasesLoading'))).toBeInTheDocument()
+    expect(screen.queryByText(text('shell.value.notSet'))).not.toBeInTheDocument()
     expect(fetchSites).not.toHaveBeenCalled()
   })
 
   it('says that the releases did not load when the history fails', () => {
     renderOverview({ history: 'failed' })
 
-    expect(section('Live').getByText('The releases did not load.')).toBeInTheDocument()
-    expect(screen.queryByText('Not set')).not.toBeInTheDocument()
+    expect(section('Live').getByText(text('shell.studio.overview.releasesFailed'))).toBeInTheDocument()
+    expect(screen.queryByText(text('shell.value.notSet'))).not.toBeInTheDocument()
     expect(fetchSites).not.toHaveBeenCalled()
   })
 
   it('is left out when the loaded history has no live release', () => {
     renderOverview({ history: { ...live, active: null, changes: null } })
 
-    expect(screen.queryByRole('region', { name: 'Live' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: text('shell.studio.overview.live') })).not.toBeInTheDocument()
     expect(fetchSites).not.toHaveBeenCalled()
   })
 
@@ -153,7 +151,7 @@ describe('Live', () => {
     vi.mocked(fetchSites).mockReturnValue(new Promise(() => {}))
     renderOverview({ history: live })
 
-    expect(section('Live').getByText('Loading the live sites…')).toBeInTheDocument()
+    expect(section('Live').getByText(text('shell.studio.overview.live.loading'))).toBeInTheDocument()
   })
 
   it('shows the sites of this application as tiles that open in a new tab', async () => {
@@ -187,14 +185,14 @@ describe('Live', () => {
     vi.mocked(fetchSites).mockRejectedValue(new Error('down'))
     renderOverview({ history: live })
 
-    expect(await section('Live').findByText('The live sites did not load.')).toBeInTheDocument()
+    expect(await section('Live').findByText(text('shell.studio.overview.live.failed'))).toBeInTheDocument()
   })
 
   it('shows the same warning when the session has ended', async () => {
     vi.mocked(fetchSites).mockResolvedValue(null)
     renderOverview({ history: live })
 
-    expect(await section('Live').findByText('The live sites did not load.')).toBeInTheDocument()
+    expect(await section('Live').findByText(text('shell.studio.overview.live.failed'))).toBeInTheDocument()
   })
 })
 
@@ -202,22 +200,26 @@ describe('Changes since the live release', () => {
   it('says that the releases are loading while the history loads', () => {
     renderOverview({ history: undefined })
 
-    expect(section('Changes since the live release').getByText('Loading the releases…')).toBeInTheDocument()
-    expect(screen.queryByText('Not set')).not.toBeInTheDocument()
+    expect(
+      section('Changes since the live release').getByText(text('shell.studio.overview.releasesLoading')),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(text('shell.value.notSet'))).not.toBeInTheDocument()
   })
 
   it('says that the releases did not load when the history fails', () => {
     renderOverview({ history: 'failed' })
 
-    expect(section('Changes since the live release').getByText('The releases did not load.')).toBeInTheDocument()
-    expect(screen.queryByText('Not set')).not.toBeInTheDocument()
+    expect(
+      section('Changes since the live release').getByText(text('shell.studio.overview.releasesFailed')),
+    ).toBeInTheDocument()
+    expect(screen.queryByText(text('shell.value.notSet'))).not.toBeInTheDocument()
   })
 
   it('says the application is not published yet when there is no release', () => {
     renderOverview({ history: { ...live, active: null, changes: null } })
 
     expect(
-      section('Changes since the live release').getByText('Publish makes this application live.'),
+      section('Changes since the live release').getByText(text('shell.studio.overview.changes.notPublished')),
     ).toBeInTheDocument()
   })
 
@@ -244,12 +246,12 @@ describe('Changes since the live release', () => {
     const rows = section('Changes since the live release').getAllByTestId('studio-change-row')
     expect(rows).toHaveLength(2)
     expect(rows[0]).toHaveTextContent('Gone')
-    expect(rows[0]).toHaveTextContent('Entity')
-    expect(rows[0]).toHaveTextContent('Removed')
+    expect(rows[0]).toHaveTextContent(text('shell.studio.nav.kindOne.entity'))
+    expect(rows[0]).toHaveTextContent(text('shell.studio.overview.change.removed'))
     expect(within(rows[0]).queryByRole('link')).not.toBeInTheDocument()
     expect(rows[1]).toHaveTextContent('PurchaseRequest')
-    expect(rows[1]).toHaveTextContent('Entity')
-    expect(rows[1]).toHaveTextContent('Changed')
+    expect(rows[1]).toHaveTextContent(text('shell.studio.nav.kindOne.entity'))
+    expect(rows[1]).toHaveTextContent(text('shell.studio.overview.change.changed'))
     expect(within(rows[1]).getByRole('link', { name: 'PurchaseRequest' })).toHaveAttribute(
       'href',
       '/studio?app=PurchaseRequests&resource=e1',
@@ -261,13 +263,16 @@ describe('Changes since the live release', () => {
       { path: 'seeds/start.json', change: 'added', kind: null, name: null, titles: null, locale: null },
     ]
     renderOverview({
-      resources: [...withEntity, resource('s1', 'seed', 'Start', 'seeds/start.json')],
+      resources: [...withEntity, resource('s1', 'seed', 'Opening', 'seeds/start.json')],
       history: { ...live, changes },
     })
 
     const row = within(section('Changes since the live release').getByTestId('studio-change-row'))
-    expect(row.getByRole('link', { name: 'Start' })).toHaveAttribute('href', '/studio?app=PurchaseRequests&resource=s1')
-    expect(row.getByText(english['shell.studio.overview.change.added'])).toBeInTheDocument()
+    expect(row.getByRole('link', { name: 'Opening' })).toHaveAttribute(
+      'href',
+      '/studio?app=PurchaseRequests&resource=s1',
+    )
+    expect(row.getByText(text('shell.studio.overview.change.added'))).toBeInTheDocument()
   })
 
   it('lists the modules and packages that differ after the files, modules first, with no line for none differing', () => {
@@ -296,7 +301,7 @@ describe('Changes since the live release', () => {
 
     const rows = [
       ...screen
-        .getByRole('region', { name: 'Changes since the live release' })
+        .getByRole('region', { name: text('shell.studio.overview.changes') })
         .querySelectorAll('[data-testid^="studio-change-"]'),
     ]
     expect(rows.map((row) => row.getAttribute('data-testid'))).toEqual([
@@ -305,12 +310,12 @@ describe('Changes since the live release', () => {
       'studio-change-part',
     ])
     expect(rows[1]).toHaveTextContent('Department budgets')
-    expect(rows[1]).toHaveTextContent('Module')
+    expect(rows[1]).toHaveTextContent(text('shell.studio.release.type.module'))
     expect(rows[1]).toHaveTextContent('Added at 1.0.0')
     expect(rows[2]).toHaveTextContent('Payment terms')
-    expect(rows[2]).toHaveTextContent('Package')
+    expect(rows[2]).toHaveTextContent(text('shell.studio.release.type.package'))
     expect(rows[2]).toHaveTextContent('Upgraded from 1.1.0 to 1.2.0')
-    expect(screen.queryByText(english['shell.studio.overview.change.parts.none'])).not.toBeInTheDocument()
+    expect(screen.queryByText(text('shell.studio.overview.change.parts.none'))).not.toBeInTheDocument()
   })
 
   it('shows a module that differs without saying everything is live, when no file differs', () => {
@@ -329,16 +334,17 @@ describe('Changes since the live release', () => {
     const changesSection = section('Changes since the live release')
     expect(changesSection.getAllByTestId('studio-change-part')).toHaveLength(1)
     expect(changesSection.queryByTestId('studio-change-row')).not.toBeInTheDocument()
-    expect(screen.queryByText('Everything is live.')).not.toBeInTheDocument()
+    expect(screen.queryByText(text('shell.studio.overview.changes.allLive'))).not.toBeInTheDocument()
   })
 
   it('links to the releases list', () => {
     renderOverview({ history: live })
 
-    expect(section('Changes since the live release').getByRole('link', { name: 'All releases' })).toHaveAttribute(
-      'href',
-      '/studio?app=PurchaseRequests&view=releases',
-    )
+    expect(
+      section('Changes since the live release').getByRole('link', {
+        name: text('shell.studio.overview.changes.releases'),
+      }),
+    ).toHaveAttribute('href', '/studio?app=PurchaseRequests&view=releases')
   })
 })
 
@@ -347,33 +353,33 @@ describe('More you can add', () => {
     renderOverview()
 
     const more = section('More you can add')
-    expect(more.getByText(english['shell.studio.overview.more.seed.purpose'])).toBeInTheDocument()
-    expect(more.getByText(english['shell.studio.overview.more.seed.when'])).toBeInTheDocument()
-    expect(more.getByRole('link', { name: 'Seeds' }).getAttribute('href')).toBe(
+    expect(more.getByText(text('shell.studio.overview.more.seed.purpose'))).toBeInTheDocument()
+    expect(more.getByText(text('shell.studio.overview.more.seed.when'))).toBeInTheDocument()
+    expect(more.getByRole('link', { name: text('shell.studio.nav.kind.seed') }).getAttribute('href')).toBe(
       '/studio?app=PurchaseRequests&kind=seed',
     )
   })
 
   it('leaves out a kind the application has, as a resource or as a module', () => {
     renderOverview({
-      resources: [...withEntity, resource('s1', 'seed', 'Start', 'seeds/start.json')],
+      resources: [...withEntity, resource('s1', 'seed', 'Opening', 'seeds/start.json')],
       moduleKinds: new Set(['connector']),
     })
 
     const more = section('More you can add')
-    expect(more.queryByText(english['shell.studio.overview.more.seed.purpose'])).not.toBeInTheDocument()
-    expect(more.queryByText(english['shell.studio.overview.more.connector.purpose'])).not.toBeInTheDocument()
-    expect(more.getByText(english['shell.studio.overview.more.webhook.purpose'])).toBeInTheDocument()
+    expect(more.queryByText(text('shell.studio.overview.more.seed.purpose'))).not.toBeInTheDocument()
+    expect(more.queryByText(text('shell.studio.overview.more.connector.purpose'))).not.toBeInTheDocument()
+    expect(more.getByText(text('shell.studio.overview.more.webhook.purpose'))).toBeInTheDocument()
   })
 
   it('leaves out the kinds Get started leads to while it shows', () => {
     renderOverview({ resources: [] })
 
     const more = section('More you can add')
-    expect(more.queryByText(english['shell.studio.overview.more.entity.purpose'])).not.toBeInTheDocument()
-    expect(more.queryByText(english['shell.studio.overview.more.page.purpose'])).not.toBeInTheDocument()
-    expect(more.queryByText(english['shell.studio.overview.more.site.purpose'])).not.toBeInTheDocument()
-    expect(more.getByText(english['shell.studio.overview.more.seed.purpose'])).toBeInTheDocument()
+    expect(more.queryByText(text('shell.studio.overview.more.entity.purpose'))).not.toBeInTheDocument()
+    expect(more.queryByText(text('shell.studio.overview.more.page.purpose'))).not.toBeInTheDocument()
+    expect(more.queryByText(text('shell.studio.overview.more.site.purpose'))).not.toBeInTheDocument()
+    expect(more.getByText(text('shell.studio.overview.more.seed.purpose'))).toBeInTheDocument()
   })
 
   it('is left out when the application has every kind', () => {
@@ -381,6 +387,6 @@ describe('More you can add', () => {
       moduleKinds: new Set(studioKinds.map((entry) => entry.kind)),
     })
 
-    expect(screen.queryByRole('region', { name: 'More you can add' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: text('shell.studio.overview.more') })).not.toBeInTheDocument()
   })
 })

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Threading.RateLimiting;
 using Axis.Core.Tenancy;
+using Axis.Hosting.Problems;
 using Axis.Server.Authentication;
 using Axis.Server.CellApi;
 using Axis.Server.Telemetry;
@@ -144,7 +145,7 @@ internal static class RateLimits
                 refusals.Record(partition);
             }
 
-            await Results.Problem(statusCode: StatusCodes.Status429TooManyRequests, title: "Too many requests.").ExecuteAsync(context);
+            await ProblemAnswer.Of(ProblemTypes.TooManyRequests, "Too many requests.").ExecuteAsync(context);
         };
     }
 }

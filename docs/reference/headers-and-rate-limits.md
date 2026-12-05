@@ -113,8 +113,9 @@ cannot use up a replica.
 - **The control plane**. The [control plane](control-plane.md) is another service with limits of
   its own: the `sign_up` partition of [sign-up](sign-up.md#bots-and-abuse). It counts its refusals in the same metric, with `sign_up` as
   `axis.partition`, see [the control plane's metrics](control-plane.md).
-- **The billing API** _(planned for M34)_. The control plane's [billing API](billing-api.md#rate-limits) has a `billing`
-  partition, counted by the token's client id.
+- **The billing API**. The control plane's [billing API](billing-api.md#rate-limits) has a `billing`
+  partition, counted by the token's client id. It counts its refusals in the same metric, with `billing` as
+  `axis.partition`.
 - **Live streams.** _(planned for M43)_ Opening a [live stream](frontend.md#live-pages) counts once in Session. The
   `Live:MaxStreamsPerSession` setting closes the oldest stream of a session when one more opens. The `Live:MaxStreams`
   setting caps the streams that one replica holds, and a stream past it answers `503`, see
@@ -129,6 +130,11 @@ cannot use up a replica.
 
 ### Rate limit tests
 
+- **Billing API tests** (`BillingApiTests`) send billing calls past the limit and expect the `429` with `Retry-After`
+  and one refusal in the metric with `axis.partition` `billing`. They show that a refused call with an
+  `Idempotency-Key` changes nothing and that its retry after the wait acts once, and that a bad token or a missing
+  scope still gets `401` or `403` while the client is over its limit. `BillingLimitsTests` shows that one client id is
+  refused once its bucket is empty while another client id is still allowed.
 - **Integration tests** send requests past each partition's limit and expect the `429` with `Retry-After`, while a
   request in another partition, of another user, from another client address or of another tenant still passes.
   Another shows that a bearer caller is refused past `RateLimits:Bearer`, and that a refused write still gets its CSRF

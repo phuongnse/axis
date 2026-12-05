@@ -382,7 +382,7 @@ is a `403` before any of these checks, and so is one in a
 
   ```json
   {
-    "type": "https://tools.ietf.org/html/rfc9110#section-15.5.2",
+    "type": "https://github.com/phuongnse/axis/blob/main/docs/reference/problem-types.md#authentication-required",
     "title": "Sign in to read or write this data.",
     "status": 401
   }
@@ -458,7 +458,7 @@ is a `403` before any of these checks, and so is one in a
 
   ```json
   {
-    "type": "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+    "type": "https://github.com/phuongnse/axis/blob/main/docs/reference/problem-types.md#invalid-request",
     "title": "One or more validation errors occurred.",
     "status": 400,
     "errors": {

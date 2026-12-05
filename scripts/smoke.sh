@@ -4,11 +4,13 @@
 # - dev-script: scripts/dev.test.mjs starts scripts/dev.sh in a copy of the repository and stops it.
 # - compose: scripts/compose.test.mjs builds the image and runs the Compose stack on free ports.
 # - images: scripts/images.test.mjs checks the production images axis-server, axis-worker, axis-agent, axis-admin,
-#   axis-controlplane and axis-package-host-dotnet, -node and -python, runs the hosts read-only against a throwaway
+#   axis-controlplane, axis-package-host and axis-package-host-dotnet, -node and -python, runs the hosts read-only against a throwaway
 #   PostgreSQL that serves TLS, with SSL Mode=VerifyFull in their connection strings and a wrapped installation key with a key
 #   file, starts the control plane with one
-#   cell from the settings and file paths that its Helm chart renders, and builds the test package of each
-#   language in its package host image.
+#   cell from the settings and file paths that its Helm chart renders. It checks that the runner images
+#   axis-package-host-dotnet, -node and -python hold no npm, pip or Trivy and refuse `build`, and builds the test package of
+#   each language in axis-package-host. Each runner image runs an operation of its language's test package from the
+#   extensions folder, and axis-package-host runs one of the Python and the Node.js test package too.
 # - onprem: scripts/onprem.test.mjs installs deploy/compose/compose.yaml from the production images as
 #   docs/reference/installation-on-premises.md says, against a test PostgreSQL over TLS and the example's own identity
 #   provider, which the TLS proxy serves on a host of its own. Every
@@ -16,7 +18,7 @@
 #   wraps the installation key with `platform key wrap`, because production hosts need a key service. It
 #   creates two tenants, activates the leave request sample, checks each tenant's site and sign-in, suspend
 #   and resume, and an unknown host. It checks each package host's read-only root, limits, environment and network. It builds
-#   the sample packages payment-references and payment-terms in their package host images, and gives tenant one the
+#   the sample packages payment-references and payment-terms in axis-package-host, and gives tenant one the
 #   purchase request sample's bindings, every url binding over https, and activates the sample there. It then runs
 #   the purchasing system stub over https, with a certificate of the test authority, and carries a purchase request
 #   through its approval by the department's manager. It checks the purchase order in the stub, and the payment

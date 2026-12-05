@@ -1,4 +1,5 @@
 using Axis.Core.Tenancy;
+using Axis.Hosting.Problems;
 using Axis.Server.Authentication;
 using Axis.Server.CellApi;
 using Axis.Server.Users;
@@ -47,10 +48,10 @@ internal static class OperatorTermsGate
 
     /// <summary>The <c>403</c> problem details with the <c>reason</c> <c>operator-terms-pending</c>. The title never names the tenant.</summary>
     public static IResult Problem() =>
-        Results.Problem(
-            statusCode: StatusCodes.Status403Forbidden,
-            title: "Accept the new terms to go on.",
-            extensions: new Dictionary<string, object?> { ["reason"] = "operator-terms-pending" });
+        ProblemAnswer.Of(
+            ProblemTypes.OperatorTermsPending,
+            "Accept the new terms to go on.",
+            new Dictionary<string, object?> { ["reason"] = ProblemTypes.OperatorTermsPending.Name });
 
     private static async Task<bool> Refuses(HttpContext context)
     {

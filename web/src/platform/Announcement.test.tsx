@@ -4,10 +4,10 @@ import { Announcement } from './Announcement'
 
 describe('Announcement', () => {
   it('is a polite status region hidden from the eye that keeps its text for a screen reader', () => {
-    render(<Announcement>Saved</Announcement>)
+    render(<Announcement>Kept</Announcement>)
 
     const region = screen.getByRole('status')
-    expect(region).toHaveTextContent('Saved')
+    expect(region).toHaveTextContent('Kept')
     expect(region).toHaveAttribute('aria-live', 'polite')
     expect(region).not.toHaveAttribute('aria-hidden')
     expect(region).toHaveStyle({ position: 'absolute', width: '1px', height: '1px', overflow: 'hidden' })

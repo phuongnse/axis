@@ -79,7 +79,13 @@ A subscription is in one of these states, and each state says how the tenant wor
   paid-through date ends, which is at the start of the next day in UTC. The move makes no cell call, writes
   the audit record `subscription.pastDue` and gives 14 days of grace. `pastDue` ends in `readOnly` after
   those 14 days, and `cancelled` ends in `readOnly` at its next date.
-- **A past-due banner** _(planned for M34)_. A `pastDue` tenant's administrators see a banner that links the operator's billing page.
+- **A past-due banner.** A `pastDue` tenant's administrators see the shell's warning banner on every page. It says
+  that payment is overdue and the date the tenant becomes read-only, the `pastDueUntil` of `GET /api/me`, see
+  [the current user](security.md#roles-and-the-current-user). It links the operator's billing page, the `billingUrl`
+  of the same answer, and shows with no link without `Cell:BillingPageUrl`. People who are not tenant administrators
+  and tenants in any other state see no banner. A read-only tenant shows its own banner instead, see
+  [the read-only tenant](#the-read-only-tenant). The cell's copy of the state decides, so the banner can lag the
+  control plane by the retry delay of its update job or until the nightly sync.
 - **Expired on screen**. A subscription's `readOnly` state means its term ended unpaid, so its tag reads
   Expired / Hết hạn. Read-only names the tenant's own status, which keeps its words and its `attention` tone in
   the cell console and in the shell's banner. The state keeps the name `readOnly` in code and docs.

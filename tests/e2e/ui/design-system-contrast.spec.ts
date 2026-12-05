@@ -3,7 +3,7 @@ import type { Locator, Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { cardGroups } from "../../../web/src/designSystem/cardOrder";
-import { openHarness } from "../design-system";
+import { openHarness, stateControl } from "../design-system";
 import { waitForOneOf } from "../states";
 import {
   backgroundOf,
@@ -285,10 +285,7 @@ async function sweepCard(
   mode: string,
 ): Promise<Finding[]> {
   await expect(card.getByRole("figure").first()).toBeVisible();
-  const chooser = card.getByRole("radiogroup", {
-    name: "State",
-    exact: true,
-  });
+  const chooser = stateControl(card);
   const findings: Finding[] = [];
   const sweep = async (state: string, figure: Locator) => {
     await settle(page, card);
@@ -301,7 +298,7 @@ async function sweepCard(
     chooser,
     figures: card
       .filter({
-        hasNot: page.getByRole("radiogroup", { name: "State", exact: true }),
+        hasNot: stateControl(page),
       })
       .getByRole("figure")
       .first(),

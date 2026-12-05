@@ -29,10 +29,12 @@ test container drops.
   a test that fails at times names the cause's class. When the class has failed a test before, the
   change fixes or guards every test of that class, through a shared helper, a fixture or a lint rule.
   When a class fails again behind its guard, the guard is what the change fixes.
-- **A browser test that fails runs once more within its check.** A pass on that run passes the check,
-  and the test is recorded as flaky on a `nexkit:flaky` issue, as a flaky run on `main` is. Unit and
-  integration tests run once, because their causes, such as the clock, waits, shared state and test
-  containers, lie in Axis's own code and fixtures, where a guard fixes them for every test.
+- **A browser test that fails runs once more within its check.** _(planned, #5460)_ A pass on that
+  run passes the check. Unit and integration tests run once, because their causes, such as the clock,
+  waits, shared state and test containers, lie in Axis's own code and fixtures, where a guard fixes
+  them for every test.
+- **A browser test that passes only on its second run is recorded as flaky.** _(planned, #5484)_ It
+  goes on a `nexkit:flaky` issue, as a flaky run on `main` does.
 - **Tests find and check a screen text by its key.** A test of the platform takes each text from the
   text resources through one helper for each test runner, so a reworded text changes no test and a
   removed key fails the type check. The wording itself is checked where texts are written. The texts

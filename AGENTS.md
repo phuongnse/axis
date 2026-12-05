@@ -16,6 +16,7 @@ the frontend React, TypeScript and Ant Design, and the storage PostgreSQL.
 - [Development](docs/development.md) covers running Axis locally, the ports and the scripts.
   [Development services](docs/development-services.md) covers the samples and their development
   users, and the test data.
+- Project skills, the runbooks of one role's workflow, live in [.agents/skills/](.agents/skills/), as [short skills](docs/writing-docs.md#structure) describes.
 
 ## Working rules
 
@@ -74,7 +75,7 @@ Run from the repository root. NexKit and CI run `setup`, then `build`, `lint`, `
 | `scripts/performance.sh` | The `*PerformanceTests` classes alone, as the performance workflow runs    | Docker                 |
 | `scripts/dev.sh`         | The local stack with hot reload                                            | Docker                 |
 
-While you work, run only the tests that cover your change:
+Run only the tests your change reaches, which `node scripts/reached-tests.mjs` lists:
 
 - .NET unit tests: `dotnet test --project tests/<project> -c Release --filter-class '<pattern>'`
 - Vitest: `npm test --prefix web -- <file>`

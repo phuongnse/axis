@@ -182,13 +182,10 @@ flowchart LR
 | C21 | A token of another client, or without the billing scope, changes a subscription. | Billing API | Spoofing | Critical | **Mitigated** | `BillingApiTests` shows that a call with no token, another client's token, a wrong audience or a key of another signer answers `401`, a billing client's token without `axis-billing` answers `403`, and each leaves the subscription, the audit records and the jobs unchanged. `BillingApiTests` shows the same for the end call and the read. `ControlPlaneOptionsTests` shows that without the billing settings every route answers `401`. |
 | C22 | A retried call makes a change twice. | Billing API | Tampering | High | **Mitigated** | `BillingApiTests` shows that the same `Idempotency-Key` with the same body answers the first answer again and leaves one audit record and one `writeQuotas` job, five parallel retries act once, and the same key with another body answers `422`. It also shows that the same key sent twice to the end call answers the same text and leaves one audit record, and that a key first used on the paid-through call answers `422` on the end call. |
 | C23 | A read shows which tenants exist in another region. | Billing API | Information disclosure | Medium | **Mitigated** | `BillingApiTests` shows that a read, and an end call, for a tenant that another region holds or that no region holds answer `404` alike, and that the cell is not called. |
+| C24 | A billing system in a loop floods the control plane. | Billing API | Denial of service | Medium | **Mitigated** | The billing API counts each billing client's calls by the token's client id, after the token check, with a token bucket of 600 calls for each replica. `BillingApiTests` shows that a call past the limit answers `429` with `Retry-After` and counts one refusal in the `billing` partition, that a refused call with an `Idempotency-Key` changes no subscription and writes no audit record, that its retry after the wait acts once, and that a bad token or a missing scope still answers `401` or `403` while the client is over its limit. `BillingLimitsTests` shows that a client whose bucket is empty is refused while another client is still allowed. |
 
 Repudiation does not need a row: each change writes an audit record with the billing client as actor, see
 [audit records](billing-api.md#audit-records).
-
-Open threats, which no issue closes yet, see [threat model method](threat-model-method.md#how-it-is-filled):
-
-- C24 (Denial of service, Medium): a billing system in a loop floods the control plane, while no rate limit counts its calls.
 
 ### Billing events
 

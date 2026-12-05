@@ -5,7 +5,6 @@ import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, Link, MemoryRouter, RouterProvider, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { designTokensFor } from '../platform/designTokens'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import purchaseRequestApproval from '../../../samples/apps/purchase-requests/processes/purchase-request-approval.json'
 import { isSignInNeeded } from '../platform/signInNeeded'
 import { assignLocation } from '../platform/navigation'
@@ -38,6 +37,7 @@ import {
   optionTexts,
 } from '../test/antd'
 import { openEntityField } from '../test/entityFields'
+import { platformCatalog, text, textPattern } from '../test/texts'
 
 vi.mock('../platform/navigation', () => ({ assignLocation: vi.fn() }))
 
@@ -356,7 +356,7 @@ function addShellRegions() {
 
 /** Finds the delete dialog by its title, as an open field drawer is a dialog too. */
 async function deleteDialog() {
-  return dialogBox(await screen.findByText('Delete this resource?'))
+  return dialogBox(await screen.findByText(text('shell.studio.deleteConfirm')))
 }
 
 /** Renders the page with a shell sidebar. The sidebar's content goes into `sidebar`, and the returned spy counts its claims. */
@@ -367,7 +367,7 @@ function renderPage(entry = '/studio?app=PurchaseRequests', locale?: string) {
     // Without motion a closed dialog leaves the document at once, as jsdom runs no animations.
     <ConfigProvider theme={{ token: { motion: false } }}>
       <ThemeModeProvider>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+        <TextProvider catalogs={[platformCatalog]} development={false}>
           <ShellSidebarContext.Provider value={{ target: sidebar!, collapsed: false, claim }}>
             <ShellAsideContext.Provider value={{ target: aside!, claim: () => () => {} }}>
               <MemoryRouter initialEntries={[entry]}>
@@ -403,7 +403,7 @@ function renderGuardedPage(entries: string[]) {
         element: (
           <ConfigProvider theme={{ token: { motion: false } }}>
             <ThemeModeProvider>
-              <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+              <TextProvider catalogs={[platformCatalog]} development={false}>
                 <ShellSidebarContext.Provider value={{ target: sidebar!, collapsed: false, claim: () => () => {} }}>
                   <ShellAsideContext.Provider value={{ target: aside!, claim: () => () => {} }}>
                     <UnsavedChangesGuard>
@@ -455,7 +455,9 @@ describe('StudioPage', () => {
     stubServer()
     renderPage('/studio?app=PurchaseRequests&kind=entity')
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Entities' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { level: 1, name: text('shell.studio.nav.kind.entity') }),
+    ).toBeInTheDocument()
     const entities = await screen.findByTestId('studio-group-entity')
     expect((await within(entities).findAllByRole('link')).map((link) => link.textContent)).toEqual([
       'Department',
@@ -479,7 +481,7 @@ describe('StudioPage', () => {
     })
     renderPage()
 
-    expect(await screen.findByText('Not published yet')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.studio.band.notPublished'))).toBeInTheDocument()
     await waitFor(() =>
       expect(fetchMock.mock.calls.map(([input]) => input)).toContain(`${folder}/resources/${manifestId}`),
     )
@@ -494,7 +496,7 @@ describe('StudioPage', () => {
     stubServer()
     renderPage(`/studio?app=PurchaseRequests${view}`)
 
-    expect(await screen.findByText('Not published yet')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.studio.band.notPublished'))).toBeInTheDocument()
     if (shown) {
       expect(screen.getByTestId('studio-releases')).toBeInTheDocument()
     } else {
@@ -511,10 +513,12 @@ describe('StudioPage', () => {
     const details = screen.getByTestId('studio-resource-details')
     expect(details).toHaveTextContent('PurchaseRequest')
     // The kind is the line of the heading. The id and the file are not shown, and no part lists them.
-    expect(within(screen.getByTestId('page-heading')).getByText('Entity')).toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('page-heading')).getByText(text('shell.studio.nav.kindOne.entity')),
+    ).toBeInTheDocument()
     expect(screen.queryByTestId('studio-section-facts')).not.toBeInTheDocument()
-    expect(within(details).queryByText('ID', { selector: 'dt' })).not.toBeInTheDocument()
-    expect(within(details).queryByText('File', { selector: 'dt' })).not.toBeInTheDocument()
+    expect(within(details).queryByText(text('shell.studio.id'), { selector: 'dt' })).not.toBeInTheDocument()
+    expect(within(details).queryByText(text('shell.table.importFileField'), { selector: 'dt' })).not.toBeInTheDocument()
     expect(details).not.toHaveTextContent(entityId)
     expect(details).not.toHaveTextContent('entities/purchase-request.json')
     // The file is kept in an attribute that is never shown, so the tests can check which resource opened.
@@ -542,8 +546,8 @@ describe('StudioPage', () => {
     await openEntityField(1)
     expect(within(screen.getByTestId('studio-field-/fields/1/maxLength')).getByRole('spinbutton')).toHaveValue('200')
     const label = screen.getByTestId('studio-field-/label')
-    expect(within(label).queryByRole('textbox', { name: 'Text key' })).toBeNull()
-    expect(within(label).getByRole('textbox', { name: 'English' })).toHaveValue('Purchase request')
+    expect(within(label).queryByRole('textbox', { name: text('shell.studio.labelKey') })).toBeNull()
+    expect(within(label).getByRole('textbox', { name: text('shell.locale.en') })).toHaveValue('Purchase request')
     expect(screen.getByTestId('studio-entity-designer')).toBeInTheDocument()
   })
 
@@ -555,8 +559,8 @@ describe('StudioPage', () => {
     expect(screen.queryByTestId('studio-save-bar')).not.toBeInTheDocument()
     await userEvent.clear(maxLength)
     await userEvent.type(maxLength, '250')
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(screen.getByRole('button', { name: text('shell.studio.save') })).toBeEnabled()
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await screen.findByTestId('studio-saved')
     const patches = fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')
@@ -579,7 +583,7 @@ describe('StudioPage', () => {
     const maxLength = within(screen.getByTestId('studio-field-/fields/1/maxLength')).getByRole('spinbutton')
     await userEvent.clear(maxLength)
     await userEvent.type(maxLength, '250')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     expect(await within(panel).findByText('AXC0777')).toBeInTheDocument()
     expect(within(panel).queryByText('AXC0101')).not.toBeInTheDocument()
@@ -593,16 +597,16 @@ describe('StudioPage', () => {
     const maxLength = within(screen.getByTestId('studio-field-/fields/1/maxLength')).getByRole('spinbutton')
     await userEvent.clear(maxLength)
     await userEvent.type(maxLength, '250')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     const conflict = await screen.findByTestId('studio-conflict')
     expect(conflict).toHaveTextContent('Someone else changed this file.')
     expect(maxLength).toHaveValue('250')
-    expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: text('shell.studio.save') })).toBeDisabled()
     const reads = () => fetchMock.mock.calls.filter(([input, init]) => input.endsWith(entityId) && !init?.method)
 
     const before = reads().length
-    await userEvent.click(screen.getByRole('button', { name: 'Reload' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.reload') }))
 
     await waitFor(() => expect(screen.queryByTestId('studio-conflict')).not.toBeInTheDocument())
     expect(reads()).toHaveLength(before + 1)
@@ -614,19 +618,19 @@ describe('StudioPage', () => {
     const fetchMock = stubServer()
     renderPage(`/studio?app=PurchaseRequests&resource=${entityId}`)
     await openEntityField(0)
-    await userEvent.click(screen.getByRole('tab', { name: 'JSON' }))
+    await userEvent.click(screen.getByRole('tab', { name: text('shell.studio.json') }))
 
     await editJson(JSON.stringify({ ...entityContent(), name: 'Renamed' }))
-    await userEvent.click(screen.getByRole('tab', { name: 'Form' }))
+    await userEvent.click(screen.getByRole('tab', { name: text('shell.studio.form') }))
     expect(within(screen.getByTestId('studio-field-/name')).getByRole('textbox')).toHaveValue('Renamed')
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: text('shell.studio.save') })).toBeEnabled()
 
-    await userEvent.click(screen.getByRole('tab', { name: 'JSON' }))
+    await userEvent.click(screen.getByRole('tab', { name: text('shell.studio.json') }))
     await editJson('{ "name": ')
 
-    expect(await screen.findByRole('button', { name: '1 problem' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(await screen.findByRole('button', { name: text('shell.studio.jsonView.problem') })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: text('shell.studio.save') })).toBeEnabled()
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
     expect(fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')).toHaveLength(0)
   })
 
@@ -715,7 +719,7 @@ describe('StudioPage', () => {
 
       await screen.findByTestId('studio-field-/fields/0')
       expect(screen.getByTestId('location')).toHaveTextContent(/resource=[^&]+$/)
-      expect(screen.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true')
+      expect(screen.getByRole('tab', { name: text('shell.studio.form') })).toHaveAttribute('aria-selected', 'true')
       expect(scrollIntoView).not.toHaveBeenCalled()
     } finally {
       delete (Element.prototype as Partial<Element>).scrollIntoView
@@ -729,7 +733,7 @@ describe('StudioPage', () => {
     const details = await screen.findByTestId('studio-resource-details')
     expect(details).toHaveAttribute('data-file', 'entities/purchase-request.json')
     expect(details).not.toHaveTextContent('entities/purchase-request.json')
-    expect(within(details).queryByText('Path')).not.toBeInTheDocument()
+    expect(within(details).queryByText(text('shell.studio.field.dataSource.fields.path'))).not.toBeInTheDocument()
     expect(details).not.toHaveTextContent('/fields/0/type')
   })
 
@@ -750,7 +754,7 @@ describe('StudioPage', () => {
     expect(await screen.findByTestId('studio-group-entity')).toBeInTheDocument()
     expect(fetchMock).not.toHaveBeenCalledWith(`${folder}/policy-matrix`, expect.anything())
 
-    await userEvent.click(within(sidebar!).getByRole('link', { name: 'Policy matrix' }))
+    await userEvent.click(within(sidebar!).getByRole('link', { name: text('shell.studio.view.policies') }))
 
     expect(await screen.findByTestId('studio-matrix')).toBeInTheDocument()
     expect(screen.getByTestId('location')).toHaveTextContent('/studio?app=PurchaseRequests&view=policies')
@@ -758,7 +762,7 @@ describe('StudioPage', () => {
     expect(screen.queryByTestId('studio-group-entity')).not.toBeInTheDocument()
     expect(await screen.findByTestId('studio-problems')).toBeInTheDocument()
 
-    await userEvent.click(within(sidebar!).getByRole('link', { name: 'Overview' }))
+    await userEvent.click(within(sidebar!).getByRole('link', { name: text('shell.studio.nav.overview') }))
 
     expect(await screen.findByRole('heading', { level: 1, name: 'PurchaseRequests' })).toBeInTheDocument()
     expect(screen.queryByTestId('studio-group-entity')).not.toBeInTheDocument()
@@ -867,9 +871,9 @@ describe('StudioPage', () => {
     renderPage('/studio')
 
     const forbidden = await screen.findByTestId('studio-forbidden')
-    expect(forbidden).toHaveTextContent('Studio is not available')
-    expect(forbidden).toHaveTextContent('You need the author role to use Studio.')
-    expect(screen.queryByRole('button', { name: 'Download' })).toBeNull()
+    expect(forbidden).toHaveTextContent(text('shell.studio.forbidden.title'))
+    expect(forbidden).toHaveTextContent(text('shell.studio.forbidden.message'))
+    expect(screen.queryByRole('button', { name: text('shell.inspector.graph.download') })).toBeNull()
   })
 
   it('says so when there is no application', async () => {
@@ -923,8 +927,11 @@ describe('StudioPage', () => {
 
     expect(await within(sidebar!).findByTestId('studio-application-row')).toHaveTextContent('PurchaseRequests')
     expect(claim).toHaveBeenCalled()
-    expect(within(sidebar!).getByRole('link', { name: 'Overview' })).toHaveAttribute('aria-current', 'page')
-    expect(within(sidebar!).getByRole('link', { name: 'Entities' })).toHaveAttribute(
+    expect(within(sidebar!).getByRole('link', { name: text('shell.studio.nav.overview') })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(within(sidebar!).getByRole('link', { name: text('shell.studio.nav.kind.entity') })).toHaveAttribute(
       'href',
       '/studio?app=PurchaseRequests&kind=entity',
     )
@@ -952,9 +959,11 @@ describe('StudioPage', () => {
     renderPage()
 
     await userEvent.click(await screen.findByTestId('studio-application-row'))
-    await screen.findByRole('menuitem', { name: 'New application…' })
+    await screen.findByRole('menuitem', { name: text('shell.studio.newApplication.button') })
 
-    const menu = screen.getByRole('menuitem', { name: 'New application…' }).closest<HTMLElement>('[role="menu"]')!
+    const menu = screen
+      .getByRole('menuitem', { name: text('shell.studio.newApplication.button') })
+      .closest<HTMLElement>('[role="menu"]')!
     const items = menuItems(menu)
     expect(items.map((item) => item.textContent)).toEqual([
       'Purchase requests',
@@ -983,7 +992,7 @@ describe('StudioPage', () => {
       renderPage()
 
       const askAi = await screen.findByTestId('studio-ask-ai')
-      expect(askAi).toHaveTextContent('Ask AI')
+      expect(askAi).toHaveTextContent(text('shell.studio.askAi'))
       expect(askAi).toHaveAttribute('aria-expanded', 'false')
 
       await openProblems()
@@ -1029,7 +1038,9 @@ describe('StudioPage', () => {
       expect(screen.getByTestId('studio-diagnostics')).toBeInTheDocument()
 
       await userEvent.click(
-        within(screen.getByTestId('studio-diagnostics')).getByRole('button', { name: 'Close problems' }),
+        within(screen.getByTestId('studio-diagnostics')).getByRole('button', {
+          name: text('shell.studio.problems.close'),
+        }),
       )
 
       expect(screen.queryByTestId('studio-diagnostics')).not.toBeInTheDocument()
@@ -1082,7 +1093,7 @@ describe('StudioPage', () => {
     stubServer()
     renderPage('/studio?app=PurchaseRequests&view=releases')
 
-    expect(await screen.findByRole('button', { name: 'Validate' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: text('shell.studio.validate') })).toBeInTheDocument()
     expect(screen.queryByTestId('studio-group-entity')).not.toBeInTheDocument()
     expect(screen.queryByTestId('studio-diagnostics')).not.toBeInTheDocument()
   })
@@ -1115,7 +1126,7 @@ describe('StudioPage', () => {
       renderPage()
 
       const menu = within(sidebar!)
-      await menu.findByRole('menuitem', { name: 'AI requests' })
+      await menu.findByRole('menuitem', { name: text('shell.studio.aiRequests.title') })
       const labels = menu.getAllByRole('menuitem').map((item) => item.textContent)
       const history = labels.indexOf('History')
       expect(labels.slice(history, history + 3)).toEqual(['History', 'AI requests', 'Settings'])
@@ -1125,19 +1136,22 @@ describe('StudioPage', () => {
       stubServer()
       renderPage()
 
-      await within(sidebar!).findByRole('menuitem', { name: 'History' })
-      expect(within(sidebar!).queryByRole('menuitem', { name: 'AI requests' })).not.toBeInTheDocument()
+      await within(sidebar!).findByRole('menuitem', { name: text('shell.studio.history') })
+      expect(
+        within(sidebar!).queryByRole('menuitem', { name: text('shell.studio.aiRequests.title') }),
+      ).not.toBeInTheDocument()
     })
 
     it('marks Needs action only while the table shows exactly its filter', async () => {
       stubAuthorWhoAsksAi()
       renderPage(`/studio?app=PurchaseRequests&view=requests&filter=${encodeURIComponent(needsAction)}`)
 
-      expect(await within(sidebar!).findByRole('link', { name: 'Needs action' })).toHaveAttribute(
+      expect(
+        await within(sidebar!).findByRole('link', { name: text('shell.studio.aiRequests.needsAction') }),
+      ).toHaveAttribute('aria-current', 'page')
+      expect(within(sidebar!).getByRole('link', { name: text('shell.studio.aiRequests.all') })).not.toHaveAttribute(
         'aria-current',
-        'page',
       )
-      expect(within(sidebar!).getByRole('link', { name: 'All requests' })).not.toHaveAttribute('aria-current')
     })
   })
 
@@ -1172,7 +1186,9 @@ describe('StudioPage', () => {
     })
     renderPage('/studio?app=PurchaseRequests&view=requests&request=r1')
 
-    expect(await screen.findByTestId('studio-ai-request-state')).toHaveTextContent('Awaiting approval')
+    expect(await screen.findByTestId('studio-ai-request-state')).toHaveTextContent(
+      text('shell.studio.aiRequest.state.awaitingApproval'),
+    )
     expect(screen.getByTestId('studio-ai-request')).toHaveTextContent('Add a supplier field.')
   })
 
@@ -1192,7 +1208,7 @@ describe('StudioPage', () => {
     renderPage('/studio?app=PurchaseRequests&view=requests&request=r9')
 
     const notFound = await screen.findByTestId('studio-ai-request-not-found')
-    await userEvent.click(await within(notFound).findByRole('button', { name: 'Ask AI' }))
+    await userEvent.click(await within(notFound).findByRole('button', { name: text('shell.studio.aiRequest.askAi') }))
 
     expect(within(screen.getByTestId('aside')).getByTestId('studio-ask-ai-panel')).toBeInTheDocument()
   })
@@ -1213,7 +1229,7 @@ describe('StudioPage', () => {
     renderPage('/studio?app=PurchaseRequests&view=requests&request=r9')
 
     const notFound = await screen.findByTestId('studio-ai-request-not-found')
-    expect(within(notFound).queryByRole('button', { name: 'Ask AI' })).toBeNull()
+    expect(within(notFound).queryByRole('button', { name: text('shell.studio.aiRequest.askAi') })).toBeNull()
   })
 
   it('shows only the kind of the address in its list, and drops the kind when a resource is picked', async () => {
@@ -1243,9 +1259,11 @@ describe('StudioPage', () => {
     renderPage('/studio?app=PurchaseRequests&kind=entity')
     expect(await screen.findByTestId(`studio-resource-${entityId}`)).toBeInTheDocument()
 
-    await userEvent.click(within(sidebar!).getByRole('link', { name: 'Forms' }))
+    await userEvent.click(within(sidebar!).getByRole('link', { name: text('shell.studio.nav.kind.form') }))
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Forms' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { level: 1, name: text('shell.studio.nav.kind.form') }),
+    ).toBeInTheDocument()
     expect(screen.queryByTestId(`studio-resource-${entityId}`)).not.toBeInTheDocument()
     expect(screen.queryByTestId(`studio-resource-${formId}`)).not.toBeInTheDocument()
     expect(within(screen.getByTestId('studio-group-form')).getByRole('table')).toBeInTheDocument()
@@ -1269,17 +1287,17 @@ describe('StudioPage', () => {
     renderPage(`/studio?app=PurchaseRequests&resource=${manifestId}`)
 
     await screen.findByTestId('studio-editor')
-    expect(screen.queryByRole('tab', { name: 'Used by' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('tab', { name: text('shell.studio.usedBy') })).not.toBeInTheDocument()
   })
 
   it('loads what uses an entity only when its Used by tab is opened', async () => {
     const fetchMock = stubServer()
     renderPage(`/studio?app=PurchaseRequests&resource=${entityId}`)
-    await screen.findByRole('tab', { name: 'Used by' })
+    await screen.findByRole('tab', { name: text('shell.studio.usedBy') })
 
     expect(fetchMock.mock.calls.filter(([input]) => String(input).endsWith('/references'))).toEqual([])
 
-    await userEvent.click(screen.getByRole('tab', { name: 'Used by' }))
+    await userEvent.click(screen.getByRole('tab', { name: text('shell.studio.usedBy') }))
 
     expect(await screen.findByTestId('studio-used-by')).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith(`${folder}/resources/${entityId}/references`, expect.anything())
@@ -1298,12 +1316,16 @@ describe('StudioPage', () => {
     )
     renderPage(`/studio?app=PurchaseRequests&resource=${departmentId}`)
 
-    await userEvent.click(await screen.findByRole('tab', { name: 'Used by' }))
+    await userEvent.click(await screen.findByRole('tab', { name: text('shell.studio.usedBy') }))
     const usedBy = await screen.findByTestId('studio-used-by')
     await userEvent.click(await within(usedBy).findByRole('link', { name: 'PurchaseRequest' }))
 
     expect(screen.getByTestId('location')).toHaveTextContent(`resource=${entityId}&path=%2Ffields%2F3%2Ftarget`)
-    expect(within(await screen.findByTestId('studio-resource-details')).queryByText('Path')).not.toBeInTheDocument()
+    expect(
+      within(await screen.findByTestId('studio-resource-details')).queryByText(
+        text('shell.studio.field.dataSource.fields.path'),
+      ),
+    ).not.toBeInTheDocument()
   })
 
   it.each([
@@ -1328,13 +1350,15 @@ describe('StudioPage', () => {
     expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { level: 1, name: 'organization/Employee' })).toBeNull()
     // The kind is the line of the heading. The module is a fact of the page's first part, not part of the heading.
-    expect(within(screen.getByTestId('page-heading')).getByText('Entity')).toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('page-heading')).getByText(text('shell.studio.nav.kindOne.entity')),
+    ).toBeInTheDocument()
     expect(screen.getByTestId('page-heading')).not.toHaveTextContent('organization')
     const facts = within(screen.getByTestId('studio-section-facts'))
-    expect(facts.getByText('Module', { selector: 'dt' })).toBeInTheDocument()
+    expect(facts.getByText(text('shell.studio.module'), { selector: 'dt' })).toBeInTheDocument()
     expect(facts.getByText('organization', { selector: 'dd' })).toBeVisible()
-    expect(facts.queryByText('ID', { selector: 'dt' })).not.toBeInTheDocument()
-    expect(facts.queryByText('File', { selector: 'dt' })).not.toBeInTheDocument()
+    expect(facts.queryByText(text('shell.studio.id'), { selector: 'dt' })).not.toBeInTheDocument()
+    expect(facts.queryByText(text('shell.table.importFileField'), { selector: 'dt' })).not.toBeInTheDocument()
   })
 
   it('scrolls the form field of the path in the address into view', async () => {
@@ -1380,7 +1404,9 @@ describe('StudioPage', () => {
     })
     renderPage(`/studio?app=PurchaseRequests&resource=${textId}&path=%2Ftexts%2Fa.b`)
 
-    await waitFor(() => expect(screen.getByRole('tab', { name: 'JSON' })).toHaveAttribute('aria-selected', 'true'))
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: text('shell.studio.json') })).toHaveAttribute('aria-selected', 'true'),
+    )
     expect(await jsonText()).toBe(JSON.stringify(textContent, null, 2))
   })
 
@@ -1418,7 +1444,7 @@ describe('StudioPage', () => {
     )
 
     expect(within(field).getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no')
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: text('shell.studio.save') })).toBeEnabled()
     expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument()
   })
 
@@ -1428,7 +1454,9 @@ describe('StudioPage', () => {
     try {
       stubServer()
       renderPage(`/studio?app=PurchaseRequests&resource=${entityId}&path=%2Funknown`)
-      await waitFor(() => expect(screen.getByRole('tab', { name: 'JSON' })).toHaveAttribute('aria-selected', 'true'))
+      await waitFor(() =>
+        expect(screen.getByRole('tab', { name: text('shell.studio.json') })).toHaveAttribute('aria-selected', 'true'),
+      )
 
       const panel = await openProblems()
       await userEvent.click(await within(panel).findByRole('link', { name: 'PurchaseRequest' }))
@@ -1437,14 +1465,16 @@ describe('StudioPage', () => {
       const field = await screen.findByTestId('studio-field-/fields/0')
       const setting = await screen.findByTestId('studio-field-/fields/0/type')
       await waitFor(() => expect(scrollIntoView.mock.contexts).toEqual([field, setting]))
-      await waitFor(() => expect(screen.getByRole('tab', { name: 'Form' })).toHaveAttribute('aria-selected', 'true'))
+      await waitFor(() =>
+        expect(screen.getByRole('tab', { name: text('shell.studio.form') })).toHaveAttribute('aria-selected', 'true'),
+      )
     } finally {
       delete (Element.prototype as Partial<Element>).scrollIntoView
     }
   })
 
   async function openDeleteDialog() {
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete…' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.delete.button') }))
   }
 
   it('draws Delete… on the heading in the destructive tone, with no "…" menu beside it', async () => {
@@ -1452,8 +1482,8 @@ describe('StudioPage', () => {
     renderPage(`/studio?app=PurchaseRequests&resource=${entityId}`)
 
     const heading = await screen.findByTestId('studio-resource-details')
-    expect(within(heading).queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
-    expect(within(heading).getByRole('button', { name: 'Delete…' })).toHaveStyle({
+    expect(within(heading).queryByRole('button', { name: text('shell.actionRow.more') })).not.toBeInTheDocument()
+    expect(within(heading).getByRole('button', { name: text('shell.studio.delete.button') })).toHaveStyle({
       color: designTokensFor('light').colour.dangerText,
       borderColor: designTokensFor('light').colour.dangerText,
     })
@@ -1469,13 +1499,13 @@ describe('StudioPage', () => {
     await userEvent.type(maxLength, '250')
 
     outage.down = { status: null }
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
     await screen.findByTestId('studio-reconnecting')
-    expect(screen.getByRole('button', { name: 'Delete…' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: text('shell.studio.delete.button') })).toBeDisabled()
 
     outage.down = null
     await waitFor(() => expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument())
-    expect(screen.getByRole('button', { name: 'Delete…' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: text('shell.studio.delete.button') })).toBeEnabled()
   })
 
   it('closes the delete dialog and opens the Used by tab from See what uses it', async () => {
@@ -1484,11 +1514,13 @@ describe('StudioPage', () => {
     await openDeleteDialog()
 
     const dialog = await screen.findByRole('dialog')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'See what uses it' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.deleteSeeUses') }))
 
-    await waitFor(() => expect(screen.getByRole('tab', { name: 'Used by' })).toHaveAttribute('aria-selected', 'true'))
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: text('shell.studio.usedBy') })).toHaveAttribute('aria-selected', 'true'),
+    )
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(screen.getByRole('tab', { name: 'Used by' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('tab', { name: text('shell.studio.usedBy') })).toHaveAttribute('aria-selected', 'true')
   })
 
   it('finishes the delete dialog in a solid red Delete, with Cancel beside it', async () => {
@@ -1497,10 +1529,10 @@ describe('StudioPage', () => {
     await openDeleteDialog()
 
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByRole('button', { name: 'Delete' })).toHaveStyle({
+    expect(within(dialog).getByRole('button', { name: text('shell.studio.delete') })).toHaveStyle({
       background: designTokensFor('light').colour.danger,
     })
-    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeVisible()
+    expect(within(dialog).getByRole('button', { name: text('shell.studio.cancel') })).toBeVisible()
   })
 
   it('warns with the number of references before a delete, and deletes after confirming', async () => {
@@ -1512,7 +1544,7 @@ describe('StudioPage', () => {
 
     const dialog = await deleteDialog()
     expect(within(within(dialog).getByTestId('studio-delete-warning')).getByText('3')).toBeInTheDocument()
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.delete') }))
 
     await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/studio\?app=PurchaseRequests$/))
     const deletes = fetchMock.mock.calls.filter(([, init]) => init?.method === 'DELETE')
@@ -1531,13 +1563,13 @@ describe('StudioPage', () => {
 
     await userEvent.clear(maxLength)
     await userEvent.type(maxLength, '250')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
     await screen.findByTestId('studio-saved')
     await waitFor(() => expect(loads()).toBe(2))
 
     await openDeleteDialog()
     const dialog = await deleteDialog()
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.delete') }))
     await waitFor(() => expect(loads()).toBe(3))
   })
 
@@ -1560,9 +1592,9 @@ describe('StudioPage', () => {
     renderPage(`/studio?app=PurchaseRequests&resource=${manifestId}`)
 
     await screen.findByTestId('studio-editor')
-    expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Delete…' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Delete' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.actionRow.more') })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.studio.delete.button') })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.studio.delete') })).not.toBeInTheDocument()
   })
 
   it.each([
@@ -1572,9 +1604,7 @@ describe('StudioPage', () => {
     stubServer(undefined, undefined, { down })
     renderPage(`/studio?app=PurchaseRequests&resource=${entityId}`)
 
-    expect(await screen.findByTestId('studio-reconnecting')).toHaveTextContent(
-      'The server is restarting. Reconnecting…',
-    )
+    expect(await screen.findByTestId('studio-reconnecting')).toHaveTextContent(textPattern('shell.studio.reconnecting'))
     expect(screen.queryByTestId('studio-resource-load-error')).not.toBeInTheDocument()
     expect(screen.queryByTestId('studio-load-error')).not.toBeInTheDocument()
   })
@@ -1614,14 +1644,14 @@ describe('StudioPage', () => {
     await userEvent.type(maxLength, '250')
 
     outage.down = { status: null }
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
     await screen.findByTestId('studio-reconnecting')
     expect(maxLength).toHaveValue('250')
 
     outage.down = null
     await waitFor(() => expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument())
     expect(maxLength).toHaveValue('250')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await screen.findByTestId('studio-saved')
     const patches = fetchMock.mock.calls.filter(([, init]) => init?.method === 'PATCH')
@@ -1642,7 +1672,7 @@ describe('StudioPage', () => {
     await userEvent.type(maxLength, '250')
 
     outage.down = { status: null }
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
     await screen.findByTestId('studio-reconnecting')
     outage.down = { status: 401 }
 
@@ -1666,9 +1696,9 @@ describe('StudioPage leaving unsaved changes', () => {
   }
 
   async function stay() {
-    expect(await screen.findByText('Leave without saving?')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Stay' }))
-    await waitFor(() => expect(screen.getByText('Leave without saving?')).not.toBeVisible())
+    expect(await screen.findByText(text('shell.studio.leave.title'))).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.leave.stay') }))
+    await waitFor(() => expect(screen.getByText(text('shell.studio.leave.title'))).not.toBeVisible())
   }
 
   it('asks before a shell link, and Stay keeps the address and the draft', async () => {
@@ -1676,12 +1706,12 @@ describe('StudioPage leaving unsaved changes', () => {
     const router = renderGuardedPage([entityAddress])
     const maxLength = await editMaxLength()
 
-    await userEvent.click(screen.getByRole('link', { name: 'Home' }))
+    await userEvent.click(screen.getByRole('link', { name: text('shell.nav.home') }))
     await stay()
 
     expect(router.state.location.pathname + router.state.location.search).toBe(titleAddress)
     expect(maxLength).toHaveValue('250')
-    expect(screen.getByTestId('studio-save-bar')).toHaveTextContent('Unsaved changes')
+    expect(screen.getByTestId('studio-save-bar')).toHaveTextContent(text('shell.studio.saveBar.unsaved'))
   })
 
   it('moves on when the author picks Leave', async () => {
@@ -1689,8 +1719,8 @@ describe('StudioPage leaving unsaved changes', () => {
     const router = renderGuardedPage([entityAddress])
     await editMaxLength()
 
-    await userEvent.click(screen.getByRole('link', { name: 'Home' }))
-    await userEvent.click(await screen.findByRole('button', { name: 'Leave' }))
+    await userEvent.click(screen.getByRole('link', { name: text('shell.nav.home') }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.leave.leave') }))
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/'))
   })
@@ -1718,7 +1748,7 @@ describe('StudioPage leaving unsaved changes', () => {
       void router.navigate(-1)
     })
     await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe(entityAddress))
-    expect(screen.queryByText('Leave without saving?')).not.toBeInTheDocument()
+    expect(screen.queryByText(text('shell.studio.leave.title'))).not.toBeInTheDocument()
 
     // The second Back leaves the resource, so it is asked.
     act(() => {
@@ -1727,7 +1757,7 @@ describe('StudioPage leaving unsaved changes', () => {
     await stay()
 
     expect(router.state.location.pathname + router.state.location.search).toBe(entityAddress)
-    expect(screen.getByTestId('studio-save-bar')).toHaveTextContent('Unsaved changes')
+    expect(screen.getByTestId('studio-save-bar')).toHaveTextContent(text('shell.studio.saveBar.unsaved'))
   })
 
   it('does not ask before a link while nothing is unsaved', async () => {
@@ -1735,10 +1765,10 @@ describe('StudioPage leaving unsaved changes', () => {
     const router = renderGuardedPage([entityAddress])
     await openEntityField(1)
 
-    await userEvent.click(screen.getByRole('link', { name: 'Home' }))
+    await userEvent.click(screen.getByRole('link', { name: text('shell.nav.home') }))
 
     await waitFor(() => expect(router.state.location.pathname).toBe('/'))
-    expect(screen.queryByText('Leave without saving?')).not.toBeInTheDocument()
+    expect(screen.queryByText(text('shell.studio.leave.title'))).not.toBeInTheDocument()
   })
 
   it('opens the Overview after a delete without asking, though the draft is unsaved', async () => {
@@ -1746,12 +1776,12 @@ describe('StudioPage leaving unsaved changes', () => {
     const router = renderGuardedPage([entityAddress])
     await editMaxLength()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Delete…' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.delete.button') }))
     const dialog = await deleteDialog()
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Delete' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.delete') }))
 
     await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe(overview))
-    expect(screen.queryByText('Leave without saving?')).not.toBeInTheDocument()
+    expect(screen.queryByText(text('shell.studio.leave.title'))).not.toBeInTheDocument()
   })
 })
 
@@ -1890,29 +1920,37 @@ describe('StudioPage publishing', () => {
     stubPublishing(me)
     renderPage()
 
-    expect(await screen.findByRole('button', { name: 'Validate' })).toBeEnabled()
-    await waitFor(() => expect(screen.queryAllByRole('button', { name: 'Publish…' })).toHaveLength(shown ? 1 : 0))
+    expect(await screen.findByRole('button', { name: text('shell.studio.validate') })).toBeEnabled()
+    await waitFor(() =>
+      expect(screen.queryAllByRole('button', { name: text('shell.studio.publish') })).toHaveLength(shown ? 1 : 0),
+    )
   })
 
   it('opens the publish page from Publish… with its heading, line, fields and action bar', async () => {
     stubPublishing(publisher)
     renderPage()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Publish…' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.publish') }))
 
     expect(screen.getByTestId('location')).toHaveTextContent('/studio?app=PurchaseRequests&view=publish')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Publish this application' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: text('shell.studio.publish.title') })).toBeInTheDocument()
     expect(
       await screen.findByText('Everything below goes live as a new release, in place of release 3.'),
     ).toBeInTheDocument()
-    const group = screen.getByRole('group', { name: 'The release' })
-    expect(within(group).getByRole('textbox', { name: 'Label' })).toHaveAttribute('maxlength', '100')
-    expect(within(group).getByRole('textbox', { name: 'Note' })).toHaveAttribute('maxlength', '2000')
-    expect(within(group).getByText('A short name for the release, such as Spring update.')).toBeInTheDocument()
-    expect(within(group).getByText('What changed and why, for whoever reads the release list.')).toBeInTheDocument()
+    const group = screen.getByRole('group', { name: text('shell.studio.publish.release') })
+    expect(within(group).getByRole('textbox', { name: text('shell.studio.publish.label') })).toHaveAttribute(
+      'maxlength',
+      '100',
+    )
+    expect(within(group).getByRole('textbox', { name: text('shell.studio.publish.note') })).toHaveAttribute(
+      'maxlength',
+      '2000',
+    )
+    expect(within(group).getByText(text('shell.studio.publish.labelHelp'))).toBeInTheDocument()
+    expect(within(group).getByText(text('shell.studio.publish.noteHelp'))).toBeInTheDocument()
     expect(await screen.findByText('Goes live as release 4')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: text('shell.studio.cancel') })).toBeEnabled()
     await waitFor(() => expect(screen.getByTestId('studio-publish-confirm')).toBeEnabled())
     expect(screen.queryByTestId('studio-publish')).not.toBeInTheDocument()
     // The page marks no sidebar entry.
@@ -1923,9 +1961,7 @@ describe('StudioPage publishing', () => {
     stubPublishing(publisher, [], { folderContentHash: 'hash-1', active: false })
     renderPage('/studio?app=PurchaseRequests&view=publish')
 
-    expect(
-      await screen.findByText('Nothing is live yet. Everything below goes live as the first release.'),
-    ).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.studio.publish.first'))).toBeInTheDocument()
     expect(screen.getByText('Goes live as release 1')).toBeInTheDocument()
     expect(screen.getByTestId('studio-publish-confirm')).toBeEnabled()
   })
@@ -1980,7 +2016,7 @@ describe('StudioPage publishing', () => {
       )
       renderPage('/studio?app=PurchaseRequests&view=publish')
 
-      expect(await screen.findByRole('heading', { name: 'Changes since the live release' })).toBeVisible()
+      expect(await screen.findByRole('heading', { name: text('shell.studio.publish.changes') })).toBeVisible()
       const section = sectionOf()
       expect(within(section).getAllByTestId('studio-changes-file')).toHaveLength(3)
       const buyer = within(section)
@@ -2040,7 +2076,7 @@ describe('StudioPage publishing', () => {
       )
       renderPage('/studio?app=PurchaseRequests&view=publish')
 
-      expect(await screen.findByRole('heading', { name: 'Changes since the live release' })).toBeVisible()
+      expect(await screen.findByRole('heading', { name: text('shell.studio.publish.changes') })).toBeVisible()
       const section = sectionOf()
       const files = within(section).getAllByTestId('studio-changes-file')
       expect(files.map((file) => file.dataset.file)).toEqual([
@@ -2050,7 +2086,7 @@ describe('StudioPage publishing', () => {
         'packages/approval-rules/new.py',
         'packages/approval-rules/old.py',
       ])
-      expect(within(section).getAllByText('Package file')).toHaveLength(3)
+      expect(within(section).getAllByText(text('shell.studio.changes.packageFile'))).toHaveLength(3)
 
       // The publish page folds each file at first, with its diff in the page but hidden.
       for (const file of files) {
@@ -2080,9 +2116,9 @@ describe('StudioPage publishing', () => {
       )
       renderPage('/studio?app=PurchaseRequests&view=publish')
 
-      expect(await screen.findByRole('heading', { name: 'Changes since the live release' })).toBeVisible()
+      expect(await screen.findByRole('heading', { name: text('shell.studio.publish.changes') })).toBeVisible()
       const release = screen.getByTestId('studio-section-publish-release')
-      expect(within(release).getByRole('group', { name: 'The release' })).toBeVisible()
+      expect(within(release).getByRole('group', { name: text('shell.studio.publish.release') })).toBeVisible()
       // The release is the first part, so it draws no rule. The changes draw one between them.
       expect(release.previousElementSibling).toBeNull()
       const rule = sectionOf().previousElementSibling
@@ -2100,7 +2136,7 @@ describe('StudioPage publishing', () => {
       )
       renderPage('/studio?app=PurchaseRequests&view=publish')
 
-      expect(await screen.findByRole('heading', { name: 'Changes since the live release' })).toBeVisible()
+      expect(await screen.findByRole('heading', { name: text('shell.studio.publish.changes') })).toBeVisible()
       const change = within(sectionOf()).getByTestId('studio-changes-by')
       expect(change).toHaveTextContent(/^Changed by Sam Lee$/)
       expect(within(change).queryByRole('link')).toBeNull()
@@ -2110,13 +2146,11 @@ describe('StudioPage publishing', () => {
       const fetchMock = stubPublishing(publisher, [], { folderContentHash: 'hash-1', active: false }, liveDiff([]))
       renderPage('/studio?app=PurchaseRequests&view=publish')
 
-      expect(
-        await screen.findByText('Nothing is live yet. Everything below goes live as the first release.'),
-      ).toBeVisible()
+      expect(await screen.findByText(text('shell.studio.publish.first'))).toBeVisible()
       expect(screen.queryByTestId('studio-section-publish-changes')).toBeNull()
       // The release part stays on its own, with no rule above it.
       const release = screen.getByTestId('studio-section-publish-release')
-      expect(within(release).getByRole('group', { name: 'The release' })).toBeVisible()
+      expect(within(release).getByRole('group', { name: text('shell.studio.publish.release') })).toBeVisible()
       expect(release.previousElementSibling).toBeNull()
       expect(fetchMock.mock.calls.filter(([input]) => String(input).includes('/releases/live/diff'))).toEqual([])
     })
@@ -2158,7 +2192,7 @@ describe('StudioPage publishing', () => {
         }),
       )
 
-      expect(await screen.findByRole('heading', { name: 'Changes since the live release' })).toBeVisible()
+      expect(await screen.findByRole('heading', { name: text('shell.studio.publish.changes') })).toBeVisible()
       expect(screen.getByTestId('studio-publish-confirm')).toBeEnabled()
     })
   })
@@ -2167,8 +2201,8 @@ describe('StudioPage publishing', () => {
     stubPublishing(() => json({ id: 'author', studio: true, studioPublisher: false }))
     renderPage('/studio?app=PurchaseRequests&view=publish')
 
-    expect(await screen.findByRole('button', { name: 'Validate' })).toBeEnabled()
-    expect(screen.queryByRole('heading', { name: 'Publish this application' })).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: text('shell.studio.validate') })).toBeEnabled()
+    expect(screen.queryByRole('heading', { name: text('shell.studio.publish.title') })).not.toBeInTheDocument()
     expect(screen.queryByTestId('studio-publish-confirm')).not.toBeInTheDocument()
   })
 
@@ -2176,9 +2210,9 @@ describe('StudioPage publishing', () => {
     stubPublishing(publisher, [], { folderContentHash: 'hash-3', active: true })
     renderPage()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Publish…' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.publish') }))
 
-    expect(await screen.findByText('Everything is live, so there is nothing to publish.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.studio.publish.allLive'))).toBeInTheDocument()
     expect(screen.getByTestId('studio-publish-confirm')).toBeDisabled()
     expect(screen.queryByText(/Goes live as release/)).not.toBeInTheDocument()
   })
@@ -2186,7 +2220,7 @@ describe('StudioPage publishing', () => {
   it('reloads the release history when the publish page opens', async () => {
     const fetchMock = stubPublishing(publisher, [], { folderContentHash: 'hash-3', active: true })
     renderPage('/studio?app=PurchaseRequests&view=releases')
-    const publish = await screen.findByRole('button', { name: 'Publish…' })
+    const publish = await screen.findByRole('button', { name: text('shell.studio.publish') })
     await waitFor(() => expect(fetchMock.mock.calls.map(([input]) => input)).toContain(`${folder}/releases`))
 
     const loaded = fetchMock.getMockImplementation()!
@@ -2207,8 +2241,8 @@ describe('StudioPage publishing', () => {
     const fetchMock = stubPublishing(publisher)
     renderPage('/studio?app=PurchaseRequests&view=releases')
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Publish…' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.publish') }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.cancel') }))
 
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/studio\?app=PurchaseRequests&view=releases$/)
     expect(
@@ -2220,7 +2254,7 @@ describe('StudioPage publishing', () => {
     stubPublishing(publisher)
     renderPage('/studio?app=PurchaseRequests&view=publish')
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.cancel') }))
 
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/studio\?app=PurchaseRequests$/)
   })
@@ -2228,15 +2262,18 @@ describe('StudioPage publishing', () => {
   it('sends only the filled values, goes back and shows the status there', async () => {
     const fetchMock = stubPublishing(publisher)
     renderPage('/studio?app=PurchaseRequests&view=releases')
-    await userEvent.click(await screen.findByRole('button', { name: 'Publish…' }))
-    await userEvent.type(screen.getByRole('textbox', { name: 'Note' }), 'Added the approval step')
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.publish') }))
+    await userEvent.type(
+      screen.getByRole('textbox', { name: text('shell.studio.publish.note') }),
+      'Added the approval step',
+    )
     await userEvent.click(await screen.findByText('Goes live as release 4'))
     await waitFor(() => expect(screen.getByTestId('studio-publish-confirm')).toBeEnabled())
     await userEvent.click(screen.getByTestId('studio-publish-confirm'))
 
     expect(await screen.findByTestId('studio-request-status')).toHaveAttribute('data-status', 'queued')
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/studio\?app=PurchaseRequests&view=releases$/)
-    expect(screen.queryByRole('heading', { name: 'Publish this application' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: text('shell.studio.publish.title') })).not.toBeInTheDocument()
     const posts = fetchMock.mock.calls.filter(
       ([input, init]) => input === `${folder}/publish` && init?.method === 'POST',
     )
@@ -2248,7 +2285,7 @@ describe('StudioPage publishing', () => {
     stubPublishing(publisher)
     renderPage()
 
-    await screen.findByRole('button', { name: 'Publish…' })
+    await screen.findByRole('button', { name: text('shell.studio.publish') })
     const names = within(screen.getByTestId('studio-band'))
       .getAllByRole('button')
       .filter((button) => button.dataset.testid !== 'studio-problems')
@@ -2265,8 +2302,8 @@ describe('StudioPage publishing', () => {
       request('succeeded', { releaseId, diagnostics: [published] }),
     ])
     renderPage()
-    await userEvent.click(await screen.findByRole('button', { name: 'Publish…' }))
-    await userEvent.type(screen.getByRole('textbox', { name: 'Label' }), 'May')
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.publish') }))
+    await userEvent.type(screen.getByRole('textbox', { name: text('shell.studio.publish.label') }), 'May')
     await userEvent.click(await screen.findByText('Goes live as release 4'))
     await waitFor(() => expect(screen.getByTestId('studio-publish-confirm')).toBeEnabled())
     await userEvent.click(screen.getByTestId('studio-publish-confirm'))
@@ -2274,7 +2311,7 @@ describe('StudioPage publishing', () => {
 
     const status = await screen.findByTestId('studio-request-status')
     expect(status).toHaveAttribute('data-status', 'queued')
-    expect(screen.getByRole('button', { name: 'Validate' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: text('shell.studio.validate') })).toBeDisabled()
     expect(screen.getByTestId('studio-publish')).toBeDisabled()
     const posts = fetchMock.mock.calls.filter(
       ([input, init]) => input === `${folder}/publish` && init?.method === 'POST',
@@ -2291,7 +2328,7 @@ describe('StudioPage publishing', () => {
     const panel = await openProblems()
     expect(within(panel).getByText('AXC0900')).toBeInTheDocument()
     expect(within(panel).queryByText('AXC0101')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Validate' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: text('shell.studio.validate') })).toBeEnabled()
   })
 
   it('shows the new release in the table after a publish from the band on the Releases page', async () => {
@@ -2321,7 +2358,7 @@ describe('StudioPage publishing', () => {
       await within(await screen.findByTestId('studio-releases')).findAllByTestId('studio-release-row'),
     ).toHaveLength(1)
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Publish…' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.publish') }))
     await userEvent.click(await screen.findByText('Goes live as release 3'))
     await waitFor(() => expect(screen.getByTestId('studio-publish-confirm')).toBeEnabled())
     await userEvent.click(screen.getByTestId('studio-publish-confirm'))
@@ -2384,7 +2421,9 @@ describe('StudioPage publishing', () => {
     await userEvent.click(
       await within(await screen.findByTestId('studio-releases')).findByRole('button', { name: 'Activate release 2' }),
     )
-    await userEvent.click(await within(screen.getByRole('dialog')).findByRole('button', { name: 'Activate' }))
+    await userEvent.click(
+      await within(screen.getByRole('dialog')).findByRole('button', { name: text('shell.studio.activate.confirm') }),
+    )
 
     await vi.advanceTimersByTimeAsync(1000)
     await vi.advanceTimersByTimeAsync(1000)
@@ -2412,7 +2451,7 @@ describe('StudioPage publishing', () => {
         : base(input, init),
     )
     renderPage()
-    await userEvent.click(await screen.findByRole('button', { name: 'Publish…' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.publish') }))
     await userEvent.click(await screen.findByText('Goes live as release 4'))
     await waitFor(() => expect(screen.getByTestId('studio-publish-confirm')).toBeEnabled())
     await userEvent.click(screen.getByTestId('studio-publish-confirm'))
@@ -2449,7 +2488,7 @@ describe('StudioPage publishing', () => {
       )
       renderPage()
 
-      const more = await screen.findByRole('button', { name: 'More actions' })
+      const more = await screen.findByRole('button', { name: text('shell.actionRow.more') })
       const band = within(screen.getByTestId('studio-band'))
       await waitFor(() =>
         expect(
@@ -2462,7 +2501,7 @@ describe('StudioPage publishing', () => {
       await userEvent.click(more)
 
       expect(
-        within(await screen.findByRole('menu', { name: 'More actions' }))
+        within(await screen.findByRole('menu', { name: text('shell.actionRow.more') }))
           .getAllByRole('menuitem')
           .map((entry) => entry.textContent),
       ).toEqual(['Validate', 'Preview', 'Run tests'])
@@ -2478,7 +2517,7 @@ describe('StudioPage publishing', () => {
     stubPublishing(me)
     renderPage()
 
-    expect(await screen.findByRole('button', { name: 'Validate' })).toBeEnabled()
+    expect(await screen.findByRole('button', { name: text('shell.studio.validate') })).toBeEnabled()
     await waitFor(() => expect(screen.queryAllByTestId('studio-preview')).toHaveLength(shown ? 1 : 0))
   })
 
@@ -2531,7 +2570,7 @@ describe('StudioPage publishing', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     stubPublishing(publisher, [request('failed', { kind: 'validate', releaseId, diagnostics: [savedDiagnostic] })])
     renderPage()
-    await userEvent.click(await screen.findByRole('button', { name: 'Validate' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.validate') }))
     await screen.findByTestId('studio-request-status')
 
     await vi.advanceTimersByTimeAsync(1000)
@@ -2553,13 +2592,13 @@ describe('StudioPage publishing', () => {
       return base(input, init)
     })
     renderPage()
-    await userEvent.click(await screen.findByRole('button', { name: 'Validate' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.validate') }))
     await screen.findByTestId('studio-request-status')
     down = true
 
     await vi.advanceTimersByTimeAsync(1000)
     expect(await screen.findByTestId('studio-reconnecting')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Validate' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: text('shell.studio.validate') })).toBeDisabled()
     down = false
     await vi.advanceTimersByTimeAsync(1000)
     await waitFor(() => expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument())
@@ -2589,7 +2628,9 @@ describe('StudioPage publishing', () => {
 
         await userEvent.click(await screen.findByTestId('studio-application-row'))
         await waitFor(() =>
-          expect(screen.queryAllByRole('menuitem', { name: 'New application…' })).toHaveLength(shown ? 1 : 0),
+          expect(screen.queryAllByRole('menuitem', { name: text('shell.studio.newApplication.button') })).toHaveLength(
+            shown ? 1 : 0,
+          ),
         )
       },
     )
@@ -2599,9 +2640,9 @@ describe('StudioPage publishing', () => {
       renderPage()
 
       await userEvent.click(await screen.findByTestId('studio-application-row'))
-      await userEvent.click(await screen.findByRole('menuitem', { name: 'New application…' }))
+      await userEvent.click(await screen.findByRole('menuitem', { name: text('shell.studio.newApplication.button') }))
 
-      expect(await screen.findByRole('dialog', { name: 'New application' })).toBeInTheDocument()
+      expect(await screen.findByRole('dialog', { name: text('shell.studio.newApplication.title') })).toBeInTheDocument()
     })
 
     it('lays the New application form out with each label above its input', async () => {
@@ -2609,9 +2650,9 @@ describe('StudioPage publishing', () => {
       renderPage()
 
       await userEvent.click(await screen.findByTestId('studio-application-row'))
-      await userEvent.click(await screen.findByRole('menuitem', { name: 'New application…' }))
+      await userEvent.click(await screen.findByRole('menuitem', { name: text('shell.studio.newApplication.button') }))
 
-      const dialog = await screen.findByRole('dialog', { name: 'New application' })
+      const dialog = await screen.findByRole('dialog', { name: text('shell.studio.newApplication.title') })
       expect(isVerticalForm(dialog.querySelector('form')!)).toBe(true)
     })
 
@@ -2624,7 +2665,9 @@ describe('StudioPage publishing', () => {
 
       expect(await screen.findByTestId('studio-app-PurchaseRequests')).toBeInTheDocument()
       await waitFor(() =>
-        expect(screen.queryAllByRole('button', { name: 'New application…' })).toHaveLength(shown ? 1 : 0),
+        expect(screen.queryAllByRole('button', { name: text('shell.studio.newApplication.button') })).toHaveLength(
+          shown ? 1 : 0,
+        ),
       )
     })
 
@@ -2633,7 +2676,9 @@ describe('StudioPage publishing', () => {
       renderPage()
 
       expect(await screen.findByTestId('studio-no-applications')).toBeInTheDocument()
-      expect(await screen.findByRole('button', { name: 'New application…' })).toBeInTheDocument()
+      expect(
+        await screen.findByRole('button', { name: text('shell.studio.newApplication.button') }),
+      ).toBeInTheDocument()
     })
   })
 
@@ -2693,94 +2738,107 @@ describe('StudioPage publishing', () => {
     }
 
     async function fillDialog(kind: string, value: string, valueLabel: string) {
-      await userEvent.click(await screen.findByRole('button', { name: 'New resource…' }))
-      await userEvent.click(screen.getByRole('combobox', { name: 'Kind' }))
+      await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.newResource.button') }))
+      await userEvent.click(screen.getByRole('combobox', { name: text('shell.studio.newResource.kind') }))
       await userEvent.click(await screen.findByTitle(kind))
       await userEvent.type(screen.getByRole('textbox', { name: valueLabel }), value)
-      await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+      await userEvent.click(screen.getByRole('button', { name: text('shell.studio.newResource.create') }))
     }
 
     it('asks for a kind in the sidebar groups, migrations included, then for a name', async () => {
       stubCreate(201)
       renderPage()
 
-      await userEvent.click(await screen.findByRole('button', { name: 'New resource…' }))
-      await userEvent.click(screen.getByRole('combobox', { name: 'Kind' }))
+      await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.newResource.button') }))
+      await userEvent.click(screen.getByRole('combobox', { name: text('shell.studio.newResource.kind') }))
 
       const headings = optionGroupTitles()
       expect(headings).toEqual(['Data', 'Pages', 'Logic', 'Access', 'Integration', 'Texts', 'Tests'])
       const data = optionTexts()
       expect(data.indexOf('Migration')).toBeGreaterThan(data.indexOf('Entity'))
       expect(data.indexOf('Migration')).toBeLessThan(data.indexOf('Site'))
-      await userEvent.click(await screen.findByTitle('Migration'))
-      expect(screen.getByRole('textbox', { name: 'Name' })).toBeInTheDocument()
+      await userEvent.click(await screen.findByTitle(text('shell.studio.nav.kindOne.migration')))
+      expect(screen.getByRole('textbox', { name: text('shell.studio.newResource.name') })).toBeInTheDocument()
     })
 
     it('keeps Create on, marks Kind and Name required and checks them on a click', async () => {
       const fetchMock = stubCreate(201)
       renderPage()
 
-      await userEvent.click(await screen.findByRole('button', { name: 'New resource…' }))
+      await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.newResource.button') }))
 
-      expect(screen.getByRole('button', { name: 'Create' })).toBeEnabled()
-      expect(isRequiredLabel(screen.getByText('Kind'))).toBe(true)
-      expect(isRequiredLabel(screen.getByText('Name'))).toBe(true)
-      expect(screen.getByRole('textbox', { name: 'Name' })).toHaveAccessibleDescription(
+      expect(screen.getByRole('button', { name: text('shell.studio.newResource.create') })).toBeEnabled()
+      expect(isRequiredLabel(screen.getByText(text('shell.studio.newResource.kind')))).toBe(true)
+      expect(isRequiredLabel(screen.getByText(text('shell.studio.newResource.name')))).toBe(true)
+      expect(screen.getByRole('textbox', { name: text('shell.studio.newResource.name') })).toHaveAccessibleDescription(
         expect.stringContaining('Letters and digits'),
       )
 
-      await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+      await userEvent.click(screen.getByRole('button', { name: text('shell.studio.newResource.create') }))
 
-      expect(await screen.findByText('Choose a kind.')).toBeInTheDocument()
-      expect(screen.getByRole('combobox', { name: 'Kind' })).toHaveFocus()
+      expect(await screen.findByText(text('shell.studio.newResource.kindRequired'))).toBeInTheDocument()
+      expect(screen.getByRole('combobox', { name: text('shell.studio.newResource.kind') })).toHaveFocus()
       expect(fetchMock.mock.calls.filter(([, call]) => call?.method === 'POST')).toEqual([])
 
-      await userEvent.click(screen.getByRole('combobox', { name: 'Kind' }))
-      await userEvent.click(await screen.findByTitle('Entity'))
-      await waitFor(() => expect(screen.queryByText('Choose a kind.')).not.toBeInTheDocument())
-      await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+      await userEvent.click(screen.getByRole('combobox', { name: text('shell.studio.newResource.kind') }))
+      await userEvent.click(await screen.findByTitle(text('shell.studio.nav.kindOne.entity')))
+      await waitFor(() =>
+        expect(screen.queryByText(text('shell.studio.newResource.kindRequired'))).not.toBeInTheDocument(),
+      )
+      await userEvent.click(screen.getByRole('button', { name: text('shell.studio.newResource.create') }))
 
-      expect(await screen.findByText('Enter a name.')).toBeInTheDocument()
-      expect(screen.getByRole('textbox', { name: 'Name' })).toHaveFocus()
+      expect(await screen.findByText(text('shell.studio.newResource.nameRequired'))).toBeInTheDocument()
+      expect(screen.getByRole('textbox', { name: text('shell.studio.newResource.name') })).toHaveFocus()
       expect(fetchMock.mock.calls.filter(([, call]) => call?.method === 'POST')).toEqual([])
 
-      await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'CostCentre')
+      await userEvent.type(screen.getByRole('textbox', { name: text('shell.studio.newResource.name') }), 'CostCentre')
 
-      await waitFor(() => expect(screen.queryByText('Enter a name.')).not.toBeInTheDocument())
+      await waitFor(() =>
+        expect(screen.queryByText(text('shell.studio.newResource.nameRequired'))).not.toBeInTheDocument(),
+      )
     })
 
     it('checks the locale of a kind that is text, and starts empty on each opening', async () => {
       stubCreate(201)
       renderPage('/studio?app=PurchaseRequests&kind=text')
 
-      await userEvent.click(await screen.findByRole('button', { name: 'Add language…' }))
-      expect(isRequiredLabel(screen.getByText('Locale'))).toBe(true)
-      await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+      await userEvent.click(
+        await screen.findByRole('button', { name: text('shell.studio.newResource.kindButton.text') }),
+      )
+      expect(isRequiredLabel(screen.getByText(text('shell.studio.newResource.locale')))).toBe(true)
+      await userEvent.click(screen.getByRole('button', { name: text('shell.studio.newResource.create') }))
 
-      expect(await screen.findByText('Enter a locale.')).toBeInTheDocument()
-      expect(screen.getByRole('textbox', { name: 'Locale' })).toHaveFocus()
+      expect(await screen.findByText(text('shell.studio.newResource.localeRequired'))).toBeInTheDocument()
+      expect(screen.getByRole('textbox', { name: text('shell.studio.newResource.locale') })).toHaveFocus()
 
-      await userEvent.type(screen.getByRole('textbox', { name: 'Locale' }), 'de')
-      await userEvent.click(screen.getByRole('button', { name: 'Cancel' }))
-      await userEvent.click(screen.getByRole('button', { name: 'Add language…' }))
+      await userEvent.type(screen.getByRole('textbox', { name: text('shell.studio.newResource.locale') }), 'de')
+      await userEvent.click(screen.getByRole('button', { name: text('shell.studio.cancel') }))
+      await userEvent.click(screen.getByRole('button', { name: text('shell.studio.newResource.kindButton.text') }))
 
-      expect(screen.getByRole('textbox', { name: 'Locale' })).toHaveValue('')
-      expect(screen.queryByText('Enter a locale.')).not.toBeInTheDocument()
+      expect(screen.getByRole('textbox', { name: text('shell.studio.newResource.locale') })).toHaveValue('')
+      expect(screen.queryByText(text('shell.studio.newResource.localeRequired'))).not.toBeInTheDocument()
     })
 
     it("asks a kind's New entity… for the name alone", async () => {
       const fetchMock = stubCreate(201)
       renderPage('/studio?app=PurchaseRequests&kind=entity')
 
-      await userEvent.click(await screen.findByRole('button', { name: 'New entity…' }))
+      await userEvent.click(
+        await screen.findByRole('button', { name: text('shell.studio.newResource.kindButton.entity') }),
+      )
 
       // The table's page size picker takes the id that antd gives every id in tests, so the dialog is found by its title.
       const dialog = await screen.findByRole('dialog')
-      expect(within(dialog).getByText('New entity')).toBeVisible()
-      expect(within(dialog).queryByRole('combobox', { name: 'Kind' })).not.toBeInTheDocument()
-      const create = within(dialog).getByRole('button', { name: 'Create' })
+      expect(within(dialog).getByText(text('shell.studio.newResource.kindTitle.entity'))).toBeVisible()
+      expect(
+        within(dialog).queryByRole('combobox', { name: text('shell.studio.newResource.kind') }),
+      ).not.toBeInTheDocument()
+      const create = within(dialog).getByRole('button', { name: text('shell.studio.newResource.create') })
       expect(create).toBeEnabled()
-      await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'CostCentre')
+      await userEvent.type(
+        within(dialog).getByRole('textbox', { name: text('shell.studio.newResource.name') }),
+        'CostCentre',
+      )
       expect(create).toBeEnabled()
       await userEvent.click(create)
 
@@ -2793,12 +2851,17 @@ describe('StudioPage publishing', () => {
       const fetchMock = stubCreate(201)
       renderPage('/studio?app=PurchaseRequests&kind=entity')
 
-      await userEvent.click(await screen.findByRole('button', { name: 'New entity…' }))
+      await userEvent.click(
+        await screen.findByRole('button', { name: text('shell.studio.newResource.kindButton.entity') }),
+      )
 
       // The table's page size picker takes the id that antd gives every id in tests, so the dialog is found by its title.
       const dialog = await screen.findByRole('dialog')
-      expect(within(dialog).getByText('New entity')).toBeVisible()
-      await userEvent.type(within(dialog).getByRole('textbox', { name: 'Name' }), 'CostCentre{Enter}')
+      expect(within(dialog).getByText(text('shell.studio.newResource.kindTitle.entity'))).toBeVisible()
+      await userEvent.type(
+        within(dialog).getByRole('textbox', { name: text('shell.studio.newResource.name') }),
+        'CostCentre{Enter}',
+      )
 
       await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('resource='))
       expect(fetchMock.mock.calls.filter(([, call]) => call?.method === 'POST')).toHaveLength(1)
@@ -2808,13 +2871,19 @@ describe('StudioPage publishing', () => {
       const fetchMock = stubCreate(201)
       renderPage('/studio?app=PurchaseRequests&kind=text')
 
-      await userEvent.click(await screen.findByRole('button', { name: 'Add language…' }))
+      await userEvent.click(
+        await screen.findByRole('button', { name: text('shell.studio.newResource.kindButton.text') }),
+      )
 
-      const dialog = await screen.findByRole('dialog', { name: 'Add language' })
-      expect(within(dialog).queryByRole('combobox', { name: 'Kind' })).not.toBeInTheDocument()
-      expect(within(dialog).queryByRole('textbox', { name: 'Name' })).not.toBeInTheDocument()
-      await userEvent.type(within(dialog).getByRole('textbox', { name: 'Locale' }), 'de')
-      await userEvent.click(within(dialog).getByRole('button', { name: 'Create' }))
+      const dialog = await screen.findByRole('dialog', { name: text('shell.studio.newResource.kindTitle.text') })
+      expect(
+        within(dialog).queryByRole('combobox', { name: text('shell.studio.newResource.kind') }),
+      ).not.toBeInTheDocument()
+      expect(
+        within(dialog).queryByRole('textbox', { name: text('shell.studio.newResource.name') }),
+      ).not.toBeInTheDocument()
+      await userEvent.type(within(dialog).getByRole('textbox', { name: text('shell.studio.newResource.locale') }), 'de')
+      await userEvent.click(within(dialog).getByRole('button', { name: text('shell.studio.newResource.create') }))
 
       await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(`resource=${newId}`))
       const [, init] = fetchMock.mock.calls.find(([, call]) => call?.method === 'POST')!
@@ -2825,20 +2894,24 @@ describe('StudioPage publishing', () => {
       stubCreate(409)
       renderPage('/studio?app=PurchaseRequests&kind=entity')
 
-      await userEvent.click(await screen.findByRole('button', { name: 'New entity…' }))
-      await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'CostCentre')
-      await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+      await userEvent.click(
+        await screen.findByRole('button', { name: text('shell.studio.newResource.kindButton.entity') }),
+      )
+      await userEvent.type(screen.getByRole('textbox', { name: text('shell.studio.newResource.name') }), 'CostCentre')
+      await userEvent.click(screen.getByRole('button', { name: text('shell.studio.newResource.create') }))
 
-      expect(await screen.findByText('A resource with this name or locale already exists.')).toBeInTheDocument()
-      expect(within(screen.getByRole('dialog')).getByText('New entity')).toBeVisible()
+      expect(await screen.findByText(text('shell.studio.newResource.exists'))).toBeInTheDocument()
+      expect(
+        within(screen.getByRole('dialog')).getByText(text('shell.studio.newResource.kindTitle.entity')),
+      ).toBeVisible()
     })
 
     it('offers no create button on the list of a kind that has no starter', async () => {
       stubCreate(201)
       renderPage('/studio?app=PurchaseRequests&kind=layer')
 
-      expect(await screen.findByRole('heading', { name: 'Layers' })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'New resource…' })).toBeInTheDocument()
+      expect(await screen.findByRole('heading', { name: text('shell.studio.nav.kind.layer') })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: text('shell.studio.newResource.button') })).toBeInTheDocument()
       expect(screen.queryByRole('button', { name: /^New (?!resource…)/ })).not.toBeInTheDocument()
     })
 
@@ -2846,21 +2919,21 @@ describe('StudioPage publishing', () => {
       stubCreate(201)
       renderPage()
 
-      await userEvent.click(await screen.findByRole('button', { name: 'New resource…' }))
-      await userEvent.type(screen.getByRole('combobox', { name: 'Kind' }), 'proc')
+      await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.newResource.button') }))
+      await userEvent.type(screen.getByRole('combobox', { name: text('shell.studio.newResource.kind') }), 'proc')
 
       expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['Process'])
-      await userEvent.click(screen.getByRole('option', { name: 'Process' }))
-      expect(screen.getByRole('button', { name: 'Create' })).toBeEnabled()
-      await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'Approval')
-      expect(screen.getByRole('button', { name: 'Create' })).toBeEnabled()
+      await userEvent.click(screen.getByRole('option', { name: text('shell.studio.nav.kindOne.process') }))
+      expect(screen.getByRole('button', { name: text('shell.studio.newResource.create') })).toBeEnabled()
+      await userEvent.type(screen.getByRole('textbox', { name: text('shell.studio.newResource.name') }), 'Approval')
+      expect(screen.getByRole('button', { name: text('shell.studio.newResource.create') })).toBeEnabled()
     })
 
     it('creates a text resource that copies the texts of the default locale of the first site', async () => {
       const fetchMock = stubCreate(201)
       renderPage()
 
-      await fillDialog('Language', 'de', 'Locale')
+      await fillDialog(text('shell.studio.nav.kindOne.text'), 'de', text('shell.studio.newResource.locale'))
 
       await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(`resource=${newId}`))
       const [, init] = fetchMock.mock.calls.find(([, call]) => call?.method === 'POST')!
@@ -2881,7 +2954,11 @@ describe('StudioPage publishing', () => {
       const fetchMock = stubCreate(201)
       renderPage()
 
-      await fillDialog('Webhook', 'NoteClosedChat', 'Name')
+      await fillDialog(
+        text('shell.studio.nav.kindOne.webhook'),
+        'NoteClosedChat',
+        text('shell.studio.newResource.name'),
+      )
 
       await waitFor(() => expect(fetchMock.mock.calls.map(([, call]) => call?.method)).toContain('POST'))
       const [, init] = fetchMock.mock.calls.find(([, call]) => call?.method === 'POST')!
@@ -2907,7 +2984,7 @@ describe('StudioPage publishing', () => {
       )
       renderPage()
 
-      await fillDialog('Language', 'vi', 'Locale')
+      await fillDialog(text('shell.studio.nav.kindOne.text'), 'vi', text('shell.studio.newResource.locale'))
 
       await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(`resource=${newId}`))
       const [, init] = fetchMock.mock.calls.find(([, call]) => call?.method === 'POST')!
@@ -2921,10 +2998,10 @@ describe('StudioPage publishing', () => {
       stubCreate(409)
       renderPage()
 
-      await fillDialog('Entity', 'CostCentre', 'Name')
+      await fillDialog(text('shell.studio.nav.kindOne.entity'), 'CostCentre', text('shell.studio.newResource.name'))
 
-      expect(await screen.findByText('A resource with this name or locale already exists.')).toBeInTheDocument()
-      expect(screen.getByRole('textbox', { name: 'Name' })).toBeInTheDocument()
+      expect(await screen.findByText(text('shell.studio.newResource.exists'))).toBeInTheDocument()
+      expect(screen.getByRole('textbox', { name: text('shell.studio.newResource.name') })).toBeInTheDocument()
       expect(screen.getByTestId('location')).not.toHaveTextContent('resource=')
     })
 
@@ -2932,7 +3009,7 @@ describe('StudioPage publishing', () => {
       stubCreate(400)
       renderPage()
 
-      await fillDialog('Entity', 'Cost Centre', 'Name')
+      await fillDialog(text('shell.studio.nav.kindOne.entity'), 'Cost Centre', text('shell.studio.newResource.name'))
 
       expect(await screen.findByText(/This name or locale is not allowed/)).toBeInTheDocument()
     })
@@ -3058,15 +3135,17 @@ describe('StudioPage Packages', () => {
     stubPackages({})
     renderPage('/studio?app=PurchaseRequests')
 
-    const link = await within(sidebar!).findByRole('link', { name: 'Packages' })
+    const link = await within(sidebar!).findByRole('link', { name: text('shell.studio.nav.packages') })
     const links = within(sidebar!).getAllByRole('link')
     // The Integration group has no resource of its own in this application, so Packages is all of it.
-    expect(links[links.indexOf(link) - 1]).toHaveTextContent('Policy matrix')
-    expect(within(sidebar!).getByText('Integration')).toBeInTheDocument()
+    expect(links[links.indexOf(link) - 1]).toHaveTextContent(text('shell.studio.view.policies'))
+    expect(within(sidebar!).getByText(text('shell.studio.nav.group.integration'))).toBeInTheDocument()
 
     await userEvent.click(link)
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Packages' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { level: 1, name: text('shell.studio.nav.packages') }),
+    ).toBeInTheDocument()
     expect(screen.getByTestId('location')).toHaveTextContent('/studio?app=PurchaseRequests&view=packages')
     expect(await screen.findByTestId('studio-package-tools')).toHaveTextContent('Purchasing tools')
   })
@@ -3083,7 +3162,13 @@ describe('StudioPage Packages', () => {
     expect(within(tree).getByText('axis-package.json', { exact: true })).toBeInTheDocument()
     expect(within(tree).getByText('index.js', { exact: true })).toBeInTheDocument()
     expect(screen.getByTestId('studio-package-read-only')).toBeInTheDocument()
-    expect(isSelectedItem(within(sidebar!).getByRole('link', { name: 'Packages' }).closest('li')!)).toBe(true)
+    expect(
+      isSelectedItem(
+        within(sidebar!)
+          .getByRole('link', { name: text('shell.studio.nav.packages') })
+          .closest('li')!,
+      ),
+    ).toBe(true)
   })
 
   it.each([
@@ -3094,7 +3179,7 @@ describe('StudioPage Packages', () => {
     renderPage('/studio?app=PurchaseRequests&view=packages')
 
     await screen.findByTestId('studio-package-tools')
-    expect(screen.queryByRole('button', { name: 'New package…' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.studio.newPackage.button') })).not.toBeInTheDocument()
   })
 
   it('shows New package… when /api/me answers studioDeveloper, and a created package joins the list', async () => {
@@ -3103,10 +3188,13 @@ describe('StudioPage Packages', () => {
 
     await screen.findByTestId('studio-package-tools')
     expect(screen.queryByTestId('studio-package-new-tools')).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'New package…' }))
-    await userEvent.type(screen.getByRole('textbox', { name: 'ID' }), 'new-tools')
-    await chooseOption('TypeScript', formItem(screen.getByRole('combobox', { name: 'Language' })))
-    await userEvent.click(screen.getByRole('button', { name: 'Create' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.newPackage.button') }))
+    await userEvent.type(screen.getByRole('textbox', { name: text('shell.studio.newPackage.id') }), 'new-tools')
+    await chooseOption(
+      'TypeScript',
+      formItem(screen.getByRole('combobox', { name: text('shell.studio.newPackage.language') })),
+    )
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.newResource.create') }))
 
     expect(await screen.findByTestId('studio-package-new-tools')).toBeInTheDocument()
     expect(written[0].path).toBe('new-tools/axis-package.json')

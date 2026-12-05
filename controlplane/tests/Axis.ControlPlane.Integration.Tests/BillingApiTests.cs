@@ -1,3 +1,4 @@
+using System.Diagnostics.Metrics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -6,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axis.ControlPlane.Audit;
+using Axis.ControlPlane.BillingApi;
 using Axis.ControlPlane.BillingEvents;
 using Axis.ControlPlane.Cells;
 using Axis.ControlPlane.Emails;
@@ -13,6 +15,7 @@ using Axis.ControlPlane.Jobs;
 using Axis.ControlPlane.Plans;
 using Axis.ControlPlane.RegionDirectory;
 using Axis.ControlPlane.Subscriptions;
+using Axis.Core.Telemetry;
 using Axis.Tenancy;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
@@ -1059,6 +1062,96 @@ public sealed class BillingApiTests : IAsyncLifetime
         Assert.Equal(1L, await ScalarAsync<long>("SELECT count(*) FROM control_plane.jobs WHERE kind = 'sendBillingEvent'"));
     }
 
+    [Fact]
+    public async Task A_call_past_the_limit_answers_429_with_retry_after_and_counts_one_refusal_in_the_billing_partition()
+    {
+        await SeedAsync(Tenant, "readOnly");
+        using var limited = LimitedClient(tokenLimit: 1, TimeSpan.FromHours(1), out var services);
+        var meterFactory = services.GetRequiredService<IMeterFactory>();
+        var measurements = new List<(long Value, string? Partition)>();
+        using var listener = new MeterListener();
+        listener.InstrumentPublished = (instrument, meterListener) =>
+        {
+            if (ReferenceEquals(instrument.Meter.Scope, meterFactory) && instrument.Name == AxisMetrics.RateLimitRefusals)
+            {
+                meterListener.EnableMeasurementEvents(instrument);
+            }
+        };
+        listener.SetMeasurementEventCallback<long>((_, measurement, tags, _) =>
+        {
+            var partition = tags.ToArray().Single(tag => tag.Key == AxisTelemetry.PartitionTag).Value as string;
+            lock (measurements)
+            {
+                measurements.Add((measurement, partition));
+            }
+        });
+        listener.Start();
+        var body = $$"""{"paidThrough":"{{_paidThrough:yyyy-MM-dd}}"}""";
+
+        var allowed = await PutAsync(Tenant, "paid-through:limit-1", body, Token(), client: limited);
+        var refused = await PutAsync(Tenant, "paid-through:limit-2", body, Token(), client: limited);
+
+        Assert.Equal(HttpStatusCode.OK, allowed.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        Assert.Equal("application/problem+json", refused.Content.Headers.ContentType?.MediaType);
+        Assert.Equal("Too many requests.", JsonNode.Parse(await refused.Content.ReadAsStringAsync(TestContext.Current.CancellationToken))!["title"]!.GetValue<string>());
+        Assert.True(long.Parse(Assert.Single(refused.Headers.GetValues("Retry-After")), System.Globalization.CultureInfo.InvariantCulture) >= 1);
+        lock (measurements)
+        {
+            Assert.Equal([(1L, "billing")], measurements);
+        }
+    }
+
+    [Fact]
+    public async Task A_refused_call_with_an_idempotency_key_changes_nothing_and_its_retry_after_the_wait_acts_once()
+    {
+        var id = await SeedAsync(Tenant, "readOnly");
+        using var limited = LimitedClient(tokenLimit: 1, TimeSpan.FromSeconds(3), out _);
+        var body = $$"""{"paidThrough":"{{_paidThrough:yyyy-MM-dd}}"}""";
+
+        // A call without a key uses the one token and answers 400, before it reads anything.
+        var cheap = await PutAsync(Tenant, null, body, Token(), client: limited);
+        var refused = await PutAsync(Tenant, "paid-through:limited", body, Token(), client: limited);
+
+        Assert.Equal(HttpStatusCode.BadRequest, cheap.StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, refused.StatusCode);
+        await AssertUnchangedAsync(id, "readOnly");
+
+        // The token bucket takes no fake clock, so the retry polls until the bucket has a token again. A refused try is not counted as a use.
+        var retry = await Polling.WaitForAsync(
+            () => PutAsync(Tenant, "paid-through:limited", body, Token(), client: limited),
+            response => response.StatusCode != HttpStatusCode.TooManyRequests,
+            "The billing client was still over its limit.");
+
+        Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
+        Assert.Equal("active", await StateAsync(id));
+        Assert.Single(await AuditAsync(id.ToString()));
+        Assert.Equal(1L, await ScalarAsync<long>("SELECT count(*) FROM control_plane.billing_requests"));
+    }
+
+    [Fact]
+    public async Task A_bad_token_answers_401_and_a_token_without_the_scope_answers_403_while_the_client_is_over_its_limit()
+    {
+        var id = await SeedAsync(Tenant, "readOnly");
+        using var limited = LimitedClient(tokenLimit: 1, TimeSpan.FromHours(1), out _);
+        var body = $$"""{"paidThrough":"{{_paidThrough:yyyy-MM-dd}}"}""";
+        Assert.Equal(HttpStatusCode.BadRequest, (await PutAsync(Tenant, null, body, Token(), client: limited)).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await PutAsync(Tenant, "paid-through:over", body, Token(), client: limited)).StatusCode);
+
+        var none = await PutAsync(Tenant, "paid-through:over-none", body, null, client: limited);
+        var other = await PutAsync(Tenant, "paid-through:over-other", body, Token(client: "another-client"), client: limited);
+        var forged = await PutAsync(Tenant, "paid-through:over-forged", body, Token(signedWith: RSA.Create(2048)), client: limited);
+        var noScope = await PutAsync(Tenant, "paid-through:over-noscope", body, Token(scope: null), client: limited);
+
+        foreach (var response in new[] { none, other, forged })
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.Forbidden, noScope.StatusCode);
+        await AssertUnchangedAsync(id, "readOnly");
+    }
+
     private async Task AssertPlanUnchangedAsync(Guid id, string state)
     {
         Assert.Equal(state, await StateAsync(id));
@@ -1164,6 +1257,15 @@ public sealed class BillingApiTests : IAsyncLifetime
                 services.AddHttpClient(SendBillingEventJobHandler.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => receiver);
             });
         });
+
+    // The host with a smaller billing limit, so a test reaches it in a few calls. The services are the host's, for its meter factory.
+    private HttpClient LimitedClient(int tokenLimit, TimeSpan period, out IServiceProvider services)
+    {
+        var limited = _factory.WithWebHostBuilder(builder => builder.ConfigureServices(
+            collection => collection.Replace(ServiceDescriptor.Singleton(sp => new BillingLimits(sp.GetRequiredService<RateLimitRefusals>(), tokenLimit, period)))));
+        services = limited.Services;
+        return limited.CreateClient();
+    }
 
     private async Task DrainAsync()
     {

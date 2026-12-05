@@ -85,22 +85,22 @@ describe('sizes', () => {
   })
 
   test('passes on a skill at its word limit', () => {
-    write('.claude/skills/runbook/SKILL.md', 'word\n'.repeat(maxSkillWords))
+    write('.agents/skills/runbook/SKILL.md', 'word\n'.repeat(maxSkillWords))
 
     assert.deepEqual(messages(), [])
   })
 
   test('reports a skill over its word limit', () => {
-    write('.claude/skills/runbook/SKILL.md', 'word\n'.repeat(maxSkillWords + 1))
+    write('.agents/skills/runbook/SKILL.md', 'word\n'.repeat(maxSkillWords + 1))
 
     assert.deepEqual(messages(), [
-      '.claude/skills/runbook/SKILL.md:1: 1001 words, over the limit of 1000: link the rules in docs/ and move a workflow few runs need to a file of its own',
+      '.agents/skills/runbook/SKILL.md:1: 1001 words, over the limit of 1000: link the rules in docs/ and move a workflow few runs need to a file of its own',
     ])
   })
 
   test('ignores the size of a workflow file beside a skill', () => {
-    write('.claude/skills/runbook/SKILL.md', 'A short skill.\n')
-    write('.claude/skills/runbook/workflow.md', 'word\n'.repeat(2 * maxSkillWords))
+    write('.agents/skills/runbook/SKILL.md', 'A short skill.\n')
+    write('.agents/skills/runbook/workflow.md', 'word\n'.repeat(2 * maxSkillWords))
 
     assert.deepEqual(messages(), [])
   })

@@ -4,7 +4,6 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import type { StudioDiagnostic, StudioRunInput } from '../platform/studio'
 import { TextProvider } from '../platform/TextProvider'
 import { designTokensFor } from '../platform/designTokens'
@@ -12,6 +11,7 @@ import { ThemeModeProvider } from '../platform/theme'
 import { inputRoot } from '../test/antd'
 import { expectNothingHappened } from '../test/nothingHappened'
 import { StudioPackageWorkspace } from './StudioPackageWorkspace'
+import { platformCatalog } from '../test/texts'
 
 const files = '/api/studio/apps/Shop/package-files'
 const fileRoutePrefix = '/api/studio/apps/Shop/packages/tools/files/'
@@ -239,7 +239,7 @@ function renderWorkspace(
     <ConfigProvider theme={{ token: { motion: false } }}>
       <MemoryRouter initialEntries={[entry]}>
         <ThemeModeProvider>
-          <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+          <TextProvider catalogs={[platformCatalog]} development={false}>
             <footer />
             <StudioPackageWorkspace
               application="Shop"

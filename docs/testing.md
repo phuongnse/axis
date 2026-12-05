@@ -99,21 +99,38 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
     `tests/e2e/texts.ts` give a platform text by its key in `en.json`, and a wrong key fails the type
     check of `tests/e2e`. The oxlint rule `axis/platform-texts` of Axis's plugin refuses a string that
     equals a platform text in a spec or a helper under `tests/e2e`. It checks the `getByRole` name,
-    the first argument of `getByText`, `getByLabel`, `getByTitle`, `getByPlaceholder` and
+    the first argument of `getByText`, `getByLabel`, `getByTitle`, `getByPlaceholder`, `getByAltText` and
     `fieldLabel`, the text of `toHaveText`, `toContainText` and `toHaveAccessibleName`, and the name
-    given to `waitForDialog` and `confirmDialog`. `tests/e2e/platform-texts-baseline.json` lists, per
-    file, the platform texts not moved yet. Lint fails on a text the baseline does not list, and on a
-    listed text the file no longer uses, so the list only shrinks. An application's text that equals a
+    given to `waitForDialog` and `confirmDialog`. Lint fails on each such string in any file under
+    `tests/e2e`. An application's text that equals a
     platform text comes through `pickerLabel`, or through `applicationText(folder, key)` of
     `tests/e2e/picker-labels.ts`. `applicationText` reads the key from the application's or module's own
-    `texts/en.json`. `signInText(key, values?)` gives a text of the Keycloak sign-in pages by its key in
+    `texts/en.json`. The design system's fixture application keeps its texts in `siteTexts` of
+    `web/src/designSystem/siteTexts.ts`, and the specs under `tests/e2e/ui/` read them from there by key.
+    `signInText(key, values?)` gives a text of the Keycloak sign-in pages by its key in
     `web/keycloak-theme/messages/messages_en.properties`, and fills its `{0}` placeholders from `values` as `text()` does, and `signUpPageText(key)` gives a sign-up page
     text by its key in `web/sign-up/texts.ts`. Application data that is not a text, such as a package input
     field name, is read from the file that defines it.
-    - **Shared helpers.** The shared helpers of `tests/e2e`, outside `specs/`, `ui/` and the `*.test.ts`
-      files, hold no platform text written out. A test in `tests/e2e/texts.test.ts` fails when the
-      baseline names any other file.
-  - **Vitest tests.** _(planned, #5465)_ Lint refuses a platform text written out in a Vitest test.
+  - **Vitest tests.** `text(key, values?)` and `textPattern(key, values?)` of `web/src/test/texts.ts` give a
+    platform text by its key in `en.json`, and a wrong key fails the type check and throws. The pattern
+    builder is shared with `tests/e2e/texts.ts`, through `web/src/test/textPattern.ts`. `platformCatalog` of
+    `web/src/test/texts.ts` is the one catalogue of the platform texts that a render helper gives the SPA.
+    The oxlint rule `axis/platform-texts` also checks the `*.test.ts(x)` files and the shared helpers under
+    `web/src/test/`. It checks the `name` of a Role query, the first argument of the other Testing Library
+    queries such as `getByLabelText`, `findAllByText` and `getByAltText`, and the text of
+    `toHaveTextContent`. `web/platform-texts-baseline.json` lists, per file, the platform texts not moved
+    yet. Lint fails on a text the baseline does not list, and on a listed text the file no longer uses, so
+    the list only shrinks. A test in `web/src/test/texts.test.ts` fails
+    when the baseline names a file that does not exist, one that is neither a test file nor under
+    `web/src/test/`, or one under `web/src/platform/`.
+    - **Vitest catalogues.** The Vitest tests render with the real platform texts, not hand-written copies.
+      The oxlint rule `axis/no-platform-text-catalogue` refuses an object entry in a
+      `*.test.ts(x)` file or under `web/src/test/`. The entry's key is a key of `en.json`, quoted or in
+      brackets, and its value is a written-out text. The rule has no baseline. A test that overrides a
+      platform text on purpose, such as a site's text that wins, names the key in a typed constant:
+      `const key: TextKey = '…'`, then `[key]: '…'`, as `web/src/App.test.tsx` does. The rule does not
+      check a key held in a variable. That constant is the documented way to write an override, not an
+      exception to the rule.
 - **Errors by type.** _(planned, #5481)_ A .NET test checks a problem answer by its `type`, not its
   title, through a shared assertion that prints the whole answer when it fails.
 - **Waits.** A test waits for a state through the shared helpers of its runner,

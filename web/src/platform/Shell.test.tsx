@@ -22,9 +22,10 @@ import { useShellSidebar } from './shellSidebarContext'
 import { SidePanel } from './SidePanel'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
+import { platformCatalog, text } from '../test/texts'
 import { stubWindowWidth } from '../test/windowWidth'
 
-const catalogs = [{ texts: {}, fallbackTexts: {} }]
+const catalogs = [platformCatalog]
 
 const notesNavigation = [
   { key: 'home', path: '/', labelKey: 'nav.home' },
@@ -34,17 +35,14 @@ const notesNavigation = [
 const navigationTexts = [
   {
     texts: {
-      'nav.home': 'Home',
+      'nav.home': 'Landing',
       'nav.notes': 'Notes',
       'nav.categories': 'Categories',
-      'shell.navigation.menu': 'Menu',
-      'shell.navigation.collapse': 'Collapse navigation',
-      'shell.navigation.expand': 'Expand navigation',
-      'shell.preferences.label': 'Language and theme',
       'site.title': 'Workspace',
     },
     fallbackTexts: {},
   },
+  platformCatalog,
 ]
 
 /** Shows the content inset that the shell gives the content area, which a band reaches past. */
@@ -191,7 +189,7 @@ describe('Shell navigation', () => {
 
     expect(screen.getByRole('link', { name: 'Notes' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('link', { name: 'Categories' })).not.toHaveAttribute('aria-current')
-    expect(screen.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('link', { name: 'Landing' })).not.toHaveAttribute('aria-current')
   })
 
   it('marks the entry of the address a page was opened from when no entry matches the page', () => {
@@ -199,7 +197,7 @@ describe('Shell navigation', () => {
 
     expect(screen.getByRole('link', { name: 'Notes' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('link', { name: 'Categories' })).not.toHaveAttribute('aria-current')
-    expect(screen.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('link', { name: 'Landing' })).not.toHaveAttribute('aria-current')
   })
 
   it('marks no entry for a page that matches no entry and was opened with no address it came from', () => {
@@ -226,13 +224,13 @@ describe('Shell navigation', () => {
   it('marks Home only on the home path', () => {
     renderShell('en', ['/studio'], notesNavigation)
 
-    expect(screen.getByRole('link', { name: 'Home' })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('link', { name: 'Landing' })).not.toHaveAttribute('aria-current')
   })
 
   it('marks Home on the home path', () => {
     renderShell('en', ['/'], notesNavigation)
 
-    expect(screen.getByRole('link', { name: 'Home' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Landing' })).toHaveAttribute('aria-current', 'page')
   })
 })
 
@@ -278,13 +276,16 @@ describe('Shell at narrow width', () => {
   it('hides the navigation behind a closed Menu button', () => {
     renderShell('en', ['/'], notesNavigation)
 
-    expect(screen.getByRole('button', { name: 'Menu' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: text('shell.navigation.menu') })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
     expect(screen.queryByRole('link', { name: 'Notes' })).not.toBeInTheDocument()
   })
 
   it('opens the navigation with Enter and closes it with Escape, returning focus to the button', async () => {
     renderShell('en', ['/'], notesNavigation)
-    const button = screen.getByRole('button', { name: 'Menu' })
+    const button = screen.getByRole('button', { name: text('shell.navigation.menu') })
 
     button.focus()
     await userEvent.keyboard('{Enter}')
@@ -299,7 +300,7 @@ describe('Shell at narrow width', () => {
 
   it('closes the navigation with Escape from inside the panel', async () => {
     renderShell('en', ['/'], notesNavigation)
-    const button = screen.getByRole('button', { name: 'Menu' })
+    const button = screen.getByRole('button', { name: text('shell.navigation.menu') })
     await userEvent.click(button)
 
     screen.getByRole('link', { name: 'Notes' }).focus()
@@ -311,7 +312,7 @@ describe('Shell at narrow width', () => {
 
   it('closes the navigation after a link is followed', async () => {
     renderShell('en', ['/'], notesNavigation)
-    const button = screen.getByRole('button', { name: 'Menu' })
+    const button = screen.getByRole('button', { name: text('shell.navigation.menu') })
     await userEvent.click(button)
 
     await userEvent.click(screen.getByRole('link', { name: 'Notes' }))
@@ -321,32 +322,20 @@ describe('Shell at narrow width', () => {
 
   it('moves the language and theme menu into the panel', async () => {
     renderShell('en', ['/'], notesNavigation)
-    expect(screen.queryByRole('button', { name: 'Language and theme' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.preferences.label') })).not.toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Menu' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.navigation.menu') }))
 
     const panel = document.getElementById('shell-menu')!
-    expect(within(panel).getByRole('button', { name: 'Language and theme' })).toBeVisible()
-    expect(within(screen.getByRole('banner')).queryByRole('button', { name: 'Language and theme' })).toBeNull()
+    expect(within(panel).getByRole('button', { name: text('shell.preferences.label') })).toBeVisible()
+    expect(
+      within(screen.getByRole('banner')).queryByRole('button', { name: text('shell.preferences.label') }),
+    ).toBeNull()
   })
 })
 
 describe('PreferencesMenu', () => {
-  const preferenceTexts = [
-    {
-      texts: {
-        'shell.preferences.label': 'Language and theme',
-        'shell.locale.label': 'Language',
-        'shell.locale.en': 'English',
-        'shell.locale.vi': 'Tiếng Việt',
-        'shell.theme.label': 'Theme',
-        'shell.theme.system': 'System',
-        'shell.theme.light': 'Light',
-        'shell.theme.dark': 'Dark',
-      },
-      fallbackTexts: {},
-    },
-  ]
+  const preferenceTexts = [platformCatalog]
 
   function renderPreferences(onLocaleChange = vi.fn()) {
     render(
@@ -360,8 +349,8 @@ describe('PreferencesMenu', () => {
   }
 
   async function openMenu() {
-    await userEvent.click(screen.getByRole('button', { name: 'Language and theme' }))
-    return screen.findByRole('menu', { name: 'Language and theme' })
+    await userEvent.click(screen.getByRole('button', { name: text('shell.preferences.label') }))
+    return screen.findByRole('menu', { name: text('shell.preferences.label') })
   }
 
   it('lists the languages and the themes in two groups, with the current ones marked', async () => {
@@ -370,13 +359,16 @@ describe('PreferencesMenu', () => {
 
     const menu = within(await openMenu())
 
-    expect(menu.getByText('Language')).toBeInTheDocument()
-    expect(menu.getByText('Theme')).toBeInTheDocument()
-    expect(menu.getByRole('menuitemradio', { name: 'English' })).toHaveAttribute('aria-checked', 'true')
-    expect(menu.getByRole('menuitemradio', { name: 'Tiếng Việt' })).toHaveAttribute('aria-checked', 'false')
-    expect(menu.getByRole('menuitemradio', { name: 'System' })).toHaveAttribute('aria-checked', 'false')
-    expect(menu.getByRole('menuitemradio', { name: 'Light' })).toHaveAttribute('aria-checked', 'true')
-    expect(menu.getByRole('menuitemradio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'false')
+    expect(menu.getByText(text('shell.locale.label'))).toBeInTheDocument()
+    expect(menu.getByText(text('shell.theme.label'))).toBeInTheDocument()
+    expect(menu.getByRole('menuitemradio', { name: text('shell.locale.en') })).toHaveAttribute('aria-checked', 'true')
+    expect(menu.getByRole('menuitemradio', { name: text('shell.locale.vi') })).toHaveAttribute('aria-checked', 'false')
+    expect(menu.getByRole('menuitemradio', { name: text('shell.theme.system') })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    )
+    expect(menu.getByRole('menuitemradio', { name: text('shell.theme.light') })).toHaveAttribute('aria-checked', 'true')
+    expect(menu.getByRole('menuitemradio', { name: text('shell.theme.dark') })).toHaveAttribute('aria-checked', 'false')
   })
 
   it('marks System as the current theme when nothing is stored', async () => {
@@ -385,30 +377,39 @@ describe('PreferencesMenu', () => {
 
     const menu = within(await openMenu())
 
-    expect(menu.getByRole('menuitemradio', { name: 'System' })).toHaveAttribute('aria-checked', 'true')
-    expect(menu.getByRole('menuitemradio', { name: 'Light' })).toHaveAttribute('aria-checked', 'false')
-    expect(menu.getByRole('menuitemradio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'false')
+    expect(menu.getByRole('menuitemradio', { name: text('shell.theme.system') })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    expect(menu.getByRole('menuitemradio', { name: text('shell.theme.light') })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    )
+    expect(menu.getByRole('menuitemradio', { name: text('shell.theme.dark') })).toHaveAttribute('aria-checked', 'false')
   })
 
   it('picks the system setting, stores it and marks it as current', async () => {
     localStorage.setItem('axis.themeMode', 'dark')
     renderPreferences()
 
-    await userEvent.click(within(await openMenu()).getByRole('menuitemradio', { name: 'System' }))
+    await userEvent.click(within(await openMenu()).getByRole('menuitemradio', { name: text('shell.theme.system') }))
 
     expect(localStorage.getItem('axis.themeMode')).toBe('system')
     const menu = within(await openMenu())
-    expect(menu.getByRole('menuitemradio', { name: 'System' })).toHaveAttribute('aria-checked', 'true')
-    expect(menu.getByRole('menuitemradio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'false')
+    expect(menu.getByRole('menuitemradio', { name: text('shell.theme.system') })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    expect(menu.getByRole('menuitemradio', { name: text('shell.theme.dark') })).toHaveAttribute('aria-checked', 'false')
   })
 
   it('asks for the picked language, and not for the current one', async () => {
     const onLocaleChange = renderPreferences()
 
-    await userEvent.click(within(await openMenu()).getByRole('menuitemradio', { name: 'English' }))
+    await userEvent.click(within(await openMenu()).getByRole('menuitemradio', { name: text('shell.locale.en') }))
     expect(onLocaleChange).not.toHaveBeenCalled()
 
-    await userEvent.click(within(await openMenu()).getByRole('menuitemradio', { name: 'Tiếng Việt' }))
+    await userEvent.click(within(await openMenu()).getByRole('menuitemradio', { name: text('shell.locale.vi') }))
     expect(onLocaleChange).toHaveBeenCalledExactlyOnceWith('vi')
   })
 
@@ -418,10 +419,10 @@ describe('PreferencesMenu', () => {
 
     const menu = within(await openMenu())
 
-    expect(isSelectedItem(menu.getByRole('menuitemradio', { name: 'English' }))).toBe(true)
-    expect(isSelectedItem(menu.getByRole('menuitemradio', { name: 'Light' }))).toBe(true)
-    expect(isSelectedItem(menu.getByRole('menuitemradio', { name: 'Tiếng Việt' }))).toBe(false)
-    expect(isSelectedItem(menu.getByRole('menuitemradio', { name: 'Dark' }))).toBe(false)
+    expect(isSelectedItem(menu.getByRole('menuitemradio', { name: text('shell.locale.en') }))).toBe(true)
+    expect(isSelectedItem(menu.getByRole('menuitemradio', { name: text('shell.theme.light') }))).toBe(true)
+    expect(isSelectedItem(menu.getByRole('menuitemradio', { name: text('shell.locale.vi') }))).toBe(false)
+    expect(isSelectedItem(menu.getByRole('menuitemradio', { name: text('shell.theme.dark') }))).toBe(false)
     expect(menu.queryAllByRole('separator')).toHaveLength(0)
   })
 
@@ -429,12 +430,15 @@ describe('PreferencesMenu', () => {
     localStorage.setItem('axis.themeMode', 'light')
     renderPreferences()
 
-    await userEvent.click(within(await openMenu()).getByRole('menuitemradio', { name: 'Dark' }))
+    await userEvent.click(within(await openMenu()).getByRole('menuitemradio', { name: text('shell.theme.dark') }))
 
     expect(localStorage.getItem('axis.themeMode')).toBe('dark')
     const menu = within(await openMenu())
-    expect(menu.getByRole('menuitemradio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true')
-    expect(menu.getByRole('menuitemradio', { name: 'Light' })).toHaveAttribute('aria-checked', 'false')
+    expect(menu.getByRole('menuitemradio', { name: text('shell.theme.dark') })).toHaveAttribute('aria-checked', 'true')
+    expect(menu.getByRole('menuitemradio', { name: text('shell.theme.light') })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    )
   })
 })
 
@@ -442,10 +446,13 @@ describe('Shell above narrow width', () => {
   it('shows the navigation in a sidebar without a Menu button', () => {
     renderShell('en', ['/'], notesNavigation)
 
-    expect(screen.queryByRole('button', { name: 'Menu' })).not.toBeInTheDocument()
-    expect(screen.getByRole('navigation', { name: 'Menu' })).toBeVisible()
+    expect(screen.queryByRole('button', { name: text('shell.navigation.menu') })).not.toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: text('shell.navigation.menu') })).toBeVisible()
     expect(screen.getByRole('link', { name: 'Notes' })).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Collapse navigation' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: text('shell.navigation.collapse') })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
   })
 
   it('links the mark and the title to the first navigation page', () => {
@@ -459,17 +466,20 @@ describe('Shell above narrow width', () => {
   it('collapses the sidebar to icons and opens it again, naming what the button does', async () => {
     renderShell('en', ['/'], notesNavigation)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Collapse navigation' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.navigation.collapse') }))
 
-    const expand = screen.getByRole('button', { name: 'Expand navigation' })
+    const expand = screen.getByRole('button', { name: text('shell.navigation.expand') })
     expect(expand).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByRole('button', { name: 'Collapse navigation' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.navigation.collapse') })).not.toBeInTheDocument()
     await userEvent.hover(screen.getByRole('menuitem', { name: 'Notes' }))
     await waitFor(() => expect(screen.getAllByRole('tooltip').map((tooltip) => tooltip.textContent)).toContain('Notes'))
 
     await userEvent.click(expand)
 
-    expect(screen.getByRole('button', { name: 'Collapse navigation' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('button', { name: text('shell.navigation.collapse') })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    )
   })
 
   it('names the collapse button in a tooltip on keyboard focus', async () => {
@@ -477,8 +487,8 @@ describe('Shell above narrow width', () => {
 
     await userEvent.tab()
 
-    expect(screen.getByRole('button', { name: 'Collapse navigation' })).toHaveFocus()
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Collapse navigation')
+    expect(screen.getByRole('button', { name: text('shell.navigation.collapse') })).toHaveFocus()
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(text('shell.navigation.collapse'))
   })
 
   it('names the language and theme button in a tooltip on keyboard focus', async () => {
@@ -488,29 +498,34 @@ describe('Shell above narrow width', () => {
     await userEvent.tab()
     await userEvent.tab()
 
-    expect(screen.getByRole('button', { name: 'Language and theme' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: text('shell.preferences.label') })).toHaveFocus()
     await waitFor(() =>
-      expect(screen.getAllByRole('tooltip').map((tooltip) => tooltip.textContent)).toContain('Language and theme'),
+      expect(screen.getAllByRole('tooltip').map((tooltip) => tooltip.textContent)).toContain(
+        text('shell.preferences.label'),
+      ),
     )
   })
 
   it('stays collapsed while the person follows a navigation link', async () => {
     renderShell('en', ['/'], notesNavigation)
-    await userEvent.click(screen.getByRole('button', { name: 'Collapse navigation' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.navigation.collapse') }))
     // The collapsed entry's tooltip repeats its link outside the navigation, so look inside the navigation.
-    const navigation = within(screen.getByRole('navigation', { name: 'Menu' }))
+    const navigation = within(screen.getByRole('navigation', { name: text('shell.navigation.menu') }))
 
     await userEvent.click(navigation.getByRole('link', { name: 'Categories' }))
 
     expect(navigation.getByRole('link', { name: 'Categories' })).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByRole('button', { name: 'Expand navigation' })).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByRole('button', { name: text('shell.navigation.expand') })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
   })
 
   it('shows an open entry as its label alone, with no icon and no count', () => {
     renderShell('en', ['/'], notesNavigation)
 
     const entries = screen.getAllByRole('menuitem')
-    expect(entries.map((entry) => entry.textContent)).toEqual(['Home', 'Notes', 'Categories'])
+    expect(entries.map((entry) => entry.textContent)).toEqual(['Landing', 'Notes', 'Categories'])
     for (const entry of entries) {
       expect(entry.querySelector('.anticon')).toBeNull()
     }
@@ -519,7 +534,7 @@ describe('Shell above narrow width', () => {
   it('shows a collapsed entry as an icon, with the label in a tooltip', async () => {
     renderShell('en', ['/'], notesNavigation)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Collapse navigation' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.navigation.collapse') }))
 
     for (const entry of screen.getAllByRole('menuitem')) {
       expect(entry.querySelector('.anticon')).toHaveAttribute('aria-hidden', 'true')
@@ -533,16 +548,16 @@ describe('Shell above narrow width', () => {
   it('has no sidebar and no collapse button on a one-page site', () => {
     renderShell('en', ['/'], notesNavigation.slice(0, 1))
 
-    expect(screen.queryByRole('navigation', { name: 'Menu' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Collapse navigation' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Expand navigation' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('navigation', { name: text('shell.navigation.menu') })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.navigation.collapse') })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.navigation.expand') })).not.toBeInTheDocument()
   })
 })
 
 describe('Shell sidebar claimed by a page', () => {
   const claimed = [
-    { key: 'entities', path: '/studio/entities', label: 'Entities' },
-    { key: 'releases', path: '/studio/releases', label: 'Releases' },
+    { key: 'entities', path: '/studio/entities', label: 'Items' },
+    { key: 'releases', path: '/studio/releases', label: 'Shipments' },
   ]
 
   function ClaimedNavigation() {
@@ -561,42 +576,42 @@ describe('Shell sidebar claimed by a page', () => {
   it("replaces the site's entries and shows the collapse button on a one-page site", async () => {
     renderShell('en', ['/'], notesNavigation.slice(0, 1), claim())
 
-    const navigation = within(await screen.findByRole('navigation', { name: 'Menu' }))
-    expect(navigation.getByRole('link', { name: 'Entities' })).toHaveAttribute('aria-current', 'page')
-    expect(navigation.getByRole('link', { name: 'Releases' })).toBeVisible()
-    expect(screen.queryByRole('link', { name: 'Home' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Collapse navigation' })).toBeVisible()
+    const navigation = within(await screen.findByRole('navigation', { name: text('shell.navigation.menu') }))
+    expect(navigation.getByRole('link', { name: 'Items' })).toHaveAttribute('aria-current', 'page')
+    expect(navigation.getByRole('link', { name: 'Shipments' })).toBeVisible()
+    expect(screen.queryByRole('link', { name: 'Landing' })).toBeNull()
+    expect(screen.getByRole('button', { name: text('shell.navigation.collapse') })).toBeVisible()
   })
 
   it("replaces the site's entries on a site with several", async () => {
     renderShell('en', ['/'], notesNavigation, claim())
 
-    await screen.findByRole('link', { name: 'Entities' })
+    await screen.findByRole('link', { name: 'Items' })
     expect(screen.queryByRole('link', { name: 'Notes' })).toBeNull()
   })
 
   it("gives the sidebar back to the site's entries when the page stops claiming it", async () => {
     const view = renderShell('en', ['/'], notesNavigation.slice(0, 1), claim())
-    await screen.findByRole('link', { name: 'Entities' })
+    await screen.findByRole('link', { name: 'Items' })
 
     view.rerender(shellFor(notesNavigation.slice(0, 1), <p>No claim</p>))
 
-    expect(screen.queryByRole('navigation', { name: 'Menu' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Collapse navigation' })).toBeNull()
+    expect(screen.queryByRole('navigation', { name: text('shell.navigation.menu') })).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.navigation.collapse') })).toBeNull()
   })
 
   it('collapses the claimed entries to icons with the collapse button', async () => {
     renderShell('en', ['/'], notesNavigation.slice(0, 1), claim())
-    await screen.findByRole('link', { name: 'Entities' })
+    await screen.findByRole('link', { name: 'Items' })
 
-    await userEvent.click(screen.getByRole('button', { name: 'Collapse navigation' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.navigation.collapse') }))
 
     for (const entry of screen.getAllByRole('menuitem')) {
       expect(entry.querySelector('.anticon')).toHaveAttribute('aria-hidden', 'true')
     }
-    await userEvent.hover(screen.getByRole('menuitem', { name: 'Releases' }))
+    await userEvent.hover(screen.getByRole('menuitem', { name: 'Shipments' }))
     await waitFor(() =>
-      expect(screen.getAllByRole('tooltip').map((tooltip) => tooltip.textContent)).toContain('Releases'),
+      expect(screen.getAllByRole('tooltip').map((tooltip) => tooltip.textContent)).toContain('Shipments'),
     )
   })
 
@@ -610,7 +625,7 @@ describe('Shell sidebar claimed by a page', () => {
     }
     renderShell('en', ['/'], notesNavigation.slice(0, 1), <Counted />)
 
-    await screen.findByRole('link', { name: 'Entities' })
+    await screen.findByRole('link', { name: 'Items' })
 
     expect(mounts).toBe(1)
   })
@@ -740,28 +755,28 @@ describe('Shell right column claimed by a page', () => {
       return (
         <>
           <ShellAside closable={false}>
-            <p>Step</p>
+            <p>Stage</p>
           </ShellAside>
           {opened && (
             <ShellAside>
-              <p>Problems</p>
+              <p>Issues</p>
             </ShellAside>
           )}
         </>
       )
     }
     const view = renderShell('en', ['/'], notesNavigation.slice(0, 1), <Panels opened={false} />)
-    await screen.findByText('Step')
+    await screen.findByText('Stage')
 
     view.rerender(shellFor(notesNavigation.slice(0, 1), <Panels opened />))
 
-    await screen.findByText('Problems')
-    expect(screen.queryByText('Step')).toBeNull()
+    await screen.findByText('Issues')
+    expect(screen.queryByText('Stage')).toBeNull()
 
     view.rerender(shellFor(notesNavigation.slice(0, 1), <Panels opened={false} />))
 
-    await screen.findByText('Step')
-    expect(screen.queryByText('Problems')).toBeNull()
+    await screen.findByText('Stage')
+    expect(screen.queryByText('Issues')).toBeNull()
   })
 
   it('mounts a page that claims the right column once', async () => {
@@ -789,7 +804,7 @@ describe('ShellNavigation groups', () => {
     {
       key: 'model',
       label: 'Model',
-      entries: [{ key: 'entities', path: '/studio/entities', label: 'Entities' }],
+      entries: [{ key: 'entities', path: '/studio/entities', label: 'Items' }],
     },
   ]
 
@@ -801,7 +816,7 @@ describe('ShellNavigation groups', () => {
     )
 
     expect(screen.getByText('Model')).toBeVisible()
-    expect(screen.getByRole('link', { name: 'Entities' })).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Items' })).toBeVisible()
     expect(screen.queryByRole('separator')).toBeNull()
   })
 
@@ -828,7 +843,7 @@ describe('ShellNavigation parent entries', () => {
     label: 'Requests',
     icon: 'inbox',
     children: [
-      { key: 'all', path: '/r/all', label: 'All' },
+      { key: 'all', path: '/r/all', label: 'Everything' },
       { key: 'mine', path: '/r/mine', label: 'Mine' },
     ],
   }
@@ -841,28 +856,28 @@ describe('ShellNavigation parent entries', () => {
     )
     const parent = screen.getByRole('menuitem', { name: 'Requests' })
     expect(parent).toHaveAttribute('aria-expanded', 'false')
-    expect(screen.queryByRole('link', { name: 'All' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Everything' })).toBeNull()
 
     focus(parent)
     press('Enter', 13)
     expect(parent).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('link', { name: 'All' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Everything' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Mine' })).toBeInTheDocument()
 
     press('Enter', 13)
     expect(parent).toHaveAttribute('aria-expanded', 'false')
-    await waitFor(() => expect(screen.getByRole('link', { name: 'All', hidden: true })).not.toBeVisible())
+    await waitFor(() => expect(screen.getByRole('link', { name: 'Everything', hidden: true })).not.toBeVisible())
   })
 
   const parents = [
-    { key: 'history', path: '/studio?view=history', label: 'History' },
+    { key: 'history', path: '/studio?view=history', label: 'Journal' },
     {
       key: 'requests',
-      label: 'AI requests',
+      label: 'Assistant asks',
       icon: 'inbox',
       children: [
-        { key: 'requests:all', path: '/studio?view=requests', label: 'All requests' },
-        { key: 'requests:needsAction', path: '/studio?view=requests&filter=x', label: 'Needs action' },
+        { key: 'requests:all', path: '/studio?view=requests', label: 'Every ask' },
+        { key: 'requests:needsAction', path: '/studio?view=requests&filter=x', label: 'Waiting on you' },
       ],
     },
   ]
@@ -878,14 +893,14 @@ describe('ShellNavigation parent entries', () => {
   it('opens by itself while one of its entries is marked', () => {
     render(navigation('requests:needsAction'))
 
-    expect(screen.getByRole('link', { name: 'Needs action' })).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByRole('link', { name: 'All requests' })).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Waiting on you' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Every ask' })).toBeVisible()
   })
 
   it('stays folded after a click on its title, until another entry is marked', async () => {
     const { rerender } = render(navigation('requests:all'))
 
-    const title = screen.getByRole('menuitem', { name: 'AI requests' })
+    const title = screen.getByRole('menuitem', { name: 'Assistant asks' })
     await userEvent.click(title)
     expect(title).toHaveAttribute('aria-expanded', 'false')
 
@@ -894,13 +909,13 @@ describe('ShellNavigation parent entries', () => {
 
     rerender(navigation('requests:needsAction'))
     expect(title).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('link', { name: 'Needs action' })).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Waiting on you' })).toBeVisible()
   })
 
   it('opens again after another entry is marked and the parent is marked back', async () => {
     const { rerender } = render(navigation('requests:all'))
 
-    const title = screen.getByRole('menuitem', { name: 'AI requests' })
+    const title = screen.getByRole('menuitem', { name: 'Assistant asks' })
     await userEvent.click(title)
     expect(title).toHaveAttribute('aria-expanded', 'false')
 
@@ -908,24 +923,24 @@ describe('ShellNavigation parent entries', () => {
     rerender(navigation('requests:all'))
 
     expect(title).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('link', { name: 'All requests' })).toBeVisible()
+    expect(screen.getByRole('link', { name: 'Every ask' })).toBeVisible()
   })
 
   it('opens when it is drawn after its marked entry, as the reader arrives after the sidebar', () => {
     const { rerender } = render(navigation('requests:all', false, [parents[0]]))
-    expect(screen.queryByRole('menuitem', { name: 'AI requests' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: 'Assistant asks' })).toBeNull()
 
     rerender(navigation('requests:all'))
 
-    expect(screen.getByRole('menuitem', { name: 'AI requests' })).toHaveAttribute('aria-expanded', 'true')
-    expect(screen.getByRole('link', { name: 'All requests' })).toBeVisible()
+    expect(screen.getByRole('menuitem', { name: 'Assistant asks' })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('link', { name: 'Every ask' })).toBeVisible()
   })
 
   it('keeps the parent icon when collapsed, and its entries as icons', () => {
     render(navigation('requests:all', true))
 
     expect(
-      screen.getByRole('menuitem', { name: 'AI requests' }).querySelector('.anticon[aria-hidden="true"]'),
+      screen.getByRole('menuitem', { name: 'Assistant asks' }).querySelector('.anticon[aria-hidden="true"]'),
     ).not.toBeNull()
   })
 
@@ -938,7 +953,7 @@ describe('ShellNavigation parent entries', () => {
 
     expect(screen.getByRole('menuitem', { name: 'Requests' })).toBeInTheDocument()
     expect(screen.getByRole('img', { hidden: true })).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'All' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Everything' })).toBeNull()
     expect(screen.queryByRole('link', { name: 'Mine' })).toBeNull()
   })
 })
@@ -953,7 +968,7 @@ describe('Shell scrolling', () => {
   it('stops the sidebar navigation at its end, so the page does not scroll', () => {
     renderShell('en', ['/'], notesNavigation)
 
-    expect(screen.getByRole('navigation', { name: 'Menu' })).toHaveStyle({
+    expect(screen.getByRole('navigation', { name: text('shell.navigation.menu') })).toHaveStyle({
       overflowY: 'auto',
       overscrollBehavior: 'contain',
     })
@@ -1025,12 +1040,11 @@ describe('Shell account slot', () => {
   const accountCatalogs = [
     {
       texts: {
-        'shell.appSwitcher.label': 'Switch to',
-        'shell.appSwitcher.studio': 'Studio',
         'site.title': 'Workspace',
       },
       fallbackTexts: {},
     },
+    platformCatalog,
   ]
 
   function renderWith(account?: ReactNode) {
@@ -1067,7 +1081,7 @@ describe('Shell account slot', () => {
   it('shows the app switcher without an account', async () => {
     renderWith()
 
-    expect(await screen.findByRole('button', { name: 'Switch to' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: text('shell.appSwitcher.label') })).toBeInTheDocument()
   })
 
   it('shows the account in place of the app switcher and the account button', async () => {
@@ -1075,7 +1089,7 @@ describe('Shell account slot', () => {
 
     expect(await screen.findByTestId('account')).toHaveTextContent('Ada Operator')
     await waitFor(() => expect(fetch).not.toHaveBeenCalledWith('/api/me', expect.anything()))
-    expect(screen.queryByRole('button', { name: 'Switch to' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.appSwitcher.label') })).not.toBeInTheDocument()
   })
 })
 

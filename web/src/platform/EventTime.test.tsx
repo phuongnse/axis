@@ -1,11 +1,11 @@
 import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { platformCatalog } from '../test/texts'
 import { EventTime } from './EventTime'
 import { formatValue } from './formatValue'
 import { TextProvider } from './TextProvider'
 
-const texts = { 'shell.value.underSecond': '< 1 sec' }
 const now = Date.parse('2026-03-20T12:00:00Z')
 const minute = 60_000
 const day = 24 * 60 * minute
@@ -13,7 +13,7 @@ const day = 24 * 60 * minute
 function renderAt(age: number) {
   const value = new Date(now - age).toISOString()
   render(
-    <TextProvider catalogs={[{ texts, fallbackTexts: texts }]} development={false}>
+    <TextProvider catalogs={[platformCatalog]} development={false}>
       <EventTime value={value} />
     </TextProvider>,
   )

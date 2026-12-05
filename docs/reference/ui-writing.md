@@ -18,14 +18,15 @@ These principles hold in every language.
   is the source of the keys, not of the sentences.
 - **The person's words.** Name what the person sees and does, in the terms of the people who use the screen. Write
   "The record could not be saved", not the name of the API call that failed.
-- **Axis names the product, never what a business gets**. A text of the sign-up names
-  Axis only as the product the person signs up for, in a title, an email's subject and its sender. It never
-  makes Axis the subject of a help text, which needs none, and never calls what a business gets "your Axis",
-  which reads as the product, an account or an address at once: it names the address the person signs in
-  at, or the trial.
+- **A text never makes the product its subject.** It says what happens, of the thing it happens to, or names the
+  party that acts, such as the application, the tenant or the identity provider. It never writes "the system" or
+  "hệ thống", nor "we" or "chúng tôi", in the product's place, because Axis may run under another name. The product's
+  name appears only as a name: the shell's title, the sign-in page's title, an email's subject, sender and footer, and
+  the Licences page. What a business gets is never "your Axis", which reads as the product, an account or an address
+  at once: a text names the address the person signs in at, or the trial.
 - **A screen that cannot show says so in the person's words.** _(planned for M35)_ A screen never says that a page or a
   widget is "drawn" or "compiled": "The page cannot show until its errors are fixed." A field that the platform fills
-  names Axis, not the server: "Axis fills this field, so it is always read-only."
+  says what happens to it: "This field is filled in automatically, so it is always read-only."
 - **Each failure names what failed.** _(planned for M35)_ A failure has its own text that names the thing, such as "The
   policy {policy} could not be loaded.", and never the text of the whole screen.
 - **A setting by what it means.** Name a setting by what it is to the person, not by the English word for it: what
@@ -171,7 +172,7 @@ The voice is the meaning rewritten as a Vietnamese writer would say it, in short
 
 - **"Bạn" when speaking to the person, no subject otherwise.** Most texts need no subject: "Nhập tên.", "Không lưu được
   bản ghi.". A question or advice addressed to the person says "bạn": "Bạn có muốn xóa vai trò này không?", "Bạn nên
-  sao lưu trước khi khôi phục.". Axis speaking of itself says "chúng tôi", rarely. Never "người dùng" for the person
+  sao lưu trước khi khôi phục.". Never "người dùng" for the person
   reading, and never "quý khách", "mình" or a familiar tone.
 - **"Của bạn" only where the sentence needs it.** A text does not copy each English "your" as "của bạn". It keeps "của
   bạn" where the sentence would be unclear or cold without it: "Đặt lại mật khẩu", "Nhập mật khẩu.", "Cập nhật hồ sơ",
@@ -232,10 +233,9 @@ The voice is the meaning rewritten as a Vietnamese writer would say it, in short
 - **A code keeps its name, with its meaning in brackets.** "như read (đọc) hoặc update (cập nhật)", "object (nhóm
   trường)". "header" stays "header", never "tiêu đề".
 - **An empty field that falls back to a code names the code's kind.** "Để trống thì dùng claim name.".
-- **Axis is the subject of what it refuses or ignores.** Studio's help says what Axis refuses or ignores, actively and
-  without "bị": "Axis từ chối lần đăng nhập ở mức khác.", "Axis bỏ qua giá trị claim không ứng với vai trò nào của ứng
-  dụng.". A claim value "ứng với" a role. This applies to Studio's help. The sign-up rule under Principles covers
-  sign-up texts only.
+- **What is refused or ignored is said actively, of the thing, without "bị", or names the party that acts.** Studio's
+  help says it so: "Không chấp nhận lần đăng nhập ở mức khác.", "Bỏ qua giá trị claim không ứng với vai trò nào của ứng
+  dụng.". A claim value "ứng với" a role.
 - **Used by's relations are the verb alone.** Where the row names the resource, a relation is the verb alone: "Phát ra",
   "Chờ", "Gửi đi", "Gọi thao tác", "Giả lập thao tác", "Kiểm thử". It names the resource only where the verb needs "cho"
   or "với": "Cấp quyền cho vai trò này", "Kiểm thử với vai trò này". An action is "hành động", never "nút".
@@ -249,7 +249,10 @@ A test checks the platform texts for the rules that a test can decide, and no li
 - a key is missing in a locale, or a placeholder of the English text is missing or added in another locale;
 - a text in another locale is the same as the English one, unless the glossary's `keep` allows it;
 - a key is written more than once in one locale file;
-- a concept is in both glossary files, or a term is in the glossary file that does not match its `status`.
+- a concept is in both glossary files, or a term is in the glossary file that does not match its `status`;
+- a text other than `shell.title`, `shell.licences.axis` and `shell.licences.source` names Axis;
+- a sign-in or email bundle names Axis in a text other than `axisPageTitle` and `axisEmailFooter`, or says "we" or
+  "chúng tôi" (`web/keycloak-theme/messages.test.ts`).
 
 `tests/Axis.Server.Tests/TextCatalogTests.cs` runs these checks in `scripts/test.sh`. A word of a text passes when a
 one- or two-word `keep` entry names it, ignoring case. The keys that broke a rule before the check are listed by

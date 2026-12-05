@@ -10,18 +10,19 @@ import { ThemeModeProvider } from './theme'
 import { expectNothingHappened } from '../test/nothingHappened'
 import { stubMatchMedia } from '../test/matchMedia'
 import { stubResizeObserver } from '../test/resizeObserver'
+import { text } from '../test/texts'
 
 const steps = [
   { id: 'a', label: 'Submit request', type: 'task' },
   { id: 'b', label: 'Check the amount', type: 'decision' },
   { id: 'c', label: 'Pay the supplier', type: 'operation' },
-  { id: 'd', label: 'Done', type: 'end' },
+  { id: 'd', label: 'Concluded', type: 'end' },
 ]
 
 const transitions = [
   { id: 'a-b', source: 'a', target: 'b', name: 'Submit request to Check the amount' },
   { id: 'b-c', source: 'b', target: 'c', name: 'Check the amount to Pay the supplier' },
-  { id: 'c-d', source: 'c', target: 'd', name: 'Pay the supplier to Done' },
+  { id: 'c-d', source: 'c', target: 'd', name: 'Pay the supplier to Concluded' },
 ]
 
 function Providers({ children }: { children: ReactNode }) {
@@ -53,15 +54,15 @@ describe('ProcessGraphControls', () => {
   it('gives each control its tooltip and its key', async () => {
     render(
       <Providers>
-        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Process" />
+        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Flow" />
       </Providers>,
     )
 
     const controls = [
-      ['Zoom in', 'Plus'],
-      ['Zoom out', '-'],
-      ['Show the whole process', '0'],
-      ['Full screen', 'F'],
+      [text('shell.inspector.graph.zoomIn'), 'Plus'],
+      [text('shell.inspector.graph.zoomOut'), '-'],
+      [text('shell.inspector.graph.showAll'), '0'],
+      [text('shell.inspector.graph.fullScreen'), 'F'],
     ] as const
     for (const [name, key] of controls) {
       const button = await screen.findByRole('button', { name })
@@ -77,11 +78,11 @@ describe('ProcessGraphControls', () => {
     stubMatchMedia(() => false, { reducedMotion: false })
     const { container } = render(
       <Providers>
-        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Process" />
+        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Flow" />
       </Providers>,
     )
 
-    const showAll = await screen.findByRole('button', { name: 'Show the whole process' })
+    const showAll = await screen.findByRole('button', { name: text('shell.inspector.graph.showAll') })
     await screen.findByTestId('rf__node-a')
     const before = scale(container)
     showAll.focus()
@@ -96,11 +97,11 @@ describe('ProcessGraphControls', () => {
   it('moves the view at once under reduced motion', async () => {
     const { container } = render(
       <Providers>
-        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Process" />
+        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Flow" />
       </Providers>,
     )
 
-    const showAll = await screen.findByRole('button', { name: 'Show the whole process' })
+    const showAll = await screen.findByRole('button', { name: text('shell.inspector.graph.showAll') })
     await screen.findByTestId('rf__node-a')
     const fitted = scale(container)
 
@@ -114,11 +115,11 @@ describe('ProcessGraphControls', () => {
     const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
     const { container } = render(
       <Providers>
-        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Process" />
+        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Flow" />
       </Providers>,
     )
 
-    const search = await screen.findByRole('combobox', { name: 'Find a step' })
+    const search = await screen.findByRole('combobox', { name: text('shell.inspector.graph.findStep') })
     await screen.findByTestId('rf__node-a')
     const fitted = scale(container)
 
@@ -131,26 +132,26 @@ describe('ProcessGraphControls', () => {
     const runStates = new Map<string, RunState>([['a', 'done']])
     const { rerender } = render(
       <Providers>
-        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Process" runStates={runStates} current="b" />
+        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Flow" runStates={runStates} current="b" />
       </Providers>,
     )
 
-    const goTo = await screen.findByRole('button', { name: 'Go to the current step' })
+    const goTo = await screen.findByRole('button', { name: text('shell.inspector.graph.current') })
     expect(goTo).not.toHaveAttribute('aria-keyshortcuts')
 
     rerender(
       <Providers>
-        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Process" current="b" />
+        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Flow" current="b" />
       </Providers>,
     )
-    expect(screen.queryByRole('button', { name: 'Go to the current step' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.inspector.graph.current') })).not.toBeInTheDocument()
 
     rerender(
       <Providers>
-        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Process" runStates={runStates} />
+        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Flow" runStates={runStates} />
       </Providers>,
     )
-    expect(screen.queryByRole('button', { name: 'Go to the current step' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.inspector.graph.current') })).not.toBeInTheDocument()
   })
 
   it('chooses the current step when Go to the current step is clicked', async () => {
@@ -161,7 +162,7 @@ describe('ProcessGraphControls', () => {
         <ProcessGraphCanvas
           steps={steps}
           transitions={transitions}
-          label="Process"
+          label="Flow"
           runStates={runStates}
           current="b"
           onChoose={onChoose}
@@ -169,7 +170,7 @@ describe('ProcessGraphControls', () => {
       </Providers>,
     )
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Go to the current step' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.inspector.graph.current') }))
 
     expect(onChoose).toHaveBeenCalledWith('b')
   })
@@ -180,18 +181,18 @@ describe('ProcessGraphControls', () => {
         <ProcessGraphCanvas
           steps={steps}
           transitions={transitions}
-          label="Process"
+          label="Flow"
           runStates={new Map<string, RunState>([['a', 'done']])}
           current="b"
         />
       </Providers>,
     )
 
-    const goTo = await screen.findByRole('button', { name: 'Go to the current step' })
+    const goTo = await screen.findByRole('button', { name: text('shell.inspector.graph.current') })
     await screen.findByTestId('rf__node-a')
     expect(scale(container)).toBe(1)
 
-    fireEvent.click(screen.getByRole('button', { name: 'Show the whole process' }))
+    fireEvent.click(screen.getByRole('button', { name: text('shell.inspector.graph.showAll') }))
     await waitFor(() => expect(scale(container)).toBeLessThan(1))
 
     fireEvent.click(goTo)
@@ -202,7 +203,7 @@ describe('ProcessGraphControls', () => {
   it('opens a graph with no current step on the whole process', async () => {
     const { container } = render(
       <Providers>
-        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Process" />
+        <ProcessGraphCanvas steps={steps} transitions={transitions} label="Flow" />
       </Providers>,
     )
 
@@ -218,13 +219,13 @@ describe('ProcessGraphControls', () => {
         <ProcessGraphCanvas
           steps={[steps[2]!, steps[0]!, steps[1]!]}
           transitions={transitions}
-          label="Process"
+          label="Flow"
           onChoose={onChoose}
         />
       </Providers>,
     )
 
-    await userEvent.click(await screen.findByRole('combobox', { name: 'Find a step' }))
+    await userEvent.click(await screen.findByRole('combobox', { name: text('shell.inspector.graph.findStep') }))
     const options = screen.getAllByRole('option').map((option) => option.textContent)
     expect(options).toEqual(['Pay the supplier', 'Submit request', 'Check the amount'])
 
@@ -239,13 +240,13 @@ describe('ProcessGraphControls', () => {
         <ProcessGraphCanvas
           steps={steps}
           transitions={transitions}
-          label="Process"
+          label="Flow"
           runStates={new Map<string, RunState>([['a', 'done']])}
         />
       </Providers>,
     )
 
-    await screen.findByRole('img', { name: 'Overview' })
+    await screen.findByRole('img', { name: text('shell.inspector.graph.overview') })
     // The overview draws the steps in the order they are given.
     const [a, b] = [...container.querySelectorAll<SVGRectElement>('.react-flow__minimap-node')].map(
       (node) => node.style.fill,

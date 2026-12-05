@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import platformVietnamese from '../../../src/Axis.Presentation/Texts/vi.json'
 import { antThemeFor } from '../platform/antTheme'
+import { languageName } from '../platform/studio'
 import { changeLook } from '../platform/changeTint'
 import { designTokensFor } from '../platform/designTokens'
 import { TextProvider } from '../platform/TextProvider'
@@ -14,6 +15,7 @@ import { ThemeModeProvider } from '../platform/theme'
 import type { ThemeMode } from '../platform/themeMode'
 import { withAntdStyles } from '../test/antdStyles'
 import { winningRule } from '../test/cssRules'
+import { text, textPattern } from '../test/texts'
 import CodeEditor, { type CodeEditorHandle, type CodeEditorProps } from './CodeEditor'
 import { jsonViewHeight } from './jsonViewHeight'
 
@@ -155,13 +157,19 @@ describe('CodeEditor', () => {
     renderEditor({ language: 'csharp', value: 'class A {\n    int x;\n}' })
 
     expect(document.querySelector('.cm-foldGutter')).not.toBeNull()
-    expect(editorView().state.phrase('Fold line')).toBe('Fold lines')
+    expect(editorView().state.phrase('Fold line')).toBe(text('shell.studio.code.fold'))
   })
 
   describe('the find bar', () => {
     // The bar takes its texts from the editor's own texts, so an editor given no texts of its own shows the locale's.
     describe.each([
-      { locale: 'English', texts: platformEnglish, field: 'Find in JSON', count: '1 of 2', none: 'No matches' },
+      {
+        locale: languageName('en', 'en'),
+        texts: platformEnglish,
+        field: text('shell.studio.json.findField'),
+        count: text('shell.studio.json.findCount', { current: 1, count: 2 }),
+        none: text('shell.studio.json.findNone'),
+      },
       {
         locale: 'Vietnamese',
         texts: platformVietnamese,
@@ -196,8 +204,10 @@ describe('CodeEditor', () => {
     it('says a result in a new locale while the bar is open', () => {
       const { setTexts } = renderEditor({}, { texts: platformEnglish })
       fireEvent.keyDown(editorView().contentDOM, { key: 'f', ctrlKey: true })
-      fireEvent.input(screen.getByRole('textbox', { name: 'Find in JSON' }), { target: { value: 'zzz' } })
-      expect(screen.getByRole('status')).toHaveTextContent('No matches')
+      fireEvent.input(screen.getByRole('textbox', { name: text('shell.studio.json.findField') }), {
+        target: { value: 'zzz' },
+      })
+      expect(screen.getByRole('status')).toHaveTextContent(text('shell.studio.json.findNone'))
 
       setTexts(platformVietnamese)
 
@@ -219,7 +229,7 @@ describe('CodeEditor', () => {
       it('are the chevron at 12 px in the muted text colour, down when open and right when folded', () => {
         renderEditor(foldable, { initialMode: mode })
 
-        const open = foldMark('Fold lines')
+        const open = foldMark(text('shell.studio.code.fold'))
         expect(open.querySelector('.anticon-down')).toHaveStyle({
           fontSize: '12px',
           color: designTokensFor(mode).colour.textMuted,
@@ -228,7 +238,7 @@ describe('CodeEditor', () => {
 
         fireEvent.click(open)
 
-        const folded = foldMark('Unfold lines')
+        const folded = foldMark(text('shell.studio.code.unfold'))
         expect(folded.querySelector('.anticon-down')).toHaveStyle({
           fontSize: '12px',
           color: designTokensFor(mode).colour.textMuted,
@@ -241,14 +251,14 @@ describe('CodeEditor', () => {
       renderEditor(foldable)
       const view = editorView()
 
-      fireEvent.click(foldMark('Fold lines'))
+      fireEvent.click(foldMark(text('shell.studio.code.fold')))
 
       expect(foldedRanges(view.state).size).toBe(1)
 
-      fireEvent.click(foldMark('Unfold lines'))
+      fireEvent.click(foldMark(text('shell.studio.code.unfold')))
 
       expect(foldedRanges(view.state).size).toBe(0)
-      expect(foldMark('Fold lines')).toBeInTheDocument()
+      expect(foldMark(text('shell.studio.code.fold'))).toBeInTheDocument()
     })
   })
 
@@ -582,7 +592,9 @@ describe('CodeEditor', () => {
       it('fold to a button that shows how many, keeping 3 lines on each side of a change', async () => {
         diff(original, value)
 
-        const button = await screen.findByRole('button', { name: 'Show 4 unchanged lines' })
+        const button = await screen.findByRole('button', {
+          name: text('shell.studio.code.unchangedLines', { count: 4 }),
+        })
         expect(button).toHaveAttribute('tabindex', '0')
         expect(screen.getByText('line 3')).toBeInTheDocument()
         expect(screen.getByText('line 8')).toBeInTheDocument()
@@ -593,26 +605,38 @@ describe('CodeEditor', () => {
       it('show their lines after a click', async () => {
         diff(original, value)
 
-        fireEvent.click(await screen.findByRole('button', { name: 'Show 4 unchanged lines' }))
+        fireEvent.click(
+          await screen.findByRole('button', { name: text('shell.studio.code.unchangedLines', { count: 4 }) }),
+        )
 
         expect(screen.getByText('line 4')).toBeInTheDocument()
         expect(screen.getByText('line 7')).toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: /unchanged lines/ })).not.toBeInTheDocument()
+        expect(
+          screen.queryByRole('button', { name: textPattern('shell.studio.code.unchangedLines') }),
+        ).not.toBeInTheDocument()
       })
 
       it('show their lines after Enter', async () => {
         diff(original, value)
 
-        fireEvent.keyDown(await screen.findByRole('button', { name: 'Show 4 unchanged lines' }), { key: 'Enter' })
+        fireEvent.keyDown(
+          await screen.findByRole('button', { name: text('shell.studio.code.unchangedLines', { count: 4 }) }),
+          { key: 'Enter' },
+        )
 
         expect(screen.getByText('line 4')).toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: /unchanged lines/ })).not.toBeInTheDocument()
+        expect(
+          screen.queryByRole('button', { name: textPattern('shell.studio.code.unchangedLines') }),
+        ).not.toBeInTheDocument()
       })
 
       it('show their lines after Space', async () => {
         diff(original, value)
 
-        fireEvent.keyDown(await screen.findByRole('button', { name: 'Show 4 unchanged lines' }), { key: ' ' })
+        fireEvent.keyDown(
+          await screen.findByRole('button', { name: text('shell.studio.code.unchangedLines', { count: 4 }) }),
+          { key: ' ' },
+        )
 
         expect(screen.getByText('line 7')).toBeInTheDocument()
       })
@@ -620,7 +644,10 @@ describe('CodeEditor', () => {
       it('stay folded after another key', async () => {
         diff(original, value)
 
-        fireEvent.keyDown(await screen.findByRole('button', { name: 'Show 4 unchanged lines' }), { key: 'a' })
+        fireEvent.keyDown(
+          await screen.findByRole('button', { name: text('shell.studio.code.unchangedLines', { count: 4 }) }),
+          { key: 'a' },
+        )
 
         expect(screen.queryByText('line 4')).not.toBeInTheDocument()
       })
@@ -629,7 +656,9 @@ describe('CodeEditor', () => {
         diff(`first\n${lines(1, 6)}\nlast`, `FIRST\n${lines(1, 6)}\nLAST`)
         await drawn()
 
-        expect(screen.queryByRole('button', { name: /unchanged lines/ })).not.toBeInTheDocument()
+        expect(
+          screen.queryByRole('button', { name: textPattern('shell.studio.code.unchangedLines') }),
+        ).not.toBeInTheDocument()
         expect(screen.getByText('line 4')).toBeInTheDocument()
       })
 
@@ -642,7 +671,7 @@ describe('CodeEditor', () => {
       it('are a button in the primary text colour on the canvas, with a focus ring from the keyboard', async () => {
         diff(original, value)
 
-        const row = await screen.findByRole('button', { name: 'Show 4 unchanged lines' })
+        const row = await screen.findByRole('button', { name: text('shell.studio.code.unchangedLines', { count: 4 }) })
         expect(winningRule(row, 'color')).toBe(asStyled(colour.primaryText))
         expect(winningRule(row, 'background')).toBe(asStyled(colour.canvas))
         expect(ruleEndingIn('.cm-collapsedLines:focus-visible', 'outline')).toBe(`2px solid ${colour.focusRing}`)

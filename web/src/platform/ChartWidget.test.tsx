@@ -6,6 +6,7 @@ import type { ChartDrawingProps } from './ChartDrawing'
 import { ChartWidget } from './ChartWidget'
 import type { ChartMetadata, WidgetMetadata } from './site'
 import { TextProvider } from './TextProvider'
+import { platformCatalog, text } from '../test/texts'
 
 // The chart library is not under test here. The mock stands in for the drawing, so the real `Chart` and its data
 // table render, and it records what the widget hands to the chart.
@@ -64,17 +65,12 @@ function chartWidget(chart: ChartMetadata): WidgetMetadata {
 }
 
 const texts = {
-  'shell.chart.loading': 'Loading…',
-  'shell.chart.loadFailed': 'The chart could not be loaded.',
-  'shell.chart.empty': 'No data to show',
-  'shell.chart.noValue': 'No value',
-  'shell.chart.truncated': 'Only the first 100 groups show.',
   'chart.notes': 'Notes by category',
   'chart.count': 'Notes',
   'chart.amount': 'Amount total',
-  'chart.category': 'Category',
+  'chart.category': 'Section',
 }
-const catalogs = [{ texts, fallbackTexts: texts }]
+const catalogs = [{ texts, fallbackTexts: texts }, platformCatalog]
 
 // Written by hand, as the server writes it, so the decimal keeps its source text.
 function groups(rows: string[], totalCount = rows.length) {
@@ -208,7 +204,7 @@ describe('ChartWidget', () => {
       within(table)
         .getAllByRole('columnheader')
         .map((header) => header.textContent),
-    ).toEqual(['Category', 'Notes', 'Amount total'])
+    ).toEqual(['Section', 'Notes', 'Amount total'])
     const rows = within(table).getAllByRole('row').slice(1)
     expect(rows.map((row) => Array.from(row.children).map((cell) => cell.textContent))).toEqual([
       ['idea', '3', '12.50'],
@@ -263,12 +259,12 @@ describe('ChartWidget', () => {
     renderChart()
 
     await screen.findByRole('img', { name: 'Notes by category' })
-    expect(lastProps().categories).toEqual(['No value', 'idea'])
+    expect(lastProps().categories).toEqual([text('shell.chart.noValue'), 'idea'])
     expect(
       within(screen.getByRole('table'))
         .getAllByRole('rowheader')
         .map((cell) => cell.textContent),
-    ).toEqual(['No value', 'idea'])
+    ).toEqual([text('shell.chart.noValue'), 'idea'])
   })
 
   it('does not note anything when the data source has 100 groups or fewer', async () => {
@@ -286,7 +282,7 @@ describe('ChartWidget', () => {
     renderChart()
 
     const note = await screen.findByTestId('chart-truncated')
-    expect(note).toHaveTextContent('Only the first 100 groups show.')
+    expect(note).toHaveTextContent(text('shell.chart.truncated'))
     expect(note.compareDocumentPosition(screen.getByRole('img', { name: 'Notes by category' }))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     )
@@ -297,7 +293,7 @@ describe('ChartWidget', () => {
 
     renderChart()
 
-    expect(await screen.findByTestId('chart-empty')).toHaveTextContent('No data to show')
+    expect(await screen.findByTestId('chart-empty')).toHaveTextContent(text('shell.chart.empty'))
     expect(screen.queryByRole('img')).not.toBeInTheDocument()
   })
 
@@ -307,10 +303,10 @@ describe('ChartWidget', () => {
     renderChart()
 
     expect(screen.getByTestId('chart-widget')).toHaveAttribute('aria-busy', 'true')
-    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    expect(screen.getByText(text('shell.chart.loading'))).toBeInTheDocument()
     await screen.findByRole('img', { name: 'Notes by category' })
     expect(screen.getByTestId('chart-widget')).toHaveAttribute('aria-busy', 'false')
-    expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
+    expect(screen.queryByText(text('shell.chart.loading'))).not.toBeInTheDocument()
   })
 
   it('shows the error text when the request fails', async () => {
@@ -319,7 +315,7 @@ describe('ChartWidget', () => {
 
     renderChart()
 
-    expect(await screen.findByTestId('chart-error')).toHaveTextContent('The chart could not be loaded.')
+    expect(await screen.findByTestId('chart-error')).toHaveTextContent(text('shell.chart.loadFailed'))
     await waitFor(() => expect(screen.queryByRole('img', { name: 'Notes by category' })).not.toBeInTheDocument())
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
   })

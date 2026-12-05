@@ -36,6 +36,7 @@ describe('pagesFor', () => {
     'docs/a.md',
     'docs/b.md',
     'docs/reference/c.md',
+    '.agents/skills/x/SKILL.md',
     '.claude/skills/x/SKILL.md',
     'AGENTS.md',
     'README.md',
@@ -43,10 +44,10 @@ describe('pagesFor', () => {
     '.claude/settings.json',
     'src/notes.md',
   ]
-  const kept = ['.claude/skills/x/SKILL.md', 'AGENTS.md', 'docs/a.md', 'docs/b.md', 'docs/reference/c.md']
+  const kept = ['.agents/skills/x/SKILL.md', 'AGENTS.md', 'docs/a.md', 'docs/b.md', 'docs/reference/c.md']
 
   test('takes every fourth page of docs and the skills, and AGENTS.md, in order, by the run number', () => {
-    assert.deepEqual(pagesFor(files, 0), ['.claude/skills/x/SKILL.md', 'docs/reference/c.md'])
+    assert.deepEqual(pagesFor(files, 0), ['.agents/skills/x/SKILL.md', 'docs/reference/c.md'])
     assert.deepEqual(pagesFor(files, 1), ['AGENTS.md'])
     assert.deepEqual(pagesFor(files, 2), ['docs/a.md'])
     assert.deepEqual(pagesFor(files, 5), ['AGENTS.md'])
@@ -58,10 +59,15 @@ describe('pagesFor', () => {
   })
 
   test('reads a skill and AGENTS.md in exactly one of four runs', () => {
-    for (const page of ['.claude/skills/x/SKILL.md', 'AGENTS.md']) {
+    for (const page of ['.agents/skills/x/SKILL.md', 'AGENTS.md']) {
       const runs = Array.from({ length: shares }, (_, run) => pagesFor(files, run)).filter((pages) => pages.includes(page))
       assert.equal(runs.length, 1, page)
     }
+  })
+
+  test('no longer reads a skill left under .claude/skills/', () => {
+    const all = Array.from({ length: shares }, (_, run) => pagesFor(files, run)).flat()
+    assert.equal(all.some((page) => page.startsWith('.claude/')), false)
   })
 })
 
@@ -107,6 +113,10 @@ describe('claudeArgs', () => {
 
   test('lists the pages of the group in the prompt', () => {
     assert.match(claudeArgs(['docs/a.md'])[1], /^- docs\/a\.md$/m)
+  })
+
+  test('tells Claude Code to read the audit skill under .agents/skills/', () => {
+    assert.match(claudeArgs(['docs/a.md'])[1], /^Read \.agents\/skills\/axis-docs-audit\/SKILL\.md,/)
   })
 })
 

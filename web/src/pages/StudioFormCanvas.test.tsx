@@ -5,12 +5,13 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import type { EntityWidgetMetadata, FieldMetadata, FieldType } from '../platform/site'
-import type {
-  StudioDiagnostic,
-  StudioNames,
-  StudioReference,
-  StudioResourceItem,
-  StudioResourceReferences,
+import {
+  languageName,
+  type StudioDiagnostic,
+  type StudioNames,
+  type StudioReference,
+  type StudioResourceItem,
+  type StudioResourceReferences,
 } from '../platform/studio'
 import { studioResourceAddress } from '../platform/studioAddress'
 import { StudioNamesContext } from '../platform/studioNames'
@@ -18,6 +19,7 @@ import { loadKindSchema } from '../platform/studioSchemas'
 import { designTokensFor } from '../platform/designTokens'
 import { ThemeModeProvider } from '../platform/theme'
 import { TextProvider } from '../platform/TextProvider'
+import { text } from '../test/texts'
 import { StudioEditor } from './StudioEditor'
 
 const folder = '/api/studio/apps/Desk'
@@ -44,7 +46,7 @@ const names = {
   forms: [],
   pages: [],
   texts: [
-    { key: 'ticket.title', texts: { en: 'Title' }, usedBy: 1 },
+    { key: 'ticket.title', texts: { en: 'Ticket subject' }, usedBy: 1 },
     { key: 'ticket.status', texts: { en: 'Status' }, usedBy: 1 },
     { key: 'ticket.resolution', texts: { en: 'Resolution' }, usedBy: 1 },
     { key: 'ticket.sections.problem', texts: { en: 'The problem' }, usedBy: 1 },
@@ -254,7 +256,7 @@ function renderEditor() {
 
 async function openDesign() {
   await screen.findByTestId('studio-editor')
-  await userEvent.click(screen.getByRole('tab', { name: 'Design' }))
+  await userEvent.click(screen.getByRole('tab', { name: text('shell.studio.design') }))
   return screen.findByTestId('studio-form-canvas')
 }
 
@@ -300,7 +302,9 @@ describe('the Design tab of a form', () => {
     expect(screen.queryByTestId('studio-form-canvas')).not.toBeInTheDocument()
 
     const canvas = await openDesign()
-    await waitFor(() => expect(within(canvas).getByRole('textbox', { name: 'Title' })).toHaveValue('Sample title 1'))
+    await waitFor(() =>
+      expect(within(canvas).getByRole('textbox', { name: 'Ticket subject' })).toHaveValue('Sample title 1'),
+    )
     expect(appRequests(fetchMock)).toEqual([])
   })
 
@@ -311,13 +315,13 @@ describe('the Design tab of a form', () => {
     const canvas = await openDesign()
     const steps = await within(canvas).findByTestId('steps-bar')
     expect(within(steps).getByRole('button', { name: 'Describe the problem' })).toBeInTheDocument()
-    await within(canvas).findByRole('textbox', { name: 'Title' })
+    await within(canvas).findByRole('textbox', { name: 'Ticket subject' })
     expect(within(canvas).queryByRole('textbox', { name: 'Resolution' })).not.toBeInTheDocument()
 
     await pickStep(canvas, 'Add details')
 
     expect(await within(canvas).findByRole('textbox', { name: 'Resolution' })).toBeInTheDocument()
-    expect(within(canvas).queryByRole('textbox', { name: 'Title' })).not.toBeInTheDocument()
+    expect(within(canvas).queryByRole('textbox', { name: 'Ticket subject' })).not.toBeInTheDocument()
     expect(screen.queryByTestId('studio-form-steps')).not.toBeInTheDocument()
   })
 
@@ -326,14 +330,14 @@ describe('the Design tab of a form', () => {
     renderEditor()
 
     const canvas = await openDesign()
-    await within(canvas).findByRole('textbox', { name: 'Title' })
+    await within(canvas).findByRole('textbox', { name: 'Ticket subject' })
     const row = screen
       .getByTestId('studio-form-outline')
       .querySelector<HTMLElement>('[data-testid="studio-outline-step"][data-path="/steps/1"]')!
     await userEvent.click(row)
 
     expect(await within(canvas).findByRole('textbox', { name: 'Resolution' })).toBeInTheDocument()
-    expect(within(canvas).queryByRole('textbox', { name: 'Title' })).not.toBeInTheDocument()
+    expect(within(canvas).queryByRole('textbox', { name: 'Ticket subject' })).not.toBeInTheDocument()
   })
 
   it('shows the text of each condition on the section and the field that has it', async () => {
@@ -388,7 +392,7 @@ describe('the Design tab of a form', () => {
     await openDesign()
 
     expect(await screen.findByTestId('studio-canvas-cannot-draw')).toHaveTextContent(
-      'The form cannot show until its errors are fixed.',
+      text('shell.studio.design.formCannotDraw'),
     )
     expect(screen.queryByTestId('steps-bar')).not.toBeInTheDocument()
   })
@@ -400,7 +404,7 @@ describe('the Design tab of a form', () => {
     await openDesign()
 
     expect(await screen.findByTestId('studio-design-hint')).toHaveTextContent(
-      'Select a field, section or step on the canvas.',
+      text('shell.studio.design.selectFormElement'),
     )
   })
 
@@ -450,7 +454,9 @@ describe('the Design tab of a form', () => {
     )
     const before = metadataPosts(fetchMock)
 
-    await userEvent.click(within(screen.getByTestId('studio-save-bar')).getByRole('button', { name: 'Save' }))
+    await userEvent.click(
+      within(screen.getByTestId('studio-save-bar')).getByRole('button', { name: text('shell.studio.save') }),
+    )
 
     await screen.findByTestId('studio-saved')
     await waitFor(() => expect(metadataPosts(fetchMock)).toHaveLength(before.length + 1))
@@ -491,7 +497,7 @@ describe('the Design tab of a form', () => {
     const canvas = await openDesign()
     await userEvent.click(await within(canvas).findByRole('group', { name: 'title' }))
     const width = within(screen.getByTestId('studio-design-panel')).getByRole('spinbutton', {
-      name: 'Width (of 12)',
+      name: text('shell.studio.field.form.sections.fields.width'),
     })
     await userEvent.type(width, '8')
 
@@ -513,11 +519,11 @@ describe('the Design tab of a form', () => {
     await userEvent.click(await within(canvas).findByRole('group', { name: 'title' }))
     await userEvent.type(
       within(screen.getByTestId('studio-design-panel')).getByRole('spinbutton', {
-        name: 'Width (of 12)',
+        name: text('shell.studio.field.form.sections.fields.width'),
       }),
       '8',
     )
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: text('shell.studio.save') })).toBeEnabled()
   })
 
   it('does not warn when the draft has six steps', async () => {
@@ -542,7 +548,11 @@ describe('the Design tab of a form', () => {
     await userEvent.keyboard('{Enter}')
 
     expect(field).toHaveAttribute('aria-current', 'true')
-    expect(within(screen.getByTestId('studio-design-panel')).getByRole('checkbox', { name: 'Read-only' })).toBeEnabled()
+    expect(
+      within(screen.getByTestId('studio-design-panel')).getByRole('checkbox', {
+        name: text('shell.studio.field.form.sections.fields.readOnly'),
+      }),
+    ).toBeEnabled()
   })
 
   it('has no visibleWhen box for a field that the entity requires', async () => {
@@ -553,9 +563,15 @@ describe('the Design tab of a form', () => {
     await userEvent.click(await within(canvas).findByRole('group', { name: 'title' }))
 
     const panel = screen.getByTestId('studio-design-panel')
-    expect(await within(panel).findByRole('textbox', { name: 'Required when' })).toBeInTheDocument()
-    expect(within(panel).getByRole('textbox', { name: 'Read-only when' })).toBeInTheDocument()
-    expect(within(panel).queryByRole('textbox', { name: 'Visible when' })).not.toBeInTheDocument()
+    expect(
+      await within(panel).findByRole('textbox', { name: text('shell.studio.field.form.sections.fields.requiredWhen') }),
+    ).toBeInTheDocument()
+    expect(
+      within(panel).getByRole('textbox', { name: text('shell.studio.field.form.sections.fields.readOnlyWhen') }),
+    ).toBeInTheDocument()
+    expect(
+      within(panel).queryByRole('textbox', { name: text('shell.studio.field.form.sections.fields.visibleWhen') }),
+    ).not.toBeInTheDocument()
   })
 
   it('shows readOnly on and locked for a computed field', async () => {
@@ -565,10 +581,12 @@ describe('the Design tab of a form', () => {
     const canvas = await openDesign()
     await userEvent.click(await within(canvas).findByRole('group', { name: 'number' }))
 
-    const checkbox = within(screen.getByTestId('studio-design-panel')).getByRole('checkbox', { name: 'Read-only' })
+    const checkbox = within(screen.getByTestId('studio-design-panel')).getByRole('checkbox', {
+      name: text('shell.studio.field.form.sections.fields.readOnly'),
+    })
     expect(checkbox).toBeChecked()
     expect(checkbox).toBeDisabled()
-    expect(screen.getByTestId('studio-design-panel')).toHaveTextContent('Axis fills this field')
+    expect(screen.getByTestId('studio-design-panel')).toHaveTextContent('This field is filled in automatically')
   })
 
   it('picks a step on the steps bar, shows its title in the panel and shows its sections', async () => {
@@ -581,8 +599,8 @@ describe('the Design tab of a form', () => {
 
     const panel = screen.getByTestId('studio-design-panel')
     const title = within(panel).getByTestId('studio-field-/steps/1/title')
-    expect(within(title).getByRole('textbox', { name: 'English' })).toHaveValue('Add details')
-    expect(within(title).queryByRole('textbox', { name: 'Text key' })).toBeNull()
+    expect(within(title).getByRole('textbox', { name: languageName('en', 'en') })).toHaveValue('Add details')
+    expect(within(title).queryByRole('textbox', { name: text('shell.studio.labelKey') })).toBeNull()
     expect(steps.querySelectorAll('[aria-current]')).toHaveLength(1)
     expect(steps.querySelectorAll('li')[1]).toHaveAttribute('aria-current', 'step')
     expect(await within(canvas).findByRole('textbox', { name: 'Resolution' })).toBeInTheDocument()
@@ -598,7 +616,7 @@ describe('the Design tab of a form', () => {
     await userEvent.click(first)
 
     const title = within(screen.getByTestId('studio-design-panel')).getByTestId('studio-field-/steps/0/title')
-    expect(within(title).getByRole('textbox', { name: 'English' })).toHaveValue('Describe the problem')
+    expect(within(title).getByRole('textbox', { name: languageName('en', 'en') })).toHaveValue('Describe the problem')
 
     // A field inside the shown step takes the selection. A click on the step takes it back.
     await userEvent.click(await within(canvas).findByRole('group', { name: 'title' }))
@@ -622,9 +640,13 @@ describe('the Design tab of a form', () => {
     expect(section).toHaveAttribute('aria-current', 'true')
     const panel = screen.getByTestId('studio-design-panel')
     expect(
-      within(within(panel).getByTestId('studio-field-/sections/1/title')).getByRole('textbox', { name: 'English' }),
+      within(within(panel).getByTestId('studio-field-/sections/1/title')).getByRole('textbox', {
+        name: languageName('en', 'en'),
+      }),
     ).toHaveValue('The details')
-    expect(await within(panel).findByRole('textbox', { name: 'Visible when' })).toBeInTheDocument()
+    expect(
+      await within(panel).findByRole('textbox', { name: text('shell.studio.field.form.sections.visibleWhen') }),
+    ).toBeInTheDocument()
   })
 
   it('keeps the selection across the tabs', async () => {
@@ -633,8 +655,8 @@ describe('the Design tab of a form', () => {
 
     const canvas = await openDesign()
     await userEvent.click(await within(canvas).findByRole('group', { name: 'title' }))
-    await userEvent.click(screen.getByRole('tab', { name: 'Form' }))
-    await userEvent.click(screen.getByRole('tab', { name: 'Design' }))
+    await userEvent.click(screen.getByRole('tab', { name: text('shell.studio.form') }))
+    await userEvent.click(screen.getByRole('tab', { name: text('shell.studio.design') }))
 
     const again = await screen.findByTestId('studio-form-canvas')
     expect(await within(again).findByRole('group', { name: 'title' })).toHaveAttribute('aria-current', 'true')
@@ -676,11 +698,11 @@ describe('the Used on list of a form', () => {
     const entries = await within(section).findAllByTestId('studio-form-used-on-entry')
     expect(entries).toHaveLength(2)
     expect(within(entries[0]).getByRole('link', { name: 'Tickets' })).toBeInTheDocument()
-    expect(within(entries[0]).getByText('Page')).toBeInTheDocument()
-    expect(within(entries[0]).getByText('Shows it in a widget')).toBeInTheDocument()
+    expect(within(entries[0]).getByText(text('shell.studio.nav.kindOne.page'))).toBeInTheDocument()
+    expect(within(entries[0]).getByText(text('shell.studio.relation.widgetForm'))).toBeInTheDocument()
     expect(within(entries[1]).getByRole('link', { name: 'Triage' })).toBeInTheDocument()
-    expect(within(entries[1]).getByText('Process')).toBeInTheDocument()
-    expect(within(entries[1]).getByText('Shows it in a task')).toBeInTheDocument()
+    expect(within(entries[1]).getByText(text('shell.studio.nav.kindOne.process'))).toBeInTheDocument()
+    expect(within(entries[1]).getByText(text('shell.studio.relation.taskForm'))).toBeInTheDocument()
   })
 
   it('shows no file and no path for an entry', async () => {

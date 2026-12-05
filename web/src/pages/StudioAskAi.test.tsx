@@ -2,10 +2,10 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { ShellAsideContext } from '../platform/shellAsideContext'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
+import { platformCatalog, text } from '../test/texts'
 import { StudioAskAi } from './StudioAskAi'
 
 let aside: HTMLDivElement | undefined
@@ -41,7 +41,7 @@ function renderPanel() {
   document.body.append(aside)
   render(
     <ThemeModeProvider>
-      <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+      <TextProvider catalogs={[platformCatalog]} development={false}>
         <ShellAsideContext.Provider value={{ target: aside, claim: () => () => {} }}>
           <MemoryRouter initialEntries={['/studio?app=PurchaseRequests']}>
             <StudioAskAi application="PurchaseRequests" onClose={vi.fn()} />
@@ -70,8 +70,8 @@ describe('StudioAskAi', () => {
     const fetchMock = stubServer(true)
     renderPanel()
 
-    const text = screen.getByRole('textbox', { name: /Your request/ })
-    await userEvent.type(text, '  Add a due date field  ')
+    const field = screen.getByRole('textbox', { name: /Your request/ })
+    await userEvent.type(field, '  Add a due date field  ')
     await userEvent.click(await screen.findByRole('checkbox', { name: /Accept when checks and review pass/ }))
     await userEvent.click(screen.getByTestId('studio-ask-ai-send'))
 
@@ -102,7 +102,7 @@ describe('StudioAskAi', () => {
     await userEvent.type(screen.getByRole('textbox', { name: /Your request/ }), '   ')
     await userEvent.click(screen.getByTestId('studio-ask-ai-send'))
 
-    expect(await screen.findByText('Enter your request.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.studio.askAi.text.required'))).toBeInTheDocument()
     expect(posted(fetchMock)).toBeUndefined()
     expect(screen.getByTestId('location')).toHaveTextContent('/studio?app=PurchaseRequests')
   })
@@ -115,7 +115,7 @@ describe('StudioAskAi', () => {
     await userEvent.type(screen.getByRole('textbox', { name: /Your request/ }), 'Add a field')
     await userEvent.click(screen.getByTestId('studio-ask-ai-send'))
 
-    expect(await screen.findByTestId('studio-ask-ai-error')).toHaveTextContent('The request could not be sent.')
+    expect(await screen.findByTestId('studio-ask-ai-error')).toHaveTextContent(text('shell.studio.askAi.sendFailed'))
     expect(screen.getByTestId('location')).toHaveTextContent('/studio?app=PurchaseRequests')
   })
 
@@ -123,7 +123,7 @@ describe('StudioAskAi', () => {
     stubServer(false)
     renderPanel()
 
-    expect(screen.getByText('Use your own AI app')).toBeInTheDocument()
+    expect(screen.getByText(text('shell.studio.askAi.ownApp'))).toBeInTheDocument()
     const address = screen.getByTestId('studio-mcp-address')
     expect(address).toHaveTextContent(`${window.location.origin}/mcp`)
     expect(within(address).getByRole('button', { name: /copy/i })).toBeInTheDocument()

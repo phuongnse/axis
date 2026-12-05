@@ -20,7 +20,7 @@ Each kind of content has one home. Write a fact in its home and link to it from 
 | A choice between real alternatives, with its reasons           | A [decision](#decisions)                                                                                              |
 | How Axis behaves: configuration, APIs, screens, commands       | A [reference page](#reference-pages)                                                                                  |
 | How the work is done                                           | [Delivery](delivery.md), [Development](development.md) and this page                                                  |
-| How an agent applies a rule, step by step                      | A skill under `.claude/skills/`, which links the rule and does not restate it                                         |
+| How an agent applies a rule, step by step                      | A skill under `.agents/skills/`, which links the rule and does not restate it                                         |
 | A picture of how parts fit or how a flow runs | A Mermaid diagram in the page that owns the topic, see [diagrams](#diagrams) |
 | Milestone status                                               | The [roadmap](roadmap.md)                                                                                             |
 | Who builds what, and its progress                              | GitHub issues and pull requests                                                                                       |
@@ -215,12 +215,20 @@ pull requests rarely edit the same lines.
   continuation lines, holds at most 60 words, because every session reads the whole file and a long
   line dodges a line count. `CLAUDE.md` only
   imports it.
-- **Short skills.** A skill under `.claude/skills/` holds the steps of one role's workflow and links
+- **Short skills.** A skill under `.agents/skills/` holds the steps of one role's workflow and links
   the rules it applies, which live in `docs/`. Its `description` says what it does, when to use it and
   when not to. `SKILL.md` routes to the parts of the workflow. A part that few runs need is a file of
   its own in the skill's folder that `SKILL.md` links, so a run reads it only when it needs it.
   `SKILL.md` holds at most 1,000 words, counted as AGENTS.md's are. A skill does not describe an
   external tool's behaviour that the tool's own docs cover at the version the repository pins.
+  - **Adding, renaming or removing a skill.** Each change does these steps together:
+    1. Make the folder `.agents/skills/<name>/` with a `SKILL.md`. Its `name` is the folder's name, and its
+       `description` says what the skill does and when to use it or not, as the
+       [Agent Skills format](https://agentskills.io/specification) requires.
+    2. Add the link `.claude/skills/<name>` → `../../.agents/skills/<name>`, a symlink, so Claude Code finds the skill.
+    3. Renaming or removing a skill renames or removes its link in the same change.
+
+    `scripts/check-docs.mjs` enforces these steps.
 - **Stable links.** Link to a file, or to a heading in it, never to text that changes with status.
   Renaming or moving a heading changes its anchor, so the same change fixes every link to it.
 - **The architecture page follows arc42.** [Architecture](architecture.md) holds, in this order,
@@ -307,10 +315,10 @@ agrees.
    with a change to that file and no other. The review refuses a value copied from it.
 9. **An audit reads the docs against the code every few merges.** The docs audit workflow reads a
    quarter of the pages each run, in turn. The pages are every Markdown page under `docs/`, every Markdown file of a
-   skill under `.claude/skills/` and AGENTS.md. It reads them as the
-   [`axis-docs-audit` skill](../.claude/skills/axis-docs-audit/SKILL.md) says. Its model only reads; a
+   skill under `.agents/skills/` and AGENTS.md. It reads them as the
+   [`axis-docs-audit` skill](../.agents/skills/axis-docs-audit/SKILL.md) says. Its model only reads; a
    job with no model opens at most ten NexKit issues a run, milestone issues first, as
-   [the skill's milestones](../.claude/skills/axis-docs-audit/milestones.md) say, then code and test fixes
+   [the skill's milestones](../.agents/skills/axis-docs-audit/milestones.md) say, then code and test fixes
    before docs fixes and split issues last, and a finding that the cap leaves out is reported again by its page's next run. A docs fix
    that holds a *wrong* finding is labelled `bug`, so it runs before the milestones' features: a wrong page
    misleads every agent that reads it. The same job counts the words of every doc under `docs/` each run,
@@ -330,7 +338,9 @@ agrees.
       [development users](reference/security.md#development-users) table against the development
       realm, the Studio spec folders table of the [E2E stack](testing.md#the-e2e-stack) against the
       specs, and the [repository layout](repository-layout.md#repository-layout) tree against the folders
-      and the projects of `Axis.slnx`. It fails a row of the [capability map](capabilities.md) that has neither a link nor a planned
+      and the projects of `Axis.slnx`, and the [skills](#structure): each skill under `.agents/skills/` has
+      its link in `.claude/skills/`, nothing else is there, and each `SKILL.md` has a `name` equal to its
+      folder and a `description`. It fails a row of the [capability map](capabilities.md) that has neither a link nor a planned
       marker. It also checks the decisions that the code and the docs cite, the sections the code links and
       the milestones the code names, as [references in the code](#references-in-the-code) says. It runs one
       module per rule under `scripts/lib/docs/`, each with its own test.

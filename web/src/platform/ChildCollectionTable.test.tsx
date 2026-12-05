@@ -10,25 +10,19 @@ import { RecordPagesContext } from './recordPages'
 import type { RecordRow, RowLabels } from './records'
 import type { FieldMetadata, FieldType } from './site'
 import { TextProvider } from './TextProvider'
+import { platformCatalog, text } from '../test/texts'
 import { ThemeModeProvider } from './theme'
 import type { ThemeMode } from './themeMode'
 import { formItem, formMessages } from '../test/antd'
 import { withAntdStyles } from '../test/antdStyles'
 
-const texts = {
+const site = {
   'test.lines': 'Lines',
-  'test.description': 'Description',
+  'test.description': 'Remarks',
   'test.quantity': 'Quantity',
-  'shell.form.addRow': 'Add row',
-  'shell.form.choose': 'Choose…',
-  'shell.form.clear': 'Clear',
-  'shell.form.openRecord': 'Open',
-  'test.category': 'Category',
-  'shell.form.removeRow': 'Delete row',
-  'shell.table.empty': 'No records yet.',
-  'shell.table.rowActions': 'Actions',
+  'test.category': 'Section',
 }
-const catalogs = [{ texts, fallbackTexts: texts }]
+const catalogs = [{ texts: site, fallbackTexts: site }, platformCatalog]
 
 function field(
   name: string,
@@ -115,7 +109,7 @@ describe('the add and remove buttons of a child collection', () => {
   it('puts Add row before the table in document order', () => {
     renderIn('light', <Harness />)
 
-    const addRow = screen.getByRole('button', { name: 'Add row' })
+    const addRow = screen.getByRole('button', { name: text('shell.form.addRow') })
     const table = screen.getByRole('table')
     expect(addRow.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
@@ -123,23 +117,23 @@ describe('the add and remove buttons of a child collection', () => {
   it('moves focus to the first input of each added row', async () => {
     renderIn('light', <Harness />)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add row' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Add row' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.addRow') }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.form.addRow') }))
 
-    expect(screen.getByRole('textbox', { name: 'Description 2' })).toHaveFocus()
+    expect(screen.getByRole('textbox', { name: 'Remarks 2' })).toHaveFocus()
   })
 
   it('draws Delete row in dangerText in dark mode and shows its name as a tooltip on focus', async () => {
     renderIn('dark', <Harness initial={oneRow} />)
 
-    const remove = screen.getByRole('button', { name: 'Delete row' })
+    const remove = screen.getByRole('button', { name: text('shell.form.removeRow') })
     expect(remove.querySelector('.anticon-delete')).not.toBeNull()
     expect(remove).toHaveStyle({ color: designTokensFor('dark').colour.dangerText })
     await userEvent.click(screen.getByRole('textbox', { name: 'Quantity 1' }))
     await userEvent.tab()
 
     expect(remove).toHaveFocus()
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('Delete row')
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(text('shell.form.removeRow'))
   })
 })
 
@@ -149,7 +143,7 @@ describe('the toolbar title of a child collection', () => {
 
     const title = screen.getByTestId('axis-table-title')
     expect(title).toHaveTextContent('Lines title')
-    const addRow = screen.getByRole('button', { name: 'Add row' })
+    const addRow = screen.getByRole('button', { name: text('shell.form.addRow') })
     expect(title.compareDocumentPosition(addRow) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
@@ -190,13 +184,13 @@ describe('the cells of a child collection', () => {
 
     expect(screen.getByRole('textbox', { name: 'Quantity 2' })).toHaveAttribute('aria-invalid', 'true')
     expect(screen.getByRole('textbox', { name: 'Quantity 1' })).not.toHaveAttribute('aria-invalid')
-    expect(screen.getByRole('textbox', { name: 'Description 2' })).not.toHaveAttribute('aria-invalid')
+    expect(screen.getByRole('textbox', { name: 'Remarks 2' })).not.toHaveAttribute('aria-invalid')
   })
 
   it('lines up the cells of a row at the top', () => {
     renderIn('light', <Harness initial={oneRow} />)
 
-    expect(screen.getByRole('textbox', { name: 'Description 1' }).closest('td')).toHaveStyle({
+    expect(screen.getByRole('textbox', { name: 'Remarks 1' }).closest('td')).toHaveStyle({
       verticalAlign: 'top',
     })
   })
@@ -209,16 +203,16 @@ describe('the cells of a child collection', () => {
       fontVariantNumeric: 'tabular-nums',
     })
     expect(screen.getByRole('columnheader', { name: 'Quantity' })).toHaveStyle({ textAlign: 'right' })
-    const description = screen.getByRole('textbox', { name: 'Description 1' }).closest('td')
+    const description = screen.getByRole('textbox', { name: 'Remarks 1' }).closest('td')
     expect(description).not.toHaveStyle({ fontVariantNumeric: 'tabular-nums' })
-    expect(screen.getByRole('columnheader', { name: 'Description' })).not.toHaveStyle({ textAlign: 'right' })
+    expect(screen.getByRole('columnheader', { name: 'Remarks' })).not.toHaveStyle({ textAlign: 'right' })
   })
 
   it('shows the em dash in an empty cell of a read-only collection', () => {
     renderIn('light', <Harness readOnly initial={[{ description: null, quantity: '1' }]} />)
 
     expect(screen.getByTestId('cell-lines-0-description')).toHaveTextContent('—')
-    expect(screen.queryByRole('button', { name: 'Delete row' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.form.removeRow') })).not.toBeInTheDocument()
   })
 })
 
@@ -275,9 +269,13 @@ describe('the reference cells of a child collection', () => {
 
     const cell = screen.getByTestId('reference-lines-0-category')
     expect(Array.from(cell.querySelectorAll('button, a')).map((control) => control.getAttribute('aria-label'))).toEqual(
-      ['Choose… Category 1', 'Open Office', 'Clear Category 1'],
+      [
+        `${text('shell.form.choose')} Section 1`,
+        `${text('shell.form.openRecord')} Office`,
+        `${text('shell.form.clear')} Section 1`,
+      ],
     )
-    expect(screen.getByRole('link', { name: 'Open Office' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: `${text('shell.form.openRecord')} Office` })).toHaveAttribute(
       'href',
       `/sample/records/category/${categoryId}`,
     )

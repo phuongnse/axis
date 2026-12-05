@@ -1,14 +1,16 @@
-// Smoke test for the production images axis-server, axis-worker, axis-agent, axis-admin, axis-controlplane and
+// Smoke test for the production images axis-server, axis-worker, axis-agent, axis-admin, axis-controlplane, axis-package-host and
 // axis-package-host-dotnet, -node and -python, which scripts/smoke.sh builds: checks what they hold, and runs the hosts
 // read-only with their settings in /run/secrets files. The test PostgreSQL serves TLS with a certificate from an authority
 // made for the run, and the connection strings set SSL Mode=VerifyFull, which the production hosts require. The hosts that read the
 // installation key also need a key service, so the test writes a key file and wraps the key with `platform key wrap` in axis-admin, see
-// docs/reference/keys-and-data-protection.md#key-policy. Each package
-// host image builds the test package of its language from a read-only source, see
-// docs/reference/extension-packages.md#building-a-package. Requires Docker and openssl. Run from scripts/smoke.sh.
+// docs/reference/keys-and-data-protection.md#key-policy. Only axis-package-host holds npm, pip and Trivy, so it builds the test
+// package of each language from a read-only source, see docs/reference/extension-packages.md#building-a-package. The runner
+// images axis-package-host-dotnet, -node and -python hold none of them and refuse `build`, and each runs an operation of its
+// language's test package from an installed extensions folder. axis-package-host also runs the Python and the Node.js test
+// package in its runners, see D177. Requires Docker and openssl. Run from scripts/smoke.sh.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import {
   chmodSync,
   existsSync,
@@ -20,6 +22,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs'
+import net from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
@@ -32,7 +35,9 @@ import { issuePostgresCertificate, postgresTlsScript, serverCertificateMount, ve
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const timeout = 20 * 60 * 1000
-const packageHosts = ['axis-package-host-dotnet', 'axis-package-host-node', 'axis-package-host-python']
+// The runner images only run an installation's packages and hold no build tool, see D177.
+const runnerImages = ['axis-package-host-dotnet', 'axis-package-host-node', 'axis-package-host-python']
+const packageHosts = ['axis-package-host', ...runnerImages]
 const targets = ['axis-server', 'axis-worker', 'axis-agent', 'axis-admin', 'axis-controlplane', ...packageHosts]
 const network = `axis-images-${process.pid}`
 const postgres = `axis-images-postgres-${process.pid}`
@@ -172,7 +177,7 @@ test('no image holds samples, development settings or source control metadata', 
       `${target} holds source control metadata`,
     )
     // The control plane is no host of the platform and the agent host loads no package or module: neither has a mount
-    // point for them. A package host image writes packages and loads no module, so it has only /extensions.
+    // point for them. A package host image loads no module, so it has only /extensions.
     if (target !== 'axis-controlplane' && target !== 'axis-agent') {
       assert.deepEqual(
         paths.filter((path) => /^(extensions|modules)\/./.test(path)),
@@ -193,6 +198,24 @@ test('no image holds samples, development settings or source control metadata', 
     if (target === 'axis-controlplane') {
       assert.ok(paths.includes('app/wwwroot/sign-up.html'), 'the control plane holds no sign-up page')
       assert.ok(paths.includes('app/admin/Axis.ControlPlane.Admin.dll'), 'the control plane holds no operator commands')
+    }
+
+    // No file of a runner image is npm, npx, pip or Trivy, and axis-package-host holds them all, see D177.
+    const buildTool = /(^|\/)(bin\/(npm|npx|pip3?|trivy)|node_modules\/npm\/|(dist|site)-packages\/pip\/)/
+    if (runnerImages.includes(target)) {
+      assert.deepEqual(
+        paths.filter((path) => buildTool.test(path)),
+        [],
+        `${target} holds a build tool`,
+      )
+    }
+    if (target === 'axis-package-host') {
+      for (const tool of ['bin/npm', 'bin/pip3', 'bin/trivy']) {
+        assert.ok(
+          paths.some((path) => path.endsWith(tool)),
+          `${target} holds no ${tool}`,
+        )
+      }
     }
 
     const config = JSON.parse(run(['image', 'inspect', image(target)]))[0].Config
@@ -381,7 +404,7 @@ test('the admin tool prints its version and has the PostgreSQL 18 tools', { time
   assert.notEqual(run(['run', '--rm', '--entrypoint', 'id', image('axis-admin'), '-u']), '0')
 })
 
-// The version that scripts/lib/trivy.sh pins, which each package host image must hold.
+// The version that scripts/lib/trivy.sh pins, which axis-package-host must hold.
 const trivyVersion = readFileSync(join(root, 'scripts/lib/trivy.sh'), 'utf8').match(/^TRIVY_VERSION=(\S+)$/m)[1]
 
 // The sorted paths under a folder, to show that a build leaves its read-only source as it was.
@@ -395,6 +418,10 @@ describe('the package host images', () => {
   const wheel = 'axis_fixture_dependency-1.0.0-py3-none-any.whl'
   let work
   let cache
+  // The extensions folders that axis-package-host built, which the runner images run packages from.
+  let csharp
+  let node
+  let python
 
   // The folders of the non-root user are 0777 so that it can write them. Trivy's vulnerability database is downloaded
   // once, see scripts/lib/package-build.mjs.
@@ -403,7 +430,7 @@ describe('the package host images', () => {
       work = mkdtempSync(join(tmpdir(), 'axis-package-hosts-'))
       chmodSync(work, 0o755)
       cache = writable(join(work, 'trivy-cache'))
-      await downloadTrivyDatabase({ image: image('axis-package-host-dotnet'), cache })
+      await downloadTrivyDatabase({ image: image('axis-package-host'), cache })
     },
     { timeout },
   )
@@ -412,13 +439,13 @@ describe('the package host images', () => {
   // own shell deletes them first.
   after(() => {
     if (!work) return
-    removeAsImageUser(image('axis-package-host-dotnet'), work)
+    removeAsImageUser(image('axis-package-host'), work)
     rmSync(work, { recursive: true, force: true })
   })
 
   // Builds the source in the image, with the source read-only, and checks the written package.
   const build = (target, { source, id, marker }) => {
-    const extensions = writable(join(work, `${id}-extensions`))
+    const extensions = writable(join(work, `${target}-${id}-extensions`))
     const unchanged = listing(source)
     const output = buildPackage({ image: image(target), source, extensions, cache })
     assert.match(output, new RegExp(`Built ${id} 1\\.0\\.0 in ${id}/1\\.0\\.0/\\.`))
@@ -427,42 +454,15 @@ describe('the package host images', () => {
     assert.equal(statSync(manifest).uid, packageUid, 'the package is not owned by the image user')
     if (marker) assert.ok(existsSync(join(extensions, id, '1.0.0', marker)), `${marker} was not written`)
     assert.deepEqual(listing(source), unchanged, 'the build changed its source')
+    return extensions
   }
 
-  for (const target of packageHosts) {
-    test(`${target} runs as UID ${packageUid} and holds Trivy ${trivyVersion}`, { timeout }, () => {
-      assert.equal(run(['run', '--rm', '--entrypoint', 'id', image(target), '-u']), String(packageUid))
-      assert.match(run(['run', '--rm', '--entrypoint', 'trivy', image(target), '--version']), new RegExp(`^Version: ${trivyVersion.replaceAll('.', '\\.')}$`, 'm'))
-    })
-  }
-
-  test('axis-package-host-dotnet builds the C# test package from a read-only source', { timeout }, () => {
-    const project = 'tests/packages/TestPackage.V1/TestPackage.V1.csproj'
-    const built = spawnSync('dotnet', ['build', project, '-c', 'Release'], { cwd: root, encoding: 'utf8' })
-    assert.equal(built.status, 0, `${built.stdout}${built.stderr}`)
-    const source = join(work, 'dotnet-source')
-    copyReadable(join(root, 'tests/packages/TestPackage.V1/bin/Release/net10.0'), source)
-    build('axis-package-host-dotnet', { source, id: 'test-package' })
-  })
-
-  test('axis-package-host-node builds the TypeScript test package from a read-only source', { timeout }, () => {
-    const source = join(work, 'node-source')
-    copyReadable(join(root, 'tests/packages/node-test-package'), source, (name) => name === 'node_modules')
-    build('axis-package-host-node', {
-      source,
-      id: 'node-test-package',
-      marker: 'node_modules/axis-test-dependency/package.json',
-    })
-  })
-
-  test('axis-package-host-node holds the Node.js runner beside the package host', { timeout }, () => {
-    run(['run', '--rm', '--entrypoint', 'test', image('axis-package-host-node'), '-f', '/app/sdk/node/runner.js'])
-  })
-
-  test('axis-package-host-python builds the Python test package from a read-only source', { timeout }, () => {
-    const source = join(work, 'python-source')
+  // The Python test package's source in a read-only folder: its adapter and a requirements.txt with the wheel of its one dependency.
+  // axis-package-host's own Python writes the wheel, and `name` keeps the folders of one test from another's.
+  const pythonSource = (name) => {
+    const source = join(work, `${name}-python-source`)
     copyReadable(join(root, 'tests/packages/PythonPackage/package'), source)
-    const dependency = join(work, 'python-dependency')
+    const dependency = join(work, `${name}-python-dependency`)
     copyReadable(join(root, 'tests/packages/PythonPackage/dependency'), dependency)
     const wheels = writable(join(source, 'wheels'))
     // The wheel is a zip of the dependency, written with the image's own Python as ZipFile.CreateFromDirectory does it
@@ -476,7 +476,7 @@ describe('the package host images', () => {
       `${dependency}:/dependency:ro`,
       '-v',
       `${wheels}:/wheels`,
-      image('axis-package-host-python'),
+      image('axis-package-host'),
       '-c',
       [
         'import os, sys, zipfile',
@@ -491,7 +491,143 @@ describe('the package host images', () => {
     const hash = createHash('sha256').update(readFileSync(join(wheels, wheel))).digest('hex')
     writeFileSync(join(source, 'requirements.txt'), `./wheels/${wheel} --hash=sha256:${hash}\n`)
     chmodSync(join(source, 'requirements.txt'), 0o644)
-    build('axis-package-host-python', { source, id: 'python-test-package', marker: 'axis_fixture_dependency/__init__.py' })
+    return source
+  }
+
+  // The files of a built package, each path written with `/` and mapped to its content in base64, as a `build` answer and a
+  // `start` with files hold them. Symbolic links are left out, as the host's `built` answer leaves them out.
+  const builtFiles = (folder) => {
+    const files = {}
+    for (const entry of readdirSync(folder, { recursive: true, withFileTypes: true })) {
+      if (!entry.isFile()) continue
+      const path = join(entry.parentPath, entry.name)
+      files[path.slice(folder.length + 1).split('\\').join('/')] = readFileSync(path).toString('base64')
+    }
+    return files
+  }
+
+  // Starts the image as a host and sends a `start` and a `run` of the operation, then checks the `result`. By default the
+  // `start` carries the built package's files and a tenant, and the `usage` follows the result, the way the worker and the
+  // publisher call application-package-host. With `installed` the image mounts the extensions folder at /extensions and the
+  // `start` sends no files, the way the worker calls a runner image, which sends no `usage` for it.
+  const callOperation = async ({ target, extensions, id, operation = 'greet', expected, installed = false }) => {
+    const mount = installed ? ['-v', `${extensions}:/extensions:ro`] : []
+    const container = run(['run', '-d', '--read-only', '--tmpfs', '/tmp', ...mount, '-p', '127.0.0.1::5310', image(target), 'host'])
+    containers.push(container)
+    const port = Number(run(['port', container, '5310/tcp']).split('\n')[0].split(':').pop())
+    const logs = () => {
+      const result = docker(['logs', container])
+      return `${result.stdout}${result.stderr}`
+    }
+
+    // Docker's port proxy accepts a connection before the host listens and then closes it, so the host's own start-up line
+    // says when it is ready, for up to 60 seconds.
+    let started = false
+    for (let i = 0; i < 60 && !started; i++) {
+      if (i > 0) await new Promise((resolve) => setTimeout(resolve, 1000))
+      started = /Application started/.test(logs())
+    }
+    assert.ok(started, `the host did not start within 60 seconds\n${logs()}`)
+    const socket = await new Promise((resolve, reject) => {
+      const connected = net.connect(port, '127.0.0.1')
+      connected.once('connect', () => resolve(connected))
+      connected.once('error', reject)
+    })
+
+    const lines = []
+    const waiting = []
+    let pending = ''
+    let closed = false
+    const settle = () => {
+      while (waiting.length && (lines.length || closed)) waiting.shift()(lines.shift())
+    }
+    socket.setEncoding('utf8')
+    socket.on('data', (chunk) => {
+      pending += chunk
+      let end
+      while ((end = pending.indexOf('\n')) >= 0) {
+        lines.push(pending.slice(0, end))
+        pending = pending.slice(end + 1)
+      }
+      settle()
+    })
+    socket.on('close', () => {
+      closed = true
+      settle()
+    })
+    socket.on('error', () => {})
+    // The next line, or undefined when the connection closed or nothing came in 120 seconds, as a runner needs time to load.
+    const next = () =>
+      new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(undefined), 120_000)
+        waiting.push((line) => {
+          clearTimeout(timer)
+          resolve(line)
+        })
+        settle()
+      })
+    const send = (message) => socket.write(`${JSON.stringify(message)}\n`)
+
+    try {
+      send({
+        type: 'start',
+        package: id,
+        version: '1.0.0',
+        proxy: '127.0.0.1:5311',
+        proxyToken: 'smoke',
+        ...(installed ? {} : { tenant: 'smoke', files: builtFiles(join(extensions, id, '1.0.0')) }),
+      })
+      const ready = JSON.parse((await next()) ?? '{}')
+      assert.equal(ready.type, 'ready', `${id} did not answer ready\n${logs()}`)
+      send({ type: 'run', operation, operationId: randomUUID(), input: { name: 'Axis' }, bindings: { urls: {}, secrets: {} } })
+      const result = JSON.parse((await next()) ?? '{}')
+      assert.equal(result.type, 'result', `${id} did not answer a result: ${JSON.stringify(result)}\n${logs()}`)
+      assert.match(result.output.greeting, expected)
+      if (!installed) {
+        const usage = JSON.parse((await next()) ?? '{}')
+        assert.equal(usage.type, 'usage', `${id} sent no usage after the result\n${logs()}`)
+      }
+    } finally {
+      socket.destroy()
+    }
+  }
+
+  for (const target of packageHosts) {
+    test(`${target} runs as UID ${packageUid}`, { timeout }, () => {
+      assert.equal(run(['run', '--rm', '--entrypoint', 'id', image(target), '-u']), String(packageUid))
+    })
+  }
+
+  test(`axis-package-host holds Trivy ${trivyVersion}`, { timeout }, () => {
+    assert.match(run(['run', '--rm', '--entrypoint', 'trivy', image('axis-package-host'), '--version']), new RegExp(`^Version: ${trivyVersion.replaceAll('.', '\\.')}$`, 'm'))
+  })
+
+  test('axis-package-host builds the C# test package from a read-only source', { timeout }, () => {
+    const project = 'tests/packages/TestPackage.V1/TestPackage.V1.csproj'
+    const built = spawnSync('dotnet', ['build', project, '-c', 'Release'], { cwd: root, encoding: 'utf8' })
+    assert.equal(built.status, 0, `${built.stdout}${built.stderr}`)
+    const source = join(work, 'dotnet-source')
+    copyReadable(join(root, 'tests/packages/TestPackage.V1/bin/Release/net10.0'), source)
+    csharp = build('axis-package-host', { source, id: 'test-package' })
+  })
+
+  test('axis-package-host builds the TypeScript test package from a read-only source', { timeout }, () => {
+    const source = join(work, 'node-source')
+    copyReadable(join(root, 'tests/packages/node-test-package'), source, (name) => name === 'node_modules')
+    node = build('axis-package-host', {
+      source,
+      id: 'node-test-package',
+      marker: 'node_modules/axis-test-dependency/package.json',
+    })
+  })
+
+  test('axis-package-host builds the Python test package from a read-only source', { timeout }, () => {
+    const source = pythonSource('python-host')
+    python = build('axis-package-host', { source, id: 'python-test-package', marker: 'axis_fixture_dependency/__init__.py' })
+  })
+
+  test('axis-package-host-node holds the Node.js runner beside the package host', { timeout }, () => {
+    run(['run', '--rm', '--entrypoint', 'test', image('axis-package-host-node'), '-f', '/app/sdk/node/runner.js'])
   })
 
   test('axis-package-host-python imports axis_sdk from /app/sdk/python', { timeout }, () => {
@@ -508,5 +644,54 @@ describe('the package host images', () => {
       "import sys; sys.path.insert(0, '/app/sdk/python'); import axis_sdk; print(axis_sdk.RetryableError.__name__)",
     ])
     assert.equal(output, 'RetryableError')
+  })
+
+  // Each runner image runs an operation of its language's test package from the extensions folder that axis-package-host built.
+  // The tests above build the packages, and a test of this describe block runs after the one before it.
+  test('axis-package-host-dotnet runs an operation of the C# test package installed in /extensions', { timeout }, async () => {
+    assert.ok(csharp, 'axis-package-host built no C# test package')
+    await callOperation({ target: 'axis-package-host-dotnet', extensions: csharp, id: 'test-package', operation: 'describe', expected: /^Hello, Axis\.$/, installed: true })
+  })
+
+  test('axis-package-host-node runs an operation of the TypeScript test package installed in /extensions', { timeout }, async () => {
+    assert.ok(node, 'axis-package-host built no TypeScript test package')
+    await callOperation({ target: 'axis-package-host-node', extensions: node, id: 'node-test-package', expected: /Axis/, installed: true })
+  })
+
+  test('axis-package-host-python runs an operation of the Python test package installed in /extensions', { timeout }, async () => {
+    assert.ok(python, 'axis-package-host built no Python test package')
+    await callOperation({ target: 'axis-package-host-python', extensions: python, id: 'python-test-package', expected: /^Hello, Axis$/, installed: true })
+  })
+
+  // A runner image only runs packages, so `build` is refused at once with a setup error that names the image that builds.
+  for (const target of runnerImages) {
+    test(`${target} refuses build and names axis-package-host`, { timeout }, () => {
+      const source = join(work, `${target}-refused-source`)
+      mkdirSync(source)
+      chmodSync(source, 0o755)
+      const extensions = writable(join(work, `${target}-refused-extensions`))
+      const result = docker(['run', '--rm', '-v', `${source}:/source:ro`, '-v', `${extensions}:/extensions`, image(target), 'build', '/source'])
+      assert.equal(result.status, 2, `${result.stdout}${result.stderr}`)
+      assert.match(`${result.stdout}${result.stderr}`, /axis-package-host/)
+      assert.deepEqual(readdirSync(extensions), [], `${target} wrote to the extensions folder`)
+    })
+  }
+
+  test('axis-package-host holds Node.js, npm, Python 3, pip and both runners', { timeout }, () => {
+    const entrypoint = (...command) => run(['run', '--rm', '--entrypoint', command[0], image('axis-package-host'), ...command.slice(1)])
+    assert.match(entrypoint('node', '--version'), /^v24\./)
+    assert.match(entrypoint('npm', '--version'), /^\d+\./)
+    assert.match(entrypoint('python3', '-m', 'pip', '--version'), /^pip \d+/)
+    entrypoint('test', '-f', '/app/sdk/node/runner.js')
+    assert.equal(
+      entrypoint('python3', '-I', '-B', '-c', "import sys; sys.path.insert(0, '/app/sdk/python'); import axis_sdk; print(axis_sdk.RetryableError.__name__)"),
+      'RetryableError',
+    )
+  })
+
+  test('axis-package-host runs an operation of the Python and the Node.js test package it built in its runners', { timeout }, async () => {
+    assert.ok(python && node, 'axis-package-host built no Python or TypeScript test package')
+    await callOperation({ target: 'axis-package-host', extensions: python, id: 'python-test-package', expected: /^Hello, Axis$/ })
+    await callOperation({ target: 'axis-package-host', extensions: node, id: 'node-test-package', expected: /Axis/ })
   })
 })

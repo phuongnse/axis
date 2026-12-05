@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import {
   dataSourceKeyedLists,
   entityKeyedLists,
@@ -256,11 +257,7 @@ describe('markOf', () => {
 
 describe('markName', () => {
   it('names a mark on an element in one text, in the wording of its mark', () => {
-    const texts: Record<string, string> = {
-      'shell.studio.contract.addedName': '{name}, added by this application',
-      'shell.studio.module.changedName': '{name}, changed by this application',
-      'shell.studio.module.removedName': '{name}, removed by this application',
-    }
+    const texts: Record<string, string> = { ...platformEnglish }
     const text = (key: string) => texts[key] ?? key
 
     expect(markName(text, 'added', 'onHold')).toBe('onHold, added by this application')

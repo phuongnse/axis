@@ -1,4 +1,9 @@
-import { expect, type FrameLocator, type Page } from "@playwright/test";
+import {
+  expect,
+  type FrameLocator,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import { spawn } from "node:child_process";
 import path from "node:path";
 
@@ -25,12 +30,13 @@ export const bundleUrl = `${origin}/artifacts/design-system/axis-design-system.j
 export const figure = (page: Page | FrameLocator, caption: string) =>
   page.getByRole("figure", { name: caption, exact: true });
 
+/** The State control of a preview, which holds one option for each state's caption. */
+export const stateControl = (scope: Page | FrameLocator | Locator) =>
+  scope.getByTestId("design-system-state");
+
 /** Picks a state in the State control of a preview, and waits until its figure draws. */
 export async function pickState(page: Page | FrameLocator, caption: string) {
-  await page
-    .getByTestId("design-system-state")
-    .getByText(caption, { exact: true })
-    .click();
+  await stateControl(page).getByText(caption, { exact: true }).click();
   await expect(figure(page, caption)).toBeVisible();
 }
 

@@ -125,13 +125,14 @@ approval. Some steps are tasks for a person, who sees them in a task inbox. Othe
 Axis itself, such as calling another system. Axis keeps the state of each process in the database,
 so nothing is lost on a crash and nothing is done twice.
 
-For example, in the purchase-requests sample a request above the finance threshold waits for a
-finance reviewer. The reviewer approves it in the task inbox, and the process then creates the
-purchase order in the purchasing system.
+For example, in the purchase-requests sample the department head approves a request first. A request
+at or above the finance threshold then waits for a finance reviewer. The reviewer approves it in the
+task inbox, and the process then creates the purchase order in the purchasing system.
 
 ```mermaid
 flowchart LR
-    Start(["Start: request submitted"]) --> Step["Step: check the amount"]
+    Start(["Start: request submitted"]) --> Head["Task for the department head"]
+    Head --> Step["Step: check the amount"]
     Step --> Task["Task for the finance reviewer role"]
     Task --> Inbox["Person completes it in the task inbox"]
     Inbox --> Next["Next step: mark approved"]

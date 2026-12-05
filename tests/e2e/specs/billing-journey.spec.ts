@@ -7,6 +7,7 @@ import { tenantHttpsPort } from '../directory-server'
 import { psql } from '../postgres'
 import { required } from '../server-settings'
 import { expect, test } from '../test'
+import { signUpPageText, text } from '../texts'
 import { acceptInvitation, addRequestType, signUpAndConfirm } from '../trial-tenant'
 
 // The billing journey, see docs/testing.md: the operator's billing system learns of a new trial tenant, sets its plan and
@@ -128,7 +129,7 @@ test('the billing system receives the event of a new trial tenant, and the trial
   page = await (await cell.browser.newContext({ ignoreHTTPSErrors: true })).newPage()
 
   await signUpAndConfirm(page, controlPlane!.url, email, `E2E Billing ${stamp}`)
-  await expect(page.getByRole('heading', { name: 'The trial is ready', exact: true })).toBeVisible({ timeout: 300_000 })
+  await expect(page.getByRole('heading', { name: signUpPageText('signUp.progress.ready.title'), exact: true })).toBeVisible({ timeout: 300_000 })
 
   // The cell reads the tenant directory every 2 seconds, so its host answers 404 until the next read. Node's fetch does
   // not map the host to the cell, so the cell's browser checks it.
@@ -173,7 +174,7 @@ test('the billing system sets the plan and the paid-through date, and the tenant
     .toBe(25)
 
   // The cell reads the tenant directory every 2 seconds, so the section shows the plan within a few seconds.
-  const usage = page.getByRole('region', { name: 'Plan and usage', exact: true })
+  const usage = page.getByRole('region', { name: text('shell.users.usage.titleWithPlan'), exact: true })
   await expect(async () => {
     await page.goto(`${origin}/users`)
     await expect(usage.getByTestId('tenant-usage-plan')).toContainText('Team', { timeout: 5_000 })
@@ -202,13 +203,13 @@ test('the paid-through date passes, the subscription is past due and then read-o
   // The server reads the tenant directory every 2 seconds, so the banner shows once its next read sees the state.
   await expect(async () => {
     await page.goto(`${origin}/`)
-    await expect(page.getByRole('alert').filter({ hasText: 'This workspace is read-only.' })).toBeVisible({ timeout: 2_000 })
+    await expect(page.getByRole('alert').filter({ hasText: text('shell.readOnly.title') })).toBeVisible({ timeout: 2_000 })
   }).toPass({ timeout: 60_000 })
 
   // The refused save shows the server's title in the form's error area, not a generic failure.
   await openNewRequest(page, 'approvals', requestType, 'Read-only billing request', '50', origin)
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect(page.getByTestId('form-error')).toHaveText('This workspace is read-only.')
+  await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
+  await expect(page.getByTestId('form-error')).toHaveText(text('shell.readOnly.title'))
   await expect(page).toHaveURL(/\/approvals\/approvals\/requestform\/new$/)
 })
 
@@ -226,11 +227,11 @@ test('a new paid-through date makes the tenant active, the banner is gone and a 
   await expect(async () => {
     await page.goto(`${origin}/`)
     await expect(page.getByRole('banner')).toBeVisible({ timeout: 5_000 })
-    await expect(page.getByRole('alert').filter({ hasText: 'This workspace is read-only.' })).toHaveCount(0, { timeout: 2_000 })
+    await expect(page.getByRole('alert').filter({ hasText: text('shell.readOnly.title') })).toHaveCount(0, { timeout: 2_000 })
   }).toPass({ timeout: 60_000 })
 
   await openNewRequest(page, 'approvals', requestType, 'Request after the renewal', '50', origin)
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
   await expect(page).toHaveURL(/\/approvals\/approvals\/myrequests$/)
   await expect(page.getByTestId('form-error')).toHaveCount(0)
 })

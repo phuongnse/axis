@@ -7,6 +7,7 @@ import platformVietnamese from '../../../src/Axis.Presentation/Texts/vi.json'
 import { FileInput } from './FileInput'
 import type { FileValue } from './records'
 import type { FieldMetadata } from './site'
+import { platformCatalog, text } from '../test/texts'
 import { TextProvider } from './TextProvider'
 import type { TextCatalog } from './texts'
 
@@ -41,18 +42,7 @@ function fileField(overrides: Partial<FieldMetadata> = {}): FieldMetadata {
   }
 }
 
-const texts = {
-  'shell.form.upload': 'Upload',
-  'shell.form.uploadNamed': 'Upload {field}',
-  'shell.form.uploaded': 'Uploaded {name}',
-  'shell.form.removed': 'Removed {name}',
-  'shell.form.removeFile': 'Remove',
-  'shell.form.removeFileNamed': 'Remove {field}',
-  'shell.form.fileTooLarge': 'The file is too large.',
-  'shell.form.fileTypeRefused': 'This type of file is not accepted.',
-  'shell.form.uploadFailed': 'The file could not be uploaded.',
-}
-const catalogs = [{ texts, fallbackTexts: texts }]
+const catalogs = [platformCatalog]
 
 /** Keeps the value the input reports, as a form does, and records every change. */
 function Harness({
@@ -104,7 +94,7 @@ afterEach(() => vi.unstubAllGlobals())
 describe.each([
   {
     locale: 'en',
-    textCatalogs: [{ texts: platformEnglish, fallbackTexts: platformEnglish }],
+    textCatalogs: [platformCatalog],
     upload: 'Upload Receipt',
     uploaded: 'Uploaded receipt.pdf',
     remove: 'Remove Receipt',
@@ -181,7 +171,7 @@ describe('FileInput', () => {
 
     await userEvent.upload(screen.getByTestId('file-picker-receipt'), pdf())
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('The file is too large.')
+    expect(await screen.findByRole('alert')).toHaveTextContent(text('shell.form.fileTooLarge'))
     expect(changes).toEqual([])
   })
 
@@ -191,18 +181,18 @@ describe('FileInput', () => {
 
     await userEvent.upload(screen.getByTestId('file-picker-receipt'), pdf())
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('This type of file is not accepted.')
+    expect(await screen.findByRole('alert')).toHaveTextContent(text('shell.form.fileTypeRefused'))
   })
 
   it('shows a generic message for any other failure, also when the request throws', async () => {
     stubUpload(500)
     renderInput(fileField())
     await userEvent.upload(screen.getByTestId('file-picker-receipt'), pdf())
-    expect(await screen.findByRole('alert')).toHaveTextContent('The file could not be uploaded.')
+    expect(await screen.findByRole('alert')).toHaveTextContent(text('shell.form.uploadFailed'))
 
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')))
     await userEvent.upload(screen.getByTestId('file-picker-receipt'), pdf())
-    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('The file could not be uploaded.'))
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(text('shell.form.uploadFailed')))
   })
 
   it('shows the quota title when an upload is refused past the storage quota', async () => {
@@ -229,7 +219,7 @@ describe('FileInput', () => {
 
     await userEvent.upload(screen.getByTestId('file-picker-receipt'), pdf())
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('The file could not be uploaded.')
+    expect(await screen.findByRole('alert')).toHaveTextContent(text('shell.form.uploadFailed'))
   })
 
   it('refuses a file above the limit in the browser without sending it', async () => {
@@ -238,7 +228,7 @@ describe('FileInput', () => {
 
     await userEvent.upload(screen.getByTestId('file-picker-receipt'), pdf())
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('The file is too large.')
+    expect(await screen.findByRole('alert')).toHaveTextContent(text('shell.form.fileTooLarge'))
     expect(fetchMock).not.toHaveBeenCalled()
     expect(changes).toEqual([])
   })

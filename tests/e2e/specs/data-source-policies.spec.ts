@@ -2,7 +2,10 @@ import { expect, test } from '../test'
 import type { APIRequestContext } from '@playwright/test'
 import { csrfHeaders } from '../csrf'
 import { waitForDialog } from '../dialogs'
+import { applicationText } from '../picker-labels'
+import { e2eApp } from '../server-settings'
 import { sessionFile, useSession } from '../sessions'
+import { text } from '../texts'
 
 // requester creates the records through the record API, then the finance-reviewer user looks at them. finance-reviewer's
 // role reads only notes and categories whose title or name contains 'Shared'.
@@ -21,6 +24,7 @@ test('a data source table and a reference lookup show only the records the user 
   page,
   request,
 }) => {
+  const newLabel = await applicationText(e2eApp, 'notes.new')
   const run = `${Date.now()}-${test.info().retry}`
   await createRecord(request, 'Note', { title: `Shared ${run}` })
   await createRecord(request, 'Note', { title: `Private ${run}` })
@@ -34,8 +38,8 @@ test('a data source table and a reference lookup show only the records the user 
   await expect(page.getByRole('row', { name: new RegExp(`Private ${run}`) })).toHaveCount(0)
 
   await page.goto('/e2e/notes')
-  await page.getByRole('button', { name: 'New', exact: true }).click()
-  await page.getByRole('button', { name: 'Choose…', exact: true }).click()
+  await page.getByRole('button', { name: newLabel, exact: true }).click()
+  await page.getByRole('button', { name: text('shell.form.choose'), exact: true }).click()
   const dialog = await waitForDialog(page)
   await expect(dialog.getByRole('row', { name: new RegExp(`0 Shared ${run}`) })).toBeVisible()
   await expect(dialog.getByRole('row', { name: new RegExp(`0 Private ${run}`) })).toHaveCount(0)

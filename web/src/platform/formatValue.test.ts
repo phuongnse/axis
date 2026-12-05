@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import {
   booleanText,
   datePattern,
@@ -39,10 +40,8 @@ function field(name: string, type: FieldType, valueLabelKeys?: Record<string, st
 }
 
 const texts: Record<string, string> = {
-  'shell.table.yes': 'Yes',
-  'shell.table.no': 'No',
+  ...platformEnglish,
   'request.status.submitted': 'Đã gửi',
-  'shell.value.underSecond': '< 1 sec',
 }
 const options: FormatOptions = { locale: 'en', timeZone: 'UTC', text: (key) => texts[key] ?? key }
 

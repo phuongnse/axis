@@ -32,11 +32,11 @@ Three actors take part in the work, the owner, the local agent session and NexKi
   makes the hand-made changes that a plan lists under *Needs a hand-made change*, opening their pull
   requests. It runs the command-line tool from its clone of NexKit at the pinned release. It asks the
   owner before it pushes, and it never approves or merges. Its runbooks are the
-  [`axis-nexkit` skill](../.claude/skills/axis-nexkit/SKILL.md) and the
-  [`axis-design` skill](../.claude/skills/axis-design/SKILL.md). It does not review plans or merged
+  [`axis-nexkit` skill](../.agents/skills/axis-nexkit/SKILL.md) and the
+  [`axis-design` skill](../.agents/skills/axis-design/SKILL.md). It does not review plans or merged
   pull requests, because NexKit's review stage does.
 - **The docs audit** is a workflow that opens NexKit issues. It is the `docs-audit.yml` workflow, which follows the
-  [`axis-docs-audit` skill](../.claude/skills/axis-docs-audit/SKILL.md). It reads a quarter of the docs,
+  [`axis-docs-audit` skill](../.agents/skills/axis-docs-audit/SKILL.md). It reads a quarter of the docs,
   the skills and AGENTS.md against the code every few merges and opens a NexKit issue for each group
   of findings that no open issue covers, milestone issues first, then code and test fixes, and at most ten a run, as
   [D145](decisions/d145-docs-stay-true-and-an-audit-reads-them-every-few-merges.md) agrees and the
@@ -87,8 +87,11 @@ that holds it.
      not before.
 - **Bugs go first, then the work on how Axis is built.** Autopilot's [`priority`][nexkit-labels]
   setting lists the labels whose issues start before the others, in this order: `nexkit:ci` for a
-  failure of CI on `main`, `nexkit:dependabot` for an advisory, `bug`, `nexkit:flaky` for a flaky
-  test, `process`, and `refactor`. NexKit labels the issues it opens. A `bug` issue that a person
+  failure of CI on `main`, `urgent` for an issue the owner wants started ahead of other queued work,
+  `nexkit:dependabot` for an advisory, `bug`, `nexkit:flaky` for a flaky
+  test, `process`, and `refactor`. NexKit labels the issues it opens. `urgent` sits right after
+  `nexkit:ci`, so a broken `main` is still fixed first while owner-marked work jumps ahead of the rest
+  of the queue; an `urgent` issue keeps its milestone or home label. A `bug` issue that a person
   opens goes first too, with or without a milestone, so a broken `main` never waits behind a
   milestone's features. A `process` issue improves how Axis is built: the docs standard, the checks,
   CI, the delivery workflow or the agent instructions. A `refactor` issue moves one concern to one
@@ -377,7 +380,7 @@ A milestone goes from a readiness check to its close in five steps.
      its one home, what a later rule replaced is deleted, and the decisions they link hold only
      choices still in force;
    - the rows of [docs/README.md](README.md), which still say what each file holds;
-   - every skill under `.claude/skills/`: its links still resolve and its statements still hold.
+   - every skill under `.agents/skills/`: its links still resolve and its statements still hold.
 5. **Close.** When the last issue of the milestone closes, NexKit mentions the owner once. The owner
    closes the milestone on GitHub only once its roadmap row reads Done, which the merged sweep sets. Nothing waits for the close.
 
@@ -390,7 +393,7 @@ preview pages are in the [frontend reference](reference/frontend.md) and
 [widget previews](reference/widget-previews.md). The Design System artifact is at
 <https://claude.ai/artifact/N1E4ohLThxhhYtnCCsJgyc>, private to the owner. The steps for a requested
 change, a design review and a sync are in the
-[`axis-design` skill](../.claude/skills/axis-design/SKILL.md).
+[`axis-design` skill](../.agents/skills/axis-design/SKILL.md).
 
 - **A design change is a NexKit issue.** It links the artifact and follows the
   [life of an issue](#the-life-of-an-issue). It is never a hand-made pull request, because the token
@@ -445,7 +448,7 @@ change, a design review and a sync are in the
   `ProcessInspectionEndpoints` for an instance. A value no API gives today is a field marked _Proposed_ in
   the code, named in the design issue's build notes. It never looks like a real value. The session also
   checks the step on the whole page it draws, against the rules for every screen that
-  [checking a card](../.claude/skills/axis-design/checking-a-card.md#the-rules-for-every-screen) lists.
+  [checking a card](../.agents/skills/axis-design/checking-a-card.md#the-rules-for-every-screen) lists.
   Before it changes a part, the session checks the part on the whole page and the same control elsewhere.
   It keeps one look for each control. It never trims a shared control, such as a tab row, a button's size
   or a rule, to suit one place. Before it changes a shared widget's behaviour, the session lists each place

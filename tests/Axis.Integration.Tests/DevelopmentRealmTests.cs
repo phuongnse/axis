@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Axis.Admin;
 
 namespace Axis.Integration.Tests;
 
@@ -196,6 +197,41 @@ public sealed class DevelopmentRealmTests(KeycloakFixture keycloak) : IAsyncLife
 
         using var updated = await http.PutAsJsonAsync($"admin/realms/axis/clients/{client.GetProperty("id").GetString()}", client, cancellationToken);
         Assert.Equal(HttpStatusCode.NoContent, updated.StatusCode);
+    }
+
+    // Keeps the development realm in step with the realm that `tenant create` makes, see docs/development-services.md.
+    [Fact]
+    public async Task The_users_client_holds_the_realm_management_roles_that_tenant_create_gives()
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var baseAddress = await keycloak.BaseAddressAsync();
+        using var http = new HttpClient { BaseAddress = baseAddress };
+        using var tokenForm = new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["grant_type"] = "client_credentials",
+            ["client_id"] = KeycloakFixture.AdminClientId,
+            ["client_secret"] = KeycloakFixture.AdminClientSecret,
+        });
+        using var tokenResponse = await http.PostAsync(new Uri("realms/master/protocol/openid-connect/token", UriKind.Relative), tokenForm, cancellationToken);
+        tokenResponse.EnsureSuccessStatusCode();
+        var token = (await tokenResponse.Content.ReadFromJsonAsync<JsonElement>(cancellationToken)).GetProperty("access_token").GetString();
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        async Task<string> ClientIdAsync(string clientId)
+        {
+            var clients = await http.GetFromJsonAsync<JsonElement>($"admin/realms/axis/clients?clientId={clientId}", cancellationToken);
+            return Assert.Single(clients.EnumerateArray()).GetProperty("id").GetString()!;
+        }
+
+        var usersClient = await ClientIdAsync(KeycloakFixture.UsersClientId);
+        var managementClient = await ClientIdAsync("realm-management");
+        var serviceAccount = await http.GetFromJsonAsync<JsonElement>($"admin/realms/axis/clients/{usersClient}/service-account-user", cancellationToken);
+        var userId = serviceAccount.GetProperty("id").GetString();
+        var mappings = await http.GetFromJsonAsync<JsonElement>($"admin/realms/axis/users/{userId}/role-mappings/clients/{managementClient}", cancellationToken);
+
+        Assert.Equal(
+            TenantRealm.UsersRoles.Order(StringComparer.Ordinal),
+            mappings.EnumerateArray().Select(role => role.GetProperty("name").GetString()!).Order(StringComparer.Ordinal));
     }
 
     // The password grant gets a token without a login page. Keycloak asks it for the code of a user who has an authenticator.

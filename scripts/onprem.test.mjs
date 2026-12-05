@@ -1,4 +1,4 @@
-// Smoke test for the on-premises installation: installs deploy/compose/compose.yaml from the seven
+// Smoke test for the on-premises installation: installs deploy/compose/compose.yaml from the eight
 // production images exactly as docs/reference/installation-on-premises.md says. It runs against a test PostgreSQL
 // and the example's own identity provider, creates two tenants and their realms there, activates the leave request sample and checks each tenant's
 // site and sign-in, suspend and resume, an unknown host, and a publish request that the installed
@@ -12,13 +12,13 @@
 // Extensions__ApplicationPackages on, and the worker becomes ready only because that host answers that it runs under gVisor, see
 // docs/reference/package-runners.md#an-applications-packages. Each start of a service that publishes a port picks that
 // port right before it, and Docker's bind error starts it again on new ports. Before any start it builds the sample packages
-// payment-references and payment-terms with the `build` command of their package host images, into the folder that
+// payment-references and payment-terms with the `build` command of the axis-package-host image, into the folder that
 // AXIS_EXTENSIONS_DIR names, which the worker and the package hosts mount read-only. It gives tenant one the deployment
 // bindings of the purchase request sample, every url binding over https, and activates the sample there only. At the end it runs
 // the purchasing system stub over https, with a certificate of the test authority, which the worker trusts. The requester of tenant
 // one submits a purchase request, the department's manager approves it, and the test checks the purchase order that the stub holds,
 // the payment reference and the payment due date, and that runners in the package hosts gave the last two and the worker holds no
-// package code. It also builds the test package test-package 1.0.0 in the C# package host image, and activates the fixture
+// package code. It also builds the test package test-package 1.0.0 in the axis-package-host image, and activates the fixture
 // application tests/smoke/package-probe-app on tenant one. Its operator starts the process that calls the package's probe
 // operation in ownOtherHost mode, where the package's own HTTP client calls an undeclared host. The instance ends failed, its step
 // error names the operation and the package and not the host, and requester, who lacks the fixture's role, is refused the instance.
@@ -66,7 +66,7 @@ const root = fileURLToPath(new URL('..', import.meta.url))
 const composeFile = join(root, 'deploy/compose/compose.yaml')
 const scenariosFile = join(root, 'deploy/compose/compose.scenarios.yaml')
 const timeout = 30 * 60 * 1000
-const targets = ['axis-server', 'axis-worker', 'axis-agent', 'axis-admin', 'axis-package-host-dotnet', 'axis-package-host-python', 'axis-package-host-node']
+const targets = ['axis-server', 'axis-worker', 'axis-agent', 'axis-admin', 'axis-package-host-dotnet', 'axis-package-host-python', 'axis-package-host-node', 'axis-package-host']
 const identityHost = 'id.axis.test'
 const identityAuthority = `https://${identityHost}/realms/axis`
 const passThrough = ['AXIS_OIDC_CLIENT_SECRET']
@@ -536,11 +536,11 @@ describe('the package hosts', () => {
     })
   }
 
-  test('application-package-host runs the Node.js package host image under runsc, behind the application-packages profile, with the rules of the others', () => {
+  test('application-package-host runs the package host image with every runtime under runsc, behind the application-packages profile, with the rules of the others', () => {
     // See docs/reference/package-runners.md#an-applications-packages and the threat P145 in docs/reference/threat-model-product.md.
     const { services } = render()
     const host = services[applicationPackageHost]
-    assert.match(host.image, /axis-package-host-node:/)
+    assert.match(host.image, /axis-package-host:/)
     assert.deepEqual(host.command, ['host'])
     assert.equal(host.runtime, 'runsc')
     assert.deepEqual(host.profiles, ['application-packages'])
@@ -669,6 +669,16 @@ describe('the on-premises installation', () => {
       console.log(`--- docker compose logs ${service}`)
       console.log(compose(['--profile', 'application-packages', 'logs', '--no-color', service]).stdout)
     }
+  }
+
+  // keepIdentityLog: writes the identity provider's log to the results folder, which the smoke check uploads as evidence, so a
+  // failed sign-in keeps Keycloak's own reason for refusing a code. The folder is AXIS_TEST_RESULTS_DIR, as scripts/lib/test-results.sh
+  // uses it, or artifacts/test-results.
+  const keepIdentityLog = () => {
+    const resultsDir = process.env.AXIS_TEST_RESULTS_DIR || join(root, 'artifacts/test-results')
+    mkdirSync(resultsDir, { recursive: true })
+    // A log that docker cannot print is an empty file, so this never hides the failure that the caller rethrows.
+    writeFileSync(join(resultsDir, 'onprem-identity.log'), compose(['logs', '--no-color', 'identity']).stdout ?? '')
   }
 
   // writeFile: readable by the non-root user in the containers, written with no trailing newline.
@@ -824,29 +834,29 @@ describe('the on-premises installation', () => {
       const provider = spawnSync('bash', ['scripts/lib/build-keycloak-provider.sh'], { cwd: root, encoding: 'utf8' })
       assert.equal(provider.status, 0, `bash scripts/lib/build-keycloak-provider.sh\n${provider.stdout}${provider.stderr}`)
 
-      // Step 1, the images. scripts/smoke.sh built the seven targets with the version that compose.yaml requires.
+      // Step 1, the images. scripts/smoke.sh built the eight targets with the version that compose.yaml requires.
       version = smokeImages(targets)
 
-      // The sample packages that the purchase request sample declares, built with the `build` command of their package
-      // host images, as an operator does, into the folder that AXIS_EXTENSIONS_DIR names. Every service that mounts
+      // The sample packages that the purchase request sample declares, built with the `build` command of the
+      // axis-package-host image, as an operator does, into the folder that AXIS_EXTENSIONS_DIR names. Every service that mounts
       // /extensions reads it at its start, so the builds finish before the first `up`. See
       // docs/reference/extension-packages.md#building-a-package.
       built = writable(join(folder, 'built'))
       extensions = writable(join(built, 'extensions'))
       const cache = writable(join(built, 'trivy-cache'))
-      await downloadTrivyDatabase({ image: `axis-package-host-dotnet:${version}`, cache })
+      await downloadTrivyDatabase({ image: `axis-package-host:${version}`, cache })
 
       const referencesProject = 'samples/packages/PaymentReferences/PaymentReferences.csproj'
       const compiled = spawnSync('dotnet', ['build', referencesProject, '-c', 'Release'], { cwd: root, encoding: 'utf8' })
       assert.equal(compiled.status, 0, `dotnet build ${referencesProject}\n${compiled.stdout}${compiled.stderr}`)
       const referencesSource = join(folder, 'sources', 'payment-references')
       copyReadable(join(root, 'samples/packages/PaymentReferences/bin/Release/net10.0'), referencesSource)
-      const references = buildPackage({ image: `axis-package-host-dotnet:${version}`, source: referencesSource, extensions, cache })
+      const references = buildPackage({ image: `axis-package-host:${version}`, source: referencesSource, extensions, cache })
       assert.match(references, /Built payment-references 1\.0\.0 in payment-references\/1\.0\.0\//)
 
       const termsSource = join(folder, 'sources', 'payment-terms')
       copyReadable(join(root, 'samples/packages/payment-terms'), termsSource, (name) => name === 'node_modules')
-      const terms = buildPackage({ image: `axis-package-host-node:${version}`, source: termsSource, extensions, cache })
+      const terms = buildPackage({ image: `axis-package-host:${version}`, source: termsSource, extensions, cache })
       assert.match(terms, /Built payment-terms 1\.0\.0 in payment-terms\/1\.0\.0\//)
 
       // The C# test package, whose `probe` operation the package probe fixture calls.
@@ -855,7 +865,7 @@ describe('the on-premises installation', () => {
       assert.equal(testCompiled.status, 0, `dotnet build ${testProject}\n${testCompiled.stdout}${testCompiled.stderr}`)
       const testSource = join(folder, 'sources', 'test-package')
       copyReadable(join(root, 'tests/packages/TestPackage.V1/bin/Release/net10.0'), testSource)
-      const testPackage = buildPackage({ image: `axis-package-host-dotnet:${version}`, source: testSource, extensions, cache })
+      const testPackage = buildPackage({ image: `axis-package-host:${version}`, source: testSource, extensions, cache })
       assert.match(testPackage, /Built test-package 1\.0\.0 in test-package\/1\.0\.0\//)
       for (const file of [
         'payment-references/1.0.0/axis-package.json',
@@ -1103,7 +1113,7 @@ describe('the on-premises installation', () => {
     compose(['down', '-v', '--remove-orphans'], { stdio: 'ignore', env: { ...env, COMPOSE_PROFILES: allProfiles.join(',') } })
     // The built packages and Trivy's database belong to UID 1654, which the host user cannot delete, so the image's own
     // shell deletes them first.
-    if (built) removeAsImageUser(`axis-package-host-dotnet:${version}`, built)
+    if (built) removeAsImageUser(`axis-package-host:${version}`, built)
     if (folder) rmSync(folder, { recursive: true, force: true })
   })
 
@@ -1705,6 +1715,7 @@ RETURNING id;`,
       const refused = await api(requesterJar, 'GET', detailPath)
       assert.equal(refused.status, 403, `requester inspected the probe: ${refused.body}`)
     } catch (error) {
+      keepIdentityLog()
       dumpLogs()
       throw error
     }

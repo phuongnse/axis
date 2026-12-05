@@ -9,14 +9,13 @@ import { AxisButton } from './AxisButton'
 import { designTokensFor } from './designTokens'
 import { SectionPart, SectionParts } from './SectionParts'
 import { TextProvider } from './TextProvider'
+import { platformCatalog, text } from '../test/texts'
 import { ThemeModeProvider } from './theme'
 
-const texts = {
-  'shell.section.show': 'Show section {title}',
-  'shell.section.hide': 'Hide section {title}',
-  'test.refresh': 'Refresh',
+const site = {
+  'test.refresh': 'Renew',
 }
-const catalogs = [{ texts, fallbackTexts: texts }]
+const catalogs = [{ texts: site, fallbackTexts: site }, platformCatalog]
 
 function renderSections(sections: React.ReactNode) {
   return render(
@@ -34,7 +33,7 @@ describe('SectionPart', () => {
   it('finds a section by its title and shows its line and its fields', () => {
     renderSections(
       <SectionPart testName="basics" heading={{ title: 'Basics', line: 'What it is called.' }}>
-        <span>Fields</span>
+        <span>Contents</span>
       </SectionPart>,
     )
 
@@ -43,30 +42,30 @@ describe('SectionPart', () => {
     expect(within(section).getByRole('heading', { name: 'Basics', level: 2 })).toBeVisible()
     expect(within(section).getByRole('heading', { name: 'Basics' })).toHaveStyle({ fontSize: '16px' })
     expect(within(section).getByText('What it is called.')).toBeVisible()
-    expect(within(section).getByText('Fields')).toBeVisible()
+    expect(within(section).getByText('Contents')).toBeVisible()
   })
 
   it('shows a heading with no line as its title alone', () => {
     renderSections(
-      <SectionPart testName="live" heading={{ title: 'Live' }}>
-        <span>Fields</span>
+      <SectionPart testName="live" heading={{ title: 'Online' }}>
+        <span>Contents</span>
       </SectionPart>,
     )
 
-    const section = screen.getByRole('region', { name: 'Live' })
+    const section = screen.getByRole('region', { name: 'Online' })
     expect(section).toBe(screen.getByTestId('studio-section-live'))
-    expect(within(section).getByRole('heading', { name: 'Live' })).toBeVisible()
-    expect(section).toHaveTextContent(/^LiveFields$/)
+    expect(within(section).getByRole('heading', { name: 'Online' })).toBeVisible()
+    expect(section).toHaveTextContent(/^OnlineContents$/)
   })
 
   it('draws a section with no heading as its fields alone', () => {
     renderSections(
       <SectionPart testName="rest">
-        <span>Fields</span>
+        <span>Contents</span>
       </SectionPart>,
     )
 
-    expect(screen.getByTestId('studio-section-rest')).toHaveTextContent('Fields')
+    expect(screen.getByTestId('studio-section-rest')).toHaveTextContent('Contents')
     expect(screen.queryByRole('heading')).toBeNull()
     expect(screen.queryByRole('region')).toBeNull()
   })
@@ -78,7 +77,7 @@ describe('SectionPart', () => {
         heading={{ title: 'Notes' }}
         message={<span data-testid="part-message">Not saved</span>}
       >
-        <span data-testid="part-content">Fields</span>
+        <span data-testid="part-content">Contents</span>
       </SectionPart>,
     )
 
@@ -94,7 +93,7 @@ describe('SectionPart', () => {
   it('draws its message first in its body when it has no heading', () => {
     renderSections(
       <SectionPart testName="rest" message={<span data-testid="part-message">Not saved</span>}>
-        <span data-testid="part-content">Fields</span>
+        <span data-testid="part-content">Contents</span>
       </SectionPart>,
     )
 
@@ -108,15 +107,15 @@ describe('SectionPart', () => {
   it('adds nothing between the heading and its content when it has no message or an empty one', () => {
     renderSections(
       <>
-        <SectionPart testName="none" heading={{ title: 'None' }}>
-          <span data-testid="content-none">Fields</span>
+        <SectionPart testName="none" heading={{ title: 'Nothing' }}>
+          <span data-testid="content-none">Contents</span>
         </SectionPart>
         <SectionPart testName="false" heading={{ title: 'False' }} message={false}>
-          <span data-testid="content-false">Fields</span>
+          <span data-testid="content-false">Contents</span>
         </SectionPart>
         <SectionPart
           testName="empty"
-          heading={{ title: 'Empty' }}
+          heading={{ title: 'Vacant' }}
           message={
             <>
               {false}
@@ -124,7 +123,7 @@ describe('SectionPart', () => {
             </>
           }
         >
-          <span data-testid="content-empty">Fields</span>
+          <span data-testid="content-empty">Contents</span>
         </SectionPart>
       </>,
     )
@@ -138,12 +137,12 @@ describe('SectionPart', () => {
 
   it('gives a part the test id it names in place of the section test id', () => {
     renderSections(
-      <SectionPart testId="console-tenant" heading={{ title: 'Tenant' }}>
-        <span>Fields</span>
+      <SectionPart testId="console-tenant" heading={{ title: 'Workspace' }}>
+        <span>Contents</span>
       </SectionPart>,
     )
 
-    const section = screen.getByRole('region', { name: 'Tenant' })
+    const section = screen.getByRole('region', { name: 'Workspace' })
     expect(section).toBe(screen.getByTestId('console-tenant'))
     expect(screen.queryByTestId('studio-section-console-tenant')).toBeNull()
   })
@@ -153,13 +152,13 @@ describe('SectionPart', () => {
       <SectionPart
         testName="items"
         heading={{ title: 'Items', line: 'The list.' }}
-        action={<button type="button">Add</button>}
+        action={<button type="button">Insert</button>}
       >
-        <span>Fields</span>
+        <span>Contents</span>
       </SectionPart>,
     )
 
-    expect(within(screen.getByRole('region', { name: 'Items' })).getByRole('button', { name: 'Add' })).toBeVisible()
+    expect(within(screen.getByRole('region', { name: 'Items' })).getByRole('button', { name: 'Insert' })).toBeVisible()
   })
 
   it('draws each title-row action in its own role, a secondary Add with its border and a tool subtle', () => {
@@ -170,31 +169,31 @@ describe('SectionPart', () => {
         heading={{ title: 'Rows' }}
         action={
           <>
-            <AxisButton role="secondary">Add field</AxisButton>
+            <AxisButton role="secondary">Insert field</AxisButton>
             <AxisButton role="main">Import</AxisButton>
             <AxisButton role="secondary" destructive>
-              Clear
+              Wipe
             </AxisButton>
             <AxisButton role="subtle" icon={<span />} nameKey="test.refresh" />
           </>
         }
       >
-        <span>Fields</span>
+        <span>Contents</span>
       </SectionPart>,
     )
 
     const section = screen.getByRole('region', { name: 'Rows' })
-    expect(buttonVariant(within(section).getByRole('button', { name: 'Add field' }))).toBe('outlined')
+    expect(buttonVariant(within(section).getByRole('button', { name: 'Insert field' }))).toBe('outlined')
     expect(within(section).getByRole('button', { name: 'Import' })).toHaveStyle({
       color: colour.primaryText,
       borderColor: colour.primaryText,
     })
-    expect(buttonVariant(within(section).getByRole('button', { name: 'Clear' }))).toBe('outlined')
-    expect(within(section).getByRole('button', { name: 'Clear' })).toHaveStyle({
+    expect(buttonVariant(within(section).getByRole('button', { name: 'Wipe' }))).toBe('outlined')
+    expect(within(section).getByRole('button', { name: 'Wipe' })).toHaveStyle({
       color: colour.dangerText,
       borderColor: colour.dangerText,
     })
-    const refresh = within(section).getByRole('button', { name: 'Refresh' })
+    const refresh = within(section).getByRole('button', { name: 'Renew' })
     expect(buttonVariant(refresh)).toBe('text')
     expect(refresh.style.borderColor).toBe('')
   })
@@ -202,7 +201,7 @@ describe('SectionPart', () => {
   it('draws nothing in the heading when it has no action', () => {
     renderSections(
       <SectionPart testName="plain" heading={{ title: 'Plain' }} action={null}>
-        <span>Fields</span>
+        <span>Contents</span>
       </SectionPart>,
     )
 
@@ -219,31 +218,31 @@ describe('SectionPart', () => {
           heading={{ title: 'Totals' }}
           fold={{ open, onToggle: () => setOpen(!open), title: 'Totals' }}
         >
-          <span>Fields</span>
+          <span>Contents</span>
         </SectionPart>
       )
     }
     renderSections(<Folding />)
 
     const section = screen.getByRole('region', { name: 'Totals' })
-    const show = within(section).getByRole('button', { name: 'Show section Totals' })
+    const show = within(section).getByRole('button', { name: text('shell.section.show', { title: 'Totals' }) })
     expect(show).toHaveAttribute('aria-expanded', 'false')
-    expect(within(section).queryByText('Fields')).not.toBeInTheDocument()
+    expect(within(section).queryByText('Contents')).not.toBeInTheDocument()
     expect(show.compareDocumentPosition(within(section).getByRole('heading', { name: 'Totals' }))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     )
 
     await userEvent.click(show)
 
-    const hide = within(section).getByRole('button', { name: 'Hide section Totals' })
+    const hide = within(section).getByRole('button', { name: text('shell.section.hide', { title: 'Totals' }) })
     expect(hide).toHaveAttribute('aria-expanded', 'true')
     expect(section.querySelector(`#${hide.getAttribute('aria-controls')}`)).toContainElement(
-      within(section).getByText('Fields'),
+      within(section).getByText('Contents'),
     )
 
     await userEvent.click(hide)
 
-    expect(within(section).queryByText('Fields')).not.toBeInTheDocument()
+    expect(within(section).queryByText('Contents')).not.toBeInTheDocument()
   })
 
   it('gives a function child a slot in the heading to draw into', () => {
@@ -251,7 +250,7 @@ describe('SectionPart', () => {
       <SectionPart testName="items" heading={{ title: 'Items', line: 'The list.' }}>
         {(slot) => (
           <>
-            <span>Fields</span>
+            <span>Contents</span>
             {slot !== null && createPortal(<button type="button">Add item</button>, slot)}
           </>
         )}
@@ -260,14 +259,14 @@ describe('SectionPart', () => {
 
     const section = screen.getByRole('region', { name: 'Items' })
     expect(within(section).getByRole('button', { name: 'Add item' })).toBeVisible()
-    expect(within(section).getByText('Fields')).toBeVisible()
+    expect(within(section).getByText('Contents')).toBeVisible()
   })
 
   it('puts a borderSubtle rule before every part but the first', () => {
     renderSections(
       ['one', 'two', 'three'].map((name) => (
         <SectionPart key={name} testName={name} heading={{ title: name }}>
-          <span>Fields</span>
+          <span>Contents</span>
         </SectionPart>
       )),
     )
@@ -286,7 +285,7 @@ describe('SectionPart', () => {
     renderSections(
       ['one', 'two'].map((name) => (
         <SectionPart key={name} testName={name} heading={{ title: name }}>
-          <span>Fields</span>
+          <span>Contents</span>
         </SectionPart>
       )),
     )
@@ -300,7 +299,7 @@ describe('SectionPart', () => {
     const Hidden = () => null
     const part = (name: string) => (
       <SectionPart key={name} testName={name} heading={{ title: name }}>
-        <span>Fields</span>
+        <span>Contents</span>
       </SectionPart>
     )
     const { unmount } = renderSections([part('one'), <Hidden key="hidden" />, part('two')])
@@ -318,11 +317,11 @@ describe('SectionPart', () => {
   it('draws exactly one rule above the first part of a column that follows another part', () => {
     renderSections([
       <SectionPart key="one" testName="one" heading={{ title: 'one' }}>
-        <span>Fields</span>
+        <span>Contents</span>
       </SectionPart>,
       <SectionParts key="nested">
         <SectionPart testName="two" heading={{ title: 'two' }}>
-          <span>Fields</span>
+          <span>Contents</span>
         </SectionPart>
       </SectionParts>,
     ])
@@ -336,7 +335,7 @@ describe('SectionPart', () => {
       <SectionPart key="one" testName="one" heading={{ title: 'one' }}>
         <SectionParts>
           <SectionPart testName="inner" heading={{ title: 'inner' }}>
-            <span>Fields</span>
+            <span>Contents</span>
           </SectionPart>
         </SectionParts>
       </SectionPart>,
@@ -348,7 +347,7 @@ describe('SectionPart', () => {
   it('draws no rule for a single part', () => {
     renderSections(
       <SectionPart testName="only" heading={{ title: 'Only' }}>
-        <span>Fields</span>
+        <span>Contents</span>
       </SectionPart>,
     )
 
@@ -359,7 +358,7 @@ describe('SectionPart', () => {
     renderSections([
       false,
       <SectionPart key="one" testName="one">
-        <span>Fields</span>
+        <span>Contents</span>
       </SectionPart>,
       null,
     ])
@@ -370,10 +369,10 @@ describe('SectionPart', () => {
   it('draws a part with no background, border, radius or padding', () => {
     renderSections([
       <SectionPart key="named" testName="named" heading={{ title: 'Named' }}>
-        <span>Fields</span>
+        <span>Contents</span>
       </SectionPart>,
       <SectionPart key="unnamed" testName="unnamed">
-        <span>Fields</span>
+        <span>Contents</span>
       </SectionPart>,
     ])
 

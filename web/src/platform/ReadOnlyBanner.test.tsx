@@ -4,9 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import platformVietnamese from '../../../src/Axis.Presentation/Texts/vi.json'
 import type { CurrentUser } from './currentUser'
+import { formatValue } from './formatValue'
 import { Shell } from './Shell'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
+import { text } from '../test/texts'
 
 const billingUrl = 'https://billing.example.test/tenants/quiz'
 const navigation = [
@@ -30,6 +32,7 @@ const user: CurrentUser = {
   billingUrl: null,
   tenantExports: false,
   operatorTerms: null,
+  pastDueUntil: null,
 }
 
 /** Stubs `GET /api/me` with `current`. Every other request is a 404. */
@@ -64,7 +67,7 @@ function renderShell(path: string, locale = 'en', texts: Record<string, string> 
             locale={locale}
             onLocaleChange={() => {}}
           >
-            <p>Page</p>
+            <p>Main content</p>
           </Shell>
         </TextProvider>
       </ThemeModeProvider>
@@ -76,6 +79,18 @@ beforeEach(() => {
   vi.unstubAllGlobals()
 })
 
+const pastDueUntil = '2026-12-16T00:00:00Z'
+const pastDue: CurrentUser = { ...user, users: true, tenantStatus: 'active', billingUrl, pastDueUntil }
+
+function formattedDate(locale: string, texts: Record<string, string>) {
+  return formatValue(
+    { name: 'pastDueUntil', type: 'date' },
+    '2026-12-16',
+    {},
+    { locale, text: (key) => texts[key] ?? key },
+  )
+}
+
 describe('ReadOnlyBanner', () => {
   it.each(['/', '/e2e/notes'])('shows the banner with the billing link on %s for an administrator', async (path) => {
     stubMe({ ...user, users: true, billingUrl })
@@ -83,9 +98,9 @@ describe('ReadOnlyBanner', () => {
 
     const banner = await screen.findByRole('alert')
 
-    expect(banner).toHaveTextContent('This workspace is read-only.')
-    expect(banner).toHaveTextContent('nothing can change or run until it is paid')
-    expect(screen.getByRole('link', { name: 'Open billing page' })).toHaveAttribute('href', billingUrl)
+    expect(banner).toHaveTextContent(text('shell.readOnly.title'))
+    expect(banner).toHaveTextContent(text('shell.readOnly.description'))
+    expect(screen.getByRole('link', { name: text('shell.readOnly.billing') })).toHaveAttribute('href', billingUrl)
   })
 
   it.each(['/', '/e2e/notes'])(
@@ -94,8 +109,8 @@ describe('ReadOnlyBanner', () => {
       stubMe(user)
       renderShell(path)
 
-      expect(await screen.findByRole('alert')).toHaveTextContent('This workspace is read-only.')
-      expect(screen.queryByRole('link', { name: 'Open billing page' })).not.toBeInTheDocument()
+      expect(await screen.findByRole('alert')).toHaveTextContent(text('shell.readOnly.title'))
+      expect(screen.queryByRole('link', { name: text('shell.readOnly.billing') })).not.toBeInTheDocument()
     },
   )
 
@@ -107,7 +122,7 @@ describe('ReadOnlyBanner', () => {
     renderShell(path)
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/me', expect.anything()))
-    await screen.findByText('Page')
+    await screen.findByText('Main content')
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
   })
 
@@ -116,6 +131,60 @@ describe('ReadOnlyBanner', () => {
     renderShell('/', 'vi', platformVietnamese)
 
     expect(await screen.findByRole('alert')).toHaveTextContent('Không gian làm việc này đang ở chế độ chỉ xem.')
+    expect(screen.getByRole('link', { name: 'Mở trang thanh toán' })).toHaveAttribute('href', billingUrl)
+  })
+
+  it.each(['/', '/e2e/notes'])('shows the past-due banner with the date and the billing link on %s', async (path) => {
+    stubMe(pastDue)
+    renderShell(path)
+
+    const banner = await screen.findByRole('alert')
+
+    expect(banner).toHaveTextContent(text('shell.pastDue.title'))
+    expect(banner).toHaveTextContent(text('shell.pastDue.description', { date: formattedDate('en', platformEnglish) }))
+    expect(screen.getByRole('link', { name: text('shell.readOnly.billing') })).toHaveAttribute('href', billingUrl)
+  })
+
+  it('shows the past-due banner without a link when there is no billing address', async () => {
+    stubMe({ ...pastDue, billingUrl: null })
+    renderShell('/')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(text('shell.pastDue.title'))
+    expect(screen.queryByRole('link', { name: text('shell.readOnly.billing') })).not.toBeInTheDocument()
+  })
+
+  it('shows no banner to a user without a past-due date, such as a person who is not an administrator', async () => {
+    stubMe({ ...pastDue, users: false, billingUrl: null, pastDueUntil: null })
+    renderShell('/')
+
+    await screen.findByText('Main content')
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+  })
+
+  it('shows no banner for an administrator of an active tenant that is not past due', async () => {
+    stubMe({ ...pastDue, pastDueUntil: null })
+    renderShell('/')
+
+    await screen.findByText('Main content')
+    await waitFor(() => expect(screen.queryByRole('alert')).not.toBeInTheDocument())
+  })
+
+  it('shows the read-only banner, not the past-due one, for a read-only tenant', async () => {
+    stubMe({ ...pastDue, tenantStatus: 'readOnly' })
+    renderShell('/')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(text('shell.readOnly.title'))
+    expect(screen.queryByText(text('shell.pastDue.title'))).not.toBeInTheDocument()
+  })
+
+  it('writes the past-due banner in the locale', async () => {
+    stubMe(pastDue)
+    renderShell('/', 'vi', platformVietnamese)
+
+    const banner = await screen.findByRole('alert')
+
+    expect(banner).toHaveTextContent('Không gian làm việc này đã quá hạn thanh toán.')
+    expect(banner).toHaveTextContent(`Hãy thanh toán trước ${formattedDate('vi', platformVietnamese)}`)
     expect(screen.getByRole('link', { name: 'Mở trang thanh toán' })).toHaveAttribute('href', billingUrl)
   })
 })

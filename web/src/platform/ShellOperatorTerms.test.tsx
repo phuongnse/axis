@@ -9,6 +9,7 @@ import { Shell } from './Shell'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
 import { expectNothingHappened } from '../test/nothingHappened'
+import { text } from '../test/texts'
 
 vi.mock('./navigation', () => ({ assignLocation: vi.fn(), reloadLocation: vi.fn() }))
 
@@ -30,6 +31,7 @@ const user: CurrentUser = {
   tenantStatus: 'active',
   billingUrl: null,
   tenantExports: false,
+  pastDueUntil: null,
   operatorTerms: null,
 }
 
@@ -108,32 +110,38 @@ describe('The operator terms in the shell', () => {
     const fetchMock = stubServer(waiting({ terms: termsDocument, dpa: dpaDocument }))
     renderShell()
 
-    expect(await screen.findByRole('heading', { name: 'Accept the new terms' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: text('shell.operatorTerms.title') })).toBeInTheDocument()
     expect(screen.queryByText('the page')).toBeNull()
     expect(screen.queryByRole('banner')).toBeNull()
-    expect(screen.queryByRole('navigation', { name: 'Menu' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Language and theme' })).toBeInTheDocument()
-    const legal = screen.getByRole('navigation', { name: 'Legal' })
-    expect(within(legal).getByRole('link', { name: 'Licences' })).toHaveAttribute('href', '/licences')
+    expect(screen.queryByRole('navigation', { name: text('shell.navigation.menu') })).toBeNull()
+    expect(screen.getByRole('button', { name: text('shell.preferences.label') })).toBeInTheDocument()
+    const legal = screen.getByRole('navigation', { name: text('shell.legal.label') })
+    expect(within(legal).getByRole('link', { name: text('shell.legal.licences') })).toHaveAttribute('href', '/licences')
 
     const box = screen.getByRole('checkbox')
     expect(box.closest('label')).toHaveTextContent(
-      'On behalf of my business, I accept the new Terms of service and the new Data processing agreement.',
+      text('shell.operatorTerms.accept.both', {
+        terms: text('shell.operatorTerms.termsOfService'),
+        dpa: text('shell.operatorTerms.dpa'),
+      }),
     )
-    expect(screen.getByRole('link', { name: 'Terms of service' })).toHaveAttribute('href', termsDocument.url)
-    expect(screen.getByRole('link', { name: 'Data processing agreement' })).toHaveAttribute('href', dpaDocument.url)
+    expect(screen.getByRole('link', { name: text('shell.operatorTerms.termsOfService') })).toHaveAttribute(
+      'href',
+      termsDocument.url,
+    )
+    expect(screen.getByRole('link', { name: text('shell.operatorTerms.dpa') })).toHaveAttribute('href', dpaDocument.url)
     // The Privacy policy is told above the box, never on a line of its own under it.
-    const policy = screen.getByRole('link', { name: 'Privacy policy' })
+    const policy = screen.getByRole('link', { name: text('shell.operatorTerms.privacyPolicy') })
     expect(policy).toHaveAttribute('href', privacy.url)
     expect(policy.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(document.activeElement).toBe(document.body)
 
-    await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
-    expect(await screen.findByText('Accept the new terms to go on.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: text('shell.operatorTerms.continue') }))
+    expect(await screen.findByText(text('shell.operatorTerms.required'))).toBeInTheDocument()
     expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/me/operator-terms')).toEqual([])
 
     await userEvent.click(box)
-    await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.operatorTerms.continue') }))
     await waitFor(() => expect(reloadLocation).toHaveBeenCalledTimes(1))
     const post = fetchMock.mock.calls.find(([input]) => String(input) === '/api/me/operator-terms')
     expect(post?.[1]).toMatchObject({ method: 'POST' })
@@ -148,13 +156,13 @@ describe('The operator terms in the shell', () => {
     [
       'terms',
       waiting({ terms: termsDocument }),
-      'the new Terms of service.',
+      text('shell.operatorTerms.accept.terms', { terms: text('shell.operatorTerms.termsOfService') }),
       { termsVersion: '4', privacyVersion: '7' },
     ],
     [
       'the data processing agreement',
       waiting({ dpa: dpaDocument }),
-      'the new Data processing agreement.',
+      text('shell.operatorTerms.accept.dpa', { dpa: text('shell.operatorTerms.dpa') }),
       { dpaVersion: '3', privacyVersion: '7' },
     ],
   ])('names only the %s while only it waits', async (_name, current, sentence, body) => {
@@ -162,10 +170,13 @@ describe('The operator terms in the shell', () => {
     renderShell()
 
     const box = await screen.findByRole('checkbox')
-    expect(box.closest('label')).toHaveTextContent(`On behalf of my business, I accept ${sentence}`)
-    expect(screen.getAllByRole('link', { name: /Terms of service|Data processing agreement/ })).toHaveLength(1)
+    expect(box.closest('label')).toHaveTextContent(sentence)
+    const documentLinks = [text('shell.operatorTerms.termsOfService'), text('shell.operatorTerms.dpa')].flatMap(
+      (name) => screen.queryAllByRole('link', { name }),
+    )
+    expect(documentLinks).toHaveLength(1)
     await userEvent.click(box)
-    await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.operatorTerms.continue') }))
     await waitFor(() => expect(reloadLocation).toHaveBeenCalled())
     const post = fetchMock.mock.calls.find(([input]) => String(input) === '/api/me/operator-terms')
     expect(JSON.parse(String(post?.[1]?.body))).toEqual(body)
@@ -177,17 +188,17 @@ describe('The operator terms in the shell', () => {
 
     const box = await screen.findByRole('checkbox')
     await userEvent.click(box)
-    await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.operatorTerms.continue') }))
 
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('Your acceptance could not be saved. Try again.')
+    expect(alert).toHaveTextContent(text('shell.operatorTerms.failed'))
     expect(box).toBeChecked()
     expect(reloadLocation).not.toHaveBeenCalled()
     // The message comes first, under the title, before the text that introduces the task.
-    const intro = screen.getByRole('link', { name: 'Privacy policy' })
+    const intro = screen.getByRole('link', { name: text('shell.operatorTerms.privacyPolicy') })
     expect(alert.compareDocumentPosition(intro) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.operatorTerms.continue') }))
     await waitFor(() => expect(reloadLocation).toHaveBeenCalledTimes(1))
     expect(screen.queryByRole('alert')).toBeNull()
   })
@@ -206,7 +217,7 @@ describe('The operator terms in the shell', () => {
     vi.stubGlobal('fetch', fetchMock)
     renderShell()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Sign out' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.account.signOut') }))
     await waitFor(() => expect(assignLocation).toHaveBeenCalledWith('/signed-out'))
   })
 
@@ -215,7 +226,7 @@ describe('The operator terms in the shell', () => {
     renderShell({ initialEntries: ['/licences'] })
 
     expect(await screen.findByText('the page')).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Accept the new terms' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: text('shell.operatorTerms.title') })).toBeNull()
   })
 
   it('draws the frame for a user with nothing waiting', async () => {
@@ -223,7 +234,7 @@ describe('The operator terms in the shell', () => {
     renderShell()
 
     expect(await screen.findByText('the page')).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Accept the new terms' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: text('shell.operatorTerms.title') })).toBeNull()
   })
 
   it('draws nothing before GET /api/me answers', async () => {
@@ -236,7 +247,7 @@ describe('The operator terms in the shell', () => {
 
     await expectNothingHappened(() => {
       expect(screen.queryByText('the page')).toBeNull()
-      expect(screen.queryByRole('heading', { name: 'Accept the new terms' })).toBeNull()
+      expect(screen.queryByRole('heading', { name: text('shell.operatorTerms.title') })).toBeNull()
     })
   })
 
@@ -245,7 +256,7 @@ describe('The operator terms in the shell', () => {
     renderShell()
 
     expect(await screen.findByText('the page')).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Accept the new terms' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: text('shell.operatorTerms.title') })).toBeNull()
   })
 
   it('never asks for the user and draws the frame in a shell given an account', async () => {
@@ -254,7 +265,7 @@ describe('The operator terms in the shell', () => {
 
     expect(await screen.findByText('the page')).toBeInTheDocument()
     expect(screen.getByText('Ada Operator')).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Accept the new terms' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: text('shell.operatorTerms.title') })).toBeNull()
     expect(meCalls(fetchMock)).toHaveLength(0)
   })
 
@@ -263,7 +274,7 @@ describe('The operator terms in the shell', () => {
     renderShell()
 
     expect(await screen.findByText('the page')).toBeInTheDocument()
-    expect(await screen.findByRole('button', { name: 'Switch to' })).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: text('shell.appSwitcher.label') })).toBeInTheDocument()
     expect(meCalls(fetchMock)).toHaveLength(1)
   })
 })

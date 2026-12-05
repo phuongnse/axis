@@ -204,7 +204,8 @@ describe('SignInPage', () => {
   })
 
   it("shows Keycloak's notice in an info alert above the form", () => {
-    const notice = 'If the email or username matches an account, we sent it a link to set a new password.'
+    const notice =
+      'If the email or username matches an account, a link to set a new password has been sent to its email.'
     const { container } = render(<SignInPage context={{ ...context, notice }} />, { wrapper: ThemeModeProvider })
 
     const alert = screen.getByRole('alert')

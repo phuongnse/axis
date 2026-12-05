@@ -6,6 +6,7 @@ import { tabTo } from '../keyboard'
 import { addAuthenticator, submitCode, submitPassword } from '../keycloak'
 import { required } from '../server-settings'
 import { expect, test } from '../test'
+import { text } from '../texts'
 import { addRealmAccount, setRealmPassword, type RealmAccount } from '../tenant-realm'
 import { liveTotp, nextTotp, totp } from '../totp'
 
@@ -23,7 +24,7 @@ const host = `${tenant}.localhost`
 const origin = `https://${host}`
 const signIn = `${origin}/api/auth/sign-in?returnUrl=/`
 const administratorEmail = `first-admin@${tenant}.test`
-const heading = 'Accept the new terms'
+const heading = text('shell.operatorTerms.title')
 const documentUrls = (name: string) => ({ en: `https://example.com/${name}/en`, vi: `https://example.com/${name}/vi` })
 
 let server: Awaited<ReturnType<typeof startDirectoryServer>>
@@ -109,10 +110,10 @@ test('after a newer terms version the administrator gets only the acceptance pag
   await expect(adminPage.getByRole('heading', { name: heading, exact: true })).toBeVisible()
   await expect(adminPage.getByRole('banner')).toHaveCount(0)
   await expect(adminPage.getByRole('checkbox')).not.toBeChecked()
-  await expect(adminPage.getByRole('link', { name: 'Terms of service', exact: true })).toBeVisible()
-  await expect(adminPage.getByRole('link', { name: 'Privacy policy', exact: true })).toBeVisible()
+  await expect(adminPage.getByRole('link', { name: text('shell.operatorTerms.termsOfService'), exact: true })).toBeVisible()
+  await expect(adminPage.getByRole('link', { name: text('shell.operatorTerms.privacyPolicy'), exact: true })).toBeVisible()
   // Only the terms wait, so the data processing agreement is not named.
-  await expect(adminPage.getByRole('link', { name: 'Data processing agreement', exact: true })).toHaveCount(0)
+  await expect(adminPage.getByRole('link', { name: text('shell.operatorTerms.dpa'), exact: true })).toHaveCount(0)
 
   // A member of the tenant who is not an administrator gets the shell.
   memberPage = await (await browser.newContext({ ignoreHTTPSErrors: true })).newPage()
@@ -130,7 +131,7 @@ test('the administrator accepts with the keyboard alone and is not asked again',
   await adminPage.keyboard.press('Space')
   await expect(box).toBeChecked()
 
-  const continueButton = adminPage.getByRole('button', { name: 'Continue', exact: true })
+  const continueButton = adminPage.getByRole('button', { name: text('shell.operatorTerms.continue'), exact: true })
   await tabTo(adminPage, continueButton)
   const saved = adminPage.waitForResponse(
     (response) => response.url().endsWith('/api/me/operator-terms') && response.request().method() === 'POST',
