@@ -27,7 +27,7 @@ function renderForm(props: Pick<AxisFormProps<unknown>, 'unmarked' | 'message'> 
               <Input />
             </AxisField>
             <AxisButton role="finish" htmlType="submit">
-              Save
+              Confirm
             </AxisButton>
           </AxisForm>
         </TextProvider>
@@ -108,7 +108,7 @@ describe('AxisForm', () => {
   it('shows the message of an empty required field on submit and takes the focus to the field', async () => {
     renderForm()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Confirm' }))
 
     expect(await screen.findByText('Enter the first')).toBeInTheDocument()
     expect(screen.getByRole('textbox', { name: 'First' })).toHaveFocus()

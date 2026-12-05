@@ -1,7 +1,7 @@
 import { render, screen, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { designTokensFor } from './designTokens'
-import { platformCatalog } from '../test/texts'
+import { platformCatalog, text } from '../test/texts'
 import { TextProvider } from './TextProvider'
 import { ValueTable } from './ValueTable'
 import { JsonNumber, namedValues, valueRows } from './valueRows'
@@ -61,11 +61,17 @@ describe('ValueTable', () => {
   it('draws null, Empty, a count of fields or items and Hidden for a secret in the empty value style', () => {
     renderTable({ none: null, object: {}, list: [], secret: '[secret]', pair: { a: 1, b: 2 }, three: [1, 2, 3] })
 
-    for (const word of ['null', 'Hidden', '2 fields', '3 items']) {
+    const words = [
+      'null',
+      text('shell.value.hidden'),
+      text('shell.value.fields', { count: 2 }),
+      text('shell.value.items', { count: 3 }),
+    ]
+    for (const word of words) {
       expect(screen.getByText(word)).toHaveStyle(emptyStyle)
     }
-    expect(screen.getAllByText('Empty')).toHaveLength(2)
-    for (const word of screen.getAllByText('Empty')) {
+    expect(screen.getAllByText(text('shell.value.empty'))).toHaveLength(2)
+    for (const word of screen.getAllByText(text('shell.value.empty'))) {
       expect(word).toHaveStyle(emptyStyle)
     }
   })
@@ -73,15 +79,15 @@ describe('ValueTable', () => {
   it('reads one field or one item in the singular', () => {
     renderTable({ one: { a: 1 }, list: [1] })
 
-    expect(screen.getByText('1 field')).toBeInTheDocument()
-    expect(screen.getByText('1 item')).toBeInTheDocument()
+    expect(screen.getByText(text('shell.value.field'))).toBeInTheDocument()
+    expect(screen.getByText(text('shell.value.item'))).toBeInTheDocument()
   })
 
   it('draws a typed value as written, not in the empty value style', () => {
     renderTable({ done: false, count: 3, note: 'Paper' })
 
-    for (const text of ['false', '3', 'Paper']) {
-      expect(screen.getByText(text)).not.toHaveStyle({ fontStyle: 'italic' })
+    for (const shown of ['false', '3', 'Paper']) {
+      expect(screen.getByText(shown)).not.toHaveStyle({ fontStyle: 'italic' })
     }
   })
 })
@@ -97,7 +103,7 @@ describe('namedValues', () => {
 
     expect(screen.getByRole('cell', { name: 'Laptops' })).toBeInTheDocument()
     const row = screen.getByRole('cell', { name: 'budget' }).closest('tr')!
-    expect(within(row).getByText('Hidden')).toHaveStyle(emptyStyle)
+    expect(within(row).getByText(text('shell.value.hidden'))).toHaveStyle(emptyStyle)
     expect(screen.queryByText('secret figure')).not.toBeInTheDocument()
   })
 })

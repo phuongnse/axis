@@ -8,13 +8,13 @@ import { ChoiceActions } from './ChoiceActions'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
 
-const texts = { 'test.manageInputs': 'Manage saved inputs…' }
+const texts = { 'test.manageInputs': 'Edit presets…' }
 
 function ChoiceSelect({ onChange, onAction }: { onChange: () => void; onAction: () => void }) {
   const [open, setOpen] = useState(true)
   return (
     <Select
-      aria-label="Saved input"
+      aria-label="Preset"
       open={open}
       onOpenChange={setOpen}
       virtual={false}
@@ -57,7 +57,7 @@ describe('ChoiceActions', () => {
 
     const choices = selectOptions()
     const separator = await screen.findByRole('separator')
-    const action = await screen.findByRole('menuitem', { name: 'Manage saved inputs…' })
+    const action = await screen.findByRole('menuitem', { name: 'Edit presets…' })
 
     expect(choices.map((choice) => choice.textContent)).toEqual(['First input', 'Second input'])
     expect(follows(choices[1], separator)).toBe(true)
@@ -67,13 +67,13 @@ describe('ChoiceActions', () => {
   it('runs a chosen action once and closes the list, with the select keeping its value', async () => {
     const { onChange, onAction } = renderSelect()
 
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Manage saved inputs…' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Edit presets…' }))
 
     expect(onAction).toHaveBeenCalledTimes(1)
     expect(onChange).not.toHaveBeenCalled()
-    expect(selectRoot(screen.getByRole('combobox', { name: 'Saved input' }))).toHaveTextContent('First input')
+    expect(selectRoot(screen.getByRole('combobox', { name: 'Preset' }))).toHaveTextContent('First input')
     await waitFor(() =>
-      expect(screen.getByRole('combobox', { name: 'Saved input' })).toHaveAttribute('aria-expanded', 'false'),
+      expect(screen.getByRole('combobox', { name: 'Preset' })).toHaveAttribute('aria-expanded', 'false'),
     )
   })
 })

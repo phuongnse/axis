@@ -61,13 +61,13 @@ function renderForm(field: React.ReactNode) {
 describe('AxisField', () => {
   it('draws its label, its required mark and its help as the description of the input', () => {
     renderForm(
-      <AxisField label="Name" help="Letters and digits." name="name" requiredMessage="Enter a name.">
+      <AxisField label="Headline" help="Letters and digits." name="name" requiredMessage="Type a headline.">
         <Input />
       </AxisField>,
     )
 
-    const input = screen.getByRole('textbox', { name: 'Name' })
-    expect(isRequiredLabel(screen.getByText('Name'))).toBe(true)
+    const input = screen.getByRole('textbox', { name: 'Headline' })
+    expect(isRequiredLabel(screen.getByText('Headline'))).toBe(true)
     expect(screen.getByText('*')).toBeInTheDocument()
     expect(input).toHaveAccessibleDescription('Letters and digits.')
     expect(screen.getByText('Letters and digits.')).toBeInTheDocument()
@@ -75,51 +75,51 @@ describe('AxisField', () => {
 
   it('shows its message under the input once the empty field is checked, and drops it when the field is filled', async () => {
     renderForm(
-      <AxisField label="Name" help="Letters and digits." name="name" requiredMessage="Enter a name.">
+      <AxisField label="Headline" help="Letters and digits." name="name" requiredMessage="Type a headline.">
         <Input />
       </AxisField>,
     )
-    const input = screen.getByRole('textbox', { name: 'Name' })
+    const input = screen.getByRole('textbox', { name: 'Headline' })
     expect(hasFieldError(input)).toBe(false)
 
     await userEvent.click(screen.getByRole('button', { name: 'Submit' }))
 
-    expect(await screen.findByText('Enter a name.')).toBeInTheDocument()
+    expect(await screen.findByText('Type a headline.')).toBeInTheDocument()
     expect(hasFieldError(input)).toBe(true)
 
     await userEvent.type(input, 'Orders')
 
-    await waitFor(() => expect(screen.queryByText('Enter a name.')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByText('Type a headline.')).not.toBeInTheDocument())
     expect(hasFieldError(input)).toBe(false)
   })
 
   it('refuses a value of only spaces as empty', async () => {
     renderForm(
-      <AxisField label="Name" help="Letters and digits." name="name" requiredMessage="Enter a name.">
+      <AxisField label="Headline" help="Letters and digits." name="name" requiredMessage="Type a headline.">
         <Input />
       </AxisField>,
     )
 
-    await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), '   ')
+    await userEvent.type(screen.getByRole('textbox', { name: 'Headline' }), '   ')
     await userEvent.click(screen.getByRole('button', { name: 'Submit' }))
 
-    expect(await screen.findByText('Enter a name.')).toBeInTheDocument()
+    expect(await screen.findByText('Type a headline.')).toBeInTheDocument()
   })
 
   it('checks its other rules too', async () => {
     renderForm(
       <AxisField
-        label="Name"
+        label="Headline"
         help="Letters and digits."
         name="name"
-        requiredMessage="Enter a name."
+        requiredMessage="Type a headline."
         rules={[{ pattern: /^[A-Za-z]+$/, message: 'Use letters only.' }]}
       >
         <Input />
       </AxisField>,
     )
 
-    await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'a1')
+    await userEvent.type(screen.getByRole('textbox', { name: 'Headline' }), 'a1')
     await userEvent.click(screen.getByRole('button', { name: 'Submit' }))
 
     expect(await screen.findByText('Use letters only.')).toBeInTheDocument()
@@ -127,15 +127,15 @@ describe('AxisField', () => {
 
   it('has no mark and no check without a requiredMessage', async () => {
     renderForm(
-      <AxisField label="Note" help="Anything to add." name="note">
+      <AxisField label="Memo" help="Anything to add." name="note">
         <Input />
       </AxisField>,
     )
-    const input = screen.getByRole('textbox', { name: 'Note' })
+    const input = screen.getByRole('textbox', { name: 'Memo' })
 
     await userEvent.click(screen.getByRole('button', { name: 'Submit' }))
 
-    expect(isRequiredLabel(screen.getByText('Note'))).toBe(false)
+    expect(isRequiredLabel(screen.getByText('Memo'))).toBe(false)
     expect(screen.queryByText('*')).not.toBeInTheDocument()
     expect(hasFieldError(input)).toBe(false)
     expect(input).toHaveAccessibleDescription('Anything to add.')
@@ -143,15 +143,15 @@ describe('AxisField', () => {
 
   it('keeps the help in the description while the error shows', async () => {
     renderForm(
-      <AxisField label="Name" help="Letters and digits." name="name" requiredMessage="Enter a name.">
+      <AxisField label="Headline" help="Letters and digits." name="name" requiredMessage="Type a headline.">
         <Input />
       </AxisField>,
     )
 
     await userEvent.click(screen.getByRole('button', { name: 'Submit' }))
-    await screen.findByText('Enter a name.')
+    await screen.findByText('Type a headline.')
 
-    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveAccessibleDescription(
+    expect(screen.getByRole('textbox', { name: 'Headline' })).toHaveAccessibleDescription(
       expect.stringContaining('Letters and digits.'),
     )
   })
@@ -177,10 +177,10 @@ describe('AxisField', () => {
   it('refuses an empty file list and passes a picked file', async () => {
     renderForm(
       <AxisField
-        label="File"
+        label="Attachment"
         help="A CSV file."
         name="file"
-        requiredMessage="Choose a file."
+        requiredMessage="Pick a document."
         valuePropName="fileList"
         getValueFromEvent={(event: { fileList: unknown[] }) => event.fileList}
       >
@@ -191,28 +191,28 @@ describe('AxisField', () => {
     )
 
     await userEvent.click(screen.getByRole('button', { name: 'Submit' }))
-    expect(await screen.findByText('Choose a file.')).toBeInTheDocument()
+    expect(await screen.findByText('Pick a document.')).toBeInTheDocument()
 
     const input = document.querySelector('input[type=file]') as HTMLInputElement
     await userEvent.upload(input, new File(['x'], 'notes.csv', { type: 'text/csv' }))
 
-    await waitFor(() => expect(screen.queryByText('Choose a file.')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByText('Pick a document.')).not.toBeInTheDocument())
   })
 
   it('checks a multiple select: empty it asks for a choice, and with a choice it is right', async () => {
     renderForm(
-      <AxisField label="States" help="The states." name="states" requiredMessage="Choose a state.">
-        <Select mode="multiple" aria-label="States" virtual={false} options={[{ value: 'open', label: 'open' }]} />
+      <AxisField label="Conditions" help="The states." name="states" requiredMessage="Pick a condition.">
+        <Select mode="multiple" aria-label="Conditions" virtual={false} options={[{ value: 'open', label: 'open' }]} />
       </AxisField>,
     )
 
     await userEvent.click(screen.getByRole('button', { name: 'Submit' }))
-    expect(await screen.findByText('Choose a state.')).toBeInTheDocument()
+    expect(await screen.findByText('Pick a condition.')).toBeInTheDocument()
 
-    await chooseOption('open', formItem(screen.getByRole('combobox', { name: 'States' })))
+    await chooseOption('open', formItem(screen.getByRole('combobox', { name: 'Conditions' })))
     await userEvent.click(screen.getByRole('button', { name: 'Submit' }))
 
-    await waitFor(() => expect(screen.queryByText('Choose a state.')).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByText('Pick a condition.')).not.toBeInTheDocument())
   })
 
   it('counts an unticked box as empty, also after it was ticked', async () => {
@@ -241,7 +241,7 @@ describe('AxisField', () => {
   it('requires a name for a requiredMessage', () => {
     expect(
       // @ts-expect-error A `requiredMessage` belongs to a field with a `name`, which is in an Ant Design form.
-      <AxisField label="Name" help="Letters and digits." requiredMessage="Enter a name.">
+      <AxisField label="Headline" help="Letters and digits." requiredMessage="Type a headline.">
         <Input />
       </AxisField>,
     ).toBeDefined()
@@ -250,7 +250,7 @@ describe('AxisField', () => {
   it('requires help', () => {
     expect(
       // @ts-expect-error `help` is required on a platform field, see docs/reference/frontend.md#platform-field-help.
-      <AxisField label="Name" name="name">
+      <AxisField label="Headline" name="name">
         <Input />
       </AxisField>,
     ).toBeDefined()
@@ -262,12 +262,15 @@ describe('AxisField message look', () => {
 
   async function renderEmptyRequired() {
     renderForm(
-      <AxisField label="Name" help="Letters and digits." name="name" requiredMessage="Enter a name.">
+      <AxisField label="Headline" help="Letters and digits." name="name" requiredMessage="Type a headline.">
         <Input />
       </AxisField>,
     )
     await userEvent.click(screen.getByRole('button', { name: 'Submit' }))
-    return { input: screen.getByRole('textbox', { name: 'Name' }), message: await screen.findByText('Enter a name.') }
+    return {
+      input: screen.getByRole('textbox', { name: 'Headline' }),
+      message: await screen.findByText('Type a headline.'),
+    }
   }
 
   it('draws a rule error after its input, 4px under it, in a 14px font on a 20px line', async () => {
@@ -291,7 +294,13 @@ describe('AxisField message look', () => {
 
 describe('AxisField status', () => {
   const nameField = (status?: AxisFieldStatus) => (
-    <AxisField label="Name" help="Letters and digits." name="name" requiredMessage="Enter a name." status={status}>
+    <AxisField
+      label="Headline"
+      help="Letters and digits."
+      name="name"
+      requiredMessage="Type a headline."
+      status={status}
+    >
       <Input />
     </AxisField>
   )
@@ -299,7 +308,7 @@ describe('AxisField status', () => {
   it('shows a running status as a busy input in a validating form item', () => {
     renderForm(nameField({ state: 'running' }))
 
-    const input = screen.getByRole('textbox', { name: 'Name' })
+    const input = screen.getByRole('textbox', { name: 'Headline' })
     expect(input).toHaveAttribute('aria-busy', 'true')
     expect(isFieldValidating(input)).toBe(true)
     expect(validatingIcon(input)).not.toBeNull()
@@ -307,13 +316,13 @@ describe('AxisField status', () => {
 
   it('keeps the same input as its status changes, so typing into it is not interrupted', () => {
     const { rerender } = renderForm(nameField({ state: 'idle' }))
-    const input = screen.getByRole('textbox', { name: 'Name' })
+    const input = screen.getByRole('textbox', { name: 'Headline' })
 
     rerender(formTree(nameField({ state: 'running' })))
     rerender(formTree(nameField({ state: 'passed', message: 'Name is free.' })))
     rerender(formTree(nameField({ state: 'refused', message: 'That name is taken.' })))
 
-    expect(screen.getByRole('textbox', { name: 'Name' })).toBe(input)
+    expect(screen.getByRole('textbox', { name: 'Headline' })).toBe(input)
   })
 
   it('announces a passed status and shows its text nowhere else, with no error on the field', () => {
@@ -321,21 +330,21 @@ describe('AxisField status', () => {
 
     expect(within(screen.getByRole('status')).getByText('Name is free.')).toBeInTheDocument()
     expect(screen.getAllByText('Name is free.')).toHaveLength(1)
-    expect(hasFieldError(screen.getByRole('textbox', { name: 'Name' }))).toBe(false)
+    expect(hasFieldError(screen.getByRole('textbox', { name: 'Headline' }))).toBe(false)
   })
 
   it('shows a refused status as the error of the field', () => {
     renderForm(nameField({ state: 'refused', message: 'That name is taken.' }))
 
     expect(screen.getByText('That name is taken.')).toBeInTheDocument()
-    expect(hasFieldError(screen.getByRole('textbox', { name: 'Name' }))).toBe(true)
+    expect(hasFieldError(screen.getByRole('textbox', { name: 'Headline' }))).toBe(true)
   })
 
   it('shows a failed status as the warning of the field', () => {
     renderForm(nameField({ state: 'failed', message: 'Names could not be checked.' }))
 
     expect(screen.getByText('Names could not be checked.')).toBeInTheDocument()
-    const input = screen.getByRole('textbox', { name: 'Name' })
+    const input = screen.getByRole('textbox', { name: 'Headline' })
     expect(hasFieldWarning(input)).toBe(true)
     expect(hasFieldError(input)).toBe(false)
   })
@@ -343,15 +352,15 @@ describe('AxisField status', () => {
   it('replaces a rule error with a refused status, and brings the rule error back when the status goes', async () => {
     const { rerender } = renderForm(nameField())
     await userEvent.click(screen.getByRole('button', { name: 'Submit' }))
-    expect(await screen.findByText('Enter a name.')).toBeInTheDocument()
+    expect(await screen.findByText('Type a headline.')).toBeInTheDocument()
 
     rerender(formTree(nameField({ state: 'refused', message: 'That name is taken.' })))
     expect(screen.getByText('That name is taken.')).toBeInTheDocument()
-    expect(screen.queryByText('Enter a name.')).not.toBeInTheDocument()
+    expect(screen.queryByText('Type a headline.')).not.toBeInTheDocument()
 
     rerender(formTree(nameField()))
     await userEvent.click(screen.getByRole('button', { name: 'Submit' }))
-    expect(await screen.findByText('Enter a name.')).toBeInTheDocument()
+    expect(await screen.findByText('Type a headline.')).toBeInTheDocument()
   })
 
   it('starts at its initial value and returns to it on reset', async () => {
@@ -361,14 +370,14 @@ describe('AxisField status', () => {
         <ConfigProvider theme={{ token: { motion: false } }}>
           <TextProvider catalogs={catalogs} development={false}>
             <Form layout="vertical" onFinish={finish}>
-              <AxisField label="Name" help="Letters and digits." name="name" initialValue="Contoso">
+              <AxisField label="Headline" help="Letters and digits." name="name" initialValue="Contoso">
                 <Input />
               </AxisField>
               <button type="submit">Submit</button>
               <Form.Item shouldUpdate noStyle>
                 {(form) => (
                   <button type="button" onClick={() => form.resetFields()}>
-                    Reset
+                    Revert
                   </button>
                 )}
               </Form.Item>
@@ -377,13 +386,13 @@ describe('AxisField status', () => {
         </ConfigProvider>
       </ThemeModeProvider>,
     )
-    const input = screen.getByRole('textbox', { name: 'Name' })
+    const input = screen.getByRole('textbox', { name: 'Headline' })
     expect(input).toHaveValue('Contoso')
 
     await userEvent.clear(input)
     await userEvent.type(input, 'Fabrikam')
-    await userEvent.click(screen.getByRole('button', { name: 'Reset' }))
-    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('Contoso')
+    await userEvent.click(screen.getByRole('button', { name: 'Revert' }))
+    expect(screen.getByRole('textbox', { name: 'Headline' })).toHaveValue('Contoso')
 
     await userEvent.click(screen.getByRole('button', { name: 'Submit' }))
     await waitFor(() => expect(finish).toHaveBeenCalledTimes(1))
@@ -393,7 +402,7 @@ describe('AxisField status', () => {
   it('takes no status outside a form', () => {
     expect(
       // @ts-expect-error A field outside a form takes no `status`: its form item does not draw one.
-      <AxisField label="Name" help="Letters and digits." status={{ state: 'running' }}>
+      <AxisField label="Headline" help="Letters and digits." status={{ state: 'running' }}>
         <Input value="" onChange={() => {}} />
       </AxisField>,
     ).toBeDefined()
@@ -419,12 +428,12 @@ function renderOutside(field: React.ReactNode) {
 describe('AxisField outside a form', () => {
   it('names the input by its label and describes it by its help', () => {
     renderOutside(
-      <AxisField label="Name" help="Letters and digits.">
+      <AxisField label="Headline" help="Letters and digits.">
         <Input value="Orders" onChange={() => {}} />
       </AxisField>,
     )
 
-    const input = screen.getByRole('textbox', { name: 'Name' })
+    const input = screen.getByRole('textbox', { name: 'Headline' })
     expect(input).toHaveAccessibleDescription('Letters and digits.')
     expect(screen.getByText('Letters and digits.')).toBeVisible()
   })
@@ -434,7 +443,7 @@ describe('AxisField outside a form', () => {
     function Held() {
       const [value, setValue] = useState('')
       return (
-        <AxisField label="Name" help="Letters and digits.">
+        <AxisField label="Headline" help="Letters and digits.">
           <Input
             value={value}
             onChange={(event) => {
@@ -447,76 +456,76 @@ describe('AxisField outside a form', () => {
     }
     renderOutside(<Held />)
 
-    await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'ab')
+    await userEvent.type(screen.getByRole('textbox', { name: 'Headline' }), 'ab')
 
     expect(changed).toHaveBeenLastCalledWith('ab')
-    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('ab')
+    expect(screen.getByRole('textbox', { name: 'Headline' })).toHaveValue('ab')
   })
 
   it('keeps the id the input has', () => {
     renderOutside(
-      <AxisField label="Name" help="Letters and digits.">
+      <AxisField label="Headline" help="Letters and digits.">
         <Input id="own-id" value="" onChange={() => {}} />
       </AxisField>,
     )
 
-    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveAttribute('id', 'own-id')
+    expect(screen.getByRole('textbox', { name: 'Headline' })).toHaveAttribute('id', 'own-id')
   })
 
   it('draws no help and gives no description when the help is empty', () => {
     renderOutside(
-      <AxisField label="Name" help="">
+      <AxisField label="Headline" help="">
         <Input value="" onChange={() => {}} />
       </AxisField>,
     )
 
-    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveAccessibleDescription('')
+    expect(screen.getByRole('textbox', { name: 'Headline' })).toHaveAccessibleDescription('')
   })
 
   it('keeps the description the input has beside its help', () => {
     renderOutside(
       <>
         <span id="own-note">Shown in the list.</span>
-        <AxisField label="Name" help="Letters and digits.">
+        <AxisField label="Headline" help="Letters and digits.">
           <Input aria-describedby="own-note" value="" onChange={() => {}} />
         </AxisField>
       </>,
     )
 
-    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveAccessibleDescription(
+    expect(screen.getByRole('textbox', { name: 'Headline' })).toHaveAccessibleDescription(
       'Letters and digits. Shown in the list.',
     )
   })
 
   it('marks a required field with * after its label and aria-required on its input, and the label still names it', () => {
     renderOutside(
-      <AxisField label="Name" help="Letters and digits." required>
+      <AxisField label="Headline" help="Letters and digits." required>
         <Input value="" onChange={() => {}} />
       </AxisField>,
     )
 
-    const input = screen.getByRole('textbox', { name: 'Name' })
+    const input = screen.getByRole('textbox', { name: 'Headline' })
     expect(input).toHaveAttribute('aria-required', 'true')
     expect(screen.getByText('*')).toBeInTheDocument()
     expect(screen.getByText('*')).toHaveAttribute('aria-hidden', 'true')
-    expect(screen.getByText('*').closest('label')).toHaveTextContent(/^Name\*$/)
+    expect(screen.getByText('*').closest('label')).toHaveTextContent(/^Headline\*$/)
   })
 
   it('marks no field required unless it says so', () => {
     renderOutside(
-      <AxisField label="Name" help="Letters and digits.">
+      <AxisField label="Headline" help="Letters and digits.">
         <Input value="" onChange={() => {}} />
       </AxisField>,
     )
 
-    expect(screen.getByRole('textbox', { name: 'Name' })).not.toHaveAttribute('aria-required')
+    expect(screen.getByRole('textbox', { name: 'Headline' })).not.toHaveAttribute('aria-required')
     expect(screen.queryByText('*')).not.toBeInTheDocument()
   })
 
   it('leaves the marking of a field in a form to its requiredMessage', () => {
     expect(
       // @ts-expect-error A field with a `name` is marked required by its `requiredMessage`, not by `required`.
-      <AxisField label="Name" help="Letters and digits." name="name" required>
+      <AxisField label="Headline" help="Letters and digits." name="name" required>
         <Input />
       </AxisField>,
     ).toBeDefined()
@@ -526,26 +535,26 @@ describe('AxisField outside a form', () => {
 describe('AxisField error outside a form', () => {
   it('draws the error under the input, marks the input in error and puts the error first in its description', () => {
     renderOutside(
-      <AxisField label="Name" help="Letters and digits." error="Enter a name.">
+      <AxisField label="Headline" help="Letters and digits." error="Type a headline.">
         <Input value="" onChange={() => {}} />
       </AxisField>,
     )
 
-    const input = screen.getByRole('textbox', { name: 'Name' })
-    expect(screen.getByText('Enter a name.')).toBeVisible()
+    const input = screen.getByRole('textbox', { name: 'Headline' })
+    expect(screen.getByText('Type a headline.')).toBeVisible()
     expect(input).toHaveAttribute('aria-invalid', 'true')
     expect(hasErrorStatus(input)).toBe(true)
-    expect(input).toHaveAccessibleDescription('Enter a name. Letters and digits.')
+    expect(input).toHaveAccessibleDescription('Type a headline. Letters and digits.')
   })
 
   it('marks no input and draws no error while the field has none', () => {
     renderOutside(
-      <AxisField label="Name" help="Letters and digits.">
+      <AxisField label="Headline" help="Letters and digits.">
         <Input value="" onChange={() => {}} />
       </AxisField>,
     )
 
-    const input = screen.getByRole('textbox', { name: 'Name' })
+    const input = screen.getByRole('textbox', { name: 'Headline' })
     expect(input).not.toHaveAttribute('aria-invalid')
     expect(hasErrorStatus(input)).toBe(false)
     expect(input).toHaveAccessibleDescription('Letters and digits.')
@@ -553,7 +562,7 @@ describe('AxisField error outside a form', () => {
 
   it('takes the error and its mark away once the caller drops the error', () => {
     const field = (error?: string) => (
-      <AxisField label="Name" help="Letters and digits." error={error}>
+      <AxisField label="Headline" help="Letters and digits." error={error}>
         <Input value="Orders" onChange={() => {}} />
       </AxisField>
     )
@@ -563,7 +572,7 @@ describe('AxisField error outside a form', () => {
     rerender(outsideTree(field()))
 
     expect(screen.queryByText('Use a shorter name.')).toBeNull()
-    expect(screen.getByRole('textbox', { name: 'Name' })).not.toHaveAttribute('aria-invalid')
+    expect(screen.getByRole('textbox', { name: 'Headline' })).not.toHaveAttribute('aria-invalid')
   })
 })
 
@@ -572,30 +581,30 @@ describe('AxisField input width', () => {
   const inputs = [
     {
       kind: 'a select',
-      input: <Select options={[{ value: 'open', label: 'Open' }]} onChange={() => {}} />,
+      input: <Select options={[{ value: 'open', label: 'Unlocked' }]} onChange={() => {}} />,
       role: 'combobox',
-      name: 'Status',
+      name: 'Priority',
       root: inputRoot,
     },
     {
       kind: 'a number box',
       input: <InputNumber onChange={() => {}} />,
       role: 'spinbutton',
-      name: 'Status',
+      name: 'Priority',
       root: inputRoot,
     },
     {
       kind: 'a text box',
       input: <Input onChange={() => {}} />,
       role: 'textbox',
-      name: 'Status',
+      name: 'Priority',
       root: (control: HTMLElement) => control,
     },
     {
       kind: 'a date picker',
       input: <DatePicker onChange={() => {}} />,
       role: 'textbox',
-      name: 'Status',
+      name: 'Priority',
       root: inputRoot,
     },
     {
@@ -603,23 +612,23 @@ describe('AxisField input width', () => {
       input: (
         <Space.Compact>
           <Select
-            options={[{ value: 'open', label: 'Open' }]}
-            aria-label="Status"
+            options={[{ value: 'open', label: 'Unlocked' }]}
+            aria-label="Priority"
             style={{ flex: 1 }}
             onChange={() => {}}
           />
-          <AxisButton role="secondary">Open</AxisButton>
+          <AxisButton role="secondary">Unlocked</AxisButton>
         </Space.Compact>
       ),
       role: 'combobox',
-      name: 'Status',
+      name: 'Priority',
       root: compactGroupOf,
     },
   ]
 
   it.each(inputs)('makes $kind as wide as the field inside a form', ({ input, role, name, root }) => {
     renderForm(
-      <AxisField label="Status" help="Pick one." name="status">
+      <AxisField label="Priority" help="Pick one." name="status">
         {input}
       </AxisField>,
     )
@@ -629,7 +638,7 @@ describe('AxisField input width', () => {
 
   it.each(inputs)('makes $kind as wide as the field outside a form', ({ input, role, name, root }) => {
     renderOutside(
-      <AxisField label="Status" help="Pick one.">
+      <AxisField label="Priority" help="Pick one.">
         {input}
       </AxisField>,
     )
@@ -653,19 +662,19 @@ describe('AxisField input that keeps its own width', () => {
       kind: 'a checkbox',
       input: <Checkbox />,
       role: 'checkbox',
-      name: 'Status',
+      name: 'Priority',
       root: inputRoot,
       formProps: { valuePropName: 'checked' },
     },
     {
       kind: 'a radio group',
       input: (
-        <Radio.Group aria-label="Status">
-          <Radio value="open">Open</Radio>
+        <Radio.Group aria-label="Priority">
+          <Radio value="open">Unlocked</Radio>
         </Radio.Group>
       ),
       role: 'radiogroup',
-      name: 'Status',
+      name: 'Priority',
       root: inputRoot,
       formProps: {},
     },
@@ -673,7 +682,7 @@ describe('AxisField input that keeps its own width', () => {
       kind: 'a switch',
       input: <Switch />,
       role: 'switch',
-      name: 'Status',
+      name: 'Priority',
       root: inputRoot,
       formProps: { valuePropName: 'checked' },
     },
@@ -693,7 +702,7 @@ describe('AxisField input that keeps its own width', () => {
 
   it.each(boxes)('keeps $kind its own width inside a form', ({ input, role, name, root, formProps }) => {
     renderForm(
-      <AxisField label="Status" help="Pick one." name="status" {...formProps}>
+      <AxisField label="Priority" help="Pick one." name="status" {...formProps}>
         {input}
       </AxisField>,
     )
@@ -703,7 +712,7 @@ describe('AxisField input that keeps its own width', () => {
 
   it.each(boxes)('keeps $kind its own width outside a form', ({ input, role, name, root }) => {
     renderOutside(
-      <AxisField label="Status" help="Pick one.">
+      <AxisField label="Priority" help="Pick one.">
         {input}
       </AxisField>,
     )

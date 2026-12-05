@@ -15,10 +15,10 @@ const icons: Record<AlertKind, string> = {
 
 describe.each(Object.entries(icons) as [AlertKind, string][])('the %s message', (kind, icon) => {
   it('is the alert role, holds its message and shows the kind icon', () => {
-    render(<AxisAlert kind={kind} message="Saved" />)
+    render(<AxisAlert kind={kind} message="Kept" />)
 
     const alert = screen.getByRole('alert')
-    expect(alert).toHaveTextContent('Saved')
+    expect(alert).toHaveTextContent('Kept')
     expect(within(alert).getByRole('img', { name: icon, hidden: true })).toBeInTheDocument()
   })
 })
@@ -65,7 +65,7 @@ describe.each(['light', 'dark'] as const)('the icon colour in %s mode', (mode) =
     for (const kind of Object.keys(icons) as AlertKind[]) {
       const { unmount } = render(
         <ConfigProvider theme={antThemeFor(mode)}>
-          <AxisAlert kind={kind} message="Saved" />
+          <AxisAlert kind={kind} message="Kept" />
         </ConfigProvider>,
       )
       const alert = screen.getByRole('alert')

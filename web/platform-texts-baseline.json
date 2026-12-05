@@ -1111,8 +1111,6 @@
   "src/pages/studioNavigation.test.tsx": ["Entities"],
   "src/pages/triggerSchema.test.tsx": ["Add"],
   "src/platform/AcceptTermsField.test.tsx": ["Privacy policy", "Send", "Terms of service"],
-  "src/platform/ActionBar.test.tsx": ["Discard", "More actions", "Publish…", "Run", "Save", "Start", "Validate"],
-  "src/platform/Announcement.test.tsx": ["Saved"],
   "src/platform/AppSwitcher.test.tsx": [
     "Billing",
     "Operator console",
@@ -1122,34 +1120,6 @@
     "Tools",
     "Users"
   ],
-  "src/platform/AxisAlert.test.tsx": ["Saved"],
-  "src/platform/AxisButton.test.tsx": [
-    "Account",
-    "Added",
-    "Cell",
-    "Decision",
-    "Delete",
-    "Discard",
-    "More actions",
-    "Page",
-    "Rename",
-    "Step",
-    "Validate"
-  ],
-  "src/platform/AxisCheckboxField.test.tsx": ["Active"],
-  "src/platform/AxisChoiceField.test.tsx": ["None", "Plan"],
-  "src/platform/AxisField.test.tsx": [
-    "Choose a file.",
-    "Choose a state.",
-    "Enter a name.",
-    "Name",
-    "Note",
-    "Reset",
-    "States"
-  ],
-  "src/platform/AxisFieldGroup.test.tsx": ["Add row"],
-  "src/platform/AxisForm.test.tsx": ["Save"],
-  "src/platform/BodyView.test.tsx": ["JSON", "Table"],
   "src/platform/CardPage.test.tsx": [
     "Axis",
     "Body",
@@ -1168,7 +1138,6 @@
     "The chart could not be loaded."
   ],
   "src/platform/ChildCollectionTable.test.tsx": ["Add row", "Delete row", "Description"],
-  "src/platform/ChoiceActions.test.tsx": ["Manage saved inputs…", "Saved input"],
   "src/platform/ConsolePublishing.test.tsx": [
     "Actions",
     "Application",
@@ -1188,7 +1157,6 @@
     "The publishing could not be loaded.",
     "Undo"
   ],
-  "src/platform/CopyableId.test.tsx": ["Copied", "Copy"],
   "src/platform/DetailWidget.test.tsx": [
     "Add row",
     "Not set",
@@ -1201,8 +1169,6 @@
     "Title",
     "Yes"
   ],
-  "src/platform/DialogFooter.test.tsx": ["Cancel", "Delete"],
-  "src/platform/FieldInput.test.tsx": ["Clear"],
   "src/platform/FileInput.test.tsx": [
     "The file could not be uploaded.",
     "The file is too large.",
@@ -1213,8 +1179,6 @@
   "src/platform/NotificationBell.test.tsx": ["Mark all read", "Notifications", "Unread"],
   "src/platform/PageLayout.test.tsx": ["Activate…", "Live", "More actions", "Note", "Release", "Users"],
   "src/platform/ReadOnlyBanner.test.tsx": ["Open billing page", "Page", "This workspace is read-only."],
-  "src/platform/ResizeHandle.test.tsx": ["Resize panel"],
-  "src/platform/SectionParts.test.tsx": ["Add", "Add field", "Clear", "Fields", "Live", "Refresh", "Tenant"],
   "src/platform/Shell.test.tsx": [
     "AI requests",
     "All",
@@ -1259,8 +1223,6 @@
     "Send",
     "The templates could not be loaded. You can start from Blank."
   ],
-  "src/platform/StateBadge.test.tsx": ["Done"],
-  "src/platform/StatusTag.test.tsx": ["Added"],
   "src/platform/TableWidget.test.tsx": [
     "Actions",
     "Back",
@@ -1297,9 +1259,7 @@
     "Value",
     "Yes"
   ],
-  "src/platform/TermList.test.tsx": ["End", "Start"],
   "src/platform/UserMenu.test.tsx": ["Sign in", "Sign out", "Studio"],
-  "src/platform/ValueTable.test.tsx": ["1 field", "1 item", "Empty", "Hidden"],
   "src/platform/WidgetTree.test.tsx": [
     "No open tasks.",
     "No records yet.",
