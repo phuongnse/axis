@@ -5,6 +5,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import type { CurrentUser } from '../platform/currentUser'
 import type { NotificationPage } from '../platform/notifications'
 import { ThemeModeProvider } from '../platform/theme'
+import { text, textPattern } from '../test/texts'
 import { PlatformContext, type Platform } from './context'
 import { PlatformShellRoute } from './PlatformShellRoute'
 
@@ -46,7 +47,7 @@ const notices: NotificationPage = {
     {
       id: 'n1',
       releaseId: null,
-      subject: 'Emails are held until tomorrow',
+      subject: text('notices.emailsHeld.subject'),
       body: 'This tenant has sent its 100 emails for today.',
       open: null,
       read: false,
@@ -104,7 +105,9 @@ describe('PlatformShellRoute', () => {
     stubApi(user)
     renderShell()
 
-    expect(await screen.findByRole('button', { name: 'Notifications, 1 unread' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('button', { name: text('shell.notifications.named', { count: 1 }) }),
+    ).toBeInTheDocument()
   })
 
   it('shows no bell and never asks for notices for another user', async () => {
@@ -113,7 +116,7 @@ describe('PlatformShellRoute', () => {
 
     expect(await screen.findByRole('button', { name: /Ada Admin/ })).toBeInTheDocument()
     await waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/sites', expect.anything()))
-    expect(screen.queryByRole('button', { name: /^Notifications/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: textPattern('shell.notifications.label') })).toBeNull()
     expect(fetchMock.mock.calls.filter(([input]) => String(input).startsWith('/api/notifications'))).toEqual([])
   })
 
@@ -121,8 +124,10 @@ describe('PlatformShellRoute', () => {
     const fetchMock = stubApi(user)
     renderShell()
 
-    expect(await screen.findByRole('button', { name: 'Notifications, 1 unread' })).toBeInTheDocument()
-    expect(await screen.findByRole('button', { name: 'Switch to' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('button', { name: text('shell.notifications.named', { count: 1 }) }),
+    ).toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: text('shell.appSwitcher.label') })).toBeInTheDocument()
     expect(fetchMock.mock.calls.filter(([input]) => String(input) === '/api/me')).toHaveLength(1)
   })
 })

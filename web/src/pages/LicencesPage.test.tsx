@@ -7,6 +7,7 @@ import { axisLicenceUrl, axisSourceUrl, type Licences } from '../platform/licenc
 import { expectTitleAloneInBand } from '../test/pageBand'
 import { isSignInNeeded } from '../platform/signInNeeded'
 import { TextProvider } from '../platform/TextProvider'
+import { text } from '../test/texts'
 import { PlatformContext, type Platform } from './context'
 import { LicencesPage } from './LicencesPage'
 
@@ -86,7 +87,7 @@ describe('LicencesPage', () => {
 
     await screen.findByText('react')
 
-    expectTitleAloneInBand('Open source licences')
+    expectTitleAloneInBand(text('shell.licences.title'))
   })
 
   it('shows names and licences without versions to an anonymous visitor, and never asks to sign in', async () => {
@@ -99,9 +100,9 @@ describe('LicencesPage', () => {
     expect(screen.getByText('MIT')).toBeInTheDocument()
     expect(screen.getByText('PostgreSQL')).toBeInTheDocument()
     expect(screen.queryByText('19.0.0')).not.toBeInTheDocument()
-    expect(screen.queryByRole('columnheader', { name: 'Version' })).not.toBeInTheDocument()
-    expect(link("Axis's source code")).toHaveAttribute('href', axisSourceUrl)
-    expect(link('Read the licence text')).toHaveAttribute('href', axisLicenceUrl)
+    expect(screen.queryByRole('columnheader', { name: text('shell.licences.version') })).not.toBeInTheDocument()
+    expect(link(text('shell.licences.source'))).toHaveAttribute('href', axisSourceUrl)
+    expect(link(text('shell.licences.licenceText'))).toHaveAttribute('href', axisLicenceUrl)
     expect(link('MIT')).toHaveAttribute('href', 'https://spdx.org/licenses/MIT.html')
     expect(isSignInNeeded()).toBe(false)
     expect(fetchMock).toHaveBeenCalledWith('/licences.json', expect.anything())
@@ -117,8 +118,8 @@ describe('LicencesPage', () => {
 
     expect(await screen.findByText('19.0.0')).toBeInTheDocument()
     expect(screen.getByText('2.0.0')).toBeInTheDocument()
-    expect(screen.getAllByRole('columnheader', { name: 'Version' })).toHaveLength(2)
-    expect(link("Axis's source code")).toHaveAttribute('href', `${axisSourceUrl}/tree/749b198abc`)
+    expect(screen.getAllByRole('columnheader', { name: text('shell.licences.version') })).toHaveLength(2)
+    expect(link(text('shell.licences.source'))).toHaveAttribute('href', `${axisSourceUrl}/tree/749b198abc`)
   })
 
   it('links the repository root when the version names no commit', async () => {
@@ -127,7 +128,7 @@ describe('LicencesPage', () => {
     renderPage()
 
     await screen.findByText('19.0.0')
-    expect(link("Axis's source code")).toHaveAttribute('href', axisSourceUrl)
+    expect(link(text('shell.licences.source'))).toHaveAttribute('href', axisSourceUrl)
   })
 
   it('filters both lists by name or licence', async () => {
@@ -135,15 +136,17 @@ describe('LicencesPage', () => {
     renderPage()
     await screen.findByText('react')
 
-    await userEvent.type(screen.getByRole('textbox', { name: 'Search by package name or licence' }), 'postgres')
+    await userEvent.type(screen.getByRole('textbox', { name: text('shell.licences.search') }), 'postgres')
 
     expect(screen.queryByText('react')).not.toBeInTheDocument()
     expect(screen.getByText('Npgsql')).toBeInTheDocument()
 
-    await userEvent.clear(screen.getByRole('textbox', { name: 'Search by package name or licence' }))
-    await userEvent.type(screen.getByRole('textbox', { name: 'Search by package name or licence' }), 'mit')
+    await userEvent.clear(screen.getByRole('textbox', { name: text('shell.licences.search') }))
+    await userEvent.type(screen.getByRole('textbox', { name: text('shell.licences.search') }), 'mit')
 
-    expect(within(screen.getByRole('region', { name: 'npm packages' })).getByText('react')).toBeInTheDocument()
+    expect(
+      within(screen.getByRole('region', { name: text('shell.licences.npm') })).getByText('react'),
+    ).toBeInTheDocument()
     expect(screen.queryByText('Npgsql')).not.toBeInTheDocument()
   })
 
@@ -166,8 +169,8 @@ describe('LicencesPage', () => {
     renderPage(`/licences?npm.filter=${filter}`)
 
     await screen.findByText('react')
-    const npm = screen.getByRole('region', { name: 'npm packages' })
-    const nuget = screen.getByRole('region', { name: 'NuGet packages' })
+    const npm = screen.getByRole('region', { name: text('shell.licences.npm') })
+    const nuget = screen.getByRole('region', { name: text('shell.licences.nuget') })
     expect(within(npm).getByText('react')).toBeInTheDocument()
     expect(within(npm).queryByText('vite')).not.toBeInTheDocument()
     expect(within(nuget).getByText('Npgsql')).toBeInTheDocument()
@@ -179,7 +182,7 @@ describe('LicencesPage', () => {
     renderPage()
     await screen.findByText('react')
 
-    for (const name of ['npm packages', 'NuGet packages']) {
+    for (const name of [text('shell.licences.npm'), text('shell.licences.nuget')]) {
       expect(within(screen.getByRole('region', { name })).getByRole('heading', { level: 2, name })).toBeVisible()
     }
     expect(screen.getAllByRole('separator')).toHaveLength(1)
@@ -190,9 +193,9 @@ describe('LicencesPage', () => {
     renderPage()
     await screen.findByText('react')
 
-    const parent = link('Read the licence text').parentElement!
+    const parent = link(text('shell.licences.licenceText')).parentElement!
 
-    expect(link("Axis's source code").parentElement).toBe(parent)
+    expect(link(text('shell.licences.source')).parentElement).toBe(parent)
   })
 
   it('shows an error when the list fails for a reason other than 401', async () => {
@@ -204,7 +207,7 @@ describe('LicencesPage', () => {
     renderPage()
 
     await waitFor(() =>
-      expect(screen.getByTestId('licences-error')).toHaveTextContent('The licences could not be loaded.'),
+      expect(screen.getByTestId('licences-error')).toHaveTextContent(text('shell.licences.loadFailed')),
     )
     expect(screen.queryByText('react')).not.toBeInTheDocument()
   })
