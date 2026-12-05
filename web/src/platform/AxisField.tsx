@@ -210,11 +210,6 @@ function FormField({
         ...(rules ?? []),
       ]}
       {...statusItemProps(status)}
-      extra={
-        status === undefined ? undefined : (
-          <Announcement>{status.state === 'passed' ? status.message : undefined}</Announcement>
-        )
-      }
     >
       {/* Ant Design gives the one child of a named item its value, its change handler and its accessibility props. */}
       <HelpedInput help={help} input={children} onChange={children.props.onChange} status={status} />
@@ -242,7 +237,9 @@ function FieldInputFrame({ own, children }: { own: boolean; children: ReactNode 
 /**
  * The help and the input under the label, and the error under the input. The error goes first in the input's
  * description, then the help, as the form's field does with Ant Design's error. An input that fills the field goes in
- * a wrapper that `fieldRules` sizes.
+ * a wrapper that `fieldRules` sizes. A field with a status also carries the hidden live region that announces a passed
+ * status. It is not in `Form.Item`'s `extra`, because Ant Design reserves a 24px line there even when the region is
+ * hidden, see docs/reference/shared-widgets.md#the-rule.
  */
 const HelpedInput = forwardRef(function HelpedInput(
   { help, input, status, error, 'aria-describedby': described, ...control }: HelpedInputProps,
@@ -288,6 +285,7 @@ const HelpedInput = forwardRef(function HelpedInput(
           {error}
         </div>
       )}
+      {status !== undefined && <Announcement>{status.state === 'passed' ? status.message : undefined}</Announcement>}
     </>
   )
 })
