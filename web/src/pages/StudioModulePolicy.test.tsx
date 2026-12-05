@@ -35,7 +35,7 @@ describe('StudioModulePolicy', () => {
     for (const index of [0, 1]) {
       const grant = screen.getByTestId(`studio-module-policy-grant-${index}`)
       const group = within(grant).getByRole('group', {
-        name: text('shell.table.rowActions'),
+        name: text('shell.studio.field.policy.grants.actions'),
         description: platformEnglish['shell.studio.field.policy.grants.actions.help'],
       })
       expect(within(group).getByRole('checkbox', { name: 'read' })).toBeChecked()
@@ -45,7 +45,7 @@ describe('StudioModulePolicy', () => {
   it('sends the grant its new actions when an action is ticked', async () => {
     const onChange = renderPolicy()
     const group = within(screen.getByTestId('studio-module-policy-grant-1')).getByRole('group', {
-      name: text('shell.table.rowActions'),
+      name: text('shell.studio.field.policy.grants.actions'),
     })
 
     await userEvent.click(within(group).getByRole('checkbox', { name: 'export' }))

@@ -338,7 +338,7 @@ describe.each(['light', 'dark'])('StudioPolicyMatrixTable in %s mode', (mode) =>
 
     for (const grant of screen.getAllByTestId('studio-matrix-own-grant')) {
       const group = within(grant).getByRole('group', {
-        name: text('shell.table.rowActions'),
+        name: text('shell.studio.field.policy.grants.actions'),
         description: platformEnglish['shell.studio.field.policy.grants.actions.help'],
       })
       expect(within(group).getByRole('checkbox', { name: 'read' })).toBeInTheDocument()
