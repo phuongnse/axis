@@ -621,16 +621,23 @@ Each suite writes a JUnit file to `artifacts/test-results/`, and the E2E run wri
 | `e2e-directory-server-<offset>.log` | A spec's directory server, by its port offset |
 
 `scripts/test-report.mjs` then writes the test summary for the job. When every suite passed, the summary
-starts with one line. It gives the tests passed, the total time and the suites skipped as not affected by
-the change. The per-suite table sits in a collapsed block below that line.
+starts with one line. It gives the tests passed, the count of flaky tests in parentheses when there are any,
+the total time and the suites skipped as not affected by the change. The per-suite table sits in a collapsed block
+below that line.
+
+A flaky test passed on its second try, so it counts as passed. When a test is flaky, the summary lists it
+under `### Flaky tests`, each with the first error of its failed try. The list comes after the one line of
+a passing run, and after the failed tests of a failing run.
 
 When a suite has failed tests or wrote no results file, the failed tests come first, each with its
 `file:line`. The per-suite table follows them and stays open.
 
 Every summary ends with a collapsed list of the job's five slowest test cases. It gives each case's name,
-suite and time from its JUnit file. On GitHub Actions the summary goes to the job summary, and each failed
-test becomes an error annotation.
+suite and time from its JUnit file. On GitHub Actions the summary goes to the job summary, each failed
+test becomes an error annotation, and each flaky test becomes a warning annotation.
 
+- **The flaky block.** Before the failure block, each flaky test gets its title, its `file:line` and up to 20
+  lines of the error of its first failed try. It has no page snapshot.
 - **The failure block.** At the end of each test check's output, after any logs, each failed test gets
   its title, its `file:line` and up to 20 lines of its error, without stack frames. A browser test also
   gets up to 40 lines of its page snapshot. A suite that wrote no results file gets one line. The block
@@ -649,9 +656,10 @@ A failure names the scenario and the step. To run them by hand, run
 
 ### Flaky tests
 
-- **A second run for browser tests.** _(planned, #5460)_ A Playwright test that fails runs once more
-  in its check, on CI and in NexKit's checks. A pass on that run passes the check, and the report lists
-  the test as flaky. A failed test keeps its trace.
+- **A second run for browser tests.** A Playwright test that fails runs once more when the `CI`
+  environment variable is set, as it is on CI and in NexKit's checks. Locally each test runs once. A
+  pass on that run passes the check, and the report lists the test as flaky. A failed test keeps its
+  trace.
 - **Flaky tests become issues.** A test that passed only on its second run is recorded on a
   `nexkit:flaky` issue, one for each test, from the `<flakyFailure>` and `<flakyError>` records of its
   JUnit file. A round reads the JUnit files in each passing check's `results` and records a flaky test
