@@ -128,8 +128,8 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
     queries such as `getByLabelText`, `findAllByText` and `getByAltText`, and the text of
     `toHaveTextContent`. `web/platform-texts-baseline.json` lists, per file, the platform texts not moved
     yet, and it only shrinks, as the Playwright baseline does. A test in `web/src/test/texts.test.ts` fails
-    when the baseline names a file that does not exist, or one that is neither a test file nor under
-    `web/src/test/`.
+    when the baseline names a file that does not exist, one that is neither a test file nor under
+    `web/src/test/`, or one under `web/src/platform/`.
     - **Vitest catalogues.** The Vitest tests render with the real platform texts, not hand-written copies.
       The oxlint rule `axis/no-platform-text-catalogue` refuses an object entry in a
       `*.test.ts(x)` file or under `web/src/test/`. The entry's key is a key of `en.json`, quoted or in
