@@ -13,18 +13,20 @@ const context: UpdateProfileContext = {
   loginAction: '/update-profile?code=1',
 }
 
+const emailLabel = context.fields.find((field) => field.name === 'email')!.label
+
 describe('UpdateProfilePage', () => {
   it('shows one field per user profile field with its current value under the title', () => {
     render(<UpdateProfilePage context={context} />, { wrapper: ThemeModeProvider })
 
     expect(screen.getByText('Update your profile')).toBeInTheDocument()
     expect(screen.getByText('Contoso')).toBeInTheDocument()
-    expect(screen.getByLabelText('Email')).toHaveValue('alex.morgan@contoso.example')
-    expect(screen.getByLabelText('Email')).toHaveAttribute('type', 'email')
+    expect(screen.getByLabelText(emailLabel)).toHaveValue('alex.morgan@contoso.example')
+    expect(screen.getByLabelText(emailLabel)).toHaveAttribute('type', 'email')
     expect(screen.getByLabelText('First name')).toHaveValue('Alex')
     expect(screen.getByLabelText('First name')).toHaveAttribute('type', 'text')
     expect(screen.getByLabelText('Last name')).toHaveValue('Morgan')
-    expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: context.texts.submit })).toBeInTheDocument()
   })
 
   it('posts each field under its attribute name to the login action as a real form', () => {
@@ -52,7 +54,7 @@ describe('UpdateProfilePage', () => {
     const fields = context.fields.map((field) => (field.name === 'email' ? { ...field, readOnly: true } : field))
     render(<UpdateProfilePage context={{ ...context, fields }} />, { wrapper: ThemeModeProvider })
 
-    expect(screen.getByLabelText('Email')).toHaveAttribute('readonly')
+    expect(screen.getByLabelText(emailLabel)).toHaveAttribute('readonly')
     expect(screen.getByLabelText('First name')).not.toHaveAttribute('readonly')
   })
 
@@ -103,7 +105,7 @@ describe('UpdateProfilePage', () => {
     render(<UpdateProfilePage context={context} />, { wrapper: ThemeModeProvider })
 
     await userEvent.clear(screen.getByLabelText('First name'))
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: context.texts.submit }))
 
     await waitFor(() => expect(screen.getByText('First name is required.')).toBeInTheDocument())
     expect(submit).not.toHaveBeenCalled()
@@ -113,7 +115,7 @@ describe('UpdateProfilePage', () => {
     const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {})
     render(<UpdateProfilePage context={context} />, { wrapper: ThemeModeProvider })
 
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: context.texts.submit }))
 
     await waitFor(() => expect(submit).toHaveBeenCalledTimes(1))
   })

@@ -1,6 +1,7 @@
 import { act, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SignUpEntry } from './SignUpEntry'
+import { signUpTexts } from './texts'
 
 const id = '0190a0b0-0000-7000-8000-000000000001'
 const secret = 'c2VjcmV0'
@@ -72,7 +73,9 @@ describe('the progress page', () => {
     )
     expect(screen.getByRole('link', { name: address })).toHaveAttribute('href', address)
     expect(screen.getByTestId('steps-bar').querySelector('[aria-current]')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Sign in' })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button')).toEqual([
+      screen.getByRole('button', { name: signUpTexts.en['shell.preferences.label'] }),
+    ])
   })
 
   it('shows the delayed alert and keeps asking', async () => {

@@ -74,7 +74,7 @@ describe('FrontChannelSignOutPage', () => {
     })
 
     expect(replace).not.toHaveBeenCalled()
-    expect(screen.queryByRole('link', { name: 'Continue' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: context.texts.continue })).not.toBeInTheDocument()
   })
 
   it('links Continue to the redirect address as a way out', () => {
@@ -82,6 +82,6 @@ describe('FrontChannelSignOutPage', () => {
 
     render(<FrontChannelSignOutPage context={context} />, { wrapper: ThemeModeProvider })
 
-    expect(screen.getByRole('link', { name: 'Continue' })).toHaveAttribute('href', 'https://home.example/')
+    expect(screen.getByRole('link', { name: context.texts.continue })).toHaveAttribute('href', 'https://home.example/')
   })
 })

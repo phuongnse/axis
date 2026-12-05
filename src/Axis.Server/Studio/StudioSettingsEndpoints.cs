@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axis.Data.Audit;
 using Axis.Data.Profiles;
+using Axis.Hosting.Problems;
 using Axis.Server.Tenancy;
 using Axis.Server.Users;
 using Axis.Studio;
@@ -58,14 +59,14 @@ internal static class StudioSettingsEndpoints
 
         if (StudioFolder.ReadManifest(folder) is not { Id: { } applicationId })
         {
-            return StudioEndpoints.Problem(StatusCodes.Status409Conflict, "The application manifest has no valid id.");
+            return StudioEndpoints.Problem(ProblemTypes.StateConflict, "The application manifest has no valid id.");
         }
 
         var request = httpContext.Request;
         if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var mediaType)
             || !mediaType.MediaType.Equals("application/json", StringComparison.OrdinalIgnoreCase))
         {
-            return StudioEndpoints.Problem(StatusCodes.Status415UnsupportedMediaType, "The body must be application/json.");
+            return StudioEndpoints.Problem(ProblemTypes.UnsupportedMediaType, "The body must be application/json.");
         }
 
         bool value;
@@ -141,7 +142,7 @@ internal static class StudioSettingsEndpoints
     }
 
     private static IResult BadBody() =>
-        StudioEndpoints.Problem(StatusCodes.Status400BadRequest, "The body must be an object with a boolean autoAccept.");
+        StudioEndpoints.Problem(ProblemTypes.InvalidRequest, "The body must be an object with a boolean autoAccept.");
 }
 
 /// <summary>The application settings that live in the tenant database.</summary>

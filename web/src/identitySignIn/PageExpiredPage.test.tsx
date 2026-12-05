@@ -24,7 +24,7 @@ describe('PageExpiredPage', () => {
   it('offers Continue at the login action and Start again at the restart address', () => {
     render(<PageExpiredPage context={context} />, { wrapper: ThemeModeProvider })
 
-    expect(screen.getByRole('link', { name: 'Continue' })).toHaveAttribute('href', '/login?code=1')
+    expect(screen.getByRole('link', { name: context.texts.continue })).toHaveAttribute('href', '/login?code=1')
     expect(screen.getByRole('link', { name: 'Start again' })).toHaveAttribute('href', '/restart')
   })
 })

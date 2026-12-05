@@ -6,6 +6,7 @@ using Axis.Configuration.Packages;
 using Axis.Configuration.Releases;
 using Axis.Configuration.Storage;
 using Axis.Data;
+using Axis.Hosting.Problems;
 using Axis.Server.Http;
 using Axis.Server.Tenancy;
 using Axis.Studio;
@@ -62,7 +63,7 @@ internal static class StudioReleaseEndpoints
         var query = ListQuery<StudioReleaseListRow>.Read(httpContext.Request, _listColumns, errors);
         if (errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         // A folder without a readable manifest id has never been activated, so its history is empty.
