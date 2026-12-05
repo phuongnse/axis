@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Axis.Administration;
 using Axis.Core.Tenancy;
+using Axis.Hosting.Problems;
 using Axis.Server.Authentication;
 using Axis.Server.Http;
 using Axis.Server.Users;
@@ -96,7 +97,7 @@ internal static class TenantModelKeyEndpoints
 
         if (body is null || string.IsNullOrWhiteSpace(body.Key))
         {
-            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "The request needs a model key.");
+            return ProblemAnswer.Of(ProblemTypes.InvalidRequest, "The request needs a model key.");
         }
 
         await using var platform = writer.Open();
@@ -150,7 +151,7 @@ internal static class TenantModelKeyEndpoints
         platform.Tenants.SingleOrDefaultAsync(row => row.Id == tenantId && row.PreviewOf == null, cancellationToken);
 
     private static IResult NoModelKey() =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "This tenant has no model key.");
+        ProblemAnswer.Of(ProblemTypes.NotFound, "This tenant has no model key.");
 
     // A signed-in user from the session only, because a service account's bearer token has no right here (401), the administrator
     // role (403), the setting (403) and a tenant with a directory row that is not a preview tenant (404).

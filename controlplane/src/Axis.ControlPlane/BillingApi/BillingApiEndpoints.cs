@@ -7,6 +7,7 @@ using Axis.ControlPlane.Cells;
 using Axis.ControlPlane.Plans;
 using Axis.ControlPlane.RegionDirectory;
 using Axis.ControlPlane.Subscriptions;
+using Axis.Hosting.Problems;
 using Axis.Tenancy;
 using Npgsql;
 
@@ -82,22 +83,22 @@ internal static partial class BillingApiEndpoints
             {
                 if (move.Body.PaidThrough < DateOnly.FromDateTime(clock.GetUtcNow().UtcDateTime))
                 {
-                    return Results.Problem(statusCode: StatusCodes.Status422UnprocessableEntity, title: "The paid-through date must not be before today in UTC.");
+                    return ProblemAnswer.Of(ProblemTypes.UnprocessableValue, "The paid-through date must not be before today in UTC.");
                 }
 
                 if (move.State is "deleting" or "deleted")
                 {
-                    return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "The subscription is being deleted or is deleted.");
+                    return ProblemAnswer.Of(ProblemTypes.StateConflict, "The subscription is being deleted or is deleted.");
                 }
 
                 if (move.PlanCode is null)
                 {
-                    return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "The subscription pins no plan. Set the plan first.");
+                    return ProblemAnswer.Of(ProblemTypes.StateConflict, "The subscription pins no plan. Set the plan first.");
                 }
 
                 return await SubscriptionPaidThrough.SetAsync(move.Transaction, move.SubscriptionId, move.Body.PaidThrough, AuditActorKind.Billing, move.Client, options, clock.GetUtcNow(), cancellationToken)
                     ? null
-                    : Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "The subscription's state does not take a paid-through date.");
+                    : ProblemAnswer.Of(ProblemTypes.StateConflict, "The subscription's state does not take a paid-through date.");
             },
             cancellationToken);
 
@@ -120,9 +121,9 @@ internal static partial class BillingApiEndpoints
             {
                 if (catalogue.Find(move.Body.Code, move.Body.Version) is not { Trial: false } plan)
                 {
-                    return Results.Problem(
-                        statusCode: StatusCodes.Status422UnprocessableEntity,
-                        title: "The setting ControlPlane:Plans lists no paid plan with this code and version.");
+                    return ProblemAnswer.Of(
+                        ProblemTypes.UnprocessableValue,
+                        "The setting ControlPlane:Plans lists no paid plan with this code and version.");
                 }
 
                 var addOns = new List<(PlanAddOn AddOn, int Quantity)>();
@@ -130,19 +131,19 @@ internal static partial class BillingApiEndpoints
                 {
                     if (plan.AddOns.FirstOrDefault(candidate => string.Equals(candidate.Code, request.Code, StringComparison.Ordinal)) is not { } addOn)
                     {
-                        return Results.Problem(
-                            statusCode: StatusCodes.Status422UnprocessableEntity,
-                            title: "The plan version lists no add-on with the code of one of the packs.");
+                        return ProblemAnswer.Of(
+                            ProblemTypes.UnprocessableValue,
+                            "The plan version lists no add-on with the code of one of the packs.");
                     }
 
                     if (request.Quantity < 1)
                     {
-                        return Results.Problem(statusCode: StatusCodes.Status422UnprocessableEntity, title: "The quantity of each pack must be at least 1.");
+                        return ProblemAnswer.Of(ProblemTypes.UnprocessableValue, "The quantity of each pack must be at least 1.");
                     }
 
                     if (addOns.Any(held => held.AddOn == addOn))
                     {
-                        return Results.Problem(statusCode: StatusCodes.Status422UnprocessableEntity, title: "Each add-on code may appear once in addOns.");
+                        return ProblemAnswer.Of(ProblemTypes.UnprocessableValue, "Each add-on code may appear once in addOns.");
                     }
 
                     addOns.Add((addOn, request.Quantity));
@@ -150,7 +151,7 @@ internal static partial class BillingApiEndpoints
 
                 if (move.State is "deleting" or "deleted")
                 {
-                    return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "The subscription is being deleted or is deleted.");
+                    return ProblemAnswer.Of(ProblemTypes.StateConflict, "The subscription is being deleted or is deleted.");
                 }
 
                 // A plan that lowers a quota below the tenant's use is refused, see docs/reference/billing-api.md#setting-the-plan-and-add-ons. The cell holds the
@@ -164,15 +165,15 @@ internal static partial class BillingApiEndpoints
                 var limits = await SubscriptionQuotas.ComputeAsync(move.Transaction.Connection!, move.Transaction, move.SubscriptionId, plan, addOns, clock.GetUtcNow(), cancellationToken);
                 if (OverQuotas(usage, limits) is { Length: > 0 } over)
                 {
-                    return Results.Problem(
-                        statusCode: StatusCodes.Status409Conflict,
-                        title: "The tenant's use is over the plan's quotas.",
+                    return ProblemAnswer.Of(
+                        ProblemTypes.StateConflict,
+                        "The tenant's use is over the plan's quotas.",
                         extensions: new Dictionary<string, object?> { ["quotas"] = over });
                 }
 
                 return await SubscriptionPlanChange.SetAsync(move.Transaction, move.SubscriptionId, plan, addOns, AuditActorKind.Billing, move.Client, cancellationToken)
                     ? null
-                    : Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "The subscription's state does not take a plan.");
+                    : ProblemAnswer.Of(ProblemTypes.StateConflict, "The subscription's state does not take a plan.");
             },
             cancellationToken);
 
@@ -201,12 +202,12 @@ internal static partial class BillingApiEndpoints
 
                 if (move.State != "active")
                 {
-                    return Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "Only an active subscription can be ended.");
+                    return ProblemAnswer.Of(ProblemTypes.StateConflict, "Only an active subscription can be ended.");
                 }
 
                 return await SubscriptionCancel.CancelAsync(move.Transaction, move.SubscriptionId, AuditActorKind.Billing, move.Client, options, clock.GetUtcNow(), cancellationToken)
                     ? null
-                    : Results.Problem(statusCode: StatusCodes.Status409Conflict, title: "Only an active subscription can be ended.");
+                    : ProblemAnswer.Of(ProblemTypes.StateConflict, "Only an active subscription can be ended.");
             },
             cancellationToken);
 
@@ -222,7 +223,7 @@ internal static partial class BillingApiEndpoints
     {
         if (await FindSubscriptionAsync(controlPlane, tenantId, cancellationToken) is not { } subscriptionId)
         {
-            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "The region holds no subscription for the tenant.");
+            return ProblemAnswer.Of(ProblemTypes.NotFound, "The region holds no subscription for the tenant.");
         }
 
         BillingSubscription subscription;
@@ -309,7 +310,7 @@ internal static partial class BillingApiEndpoints
     }
 
     private static IResult CellUnreadable() =>
-        Results.Problem(statusCode: StatusCodes.Status502BadGateway, title: "The tenant's cell could not be read.");
+        ProblemAnswer.Of(ProblemTypes.CellUnreachable, "The tenant's cell could not be read.");
 
     // The flow that every call that changes a subscription shares, see docs/reference/billing-api.md#answers-every-call-shares and #idempotency. The checks run in
     // this order, and the first that fails answers: the key, the tenant, the body, the replay, then the subscription and the call's own checks. The call's
@@ -327,9 +328,9 @@ internal static partial class BillingApiEndpoints
         var values = httpContext.Request.Headers[IdempotencyKeyHeader];
         if (values.Count != 1 || string.IsNullOrWhiteSpace(values[0]) || values[0]!.Length > MaxIdempotencyKeyLength)
         {
-            return Results.Problem(
-                statusCode: StatusCodes.Status400BadRequest,
-                title: $"The request must carry an {IdempotencyKeyHeader} header of 1 to {MaxIdempotencyKeyLength} characters.");
+            return ProblemAnswer.Of(
+                ProblemTypes.InvalidRequest,
+                $"The request must carry an {IdempotencyKeyHeader} header of 1 to {MaxIdempotencyKeyLength} characters.");
         }
 
         var key = values[0]!;
@@ -339,7 +340,7 @@ internal static partial class BillingApiEndpoints
 
         if (await FindSubscriptionAsync(controlPlane, tenantId, cancellationToken) is not { } subscriptionId)
         {
-            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "The region holds no subscription for the tenant.");
+            return ProblemAnswer.Of(ProblemTypes.NotFound, "The region holds no subscription for the tenant.");
         }
 
         var (body, refusal) = read(bytes);
@@ -374,9 +375,9 @@ internal static partial class BillingApiEndpoints
             {
                 return reader.GetString(0) == hash
                     ? Results.Text(reader.GetString(1), "application/json")
-                    : Results.Problem(
-                        statusCode: StatusCodes.Status422UnprocessableEntity,
-                        title: $"The {IdempotencyKeyHeader} was used before with another request.");
+                    : ProblemAnswer.Of(
+                        ProblemTypes.IdempotencyKeyReused,
+                        $"The {IdempotencyKeyHeader} was used before with another request.");
             }
         }
 
@@ -391,7 +392,7 @@ internal static partial class BillingApiEndpoints
             await using var reader = await select.ExecuteReaderAsync(cancellationToken);
             if (!await reader.ReadAsync(cancellationToken))
             {
-                return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "The region holds no subscription for the tenant.");
+                return ProblemAnswer.Of(ProblemTypes.NotFound, "The region holds no subscription for the tenant.");
             }
 
             state = reader.GetString(0);
@@ -510,7 +511,7 @@ internal static partial class BillingApiEndpoints
     }
 
     private static IResult Invalid(string field, string message) =>
-        Results.ValidationProblem(new Dictionary<string, string[]> { [field] = [message] });
+        ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, new Dictionary<string, string[]> { [field] = [message] });
 
     // The route, the tenant and the body, as SHA-256 in lowercase hex, as the cell's provisioning API hashes a request.
     private static string HashRequest(string kind, string tenantId, byte[] body) =>

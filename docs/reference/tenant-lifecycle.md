@@ -38,6 +38,8 @@ has one implementation.
   `realm_access.roles` claim, where Keycloak puts realm roles. Every route but sign-in and sign-out
   needs the role `Cell:OperatorRole` (`403` without it). A missing token, and a tenant realm's token,
   are refused with `401`.
+- **Problem answers.** The `type` of each problem answer names its kind, see
+  [problem types](problem-types.md#problem-types).
 - **Session or token.** A request with a bearer token uses the token and never reads the session
   cookie. A session counts only on the console host, and a tenant's session never counts there. Every
   write through a session needs the CSRF header, as the other session routes do. A write with a bearer

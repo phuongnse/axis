@@ -12,6 +12,7 @@ using Amazon.S3;
 using Axis.Administration;
 using Axis.Configuration.Templates;
 using Axis.Data.Storage;
+using Axis.Hosting.Problems;
 using Axis.Server.Authentication;
 using Axis.Server.Http;
 using Axis.Tenancy;
@@ -270,12 +271,12 @@ internal static partial class CellEndpoints
         }
         else if (!returnUrl.StartsWith('/') || returnUrl.StartsWith("//", StringComparison.Ordinal) || returnUrl.StartsWith("/\\", StringComparison.Ordinal))
         {
-            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "The return address must be a local path.");
+            return ProblemAnswer.Of(ProblemTypes.InvalidRequest, "The return address must be a local path.");
         }
 
         if (await schemes.GetSchemeAsync(CellConsoleSignIn.Scheme) is null || !CellOperatorSession.IsConsoleHost(httpContext, cell.ConsoleHost))
         {
-            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "This host offers no console sign-in.");
+            return ProblemAnswer.Of(ProblemTypes.NotFound, "This host offers no console sign-in.");
         }
 
         return Results.Challenge(new AuthenticationProperties { RedirectUri = returnUrl }, [CellConsoleSignIn.Scheme]);
@@ -371,7 +372,7 @@ internal static partial class CellEndpoints
         var query = ListQuery<CellTenantResponse>.Read(httpContext.Request, _tenantColumns, errors);
         if (errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         await using var platform = Open(dataSource);
@@ -418,7 +419,7 @@ internal static partial class CellEndpoints
             .SingleOrDefaultAsync(cancellationToken);
         if (tenant is null)
         {
-            return RefusedRequests.Problem(httpContext, StatusCodes.Status404NotFound, "No tenant has this id.");
+            return RefusedRequests.Problem(httpContext, ProblemTypes.NotFound, "No tenant has this id.");
         }
 
         var hosts = await ReadHostsAsync(platform, [tenant.Id], cancellationToken);
@@ -454,14 +455,14 @@ internal static partial class CellEndpoints
         await using var platform = Open(dataSource);
         if (!await platform.Tenants.AsNoTracking().AnyAsync(row => row.Id == id && row.PreviewOf == null, cancellationToken))
         {
-            return RefusedRequests.Problem(httpContext, StatusCodes.Status404NotFound, "No tenant has this id.");
+            return RefusedRequests.Problem(httpContext, ProblemTypes.NotFound, "No tenant has this id.");
         }
 
         var errors = new SortedDictionary<string, string[]>(StringComparer.Ordinal);
         var query = ListQuery<TenantUsageDayResponse>.Read(httpContext.Request, _usageDayColumns, errors);
         if (errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         var days = await usageStore.ListDaysAsync(id, Today(time).AddMonths(-TenantUsageStore.RetentionMonths), cancellationToken);
@@ -488,7 +489,7 @@ internal static partial class CellEndpoints
             .SingleOrDefaultAsync(cancellationToken);
         if (deletedAt is null)
         {
-            return RefusedRequests.Problem(httpContext, StatusCodes.Status404NotFound, "No deleted tenant has this id.");
+            return RefusedRequests.Problem(httpContext, ProblemTypes.NotFound, "No deleted tenant has this id.");
         }
 
         return Results.Ok(new CellDeletedTenantResponse(id, deletedAt.Value, deletedAt.Value + _pointInTimeRecovery));
@@ -513,12 +514,12 @@ internal static partial class CellEndpoints
 
         if (row is null)
         {
-            return RefusedRequests.Problem(httpContext, StatusCodes.Status404NotFound, "No tenant has this id.");
+            return RefusedRequests.Problem(httpContext, ProblemTypes.NotFound, "No tenant has this id.");
         }
 
         if (DirectoryTenantCatalog.RealmUsers(row, cipher) is not { } access)
         {
-            return RefusedRequests.Problem(httpContext, StatusCodes.Status409Conflict, "This tenant has no realm to read its administrators from.");
+            return RefusedRequests.Problem(httpContext, ProblemTypes.StateConflict, "This tenant has no realm to read its administrators from.");
         }
 
         try
@@ -547,7 +548,7 @@ internal static partial class CellEndpoints
         catch (Exception exception) when (exception is InvalidOperationException or HttpRequestException)
         {
             LogAdministratorsFailed(logger, id, exception.Message);
-            return Results.Problem(statusCode: StatusCodes.Status502BadGateway, title: "The identity provider could not read the administrators.");
+            return ProblemAnswer.Of(ProblemTypes.IdentityProviderFailed, "The identity provider could not read the administrators.");
         }
     }
 
@@ -567,7 +568,7 @@ internal static partial class CellEndpoints
         var problem = ValidateQuotas(request, set, remove);
         if (problem is not null)
         {
-            return RefusedRequests.Problem(httpContext, StatusCodes.Status400BadRequest, problem, "The quotas in the request are not valid.");
+            return RefusedRequests.Problem(httpContext, ProblemTypes.InvalidRequest, problem, "The quotas in the request are not valid.");
         }
 
         var named = set.Keys.Concat(remove).ToHashSet(StringComparer.Ordinal);
@@ -575,7 +576,7 @@ internal static partial class CellEndpoints
         await using var transaction = await platform.Database.BeginTransactionAsync(cancellationToken);
         if (!await platform.Tenants.AnyAsync(row => row.Id == id && row.PreviewOf == null, cancellationToken))
         {
-            return RefusedRequests.Problem(httpContext, StatusCodes.Status404NotFound, "No tenant has this id.");
+            return RefusedRequests.Problem(httpContext, ProblemTypes.NotFound, "No tenant has this id.");
         }
 
         foreach (var (quota, value) in set)
@@ -619,7 +620,7 @@ internal static partial class CellEndpoints
         await using var transaction = await platform.Database.BeginTransactionAsync(cancellationToken);
         if (!await platform.Tenants.AnyAsync(row => row.Id == id && row.PreviewOf == null, cancellationToken))
         {
-            return RefusedRequests.Problem(httpContext, StatusCodes.Status404NotFound, "No tenant has this id.");
+            return RefusedRequests.Problem(httpContext, ProblemTypes.NotFound, "No tenant has this id.");
         }
 
         if (ReadIdempotencyKey(httpContext) is not { } key)
@@ -652,7 +653,7 @@ internal static partial class CellEndpoints
         cell.TenantCap is { } cap && await CountTowardsCapAsync(platform, cancellationToken) >= cap;
 
     private static IResult CellFull(HttpContext httpContext) =>
-        RefusedRequests.Problem(httpContext, StatusCodes.Status409Conflict, "This cell is full.");
+        RefusedRequests.Problem(httpContext, ProblemTypes.CellFull, "This cell is full.");
 
     private static async Task<IResult> CreateTenantAsync(
         HttpContext httpContext,
@@ -681,12 +682,12 @@ internal static partial class CellEndpoints
         var problem = ValidateCreate(request, templates);
         if (problem is not null)
         {
-            return RefusedRequests.Problem(httpContext, StatusCodes.Status400BadRequest, problem);
+            return RefusedRequests.Problem(httpContext, ProblemTypes.InvalidRequest, problem);
         }
 
         if (QuotaValueProblem(request!.Quotas ?? []) is { } quotaProblem)
         {
-            return RefusedRequests.Problem(httpContext, StatusCodes.Status422UnprocessableEntity, quotaProblem, "A quota in the request is not valid.");
+            return RefusedRequests.Problem(httpContext, ProblemTypes.UnprocessableValue, quotaProblem, "A quota in the request is not valid.");
         }
 
         var id = request.Id!;
@@ -701,7 +702,7 @@ internal static partial class CellEndpoints
             || await unfinished.AnyAsync(job => job.TenantId == id, cancellationToken)
             || await DeletedTenantHolds.IsDeletedIdAsync(platform, id, cancellationToken))
         {
-            return RefusedRequests.Problem(httpContext, StatusCodes.Status409Conflict, "A tenant of the cell already has this id.");
+            return RefusedRequests.Problem(httpContext, ProblemTypes.ValueNotUnique, "A tenant of the cell already has this id.");
         }
 
         if (await IsFullAsync(platform, cell, cancellationToken))
@@ -769,7 +770,7 @@ internal static partial class CellEndpoints
     private static IResult MissingKey(HttpContext httpContext) =>
         RefusedRequests.Problem(
             httpContext,
-            StatusCodes.Status400BadRequest,
+            ProblemTypes.InvalidRequest,
             $"The request must carry an {IdempotencyKeyHeader} header of 1 to {MaxIdempotencyKeyLength} characters.");
 
     private static async Task<byte[]> ReadBodyAsync(HttpContext httpContext, CancellationToken cancellationToken)
@@ -810,7 +811,7 @@ internal static partial class CellEndpoints
         {
             return RefusedRequests.Problem(
                 httpContext,
-                StatusCodes.Status422UnprocessableEntity,
+                ProblemTypes.IdempotencyKeyReused,
                 $"The {IdempotencyKeyHeader} was used before with another request.");
         }
 
@@ -901,12 +902,12 @@ internal static partial class CellEndpoints
 
         if (failed.State != "failed")
         {
-            return RefusedRequests.Problem(httpContext, StatusCodes.Status409Conflict, "Only a failed job can be run again.");
+            return RefusedRequests.Problem(httpContext, ProblemTypes.StateConflict, "Only a failed job can be run again.");
         }
 
         if (failed.Kind == PurgeJobKind)
         {
-            return RefusedRequests.Problem(httpContext, StatusCodes.Status409Conflict, "The publisher queues a failed purge job again on its own.");
+            return RefusedRequests.Problem(httpContext, ProblemTypes.StateConflict, "The publisher queues a failed purge job again on its own.");
         }
 
         // The newest job of the kind is the one the list shows first, so a job that is not the newest has a newer one.
@@ -917,7 +918,7 @@ internal static partial class CellEndpoints
             .FirstAsync(cancellationToken);
         if (newest.Id != failed.Id)
         {
-            return RefusedRequests.Problem(httpContext, StatusCodes.Status409Conflict, "The tenant has a newer job of this kind.");
+            return RefusedRequests.Problem(httpContext, ProblemTypes.StateConflict, "The tenant has a newer job of this kind.");
         }
 
         if (failed.Kind == "create")
@@ -928,7 +929,7 @@ internal static partial class CellEndpoints
                 cancellationToken);
             if (await DeletedTenantHolds.IsDeletedIdAsync(platform, failed.TenantId, cancellationToken))
             {
-                return RefusedRequests.Problem(httpContext, StatusCodes.Status409Conflict, "A tenant of the cell already has this id.");
+                return RefusedRequests.Problem(httpContext, ProblemTypes.ValueNotUnique, "A tenant of the cell already has this id.");
             }
 
             if (!await platform.Tenants.AnyAsync(tenant => tenant.Id == failed.TenantId, cancellationToken)
@@ -946,7 +947,7 @@ internal static partial class CellEndpoints
     }
 
     private static IResult NoJob(HttpContext httpContext) =>
-        RefusedRequests.Problem(httpContext, StatusCodes.Status404NotFound, "No job has this id.");
+        RefusedRequests.Problem(httpContext, ProblemTypes.NotFound, "No job has this id.");
 
     private static IResult Accepted(JobRow job) =>
         Results.Accepted($"/api/cell/jobs/{job.Id:D}", new CellJobResponse(job.Id, job.Kind, job.TenantId, job.State, job.CreatedAt));
@@ -964,7 +965,7 @@ internal static partial class CellEndpoints
         {
             if (!await platform.Tenants.AsNoTracking().AnyAsync(row => row.Id == id && row.PreviewOf == null, cancellationToken))
             {
-                return RefusedRequests.Problem(httpContext, StatusCodes.Status404NotFound, "No tenant has this id.");
+                return RefusedRequests.Problem(httpContext, ProblemTypes.NotFound, "No tenant has this id.");
             }
         }
 
@@ -991,7 +992,7 @@ internal static partial class CellEndpoints
         var query = ListQuery<JobRow>.Read(httpContext.Request, _jobColumns, errors);
         if (errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         var list = query.Sql();

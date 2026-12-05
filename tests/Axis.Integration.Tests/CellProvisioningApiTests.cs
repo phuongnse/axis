@@ -8,6 +8,7 @@ using Amazon.S3;
 using Axis.Admin;
 using Axis.Administration;
 using Axis.Configuration.Tests;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using Axis.Tenancy.Platform;
 using Microsoft.AspNetCore.Hosting;
@@ -2024,6 +2025,11 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
         Assert.Equal(HttpStatusCode.BadRequest, badEmail.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, notJson.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, noBody.StatusCode);
+        foreach (var refused in new[] { noKey, unknownTemplate, upperCase, reserved, tooLong, badEmail, notJson, noBody })
+        {
+            Assert.Equal(ProblemTypes.InvalidRequest.TypeUri, await ProblemTypeAsync(refused));
+        }
+
         Assert.Equal(0, await CountAsync("platform.jobs"));
     }
 
@@ -2045,6 +2051,10 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
         Assert.Equal(HttpStatusCode.UnprocessableEntity, negative.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, wrongType.StatusCode);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, other.StatusCode);
+        Assert.Equal(ProblemTypes.UnprocessableValue.TypeUri, await ProblemTypeAsync(unknown));
+        Assert.Equal(ProblemTypes.UnprocessableValue.TypeUri, await ProblemTypeAsync(negative));
+        Assert.Equal(ProblemTypes.InvalidRequest.TypeUri, await ProblemTypeAsync(wrongType));
+        Assert.Equal(ProblemTypes.IdempotencyKeyReused.TypeUri, await ProblemTypeAsync(other));
         var input = JsonSerializer.Deserialize<JsonElement>((string)(await ScalarAsync("SELECT input::text FROM platform.jobs"))!);
         Assert.Equal("""{"users":5}""", Compact(input.GetProperty("quotas").GetRawText()));
         Assert.Equal(1, await CountAsync("platform.jobs"));
@@ -2373,6 +2383,9 @@ public sealed class CellProvisioningApiTests(PostgreSqlFixture database, Keycloa
 
         return JsonSerializer.Serialize(body);
     }
+
+    private static async Task<string?> ProblemTypeAsync(HttpResponseMessage response) =>
+        (await response.Content.ReadFromJsonAsync<JsonElement>(CancellationToken)).GetProperty("type").GetString();
 
     private static string Compact(string json) => JsonSerializer.Serialize(JsonSerializer.Deserialize<JsonElement>(json));
 

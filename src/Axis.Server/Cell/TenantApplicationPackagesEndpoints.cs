@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Axis.Administration;
 using Axis.Core.Tenancy;
+using Axis.Hosting.Problems;
 using Axis.Server.Authentication;
 using Axis.Server.Http;
 using Axis.Server.Tenancy;
@@ -82,7 +83,7 @@ internal static class TenantApplicationPackagesEndpoints
 
         if (body?.On is not { } on)
         {
-            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "The request needs on: true or false.");
+            return ProblemAnswer.Of(ProblemTypes.InvalidRequest, "The request needs on: true or false.");
         }
 
         // Only a body that turns packages on is refused, so the quota check follows the body check.
@@ -107,7 +108,7 @@ internal static class TenantApplicationPackagesEndpoints
     }
 
     private static IResult NoSetting() =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "This tenant has no application packages setting.");
+        ProblemAnswer.Of(ProblemTypes.NotFound, "This tenant has no application packages setting.");
 
     // A signed-in user from the session only, because a service account's bearer token has no right here (401), the administrator
     // role (403) and a tenant with a directory row that is not a preview tenant (404).

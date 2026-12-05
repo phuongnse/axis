@@ -1,4 +1,5 @@
 using Axis.Core.Tenancy;
+using Axis.Hosting.Problems;
 using Axis.Server.Http;
 using Axis.Server.Studio;
 using Axis.Server.Tenancy;
@@ -68,7 +69,7 @@ internal static partial class TenantUsageEndpoints
             || tenants.Current is not { } tenant
             || catalog.Find(tenant.TenantId) is not { PreviewOf: null, RealmUsers: { } access })
         {
-            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "This tenant has no usage.");
+            return ProblemAnswer.Of(ProblemTypes.NotFound, "This tenant has no usage.");
         }
 
         var tenantId = tenant.TenantId;
@@ -90,7 +91,7 @@ internal static partial class TenantUsageEndpoints
         catch (NpgsqlException exception)
         {
             LogUnreadable(logger, tenantId, exception.Message);
-            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "The usage cannot be read now. Try again in a moment.");
+            return ProblemAnswer.Of(ProblemTypes.TemporarilyUnavailable, "The usage cannot be read now. Try again in a moment.");
         }
 
         var used = new Dictionary<string, long?>(StringComparer.Ordinal)

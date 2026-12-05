@@ -1,6 +1,7 @@
 using System.Net;
 using Amazon.S3;
 using Axis.Administration;
+using Axis.Hosting.Problems;
 using Axis.Server.Http;
 using Axis.Tenancy.Platform;
 using Microsoft.EntityFrameworkCore;
@@ -33,7 +34,7 @@ internal static class CellExportReads
 
         if (job is null)
         {
-            return RefusedRequests.Problem(httpContext, StatusCodes.Status404NotFound, "No export of this tenant has this id.");
+            return RefusedRequests.Problem(httpContext, ProblemTypes.NotFound, "No export of this tenant has this id.");
         }
 
         var succeeded = job.State == "succeeded";
@@ -50,12 +51,12 @@ internal static class CellExportReads
 
         if (!succeeded)
         {
-            return RefusedRequests.Problem(httpContext, StatusCodes.Status409Conflict, "The export is not ready.");
+            return RefusedRequests.Problem(httpContext, ProblemTypes.StateConflict, "The export is not ready.");
         }
 
         if (storage.Storage is null)
         {
-            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable, title: "The export storage is not configured.");
+            return ProblemAnswer.Of(ProblemTypes.NotConfigured, "The export storage is not configured.");
         }
 
         var client = storage.Storage.NewClient();
@@ -88,6 +89,6 @@ internal static class CellExportReads
         return Results.Stream(stored.ResponseStream, "application/zip", $"{tenantId}-{exportId:D}.zip");
 
         static IResult Gone(HttpContext httpContext) =>
-            RefusedRequests.Problem(httpContext, StatusCodes.Status410Gone, "The export was deleted after 7 days.");
+            RefusedRequests.Problem(httpContext, ProblemTypes.Gone, "The export was deleted after 7 days.");
     }
 }

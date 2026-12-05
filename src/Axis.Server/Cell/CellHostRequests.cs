@@ -1,6 +1,7 @@
 using System.Buffers.Text;
 using System.Diagnostics.CodeAnalysis;
 using System.Security.Cryptography;
+using Axis.Hosting.Problems;
 using Axis.Server.Http;
 using Axis.Tenancy;
 using Axis.Tenancy.Platform;
@@ -38,7 +39,7 @@ internal static class CellHostRequests
         if (trimmed is null || !IsValidHost(trimmed.ToLowerInvariant()))
         {
             return RefusedRequests.Problem(
-                httpContext, StatusCodes.Status400BadRequest, "The host must be a DNS name such as approvals.example.com.");
+                httpContext, ProblemTypes.InvalidRequest, "The host must be a DNS name such as approvals.example.com.");
         }
 
         // Hosts are ASCII, so lower() in the database matches this lower case.
@@ -52,19 +53,19 @@ internal static class CellHostRequests
             cancellationToken);
         if (!await platform.Tenants.AnyAsync(row => row.Id == tenantId && row.PreviewOf == null, cancellationToken))
         {
-            return RefusedRequests.Problem(httpContext, StatusCodes.Status404NotFound, "No tenant has this id.");
+            return RefusedRequests.Problem(httpContext, ProblemTypes.NotFound, "No tenant has this id.");
         }
 
         // The title names neither the host nor the tenant that holds it.
         if (await platform.TenantHosts.AnyAsync(row => row.Host.ToLower() == host, cancellationToken))
         {
-            return RefusedRequests.Problem(httpContext, StatusCodes.Status409Conflict, "This host already belongs to a tenant.");
+            return RefusedRequests.Problem(httpContext, ProblemTypes.ValueNotUnique, "This host already belongs to a tenant.");
         }
 
         // The title names neither the host nor the deleted tenant that held it.
         if (await DeletedTenantHolds.IsHostHeldBackAsync(platform, [host], cancellationToken))
         {
-            return RefusedRequests.Problem(httpContext, StatusCodes.Status409Conflict, "This host is held back after a tenant was deleted.");
+            return RefusedRequests.Problem(httpContext, ProblemTypes.StateConflict, "This host is held back after a tenant was deleted.");
         }
 
         // A request whose expiry has passed is not pending, although its state says so until a later step marks it expired.

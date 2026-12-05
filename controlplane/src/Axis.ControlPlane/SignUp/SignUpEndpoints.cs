@@ -9,6 +9,7 @@ using Axis.ControlPlane.Emails;
 using Axis.ControlPlane.Jobs;
 using Axis.ControlPlane.Plans;
 using Axis.ControlPlane.Subscriptions;
+using Axis.Hosting.Problems;
 using Axis.Server.Http;
 using Axis.Tenancy;
 using MimeKit;
@@ -32,7 +33,7 @@ internal static class SignUpEndpoints
             var check = services.GetService<SubdomainCheck>();
             if (check is null)
             {
-                return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable);
+                return ProblemAnswer.Of(ProblemTypes.NotConfigured);
             }
 
             return Results.Ok(await check.CheckAsync(name, cancellationToken));
@@ -41,7 +42,7 @@ internal static class SignUpEndpoints
         // The proof-of-work challenge, see docs/reference/sign-up.md#bots-and-abuse. Without the key the route cannot sign one.
         endpoints.MapGet("/api/sign-up/challenge", (ControlPlaneOptions options, TimeProvider clock) =>
             string.IsNullOrWhiteSpace(options.SignUp.ChallengeKey)
-                ? Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable)
+                ? ProblemAnswer.Of(ProblemTypes.NotConfigured)
                 : Results.Ok(SignUpChallenge.Create(Convert.FromBase64String(options.SignUp.ChallengeKey), clock.GetUtcNow())));
 
         // See docs/reference/sign-up.md#sending-the-form. It checks, in this order, the settings (the challenge key, the documents, the trial plan and
@@ -97,7 +98,7 @@ internal static class SignUpEndpoints
         {
             if (!options.SignUp.HasDocuments)
             {
-                return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable);
+                return ProblemAnswer.Of(ProblemTypes.NotConfigured);
             }
 
             return Results.Ok(new
@@ -133,23 +134,23 @@ internal static class SignUpEndpoints
         var request = context.Request;
         if (string.IsNullOrWhiteSpace(options.SignUp.ChallengeKey))
         {
-            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable);
+            return ProblemAnswer.Of(ProblemTypes.NotConfigured);
         }
 
         if (!options.SignUp.HasDocuments)
         {
-            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable);
+            return ProblemAnswer.Of(ProblemTypes.NotConfigured);
         }
 
         if (catalogue.Trial is null)
         {
-            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable);
+            return ProblemAnswer.Of(ProblemTypes.NotConfigured);
         }
 
         var check = services.GetService<SubdomainCheck>();
         if (check is null)
         {
-            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable);
+            return ProblemAnswer.Of(ProblemTypes.NotConfigured);
         }
 
         var (body, refused) = await ReadBodyAsync(request, cancellationToken);
@@ -162,7 +163,7 @@ internal static class SignUpEndpoints
         var solution = SignUpChallenge.Verify(Convert.FromBase64String(options.SignUp.ChallengeKey), Required(body, "altcha"), clock.GetUtcNow());
         if (solution is null || !await UseChallengeAsync(controlPlane, solution.Value, cancellationToken))
         {
-            return Results.ValidationProblem(new Dictionary<string, string[]> { ["/altcha"] = ["signUp.altcha.refused"] });
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, new Dictionary<string, string[]> { ["/altcha"] = ["signUp.altcha.refused"] });
         }
 
         if (limits.RefuseAddress(context) is { } addressLimit)
@@ -228,7 +229,7 @@ internal static class SignUpEndpoints
 
         if (errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         var id = Guid.CreateVersion7();
@@ -298,7 +299,7 @@ internal static class SignUpEndpoints
         catch (PostgresException exception) when (exception is { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "ux_sign_ups_pending_subdomain" })
         {
             // A parallel sign-up for the same name won.
-            return Results.ValidationProblem(new Dictionary<string, string[]> { ["/subdomain"] = [$"signUp.subdomain.{SubdomainCheck.Held}"] });
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, new Dictionary<string, string[]> { ["/subdomain"] = [$"signUp.subdomain.{SubdomainCheck.Held}"] });
         }
 
         return Accepted(options, clock, email!, fullName!, language!, id);
@@ -316,7 +317,7 @@ internal static class SignUpEndpoints
         var request = context.Request;
         if (string.IsNullOrWhiteSpace(options.SignUp.ChallengeKey))
         {
-            return Results.Problem(statusCode: StatusCodes.Status503ServiceUnavailable);
+            return ProblemAnswer.Of(ProblemTypes.NotConfigured);
         }
 
         var (body, refused) = await ReadBodyAsync(request, cancellationToken);
@@ -650,7 +651,7 @@ internal static class SignUpEndpoints
         }
 
         return body is null
-            ? (null, Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "The request body must be a JSON object."))
+            ? (null, ProblemAnswer.Of(ProblemTypes.InvalidRequest, "The request body must be a JSON object."))
             : (body, null);
     }
 

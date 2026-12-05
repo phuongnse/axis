@@ -42,6 +42,9 @@ public static class ProblemTypes
     public static readonly ProblemType OriginNotAllowed = new(
         "origin-not-allowed", StatusCodes.Status403Forbidden, "The request comes from an origin the route does not serve.");
 
+    public static readonly ProblemType NetworkNotAllowed = new(
+        "network-not-allowed", StatusCodes.Status403Forbidden, "The request comes from a network address the route does not serve.");
+
     public static readonly ProblemType NotAssignee = new(
         "not-assignee", StatusCodes.Status403Forbidden, "The task is assigned to someone else, so the caller cannot act on it.");
 
@@ -63,11 +66,20 @@ public static class ProblemTypes
     public static readonly ProblemType StateConflict = new(
         "state-conflict", StatusCodes.Status409Conflict, "The current state of the thing the request changes does not allow the change.");
 
+    public static readonly ProblemType CellFull = new(
+        "cell-full", StatusCodes.Status409Conflict, "The cell holds as many tenants as it may, so the control plane picks another cell.");
+
+    public static readonly ProblemType Gone = new(
+        "gone", StatusCodes.Status410Gone, "The thing existed but was deleted for good, such as an export after 7 days.");
+
     public static readonly ProblemType ContentTooLarge = new(
         "content-too-large", StatusCodes.Status413PayloadTooLarge, "The request body or a file in it is larger than the limit.");
 
     public static readonly ProblemType UnsupportedMediaType = new(
         "unsupported-media-type", StatusCodes.Status415UnsupportedMediaType, "The request body, or a file in it, has a media type the route does not accept.");
+
+    public static readonly ProblemType UnprocessableValue = new(
+        "unprocessable-value", StatusCodes.Status422UnprocessableEntity, "The request is well formed, but a value in it names nothing known or breaks a rule that its title names.");
 
     public static readonly ProblemType IdempotencyKeyReused = new(
         "idempotency-key-reused", StatusCodes.Status422UnprocessableEntity, "The idempotency key was used before with a different input.");
@@ -81,6 +93,9 @@ public static class ProblemTypes
     public static readonly ProblemType IdentityProviderFailed = new(
         "identity-provider-failed", StatusCodes.Status502BadGateway, "The identity provider failed, so the action was not done.");
 
+    public static readonly ProblemType CellUnreachable = new(
+        "cell-unreachable", StatusCodes.Status502BadGateway, "A cell that the request needs could not be read, so the action was not done.");
+
     public static readonly ProblemType QueryTimeout = new(
         "query-timeout", StatusCodes.Status503ServiceUnavailable, "A database query ran past its time limit.");
 
@@ -92,6 +107,12 @@ public static class ProblemTypes
 
     public static readonly ProblemType ReleaseChanged = new(
         "release-changed", StatusCodes.Status503ServiceUnavailable, "The application's active release changed on every attempt, so nothing was written and the client sends the request again.");
+
+    public static readonly ProblemType NotConfigured = new(
+        "not-configured", StatusCodes.Status503ServiceUnavailable, "A setting the route needs is missing, so an operator must configure it.");
+
+    public static readonly ProblemType TemporarilyUnavailable = new(
+        "temporarily-unavailable", StatusCodes.Status503ServiceUnavailable, "A read failed for now, so nothing was changed and the client tries again in a moment.");
 
     public static readonly ProblemType WriteLockUnavailable = new(
         "write-lock-unavailable", StatusCodes.Status503ServiceUnavailable, "The application's write lock could not be taken, so nothing was written and the client tries again.");
@@ -112,6 +133,7 @@ public static class ProblemTypes
         OperatorTermsPending,
         RecentSignInRequired,
         OriginNotAllowed,
+        NetworkNotAllowed,
         NotAssignee,
         NotFound,
         AccessCheckPending,
@@ -119,16 +141,22 @@ public static class ProblemTypes
         FieldRecomputing,
         ValueNotUnique,
         StateConflict,
+        CellFull,
+        Gone,
         ContentTooLarge,
         UnsupportedMediaType,
+        UnprocessableValue,
         IdempotencyKeyReused,
         VersionRequired,
         TooManyRequests,
         IdentityProviderFailed,
+        CellUnreachable,
         QueryTimeout,
         TenantUnavailable,
         TenantBusy,
         ReleaseChanged,
+        NotConfigured,
+        TemporarilyUnavailable,
         WriteLockUnavailable,
         IdentityProviderUnavailable,
     ];

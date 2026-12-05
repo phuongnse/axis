@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using Axis.Core.Tenancy;
 using Axis.Data.Audit;
 using Axis.Data.Storage;
+using Axis.Hosting.Problems;
 using Axis.Server.Authentication;
 using Axis.Server.Http;
 using Axis.Server.Tenancy;
@@ -89,13 +90,13 @@ internal static partial class TenantPackageRunnersEndpoints
         var name = body?.Name?.Trim();
         if (name is not { Length: >= 1 and <= MaxNameLength })
         {
-            return Results.Problem(statusCode: StatusCodes.Status400BadRequest, title: "The runner needs a name of 1 to 100 characters.");
+            return ProblemAnswer.Of(ProblemTypes.InvalidRequest, "The runner needs a name of 1 to 100 characters.");
         }
 
         var services = httpContext.RequestServices;
         if (!Session.MayEndSessions(open.Principal, services.GetRequiredService<TimeProvider>().GetUtcNow()))
         {
-            return Results.Problem(statusCode: StatusCodes.Status403Forbidden, title: "Log in again at the identity provider to create a package runner.");
+            return ProblemAnswer.Of(ProblemTypes.RecentSignInRequired, "Log in again at the identity provider to create a package runner.");
         }
 
         var logger = services.GetRequiredService<ILogger<UserLog>>();
@@ -111,7 +112,7 @@ internal static partial class TenantPackageRunnersEndpoints
         catch (Exception exception) when (exception is InvalidOperationException or HttpRequestException)
         {
             LogCreateFailed(logger, open.TenantId, exception.Message);
-            return Results.Problem(statusCode: StatusCodes.Status502BadGateway, title: "The identity provider could not create the runner.");
+            return ProblemAnswer.Of(ProblemTypes.IdentityProviderFailed, "The identity provider could not create the runner.");
         }
 
         try
@@ -155,7 +156,7 @@ internal static partial class TenantPackageRunnersEndpoints
         var connection = await services.GetRequiredService<TenantDatabase>().GetConnectionAsync(cancellationToken);
         if (!Guid.TryParse(id, out var runnerId) || await PackageRunners.FindAsync(connection, runnerId, cancellationToken) is not { } runner)
         {
-            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "This tenant has no package runner with this id.");
+            return ProblemAnswer.Of(ProblemTypes.NotFound, "This tenant has no package runner with this id.");
         }
 
         // The revoke and its record commit before the client goes, so a failed delete never leaves a revoke without a record.
@@ -182,7 +183,7 @@ internal static partial class TenantPackageRunnersEndpoints
         catch (Exception exception) when (exception is InvalidOperationException or HttpRequestException)
         {
             LogRevokeFailed(services.GetRequiredService<ILogger<UserLog>>(), open.TenantId, exception.Message);
-            return Results.Problem(statusCode: StatusCodes.Status502BadGateway, title: "The identity provider could not delete the runner's client.");
+            return ProblemAnswer.Of(ProblemTypes.IdentityProviderFailed, "The identity provider could not delete the runner's client.");
         }
 
         return Results.NoContent();
@@ -191,7 +192,7 @@ internal static partial class TenantPackageRunnersEndpoints
     private static JsonObject Details(Guid id, string clientId) => new() { ["id"] = id.ToString(), ["clientId"] = clientId };
 
     private static IResult NoRunners() =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "This tenant has no package runners.");
+        ProblemAnswer.Of(ProblemTypes.NotFound, "This tenant has no package runners.");
 
     // A signed-in user from the session only, because a service account's bearer token has no right here (401), the administrator
     // role (403) and a tenant with a directory row that is not a preview tenant and has a users client (404).
