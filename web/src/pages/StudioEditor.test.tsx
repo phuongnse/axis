@@ -619,7 +619,9 @@ const siteNames = {
 
 async function openNavigationEntry() {
   await userEvent.click(await screen.findByRole('button', { name: 'PurchaseRequests' }))
-  return screen.findByRole('dialog', { name: 'Edit navigation entry' })
+  return screen.findByRole('dialog', {
+    name: text('shell.studio.list.editTitle', { name: text('shell.studio.item.site.navigation') }),
+  })
 }
 
 describe('StudioEditor for a site', () => {
@@ -824,9 +826,17 @@ describe('StudioEditor for an endpoint', () => {
     await screen.findByTestId('studio-field-/entity')
     await userEvent.click(screen.getByRole('combobox', { name: text('shell.studio.process.event') }))
     await chooseOption('PaymentReceived')
-    await userEvent.click(screen.getByRole('combobox', { name: 'Add Event fields' }))
+    await userEvent.click(
+      screen.getByRole('combobox', {
+        name: text('shell.studio.list.addTitle', { name: text('shell.studio.field.endpoint.event.fields') }),
+      }),
+    )
     await chooseOption('amount')
-    await userEvent.click(screen.getByRole('combobox', { name: 'Add Event fields' }))
+    await userEvent.click(
+      screen.getByRole('combobox', {
+        name: text('shell.studio.list.addTitle', { name: text('shell.studio.field.endpoint.event.fields') }),
+      }),
+    )
     await chooseOption('reference')
     await userEvent.click(
       within(screen.getByTestId('studio-field-/event/fields/amount')).getByRole('combobox', {
@@ -844,9 +854,7 @@ describe('StudioEditor for an endpoint', () => {
     let view: EditorView | null = null
     // The editor chunk loads after the row shows a read-only box.
     await waitFor(() => {
-      view = EditorView.findFromDOM(
-        within(row).getByRole('textbox', { name: text('shell.studio.endpoint.expression') }),
-      )
+      view = EditorView.findFromDOM(within(row).getByRole('textbox', { name: text('shell.studio.process.expression') }))
       expect(view).not.toBeNull()
     })
     const editor = view as unknown as EditorView
@@ -1221,12 +1229,14 @@ describe('StudioEditor for a process', () => {
     fireEvent.click(await screen.findByTestId('studio-graph-node-0'))
     const edge = () => screen.getByTestId('rf__edge-/steps/0/next')
     const oldTarget = processContent.steps.findIndex((step) => step.name === processContent.steps[0].next)
-    const oldName = `submit to ${processContent.steps[oldTarget].name}, next`
+    const oldName = `${text('shell.studio.processGraph.to', { source: 'submit', target: processContent.steps[oldTarget].name })}, next`
     expect(edge()).toHaveAccessibleName(oldName)
 
     const panel = within(screen.getByTestId('studio-process-panel'))
     await chooseOption('done', panel.getByTestId('studio-field-/steps/0/next'))
-    expect(edge()).toHaveAccessibleName('submit to done, next')
+    expect(edge()).toHaveAccessibleName(
+      `${text('shell.studio.processGraph.to', { source: 'submit', target: 'done' })}, next`,
+    )
 
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.undo') }))
     expect(edge()).toHaveAccessibleName(oldName)
@@ -1249,7 +1259,9 @@ describe('StudioEditor for a process', () => {
     for (const source of [8, 9, 10]) {
       expect(screen.queryByTestId(`rf__edge-/steps/${source}/next`)).not.toBeInTheDocument()
     }
-    expect(screen.getByTestId('studio-process-announcement')).toHaveTextContent('Removed step done.')
+    expect(screen.getByTestId('studio-process-announcement')).toHaveTextContent(
+      text('shell.studio.process.removedStep', { name: 'done' }),
+    )
     expect(screen.getByText(text('shell.studio.design.selectStep'))).toBeInTheDocument()
     await userEvent.click(screen.getByRole('tab', { name: text('shell.studio.json') }))
     const named = JSON.parse(await jsonText())
@@ -1270,7 +1282,9 @@ describe('StudioEditor for a process', () => {
 
     const edge = await screen.findByTestId('rf__edge-/steps/2/otherwise')
     expect(edge).toHaveAttribute('tabindex', '0')
-    expect(edge).toHaveAccessibleName('financeCheck to markApproved, otherwise')
+    expect(edge).toHaveAccessibleName(
+      `${text('shell.studio.processGraph.to', { source: 'financeCheck', target: 'markApproved' })}, otherwise`,
+    )
     act(() => edge.focus())
     await userEvent.keyboard('{Enter}')
 
@@ -1288,7 +1302,9 @@ describe('StudioEditor for a process', () => {
     expect(panel.queryByRole('button', { name: text('shell.studio.process.removeTransition') })).not.toBeInTheDocument()
     expect(panel.getByTestId('studio-step-2')).toBeInTheDocument()
     expect(design.getByTestId('studio-process-announcement')).toHaveTextContent(
-      'Removed the line financeCheck to markApproved, otherwise.',
+      text('shell.studio.process.removedTransition', {
+        name: `${text('shell.studio.processGraph.to', { source: 'financeCheck', target: 'markApproved' })}, otherwise`,
+      }),
     )
   })
 
@@ -1307,7 +1323,9 @@ describe('StudioEditor for a process', () => {
     expect(screen.queryByTestId('rf__edge-/steps/1/outcomes/0')).not.toBeInTheDocument()
     expect(screen.getByTestId('rf__edge-/steps/1/outcomes/1')).toBeInTheDocument()
     expect(design.getByTestId('studio-process-announcement')).toHaveTextContent(
-      'Removed the line managerApproval to financeCheck, approve.',
+      text('shell.studio.process.removedTransition', {
+        name: `${text('shell.studio.processGraph.to', { source: 'managerApproval', target: 'financeCheck' })}, approve`,
+      }),
     )
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.undo') }))
     expect(screen.getByTestId('rf__edge-/steps/1/outcomes/0')).toBeInTheDocument()
@@ -1330,7 +1348,9 @@ describe('StudioEditor for a process', () => {
 
     expect(screen.queryByRole('button', { name: 'markRejected, operation' })).not.toBeInTheDocument()
     expect(screen.getByTestId('studio-graph-node-10')).toHaveAccessibleName('done, end')
-    expect(design.getByTestId('studio-process-announcement')).toHaveTextContent('Removed step markRejected.')
+    expect(design.getByTestId('studio-process-announcement')).toHaveTextContent(
+      text('shell.studio.process.removedStep', { name: 'markRejected' }),
+    )
   })
 
   it('does not remove a step when Delete is pressed outside the canvas', async () => {
@@ -2482,7 +2502,9 @@ describe('StudioEditor for an entity', () => {
     renderResource(designedItem)
 
     const row = await openEntityField(2)
-    await userEvent.click(within(row).getByRole('checkbox', { name: text('shell.studio.entity.required') }))
+    await userEvent.click(
+      within(row).getByRole('checkbox', { name: text('shell.studio.field.entity.fields.required') }),
+    )
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
     await userEvent.type(
       screen.getByRole('textbox', { name: text('shell.studio.entity.migration.fillExpression') }),
@@ -2815,7 +2837,7 @@ describe('StudioEditor problems in the JSON view', () => {
 
     await problemButton(text('shell.studio.jsonView.problem'))
     const [problem] = marked(await jsonView())
-    expect(problem.message).toBe('Add label.')
+    expect(problem.message).toBe(text('shell.studio.jsonView.schema.required', { property: 'label' }))
     // The object has no key, so its opening brace is marked.
     expect([problem.from, problem.to]).toEqual([0, 1])
     expect(screen.getByRole('button', { name: text('shell.studio.save') })).toBeEnabled()
@@ -2826,17 +2848,17 @@ describe('StudioEditor problems in the JSON view', () => {
 
     await editJson(JSON.stringify({ ...roleContent, name: 5, formatVersion: 2 }, null, 2))
 
-    await userEvent.click(await problemButton('2 problems'))
+    await userEvent.click(await problemButton(text('shell.studio.jsonView.problems', { count: 2 })))
     const view = await jsonView()
     const [first, second] = marked(view)
-    expect(first.message).toBe('This must be of type string.')
-    expect(second.message).toBe('Use 1 here.')
+    expect(first.message).toBe(text('shell.studio.jsonView.schema.type', { type: 'string' }))
+    expect(second.message).toBe(text('shell.studio.jsonView.schema.const', { value: 1 }))
     expect(view.state.selection.main).toMatchObject({ from: first.from, to: first.to })
 
-    await userEvent.click(screen.getByRole('button', { name: '2 problems' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.jsonView.problems', { count: 2 }) }))
     expect(view.state.selection.main).toMatchObject({ from: second.from, to: second.to })
 
-    await userEvent.click(screen.getByRole('button', { name: '2 problems' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.jsonView.problems', { count: 2 }) }))
     expect(view.state.selection.main).toMatchObject({ from: first.from, to: first.to })
   })
 

@@ -15,7 +15,7 @@ import { ThemeModeProvider } from '../platform/theme'
 import type { ThemeMode } from '../platform/themeMode'
 import { withAntdStyles } from '../test/antdStyles'
 import { winningRule } from '../test/cssRules'
-import { text } from '../test/texts'
+import { text, textPattern } from '../test/texts'
 import CodeEditor, { type CodeEditorHandle, type CodeEditorProps } from './CodeEditor'
 import { jsonViewHeight } from './jsonViewHeight'
 
@@ -592,7 +592,9 @@ describe('CodeEditor', () => {
       it('fold to a button that shows how many, keeping 3 lines on each side of a change', async () => {
         diff(original, value)
 
-        const button = await screen.findByRole('button', { name: 'Show 4 unchanged lines' })
+        const button = await screen.findByRole('button', {
+          name: text('shell.studio.code.unchangedLines', { count: 4 }),
+        })
         expect(button).toHaveAttribute('tabindex', '0')
         expect(screen.getByText('line 3')).toBeInTheDocument()
         expect(screen.getByText('line 8')).toBeInTheDocument()
@@ -603,26 +605,38 @@ describe('CodeEditor', () => {
       it('show their lines after a click', async () => {
         diff(original, value)
 
-        fireEvent.click(await screen.findByRole('button', { name: 'Show 4 unchanged lines' }))
+        fireEvent.click(
+          await screen.findByRole('button', { name: text('shell.studio.code.unchangedLines', { count: 4 }) }),
+        )
 
         expect(screen.getByText('line 4')).toBeInTheDocument()
         expect(screen.getByText('line 7')).toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: /unchanged lines/ })).not.toBeInTheDocument()
+        expect(
+          screen.queryByRole('button', { name: textPattern('shell.studio.code.unchangedLines') }),
+        ).not.toBeInTheDocument()
       })
 
       it('show their lines after Enter', async () => {
         diff(original, value)
 
-        fireEvent.keyDown(await screen.findByRole('button', { name: 'Show 4 unchanged lines' }), { key: 'Enter' })
+        fireEvent.keyDown(
+          await screen.findByRole('button', { name: text('shell.studio.code.unchangedLines', { count: 4 }) }),
+          { key: 'Enter' },
+        )
 
         expect(screen.getByText('line 4')).toBeInTheDocument()
-        expect(screen.queryByRole('button', { name: /unchanged lines/ })).not.toBeInTheDocument()
+        expect(
+          screen.queryByRole('button', { name: textPattern('shell.studio.code.unchangedLines') }),
+        ).not.toBeInTheDocument()
       })
 
       it('show their lines after Space', async () => {
         diff(original, value)
 
-        fireEvent.keyDown(await screen.findByRole('button', { name: 'Show 4 unchanged lines' }), { key: ' ' })
+        fireEvent.keyDown(
+          await screen.findByRole('button', { name: text('shell.studio.code.unchangedLines', { count: 4 }) }),
+          { key: ' ' },
+        )
 
         expect(screen.getByText('line 7')).toBeInTheDocument()
       })
@@ -630,7 +644,10 @@ describe('CodeEditor', () => {
       it('stay folded after another key', async () => {
         diff(original, value)
 
-        fireEvent.keyDown(await screen.findByRole('button', { name: 'Show 4 unchanged lines' }), { key: 'a' })
+        fireEvent.keyDown(
+          await screen.findByRole('button', { name: text('shell.studio.code.unchangedLines', { count: 4 }) }),
+          { key: 'a' },
+        )
 
         expect(screen.queryByText('line 4')).not.toBeInTheDocument()
       })
@@ -639,7 +656,9 @@ describe('CodeEditor', () => {
         diff(`first\n${lines(1, 6)}\nlast`, `FIRST\n${lines(1, 6)}\nLAST`)
         await drawn()
 
-        expect(screen.queryByRole('button', { name: /unchanged lines/ })).not.toBeInTheDocument()
+        expect(
+          screen.queryByRole('button', { name: textPattern('shell.studio.code.unchangedLines') }),
+        ).not.toBeInTheDocument()
         expect(screen.getByText('line 4')).toBeInTheDocument()
       })
 
@@ -652,7 +671,7 @@ describe('CodeEditor', () => {
       it('are a button in the primary text colour on the canvas, with a focus ring from the keyboard', async () => {
         diff(original, value)
 
-        const row = await screen.findByRole('button', { name: 'Show 4 unchanged lines' })
+        const row = await screen.findByRole('button', { name: text('shell.studio.code.unchangedLines', { count: 4 }) })
         expect(winningRule(row, 'color')).toBe(asStyled(colour.primaryText))
         expect(winningRule(row, 'background')).toBe(asStyled(colour.canvas))
         expect(ruleEndingIn('.cm-collapsedLines:focus-visible', 'outline')).toBe(`2px solid ${colour.focusRing}`)

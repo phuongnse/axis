@@ -101,13 +101,13 @@ describe('JsonView find bar', () => {
     openFind()
 
     search('item')
-    expect(count()).toHaveTextContent('1 of 3')
+    expect(count()).toHaveTextContent(text('shell.studio.json.findCount', { current: 1, count: 3 }))
 
     fireEvent.keyDown(field(), { key: 'Enter' })
-    expect(count()).toHaveTextContent('2 of 3')
+    expect(count()).toHaveTextContent(text('shell.studio.json.findCount', { current: 2, count: 3 }))
 
     fireEvent.keyDown(field(), { key: 'Enter', shiftKey: true })
-    expect(count()).toHaveTextContent('1 of 3')
+    expect(count()).toHaveTextContent(text('shell.studio.json.findCount', { current: 1, count: 3 }))
   })
 
   it('wraps from the last match to the first', () => {
@@ -118,7 +118,7 @@ describe('JsonView find bar', () => {
     fireEvent.keyDown(field(), { key: 'Enter' })
     fireEvent.keyDown(field(), { key: 'Enter' })
 
-    expect(count()).toHaveTextContent('1 of 3')
+    expect(count()).toHaveTextContent(text('shell.studio.json.findCount', { current: 1, count: 3 }))
   })
 
   it('selects the first match after the cursor where it opened', () => {
@@ -128,9 +128,9 @@ describe('JsonView find bar', () => {
 
     const second = markup.indexOf('item', markup.indexOf('item') + 1)
     expect(view.state.selection.main.from).toBe(second)
-    expect(count()).toHaveTextContent('1 of 3')
+    expect(count()).toHaveTextContent(text('shell.studio.json.findCount', { current: 1, count: 3 }))
     fireEvent.keyDown(field(), { key: 'Enter' })
-    expect(count()).toHaveTextContent('2 of 3')
+    expect(count()).toHaveTextContent(text('shell.studio.json.findCount', { current: 2, count: 3 }))
   })
 
   it('says when nothing matches and shows nothing for an empty query', () => {

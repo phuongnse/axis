@@ -10,7 +10,7 @@ import { StudioNamesContext } from '../platform/studioNames'
 import { ThemeModeProvider } from '../platform/theme'
 import { openEntityField } from '../test/entityFields'
 import { followLink, renderGuarded } from '../test/leaveGuard'
-import { text } from '../test/texts'
+import { text, textPattern } from '../test/texts'
 import { StudioModuleEditor } from './StudioModuleEditor'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -236,9 +236,20 @@ describe('StudioModuleEditor', () => {
       return reset ? read(null) : read(layer, entity, marks)
     })
 
-    expect(await screen.findAllByRole('note', { name: /, (added|changed) by this application$/ })).toHaveLength(1)
-    expect(screen.getByRole('note', { name: 'title, added by this application' })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Reset to module title' }))
+    expect(
+      await screen.findAllByRole('note', {
+        name: (name) =>
+          [textPattern('shell.studio.module.changedName'), textPattern('shell.studio.contract.addedName')].some(
+            (pattern) => pattern.test(name),
+          ),
+      }),
+    ).toHaveLength(1)
+    expect(
+      screen.getByRole('note', { name: text('shell.studio.contract.addedName', { name: 'title' }) }),
+    ).toBeInTheDocument()
+    await userEvent.click(
+      screen.getByRole('button', { name: text('shell.studio.module.resetElementName', { name: 'title' }) }),
+    )
 
     await waitFor(() => expect(screen.queryByTestId('studio-module-layer')).toBeNull())
     const [[url, init]] = calls(fetchMock, 'POST')
@@ -259,7 +270,9 @@ describe('StudioModuleEditor', () => {
         : read(layer, entity, [{ path: '/fields/0', mark: 'changed' }]),
     )
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Reset to module title' }))
+    await userEvent.click(
+      await screen.findByRole('button', { name: text('shell.studio.module.resetElementName', { name: 'title' }) }),
+    )
 
     await waitFor(() => expect(onWritten).toHaveBeenCalledWith([], {}))
     expect(screen.getByTestId('studio-module-layer')).toBeInTheDocument()
@@ -270,7 +283,9 @@ describe('StudioModuleEditor', () => {
       init?.method === 'POST' ? problem(409) : read(layer, entity, [{ path: '/fields/0', mark: 'added' }]),
     )
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Reset to module title' }))
+    await userEvent.click(
+      await screen.findByRole('button', { name: text('shell.studio.module.resetElementName', { name: 'title' }) }),
+    )
 
     expect(await screen.findByTestId('studio-conflict')).toBeInTheDocument()
   })
@@ -282,7 +297,9 @@ describe('StudioModuleEditor', () => {
         : read(layer, entity, [{ path: '/fields/0', mark: 'added' }]),
     )
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Reset to module title' }))
+    await userEvent.click(
+      await screen.findByRole('button', { name: text('shell.studio.module.resetElementName', { name: 'title' }) }),
+    )
 
     expect(await screen.findByTestId('studio-save-error')).toHaveTextContent('The element is not in the resource.')
   })
@@ -290,10 +307,14 @@ describe('StudioModuleEditor', () => {
   it('turns Reset to module off after an unsaved edit', async () => {
     renderEditor(() => read(layer, entity, [{ path: '/fields/0', mark: 'added' }]))
 
-    expect(await screen.findByRole('button', { name: 'Reset to module title' })).toBeEnabled()
+    expect(
+      await screen.findByRole('button', { name: text('shell.studio.module.resetElementName', { name: 'title' }) }),
+    ).toBeEnabled()
     await userEvent.type(screen.getByRole('textbox', { name: text('shell.studio.field.entity.name') }), 'X')
 
-    expect(screen.getByRole('button', { name: 'Reset to module title' })).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: text('shell.studio.module.resetElementName', { name: 'title' }) }),
+    ).toBeDisabled()
   })
 
   it('opens a module process in the process designer with the layer applied', async () => {
@@ -348,14 +369,24 @@ describe('StudioModuleEditor', () => {
     expect(await screen.findByTestId('studio-page-design')).toBeInTheDocument()
     expect(screen.getByTestId('studio-module-reset-all')).toBeInTheDocument()
     expect(screen.getByTestId('studio-save')).toBeDisabled()
-    expect(screen.getByRole('note', { name: 'list, changed by this application' })).toBeInTheDocument()
-    expect(screen.getByRole('note', { name: 'main, changed by this application' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Reset to module list' })).toBeEnabled()
+    expect(
+      screen.getByRole('note', { name: text('shell.studio.module.changedName', { name: 'list' }) }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('note', { name: text('shell.studio.module.changedName', { name: 'main' }) }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: text('shell.studio.module.resetElementName', { name: 'list' }) }),
+    ).toBeEnabled()
     const removed = screen.getByTestId('studio-layer-removed-/widgets/0/widgets/old')
     expect(removed).toHaveAttribute('data-muted')
-    expect(within(removed).getByRole('note', { name: 'old, removed by this application' })).toBeInTheDocument()
+    expect(
+      within(removed).getByRole('note', { name: text('shell.studio.module.removedName', { name: 'old' }) }),
+    ).toBeInTheDocument()
 
-    await userEvent.click(within(removed).getByRole('button', { name: 'Reset to module old' }))
+    await userEvent.click(
+      within(removed).getByRole('button', { name: text('shell.studio.module.resetElementName', { name: 'old' }) }),
+    )
 
     await waitFor(() => expect(calls(fetchMock, 'POST')).toHaveLength(1))
     expect(JSON.parse(calls(fetchMock, 'POST')[0][1].body as string)).toEqual({
@@ -385,9 +416,13 @@ describe('StudioModuleEditor', () => {
     )
 
     expect(await screen.findByTestId('studio-text-table')).toBeInTheDocument()
-    expect(screen.getByRole('note', { name: 'a.label, changed by this application' })).toBeInTheDocument()
-    expect(screen.queryByRole('note', { name: 'a.name, changed by this application' })).toBeNull()
-    await userEvent.click(screen.getByRole('button', { name: 'Reset to module a.label' }))
+    expect(
+      screen.getByRole('note', { name: text('shell.studio.module.changedName', { name: 'a.label' }) }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('note', { name: text('shell.studio.module.changedName', { name: 'a.name' }) })).toBeNull()
+    await userEvent.click(
+      screen.getByRole('button', { name: text('shell.studio.module.resetElementName', { name: 'a.label' }) }),
+    )
 
     await waitFor(() => expect(screen.queryByRole('note')).toBeNull())
     const [[, init]] = calls(fetchMock, 'POST')
@@ -427,13 +462,23 @@ describe('StudioModuleEditor', () => {
       )
 
       expect(await screen.findByTestId('studio-module-policy-grant-1')).toBeInTheDocument()
-      expect(screen.getByRole('note', { name: 'checklistsRead, added by this application' })).toBeInTheDocument()
-      expect(screen.queryByRole('note', { name: 'checklistRead, added by this application' })).toBeNull()
+      expect(
+        screen.getByRole('note', { name: text('shell.studio.contract.addedName', { name: 'checklistsRead' }) }),
+      ).toBeInTheDocument()
+      expect(
+        screen.queryByRole('note', { name: text('shell.studio.contract.addedName', { name: 'checklistRead' }) }),
+      ).toBeNull()
       const removed = screen.getByTestId('studio-layer-removed-/grants/checklistsExport')
       expect(
-        within(removed).getByRole('note', { name: 'checklistsExport, removed by this application' }),
+        within(removed).getByRole('note', {
+          name: text('shell.studio.module.removedName', { name: 'checklistsExport' }),
+        }),
       ).toBeInTheDocument()
-      expect(within(removed).getByRole('button', { name: 'Reset to module checklistsExport' })).toBeEnabled()
+      expect(
+        within(removed).getByRole('button', {
+          name: text('shell.studio.module.resetElementName', { name: 'checklistsExport' }),
+        }),
+      ).toBeEnabled()
     })
 
     it('resets a removed grant through the reset route', async () => {
@@ -448,7 +493,11 @@ describe('StudioModuleEditor', () => {
           : read(layer, policy, [], [{ list: '/grants', key: 'checklistsExport', content: removedGrant }])
       }, policyItem)
 
-      await userEvent.click(await screen.findByRole('button', { name: 'Reset to module checklistsExport' }))
+      await userEvent.click(
+        await screen.findByRole('button', {
+          name: text('shell.studio.module.resetElementName', { name: 'checklistsExport' }),
+        }),
+      )
 
       await waitFor(() => expect(screen.queryByTestId('studio-layer-removed-/grants/checklistsExport')).toBeNull())
       const [[url, init]] = calls(fetchMock, 'POST')
@@ -531,9 +580,13 @@ describe('StudioModuleEditor', () => {
       expect(await screen.findByTestId('studio-form-design')).toBeInTheDocument()
       expect(screen.getByTestId('studio-module-layer')).toBeInTheDocument()
       expect(screen.queryByTestId('studio-form-used-on')).toBeNull()
-      expect(screen.getByRole('note', { name: 'amount, changed by this application' })).toBeInTheDocument()
-      expect(screen.queryByRole('note', { name: 'name, changed by this application' })).toBeNull()
-      await userEvent.click(screen.getByRole('button', { name: 'Reset to module amount' }))
+      expect(
+        screen.getByRole('note', { name: text('shell.studio.module.changedName', { name: 'amount' }) }),
+      ).toBeInTheDocument()
+      expect(screen.queryByRole('note', { name: text('shell.studio.module.changedName', { name: 'name' }) })).toBeNull()
+      await userEvent.click(
+        screen.getByRole('button', { name: text('shell.studio.module.resetElementName', { name: 'amount' }) }),
+      )
 
       await waitFor(() => expect(screen.queryByRole('note')).toBeNull())
       const [[url, init]] = resets(fetchMock)
@@ -560,10 +613,16 @@ describe('StudioModuleEditor', () => {
       )
 
       expect(await screen.findByTestId('studio-form-design')).toBeInTheDocument()
-      expect(screen.getByRole('note', { name: 'main, changed by this application' })).toBeInTheDocument()
+      expect(
+        screen.getByRole('note', { name: text('shell.studio.module.changedName', { name: 'main' }) }),
+      ).toBeInTheDocument()
       const removed = screen.getByTestId('studio-layer-removed-/sections/0/fields/code')
-      expect(within(removed).getByRole('note', { name: 'code, removed by this application' })).toBeInTheDocument()
-      expect(within(removed).getByRole('button', { name: 'Reset to module code' })).toBeEnabled()
+      expect(
+        within(removed).getByRole('note', { name: text('shell.studio.module.removedName', { name: 'code' }) }),
+      ).toBeInTheDocument()
+      expect(
+        within(removed).getByRole('button', { name: text('shell.studio.module.resetElementName', { name: 'code' }) }),
+      ).toBeEnabled()
       expect(resets(fetchMock)).toEqual([])
     })
   })
@@ -625,8 +684,12 @@ describe('StudioModuleEditor', () => {
         dataSourceItem,
       )
 
-      expect(await screen.findByRole('note', { name: 'title, changed by this application' })).toBeInTheDocument()
-      expect(screen.getByRole('button', { name: 'Reset to module title' })).toBeEnabled()
+      expect(
+        await screen.findByRole('note', { name: text('shell.studio.module.changedName', { name: 'title' }) }),
+      ).toBeInTheDocument()
+      expect(
+        screen.getByRole('button', { name: text('shell.studio.module.resetElementName', { name: 'title' }) }),
+      ).toBeEnabled()
       expect(screen.getByTestId('studio-module-layer')).toBeInTheDocument()
     })
 
@@ -649,7 +712,9 @@ describe('StudioModuleEditor', () => {
         expect(node.style.getPropertyValue('border')).toBe('')
         expect(node.style.getPropertyValue('background')).toBe('')
       }
-      expect(within(part).getByRole('note', { name: 'title, changed by this application' })).toBeInTheDocument()
+      expect(
+        within(part).getByRole('note', { name: text('shell.studio.module.changedName', { name: 'title' }) }),
+      ).toBeInTheDocument()
     })
 
     it('marks an added record Added in the seed grid', async () => {
@@ -673,7 +738,9 @@ describe('StudioModuleEditor', () => {
       )
 
       const rows = await screen.findAllByTestId('studio-seed-row')
-      expect(within(rows[1]).getByRole('note', { name: 'r2, added by this application' })).toBeInTheDocument()
+      expect(
+        within(rows[1]).getByRole('note', { name: text('shell.studio.contract.addedName', { name: 'r2' }) }),
+      ).toBeInTheDocument()
       expect(within(rows[0]).queryByRole('note')).toBeNull()
     })
 
@@ -701,7 +768,9 @@ describe('StudioModuleEditor', () => {
       expect(part).toHaveAttribute('data-testid', 'studio-section-records')
       expect(within(part).getByTestId('studio-field-/records')).toBeInTheDocument()
       expect(part.previousElementSibling).toHaveAttribute('role', 'separator')
-      expect(within(part).getByRole('note', { name: 'r2, added by this application' })).toBeInTheDocument()
+      expect(
+        within(part).getByRole('note', { name: text('shell.studio.contract.addedName', { name: 'r2' }) }),
+      ).toBeInTheDocument()
       expect(screen.getByTestId('studio-section-rest')).toBeInTheDocument()
     })
 
