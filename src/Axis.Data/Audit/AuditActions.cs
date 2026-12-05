@@ -92,4 +92,10 @@ public static class AuditActions
     public const string PackageRunnerCreated = "packageRunner.created";
 
     public const string PackageRunnerRevoked = "packageRunner.revoked";
+
+    public const string SecretAdded = "secret.added";
+
+    public const string SecretChanged = "secret.changed";
+
+    public const string SecretRemoved = "secret.removed";
 }

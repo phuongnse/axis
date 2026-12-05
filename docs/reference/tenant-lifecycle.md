@@ -403,7 +403,7 @@ A deletion can be undone during its grace window, and not after.
       database. The step removes nothing while `database` is the only `storage` value, see
       [tenant setting commands](tenant-setting-commands.md).
    5. **`studio`.** Its Studio folder.
-   6. **`keys`.** Its data keys, lookup keys and backup key, see
+   6. **`keys`.** Its data keys, lookup keys and backup key, and the secrets of its people with their data keys, see
       [crypto-shredding](tenant-backup-and-restore.md#backups-in-a-cell).
    7. **`rows`.** Its quota, lease, usage and counter rows, and its copy of the subscription.
    8. **`directory`.** Its directory entry, replaced by a tombstone in `platform.deleted_tenants`: the

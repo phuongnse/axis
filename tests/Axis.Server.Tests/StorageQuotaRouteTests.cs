@@ -76,6 +76,12 @@ public sealed class StorageQuotaRouteTests
         "PUT /api/me/tables/{key}/columns",
         "PUT /api/me/tables/{key}/views/{id}",
 
+        // A person's secrets are small platform rows and one audit record each, never refused over the quota, see
+        // docs/reference/tenant-quotas.md#refusals.
+        "DELETE /api/me/secrets/{name}",
+        "POST /api/me/secrets",
+        "PUT /api/me/secrets/{name}",
+
         // A person's notification preferences are one small row, never refused over the quota, see docs/reference/tenant-quotas.md#refusals.
         "PUT /api/me/notification-preferences",
 

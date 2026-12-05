@@ -173,9 +173,37 @@ public sealed class TenantSecretCipher
         return DecryptBound("", TenantSecretFields.WrappedKey(purpose), wrapped, failureMessage);
     }
 
-    private byte[] EncryptBound(string tenantId, string field, string plainText)
+    /// <summary>
+    /// Returns the nonce, the ciphertext and the tag of the plain bytes, bound to the tenant and the field like <see cref="Encrypt"/>. A person's
+    /// secret uses it to wrap the browser's sealed value under the secret's own data key, see
+    /// <c>docs/reference/storage.md#secrets-in-the-platform-database</c> and D149.
+    /// </summary>
+    public byte[] EncryptBytes(string tenantId, string field, ReadOnlySpan<byte> plain)
     {
-        var plain = Encoding.UTF8.GetBytes(plainText);
+        ArgumentException.ThrowIfNullOrEmpty(tenantId);
+        ArgumentException.ThrowIfNullOrEmpty(field);
+
+        return EncryptBound(tenantId, field, plain);
+    }
+
+    /// <summary>Decrypts a value that <see cref="EncryptBytes"/> stored.</summary>
+    /// <exception cref="InvalidOperationException">
+    /// The value is too short, was encrypted for another tenant, field or key, or was changed. The message names the tenant and the field.
+    /// </exception>
+    public byte[] DecryptBytes(string tenantId, string field, byte[] stored)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(tenantId);
+        ArgumentException.ThrowIfNullOrEmpty(field);
+        ArgumentNullException.ThrowIfNull(stored);
+
+        return DecryptBoundBytes(tenantId, field, stored, $"The {field} of tenant '{tenantId}' does not decrypt with {Keys()}.");
+    }
+
+    private byte[] EncryptBound(string tenantId, string field, string plainText) =>
+        EncryptBound(tenantId, field, Encoding.UTF8.GetBytes(plainText));
+
+    private byte[] EncryptBound(string tenantId, string field, ReadOnlySpan<byte> plain)
+    {
         var stored = new byte[NonceSize + plain.Length + TagSize];
         var nonce = stored.AsSpan(0, NonceSize);
         RandomNumberGenerator.Fill(nonce);
@@ -201,7 +229,10 @@ public sealed class TenantSecretCipher
     // The settings that a failed decryption tried, for a message.
     private string Keys() => _previousKey is null ? KeySetting : $"{KeySetting} or {PreviousKeySetting}";
 
-    private SecretValue DecryptBound(string tenantId, string field, byte[] stored, string failureMessage)
+    private SecretValue DecryptBound(string tenantId, string field, byte[] stored, string failureMessage) =>
+        new(Encoding.UTF8.GetString(DecryptBoundBytes(tenantId, field, stored, failureMessage)));
+
+    private byte[] DecryptBoundBytes(string tenantId, string field, byte[] stored, string failureMessage)
     {
         if (stored.Length < NonceSize + TagSize)
         {
@@ -232,7 +263,7 @@ public sealed class TenantSecretCipher
             }
         }
 
-        return new SecretValue(Encoding.UTF8.GetString(plain));
+        return plain;
     }
 
     private static void Decrypt(byte[] key, byte[] stored, int cipherLength, byte[] plain, byte[] associatedData)

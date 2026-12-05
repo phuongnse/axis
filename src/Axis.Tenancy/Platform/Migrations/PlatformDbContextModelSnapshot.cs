@@ -238,6 +238,64 @@ namespace Axis.Tenancy.Platform.Migrations
                     b.ToTable("operator_sessions", "platform");
                 });
 
+            modelBuilder.Entity("Axis.Tenancy.Platform.PersonSecretKeyRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<byte[]>("Key")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("key");
+
+                    b.HasKey("Id")
+                        .HasName("pk_person_secret_keys");
+
+                    b.ToTable("person_secret_keys", "platform");
+                });
+
+            modelBuilder.Entity("Axis.Tenancy.Platform.PersonSecretRow", b =>
+                {
+                    b.Property<string>("TenantId")
+                        .HasColumnType("text")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("UserId")
+                        .HasColumnType("text")
+                        .HasColumnName("user_id");
+
+                    b.Property<string>("Name")
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("DataKeyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("data_key_id");
+
+                    b.Property<DateTimeOffset?>("LastUsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_used_at");
+
+                    b.Property<byte[]>("SealedValue")
+                        .IsRequired()
+                        .HasColumnType("bytea")
+                        .HasColumnName("sealed_value");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("TenantId", "UserId", "Name")
+                        .HasName("pk_person_secrets");
+
+                    b.HasIndex("DataKeyId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_person_secrets_data_key_id");
+
+                    b.ToTable("person_secrets", "platform");
+                });
+
             modelBuilder.Entity("Axis.Tenancy.Platform.PlatformAuditRecordRow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1204,6 +1262,23 @@ namespace Axis.Tenancy.Platform.Migrations
 
                             t.HasCheckConstraint("ck_tenant_usage_work_items_run", "work_items_run >= 0");
                         });
+                });
+
+            modelBuilder.Entity("Axis.Tenancy.Platform.PersonSecretRow", b =>
+                {
+                    b.HasOne("Axis.Tenancy.Platform.PersonSecretKeyRow", null)
+                        .WithOne()
+                        .HasForeignKey("Axis.Tenancy.Platform.PersonSecretRow", "DataKeyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_person_secrets_person_secret_keys_data_key_id");
+
+                    b.HasOne("Axis.Tenancy.Platform.TenantRow", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_person_secrets_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("Axis.Tenancy.Platform.TenantBackupKeyRow", b =>
