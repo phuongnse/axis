@@ -10,6 +10,7 @@ import { StudioNamesContext } from '../platform/studioNames'
 import { ThemeModeProvider } from '../platform/theme'
 import { openEntityField } from '../test/entityFields'
 import { followLink, renderGuarded } from '../test/leaveGuard'
+import { text } from '../test/texts'
 import { StudioModuleEditor } from './StudioModuleEditor'
 
 afterEach(() => vi.unstubAllGlobals())
@@ -108,7 +109,7 @@ describe('StudioModuleEditor', () => {
     await rename()
     await followLink()
 
-    expect(await screen.findByText('Leave without saving?')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.studio.leave.title'))).toBeInTheDocument()
     expect(router.state.location.pathname).toBe('/studio')
   })
 
@@ -210,7 +211,9 @@ describe('StudioModuleEditor', () => {
     })
 
     await userEvent.click(await screen.findByTestId('studio-module-reset-all'))
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Reset all' }))
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: text('shell.studio.module.resetAll') }),
+    )
 
     await waitFor(() => expect(screen.queryByTestId('studio-module-layer')).toBeNull())
     const [[url, init]] = calls(fetchMock, 'DELETE')
@@ -288,7 +291,7 @@ describe('StudioModuleEditor', () => {
     renderEditor(() => read(layer, entity, [{ path: '/fields/0', mark: 'added' }]))
 
     expect(await screen.findByRole('button', { name: 'Reset to module title' })).toBeEnabled()
-    await userEvent.type(screen.getByRole('textbox', { name: 'Entity name' }), 'X')
+    await userEvent.type(screen.getByRole('textbox', { name: text('shell.studio.field.entity.name') }), 'X')
 
     expect(screen.getByRole('button', { name: 'Reset to module title' })).toBeDisabled()
   })
@@ -363,7 +366,7 @@ describe('StudioModuleEditor', () => {
 
   it('opens a module text in the text table and resets one key through the reset route', async () => {
     let reset = false
-    const text = {
+    const textFile = {
       id: 'text-id',
       kind: 'text',
       name: 'TextsEn',
@@ -376,7 +379,7 @@ describe('StudioModuleEditor', () => {
           reset = true
           return new Response(JSON.stringify({ file: null, version: null, diagnostics: [] }))
         }
-        return reset ? read(null, text) : read(layer, text, [{ path: '/texts/a.label', mark: 'changed' }])
+        return reset ? read(null, textFile) : read(layer, textFile, [{ path: '/texts/a.label', mark: 'changed' }])
       },
       { id: 'text-id', kind: 'text', name: 'checklists/TextsEn', module: 'checklists' },
     )
@@ -694,7 +697,7 @@ describe('StudioModuleEditor', () => {
         moduleNames,
       )
 
-      const part = await screen.findByRole('region', { name: 'Records' })
+      const part = await screen.findByRole('region', { name: text('shell.studio.field.seed.records') })
       expect(part).toHaveAttribute('data-testid', 'studio-section-records')
       expect(within(part).getByTestId('studio-field-/records')).toBeInTheDocument()
       expect(part.previousElementSibling).toHaveAttribute('role', 'separator')

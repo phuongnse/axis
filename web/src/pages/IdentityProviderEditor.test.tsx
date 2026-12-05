@@ -11,6 +11,7 @@ import { StudioNamesContext } from '../platform/studioNames'
 import { ThemeModeProvider } from '../platform/theme'
 import { useThemeMode } from '../platform/themeMode'
 import { emptyDescription, optionTexts } from '../test/antd'
+import { text } from '../test/texts'
 import { IdentityProviderEditor } from './IdentityProviderEditor'
 
 const names = {
@@ -69,7 +70,7 @@ function renderEditor(
 
 /** Deletes a row or an item with the trash button of its scope. */
 async function deleteFrom(scope: HTMLElement) {
-  await userEvent.click(within(scope).getByRole('button', { name: 'Delete' }))
+  await userEvent.click(within(scope).getByRole('button', { name: text('shell.studio.identityProvider.remove') }))
 }
 
 /** The label and the help of an identity provider field's text, in English. */
@@ -178,7 +179,7 @@ describe('IdentityProviderEditor', () => {
     const onChange = renderEditor({ ...oidc, description: { textKey: 'signIn.company.description' } })
 
     const description = screen.getByTestId('studio-field-/description')
-    const box = within(description).getByRole('textbox', { name: 'Text key' })
+    const box = within(description).getByRole('textbox', { name: text('shell.studio.labelKey') })
     expect(box).toHaveValue('signIn.company.description')
     for (const before of ['/name', '/type']) {
       expect(
@@ -238,9 +239,9 @@ describe('IdentityProviderEditor', () => {
     const { label, help } = texts(`clientCredential.${option}`)
 
     const radio = screen.getByRole('radio', { name: new RegExp(label) })
-    const text = within(screen.getByTestId('studio-field-/clientCredential')).getByText(help)
+    const helpText = within(screen.getByTestId('studio-field-/clientCredential')).getByText(help)
 
-    expect(radio).toHaveAttribute('aria-describedby', text.id)
+    expect(radio).toHaveAttribute('aria-describedby', helpText.id)
     expect(radio).toHaveAccessibleDescription(help)
   })
 
@@ -284,7 +285,7 @@ describe('IdentityProviderEditor', () => {
       finance: 'finance-reviewer',
     })
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add claim value' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.identityProvider.addRole') }))
     expect(onChange).toHaveBeenLastCalledWith('/roles/values', {
       managers: 'department-manager',
       finance: 'finance-reviewer',
@@ -313,14 +314,14 @@ describe('IdentityProviderEditor', () => {
   it('says that a claim value gives the role of the same name when there are no rows', () => {
     renderEditor({ ...oidc, roles: undefined })
 
-    expect(emptyDescription(platformEnglish['shell.studio.identityProvider.sameNameHint'])).toBeVisible()
+    expect(emptyDescription(text('shell.studio.identityProvider.sameNameHint'))).toBeVisible()
   })
 
   it('says in one line that sign-ins are not checked for an assurance level when there are none', () => {
     renderEditor({ ...oidc, acr: undefined })
 
     expect(
-      emptyDescription(platformEnglish['shell.studio.identityProvider.noAcr'], screen.getByTestId('studio-field-/acr')),
+      emptyDescription(text('shell.studio.identityProvider.noAcr'), screen.getByTestId('studio-field-/acr')),
     ).toBeVisible()
   })
 
@@ -343,12 +344,16 @@ describe('IdentityProviderEditor', () => {
   it('edits acr as rows and removes the key with the last row', async () => {
     const onChange = renderEditor()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add assurance level' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.identityProvider.addAcr') }))
     expect(onChange).toHaveBeenLastCalledWith('/acr', ['urn:level2', ''])
 
     const level = screen.getByTestId('studio-field-/acr/0')
-    expect(within(level).getByRole('button', { name: 'Delete' }).querySelector('.anticon-delete')).not.toBeNull()
-    expect(within(level).queryByRole('button', { name: 'Actions' })).toBeNull()
+    expect(
+      within(level)
+        .getByRole('button', { name: text('shell.studio.identityProvider.remove') })
+        .querySelector('.anticon-delete'),
+    ).not.toBeNull()
+    expect(within(level).queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
     await deleteFrom(level)
     expect(onChange).toHaveBeenLastCalledWith('/acr', undefined)
   })
@@ -362,10 +367,10 @@ describe('IdentityProviderEditor', () => {
     )
 
     expect(screen.getByTestId('studio-role-row-0')).toBeVisible()
-    expect(screen.queryByRole('button', { name: 'Add claim value' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Add assurance level' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
-    expect(screen.queryAllByRole('button', { name: 'Actions' })).toHaveLength(0)
+    expect(screen.queryByRole('button', { name: text('shell.studio.identityProvider.addRole') })).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.studio.identityProvider.addAcr') })).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.studio.identityProvider.remove') })).toBeNull()
+    expect(screen.queryAllByRole('button', { name: text('shell.table.rowActions') })).toHaveLength(0)
   })
 
   it('writes only the pointer it edits, so a key it does not show is passed through', async () => {
@@ -382,7 +387,7 @@ describe('IdentityProviderEditor', () => {
     const onChange = renderEditor(oidc, vi.fn(), undefined)
 
     await userEvent.type(
-      within(screen.getByTestId('studio-field-/label')).getByRole('textbox', { name: 'Text key' }),
+      within(screen.getByTestId('studio-field-/label')).getByRole('textbox', { name: text('shell.studio.labelKey') }),
       'X',
     )
 
@@ -477,10 +482,14 @@ describe('the sections of the identity provider editor', () => {
       expect(section.getByText(platformEnglish[`${prefix}.line` as keyof typeof platformEnglish])).toBeVisible()
     }
     expect(
-      within(screen.getByTestId('studio-section-assurance')).getByRole('button', { name: 'Add assurance level' }),
+      within(screen.getByTestId('studio-section-assurance')).getByRole('button', {
+        name: text('shell.studio.identityProvider.addAcr'),
+      }),
     ).toBeVisible()
     expect(
-      within(screen.getByTestId('studio-section-roles')).queryByRole('button', { name: 'Add assurance level' }),
+      within(screen.getByTestId('studio-section-roles')).queryByRole('button', {
+        name: text('shell.studio.identityProvider.addAcr'),
+      }),
     ).toBeNull()
   })
 
