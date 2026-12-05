@@ -488,13 +488,17 @@ provider, the endpoint and the secret that a person's AI requests run on, see
 - **Add a secret.** `POST /api/me/secrets` takes `{ "name", "sealedValue" }`. The browser seals the value with HPKE,
   RFC 9180, to the agent host's public key from `GET /api/agent-host/key`, as
   [D149](../decisions/d149-a-persons-secrets-are-sealed-for-the-host-that-uses-them-and-every-secret-rests-on-a-key-service.md)
-  agrees, so the server cannot open it. It answers `201` with a `Location` of `/api/me/secrets/{name}` and no body,
-  or `409` when the person already has a secret of that name.
-- **The sealed value.** `sealedValue` is the browser's HPKE value, base64url without padding. Decoded, it is 82 to
+  agrees, so the server cannot open it. The browser seals the UTF-8 value as it was typed, with the info
+  `axis person secret v1` and the associated data `<person id>`, a zero byte, then the name in upper case as UTF-8. The
+  person id is the `id` of `GET /api/me`. The agent host opens the value with the same info and associated data. It
+  answers `201` with a `Location` of `/api/me/secrets/{name}` and no body, or `409` when the person already has a
+  secret of that name.
+- **The sealed value.** `sealedValue` is the sealed bytes as base64url without padding. Decoded, it is 82 to
   8192 bytes and starts with `0x04`, the first byte of the encapsulated key, and anything else answers `400`. The
   server cannot open the value, so it checks only this shape. A message never repeats the value.
-- **Replace and remove a secret.** `PUT /api/me/secrets/{name}` takes `{ "sealedValue" }` and answers `204`. It makes
-  a new data key and destroys the old value's data key, as D149 agrees. `DELETE /api/me/secrets/{name}` removes the
+- **Replace and remove a secret.** `PUT /api/me/secrets/{name}` takes `{ "sealedValue" }`, sealed as
+  for an added secret, and answers `204`. It makes a new data key and destroys the old value's data key, as D149
+  agrees. `DELETE /api/me/secrets/{name}` removes the
   sealed value, destroys its data key and answers `204`. Both answer `404` when the person has no secret of that name,
   and so for another person's name. A secret that an AI connection names can be removed.
 - **Audit of secrets.** Adding, replacing and removing a secret each write an audit record, see [audit](#audit), which
