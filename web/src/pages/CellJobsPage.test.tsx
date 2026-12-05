@@ -9,6 +9,7 @@ import { ThemeModeProvider } from '../platform/theme'
 import { cards } from '../test/antd'
 import { CellJobsPage } from './CellJobsPage'
 import { PlatformContext, type Platform } from './context'
+import { text, textPattern } from '../test/texts'
 
 const platform: Platform = {
   site: {
@@ -137,11 +138,17 @@ describe('CellJobsPage', () => {
     expect(rows).toHaveLength(3)
     expect(rows[1]).toHaveTextContent('acme')
     expect(rows[1]).toHaveTextContent('create')
-    expect(rows[1]).toHaveTextContent('Failed')
-    expect(within(rows[1]).getByText('Failed').closest('[data-tone]')).toHaveAttribute('data-tone', 'danger')
+    expect(rows[1]).toHaveTextContent(text('shell.cell.jobs.state.failed'))
+    expect(within(rows[1]).getByText(text('shell.cell.jobs.state.failed')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'danger',
+    )
     expect(rows[2]).toHaveTextContent('beta')
-    expect(rows[2]).toHaveTextContent('Succeeded')
-    expect(within(rows[2]).getByText('Succeeded').closest('[data-tone]')).toHaveAttribute('data-tone', 'success')
+    expect(rows[2]).toHaveTextContent(text('shell.cell.jobs.state.succeeded'))
+    expect(within(rows[2]).getByText(text('shell.cell.jobs.state.succeeded')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'success',
+    )
     expect(within(rows[1]).getByTestId('cell-job-step-error')).toHaveTextContent('The realm already exists.')
     expect(within(rows[1]).getByTestId('cell-job-error')).toHaveTextContent('The job stopped at realm.')
     expect(within(rows[1]).getAllByTestId('cell-job-step')).toHaveLength(2)
@@ -169,8 +176,10 @@ describe('CellJobsPage', () => {
     expect(first.get('search')).toBe('acme')
     expect(first.get('filter')).toBe(filter)
     expect(first.get('sort')).toBe('-createdAt')
-    expect(await within(table).findByText('1–20 of 45')).toBeVisible()
-    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveValue('acme')
+    expect(
+      await within(table).findByText(text('shell.table.range', { from: '1', to: '20', total: '45' })),
+    ).toBeVisible()
+    expect(screen.getByRole('searchbox', { name: text('shell.table.search') })).toHaveValue('acme')
 
     await user.click(within(table).getByRole('combobox'))
     await user.click(await screen.findByTitle('50 / page'))
@@ -184,7 +193,7 @@ describe('CellJobsPage', () => {
     renderPage()
 
     await loadedTable()
-    await userEvent.click(screen.getByRole('columnheader', { name: 'Kind' }))
+    await userEvent.click(screen.getByRole('columnheader', { name: text('shell.cell.jobs.kind') }))
 
     await waitFor(() => expect(queryOf(urls.at(-1)!).get('sort')).toBe('kind'))
     expect(queryOf(urls.at(-1)!).get('page')).toBeNull()
@@ -196,7 +205,7 @@ describe('CellJobsPage', () => {
     renderPage()
 
     await loadedTable()
-    await userEvent.click(screen.getByRole('columnheader', { name: 'Steps' }))
+    await userEvent.click(screen.getByRole('columnheader', { name: text('shell.cell.jobs.steps') }))
 
     expect(address()).toBe('')
     expect(urls).toHaveLength(1)
@@ -207,7 +216,7 @@ describe('CellJobsPage', () => {
     renderPage()
 
     await loadedTable()
-    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.refresh') }))
 
     await waitFor(() => expect(urls).toHaveLength(2))
   })
@@ -216,7 +225,7 @@ describe('CellJobsPage', () => {
     stubJobs(200, [failed])
     renderPage()
 
-    const heading = screen.getByRole('heading', { level: 1, name: 'Jobs' })
+    const heading = screen.getByRole('heading', { level: 1, name: text('shell.cell.jobs.title') })
     const table = await screen.findByTestId('cell-jobs')
     expect(heading.compareDocumentPosition(table) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(cards()).toEqual([])
@@ -227,7 +236,7 @@ describe('CellJobsPage', () => {
     renderPage()
 
     const rows = within(await loadedTable()).getAllByRole('row')
-    expect(within(rows[1]).getByTestId('cell-job-no-steps')).toHaveTextContent('No step has run yet.')
+    expect(within(rows[1]).getByTestId('cell-job-no-steps')).toHaveTextContent(text('shell.cell.jobs.noSteps'))
     expect(within(rows[1]).queryByTestId('cell-job-step')).not.toBeInTheDocument()
     expect(within(rows[2]).queryByTestId('cell-job-no-steps')).not.toBeInTheDocument()
   })
@@ -236,7 +245,7 @@ describe('CellJobsPage', () => {
     stubJobs(200)
     renderPage()
 
-    expect(await screen.findByText('The cell has no jobs yet.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.cell.jobs.empty'))).toBeInTheDocument()
   })
 
   it('reports a refusal to the console', async () => {
@@ -251,7 +260,7 @@ describe('CellJobsPage', () => {
     stubJobs(500)
     renderPage()
 
-    expect(await screen.findByTestId('cell-jobs-error')).toHaveTextContent('The jobs could not be loaded.')
+    expect(await screen.findByTestId('cell-jobs-error')).toHaveTextContent(text('shell.cell.jobs.loadFailed'))
   })
 
   it('offers Run again on a failed job only, and its confirmation names the job and the tenant', async () => {
@@ -261,14 +270,18 @@ describe('CellJobsPage', () => {
 
     const table = await loadedTable()
     const rows = within(table).getAllByRole('row')
-    expect(within(rows[1]).getByRole('button', { name: 'Run again' }).querySelector('.anticon-redo')).not.toBeNull()
-    expect(within(rows[2]).queryByRole('button', { name: 'Run again' })).not.toBeInTheDocument()
+    expect(
+      within(rows[1])
+        .getByRole('button', { name: text('shell.cell.jobs.runAgain') })
+        .querySelector('.anticon-redo'),
+    ).not.toBeNull()
+    expect(within(rows[2]).queryByRole('button', { name: text('shell.cell.jobs.runAgain') })).not.toBeInTheDocument()
 
-    await user.click(within(rows[1]).getByRole('button', { name: 'Run again' }))
+    await user.click(within(rows[1]).getByRole('button', { name: text('shell.cell.jobs.runAgain') }))
 
     const dialog = await screen.findByRole('dialog')
-    expect(dialog).toHaveTextContent('Run the create job of acme again?')
-    expect(dialog).toHaveTextContent('Steps that succeeded are not run again.')
+    expect(dialog).toHaveTextContent(text('shell.cell.jobs.runAgainConfirm', { kind: 'create', tenant: 'acme' }))
+    expect(dialog).toHaveTextContent(text('shell.cell.jobs.runAgainBody'))
   })
 
   it('offers no Run again on a failed purge job', async () => {
@@ -276,7 +289,7 @@ describe('CellJobsPage', () => {
     renderPage()
 
     const table = await loadedTable()
-    expect(within(table).queryByRole('button', { name: 'Run again' })).not.toBeInTheDocument()
+    expect(within(table).queryByRole('button', { name: text('shell.cell.jobs.runAgain') })).not.toBeInTheDocument()
   })
 
   it('posts the run again with an Idempotency-Key and lists the new queued job first', async () => {
@@ -285,8 +298,12 @@ describe('CellJobsPage', () => {
     renderPage()
 
     const table = await loadedTable()
-    await user.click(within(within(table).getAllByRole('row')[1]).getByRole('button', { name: 'Run again' }))
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Run again' }))
+    await user.click(
+      within(within(table).getAllByRole('row')[1]).getByRole('button', { name: text('shell.cell.jobs.runAgain') }),
+    )
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: text('shell.cell.jobs.runAgainOk') }),
+    )
 
     await waitFor(() => expect(sent).toContain('POST /api/cell/jobs/2/run-again'))
     expect(keys).toHaveLength(1)
@@ -295,9 +312,12 @@ describe('CellJobsPage', () => {
     const rows = within(screen.getByTestId('cell-jobs')).getAllByRole('row')
     expect(rows).toHaveLength(4)
     expect(rows[1]).toHaveTextContent('acme')
-    expect(rows[1]).toHaveTextContent('Queued')
-    expect(within(rows[1]).getByText('Queued').closest('[data-tone]')).toHaveAttribute('data-tone', 'neutral')
-    expect(rows[2]).toHaveTextContent('Failed')
+    expect(rows[1]).toHaveTextContent(text('shell.cell.jobs.state.queued'))
+    expect(within(rows[1]).getByText(text('shell.cell.jobs.state.queued')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'neutral',
+    )
+    expect(rows[2]).toHaveTextContent(text('shell.cell.jobs.state.failed'))
     await waitFor(() => expect(sent).toContain('GET /api/cell/jobs/3'))
   })
 
@@ -311,19 +331,21 @@ describe('CellJobsPage', () => {
     renderPage()
 
     const table = await loadedTable()
-    await user.click(within(within(table).getAllByRole('row')[1]).getByRole('button', { name: 'Run again' }))
+    await user.click(
+      within(within(table).getAllByRole('row')[1]).getByRole('button', { name: text('shell.cell.jobs.runAgain') }),
+    )
     const dialog = await screen.findByRole('dialog')
-    await user.click(within(dialog).getByRole('button', { name: 'Run again' }))
+    await user.click(within(dialog).getByRole('button', { name: text('shell.cell.jobs.runAgainOk') }))
     const alert = await screen.findByTestId('cell-jobs-action-error')
-    expect(alert).toHaveTextContent('Try again.')
+    expect(alert).toHaveTextContent(text('shell.cell.tenant.actionFailed'))
     expect(
-      alert.compareDocumentPosition(within(dialog).getByText(/^A new job starts at the first step/)) &
+      alert.compareDocumentPosition(within(dialog).getByText(text('shell.cell.jobs.runAgainBody'))) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
-    await user.click(await within(dialog).findByRole('button', { name: /Run again$/ }))
+    await user.click(await within(dialog).findByRole('button', { name: textPattern('shell.cell.jobs.runAgainOk') }))
 
     expect(await screen.findByTestId('cell-jobs-action-error')).toHaveTextContent(
-      'The cell refused the request: The tenant has a newer job of this kind.',
+      text('shell.cell.tenant.actionRefused', { title: 'The tenant has a newer job of this kind.' }),
     )
     expect(keys).toHaveLength(2)
     expect(keys[1]).toBe(keys[0])

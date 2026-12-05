@@ -16,6 +16,8 @@ import { CellTenantPage } from './CellTenantPage'
 import { PlatformContext, type Platform } from './context'
 import { cards, formItem, hasFieldError, isRequiredLabel, shownMenu } from '../test/antd'
 import { clickInDialog, pick } from '../test/tableFilter'
+import { escapeRegExp } from '../test/textPattern'
+import { text, textPattern, type TextKey } from '../test/texts'
 
 const platform: Platform = {
   site: {
@@ -242,17 +244,22 @@ function cellTexts(row: HTMLElement) {
 }
 
 /** The tag of the tenant's status, on the page's heading. */
-function statusTag(text: string) {
-  return within(screen.getByTestId('page-heading')).getByText(text).closest('[data-tone]')
+function statusTag(words: string) {
+  return within(screen.getByTestId('page-heading')).getByText(words).closest('[data-tone]')
 }
+
+/** A pattern for a name that starts with the platform text of the key, as an option with its help draws it. */
+const startingWith = (key: TextKey) => new RegExp(`^${escapeRegExp(text(key))}`)
 
 /**
  * Opens the More actions menu of the page's heading, as a person does, and returns the menu once it has the focus. The
  * menu takes the focus a few frames after it opens, so a choice made before then would lose it to the menu again.
  */
 async function openMore(user: UserEvent) {
-  await user.click(within(await screen.findByTestId('page-actions')).getByRole('button', { name: 'More actions' }))
-  const menu = await shownMenu('More actions')
+  await user.click(
+    within(await screen.findByTestId('page-actions')).getByRole('button', { name: text('shell.actionRow.more') }),
+  )
+  const menu = await shownMenu(text('shell.actionRow.more'))
   await waitFor(() => expect(menu.contains(document.activeElement)).toBe(true))
   return within(menu)
 }
@@ -270,7 +277,7 @@ describe('CellTenantPage', () => {
     renderPage('/tenants/acme')
 
     const details = await screen.findByTestId('cell-tenant')
-    expect(details).not.toHaveTextContent('Status')
+    expect(details).not.toHaveTextContent(text('shell.cell.tenants.status'))
     expect(details).toHaveTextContent('crm')
     expect(details).toHaveTextContent('acme.example.com and portal.acme.test')
 
@@ -278,9 +285,13 @@ describe('CellTenantPage', () => {
       .getAllByRole('row')
       .slice(1)
     expect(quotaRows.map(cellTexts)).toEqual([
-      ['Users', '100', 'Set for this tenant'],
-      ['Applications', '10', 'Cell default'],
-      ['Storage (bytes)', 'No limit', 'Set for this tenant'],
+      [text('shell.cell.tenant.quota.users'), '100', text('shell.cell.tenant.quota.overridden')],
+      [text('shell.cell.tenant.quota.applications'), '10', text('shell.cell.tenant.quota.default')],
+      [
+        text('shell.cell.tenant.quota.storage'),
+        text('shell.cell.tenant.quota.noLimit'),
+        text('shell.cell.tenant.quota.overridden'),
+      ],
     ])
 
     const jobRows = within(await screen.findByTestId('cell-jobs')).getAllByRole('row')
@@ -315,9 +326,13 @@ describe('CellTenantPage', () => {
       .getAllByRole('row')
       .slice(1)
     expect(rows.map(cellTexts)).toEqual([
-      ['old.acme.test', 'Expired', '—'],
-      ['portal.acme.test', 'Pending', new Date('2026-11-12T10:00:00Z').toLocaleString('en')],
-      ['shop.acme.test', 'Verified', '—'],
+      ['old.acme.test', text('shell.cell.tenant.hostRequest.state.expired'), '—'],
+      [
+        'portal.acme.test',
+        text('shell.cell.tenant.hostRequest.state.pending'),
+        new Date('2026-11-12T10:00:00Z').toLocaleString('en'),
+      ],
+      ['shop.acme.test', text('shell.cell.tenant.hostRequest.state.verified'), '—'],
     ])
   })
 
@@ -335,15 +350,19 @@ describe('CellTenantPage', () => {
     renderPage('/tenants/acme')
 
     const hosts = await screen.findByTestId('cell-tenant-host-requests')
-    await userEvent.click(within(hosts).getByRole('button', { name: 'Filter' }))
-    await pick('Column', 0, 'State')
-    await pick('Value', 0, 'Pending')
-    await clickInDialog('Apply')
+    await userEvent.click(within(hosts).getByRole('button', { name: text('shell.table.filter') }))
+    await pick(text('shell.table.filterColumn'), 0, text('shell.cell.tenant.hostRequest.state'))
+    await pick(text('shell.table.filterValue'), 0, text('shell.cell.tenant.hostRequest.state.pending'))
+    await clickInDialog(text('shell.table.filterApply'))
 
     const filter = { all: [{ field: 'state', op: 'eq', value: 'pending' }] }
     await waitFor(() =>
       expect(within(hosts).getAllByRole('row').slice(1).map(cellTexts)).toEqual([
-        ['portal.acme.test', 'Pending', new Date('2026-11-12T10:00:00Z').toLocaleString('en')],
+        [
+          'portal.acme.test',
+          text('shell.cell.tenant.hostRequest.state.pending'),
+          new Date('2026-11-12T10:00:00Z').toLocaleString('en'),
+        ],
       ]),
     )
     expect(
@@ -356,14 +375,14 @@ describe('CellTenantPage', () => {
     renderPage('/tenants/acme')
 
     const quotas = await screen.findByTestId('cell-tenant-quotas')
-    await userEvent.click(within(quotas).getByRole('button', { name: 'Filter' }))
-    await pick('Column', 0, 'Source')
-    await pick('Value', 0, 'Cell default')
-    await clickInDialog('Apply')
+    await userEvent.click(within(quotas).getByRole('button', { name: text('shell.table.filter') }))
+    await pick(text('shell.table.filterColumn'), 0, text('shell.cell.tenant.quota.source'))
+    await pick(text('shell.table.filterValue'), 0, text('shell.cell.tenant.quota.default'))
+    await clickInDialog(text('shell.table.filterApply'))
 
     await waitFor(() =>
       expect(within(quotas).getAllByRole('row').slice(1).map(cellTexts)).toEqual([
-        ['Applications', '10', 'Cell default'],
+        [text('shell.cell.tenant.quota.applications'), '10', text('shell.cell.tenant.quota.default')],
       ]),
     )
     const filter = { all: [{ field: 'source', op: 'eq', value: 'default' }] }
@@ -391,13 +410,13 @@ describe('CellTenantPage', () => {
     renderPage('/tenants/acme')
 
     const hosts = await screen.findByTestId('cell-tenant-host-requests')
-    await userEvent.click(within(hosts).getByRole('button', { name: 'Filter' }))
-    await pick('Column', 0, 'Expires')
+    await userEvent.click(within(hosts).getByRole('button', { name: text('shell.table.filter') }))
+    await pick(text('shell.table.filterColumn'), 0, text('shell.cell.tenant.hostRequest.expiresAt'))
     await userEvent.type(
-      within(screen.getByRole('dialog')).getByRole('textbox', { name: 'Value' }),
+      within(screen.getByRole('dialog')).getByRole('textbox', { name: text('shell.table.filterValue') }),
       '2026-11-12{Enter}',
     )
-    await clickInDialog('Apply')
+    await clickInDialog(text('shell.table.filterApply'))
 
     await waitFor(() => expect(within(hosts).getAllByRole('row').slice(1).map(cellTexts)).toHaveLength(1))
     expect(within(hosts).getAllByRole('row')[1]).toHaveTextContent('portal.acme.test')
@@ -408,15 +427,18 @@ describe('CellTenantPage', () => {
     renderPage('/tenants/acme')
 
     const quotas = await screen.findByTestId('cell-tenant-quotas')
-    await userEvent.click(within(quotas).getByRole('button', { name: 'Filter' }))
-    await pick('Column', 0, 'Value')
-    await pick('Operator', 0, 'is more than')
-    await userEvent.type(within(screen.getByRole('dialog')).getByRole('spinbutton', { name: 'Value' }), '50')
-    await clickInDialog('Apply')
+    await userEvent.click(within(quotas).getByRole('button', { name: text('shell.table.filter') }))
+    await pick(text('shell.table.filterColumn'), 0, text('shell.cell.tenant.quota.value'))
+    await pick(text('shell.table.filterOperator'), 0, text('shell.table.filterOp.gt'))
+    await userEvent.type(
+      within(screen.getByRole('dialog')).getByRole('spinbutton', { name: text('shell.table.filterValue') }),
+      '50',
+    )
+    await clickInDialog(text('shell.table.filterApply'))
 
     await waitFor(() =>
       expect(within(quotas).getAllByRole('row').slice(1).map(cellTexts)).toEqual([
-        ['Users', '100', 'Set for this tenant'],
+        [text('shell.cell.tenant.quota.users'), '100', text('shell.cell.tenant.quota.overridden')],
       ]),
     )
   })
@@ -426,7 +448,7 @@ describe('CellTenantPage', () => {
     renderPage('/tenants/acme')
 
     expect(await screen.findByTestId('cell-tenant-host-requests')).toHaveTextContent(
-      'No host has been requested. Add a host to start its verification.',
+      text('shell.cell.tenant.noHostRequests'),
     )
   })
 
@@ -484,7 +506,7 @@ describe('CellTenantPage', () => {
     stubRoutes(ok(acme))
     renderPage('/tenants/acme')
 
-    expect(await screen.findByTestId('cell-tenant-usage')).toHaveTextContent('No usage recorded yet.')
+    expect(await screen.findByTestId('cell-tenant-usage')).toHaveTextContent(text('shell.users.usage.noDays'))
   })
 
   it('keeps the filter, sort and page size of the usage table in the address and the request', async () => {
@@ -494,7 +516,9 @@ describe('CellTenantPage', () => {
     renderPage(`/tenants/acme?${new URLSearchParams({ filter, sort: '-day' })}`)
 
     const table = await screen.findByTestId('cell-tenant-usage')
-    expect(await within(table).findByText('1–20 of 45')).toBeVisible()
+    expect(
+      await within(table).findByText(text('shell.table.range', { from: '1', to: '20', total: '45' })),
+    ).toBeVisible()
     const requests = () =>
       fetchMock.mock.calls
         .map(([url]) => String(url))
@@ -526,7 +550,9 @@ describe('CellTenantPage', () => {
     )
     renderPage('/tenants/acme')
 
-    expect(await screen.findByTestId('cell-tenant-usage-error')).toHaveTextContent('The usage could not be loaded.')
+    expect(await screen.findByTestId('cell-tenant-usage-error')).toHaveTextContent(
+      text('shell.cell.tenant.usageLoadFailed'),
+    )
     expect(screen.getByTestId('cell-tenant')).toHaveTextContent('crm')
     warn.mockRestore()
   })
@@ -546,21 +572,24 @@ describe('CellTenantPage', () => {
     await screen.findByTestId('cell-tenant')
     const heading = within(screen.getByTestId('page-heading'))
     expect(heading.getByRole('heading', { level: 1, name: 'acme' })).toBeInTheDocument()
-    expect(heading.getByText('Tenant')).toBeInTheDocument()
-    expect(statusTag('Active')).toHaveAttribute('data-tone', cellTenantStatusTones.active)
-    expect(statusTag('Active')).toHaveAttribute('data-tone', 'neutral')
+    expect(heading.getByText(text('shell.cell.tenant.kind'))).toBeInTheDocument()
+    expect(statusTag(text('shell.cell.tenants.status.active'))).toHaveAttribute(
+      'data-tone',
+      cellTenantStatusTones.active,
+    )
+    expect(statusTag(text('shell.cell.tenants.status.active'))).toHaveAttribute('data-tone', 'neutral')
   })
 
   it.each([
-    ['suspended', 'Suspended', 'attention'],
-    ['readOnly', 'Read only', 'attention'],
-    ['provisioning', 'Provisioning', 'neutral'],
-  ] as const)('tags a %s tenant in the tone of the tenants list', async (status, words, tone) => {
+    ['suspended', 'shell.cell.tenants.status.suspended', 'attention'],
+    ['readOnly', 'shell.cell.tenants.status.readOnly', 'attention'],
+    ['provisioning', 'shell.cell.tenants.status.provisioning', 'neutral'],
+  ] as const)('tags a %s tenant in the tone of the tenants list', async (status, key, tone) => {
     stubRoutes(ok({ ...acme, status }))
     renderPage('/tenants/acme')
 
     await screen.findByTestId('cell-tenant')
-    expect(statusTag(words)).toHaveAttribute('data-tone', tone)
+    expect(statusTag(text(key))).toHaveAttribute('data-tone', tone)
   })
 
   it('puts Export on the heading and folds the other actions into More actions, Suspend and Delete last', async () => {
@@ -573,10 +602,10 @@ describe('CellTenantPage', () => {
     expect(actions.getByTestId('cell-tenant-export')).toBeInTheDocument()
     const menu = await openMore(user)
     expect(menu.getAllByRole('menuitem').map((entry) => entry.textContent)).toEqual([
-      'Set quotas…',
-      'Add a host…',
-      'Suspend…',
-      'Delete…',
+      text('shell.cell.tenant.setQuotas'),
+      text('shell.cell.tenant.addHost'),
+      text('shell.cell.tenant.suspend'),
+      text('shell.cell.tenant.delete'),
     ])
     expect(menu.getAllByRole('separator')).toHaveLength(1)
     expect(menu.getByTestId('cell-tenant-suspend')).toBeInTheDocument()
@@ -588,7 +617,9 @@ describe('CellTenantPage', () => {
     renderPage('/tenants/acme')
 
     await chooseMore(user, 'cell-tenant-suspend')
-    expect(await screen.findByRole('dialog')).toHaveTextContent('Suspend acme?')
+    expect(await screen.findByRole('dialog')).toHaveTextContent(
+      text('shell.cell.tenant.suspendConfirm', { tenant: 'acme' }),
+    )
   })
 
   it('shows the purge date of a deleting tenant next to its status', async () => {
@@ -596,15 +627,17 @@ describe('CellTenantPage', () => {
     renderPage('/tenants/acme')
 
     const details = await screen.findByTestId('cell-tenant')
-    expect(statusTag('Deleting')).toHaveAttribute('data-tone', 'neutral')
-    expect(details).toHaveTextContent(`Purge after${new Date('2026-11-12T10:00:00Z').toLocaleString('en')}`)
+    expect(statusTag(text('shell.cell.tenants.status.deleting'))).toHaveAttribute('data-tone', 'neutral')
+    expect(details).toHaveTextContent(
+      `${text('shell.cell.tenant.deleteAfter')}${new Date('2026-11-12T10:00:00Z').toLocaleString('en')}`,
+    )
   })
 
   it('shows no purge date for a tenant that is not deleting', async () => {
     stubRoutes(ok(acme))
     renderPage('/tenants/acme')
 
-    expect(await screen.findByTestId('cell-tenant')).not.toHaveTextContent('Purge after')
+    expect(await screen.findByTestId('cell-tenant')).not.toHaveTextContent(text('shell.cell.tenant.deleteAfter'))
   })
 
   it('shows a purged id as Deleted with both dates, its jobs and no action', async () => {
@@ -616,10 +649,14 @@ describe('CellTenantPage', () => {
     renderPage('/tenants/gone')
 
     const details = await screen.findByTestId('cell-tenant-deleted')
-    expect(statusTag('Deleted')).toHaveAttribute('data-tone', 'muted')
+    expect(statusTag(text('shell.cell.tenant.deleted'))).toHaveAttribute('data-tone', 'muted')
     expect(within(screen.getByTestId('page-actions')).queryByRole('button')).not.toBeInTheDocument()
-    expect(details).toHaveTextContent(`Purged${new Date('2026-11-01T00:00:00Z').toLocaleString('en')}`)
-    expect(details).toHaveTextContent(`Deletion complete${new Date('2026-11-08T00:00:00Z').toLocaleString('en')}`)
+    expect(details).toHaveTextContent(
+      `${text('shell.cell.tenant.purgedAt')}${new Date('2026-11-01T00:00:00Z').toLocaleString('en')}`,
+    )
+    expect(details).toHaveTextContent(
+      `${text('shell.cell.tenant.completeAt')}${new Date('2026-11-08T00:00:00Z').toLocaleString('en')}`,
+    )
     expect(await screen.findByText('purge')).toBeInTheDocument()
     expect(fetchMock).toHaveBeenCalledWith('/api/cell/deleted-tenants/gone', expect.anything())
     for (const action of [
@@ -658,7 +695,7 @@ describe('CellTenantPage', () => {
     stubRoutes(fail(500))
     renderPage('/tenants/acme')
 
-    expect(await screen.findByTestId('cell-tenant-error')).toHaveTextContent('The tenant could not be loaded.')
+    expect(await screen.findByTestId('cell-tenant-error')).toHaveTextContent(text('shell.cell.tenant.loadFailed'))
     expect(screen.queryByTestId('cell-tenant')).not.toBeInTheDocument()
   })
 
@@ -668,9 +705,9 @@ describe('CellTenantPage', () => {
     renderPage('/tenants/acme')
 
     const error = await screen.findByTestId('cell-tenant-jobs-error')
-    expect(error).toHaveTextContent('The jobs could not be loaded.')
+    expect(error).toHaveTextContent(text('shell.cell.tenant.jobsLoadFailed'))
     expect(screen.getByTestId('studio-section-cell-tenant-jobs')).toContainElement(error)
-    expect(screen.getByRole('heading', { name: 'Jobs' }).compareDocumentPosition(error)).toBe(
+    expect(screen.getByRole('heading', { name: text('shell.cell.tenant.jobs') }).compareDocumentPosition(error)).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     )
     expect(await screen.findByTestId('cell-tenant')).toBeInTheDocument()
@@ -680,9 +717,14 @@ describe('CellTenantPage', () => {
     stubRoutes(ok(acme))
     renderPage('/tenants/acme')
 
-    for (const name of ['Host verification', 'Quotas', 'Usage', 'Jobs']) {
-      const region = await screen.findByRole('region', { name })
-      expect(within(region).getByRole('heading', { level: 2, name })).toBeInTheDocument()
+    for (const key of [
+      'shell.cell.tenant.hostRequests',
+      'shell.cell.tenant.quotas',
+      'shell.cell.tenant.usage',
+      'shell.cell.tenant.jobs',
+    ] as const) {
+      const region = await screen.findByRole('region', { name: text(key) })
+      expect(within(region).getByRole('heading', { level: 2, name: text(key) })).toBeInTheDocument()
     }
     expect(screen.getAllByRole('separator')).toHaveLength(4)
     expect(cards()).toEqual([])
@@ -698,7 +740,9 @@ describe('CellTenantPage', () => {
     const regions = screen.getAllByRole('region')
     expect(regions).toHaveLength(1)
     expect(regions[0]).toContainElement(jobs)
-    expect(within(regions[0]).getByRole('heading', { level: 2, name: 'Jobs' })).toBeInTheDocument()
+    expect(
+      within(regions[0]).getByRole('heading', { level: 2, name: text('shell.cell.tenant.jobs') }),
+    ).toBeInTheDocument()
     expect(screen.queryByRole('separator')).not.toBeInTheDocument()
   })
 
@@ -730,7 +774,7 @@ describe('CellTenantPage', () => {
     expect(screen.queryByTestId('cell-tenant-suspend')).not.toBeInTheDocument()
     expect(screen.queryByTestId('cell-tenant-resume')).not.toBeInTheDocument()
     expect(
-      within(screen.getByTestId('page-actions')).queryByRole('button', { name: 'More actions' }),
+      within(screen.getByTestId('page-actions')).queryByRole('button', { name: text('shell.actionRow.more') }),
     ).not.toBeInTheDocument()
   })
 
@@ -749,23 +793,27 @@ describe('CellTenantPage', () => {
 
     await chooseMore(user, 'cell-tenant-suspend')
     const dialog = await screen.findByRole('dialog')
-    expect(dialog).toHaveTextContent('Suspend acme?')
-    await user.click(within(dialog).getByRole('button', { name: /Suspend$/ }))
+    expect(dialog).toHaveTextContent(text('shell.cell.tenant.suspendConfirm', { tenant: 'acme' }))
+    await user.click(within(dialog).getByRole('button', { name: textPattern('shell.cell.tenant.suspendOk') }))
     const alert = await screen.findByTestId('cell-tenant-action-error')
-    expect(alert).toHaveTextContent('Try again.')
+    expect(alert).toHaveTextContent(text('shell.cell.tenant.actionFailed'))
     expect(
-      alert.compareDocumentPosition(within(dialog).getByText(/^The hosts of the tenant answer 503/)) &
+      alert.compareDocumentPosition(within(dialog).getByText(text('shell.cell.tenant.suspendBody'))) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
-    await user.click(await within(dialog).findByRole('button', { name: /Suspend$/ }))
+    await user.click(await within(dialog).findByRole('button', { name: textPattern('shell.cell.tenant.suspendOk') }))
 
-    await waitFor(() => expect(statusTag('Suspended')).toBeInTheDocument())
+    await waitFor(() => expect(statusTag(text('shell.cell.tenants.status.suspended'))).toBeInTheDocument())
     expect((await openMore(user)).queryByTestId('cell-tenant-suspend')).not.toBeInTheDocument()
     await user.keyboard('{Escape}')
     await user.click(screen.getByTestId('cell-tenant-resume'))
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /Resume$/ }))
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: textPattern('shell.cell.tenant.resumeOk'),
+      }),
+    )
 
-    await waitFor(() => expect(statusTag('Active')).toBeInTheDocument())
+    await waitFor(() => expect(statusTag(text('shell.cell.tenants.status.active'))).toBeInTheDocument())
     expect(keys).toHaveLength(3)
     expect(keys[0]).toBeTruthy()
     expect(keys[1]).toBe(keys[0])
@@ -779,7 +827,11 @@ describe('CellTenantPage', () => {
     const onRefused = renderPage('/tenants/acme')
 
     await chooseMore(user, 'cell-tenant-suspend')
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /Suspend$/ }))
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: textPattern('shell.cell.tenant.suspendOk'),
+      }),
+    )
 
     await waitFor(() => expect(onRefused).toHaveBeenCalledWith('forbidden'))
     expect(keys).toHaveLength(1)
@@ -797,18 +849,26 @@ describe('CellTenantPage', () => {
 
     await chooseMore(user, 'cell-tenant-set-quotas')
     const dialog = await screen.findByRole('dialog')
-    expect(dialog).toHaveTextContent('Set the quotas of acme')
+    expect(dialog).toHaveTextContent(text('shell.cell.tenant.setQuotasTitle', { tenant: 'acme' }))
     // Users is overridden, Applications is the default and Storage has no limit. Storage stays as it is.
     await user.click(
-      within(within(dialog).getByRole('radiogroup', { name: 'Users' })).getByRole('radio', { name: /^Cell default/ }),
+      within(within(dialog).getByRole('radiogroup', { name: text('shell.cell.tenant.quota.users') })).getByRole(
+        'radio',
+        { name: startingWith('shell.cell.tenant.quota.default') },
+      ),
     )
     await user.click(
-      within(within(dialog).getByRole('radiogroup', { name: 'Applications' })).getByRole('radio', { name: /^A value/ }),
+      within(within(dialog).getByRole('radiogroup', { name: text('shell.cell.tenant.quota.applications') })).getByRole(
+        'radio',
+        { name: startingWith('shell.cell.tenant.quota.choice') },
+      ),
     )
-    const applications = within(dialog).getByRole('spinbutton', { name: 'Applications value' })
+    const applications = within(dialog).getByRole('spinbutton', {
+      name: text('shell.cell.tenant.quota.valueLabel', { quota: text('shell.cell.tenant.quota.applications') }),
+    })
     await user.clear(applications)
     await user.type(applications, '25')
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await user.click(within(dialog).getByRole('button', { name: text('shell.cell.tenant.setQuotasOk') }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(writes).toEqual([
@@ -816,9 +876,13 @@ describe('CellTenantPage', () => {
     ])
     const quotaRows = within(screen.getByTestId('cell-tenant-quotas')).getAllByRole('row').slice(1)
     expect(quotaRows.map(cellTexts)).toEqual([
-      ['Users', '100', 'Cell default'],
-      ['Applications', '25', 'Set for this tenant'],
-      ['Storage (bytes)', 'No limit', 'Set for this tenant'],
+      [text('shell.cell.tenant.quota.users'), '100', text('shell.cell.tenant.quota.default')],
+      [text('shell.cell.tenant.quota.applications'), '25', text('shell.cell.tenant.quota.overridden')],
+      [
+        text('shell.cell.tenant.quota.storage'),
+        text('shell.cell.tenant.quota.noLimit'),
+        text('shell.cell.tenant.quota.overridden'),
+      ],
     ])
   })
 
@@ -830,9 +894,12 @@ describe('CellTenantPage', () => {
     await chooseMore(user, 'cell-tenant-set-quotas')
     const dialog = await screen.findByRole('dialog')
     await user.click(
-      within(within(dialog).getByRole('radiogroup', { name: 'Users' })).getByRole('radio', { name: /^No limit/ }),
+      within(within(dialog).getByRole('radiogroup', { name: text('shell.cell.tenant.quota.users') })).getByRole(
+        'radio',
+        { name: startingWith('shell.cell.tenant.quota.noLimit') },
+      ),
     )
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await user.click(within(dialog).getByRole('button', { name: text('shell.cell.tenant.setQuotasOk') }))
 
     await waitFor(() => expect(writes).toHaveLength(1))
     expect(writes[0]!.body).toEqual({ set: { users: null }, remove: [] })
@@ -845,14 +912,20 @@ describe('CellTenantPage', () => {
 
     await chooseMore(user, 'cell-tenant-set-quotas')
     const dialog = await screen.findByRole('dialog')
-    const save = within(dialog).getByRole('button', { name: 'Save' })
+    const save = within(dialog).getByRole('button', { name: text('shell.cell.tenant.setQuotasOk') })
     expect(save).toBeDisabled()
     await user.click(
-      within(within(dialog).getByRole('radiogroup', { name: 'Users' })).getByRole('radio', { name: /^No limit/ }),
+      within(within(dialog).getByRole('radiogroup', { name: text('shell.cell.tenant.quota.users') })).getByRole(
+        'radio',
+        { name: startingWith('shell.cell.tenant.quota.noLimit') },
+      ),
     )
     expect(save).toBeEnabled()
     await user.click(
-      within(within(dialog).getByRole('radiogroup', { name: 'Users' })).getByRole('radio', { name: /^A value/ }),
+      within(within(dialog).getByRole('radiogroup', { name: text('shell.cell.tenant.quota.users') })).getByRole(
+        'radio',
+        { name: startingWith('shell.cell.tenant.quota.choice') },
+      ),
     )
     expect(save).toBeDisabled()
   })
@@ -865,18 +938,22 @@ describe('CellTenantPage', () => {
     await chooseMore(user, 'cell-tenant-set-quotas')
     const dialog = await screen.findByRole('dialog')
 
-    for (const label of ['Users', 'Applications', 'Storage (bytes)']) {
-      const group = within(dialog).getByRole('radiogroup', { name: label })
-      expect(isRequiredLabel(within(dialog).getByText(label))).toBe(true)
-      expect(group).toHaveAccessibleDescription('How this quota is set for this tenant.')
-      const helps = {
-        'A value': 'Use the number in the value field below.',
-        'No limit': 'This tenant has no limit for this quota.',
-        'Cell default': "Use the cell's default, and follow it when it changes.",
-      }
-      for (const [option, help] of Object.entries(helps)) {
-        const radio = within(group).getByRole('radio', { name: new RegExp(`^${option}`) })
-        expect(radio).toHaveAccessibleDescription(help)
+    for (const key of [
+      'shell.cell.tenant.quota.users',
+      'shell.cell.tenant.quota.applications',
+      'shell.cell.tenant.quota.storage',
+    ] as const) {
+      const group = within(dialog).getByRole('radiogroup', { name: text(key) })
+      expect(isRequiredLabel(within(dialog).getByText(text(key)))).toBe(true)
+      expect(group).toHaveAccessibleDescription(text('shell.cell.tenant.quota.kindHelp'))
+      const helps = [
+        ['shell.cell.tenant.quota.choice', 'shell.cell.tenant.quota.choiceHelp'],
+        ['shell.cell.tenant.quota.noLimit', 'shell.cell.tenant.quota.noLimitHelp'],
+        ['shell.cell.tenant.quota.default', 'shell.cell.tenant.quota.defaultHelp'],
+      ] as const
+      for (const [option, help] of helps) {
+        const radio = within(group).getByRole('radio', { name: startingWith(option) })
+        expect(radio).toHaveAccessibleDescription(text(help))
       }
     }
   })
@@ -888,13 +965,15 @@ describe('CellTenantPage', () => {
 
     await chooseMore(user, 'cell-tenant-set-quotas')
     const dialog = await screen.findByRole('dialog')
-    const users = within(dialog).getByRole('spinbutton', { name: 'Users value' })
+    const users = within(dialog).getByRole('spinbutton', {
+      name: text('shell.cell.tenant.quota.valueLabel', { quota: text('shell.cell.tenant.quota.users') }),
+    })
     await user.clear(users)
-    const save = within(dialog).getByRole('button', { name: 'Save' })
+    const save = within(dialog).getByRole('button', { name: text('shell.cell.tenant.setQuotasOk') })
     expect(save).toBeEnabled()
     await user.click(save)
 
-    const message = await within(dialog).findByText('Enter a value.')
+    const message = await within(dialog).findByText(text('shell.cell.tenant.quota.valueRequired'))
     expect(formItem(users)).toContainElement(message)
     expect(users.compareDocumentPosition(message) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(hasFieldError(users)).toBe(true)
@@ -921,8 +1000,8 @@ describe('CellTenantPage', () => {
 
     await user.click(await screen.findByTestId('cell-tenant-export'))
     const dialog = await screen.findByRole('dialog')
-    expect(dialog).toHaveTextContent('Export acme?')
-    await user.click(within(dialog).getByRole('button', { name: /Export$/ }))
+    expect(dialog).toHaveTextContent(text('shell.cell.tenant.exportConfirm', { tenant: 'acme' }))
+    await user.click(within(dialog).getByRole('button', { name: textPattern('shell.cell.tenant.exportOk') }))
 
     await waitFor(() => expect(keys).toHaveLength(1))
     expect(sent).toEqual(['POST /api/cell/tenants/acme/exports'])
@@ -961,11 +1040,11 @@ describe('CellTenantPage', () => {
 
     await chooseMore(user, 'cell-tenant-download')
     const dialog = await screen.findByRole('dialog')
-    expect(dialog).toHaveTextContent('Download the export of acme?')
-    expect(dialog).toHaveTextContent('restricted data')
+    expect(dialog).toHaveTextContent(text('shell.cell.tenant.downloadConfirm', { tenant: 'acme' }))
+    expect(dialog).toHaveTextContent(text('shell.cell.tenant.downloadBody'))
     expect(accepts).toEqual([])
 
-    await user.click(within(dialog).getByRole('button', { name: /Download$/ }))
+    await user.click(within(dialog).getByRole('button', { name: textPattern('shell.cell.tenant.downloadOk') }))
 
     await waitFor(() => expect(click).toHaveBeenCalledTimes(1))
     expect(accepts).toEqual(['application/zip'])
@@ -983,7 +1062,7 @@ describe('CellTenantPage', () => {
 
     await chooseMore(user, 'cell-tenant-download')
     const dialog = await screen.findByRole('dialog')
-    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await user.click(within(dialog).getByRole('button', { name: text('shell.users.roles.cancel') }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(accepts).toEqual([])
@@ -998,12 +1077,12 @@ describe('CellTenantPage', () => {
 
     await chooseMore(user, 'cell-tenant-download')
     const dialog = await screen.findByRole('dialog')
-    await user.click(within(dialog).getByRole('button', { name: /Download$/ }))
+    await user.click(within(dialog).getByRole('button', { name: textPattern('shell.cell.tenant.downloadOk') }))
 
     const alert = await screen.findByTestId('cell-tenant-download-error')
     expect(alert).toHaveTextContent('The export has expired.')
     expect(
-      alert.compareDocumentPosition(within(dialog).getByText(/^The ZIP is restricted data/)) &
+      alert.compareDocumentPosition(within(dialog).getByText(text('shell.cell.tenant.downloadBody'))) &
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
@@ -1016,7 +1095,11 @@ describe('CellTenantPage', () => {
     const onRefused = renderPage('/tenants/acme')
 
     await chooseMore(user, 'cell-tenant-download')
-    await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: /Download$/ }))
+    await user.click(
+      within(await screen.findByRole('dialog')).getByRole('button', {
+        name: textPattern('shell.cell.tenant.downloadOk'),
+      }),
+    )
 
     await waitFor(() => expect(onRefused).toHaveBeenCalledWith('forbidden'))
   })
@@ -1040,7 +1123,7 @@ describe('CellTenantPage', () => {
     await screen.findByTestId('cell-tenant')
     expect(screen.queryByTestId('cell-tenant-delete')).not.toBeInTheDocument()
     expect(
-      within(screen.getByTestId('page-actions')).queryByRole('button', { name: 'More actions' }),
+      within(screen.getByTestId('page-actions')).queryByRole('button', { name: text('shell.actionRow.more') }),
     ).not.toBeInTheDocument()
   })
 
@@ -1050,8 +1133,8 @@ describe('CellTenantPage', () => {
 
     await screen.findByTestId('cell-tenant')
     const actions = within(screen.getByTestId('page-actions'))
-    expect(actions.getByRole('button', { name: 'Set quotas…' })).toBeInTheDocument()
-    expect(actions.getByRole('button', { name: 'Add a host…' })).toBeInTheDocument()
+    expect(actions.getByRole('button', { name: text('shell.cell.tenant.setQuotas') })).toBeInTheDocument()
+    expect(actions.getByRole('button', { name: text('shell.cell.tenant.addHost') })).toBeInTheDocument()
   })
 
   it('adds a host and shows its TXT and CNAME records', async () => {
@@ -1061,10 +1144,13 @@ describe('CellTenantPage', () => {
 
     await chooseMore(user, 'cell-tenant-add-host')
     const dialog = await screen.findByRole('dialog')
-    expect(dialog).toHaveTextContent('Add a host to acme')
-    const add = within(dialog).getByRole('button', { name: 'Add' })
+    expect(dialog).toHaveTextContent(text('shell.cell.tenant.addHostTitle', { tenant: 'acme' }))
+    const add = within(dialog).getByRole('button', { name: text('shell.cell.tenant.addHostOk') })
     expect(add).toBeEnabled()
-    await user.type(within(dialog).getByRole('textbox', { name: 'Host' }), 'portal.acme.test')
+    await user.type(
+      within(dialog).getByRole('textbox', { name: text('shell.cell.tenant.addHostField') }),
+      'portal.acme.test',
+    )
     await user.click(add)
 
     const records = await within(dialog).findByTestId('cell-tenant-host-records')
@@ -1073,12 +1159,18 @@ describe('CellTenantPage', () => {
       ['TXT', '_axis-verify.portal.acme.test', 'axis-verify=secret-token'],
       ['CNAME', 'portal.acme.test', 'acme.localhost'],
     ])
-    expect(dialog).toHaveTextContent('The request expires on')
+    expect(dialog).toHaveTextContent(
+      text('shell.cell.tenant.hostExpires', { date: new Date('2026-11-12T10:00:00Z').toLocaleString('en') }),
+    )
     expect(writes).toEqual([
       { method: 'POST', path: '/api/cell/tenants/acme/hosts', body: { host: 'portal.acme.test' } },
     ])
     // The dialog's corner icon is also named Close, and the footer button comes last.
-    await user.click(within(dialog).getAllByRole('button', { name: 'Close' }).at(-1)!)
+    await user.click(
+      within(dialog)
+        .getAllByRole('button', { name: text('shell.cell.tenant.close') })
+        .at(-1)!,
+    )
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
@@ -1092,8 +1184,11 @@ describe('CellTenantPage', () => {
     await chooseMore(user, 'cell-tenant-add-host')
     const dialog = await screen.findByRole('dialog')
     expect(tenantReads()).toBe(1)
-    await user.type(within(dialog).getByRole('textbox', { name: 'Host' }), 'portal.acme.test')
-    await user.click(within(dialog).getByRole('button', { name: 'Add' }))
+    await user.type(
+      within(dialog).getByRole('textbox', { name: text('shell.cell.tenant.addHostField') }),
+      'portal.acme.test',
+    )
+    await user.click(within(dialog).getByRole('button', { name: text('shell.cell.tenant.addHostOk') }))
 
     await within(dialog).findByTestId('cell-tenant-host-records')
     await waitFor(() => expect(tenantReads()).toBe(2))
@@ -1106,10 +1201,12 @@ describe('CellTenantPage', () => {
 
     await chooseMore(user, 'cell-tenant-add-host')
     const dialog = await screen.findByRole('dialog')
-    await user.click(within(dialog).getByRole('button', { name: 'Add' }))
+    await user.click(within(dialog).getByRole('button', { name: text('shell.cell.tenant.addHostOk') }))
 
-    expect(await within(dialog).findByText('Enter a host.')).toBeInTheDocument()
-    await waitFor(() => expect(within(dialog).getByRole('textbox', { name: 'Host' })).toHaveFocus())
+    expect(await within(dialog).findByText(text('shell.cell.tenant.addHostRequired'))).toBeInTheDocument()
+    await waitFor(() =>
+      expect(within(dialog).getByRole('textbox', { name: text('shell.cell.tenant.addHostField') })).toHaveFocus(),
+    )
     expect(writes).toHaveLength(0)
   })
 
@@ -1122,14 +1219,20 @@ describe('CellTenantPage', () => {
 
     await chooseMore(user, 'cell-tenant-add-host')
     const dialog = await screen.findByRole('dialog')
-    await user.type(within(dialog).getByRole('textbox', { name: 'Host' }), 'taken.example.com')
-    await user.click(within(dialog).getByRole('button', { name: 'Add' }))
+    await user.type(
+      within(dialog).getByRole('textbox', { name: text('shell.cell.tenant.addHostField') }),
+      'taken.example.com',
+    )
+    await user.click(within(dialog).getByRole('button', { name: text('shell.cell.tenant.addHostOk') }))
 
     const alert = await screen.findByTestId('cell-tenant-host-error')
-    expect(alert).toHaveTextContent('The cell refused the request: Another tenant holds this host.')
+    expect(alert).toHaveTextContent(
+      text('shell.cell.tenant.actionRefused', { title: 'Another tenant holds this host.' }),
+    )
     expect(
-      alert.compareDocumentPosition(within(dialog).getByRole('textbox', { name: 'Host' })) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+      alert.compareDocumentPosition(
+        within(dialog).getByRole('textbox', { name: text('shell.cell.tenant.addHostField') }),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
     expect(screen.queryByTestId('cell-tenant-host-records')).not.toBeInTheDocument()
@@ -1142,8 +1245,11 @@ describe('CellTenantPage', () => {
 
     await chooseMore(user, 'cell-tenant-add-host')
     const dialog = await screen.findByRole('dialog')
-    await user.type(within(dialog).getByRole('textbox', { name: 'Host' }), 'portal.acme.test')
-    await user.click(within(dialog).getByRole('button', { name: 'Add' }))
+    await user.type(
+      within(dialog).getByRole('textbox', { name: text('shell.cell.tenant.addHostField') }),
+      'portal.acme.test',
+    )
+    await user.click(within(dialog).getByRole('button', { name: text('shell.cell.tenant.addHostOk') }))
 
     await waitFor(() => expect(onRefused).toHaveBeenCalledWith('forbidden'))
   })
@@ -1157,15 +1263,19 @@ describe('CellTenantPage', () => {
     await chooseMore(user, 'cell-tenant-set-quotas')
     const dialog = await screen.findByRole('dialog')
     await user.click(
-      within(within(dialog).getByRole('radiogroup', { name: 'Users' })).getByRole('radio', { name: /^No limit/ }),
+      within(within(dialog).getByRole('radiogroup', { name: text('shell.cell.tenant.quota.users') })).getByRole(
+        'radio',
+        { name: startingWith('shell.cell.tenant.quota.noLimit') },
+      ),
     )
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await user.click(within(dialog).getByRole('button', { name: text('shell.cell.tenant.setQuotasOk') }))
 
     const alert = await screen.findByTestId('cell-tenant-quotas-error')
-    expect(alert).toHaveTextContent('The request did not reach the cell.')
+    expect(alert).toHaveTextContent(text('shell.cell.tenant.actionFailed'))
     expect(
-      alert.compareDocumentPosition(within(dialog).getByRole('radiogroup', { name: 'Users' })) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+      alert.compareDocumentPosition(
+        within(dialog).getByRole('radiogroup', { name: text('shell.cell.tenant.quota.users') }),
+      ) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy()
   })
 
@@ -1176,13 +1286,11 @@ describe('CellTenantPage', () => {
 
     await chooseMore(user, 'cell-tenant-delete')
     const dialog = await screen.findByRole('dialog')
-    expect(dialog).toHaveTextContent('Delete acme?')
-    const deleteButton = within(dialog).getByRole('button', { name: /Delete$/ })
-    const input = within(dialog).getByLabelText('Type acme to confirm')
+    expect(dialog).toHaveTextContent(text('shell.cell.tenant.deleteConfirm', { tenant: 'acme' }))
+    const deleteButton = within(dialog).getByRole('button', { name: textPattern('shell.cell.tenant.deleteOk') })
+    const input = within(dialog).getByLabelText(text('shell.cell.tenant.deleteTypeId', { tenant: 'acme' }))
 
-    expect(input).toHaveAccessibleDescription(
-      'Type the ID exactly, with the same case. Delete turns on when it matches.',
-    )
+    expect(input).toHaveAccessibleDescription(text('shell.cell.tenant.deleteTypeId.help'))
     expect(deleteButton).toBeDisabled()
     await user.type(input, 'acm')
     expect(deleteButton).toBeDisabled()
@@ -1202,14 +1310,19 @@ describe('CellTenantPage', () => {
     renderPage('/tenants/acme')
 
     await chooseMore(user, 'cell-tenant-delete')
-    await user.type(within(await screen.findByRole('dialog')).getByLabelText('Type acme to confirm'), 'acme')
-    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+    await user.type(
+      within(await screen.findByRole('dialog')).getByLabelText(
+        text('shell.cell.tenant.deleteTypeId', { tenant: 'acme' }),
+      ),
+      'acme',
+    )
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: text('shell.users.roles.cancel') }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
     await chooseMore(user, 'cell-tenant-delete')
     const dialog = await screen.findByRole('dialog')
-    expect(within(dialog).getByLabelText('Type acme to confirm')).toHaveValue('')
-    expect(within(dialog).getByRole('button', { name: /Delete$/ })).toBeDisabled()
+    expect(within(dialog).getByLabelText(text('shell.cell.tenant.deleteTypeId', { tenant: 'acme' }))).toHaveValue('')
+    expect(within(dialog).getByRole('button', { name: textPattern('shell.cell.tenant.deleteOk') })).toBeDisabled()
   })
 
   it('sends DELETE with an Idempotency-Key when the typed id is confirmed', async () => {
@@ -1223,10 +1336,10 @@ describe('CellTenantPage', () => {
 
     await chooseMore(user, 'cell-tenant-delete')
     const dialog = await screen.findByRole('dialog')
-    await user.type(within(dialog).getByLabelText('Type acme to confirm'), 'acme')
-    await user.click(within(dialog).getByRole('button', { name: /Delete$/ }))
+    await user.type(within(dialog).getByLabelText(text('shell.cell.tenant.deleteTypeId', { tenant: 'acme' })), 'acme')
+    await user.click(within(dialog).getByRole('button', { name: textPattern('shell.cell.tenant.deleteOk') }))
 
-    await waitFor(() => expect(statusTag('Deleting')).toBeInTheDocument())
+    await waitFor(() => expect(statusTag(text('shell.cell.tenants.status.deleting'))).toBeInTheDocument())
     expect(sent).toEqual(['DELETE /api/cell/tenants/acme'])
     expect(keys).toHaveLength(1)
     expect(keys[0]).toBeTruthy()
@@ -1251,13 +1364,15 @@ describe('CellTenantPage', () => {
 
     await user.click(menu.getByTestId('cell-tenant-cancel-deletion'))
     const dialog = await screen.findByRole('dialog')
-    expect(dialog).toHaveTextContent('Cancel the deletion of acme?')
+    expect(dialog).toHaveTextContent(text('shell.cell.tenant.cancelDeletionConfirm', { tenant: 'acme' }))
     // The corner button of the dialog is also named Close, so the dismiss button is the second one.
-    expect(within(dialog).getAllByRole('button', { name: 'Close' })).toHaveLength(2)
-    expect(within(dialog).queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
-    await user.click(within(dialog).getByRole('button', { name: /Cancel deletion$/ }))
+    expect(within(dialog).getAllByRole('button', { name: text('shell.cell.tenant.cancelDeletionClose') })).toHaveLength(
+      2,
+    )
+    expect(within(dialog).queryByRole('button', { name: text('shell.users.roles.cancel') })).not.toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: textPattern('shell.cell.tenant.cancelDeletionOk') }))
 
-    await waitFor(() => expect(statusTag('Suspended')).toBeInTheDocument())
+    await waitFor(() => expect(statusTag(text('shell.cell.tenants.status.suspended'))).toBeInTheDocument())
     expect(sent).toEqual(['POST /api/cell/tenants/acme/deletion/cancel'])
     expect(keys[0]).toBeTruthy()
   })
