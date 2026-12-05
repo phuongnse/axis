@@ -91,12 +91,17 @@ _(planned for M35)_
 Each author pays for their own requests with their own key. No key of the installation and no key of a
 tenant runs a request.
 
-- **The key.** An author adds an Anthropic API key on the account page. The browser seals it for the agent
-  host, and the server stores it only sealed, as [key policy](keys-and-data-protection.md#key-policy) and
+- **Secrets and AI connections.** _(planned, #5821)_ An author keeps a key as a named secret on the account page, and
+  adds an AI connection that names a provider, an optional endpoint and an optional secret, see
+  [Secrets](platform-pages.md#secrets) and [AI](platform-pages.md#ai). The browser seals a secret for the agent host,
+  and the server stores it only sealed, with no part of it kept in clear, as [key policy](keys-and-data-protection.md#key-policy)
+  and
   [D149](../decisions/d149-a-persons-secrets-are-sealed-for-the-host-that-uses-them-and-every-secret-rests-on-a-key-service.md)
-  say. A person's AI key is the only AI key that Axis stores.
-- **Whose key runs a request.** A request whose binding needs a key runs on its author's key only. An author
-  with no key cannot send such a request, see [the order of checks](authoring-requests.md#routes).
+  say. A person's secrets are the only AI keys that Axis stores. The routes are in
+  [a person's secrets and AI connections](user-administration.md#a-persons-secrets-and-ai-connections).
+- **Whose key runs a request.** _(planned, #5821)_ A request whose binding needs a key runs only on a key from its
+  author's AI connections. An author with no usable connection cannot send such a request. A connection is usable
+  when its secret, if it names one, still exists. See [the order of checks](authoring-requests.md#routes).
 - **A binding with no key.** A binding that needs no key, such as a model the installation serves itself in a
   closed network, runs its requests with none.
 - **Claude first.** Claude, through an Anthropic API key, is the first model that an author connects.

@@ -135,8 +135,8 @@ an accept, which [accepting](#accepting) describes.
   the request.
 - **Order of checks with an own key** _(planned for M35)_. A send checks the session (`401`), the author role
   (`403`), the tenant's AI authoring setting (`403` when it is off), the application (`404`), its manifest `id`
-  (`409`), the content type (`415`) and the body (`400`). It then checks the author's own key (`409`) when the
-  request's binding needs a key and the author has none. Only then does it get the agent host's
+  (`409`), the content type (`415`) and the body (`400`). It then checks that the author is connected, by the rule of [AI status](#routes) (`409`),
+  when the request's binding needs a key. Only then does it get the agent host's
   [token](#acting-for-the-author). No quota is checked.
 - **Who.** Any author lists and reads the requests of an application. Only the author of a request
   approves its plan, changes it, asks for other changes to its draft, retries a conflict, drops it or accepts its draft.
@@ -188,10 +188,12 @@ an accept, which [accepting](#accepting) describes.
   `before` and `after` are the module resource's JSON text with the layer applied at `start` and at `tip`. Either is
   null where the target names no module resource. `marks` and `removed` are those of `after`, as the
   [module resource read](customization-layers.md#in-studio) answers them. An entry that is not a layer file has no `module`.
-- **AI status** _(planned for M35)_. `GET /api/studio/ai` takes the session and the author role and answers
-  `{ aiConnected, mcp }`. `aiConnected` is true when the tenant's AI authoring setting is on and the person has
-  stored a key, or when `Ai:DefaultBinding` needs none, see
-  [a person's own key](model-bindings.md#a-persons-own-key). `mcp` is `https://<host>/mcp`.
+- **AI status** _(planned, #5180)_. `GET /api/studio/ai` takes the session and the author role and answers
+  `{ connected, mcp }`. `connected` is true when the tenant's AI authoring setting is on and the author has at least
+  one usable AI connection, or when `Ai:DefaultBinding` needs no key. A connection is usable when its secret, if it
+  names one, still exists, see [a person's own key](model-bindings.md#a-persons-own-key). `mcp` is the address of the
+  [MCP server](mcp-server.md) on the request's host, `https://<host>/mcp`, the same address that is the token audience.
+  The send route refuses a request by this same rule, so the two never disagree.
 - **Previewing a draft.** The route follows the rules of [preview](authoring-publishing.md#preview) and takes its
   snapshot from the draft's tip. It needs the author role only. It checks the session (`401`), the author role (`403`),
   the application (`404`), the caller's own draft (`404` for a draft that is not the person's, and `503` when the write
@@ -202,7 +204,7 @@ an accept, which [accepting](#accepting) describes.
   preview stores nothing. It leaves the working folder and the main tenant as they are, and it is not a storage write.
 - **New answer fields** _(planned for M35)_. A request answers `app` as `{ client, name }` (`studio` with a null name
   for a request sent in Studio), `coAuthors` (the apps that wrote to the draft, in the shape of `app`, in order of first
-  write) and `aiConnected` (the AI status rule, for the request's author, so the page can say that no review will run).
+  write) and `aiConnected` (the `connected` rule of AI status, for the request's author, so the page can say that no review will run).
 - **Approving an outside app's request** _(planned for M35)_. The approve route also gets the agent host's
   [token](#acting-for-the-author), as a send does and with the same refusals, so the agent host can run the checks
   and the review for the author. The agent host runs no plan or change step of such a request.

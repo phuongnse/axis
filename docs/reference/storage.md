@@ -312,7 +312,7 @@ A tenant of a cell also has a backup key in `platform.tenant_backup_keys`, wrapp
   transaction. The format and the associated data do not change. See
   [installation key](tenant-setting-commands.md#installation-key).
 - **Sealed secrets.** _(planned for M35)_ A secret that a person gives is stored as the sealed value,
-  which the server cannot open. Its last four characters are kept apart for display, and the
+  which the server cannot open. No part of it is kept in clear. Its name, when it was updated and when it was last used are kept beside it, and the
   installation key does not encrypt it.
 - **Removal.** _(planned for M35)_ Removing a sealed secret destroys its data key, so no copy, backup
   included, opens again.
