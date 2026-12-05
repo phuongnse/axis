@@ -5,7 +5,7 @@ import path from "node:path";
 import { waitForDialog } from "../dialogs";
 import { cellValue, expectShown, fieldLabel, fieldValue } from "../fields";
 import { closeEntityField, openEntityField } from "../studio-resources";
-import { signInText, text } from "../texts";
+import { signInText, signUpPageText, text } from "../texts";
 import { cardGroups, cardName } from "../../../web/src/designSystem/cardOrder";
 import { siteTexts } from "../../../web/src/designSystem/siteTexts";
 import {
@@ -20,7 +20,10 @@ import {
   stateControl,
 } from "../design-system";
 import { contrast } from "../../../web/src/test/contrast";
-import { designTokensFor } from "../../../web/src/platform/designTokens";
+import {
+  designTokensFor,
+  spacingTokens,
+} from "../../../web/src/platform/designTokens";
 
 const productionBuild = path.join(
   repositoryRoot,
@@ -812,6 +815,40 @@ for (const mode of modes) {
     expect(recording.errors).toEqual([]);
   });
 }
+
+test("the signUp preview's subdomain field, which takes a status, sits spacing-lg above the Language field in light mode", async ({
+  page,
+}) => {
+  const recording = await openHarness(page, "?preview=signUp&mode=light", {
+    sandboxed: true,
+    frameWidth: 992,
+  });
+  const state = figure(page.frameLocator("iframe"), "Typical");
+  const subdomain = state.getByRole("textbox", {
+    name: signUpPageText("signUp.subdomain"),
+    exact: true,
+  });
+  // The input's parent is its row, the box that holds the input and its addon. A status draws nothing below that row.
+  const row = subdomain.locator("xpath=..");
+  // A field's form item is the nearest ancestor that holds its label. A frame locator cannot filter by the item.
+  const language = state
+    .getByRole("combobox", {
+      name: signUpPageText("signUp.language"),
+      exact: true,
+    })
+    .locator("xpath=ancestor::*[.//label][1]");
+
+  await row.scrollIntoViewIfNeeded();
+  const rowBox = await row.boundingBox();
+  const languageBox = await language.boundingBox();
+  if (!rowBox || !languageBox) {
+    throw new Error("The subdomain row or the Language field has no box");
+  }
+  expect(
+    Math.abs(languageBox.y - (rowBox.y + rowBox.height) - spacingTokens.lg),
+  ).toBeLessThanOrEqual(1);
+  expect(recording.errors).toEqual([]);
+});
 
 for (const mode of modes) {
   test(`the shell preview's Form page marks Requests in the sidebar in ${mode} mode`, async ({

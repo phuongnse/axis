@@ -28,6 +28,7 @@ import {
   formItem,
   formMessages,
   hasErrorStatus,
+  hasFormItemExtra,
   hasFieldError,
   hasFieldWarning,
   inputRoot,
@@ -331,6 +332,20 @@ describe('AxisField status', () => {
     expect(within(screen.getByRole('status')).getByText('Name is free.')).toBeInTheDocument()
     expect(screen.getAllByText('Name is free.')).toHaveLength(1)
     expect(hasFieldError(screen.getByRole('textbox', { name: 'Headline' }))).toBe(false)
+  })
+
+  it('keeps its live region inside the form item and draws no extra slot below the input', () => {
+    renderForm(nameField({ state: 'passed', message: 'Name is free.' }))
+
+    const input = screen.getByRole('textbox', { name: 'Headline' })
+    expect(formItem(input).contains(screen.getByRole('status'))).toBe(true)
+    expect(hasFormItemExtra(input)).toBe(false)
+  })
+
+  it('draws no extra slot while the status is idle', () => {
+    renderForm(nameField({ state: 'idle' }))
+
+    expect(hasFormItemExtra(screen.getByRole('textbox', { name: 'Headline' }))).toBe(false)
   })
 
   it('shows a refused status as the error of the field', () => {
