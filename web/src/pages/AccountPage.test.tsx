@@ -11,6 +11,7 @@ import { designTokensFor } from '../platform/designTokens'
 import { assignLocation } from '../platform/navigation'
 import { buttonColor, buttonVariant, chooseOption, isStartAlignedFlex, selectRoot } from '../test/antd'
 import { expectTitleAloneInBand } from '../test/pageBand'
+import { text } from '../test/texts'
 import { TextProvider } from '../platform/TextProvider'
 import { AccountPage } from './AccountPage'
 import { PlatformContext, type Platform } from './context'
@@ -38,7 +39,7 @@ const sessions = (endAllowed: boolean): OwnSessions => ({
   ],
 })
 
-const authenticator = (id: string, label: string | null = 'Phone') => ({
+const authenticator = (id: string, label: string | null = 'Work laptop') => ({
   id,
   label,
   createdAt: '2026-10-20T10:00:00Z',
@@ -135,21 +136,21 @@ describe('AccountPage', () => {
     stubServer(() => json(sessions(true)))
     renderPage()
 
-    await screen.findAllByRole('button', { name: 'End' })
+    await screen.findAllByRole('button', { name: text('shell.account.sessions.end') })
 
-    expectTitleAloneInBand('Your account')
+    expectTitleAloneInBand(text('shell.account.title'))
   })
 
   it('disables every end button and offers Sign in again when the session may not end sessions', async () => {
     const fetchMock = stubServer(() => json(sessions(false)))
     renderPage()
 
-    const endButtons = await screen.findAllByRole('button', { name: 'End' })
+    const endButtons = await screen.findAllByRole('button', { name: text('shell.account.sessions.end') })
     expect(endButtons).toHaveLength(1)
     expect(endButtons[0]).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'End all other sessions' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: text('shell.account.sessions.endOthers') })).toBeDisabled()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Sign in again' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.account.sessions.signInAgain') }))
 
     expect(assignLocation).toHaveBeenCalledExactlyOnceWith('/api/auth/sign-in?returnUrl=%2Faccount&reauthenticate=true')
     expect(deleteCalls(fetchMock)).toHaveLength(0)
@@ -159,20 +160,25 @@ describe('AccountPage', () => {
     stubServer(() => json(sessions(true)))
     renderPage()
 
-    const current = (await screen.findByText('This session')).closest('tr')!
+    const current = (await screen.findByText(text('shell.account.sessions.current'))).closest('tr')!
 
-    expect(within(current).getByText('This session').closest('[data-tone]')).toHaveAttribute('data-tone', 'neutral')
+    expect(within(current).getByText(text('shell.account.sessions.current')).closest('[data-tone]')).toHaveAttribute(
+      'data-tone',
+      'neutral',
+    )
 
     expect(within(current).queryByRole('button')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Sign in again' })).not.toBeInTheDocument()
-    expect(within(current).getByText('This session').closest('td')).toBe(within(current).getAllByRole('cell')[0])
+    expect(screen.queryByRole('button', { name: text('shell.account.sessions.signInAgain') })).not.toBeInTheDocument()
+    expect(within(current).getByText(text('shell.account.sessions.current')).closest('td')).toBe(
+      within(current).getAllByRole('cell')[0],
+    )
   })
 
   it('draws End on another session as the only button in its row, in the destructive tone, in the last cell', async () => {
     stubServer(() => json(sessions(true)))
     renderPage()
 
-    const end = await screen.findByRole('button', { name: 'End' })
+    const end = await screen.findByRole('button', { name: text('shell.account.sessions.end') })
     const row = end.closest('tr')!
 
     expect(within(row).getAllByRole('button')).toEqual([end])
@@ -180,14 +186,14 @@ describe('AccountPage', () => {
     expect(end).toHaveStyle({ color: designTokensFor('light').colour.dangerText })
     // End is the sign-out icon named by its tooltip, with no Actions menu.
     expect(end.querySelector('.anticon-logout')).not.toBeNull()
-    expect(within(row).queryByRole('button', { name: 'Actions' })).not.toBeInTheDocument()
+    expect(within(row).queryByRole('button', { name: text('shell.table.rowActions') })).not.toBeInTheDocument()
   })
 
   it('ends one session with the CSRF header, then loads the list again', async () => {
     const fetchMock = stubServer(() => json(sessions(true)))
     renderPage()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'End' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.account.sessions.end') }))
 
     await waitFor(() => expect(deleteCalls(fetchMock)).toHaveLength(1))
     const [input, init] = deleteCalls(fetchMock)[0]
@@ -204,7 +210,7 @@ describe('AccountPage', () => {
     const fetchMock = stubServer(() => json(sessions(true)))
     renderPage()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'End all other sessions' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.account.sessions.endOthers') }))
 
     await waitFor(() => expect(deleteCalls(fetchMock)).toHaveLength(1))
     const [input, init] = deleteCalls(fetchMock)[0]
@@ -228,10 +234,10 @@ describe('AccountPage', () => {
     )
     renderPage()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'End' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.account.sessions.end') }))
 
-    expect(await screen.findByRole('button', { name: 'Sign in again' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'End' })).toBeDisabled()
+    expect(await screen.findByRole('button', { name: text('shell.account.sessions.signInAgain') })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: text('shell.account.sessions.end') })).toBeDisabled()
     expect(screen.queryByTestId('sessions-end-error')).not.toBeInTheDocument()
   })
 
@@ -242,19 +248,19 @@ describe('AccountPage', () => {
     )
     renderPage()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'End' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.account.sessions.end') }))
 
-    const notice = await screen.findByText('The session could not be ended.')
-    expect(notice.compareDocumentPosition(screen.getByRole('button', { name: 'End' }))).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    )
+    const notice = await screen.findByText(text('shell.account.sessions.endFailed'))
+    expect(
+      notice.compareDocumentPosition(screen.getByRole('button', { name: text('shell.account.sessions.end') })),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 
   it('disables End all other sessions when the current session is the only one', async () => {
     stubServer(() => json({ endAllowed: true, sessions: [sessions(true).sessions[0]] }))
     renderPage()
 
-    expect(await screen.findByRole('button', { name: 'End all other sessions' })).toBeDisabled()
+    expect(await screen.findByRole('button', { name: text('shell.account.sessions.endOthers') })).toBeDisabled()
   })
 
   it('shows an error when the list cannot be loaded', async () => {
@@ -262,7 +268,7 @@ describe('AccountPage', () => {
     stubServer(() => new Response(null, { status: 500 }))
     renderPage()
 
-    expect(await screen.findByText('Your sessions could not be loaded.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.account.sessions.loadFailed'))).toBeInTheDocument()
     warn.mockRestore()
   })
 
@@ -274,7 +280,7 @@ describe('AccountPage', () => {
     )
     renderPage()
 
-    const remove = await screen.findByRole('button', { name: 'Remove' })
+    const remove = await screen.findByRole('button', { name: text('shell.account.authenticators.remove') })
     expect(remove).toBeDisabled()
     expect(remove.querySelector('.anticon-delete')).not.toBeNull()
   })
@@ -287,7 +293,7 @@ describe('AccountPage', () => {
     )
     renderPage()
 
-    const buttons = await screen.findAllByRole('button', { name: 'Remove' })
+    const buttons = await screen.findAllByRole('button', { name: text('shell.account.authenticators.remove') })
     expect(buttons).toHaveLength(2)
     buttons.forEach((button) => {
       expect(button).toBeEnabled()
@@ -303,9 +309,9 @@ describe('AccountPage', () => {
     )
     renderPage()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Change password' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Add' }))
-    await userEvent.click(screen.getAllByRole('button', { name: 'Remove' })[1])
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.account.password.change') }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.account.authenticators.add') }))
+    await userEvent.click(screen.getAllByRole('button', { name: text('shell.account.authenticators.remove') })[1])
 
     expect(vi.mocked(assignLocation).mock.calls).toEqual([
       ['/api/auth/sign-in?returnUrl=%2Faccount&action=UPDATE_PASSWORD'],
@@ -322,21 +328,23 @@ describe('AccountPage', () => {
     )
     renderPage()
 
-    expect(await screen.findByText('This session')).toBeInTheDocument()
-    await waitFor(() => expect(screen.queryByRole('button', { name: 'Change password' })).not.toBeInTheDocument())
-    expect(screen.queryByText('Authenticators')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument()
+    expect(await screen.findByText(text('shell.account.sessions.current'))).toBeInTheDocument()
+    await waitFor(() =>
+      expect(screen.queryByRole('button', { name: text('shell.account.password.change') })).not.toBeInTheDocument(),
+    )
+    expect(screen.queryByText(text('shell.account.authenticators.title'))).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.account.authenticators.add') })).not.toBeInTheDocument()
   })
 
   it('shows the em dash for an authenticator with no added date', async () => {
     stubServer(
       () => json(sessions(true)),
       undefined,
-      () => json({ account: true, authenticators: [{ id: 'totp-1', label: 'Phone', createdAt: null }] }),
+      () => json({ account: true, authenticators: [{ id: 'totp-1', label: 'Work laptop', createdAt: null }] }),
     )
     renderPage()
 
-    const row = (await screen.findByText('Phone')).closest('tr')!
+    const row = (await screen.findByText('Work laptop')).closest('tr')!
 
     expect(within(row).getByText('—')).toBeVisible()
   })
@@ -351,8 +359,8 @@ describe('AccountPage', () => {
     renderPage()
 
     expect(await screen.findByTestId('authenticators-error')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Change password' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Add' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.account.password.change') })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.account.authenticators.add') })).not.toBeInTheDocument()
     warn.mockRestore()
   })
 
@@ -360,7 +368,11 @@ describe('AccountPage', () => {
     stubServer(() => json(sessions(true)))
     renderPage()
 
-    for (const name of ['Password', 'Authenticators', 'Active sessions']) {
+    for (const name of [
+      text('shell.account.password.title'),
+      text('shell.account.authenticators.title'),
+      text('shell.account.sessions.heading'),
+    ]) {
       const region = await screen.findByRole('region', { name })
       expect(within(region).getByRole('heading', { level: 2, name })).toBeVisible()
     }
@@ -371,19 +383,23 @@ describe('AccountPage', () => {
     stubServer(() => json(sessions(true)))
     renderPage()
 
-    const authenticators = await screen.findByRole('region', { name: 'Authenticators' })
-    const add = within(within(authenticators).getByTestId('axis-table-actions')).getByRole('button', { name: 'Add' })
+    const authenticators = await screen.findByRole('region', { name: text('shell.account.authenticators.title') })
+    const add = within(within(authenticators).getByTestId('axis-table-actions')).getByRole('button', {
+      name: text('shell.account.authenticators.add'),
+    })
     expect(buttonColor(add)).toBe('primary')
     expect(buttonVariant(add)).toBe('outlined')
-    expect(within(authenticators).getAllByRole('button', { name: 'Add' })).toHaveLength(1)
+    expect(
+      within(authenticators).getAllByRole('button', { name: text('shell.account.authenticators.add') }),
+    ).toHaveLength(1)
 
-    const active = screen.getByRole('region', { name: 'Active sessions' })
+    const active = screen.getByRole('region', { name: text('shell.account.sessions.heading') })
     const end = within(within(active).getByTestId('axis-table-actions')).getByRole('button', {
-      name: 'End all other sessions',
+      name: text('shell.account.sessions.endOthers'),
     })
     expect(buttonVariant(end)).toBe('outlined')
     expect(end).toHaveStyle({ color: designTokensFor('light').colour.dangerText })
-    expect(within(active).getAllByRole('button', { name: 'End all other sessions' })).toHaveLength(1)
+    expect(within(active).getAllByRole('button', { name: text('shell.account.sessions.endOthers') })).toHaveLength(1)
 
     // No wrapper between a table and its part sizes the table to its content.
     for (const part of [authenticators, active]) {
@@ -404,7 +420,7 @@ describe('AccountPage', () => {
     )
     renderPage()
 
-    const region = await screen.findByRole('region', { name: 'Active sessions' })
+    const region = await screen.findByRole('region', { name: text('shell.account.sessions.heading') })
     expect(within(region).getByRole('heading', { level: 2 })).toBeVisible()
     await waitFor(() => expect(screen.getAllByRole('region')).toHaveLength(1))
     expect(screen.queryByRole('separator')).not.toBeInTheDocument()
@@ -416,8 +432,8 @@ describe('AccountPage', () => {
     const fetchMock = stubServer(() => json(sessions(true)))
     renderPage(`/account?sessions.filter=${filter}`)
 
-    expect(await screen.findAllByRole('button', { name: 'End' })).toHaveLength(1)
-    expect(screen.queryByText('This session')).not.toBeInTheDocument()
+    expect(await screen.findAllByRole('button', { name: text('shell.account.sessions.end') })).toHaveLength(1)
+    expect(screen.queryByText(text('shell.account.sessions.current'))).not.toBeInTheDocument()
     expect(
       fetchMock.mock.calls.filter(([input, init]) => input === '/api/me/sessions' && (init?.method ?? 'GET') === 'GET'),
     ).toHaveLength(1)
@@ -429,7 +445,7 @@ describe('AccountPage', () => {
     async function openNotifications(notifications: NotificationsStub = {}) {
       const stub = stubServer(() => json(sessions(true)), undefined, undefined, notifications)
       renderPage()
-      await userEvent.click(await screen.findByRole('tab', { name: 'Notifications' }))
+      await userEvent.click(await screen.findByRole('tab', { name: text('shell.account.tabs.notifications') }))
       return stub
     }
 
@@ -439,44 +455,91 @@ describe('AccountPage', () => {
     }
 
     function savedAnnouncement() {
-      return screen.getAllByRole('status').find((region) => region.textContent === 'Saved.')
+      return screen
+        .getAllByRole('status')
+        .find((region) => region.textContent === text('shell.account.notifications.saved'))
     }
 
     it('opens Security first, with Password, Authenticators and Active sessions', async () => {
       stubServer(() => json(sessions(true)))
       renderPage()
 
-      expect(await screen.findByRole('tab', { name: 'Security', selected: true })).toBeVisible()
-      for (const name of ['Password', 'Authenticators', 'Active sessions']) {
+      expect(
+        await screen.findByRole('tab', { name: text('shell.account.tabs.security'), selected: true }),
+      ).toBeVisible()
+      for (const name of [
+        text('shell.account.password.title'),
+        text('shell.account.authenticators.title'),
+        text('shell.account.sessions.heading'),
+      ]) {
         expect(await screen.findByRole('region', { name })).toBeVisible()
       }
-      expect(screen.getByRole('heading', { level: 1, name: 'Your account' })).toBeVisible()
+      expect(screen.getByRole('heading', { level: 1, name: text('shell.account.title') })).toBeVisible()
     })
 
     it('shows a row for each source, each control named by its row and column', async () => {
       await openNotifications()
 
-      for (const source of ['Tasks', 'Mentions', 'Process messages', 'AI requests']) {
-        expect(await screen.findByRole('switch', { name: `${source}: In the application` })).toBeChecked()
-        expect(screen.getByRole('combobox', { name: `${source}: Email` })).toBeVisible()
+      for (const source of [
+        text('shell.account.notifications.task.title'),
+        text('shell.account.notifications.mention.title'),
+        text('shell.account.notifications.process.title'),
+        text('shell.account.notifications.authoringRequest.title'),
+      ]) {
+        expect(
+          await screen.findByRole('switch', {
+            name: text('shell.account.notifications.controlName', {
+              source,
+              column: text('shell.account.notifications.application'),
+            }),
+          }),
+        ).toBeChecked()
+        expect(
+          screen.getByRole('combobox', {
+            name: text('shell.account.notifications.controlName', {
+              source,
+              column: text('shell.account.notifications.email'),
+            }),
+          }),
+        ).toBeVisible()
       }
-      expect(screen.queryByText('Daily digest at')).not.toBeInTheDocument()
+      expect(screen.queryByText(text('shell.account.notifications.digestHour'))).not.toBeInTheDocument()
     })
 
     it('sends the whole changed preferences at once for a switch and then for an email choice, and announces Saved.', async () => {
       const bodies: unknown[] = []
       await openNotifications({ bodies })
 
-      await userEvent.click(await screen.findByRole('switch', { name: 'Mentions: In the application' }))
+      await userEvent.click(
+        await screen.findByRole('switch', {
+          name: text('shell.account.notifications.controlName', {
+            source: text('shell.account.notifications.mention.title'),
+            column: text('shell.account.notifications.application'),
+          }),
+        }),
+      )
 
       await waitFor(() => expect(savedAnnouncement()).toBeDefined())
       const first = preferencesBody()
       first.sources.mention.channels.application = false
       first.timeZone = zone
       expect(bodies).toEqual([first])
-      expect(screen.getByRole('switch', { name: 'Mentions: In the application' })).not.toBeChecked()
+      expect(
+        screen.getByRole('switch', {
+          name: text('shell.account.notifications.controlName', {
+            source: text('shell.account.notifications.mention.title'),
+            column: text('shell.account.notifications.application'),
+          }),
+        }),
+      ).not.toBeChecked()
 
-      await choose('Tasks: Email', 'Off')
+      await choose(
+        text('shell.account.notifications.controlName', {
+          source: text('shell.account.notifications.task.title'),
+          column: text('shell.account.notifications.email'),
+        }),
+        text('shell.account.notifications.email.off'),
+      )
 
       await waitFor(() => expect(bodies).toHaveLength(2))
       const second = structuredClone(first)
@@ -489,15 +552,36 @@ describe('AccountPage', () => {
       const bodies: unknown[] = []
       await openNotifications({ bodies })
 
-      await choose('Process messages: Email', 'In the daily digest')
+      await choose(
+        text('shell.account.notifications.controlName', {
+          source: text('shell.account.notifications.process.title'),
+          column: text('shell.account.notifications.email'),
+        }),
+        text('shell.account.notifications.email.digest'),
+      )
       await waitFor(() => expect(bodies).toHaveLength(1))
       expect((bodies[0] as OwnNotificationPreferences).sources.process).toEqual({
         channels: { application: true, email: true },
         digest: true,
       })
 
-      await waitFor(() => expect(screen.getByRole('combobox', { name: 'Process messages: Email' })).toBeEnabled())
-      await choose('Process messages: Email', 'Off')
+      await waitFor(() =>
+        expect(
+          screen.getByRole('combobox', {
+            name: text('shell.account.notifications.controlName', {
+              source: text('shell.account.notifications.process.title'),
+              column: text('shell.account.notifications.email'),
+            }),
+          }),
+        ).toBeEnabled(),
+      )
+      await choose(
+        text('shell.account.notifications.controlName', {
+          source: text('shell.account.notifications.process.title'),
+          column: text('shell.account.notifications.email'),
+        }),
+        text('shell.account.notifications.email.off'),
+      )
       await waitFor(() => expect(bodies).toHaveLength(2))
       expect((bodies[1] as OwnNotificationPreferences).sources.process).toEqual({
         channels: { application: true, email: false },
@@ -509,10 +593,24 @@ describe('AccountPage', () => {
       const bodies: unknown[] = []
       await openNotifications({ bodies, replaceStatus: 500 })
 
-      await userEvent.click(await screen.findByRole('switch', { name: 'Mentions: In the application' }))
+      await userEvent.click(
+        await screen.findByRole('switch', {
+          name: text('shell.account.notifications.controlName', {
+            source: text('shell.account.notifications.mention.title'),
+            column: text('shell.account.notifications.application'),
+          }),
+        }),
+      )
 
-      expect(await screen.findByRole('alert')).toHaveTextContent('Your change could not be saved, so it was put back.')
-      expect(screen.getByRole('switch', { name: 'Mentions: In the application' })).toBeChecked()
+      expect(await screen.findByRole('alert')).toHaveTextContent(text('shell.account.notifications.refused'))
+      expect(
+        screen.getByRole('switch', {
+          name: text('shell.account.notifications.controlName', {
+            source: text('shell.account.notifications.mention.title'),
+            column: text('shell.account.notifications.application'),
+          }),
+        }),
+      ).toBeChecked()
       expect(savedAnnouncement()).toBeUndefined()
       expect(bodies).toHaveLength(1)
     })
@@ -520,11 +618,33 @@ describe('AccountPage', () => {
     it('puts the last email choice back when the save is refused', async () => {
       await openNotifications({ replaceStatus: 400 })
 
-      await choose('Tasks: Email', 'Off')
+      await choose(
+        text('shell.account.notifications.controlName', {
+          source: text('shell.account.notifications.task.title'),
+          column: text('shell.account.notifications.email'),
+        }),
+        text('shell.account.notifications.email.off'),
+      )
 
-      expect(await screen.findByRole('alert')).toHaveTextContent('it was put back')
-      expect(screen.getByRole('combobox', { name: 'Tasks: Email' })).toBeEnabled()
-      expect(selectRoot(screen.getByRole('combobox', { name: 'Tasks: Email' }))).toHaveTextContent('Right away')
+      expect(await screen.findByRole('alert')).toHaveTextContent(text('shell.account.notifications.refused'))
+      expect(
+        screen.getByRole('combobox', {
+          name: text('shell.account.notifications.controlName', {
+            source: text('shell.account.notifications.task.title'),
+            column: text('shell.account.notifications.email'),
+          }),
+        }),
+      ).toBeEnabled()
+      expect(
+        selectRoot(
+          screen.getByRole('combobox', {
+            name: text('shell.account.notifications.controlName', {
+              source: text('shell.account.notifications.task.title'),
+              column: text('shell.account.notifications.email'),
+            }),
+          }),
+        ),
+      ).toHaveTextContent(text('shell.account.notifications.email.now'))
     })
 
     it('disables the other controls while a save runs, and shows only the changed one busy', async () => {
@@ -535,63 +655,137 @@ describe('AccountPage', () => {
         init?.method === 'PUT' ? new Promise<Response>((resolve) => (finish = resolve)) : answer(input, init),
       )
 
-      await userEvent.click(await screen.findByRole('switch', { name: 'Mentions: In the application' }))
+      await userEvent.click(
+        await screen.findByRole('switch', {
+          name: text('shell.account.notifications.controlName', {
+            source: text('shell.account.notifications.mention.title'),
+            column: text('shell.account.notifications.application'),
+          }),
+        }),
+      )
 
-      await waitFor(() => expect(screen.getByRole('switch', { name: 'Tasks: In the application' })).toBeDisabled())
-      expect(screen.getByRole('combobox', { name: 'Mentions: Email' })).toBeDisabled()
-      expect(screen.getByRole('switch', { name: 'Mentions: In the application' })).toHaveAttribute('aria-busy', 'true')
+      await waitFor(() =>
+        expect(
+          screen.getByRole('switch', {
+            name: text('shell.account.notifications.controlName', {
+              source: text('shell.account.notifications.task.title'),
+              column: text('shell.account.notifications.application'),
+            }),
+          }),
+        ).toBeDisabled(),
+      )
+      expect(
+        screen.getByRole('combobox', {
+          name: text('shell.account.notifications.controlName', {
+            source: text('shell.account.notifications.mention.title'),
+            column: text('shell.account.notifications.email'),
+          }),
+        }),
+      ).toBeDisabled()
+      expect(
+        screen.getByRole('switch', {
+          name: text('shell.account.notifications.controlName', {
+            source: text('shell.account.notifications.mention.title'),
+            column: text('shell.account.notifications.application'),
+          }),
+        }),
+      ).toHaveAttribute('aria-busy', 'true')
 
       finish(new Response(null, { status: 204 }))
 
-      await waitFor(() => expect(screen.getByRole('switch', { name: 'Tasks: In the application' })).toBeEnabled())
+      await waitFor(() =>
+        expect(
+          screen.getByRole('switch', {
+            name: text('shell.account.notifications.controlName', {
+              source: text('shell.account.notifications.task.title'),
+              column: text('shell.account.notifications.application'),
+            }),
+          }),
+        ).toBeEnabled(),
+      )
     })
 
     it('shows the administrators row, always on and with no email choice, only when users is true', async () => {
       await openNotifications({ users: true })
 
-      const row = (await screen.findByText('Notices to administrators')).closest('tr')!
-      const always = within(row).getByRole('switch', { name: 'Notices to administrators: In the application' })
+      const row = (await screen.findByText(text('shell.account.notifications.administrators.title'))).closest('tr')!
+      const always = within(row).getByRole('switch', {
+        name: text('shell.account.notifications.controlName', {
+          source: text('shell.account.notifications.administrators.title'),
+          column: text('shell.account.notifications.application'),
+        }),
+      })
       expect(always).toBeChecked()
       expect(always).toBeDisabled()
-      expect(within(row).getByText('Always on')).toBeVisible()
+      expect(within(row).getByText(text('shell.account.notifications.alwaysOn'))).toBeVisible()
       expect(within(row).queryByRole('combobox')).not.toBeInTheDocument()
     })
 
     it('shows no administrators row when users is false', async () => {
       await openNotifications({ users: false })
 
-      expect(await screen.findByRole('switch', { name: 'Tasks: In the application' })).toBeVisible()
-      expect(screen.queryByText('Notices to administrators')).not.toBeInTheDocument()
-      expect(screen.queryByText('Always on')).not.toBeInTheDocument()
+      expect(
+        await screen.findByRole('switch', {
+          name: text('shell.account.notifications.controlName', {
+            source: text('shell.account.notifications.task.title'),
+            column: text('shell.account.notifications.application'),
+          }),
+        }),
+      ).toBeVisible()
+      expect(screen.queryByText(text('shell.account.notifications.administrators.title'))).not.toBeInTheDocument()
+      expect(screen.queryByText(text('shell.account.notifications.alwaysOn'))).not.toBeInTheDocument()
     })
 
     it('shows Daily digest at only while a source is in the daily digest, and saves the hour at once', async () => {
       const bodies: unknown[] = []
       await openNotifications({ bodies })
-      expect(screen.queryByText('Daily digest at')).not.toBeInTheDocument()
+      expect(screen.queryByText(text('shell.account.notifications.digestHour'))).not.toBeInTheDocument()
 
-      await choose('Tasks: Email', 'In the daily digest')
+      await choose(
+        text('shell.account.notifications.controlName', {
+          source: text('shell.account.notifications.task.title'),
+          column: text('shell.account.notifications.email'),
+        }),
+        text('shell.account.notifications.email.digest'),
+      )
 
-      const hour = await screen.findByRole('combobox', { name: 'Daily digest at' })
+      const hour = await screen.findByRole('combobox', { name: text('shell.account.notifications.digestHour') })
       expect(hour).toHaveAccessibleDescription(expect.stringContaining(zone.replaceAll('_', ' ')))
       expect(screen.getByText('8:00 AM')).toBeVisible()
       await waitFor(() => expect(hour).toBeEnabled())
 
-      await choose('Daily digest at', '6:00 AM')
+      await choose(text('shell.account.notifications.digestHour'), '6:00 AM')
 
       await waitFor(() => expect(bodies).toHaveLength(2))
       expect(bodies[1]).toMatchObject({ digestHour: 6, timeZone: zone })
 
-      await waitFor(() => expect(screen.getByRole('combobox', { name: 'Tasks: Email' })).toBeEnabled())
-      await choose('Tasks: Email', 'Right away')
-      await waitFor(() => expect(screen.queryByText('Daily digest at')).not.toBeInTheDocument())
+      await waitFor(() =>
+        expect(
+          screen.getByRole('combobox', {
+            name: text('shell.account.notifications.controlName', {
+              source: text('shell.account.notifications.task.title'),
+              column: text('shell.account.notifications.email'),
+            }),
+          }),
+        ).toBeEnabled(),
+      )
+      await choose(
+        text('shell.account.notifications.controlName', {
+          source: text('shell.account.notifications.task.title'),
+          column: text('shell.account.notifications.email'),
+        }),
+        text('shell.account.notifications.email.now'),
+      )
+      await waitFor(() =>
+        expect(screen.queryByText(text('shell.account.notifications.digestHour'))).not.toBeInTheDocument(),
+      )
     })
 
     it('shows an error and no table when the preferences cannot be loaded', async () => {
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
       await openNotifications({ load: () => new Response(null, { status: 500 }) })
 
-      expect(await screen.findByRole('alert')).toHaveTextContent('Your notification choices could not be loaded.')
+      expect(await screen.findByRole('alert')).toHaveTextContent(text('shell.account.notifications.loadFailed'))
       expect(screen.queryByRole('switch')).not.toBeInTheDocument()
       warn.mockRestore()
     })

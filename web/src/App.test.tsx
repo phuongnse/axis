@@ -483,7 +483,7 @@ async function choosePreference(button: string, item: string) {
 }
 
 async function findShellRoot(mode: 'light' | 'dark') {
-  const heading = await screen.findByRole('heading', { name: 'Applications' })
+  const heading = await screen.findByRole('heading', { name: text('shell.home.applications.title') })
   const root = heading.closest<HTMLElement>(`[data-theme-mode="${mode}"]`)
   expect(root).not.toBeNull()
   return root!
@@ -501,18 +501,18 @@ describe('App', () => {
           <RouterProvider router={router} />
         </ThemeModeProvider>,
       )
-      await screen.findByRole('heading', { name: 'Applications' })
+      await screen.findByRole('heading', { name: text('shell.home.applications.title') })
 
       Object.defineProperty(window, 'scrollY', { value: 640, configurable: true })
       scrollTo.mockClear()
       await act(() => router.navigate('/licences'))
-      await screen.findByRole('heading', { name: 'Open source licences' })
+      await screen.findByRole('heading', { name: text('shell.licences.title') })
       expect(scrollTo).toHaveBeenLastCalledWith(0, 0)
 
       Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
       scrollTo.mockClear()
       await act(() => router.navigate(-1))
-      await screen.findByRole('heading', { name: 'Applications' })
+      await screen.findByRole('heading', { name: text('shell.home.applications.title') })
       expect(scrollTo).toHaveBeenLastCalledWith(0, 640)
     } finally {
       scrollTo.mockRestore()
@@ -527,14 +527,20 @@ describe('App', () => {
   it('switches between light and dark mode and remembers the choice', async () => {
     stubServer()
     renderApp()
-    await screen.findByRole('heading', { name: 'Applications' })
+    await screen.findByRole('heading', { name: text('shell.home.applications.title') })
 
-    await choosePreference('Language and theme', 'Dark')
+    await choosePreference(text('shell.preferences.label'), text('shell.theme.dark'))
 
     expect(localStorage.getItem('axis.themeMode')).toBe('dark')
-    await userEvent.click(screen.getByRole('button', { name: 'Language and theme' }))
-    expect(await screen.findByRole('menuitemradio', { name: 'Dark' })).toHaveAttribute('aria-checked', 'true')
-    expect(screen.getByRole('menuitemradio', { name: 'Light' })).toHaveAttribute('aria-checked', 'false')
+    await userEvent.click(screen.getByRole('button', { name: text('shell.preferences.label') }))
+    expect(await screen.findByRole('menuitemradio', { name: text('shell.theme.dark') })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
+    expect(screen.getByRole('menuitemradio', { name: text('shell.theme.light') })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    )
   })
 
   it('renders the navigation and the page content in both themes', async () => {
@@ -542,21 +548,21 @@ describe('App', () => {
     renderApp()
 
     const light = await findShellRoot('light')
-    expect(within(light).getByRole('link', { name: 'Axis' })).toBeInTheDocument()
+    expect(within(light).getByRole('link', { name: text('shell.title') })).toBeInTheDocument()
 
-    await choosePreference('Language and theme', 'Dark')
+    await choosePreference(text('shell.preferences.label'), text('shell.theme.dark'))
 
     const dark = await findShellRoot('dark')
-    expect(within(dark).getByRole('link', { name: 'Axis' })).toBeInTheDocument()
-    expect(within(dark).getByRole('heading', { name: 'Applications' })).toBeInTheDocument()
+    expect(within(dark).getByRole('link', { name: text('shell.title') })).toBeInTheDocument()
+    expect(within(dark).getByRole('heading', { name: text('shell.home.applications.title') })).toBeInTheDocument()
   })
 
   it('switches the locale and remembers the choice', async () => {
     stubServer()
     renderApp()
-    await screen.findByRole('heading', { name: 'Applications' })
+    await screen.findByRole('heading', { name: text('shell.home.applications.title') })
 
-    await choosePreference('Language and theme', 'Tiếng Việt')
+    await choosePreference(text('shell.preferences.label'), text('shell.locale.vi'))
 
     expect(await screen.findByRole('heading', { name: 'Ứng dụng' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Ngôn ngữ và giao diện' })).toBeInTheDocument()
@@ -567,16 +573,17 @@ describe('App', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     stubServer({ failingLocale: 'vi' })
     renderApp()
-    await screen.findByRole('heading', { name: 'Applications' })
+    await screen.findByRole('heading', { name: text('shell.home.applications.title') })
 
-    await choosePreference('Language and theme', 'Tiếng Việt')
+    await choosePreference(text('shell.preferences.label'), text('shell.locale.vi'))
 
-    expect(await screen.findByTestId('locale-error')).toHaveTextContent(
-      'The texts for this language could not be loaded.',
+    expect(await screen.findByTestId('locale-error')).toHaveTextContent(text('shell.locale.loadFailed'))
+    expect(screen.getByRole('heading', { name: text('shell.home.applications.title') })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: text('shell.preferences.label') }))
+    expect(await screen.findByRole('menuitemradio', { name: text('shell.locale.en') })).toHaveAttribute(
+      'aria-checked',
+      'true',
     )
-    expect(screen.getByRole('heading', { name: 'Applications' })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Language and theme' }))
-    expect(await screen.findByRole('menuitemradio', { name: 'English' })).toHaveAttribute('aria-checked', 'true')
     expect(localStorage.getItem('axis.locale')).toBeNull()
   })
 
@@ -588,7 +595,10 @@ describe('App', () => {
 
     expect(await screen.findByRole('heading', { name: 'Ứng dụng' })).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Ngôn ngữ và giao diện' }))
-    expect(await screen.findByRole('menuitemradio', { name: 'Tiếng Việt' })).toHaveAttribute('aria-checked', 'true')
+    expect(await screen.findByRole('menuitemradio', { name: text('shell.locale.vi') })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    )
   })
 
   it('ignores a stored locale the site does not offer', async () => {
@@ -597,7 +607,7 @@ describe('App', () => {
 
     renderApp()
 
-    expect(await screen.findByRole('heading', { name: 'Applications' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: text('shell.home.applications.title') })).toBeInTheDocument()
     expect(fetch).not.toHaveBeenCalledWith('/api/texts/xx', expect.anything())
   })
 
@@ -656,15 +666,15 @@ describe('App', () => {
 
     renderApp()
 
-    const applications = await screen.findByRole('heading', { name: 'Applications' })
-    const tools = await screen.findByRole('heading', { name: 'Tools' })
+    const applications = await screen.findByRole('heading', { name: text('shell.home.applications.title') })
+    const tools = await screen.findByRole('heading', { name: text('shell.home.tools.title') })
     const main = screen.getByRole('main')
     expect(screen.queryByText('Open an application below to start working.')).not.toBeInTheDocument()
     expect(within(main).queryByRole('heading', { level: 1 })).not.toBeInTheDocument()
     // Nothing sits beside a heading: the next element is the first tile or the grid, not a count.
-    expect(applications.textContent).toBe('Applications')
+    expect(applications.textContent).toBe(text('shell.home.applications.title'))
     expect(applications.nextElementSibling).toBe(screen.getAllByRole('region')[0])
-    expect(tools.textContent).toBe('Tools')
+    expect(tools.textContent).toBe(text('shell.home.tools.title'))
     expect(tools.nextElementSibling).toBe(screen.getAllByTestId('home-grid').at(-1))
     expect(applications.compareDocumentPosition(tools) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.queryByTestId('card-page-card')).not.toBeInTheDocument()
@@ -675,8 +685,8 @@ describe('App', () => {
 
     renderApp()
 
-    await screen.findByRole('heading', { name: 'Applications' })
-    expect(screen.queryByRole('heading', { name: 'Tools' })).not.toBeInTheDocument()
+    await screen.findByRole('heading', { name: text('shell.home.applications.title') })
+    expect(screen.queryByRole('heading', { name: text('shell.home.tools.title') })).not.toBeInTheDocument()
   })
 
   describe('with antd styles', () => {
@@ -735,8 +745,8 @@ describe('App', () => {
 
     renderApp()
 
-    await screen.findByRole('heading', { name: 'Tools' })
-    const description = screen.getByText('Build and publish applications.')
+    await screen.findByRole('heading', { name: text('shell.home.tools.title') })
+    const description = screen.getByText(text('shell.home.studio.description'))
     await waitFor(() => expect(isMultilineEllipsis(description)).toBe(true))
     expect(typographyOf(description)).toHaveStyle({ '-webkit-line-clamp': '2' })
   })
@@ -746,13 +756,15 @@ describe('App', () => {
 
     renderApp()
 
-    await screen.findByRole('heading', { name: 'Tools' })
+    await screen.findByRole('heading', { name: text('shell.home.tools.title') })
     const { colour } = designTokensFor('light')
     const rule = Array.from(document.querySelectorAll('style'))
       .map((element) => element.textContent ?? '')
       .find((text) => text.includes('[data-tile]:focus-visible'))
     expect(rule).toContain(`outline: 2px solid ${colour.focusRing}; outline-offset: 2px;`)
-    expect(screen.getByRole('link', { name: /^Studio/ })).toHaveAttribute('data-tile')
+    expect(
+      screen.getByRole('link', { name: (name) => name.startsWith(text('shell.appSwitcher.studio')) }),
+    ).toHaveAttribute('data-tile')
     expect(screen.getByRole('link', { name: 'Customer portal' })).toHaveAttribute('data-tile')
   })
 
@@ -792,19 +804,21 @@ describe('App', () => {
 
       const { unmount } = renderApp()
 
-      await screen.findByRole('heading', { name: 'Applications' })
+      await screen.findByRole('heading', { name: text('shell.home.applications.title') })
       const main = within(screen.getByRole('main'))
-      const studioTile = main.queryByRole('link', { name: /Studio/ })
-      const consoleTile = main.queryByRole('link', { name: /Operator console/ })
+      const studioTile = main.queryByRole('link', { name: (name) => name.startsWith(text('shell.appSwitcher.studio')) })
+      const consoleTile = main.queryByRole('link', {
+        name: (name) => name.startsWith(text('shell.appSwitcher.console')),
+      })
       expect(studioTile !== null).toBe(studio)
       expect(consoleTile !== null).toBe(console_)
       if (studioTile) {
         expect(studioTile).toHaveAttribute('href', '/studio')
-        expect(studioTile).toHaveTextContent('Build and publish applications.')
+        expect(studioTile).toHaveTextContent(text('shell.home.studio.description'))
       }
       if (consoleTile) {
         expect(consoleTile).toHaveAttribute('href', '/console')
-        expect(consoleTile).toHaveTextContent('See what failed and run the commands that fix it.')
+        expect(consoleTile).toHaveTextContent(text('shell.home.console.description'))
       }
       unmount()
     }
@@ -816,13 +830,13 @@ describe('App', () => {
 
       const { unmount } = renderApp()
 
-      await screen.findByRole('heading', { name: 'Applications' })
+      await screen.findByRole('heading', { name: text('shell.home.applications.title') })
       const main = within(screen.getByRole('main'))
-      const usersTile = main.queryByRole('link', { name: /^Users/ })
+      const usersTile = main.queryByRole('link', { name: (name) => name.startsWith(text('shell.appSwitcher.users')) })
       expect(usersTile !== null).toBe(users)
       if (usersTile) {
         expect(usersTile).toHaveAttribute('href', '/users')
-        expect(usersTile).toHaveTextContent('Invite people and give them roles.')
+        expect(usersTile).toHaveTextContent(text('shell.home.users.description'))
         const tiles = within(usersTile.parentElement!).getAllByRole('link')
         expect(tiles.map((tile) => tile.getAttribute('href'))).toEqual(['/console', '/users'])
       }
@@ -835,7 +849,7 @@ describe('App', () => {
 
     renderApp()
 
-    await screen.findByRole('heading', { name: 'Applications' })
+    await screen.findByRole('heading', { name: text('shell.home.applications.title') })
     const { colour } = designTokensFor('light')
     const icons = screen.getAllByTestId('tool-icon')
     expect(icons).toHaveLength(2)
@@ -851,9 +865,9 @@ describe('App', () => {
     renderApp()
 
     const error = await screen.findByTestId('applications-error')
-    expect(error).toHaveTextContent('The sites could not be loaded.')
-    expect(screen.getByRole('heading', { name: 'Applications' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Applications' })).toBeInTheDocument()
+    expect(error).toHaveTextContent(text('shell.home.applications.loadFailed'))
+    expect(screen.getByRole('heading', { name: text('shell.home.applications.title') })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: text('shell.home.applications.title') })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /E2E notes/ })).not.toBeInTheDocument()
   })
 
@@ -867,7 +881,7 @@ describe('App', () => {
 
     renderApp()
 
-    expect(await screen.findByText('No application is active yet.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.home.applications.empty'))).toBeInTheDocument()
   })
 
   it('lists only the sites that /api/sites returns for the provider of the session, and no tool tiles', async () => {
@@ -889,9 +903,15 @@ describe('App', () => {
     ).toEqual(['/e2e'])
     expect(screen.queryByRole('region', { name: 'Service desk' })).not.toBeInTheDocument()
     const main = within(screen.getByRole('main'))
-    expect(main.queryByRole('link', { name: /Studio/ })).not.toBeInTheDocument()
-    expect(main.queryByRole('link', { name: /Operator console/ })).not.toBeInTheDocument()
-    expect(main.queryByRole('link', { name: /^Users/ })).not.toBeInTheDocument()
+    expect(
+      main.queryByRole('link', { name: (name) => name.startsWith(text('shell.appSwitcher.studio')) }),
+    ).not.toBeInTheDocument()
+    expect(
+      main.queryByRole('link', { name: (name) => name.startsWith(text('shell.appSwitcher.console')) }),
+    ).not.toBeInTheDocument()
+    expect(
+      main.queryByRole('link', { name: (name) => name.startsWith(text('shell.appSwitcher.users')) }),
+    ).not.toBeInTheDocument()
   })
 
   it.each([
@@ -906,7 +926,7 @@ describe('App', () => {
 
     await waitFor(() => expect(assignLocation).toHaveBeenCalledExactlyOnceWith(signInUrl('/')))
     expect(screen.queryByTestId('card-page-card')).not.toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Applications' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: text('shell.home.applications.title') })).not.toBeInTheDocument()
   })
 
   it('opens /licences with nobody signed in, without the sign-in prompt', async () => {
@@ -915,11 +935,11 @@ describe('App', () => {
 
     renderApp('/licences')
 
-    expect(await screen.findByRole('heading', { name: 'Open source licences' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: text('shell.licences.title') })).toBeInTheDocument()
     expect(await screen.findByText('Npgsql')).toBeInTheDocument()
     expect(screen.getByText('react')).toBeInTheDocument()
     expect(screen.queryByText('19.0.0')).not.toBeInTheDocument()
-    expect(screen.queryByRole('dialog', { name: 'Your session has ended' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: text('shell.signInPrompt.title') })).not.toBeInTheDocument()
     expect(assignLocation).not.toHaveBeenCalled()
   })
 
@@ -930,15 +950,15 @@ describe('App', () => {
 
     renderApp('/?signIn=failed')
 
-    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: text('shell.home.signIn.title') })).toBeInTheDocument()
     const alert = screen.getByTestId('sign-in-failed')
-    expect(alert).toHaveTextContent('Sign-in did not finish. Try again.')
+    expect(alert).toHaveTextContent(text('shell.home.signInFailed'))
     expect(alert).toHaveAttribute('role', 'alert')
-    const button = screen.getByRole('button', { name: 'Sign in' })
-    expect(screen.getAllByRole('button', { name: 'Sign in' })).toHaveLength(1)
+    const button = screen.getByRole('button', { name: text('shell.account.signIn') })
+    expect(screen.getAllByRole('button', { name: text('shell.account.signIn') })).toHaveLength(1)
     expect(isBlockButton(button)).toBe(true)
     expect(alert.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(screen.queryByRole('heading', { name: 'Applications' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: text('shell.home.applications.title') })).not.toBeInTheDocument()
     expect(assignLocation).not.toHaveBeenCalled()
 
     await userEvent.click(button)
@@ -953,13 +973,13 @@ describe('App', () => {
 
     renderApp('/?signIn=declined')
 
-    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: text('shell.home.signIn.title') })).toBeInTheDocument()
     const alert = screen.getByTestId('sign-in-declined')
-    expect(alert).toHaveTextContent('You need to accept the terms to sign in. Sign in again to accept them.')
+    expect(alert).toHaveTextContent(text('shell.home.signInDeclined'))
     expect(alert).toHaveAttribute('role', 'alert')
     expect(screen.queryByTestId('sign-in-failed')).not.toBeInTheDocument()
-    const button = screen.getByRole('button', { name: 'Sign in' })
-    expect(screen.getAllByRole('button', { name: 'Sign in' })).toHaveLength(1)
+    const button = screen.getByRole('button', { name: text('shell.account.signIn') })
+    expect(screen.getAllByRole('button', { name: text('shell.account.signIn') })).toHaveLength(1)
     expect(assignLocation).not.toHaveBeenCalled()
 
     await userEvent.click(button)
@@ -974,14 +994,14 @@ describe('App', () => {
 
     renderApp('/?signedOut')
 
-    expect(await screen.findByRole('heading', { name: 'You have signed out' })).toBeInTheDocument()
-    const message = screen.getByText('You can close this page, or sign in again.')
-    const button = screen.getByRole('button', { name: 'Sign in again' })
-    expect(screen.getAllByRole('button', { name: 'Sign in again' })).toHaveLength(1)
+    expect(await screen.findByRole('heading', { name: text('shell.home.signedOut.title') })).toBeInTheDocument()
+    const message = screen.getByText(text('shell.home.signedOut.message'))
+    const button = screen.getByRole('button', { name: text('shell.home.signedOut.signIn') })
+    expect(screen.getAllByRole('button', { name: text('shell.home.signedOut.signIn') })).toHaveLength(1)
     expect(isBlockButton(button)).toBe(true)
     expect(message.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(screen.queryByTestId('sign-in-failed')).not.toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Applications' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: text('shell.home.applications.title') })).not.toBeInTheDocument()
     expect(assignLocation).not.toHaveBeenCalled()
 
     await userEvent.click(button)
@@ -994,7 +1014,7 @@ describe('App', () => {
 
     renderApp('/?signedOut')
 
-    expect(await screen.findByRole('heading', { name: 'Applications' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: text('shell.home.applications.title') })).toBeInTheDocument()
     expect(screen.queryByTestId('card-page-card')).not.toBeInTheDocument()
   })
 
@@ -1012,7 +1032,7 @@ describe('App', () => {
     renderApp('/?signedOut')
 
     await screen.findByTestId('card-page-card')
-    expect(screen.getAllByRole('button', { name: 'Language and theme' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: text('shell.preferences.label') })).toHaveLength(1)
     expect(screen.queryByTestId('card-page-legal')).not.toBeInTheDocument()
   })
 
@@ -1023,7 +1043,7 @@ describe('App', () => {
 
     const card = await screen.findByTestId('card-page-card')
     const heading = screen.getByTestId('organization-heading')
-    expect(within(heading).getByText('Axis', { exact: true })).toBeVisible()
+    expect(within(heading).getByText(text('shell.title'), { exact: true })).toBeVisible()
     expect(heading.querySelector('[aria-hidden="true"]')).toHaveStyle({ width: '32px', height: '32px' })
     expect(card.contains(heading)).toBe(false)
     expect(heading.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
@@ -1061,8 +1081,8 @@ describe('App', () => {
     const prompt = await screen.findByTestId('sign-in-prompt')
     expect(prompt).toBeInTheDocument()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
-    expect(screen.getByRole('dialog', { name: 'Your session has ended' })).toBeInTheDocument()
-    expect(within(prompt).getByText('Sign in again to continue.')).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name: text('shell.signInPrompt.title') })).toBeInTheDocument()
+    expect(within(prompt).getByText(text('shell.signInPrompt.message'))).toBeInTheDocument()
     expect(screen.queryByTestId('shell-error')).not.toBeInTheDocument()
     expect(assignLocation).not.toHaveBeenCalled()
   })
@@ -1075,11 +1095,11 @@ describe('App', () => {
 
     const prompt = await screen.findByTestId('sign-in-prompt')
     await userEvent.keyboard('{Escape}')
-    const wrap = dialogWrap(screen.getByRole('dialog', { name: 'Your session has ended' }))
+    const wrap = dialogWrap(screen.getByRole('dialog', { name: text('shell.signInPrompt.title') }))
     await userEvent.click(wrap)
 
     expect(prompt).toBeInTheDocument()
-    const dialog = screen.getByRole('dialog', { name: 'Your session has ended' })
+    const dialog = screen.getByRole('dialog', { name: text('shell.signInPrompt.title') })
     expect(dialog).toBeInTheDocument()
     expect(wrap).toBeInTheDocument()
   })
@@ -1094,7 +1114,7 @@ describe('App', () => {
 
     const prompt = await screen.findByTestId('sign-in-prompt')
     expect(assignLocation).not.toHaveBeenCalled()
-    await userEvent.click(within(prompt).getByRole('button', { name: 'Sign in' }))
+    await userEvent.click(within(prompt).getByRole('button', { name: text('shell.account.signIn') }))
 
     expect(assignLocation).toHaveBeenCalledExactlyOnceWith(signInUrl('/e2e/notes?x=1'))
   })
@@ -1104,11 +1124,11 @@ describe('App', () => {
     vi.mocked(assignLocation).mockReset()
     stubServer()
     renderApp('/e2e/notes')
-    expect(await screen.findByText('No records yet.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.table.empty'))).toBeInTheDocument()
     expect(screen.queryByTestId('sign-in-prompt')).not.toBeInTheDocument()
 
     stubServer({ recordsStatus: 401 })
-    await userEvent.click(screen.getByRole('button', { name: 'New' }))
+    await userEvent.click(screen.getByRole('button', { name: siteTexts.en['notes.new'] }))
     await apiFetch('/api/apps/E2eApp/entities/Note/records')
 
     expect(await screen.findByTestId('sign-in-prompt')).toBeInTheDocument()
@@ -1133,7 +1153,7 @@ describe('App', () => {
     expect(await screen.findByRole('heading', { name: 'All notes' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Notes' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Categories' })).toBeInTheDocument()
-    expect(screen.queryByRole('menuitem', { name: 'Home' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('menuitem', { name: text('shell.nav.home') })).not.toBeInTheDocument()
     expect(within(screen.getByRole('banner')).getByText('E2E notes')).toBeInTheDocument()
   })
 
@@ -1142,10 +1162,10 @@ describe('App', () => {
 
     renderApp('/e2e/notes')
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Language and theme' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.preferences.label') }))
 
     expect(await screen.findByRole('menuitemradio', { name: 'Night' })).toBeInTheDocument()
-    expect(screen.getByText('Language')).toBeInTheDocument()
+    expect(screen.getByText(text('shell.locale.label'))).toBeInTheDocument()
   })
 
   it('switches the locale inside a site and remembers the choice', async () => {
@@ -1153,7 +1173,7 @@ describe('App', () => {
     renderApp('/e2e/notes')
     await screen.findByRole('heading', { name: 'All notes' })
 
-    await choosePreference('Language and theme', 'Tiếng Việt')
+    await choosePreference(text('shell.preferences.label'), text('shell.locale.vi'))
 
     expect(await screen.findByRole('heading', { name: 'Tất cả ghi chú' })).toBeInTheDocument()
     expect(fetch).toHaveBeenCalledWith('/api/sites/e2e/texts/vi', expect.anything())
@@ -1170,7 +1190,7 @@ describe('App', () => {
     renderApp('/e2e/notes')
     await screen.findByRole('heading', { name: 'All notes' })
 
-    await choosePreference('Language and theme', 'Tiếng Việt')
+    await choosePreference(text('shell.preferences.label'), text('shell.locale.vi'))
 
     expect(await screen.findByTestId('locale-error')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'All notes' })).toBeInTheDocument()
@@ -1196,9 +1216,11 @@ describe('App', () => {
     const navigation = within(screen.getByRole('navigation', { name: text('shell.navigation.menu') }))
     expect(navigation.getByRole('link', { name: 'Notes' })).toHaveAttribute('href', '/notes')
     expect(navigation.getByRole('link', { name: 'Categories' })).toHaveAttribute('href', '/categories')
-    await userEvent.click(screen.getByRole('button', { name: 'New' }))
+    await userEvent.click(screen.getByRole('button', { name: siteTexts.en['notes.new'] }))
     expect(screen.getByTestId('location')).toHaveTextContent(/^\/noteform\/new$/)
-    expect(await screen.findByRole('heading', { level: 1, name: 'New Note' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { level: 1, name: text('shell.form.newRecord', { entity: noteEntity.name }) }),
+    ).toBeInTheDocument()
     expect(fetch).toHaveBeenCalledWith('/api/sites/e2e/pages/notes', expect.anything())
   })
 
@@ -1219,8 +1241,8 @@ describe('App', () => {
 
     renderApp('/studio')
 
-    expect(await screen.findByTestId('not-found')).toHaveTextContent('Page not found')
-    expect(screen.queryByRole('heading', { name: 'Studio' })).not.toBeInTheDocument()
+    expect(await screen.findByTestId('not-found')).toHaveTextContent(text('shell.notFound.title'))
+    expect(screen.queryByRole('heading', { name: text('shell.studio.title') })).not.toBeInTheDocument()
   })
 
   it('shows the records of a table page', async () => {
@@ -1228,9 +1250,9 @@ describe('App', () => {
 
     renderApp('/e2e/notes')
 
-    expect(await screen.findByText('No records yet.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.table.empty'))).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'title' })).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'New' }))
+    await userEvent.click(screen.getByRole('button', { name: siteTexts.en['notes.new'] }))
     expect(screen.getByTestId('location')).toHaveTextContent('/e2e/noteform/new')
     expect(fetch).toHaveBeenCalledWith('/api/apps/E2eApp/entities/Note/records', expect.anything())
   })
@@ -1255,17 +1277,21 @@ describe('App', () => {
     expect(screen.queryByTestId('form-save-bar')).not.toBeInTheDocument()
     await userEvent.type(title, 'x')
     expect(await screen.findByTestId('form-save')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'New Note' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('heading', { name: text('shell.form.newRecord', { entity: noteEntity.name }) }),
+    ).toBeInTheDocument()
   })
 
   it('heads the form page of a new record with New and the entity, and marks the table that opened it', async () => {
     stubServer()
     renderApp('/e2e/notes?pageSize=100')
-    expect(await screen.findByText('No records yet.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.table.empty'))).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'New' }))
+    await userEvent.click(screen.getByRole('button', { name: siteTexts.en['notes.new'] }))
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'New Note' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { level: 1, name: text('shell.form.newRecord', { entity: noteEntity.name }) }),
+    ).toBeInTheDocument()
     const navigation = within(screen.getByRole('navigation', { name: text('shell.navigation.menu') }))
     expect(navigation.getByRole('link', { name: 'Notes' })).toHaveAttribute('aria-current', 'page')
   })
@@ -1275,7 +1301,9 @@ describe('App', () => {
 
     renderApp('/e2e/noteform/new')
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'New Note' })).toBeInTheDocument()
+    expect(
+      await screen.findByRole('heading', { level: 1, name: text('shell.form.newRecord', { entity: noteEntity.name }) }),
+    ).toBeInTheDocument()
     const navigation = within(screen.getByRole('navigation', { name: text('shell.navigation.menu') }))
     for (const link of navigation.getAllByRole('link')) {
       expect(link).not.toHaveAttribute('aria-current')
@@ -1287,7 +1315,7 @@ describe('App', () => {
 
     renderApp()
 
-    await screen.findByRole('heading', { name: 'Applications' })
+    await screen.findByRole('heading', { name: text('shell.home.applications.title') })
     expect(screen.queryByTestId('page-band')).not.toBeInTheDocument()
   })
 
@@ -1298,13 +1326,15 @@ describe('App', () => {
     renderApp({ pathname: '/e2e/noteform/6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7', state: { from } })
 
     expect(await screen.findByTestId('record-not-found')).toHaveTextContent(
-      'This record does not exist, or you cannot open it. Go to Notes',
+      `${text('shell.record.notFound')} ${text('shell.record.goToList', { page: siteTexts.en['nav.notes'] })}`,
     )
-    expect(screen.getByRole('link', { name: 'Go to Notes' })).toHaveAttribute('href', from)
-    expect(screen.getByRole('heading', { name: 'Note' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: text('shell.record.goToList', { page: siteTexts.en['nav.notes'] }) }),
+    ).toHaveAttribute('href', from)
+    expect(screen.getByRole('heading', { name: siteTexts.en['pages.noteForm.title'] })).toBeInTheDocument()
     expect(screen.queryByTestId('not-found')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.studio.save') })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.studio.cancel') })).not.toBeInTheDocument()
     expect(fetch).toHaveBeenCalledWith(
       `${noteEntity.recordsPath}/6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7`,
       expect.anything(),
@@ -1316,7 +1346,7 @@ describe('App', () => {
 
     renderApp({ pathname: `/e2e/records/note/${knownNoteId}`, state: { from: '/e2e/notes' } })
 
-    expect(await screen.findByRole('heading', { name: 'Note' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: siteTexts.en['pages.noteForm.title'] })).toBeInTheDocument()
     expect(await screen.findByRole('textbox', { name: 'title' })).toHaveValue('First note')
     const navigation = within(screen.getByRole('navigation', { name: text('shell.navigation.menu') }))
     expect(navigation.getByRole('link', { name: 'Notes' })).toHaveAttribute('aria-current', 'page')
@@ -1330,10 +1360,12 @@ describe('App', () => {
     renderApp({ pathname: `/e2e/records/note/${missingNoteId}`, state: { from: '/e2e/notes' } })
 
     expect(await screen.findByTestId('record-not-found')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Go to Notes' })).toHaveAttribute('href', '/e2e/notes')
-    expect(screen.getByRole('heading', { name: 'Note' })).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: text('shell.record.goToList', { page: siteTexts.en['nav.notes'] }) }),
+    ).toHaveAttribute('href', '/e2e/notes')
+    expect(screen.getByRole('heading', { name: siteTexts.en['pages.noteForm.title'] })).toBeInTheDocument()
     expect(screen.queryByTestId('not-found')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Save' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.studio.save') })).not.toBeInTheDocument()
   })
 
   it('shows the not-found page on the default record page for an id that is not an id, and requests no record', async () => {
@@ -1449,7 +1481,9 @@ describe('App', () => {
 
     expect(await screen.findByTestId('record-not-found')).toBeInTheDocument()
     // Without a `from`, the link opens the site, which opens its first page, so it is named after that page.
-    expect(screen.getByRole('link', { name: 'Go to Notes' })).toHaveAttribute('href', '/e2e')
+    expect(
+      screen.getByRole('link', { name: text('shell.record.goToList', { page: siteTexts.en['nav.notes'] }) }),
+    ).toHaveAttribute('href', '/e2e')
     expect(screen.queryByTestId('not-found')).not.toBeInTheDocument()
     expect(fetch).toHaveBeenCalledWith(
       `${noteEntity.recordsPath}/6f1c2a3b-4d5e-4f60-8a71-92b3c4d5e6f7`,
@@ -1490,9 +1524,9 @@ describe('App', () => {
 
     renderApp('/no-such-site')
 
-    expect(await screen.findByTestId('not-found')).toHaveTextContent('Page not found')
-    expect(within(screen.getByRole('banner')).getByRole('link', { name: 'Axis' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Go to the home page' })).toHaveAttribute('href', '/')
+    expect(await screen.findByTestId('not-found')).toHaveTextContent(text('shell.notFound.title'))
+    expect(within(screen.getByRole('banner')).getByRole('link', { name: text('shell.title') })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: text('shell.notFound.home') })).toHaveAttribute('href', '/')
   })
 
   it('opens a page of a module at the address of its module id and name, with the module texts', async () => {
@@ -1532,6 +1566,6 @@ describe('App', () => {
     renderApp('/e2e/notes/42/edit/more')
 
     expect(await screen.findByTestId('not-found')).toBeInTheDocument()
-    expect(within(screen.getByRole('banner')).getByRole('link', { name: 'Axis' })).toBeInTheDocument()
+    expect(within(screen.getByRole('banner')).getByRole('link', { name: text('shell.title') })).toBeInTheDocument()
   })
 })
