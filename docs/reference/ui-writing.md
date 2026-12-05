@@ -92,8 +92,12 @@ noun.
 
 Help text follows these rules as well:
 
-- **An example says what it means.** "such as P3D for three days" / "như P3D là 3 ngày", or "such as
-  2026-01-15T09:00:00Z for 9:00 UTC on 15 January 2026" / "như 2026-01-15T09:00:00Z là 9:00 UTC ngày 15/1/2026".
+- **An example only where a format needs one.** A help text says what the field is for or what to enter. It
+  gives an example only for a syntax, a format or a unit that the label and the sentence leave unclear, such as
+  a cron schedule, an ISO 8601 duration, a date and time, a code or a path. It lists no choices that the field
+  already shows, and it names no value from outside the person's task. Each example that stays says what it
+  means: "such as P3D for three days" / "như P3D là 3 ngày", or "such as 2026-01-15T09:00:00Z for 9:00 UTC on
+  15 January 2026" / "như 2026-01-15T09:00:00Z là 9:00 UTC ngày 15/1/2026".
 - **An empty value has its own sentence.** _(planned for M35)_ The sentence says what empty does, and it is true:
   "Leave it empty for thirty seconds." / "Để trống thì là 30 giây."
 - **A condition says what happens when it is true.** "When this expression is true, the field shows.
