@@ -2,7 +2,7 @@
 //   Docs have no line limit: a long line dodges a line count, so words measure what a reader reads.
 //   A split moves one topic's sections and never shrinks text.
 //   The base for "grows" is NEXKIT_BASE_SHA, else the merge base with origin/main. With neither,
-//   only the 12,000 limit applies. A SKILL.md under .claude/skills/ holds at most 1,000 words, counted as AGENTS.md's are, so
+//   only the 12,000 limit applies. A SKILL.md under .agents/skills/ holds at most 1,000 words, counted as AGENTS.md's are, so
 //   every run reads little. See docs/writing-docs.md#structure.
 //   The docs audit opens an issue to split each doc past splitIssueWords, see
 //   docs/writing-docs.md#how-the-docs-stay-correct.
@@ -34,7 +34,7 @@ export function checkSizes(root, report, { baseWordCount } = {}) {
       }
     }
   }
-  const skills = path.join(root, '.claude', 'skills')
+  const skills = path.join(root, '.agents', 'skills')
   if (existsSync(skills)) {
     for (const file of markdownFiles(skills).filter((file) => path.basename(file) === 'SKILL.md').sort()) {
       const words = countWords(lines(file).join('\n'))
