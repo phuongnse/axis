@@ -172,13 +172,12 @@
       "rules": { "axis/no-sleep": "error" }
     },
     {
-      // A platform text comes by its key, through text() or textPattern() of src/test/texts.ts. The baseline lists the
-      // texts that a file still writes out, and it only shrinks, see docs/testing.md#rules-for-tests. A test or helper
-      // maps no platform key to a written-out text, and a deliberate override names its key through a typed constant.
-      // That rule has no baseline.
+      // A platform text comes by its key, through text() or textPattern() of src/test/texts.ts, see
+      // docs/testing.md#rules-for-tests. A test or helper maps no platform key to a written-out text, and a deliberate
+      // override names its key through a typed constant.
       "files": ["**/*.test.ts", "**/*.test.tsx", "src/test/**"],
       "rules": {
-        "axis/platform-texts": ["error", { "baseline": "web/platform-texts-baseline.json" }],
+        "axis/platform-texts": "error",
         "axis/no-platform-text-catalogue": "error"
       }
     }
