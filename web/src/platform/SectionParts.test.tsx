@@ -9,7 +9,7 @@ import { AxisButton } from './AxisButton'
 import { designTokensFor } from './designTokens'
 import { SectionPart, SectionParts } from './SectionParts'
 import { TextProvider } from './TextProvider'
-import { platformCatalog } from '../test/texts'
+import { platformCatalog, text } from '../test/texts'
 import { ThemeModeProvider } from './theme'
 
 const site = {
@@ -225,7 +225,7 @@ describe('SectionPart', () => {
     renderSections(<Folding />)
 
     const section = screen.getByRole('region', { name: 'Totals' })
-    const show = within(section).getByRole('button', { name: 'Show section Totals' })
+    const show = within(section).getByRole('button', { name: text('shell.section.show', { title: 'Totals' }) })
     expect(show).toHaveAttribute('aria-expanded', 'false')
     expect(within(section).queryByText('Contents')).not.toBeInTheDocument()
     expect(show.compareDocumentPosition(within(section).getByRole('heading', { name: 'Totals' }))).toBe(
@@ -234,7 +234,7 @@ describe('SectionPart', () => {
 
     await userEvent.click(show)
 
-    const hide = within(section).getByRole('button', { name: 'Hide section Totals' })
+    const hide = within(section).getByRole('button', { name: text('shell.section.hide', { title: 'Totals' }) })
     expect(hide).toHaveAttribute('aria-expanded', 'true')
     expect(section.querySelector(`#${hide.getAttribute('aria-controls')}`)).toContainElement(
       within(section).getByText('Contents'),
