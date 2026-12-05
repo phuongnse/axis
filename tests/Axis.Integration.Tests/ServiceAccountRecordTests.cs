@@ -9,6 +9,8 @@ using Axis.Data;
 using Axis.Data.Naming;
 using Axis.Data.Schema;
 using Axis.Data.Storage;
+using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Processes.Instances;
 using Axis.Processes.Storage;
 using Axis.Server.Authentication;
@@ -47,8 +49,6 @@ public sealed class ServiceAccountRecordTests(KeycloakFixture keycloak) : IAsync
     private const string Review = "/api/apps/ServiceAccountApp/processes/Review/instances";
     private const string Escalate = "/api/apps/ServiceAccountApp/processes/Escalate/instances";
     private const string Publish = "/api/apps/ServiceAccountApp/processes/Publish/instances";
-    private const string SignInTitle = "Sign in to read or write this data.";
-    private const string BearerTitle = "A valid bearer token is needed for this request.";
 
     private readonly PostgreSqlFixture _database = new();
     private Uri? _authority;
@@ -227,10 +227,7 @@ public sealed class ServiceAccountRecordTests(KeycloakFixture keycloak) : IAsync
 
         foreach (var response in new[] { tasks, complete, formState })
         {
-            var body = await response.Content.ReadAsStringAsync(CancellationToken);
-            Assert.True(response.StatusCode == HttpStatusCode.Unauthorized, $"{response.StatusCode}: {body}");
-            using var problem = JsonDocument.Parse(body);
-            Assert.Equal(SignInTitle, problem.RootElement.GetProperty("title").GetString());
+            using var _ = await ProblemAssert.HasTypeAsync(response, ProblemTypes.AuthenticationRequired, CancellationToken);
             Assert.DoesNotContain(response.Headers, header => string.Equals(header.Key, "WWW-Authenticate", StringComparison.OrdinalIgnoreCase));
         }
     }
@@ -382,9 +379,7 @@ public sealed class ServiceAccountRecordTests(KeycloakFixture keycloak) : IAsync
         Assert.DoesNotContain(byToken.Headers, header => string.Equals(header.Key, "Set-Cookie", StringComparison.OrdinalIgnoreCase));
         await AssertBearerChallengeAsync(garbled);
         Assert.DoesNotContain(garbled.Headers, header => string.Equals(header.Key, "Set-Cookie", StringComparison.OrdinalIgnoreCase));
-        Assert.Equal(HttpStatusCode.Forbidden, unsafeByCookie.StatusCode);
-        using var csrf = JsonDocument.Parse(await unsafeByCookie.Content.ReadAsStringAsync(CancellationToken));
-        Assert.Equal("The request must carry the X-Axis-Csrf header.", csrf.RootElement.GetProperty("title").GetString());
+        using var _ = await ProblemAssert.HasTypeAsync(unsafeByCookie, ProblemTypes.CsrfHeaderMissing, CancellationToken);
         // For contrast, a request without a token reads the session and renews it.
         Assert.Equal(HttpStatusCode.OK, safeByCookie.StatusCode);
         Assert.Contains(safeByCookie.Headers, header => string.Equals(header.Key, "Set-Cookie", StringComparison.OrdinalIgnoreCase));
@@ -664,11 +659,7 @@ public sealed class ServiceAccountRecordTests(KeycloakFixture keycloak) : IAsync
 
     private static async Task AssertBearerChallengeAsync(HttpResponseMessage response)
     {
-        var body = await response.Content.ReadAsStringAsync(CancellationToken);
-        Assert.True(response.StatusCode == HttpStatusCode.Unauthorized, $"{response.StatusCode}: {body}");
-        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        using var problem = JsonDocument.Parse(body);
-        Assert.Equal(BearerTitle, problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ProblemAssert.HasTypeAsync(response, ProblemTypes.AuthenticationRequired, CancellationToken);
         Assert.Equal("Bearer", response.Headers.WwwAuthenticate.ToString());
     }
 

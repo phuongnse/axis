@@ -4,6 +4,8 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Server.Authentication;
 using Axis.Server.CellApi;
 using Axis.Server.Tests;
@@ -35,7 +37,6 @@ public sealed class DpopCallerTests(KeycloakFixture keycloak) : IAsyncLifetime
     private const string HostB = "b.example.test";
     private const string EndpointPath = "/api/apps/Purchase_Requests/endpoints/SubmitPurchaseRequest";
     private const string StatusPath = "/api/apps/Purchase_Requests/endpoints/SubmitPurchaseRequest/instances/1";
-    private const string NotFoundTitle = "No endpoint exists with this name.";
     private const string DpopChallenge = "DPoP algs=\"ES256 PS256\"";
 
     private readonly ConcurrentQueue<EndpointCallerIdentity?> _callers = new();
@@ -70,8 +71,8 @@ public sealed class DpopCallerTests(KeycloakFixture keycloak) : IAsyncLifetime
         using var call = await SendAsync(HttpMethod.Post, EndpointPath, HostA, "DPoP", token, Proof("POST", EndpointPath, HostA, token));
         using var status = await SendAsync(HttpMethod.Get, StatusPath, HostA, "DPoP", token, Proof("GET", StatusPath, HostA, token));
 
-        await AssertProblemAsync(call, HttpStatusCode.NotFound, NotFoundTitle);
-        await AssertProblemAsync(status, HttpStatusCode.NotFound, NotFoundTitle);
+        await AssertProblemAsync(call, ProblemTypes.NotFound);
+        await AssertProblemAsync(status, ProblemTypes.NotFound);
         Assert.Equal(2, _callers.Count);
         Assert.All(_callers, caller =>
         {
@@ -152,7 +153,7 @@ public sealed class DpopCallerTests(KeycloakFixture keycloak) : IAsyncLifetime
 
         using var call = await SendAsync(HttpMethod.Post, EndpointPath, HostB, "Bearer", plain, proof: null);
 
-        await AssertProblemAsync(call, HttpStatusCode.NotFound, NotFoundTitle, challenge: null);
+        await AssertProblemAsync(call, ProblemTypes.NotFound, challenge: null);
         Assert.Equal("purchasing-system", Assert.Single(_callers)?.Id);
     }
 
@@ -364,13 +365,9 @@ public sealed class DpopCallerTests(KeycloakFixture keycloak) : IAsyncLifetime
         Assert.DoesNotContain("DPoP", body, StringComparison.Ordinal);
     }
 
-    private static async Task AssertProblemAsync(HttpResponseMessage response, HttpStatusCode statusCode, string title, string? challenge = null)
+    private static async Task AssertProblemAsync(HttpResponseMessage response, ProblemType type, string? challenge = null)
     {
-        var body = await response.Content.ReadAsStringAsync(CancellationToken);
-        Assert.True(response.StatusCode == statusCode, $"{response.StatusCode}: {body}");
-        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        using var problem = JsonDocument.Parse(body);
-        Assert.Equal(title, problem.RootElement.GetProperty("title").GetString());
+        using var _ = await ProblemAssert.HasTypeAsync(response, type, CancellationToken);
         Assert.Equal(challenge ?? "", response.Headers.WwwAuthenticate.ToString());
     }
 

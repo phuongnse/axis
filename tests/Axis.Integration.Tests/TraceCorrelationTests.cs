@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.PurchasingStub;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.SampleAppFixture;
@@ -101,8 +102,7 @@ public sealed class TraceCorrelationTests(SampleAppFixture fixture) : IClassFixt
         using var requester = fixture.CreateClient().SignedInAs("requester");
         using var denied = RecordApiFixture.Request(path, Host);
         using var deniedResponse = await requester.SendAsync(denied, CancellationToken);
-        using var problem = await RecordApiFixture.ReadProblemAsync(deniedResponse, HttpStatusCode.Forbidden);
-        Assert.Equal("You have no grant for this action.", problem.RootElement.GetProperty("title").GetString());
+        using var _ = await RecordApiFixture.ReadProblemAsync(deniedResponse, ProblemTypes.NoGrant);
     }
 
     [Fact]

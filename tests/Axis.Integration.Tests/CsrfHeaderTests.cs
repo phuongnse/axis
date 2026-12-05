@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using Npgsql;
 using static Axis.Integration.Tests.RecordApiFixture;
@@ -13,7 +14,6 @@ namespace Axis.Integration.Tests;
 public sealed class CsrfHeaderTests(RecordApiFixture fixture) : IClassFixture<RecordApiFixture>
 {
     private const string Items = "/api/apps/RecordsApp/entities/Item/records";
-    private const string Title = "The request must carry the X-Axis-Csrf header.";
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
@@ -76,8 +76,7 @@ public sealed class CsrfHeaderTests(RecordApiFixture fixture) : IClassFixture<Re
         foreach (var request in new[] { create, update, delete })
         {
             using var response = await client.SendAsync(request, CancellationToken);
-            using var problem = await ReadProblemAsync(response, HttpStatusCode.Forbidden);
-            Assert.Equal(Title, problem.RootElement.GetProperty("title").GetString());
+            using var _ = await ReadProblemAsync(response, ProblemTypes.CsrfHeaderMissing);
         }
 
         using var get = Request($"{Items}/{id:D}", HostA);

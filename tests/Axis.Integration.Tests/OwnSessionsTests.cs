@@ -2,6 +2,7 @@ using System.Buffers.Text;
 using System.Net;
 using System.Text.Json;
 using Axis.Core.Tenancy;
+using Axis.Hosting.Problems;
 using Axis.Server.Authentication;
 using Axis.Server.Tenancy;
 using Axis.Server.Tests;
@@ -201,8 +202,7 @@ public sealed class OwnSessionsTests(PostgreSqlFixture database) : IAsyncLifetim
 
         foreach (var response in new[] { list, one, others })
         {
-            using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Unauthorized);
-            Assert.Equal("Sign in to read or write this data.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.AuthenticationRequired);
         }
 
         Assert.Equal(HttpStatusCode.Forbidden, noCsrf.StatusCode);

@@ -6,6 +6,8 @@ using Axis.Configuration.Releases;
 using Axis.Configuration.Storage;
 using Axis.Data;
 using Axis.Data.Storage;
+using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Processes.Instances;
 using Axis.Processes.Storage;
 using Axis.Server.Authentication;
@@ -173,10 +175,8 @@ public sealed class TenantDirectoryTests(PostgreSqlFixture database, KeycloakFix
         await RefreshAsync(factory);
 
         using var response = await client.SendAsync(Request(Departments, "quiz.example.test"), CancellationToken);
-        var body = await response.Content.ReadAsStringAsync(CancellationToken);
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
-        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        Assert.Contains("This tenant is not available.", body, StringComparison.Ordinal);
+        using var problem = await ProblemAssert.HasTypeAsync(response, ProblemTypes.TenantUnavailable, CancellationToken);
+        var body = problem.RootElement.GetRawText();
         Assert.DoesNotContain("quiz", body, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("example.test", body, StringComparison.OrdinalIgnoreCase);
 
@@ -851,13 +851,11 @@ public sealed class TenantDirectoryTests(PostgreSqlFixture database, KeycloakFix
             // The tenant is at its quota, so the create is refused and writes no folder.
             using var second = await client.SendAsync(
                 Request(HttpMethod.Post, "/api/studio/apps", "a.example.test", """{ "name": "AppB" }"""), CancellationToken);
-            Assert.Equal(HttpStatusCode.Forbidden, second.StatusCode);
-            using var refusal = JsonDocument.Parse(await second.Content.ReadAsStringAsync(CancellationToken));
+            using var refusal = await ProblemAssert.HasTypeAsync(second, ProblemTypes.QuotaExceeded, CancellationToken);
             Assert.Equal("quota-exceeded", refusal.RootElement.GetProperty("reason").GetString());
             Assert.Equal("applications", refusal.RootElement.GetProperty("quota").GetString());
             Assert.Equal(2, refusal.RootElement.GetProperty("limit").GetInt64());
             Assert.Equal(2, refusal.RootElement.GetProperty("used").GetInt64());
-            Assert.Equal("This tenant has reached its applications quota.", refusal.RootElement.GetProperty("title").GetString());
             Assert.Equal(["app-a"], SubfolderNames(Path.Combine(root, "a")));
             Assert.Contains(logs.Entries, entry => entry.Contains("quota.refused: tenant a reached its applications quota.", StringComparison.Ordinal));
 
@@ -943,13 +941,9 @@ public sealed class TenantDirectoryTests(PostgreSqlFixture database, KeycloakFix
         Assert.False(pending.IsCompleted);
 
         using var busy = await pending;
-        Assert.Equal(HttpStatusCode.ServiceUnavailable, busy.StatusCode);
+        using var _ = await ProblemAssert.HasTypeAsync(busy, ProblemTypes.TenantBusy, CancellationToken);
         Assert.True(DateTime.UtcNow - started >= TimeSpan.FromSeconds(5), "The read answered before the 5 second wait ended.");
         Assert.Equal("1", Assert.Single(busy.Headers.GetValues("Retry-After")));
-        using (var problem = JsonDocument.Parse(await busy.Content.ReadAsStringAsync(CancellationToken)))
-        {
-            Assert.Equal("This tenant is busy. Try again in a moment.", problem.RootElement.GetProperty("title").GetString());
-        }
 
         await PostgreSqlServer.AdminScalarAsync(platform, "DELETE FROM platform.tenant_leases", CancellationToken);
         Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(Request(Departments, "a.example.test"), CancellationToken)).StatusCode);
@@ -973,10 +967,8 @@ public sealed class TenantDirectoryTests(PostgreSqlFixture database, KeycloakFix
         {
             using var busy = await exporter.SendAsync(Request(path, "a.example.test"), CancellationToken);
 
-            Assert.Equal(HttpStatusCode.ServiceUnavailable, busy.StatusCode);
+            using var _ = await ProblemAssert.HasTypeAsync(busy, ProblemTypes.TenantBusy, CancellationToken);
             Assert.Equal("1", Assert.Single(busy.Headers.GetValues("Retry-After")));
-            using var problem = JsonDocument.Parse(await busy.Content.ReadAsStringAsync(CancellationToken));
-            Assert.Equal("This tenant is busy. Try again in a moment.", problem.RootElement.GetProperty("title").GetString());
         }
 
         // The slot of the exports is not the slot of the reads.
@@ -1058,8 +1050,7 @@ public sealed class TenantDirectoryTests(PostgreSqlFixture database, KeycloakFix
         using var refusedResponse = await client.SendAsync(refused, CancellationToken);
         await CreateDepartmentAsync(client, "b.example.test", "Sales-b");
 
-        using var problem = await ReadProblemAsync(refusedResponse, HttpStatusCode.Forbidden);
-        Assert.Equal("This tenant has reached its storage quota.", problem.RootElement.GetProperty("title").GetString());
+        using var problem = await ReadProblemAsync(refusedResponse, ProblemTypes.QuotaExceeded);
         Assert.Equal("quota-exceeded", problem.RootElement.GetProperty("reason").GetString());
         Assert.Equal(1000, problem.RootElement.GetProperty("limit").GetInt64());
         Assert.Equal(2000, problem.RootElement.GetProperty("used").GetInt64());

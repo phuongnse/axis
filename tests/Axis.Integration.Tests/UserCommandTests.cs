@@ -6,6 +6,7 @@ using System.Text.Json.Nodes;
 using Axis.Admin;
 using Axis.Configuration.Tests;
 using Axis.Core.Tenancy;
+using Axis.Hosting.Problems;
 using Axis.Server.Authentication;
 using Axis.Server.Tenancy;
 using Axis.Server.Tests;
@@ -167,8 +168,7 @@ public sealed class UserCommandTests(KeycloakFixture keycloak, PostgreSqlFixture
             using var forbidden = await PostAsync($"/api/users/{_patId}/{command}", employee);
             using var unauthorized = await PostAsync($"/api/users/{_patId}/{command}", cookie: null);
             Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
-            using var problem = await RecordApiFixture.ReadProblemAsync(unauthorized, HttpStatusCode.Unauthorized);
-            Assert.Equal("Sign in to read or write this data.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(unauthorized, ProblemTypes.AuthenticationRequired);
         }
 
         Assert.True(await RealmEnabledAsync());
@@ -246,8 +246,7 @@ public sealed class UserCommandTests(KeycloakFixture keycloak, PostgreSqlFixture
             using var forbidden = await PostJsonAsync($"/api/users/{_patId}/{command}", employee, Body("buyer"));
             using var unauthorized = await PostJsonAsync($"/api/users/{_patId}/{command}", cookie: null, Body("buyer"));
             Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
-            using var problem = await RecordApiFixture.ReadProblemAsync(unauthorized, HttpStatusCode.Unauthorized);
-            Assert.Equal("Sign in to read or write this data.", problem.RootElement.GetProperty("title").GetString());
+            using var _ = await RecordApiFixture.ReadProblemAsync(unauthorized, ProblemTypes.AuthenticationRequired);
         }
 
         Assert.Equal(0L, await GivenRolesCountAsync());

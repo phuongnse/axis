@@ -3,6 +3,8 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Axis.Admin;
+using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Server.Tests;
 using Axis.Tenancy.Realms;
 using Microsoft.AspNetCore.Hosting;
@@ -444,9 +446,7 @@ public sealed class TenantOutsideClientsTests(PostgreSqlFixture database, Keyclo
 
             using var response = await SendAsync(client, HttpMethod.Get, path: ConnectedApps);
 
-            Assert.Equal(HttpStatusCode.BadGateway, response.StatusCode);
-            var body = await response.Content.ReadFromJsonAsync<JsonElement>(CancellationToken);
-            Assert.Equal("The identity provider could not list the connected apps.", body.GetProperty("title").GetString());
+            using var _ = await ProblemAssert.HasTypeAsync(response, ProblemTypes.IdentityProviderFailed, CancellationToken);
         }
         finally
         {

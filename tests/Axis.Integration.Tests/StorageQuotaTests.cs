@@ -1,4 +1,5 @@
 using System.Net;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using Microsoft.AspNetCore.Mvc.Testing;
 using static Axis.Integration.Tests.RecordApiFixture;
@@ -15,7 +16,6 @@ public sealed class StorageQuotaTests(RecordApiFixture fixture) : IClassFixture<
     private const string Items = "/api/apps/RecordsApp/entities/Item/records";
     private const string ItemImports = "/api/apps/RecordsApp/entities/Item/imports";
     private const string Receipt = "/api/apps/FilesApp/entities/Claim/fields/receipt/files";
-    private const string Title = "This tenant has reached its storage quota.";
     private const long Limit = 1000;
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
@@ -50,9 +50,8 @@ public sealed class StorageQuotaTests(RecordApiFixture fixture) : IClassFixture<
                 using var message = request();
                 using var response = await client.SendAsync(message, CancellationToken);
 
-                using var problem = await ReadProblemAsync(response, HttpStatusCode.Forbidden);
+                using var problem = await ReadProblemAsync(response, ProblemTypes.QuotaExceeded);
                 var root = problem.RootElement;
-                Assert.True(Title == root.GetProperty("title").GetString(), name);
                 Assert.Equal("quota-exceeded", root.GetProperty("reason").GetString());
                 Assert.Equal("storage", root.GetProperty("quota").GetString());
                 Assert.Equal(Limit, root.GetProperty("limit").GetInt64());
