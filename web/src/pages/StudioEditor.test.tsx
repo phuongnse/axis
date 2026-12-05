@@ -25,7 +25,7 @@ import {
   openEntityField,
 } from '../test/entityFields'
 import { editJson, jsonText, jsonView } from '../test/jsonView'
-import { text } from '../test/texts'
+import { text, textPattern } from '../test/texts'
 import { buildProcessGraph } from './processGraph'
 import { StudioEditor } from './StudioEditor'
 import { withAntdStyles } from '../test/antdStyles'
@@ -1377,11 +1377,13 @@ describe('StudioEditor for a process', () => {
     const marked = await screen.findByTestId('studio-graph-node-1')
     expect(marked).toHaveAttribute('data-marked', 'true')
     expect(marked).toHaveAccessibleName(
-      `${processContent.steps[1].name}, ${processContent.steps[1].type}, has problems`,
+      text('shell.studio.processGraph.hasDiagnostics', {
+        step: `${processContent.steps[1].name}, ${processContent.steps[1].type}`,
+      }),
     )
     const other = screen.getByTestId('studio-graph-node-0')
     expect(other).not.toHaveAttribute('data-marked')
-    expect(other).not.toHaveAccessibleName(/has problems/)
+    expect(other).not.toHaveAccessibleName(textPattern('shell.studio.processGraph.hasDiagnostics'))
   })
 })
 
@@ -2778,6 +2780,14 @@ describe('StudioEditor problems in the JSON view', () => {
 
   const problemButton = (name: string) => screen.findByRole('button', { name })
 
+  /** No problem button is on screen, whether it counts one problem in words or several by number. */
+  const noProblemButton = () => {
+    expect(screen.queryByRole('button', { name: textPattern('shell.studio.jsonView.problem') })).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: textPattern('shell.studio.jsonView.problems') }),
+    ).not.toBeInTheDocument()
+  }
+
   it('draws the JSON tools all as text, each named by its text', async () => {
     await openJsonTab()
     await editJson('{')
@@ -2797,7 +2807,7 @@ describe('StudioEditor problems in the JSON view', () => {
 
   it('counts a syntax error and marks it in words, and shows no count once the text is fixed', async () => {
     await openJsonTab()
-    expect(screen.queryByRole('button', { name: /problem/ })).not.toBeInTheDocument()
+    noProblemButton()
 
     await editJson('{')
     await problemButton(text('shell.studio.jsonView.problem'))
@@ -2806,7 +2816,7 @@ describe('StudioEditor problems in the JSON view', () => {
     ])
 
     await editJson(JSON.stringify(roleContent, null, 2))
-    await waitFor(() => expect(screen.queryByRole('button', { name: /problem/ })).not.toBeInTheDocument())
+    await waitFor(() => noProblemButton())
   })
 
   it('keeps Save on for JSON that does not parse, and a click opens the JSON tab at the problem and sends nothing', async () => {
@@ -2868,7 +2878,7 @@ describe('StudioEditor problems in the JSON view', () => {
     await problemButton(text('shell.studio.jsonView.problem'))
 
     await userEvent.click(screen.getByRole('tab', { name: text('shell.studio.form') }))
-    expect(screen.queryByRole('button', { name: /problem/ })).not.toBeInTheDocument()
+    noProblemButton()
 
     await userEvent.click(screen.getByRole('tab', { name: text('shell.studio.json') }))
     await problemButton(text('shell.studio.jsonView.problem'))
@@ -2911,7 +2921,7 @@ describe('StudioEditor problems in the JSON view', () => {
 
       await userEvent.click(screen.getByRole('tab', { name: text('shell.studio.form') }))
       const warning = await screen.findByTestId('studio-form-read-only')
-      expect(warning).toHaveTextContent('The JSON has an error')
+      expect(warning).toHaveTextContent(text('shell.studio.jsonError.readOnly'))
       expect(nameBox()).toBeDisabled()
 
       await userEvent.click(within(warning).getByRole('button', { name: text('shell.studio.goToJson') }))

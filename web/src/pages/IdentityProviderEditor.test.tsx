@@ -454,7 +454,7 @@ describe('draws every field through AxisField with its label and help', () => {
 
     expect(screen.queryByText(/Only the name is stored/)).toBeNull()
     expect(screen.queryByText(/URL binding\)|Secret binding\)/)).toBeNull()
-    expect(field('issuer')).toHaveAccessibleDescription(/The file keeps only the binding's name/)
+    expect(field('issuer')).toHaveAccessibleDescription(text('shell.studio.field.identityProvider.issuer.help'))
   })
 })
 

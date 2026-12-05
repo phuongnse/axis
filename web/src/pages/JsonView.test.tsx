@@ -13,10 +13,10 @@ import { jsonViewHeight, minHeight } from './jsonViewHeight'
 
 function renderView(value: string, onChange = vi.fn()) {
   const handle = createRef<JsonViewHandle>()
-  const view = (text: string) => (
+  const view = (source: string) => (
     <ThemeModeProvider>
       <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-        <JsonView label="Document" value={text} onChange={onChange} ref={handle} />
+        <JsonView label={text('shell.studio.json')} value={source} onChange={onChange} ref={handle} />
       </TextProvider>
     </ThemeModeProvider>
   )
@@ -25,14 +25,14 @@ function renderView(value: string, onChange = vi.fn()) {
 }
 
 function editorView(): EditorView {
-  return EditorView.findFromDOM(screen.getByRole('textbox', { name: 'Document' }))!
+  return EditorView.findFromDOM(screen.getByRole('textbox', { name: text('shell.studio.json') }))!
 }
 
 describe('JsonView', () => {
   it('names its content and shows line numbers', () => {
     renderView('{\n  "a": 1\n}')
 
-    expect(screen.getByRole('textbox', { name: 'Document' })).toBeInTheDocument()
+    expect(screen.getByRole('textbox', { name: text('shell.studio.json') })).toBeInTheDocument()
     expect(document.querySelector('.cm-lineNumbers')).not.toBeNull()
   })
 
