@@ -19,6 +19,8 @@ import { rankEntries, type PanelEntry } from './expressionPanelEntries'
 import type { ScopeOption } from './expressionScope'
 import { withAntdStyles } from '../test/antdStyles'
 import { expectNothingHappened } from '../test/nothingHappened'
+import { escapeRegExp } from '../test/textPattern'
+import { platformCatalog, text } from '../test/texts'
 
 const resourceId = 'd9ccbf89-5004-4d52-8885-2ee377b7caa5'
 const checkPath = `/api/studio/apps/PurchaseRequests/expressions/check`
@@ -79,7 +81,7 @@ function renderEditor(
   render(
     <ThemeModeProvider>
       <ThemeRoot>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+        <TextProvider catalogs={[platformCatalog]} development={false}>
           <Profiler id="editor" onRender={() => onRender?.()}>
             <ExpressionEditor
               application="PurchaseRequests"
@@ -220,7 +222,11 @@ describe('ExpressionEditor checks', () => {
     renderEditor('title > 5')
     await waitFor(() => expect(answers).toHaveLength(1))
     answers[0](json({ type: 'boolean', diagnostics: [] }))
-    await waitFor(() => expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no'))
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent(
+        text('shell.studio.expression.gives', { type: text('shell.studio.expression.type.boolean') }),
+      ),
+    )
 
     editTo('title > 5 and')
     await waitFor(() => expect(answers).toHaveLength(2))
@@ -228,11 +234,17 @@ describe('ExpressionEditor checks', () => {
     await waitFor(() => expect(answers).toHaveLength(3))
 
     answers[2](json({ type: 'boolean', diagnostics: [] }))
-    await waitFor(() => expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no'))
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent(
+        text('shell.studio.expression.gives', { type: text('shell.studio.expression.type.boolean') }),
+      ),
+    )
     answers[1](json({ type: null, diagnostics: [{ code: 'AXC0030', message: 'Old.', start: 0, end: 5 }] }))
 
     await expectNothingHappened(() => {
-      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no')
+      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent(
+        text('shell.studio.expression.gives', { type: text('shell.studio.expression.type.boolean') }),
+      )
       expect(screen.queryByTestId('studio-expression-error')).not.toBeInTheDocument()
       expect(underlined()).toHaveLength(0)
     })
@@ -270,18 +282,26 @@ describe('ExpressionEditor checks', () => {
       }),
     )
     const onChange = renderEditor('title > 5')
-    await waitFor(() => expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no'))
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent(
+        text('shell.studio.expression.gives', { type: text('shell.studio.expression.type.boolean') }),
+      ),
+    )
 
     editTo('title > 50')
     await waitFor(() => expect(calls).toBe(2))
     await expectNothingHappened(() =>
-      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no'),
+      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent(
+        text('shell.studio.expression.gives', { type: text('shell.studio.expression.type.boolean') }),
+      ),
     )
 
     editTo('title > 500')
     await waitFor(() => expect(calls).toBe(3))
     await expectNothingHappened(() =>
-      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no'),
+      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent(
+        text('shell.studio.expression.gives', { type: text('shell.studio.expression.type.boolean') }),
+      ),
     )
     expect(onChange).toHaveBeenLastCalledWith(path, 'title > 500')
   })
@@ -310,11 +330,17 @@ describe('ExpressionEditor checks', () => {
     renderEditor('title > 5')
 
     await waitFor(() =>
-      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Needs to give yes or no'),
+      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent(
+        text('shell.studio.expression.needs', { type: text('shell.studio.expression.type.boolean') }),
+      ),
     )
     await waitFor(() => expect(answers).toHaveLength(1))
     answers[0](json({ type: 'boolean', diagnostics: [] }))
-    await waitFor(() => expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no'))
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent(
+        text('shell.studio.expression.gives', { type: text('shell.studio.expression.type.boolean') }),
+      ),
+    )
     expect(screen.getByTestId('studio-expression-type')).not.toHaveTextContent('Needs')
   })
 
@@ -350,7 +376,11 @@ describe('ExpressionEditor checks', () => {
       routes(() => json({ type: 'boolean', diagnostics: [] })),
     )
     const onChange = renderEditor('title > 5')
-    await waitFor(() => expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no'))
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent(
+        text('shell.studio.expression.gives', { type: text('shell.studio.expression.type.boolean') }),
+      ),
+    )
     expect(onChange).not.toHaveBeenCalled()
   })
 })
@@ -552,7 +582,9 @@ describe('ExpressionEditor completion', () => {
     await scopeLoaded()
     await user.keyboard('{Control>}[Space]{/Control}')
     await screen.findByRole('option', { name: /amount/ })
-    expect(document.querySelector('.cm-completionDetail')?.textContent).toBe('a decimal number')
+    expect(document.querySelector('.cm-completionDetail')?.textContent).toBe(
+      text('shell.studio.expression.type.decimal'),
+    )
 
     await act(() => vi.advanceTimersByTimeAsync(completionInteractionDelay))
     await user.keyboard('{ArrowUp}')
@@ -646,23 +678,23 @@ describe.each(['light', 'dark'] as const)('ExpressionEditor in %s mode', (mode) 
 
   it('renders inside the theme root with an accessible name, and Tab reaches Expand before it leaves', async () => {
     const user = userEvent.setup()
-    renderEditor('title > 5', vi.fn(), <button type="button">Next</button>)
+    renderEditor('title > 5', vi.fn(), <button type="button">After the editor</button>)
 
     const editor = screen.getByRole('textbox', { name: 'expression' })
     expect(editor.closest(`[data-theme-mode="${mode}"]`)).not.toBeNull()
 
     await user.click(editor)
     await user.tab()
-    expect(screen.getByRole('button', { name: 'Expand' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: text('shell.studio.expression.expand') })).toHaveFocus()
     await user.tab()
-    expect(screen.getByRole('button', { name: 'Next' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'After the editor' })).toHaveFocus()
   })
 
   it('shows Expand inside the expression box, in its bordered editor', () => {
     renderEditor('title > 5')
 
     const box = screen.getByRole('textbox', { name: 'expression' }).closest('.cm-editor') as HTMLElement
-    expect(within(box).getByRole('button', { name: 'Expand' })).toBeInTheDocument()
+    expect(within(box).getByRole('button', { name: text('shell.studio.expression.expand') })).toBeInTheDocument()
   })
 
   it('opens the expand dialog when Enter is pressed on Expand, reached from the box by Tab', async () => {
@@ -671,7 +703,7 @@ describe.each(['light', 'dark'] as const)('ExpressionEditor in %s mode', (mode) 
 
     await user.click(screen.getByRole('textbox', { name: 'expression' }))
     await user.tab()
-    expect(screen.getByRole('button', { name: 'Expand' })).toHaveFocus()
+    expect(screen.getByRole('button', { name: text('shell.studio.expression.expand') })).toHaveFocus()
     await user.keyboard('{Enter}')
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
@@ -685,14 +717,16 @@ describe.each(['light', 'dark'] as const)('ExpressionEditor in %s mode', (mode) 
       const boxLine = screen.getByRole('textbox', { name: 'expression' }).querySelector<HTMLElement>('.cm-line')!
       expect(parseFloat(getComputedStyle(boxLine).paddingRight)).toBeGreaterThanOrEqual(sizeTokens.smallControl)
 
-      await user.click(screen.getByRole('button', { name: 'Expand' }))
+      await user.click(screen.getByRole('button', { name: text('shell.studio.expression.expand') }))
       const dialog = await screen.findByRole('dialog')
       const content = within(dialog).getByRole('textbox', { name: 'expression' })
       // Eight lines of 1.4 times the 14px font, plus 8px of padding, which jsdom resolves from the calc().
       expect(getComputedStyle(content).minHeight).toBe('164.8px')
       const dialogLine = content.querySelector<HTMLElement>('.cm-line')!
       expect(parseFloat(getComputedStyle(dialogLine).paddingRight)).toBeLessThan(sizeTokens.smallControl)
-      expect(within(dialog).queryByRole('button', { name: 'Expand' })).not.toBeInTheDocument()
+      expect(
+        within(dialog).queryByRole('button', { name: text('shell.studio.expression.expand') }),
+      ).not.toBeInTheDocument()
     })
 
     it('draws its tokens in the token colours, with none of the default highlight colours', async () => {
@@ -740,7 +774,7 @@ describe('ExpressionEditor expand', () => {
     )
     renderEditor('amount > 0', onChange, null, true, [{ label: 'refund()', type: 'rule', cursorInside: true }])
     await waitFor(() => expect(vi.mocked(fetch)).toHaveBeenCalledWith(scopePath, expect.anything()))
-    await user.click(screen.getByRole('button', { name: 'Expand' }))
+    await user.click(screen.getByRole('button', { name: text('shell.studio.expression.expand') }))
     return { user, dialog: await screen.findByRole('dialog') }
   }
 
@@ -748,10 +782,12 @@ describe('ExpressionEditor expand', () => {
     const onChange = vi.fn()
     const { user, dialog } = await openDialog(onChange)
     expect(within(dialog).getByRole('textbox', { name: 'expression' })).toBeInTheDocument()
-    expect(within(dialog).queryByRole('button', { name: 'Expand' })).not.toBeInTheDocument()
+    expect(
+      within(dialog).queryByRole('button', { name: text('shell.studio.expression.expand') }),
+    ).not.toBeInTheDocument()
 
-    await user.type(within(dialog).getByRole('textbox', { name: 'Search fields, operators and functions' }), 'date')
-    const list = within(dialog).getByRole('list', { name: 'Search fields, operators and functions' })
+    await user.type(within(dialog).getByRole('textbox', { name: text('shell.studio.expression.search') }), 'date')
+    const list = within(dialog).getByRole('list', { name: text('shell.studio.expression.search') })
     await waitFor(() => expect(within(list).getAllByRole('listitem')).toHaveLength(3))
     expect(
       within(list)
@@ -775,17 +811,31 @@ describe('ExpressionEditor expand', () => {
         .getAllByRole('listitem')
         .map((item) => item.querySelector('code')!.textContent)
 
-    await waitFor(() => expect(names(within(dialog).getByRole('list', { name: 'Fields' }))).toEqual(['date', 'amount']))
-    await user.click(within(dialog).getByRole('tab', { name: 'Operators' }))
-    expect(names(within(dialog).getByRole('list', { name: 'Operators' })).slice(0, 2)).toEqual(['==', '!='])
-    await user.click(within(dialog).getByRole('tab', { name: 'Functions' }))
-    expect(names(within(dialog).getByRole('list', { name: 'Functions' }))).toEqual(['toDate()', 'refund()'])
+    await waitFor(() =>
+      expect(names(within(dialog).getByRole('list', { name: text('shell.studio.expression.fields') }))).toEqual([
+        'date',
+        'amount',
+      ]),
+    )
+    await user.click(within(dialog).getByRole('tab', { name: text('shell.studio.expression.operators') }))
+    expect(
+      names(within(dialog).getByRole('list', { name: text('shell.studio.expression.operators') })).slice(0, 2),
+    ).toEqual(['==', '!='])
+    await user.click(within(dialog).getByRole('tab', { name: text('shell.studio.expression.functions') }))
+    expect(names(within(dialog).getByRole('list', { name: text('shell.studio.expression.functions') }))).toEqual([
+      'toDate()',
+      'refund()',
+    ])
   })
 
   it('gives the lists no height and no scroll of their own, so the dialog body scrolls them', async () => {
     const { user, dialog } = await openDialog()
 
-    for (const name of ['Fields', 'Operators', 'Functions']) {
+    for (const name of [
+      text('shell.studio.expression.fields'),
+      text('shell.studio.expression.operators'),
+      text('shell.studio.expression.functions'),
+    ]) {
       await user.click(within(dialog).getByRole('tab', { name }))
       const list = await within(dialog).findByRole('list', { name })
       expect(list.style.maxHeight).toBe('')
@@ -796,15 +846,15 @@ describe('ExpressionEditor expand', () => {
   it('shows that nothing matches', async () => {
     const { user, dialog } = await openDialog()
 
-    await user.type(within(dialog).getByRole('textbox', { name: 'Search fields, operators and functions' }), 'zzzz')
-    expect(within(dialog).getByText('Nothing matches')).toBeInTheDocument()
+    await user.type(within(dialog).getByRole('textbox', { name: text('shell.studio.expression.search') }), 'zzzz')
+    expect(within(dialog).getByText(text('shell.studio.expression.noMatch'))).toBeInTheDocument()
   })
 
   it('puts the cursor inside the quotes of a text', async () => {
     const onChange = vi.fn()
     const { user, dialog } = await openDialog(onChange)
 
-    await user.click(within(dialog).getByRole('tab', { name: 'Operators' }))
+    await user.click(within(dialog).getByRole('tab', { name: text('shell.studio.expression.operators') }))
     const dialogView = EditorView.findFromDOM(within(dialog).getByRole('textbox', { name: 'expression' }))!
     dialogView.dispatch({ selection: { anchor: dialogView.state.doc.length } })
     await user.click(within(dialog).getByRole('button', { name: "'text'" }))
@@ -913,7 +963,7 @@ describe('ExpressionEditor reading', () => {
   it.each([
     {
       locale: 'en',
-      leadIn: 'In words:',
+      leadIn: text('shell.studio.expression.inWords'),
       bold: ['Status', 'Amount', 'Urgent', 'Due date'],
       andLine: 'Status is Draft and Amount is at least 1,000',
       urgentLine: 'Urgent is yes',
@@ -921,7 +971,7 @@ describe('ExpressionEditor reading', () => {
     },
     {
       locale: 'vi',
-      leadIn: 'Nghĩa là:',
+      leadIn: platformVietnamese['shell.studio.expression.inWords'],
       bold: ['Trạng thái', 'Số tiền', 'Khẩn cấp', 'Hạn chót'],
       andLine: 'Trạng thái bằng Nháp và Số tiền lớn hơn hoặc bằng 1.000',
       urgentLine: 'Khẩn cấp là có',
@@ -942,11 +992,11 @@ describe('ExpressionEditor reading', () => {
     renderReading('en', () => json({ type: 'boolean', diagnostics: [], reading }))
 
     const line = await screen.findByTestId('studio-expression-reading')
-    const group = within(line).getByText('At least one of these:').parentElement!
+    const group = within(line).getByText(text('shell.studio.expression.reads.group.any')).parentElement!
     const [first, second] = Array.from(group.querySelector(':scope > ul')!.children)
     expect(first).toHaveTextContent('Status is Draft and Amount is at least 1,000')
     expect(first.querySelector('ul')).toBeNull()
-    expect(second).toHaveTextContent(/^None of these:/)
+    expect(second).toHaveTextContent(new RegExp(`^${escapeRegExp(text('shell.studio.expression.reads.group.none'))}`))
     expect(Array.from(second.querySelectorAll('li'), (item) => item.textContent)).toEqual([
       'Urgent is yes',
       `Due date is before ${date('en')}`,
@@ -972,7 +1022,11 @@ describe('ExpressionEditor reading', () => {
     })
 
     const line = await screen.findByTestId('studio-expression-reading')
-    await waitFor(() => expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no'))
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent(
+        text('shell.studio.expression.gives', { type: text('shell.studio.expression.type.boolean') }),
+      ),
+    )
     expect(line.compareDocumentPosition(screen.getByTestId('studio-expression-type'))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     )
@@ -991,8 +1045,8 @@ describe('ExpressionEditor reading', () => {
   })
 
   it.each([
-    ['en', 'In words: today plus 7 days'],
-    ['vi', 'Nghĩa là: hôm nay cộng 7 ngày'],
+    ['en', `${text('shell.studio.expression.inWords')} today plus 7 days`],
+    ['vi', `${platformVietnamese['shell.studio.expression.inWords']} hôm nay cộng 7 ngày`],
   ])('reads the function call addDays(today(), 7) in words in %s', async (locale, line) => {
     renderReading(locale, () =>
       json({
@@ -1066,7 +1120,11 @@ describe('ExpressionEditor reading', () => {
     mountReading('en')
 
     await screen.findByTestId('studio-expression-reading')
-    await waitFor(() => expect(screen.getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no'))
+    await waitFor(() =>
+      expect(screen.getByTestId('studio-expression-type')).toHaveTextContent(
+        text('shell.studio.expression.gives', { type: text('shell.studio.expression.type.boolean') }),
+      ),
+    )
 
     scopeAnswer = () => json({ type: 'boolean', fields: [], functions: [] })
     act(() => editTo('urgent'))
@@ -1086,7 +1144,7 @@ describe('rankEntries', () => {
   })
 
   it('finds an entry by the words of its description, after those whose name matches', () => {
-    const entries = [entry("'text'", 'A text, between single quotes'), entry('quotes', ''), entry('x', 'no match')]
+    const entries = [entry("'text'", 'A sample between single quotes'), entry('quotes', ''), entry('x', 'no match')]
     expect(rankEntries(entries, ' Quotes ').map((item) => item.name)).toEqual(['quotes', "'text'"])
   })
 })

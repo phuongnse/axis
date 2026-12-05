@@ -3,12 +3,12 @@ import userEvent from '@testing-library/user-event'
 import { ConfigProvider } from 'antd'
 import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
 import { useThemeMode } from '../platform/themeMode'
 import { optionTexts, tabTo } from '../test/antd'
 import { withAntdStyles } from '../test/antdStyles'
+import { platformCatalog, text } from '../test/texts'
 import { designTokensFor } from '../platform/designTokens'
 import { ExpressionCheckContext } from './expressionCheckContext'
 import { EndpointValues } from './EndpointValues'
@@ -26,7 +26,7 @@ function renderValues(data: unknown = values, onChange = vi.fn(), known: string[
     <ConfigProvider componentDisabled={readOnly}>
       <ThemeModeProvider>
         <ThemeRoot>
-          <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+          <TextProvider catalogs={[platformCatalog]} development={false}>
             <ExpressionCheckContext.Provider
               value={{ application: 'Shop', resourceId: 'bc241668', kind: 'endpoint', draft: () => ({}), names: null }}
             >
@@ -76,33 +76,31 @@ describe.each(['light', 'dark'])('EndpointValues in %s mode', (mode) => {
     for (const key of Object.keys(values)) {
       const row = screen.getByTestId(`studio-field-/values/${key}`)
       expect(row).toBeVisible()
-      expect(within(row).getByRole('combobox', { name: 'Field' })).toBeVisible()
-      expect(within(row).getByRole('textbox', { name: 'Expression' })).toBeVisible()
-      expect(within(row).getByRole('button', { name: 'Remove' })).toBeVisible()
-      expect(within(row).queryByRole('button', { name: 'Actions' })).toBeNull()
+      expect(within(row).getByRole('combobox', { name: text('shell.studio.endpoint.field') })).toBeVisible()
+      expect(within(row).getByRole('textbox', { name: text('shell.studio.endpoint.expression') })).toBeVisible()
+      expect(within(row).getByRole('button', { name: text('shell.studio.endpoint.removeMapping') })).toBeVisible()
+      expect(within(row).queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
     }
-    expect(screen.getByRole('combobox', { name: 'Add mapping' })).toBeVisible()
+    expect(screen.getByRole('combobox', { name: text('shell.studio.endpoint.addMapping') })).toBeVisible()
   })
 })
 
 describe('EndpointValues', () => {
-  const part = { name: platformEnglish['shell.studio.field.endpoint.values'] }
+  const part = { name: text('shell.studio.field.endpoint.values') }
 
   it('heads the rows with the title and the help that describes them', () => {
     renderValues()
 
     const region = screen.getByRole('region', part)
     expect(region).toContainElement(screen.getByTestId('studio-field-/values'))
-    expect(within(region).getByText(platformEnglish['shell.studio.field.endpoint.values.help'])).toBeVisible()
+    expect(within(region).getByText(text('shell.studio.field.endpoint.values.help'))).toBeVisible()
   })
 
   it('says there are no values when the endpoint has none', () => {
     renderValues({})
 
-    expect(screen.getByRole('region', part)).toContainElement(
-      screen.getByText(platformEnglish['shell.studio.endpoint.noValues']),
-    )
-    expect(screen.getByRole('combobox', { name: 'Add mapping' })).toBeVisible()
+    expect(screen.getByRole('region', part)).toContainElement(screen.getByText(text('shell.studio.endpoint.noValues')))
+    expect(screen.getByRole('combobox', { name: text('shell.studio.endpoint.addMapping') })).toBeVisible()
   })
 
   it.each(addMapping)(
@@ -112,11 +110,12 @@ describe('EndpointValues', () => {
 
       const part = screen.getByTestId('studio-section-values')
       const body = screen.getByTestId('studio-field-/values')
-      expect(within(part).getAllByRole(role, { name: 'Add mapping' })).toHaveLength(1)
-      expect(within(body).queryByRole(role, { name: 'Add mapping' })).toBeNull()
+      expect(within(part).getAllByRole(role, { name: text('shell.studio.endpoint.addMapping') })).toHaveLength(1)
+      expect(within(body).queryByRole(role, { name: text('shell.studio.endpoint.addMapping') })).toBeNull()
       expect(
-        within(part).getByRole(role, { name: 'Add mapping' }).compareDocumentPosition(body) &
-          Node.DOCUMENT_POSITION_FOLLOWING,
+        within(part)
+          .getByRole(role, { name: text('shell.studio.endpoint.addMapping') })
+          .compareDocumentPosition(body) & Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBeTruthy()
     },
   )
@@ -126,10 +125,10 @@ describe('EndpointValues', () => {
     ({ known }) => {
       renderValues(values, vi.fn(), known, true)
 
-      expect(screen.queryByRole('combobox', { name: 'Add mapping' })).toBeNull()
-      expect(screen.queryByRole('button', { name: 'Add mapping' })).toBeNull()
-      expect(screen.queryByRole('button', { name: 'Actions' })).toBeNull()
-      expect(screen.queryByRole('button', { name: 'Remove' })).toBeNull()
+      expect(screen.queryByRole('combobox', { name: text('shell.studio.endpoint.addMapping') })).toBeNull()
+      expect(screen.queryByRole('button', { name: text('shell.studio.endpoint.addMapping') })).toBeNull()
+      expect(screen.queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
+      expect(screen.queryByRole('button', { name: text('shell.studio.endpoint.removeMapping') })).toBeNull()
     },
   )
 
@@ -137,7 +136,9 @@ describe('EndpointValues', () => {
     const onChange = renderValues()
 
     await userEvent.click(
-      within(screen.getByTestId('studio-field-/values/department')).getByRole('button', { name: 'Remove' }),
+      within(screen.getByTestId('studio-field-/values/department')).getByRole('button', {
+        name: text('shell.studio.endpoint.removeMapping'),
+      }),
     )
     expect(onChange).toHaveBeenLastCalledWith('/values/department', undefined)
   })
@@ -153,14 +154,18 @@ describe('EndpointValues', () => {
       await screen.findAllByTestId('studio-expression-type')
 
       const row = screen.getByTestId('studio-field-/values/department')
-      const remove = within(row).getByRole('button', { name: 'Remove' })
+      const remove = within(row).getByRole('button', { name: text('shell.studio.endpoint.removeMapping') })
       expect(remove.querySelector('.anticon-delete')).not.toBeNull()
       expect(remove).toHaveStyle({ color: designTokensFor('dark').colour.dangerText })
-      expect(within(row).queryByRole('button', { name: 'Actions' })).toBeNull()
+      expect(within(row).queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
       await tabTo(remove)
 
       // Other tooltips the tab passed may stay open, so the one of Remove is found among them.
-      await waitFor(() => expect(screen.getAllByRole('tooltip').map((tip) => tip.textContent)).toContain('Remove'))
+      await waitFor(() =>
+        expect(screen.getAllByRole('tooltip').map((tip) => tip.textContent)).toContain(
+          text('shell.studio.endpoint.removeMapping'),
+        ),
+      )
     })
   })
 
@@ -168,7 +173,7 @@ describe('EndpointValues', () => {
     const onChange = renderValues()
 
     const row = screen.getByTestId('studio-field-/values/department')
-    await userEvent.click(within(row).getByRole('combobox', { name: 'Field' }))
+    await userEvent.click(within(row).getByRole('combobox', { name: text('shell.studio.endpoint.field') }))
     await userEvent.click(await screen.findByTitle('currency'))
 
     expect(onChange).toHaveBeenLastCalledWith('/values', {
@@ -182,7 +187,7 @@ describe('EndpointValues', () => {
   it('adds a mapping for an unmapped field with an empty expression', async () => {
     const onChange = renderValues()
 
-    await userEvent.click(screen.getByRole('combobox', { name: 'Add mapping' }))
+    await userEvent.click(screen.getByRole('combobox', { name: text('shell.studio.endpoint.addMapping') }))
     const options = optionTexts()
     expect(options).toEqual(['currency'])
     await userEvent.click(await screen.findByTitle('currency'))
@@ -199,7 +204,7 @@ describe('EndpointValues', () => {
   it('types the field while the entity fields are unknown', async () => {
     const onChange = renderValues({ title: 'title' }, vi.fn(), null)
 
-    await userEvent.type(screen.getByRole('textbox', { name: 'Field' }), 'X')
+    await userEvent.type(screen.getByRole('textbox', { name: text('shell.studio.endpoint.field') }), 'X')
     expect(onChange).toHaveBeenLastCalledWith('/values', { titleX: 'title' })
   })
 

@@ -3,7 +3,6 @@ import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { colourTokens } from '../platform/designTokens'
 import { saveFile } from '../platform/exports'
 import { setAt } from '../platform/jsonPatch'
@@ -13,6 +12,7 @@ import { loadKindSchema, type JsonSchema } from '../platform/studioSchemas'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
 import { buttonVariant, chooseRowAction } from '../test/antd'
+import { platformCatalog, text, textPattern, type TextKey } from '../test/texts'
 import { stubResizeObserver } from '../test/resizeObserver'
 import { ShellAsideHost } from '../test/shellAsideHost'
 import type { DesignerLayer } from './LayerMarkViews'
@@ -84,7 +84,7 @@ function renderDesign(
     const [selected, setSelected] = useState(start)
     return (
       <ThemeModeProvider initialMode={options.initialMode}>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+        <TextProvider catalogs={[platformCatalog]} development={false}>
           <StudioNamesContext.Provider value={names}>
             <ShellAsideHost>
               <StudioProcessDesign
@@ -142,7 +142,9 @@ describe('the palette of the process designer', () => {
     for (const { key } of paletteEntries) {
       expect(screen.getByTestId(`studio-process-palette-${key}`)).toBeInTheDocument()
     }
-    expect(screen.getByTestId('studio-process-palette-package')).toHaveTextContent('Package operation')
+    expect(screen.getByTestId('studio-process-palette-package')).toHaveTextContent(
+      text('shell.studio.process.packageOperation'),
+    )
   })
 
   it('inserts after the selected step with one change, selects the new step and says so', async () => {
@@ -155,7 +157,9 @@ describe('the palette of the process designer', () => {
     expect(steps[1].next).toBe('raiseEvent1')
     expect(steps[4]).toMatchObject({ name: 'raiseEvent1', operation: 'raiseEvent', next: 'done' })
     expect(calls.selected.at(-1)).toBe(4)
-    expect(announcement()).toHaveTextContent(/^Added step raiseEvent1 after resolve\.$/)
+    expect(announcement()).toHaveTextContent(
+      textPattern('shell.studio.process.addedAfter', { name: 'raiseEvent1', after: 'resolve' }),
+    )
   })
 
   it('adds an unconnected step, with no source named, when the selected step has no next', async () => {
@@ -166,7 +170,7 @@ describe('the palette of the process designer', () => {
     const steps = calls.changes[0][1] as Steps
     expect(steps[2]).toEqual(initial.steps[2])
     expect(steps[4]).toMatchObject({ name: 'task1', type: 'task', outcomes: [] })
-    expect(announcement()).toHaveTextContent(/^Added step task1\.$/)
+    expect(announcement()).toHaveTextContent(textPattern('shell.studio.process.added', { name: 'task1' }))
   })
 
   it('adds a step with no source when nothing is selected', async () => {
@@ -175,7 +179,7 @@ describe('the palette of the process designer', () => {
 
     expect(calls.changes).toEqual([['/steps', [...initial.steps, { name: 'end1', type: 'end' }]]])
     expect(calls.selected.at(-1)).toBe(4)
-    expect(announcement()).toHaveTextContent(/^Added step end1\.$/)
+    expect(announcement()).toHaveTextContent(textPattern('shell.studio.process.added', { name: 'end1' }))
   })
 
   it('inserts into the selected edge before the selected step', async () => {
@@ -187,7 +191,9 @@ describe('the palette of the process designer', () => {
     const steps = calls.changes.at(-1)![1] as Steps
     expect(steps[2].otherwise).toBe('decision1')
     expect(steps[4]).toMatchObject({ name: 'decision1', otherwise: 'done' })
-    expect(announcement()).toHaveTextContent(/^Added step decision1 after check\.$/)
+    expect(announcement()).toHaveTextContent(
+      textPattern('shell.studio.process.addedAfter', { name: 'decision1', after: 'check' }),
+    )
   })
 
   it('inserts into the edge that a drop names with one change, and selects the new step', () => {
@@ -199,7 +205,9 @@ describe('the palette of the process designer', () => {
     expect(steps[1].next).toBe('updateRecord1')
     expect(steps[4]).toMatchObject({ name: 'updateRecord1', operation: 'updateRecord', next: 'done' })
     expect(calls.selected.at(-1)).toBe(4)
-    expect(announcement()).toHaveTextContent(/^Added step updateRecord1 after resolve\.$/)
+    expect(announcement()).toHaveTextContent(
+      textPattern('shell.studio.process.addedAfter', { name: 'updateRecord1', after: 'resolve' }),
+    )
   })
 
   it('adds an unconnected step when the drop names the canvas', () => {
@@ -208,14 +216,14 @@ describe('the palette of the process designer', () => {
 
     const steps = calls.changes[0][1] as Steps
     expect(steps[4]).toMatchObject({ name: 'callConnector1', next: '' })
-    expect(announcement()).toHaveTextContent(/^Added step callConnector1\.$/)
+    expect(announcement()).toHaveTextContent(textPattern('shell.studio.process.added', { name: 'callConnector1' }))
   })
 
   it('refuses an end step on an edge, changes nothing and says why', async () => {
     const calls = renderDesign(1)
     drop('end', '/steps/1/next')
     expect(calls.changes).toEqual([])
-    expect(announcement()).toHaveTextContent(/^An end step cannot go on a line\.$/)
+    expect(announcement()).toHaveTextContent(textPattern('shell.studio.process.endOnTransition'))
 
     await userEvent.click(screen.getByTestId('studio-process-palette-end'))
     expect(calls.changes).toEqual([])
@@ -234,29 +242,33 @@ describe('moving a step', () => {
 
   it('moves a step to the start with one change, keeps it selected and says so', async () => {
     const calls = renderDesign(1)
-    await chooseRowAction(screen.getByTestId('studio-step-actions-1'), 'Move up')
+    await chooseRowAction(screen.getByTestId('studio-step-actions-1'), text('shell.studio.process.moveUp'))
 
     expect(calls.changes).toEqual([['/steps', [resolve, submit, check, done]]])
     expect(calls.selected.at(-1)).toBe(0)
-    expect(announcement()).toHaveTextContent(/^Moved step resolve to the start\.$/)
+    expect(announcement()).toHaveTextContent(textPattern('shell.studio.process.movedToStart', { name: 'resolve' }))
   })
 
   it('moves a step down and names the step that is now before it', async () => {
     const calls = renderDesign(1)
-    await chooseRowAction(screen.getByTestId('studio-step-actions-1'), 'Move down')
+    await chooseRowAction(screen.getByTestId('studio-step-actions-1'), text('shell.studio.process.moveDown'))
 
     expect(calls.changes).toEqual([['/steps', [submit, check, resolve, done]]])
     expect(calls.selected.at(-1)).toBe(2)
-    expect(announcement()).toHaveTextContent(/^Moved step resolve after check\.$/)
+    expect(announcement()).toHaveTextContent(
+      textPattern('shell.studio.process.movedAfter', { name: 'resolve', after: 'check' }),
+    )
   })
 
   it('moves a step up past another and names the step that is now before it', async () => {
     const calls = renderDesign(2)
-    await chooseRowAction(screen.getByTestId('studio-step-actions-2'), 'Move up')
+    await chooseRowAction(screen.getByTestId('studio-step-actions-2'), text('shell.studio.process.moveUp'))
 
     expect(calls.changes).toEqual([['/steps', [submit, check, resolve, done]]])
     expect(calls.selected.at(-1)).toBe(1)
-    expect(announcement()).toHaveTextContent(/^Moved step check after submit\.$/)
+    expect(announcement()).toHaveTextContent(
+      textPattern('shell.studio.process.movedAfter', { name: 'check', after: 'submit' }),
+    )
   })
 })
 
@@ -264,7 +276,9 @@ describe('removing a line', () => {
   it('draws Remove line as a destructive button, and clicking it clears that line and says so', async () => {
     const calls = renderDesign(0)
     await userEvent.click(await screen.findByTestId('rf__edge-/steps/2/otherwise'))
-    const remove = within(screen.getByTestId('studio-process-transition')).getByRole('button', { name: 'Remove line' })
+    const remove = within(screen.getByTestId('studio-process-transition')).getByRole('button', {
+      name: text('shell.studio.process.removeTransition'),
+    })
 
     expect(buttonVariant(remove)).toBe('outlined')
     expect(remove).toHaveStyle({ color: colourTokens.dangerText.light, borderColor: colourTokens.dangerText.light })
@@ -272,7 +286,11 @@ describe('removing a line', () => {
 
     expect(calls.changes.at(-1)).toEqual(['/steps/2/otherwise', ''])
     expect(screen.queryByTestId('rf__edge-/steps/2/otherwise')).not.toBeInTheDocument()
-    expect(announcement()).toHaveTextContent(/^Removed the line check to done, otherwise\.$/)
+    expect(announcement()).toHaveTextContent(
+      textPattern('shell.studio.process.removedTransition', {
+        name: `${text('shell.studio.processGraph.to', { source: 'check', target: 'done' })}, otherwise`,
+      }),
+    )
   })
 })
 
@@ -293,14 +311,18 @@ describe('a module process with a customization layer', () => {
   it('marks a changed step on its graph node and on its block, with Reset to module', async () => {
     const onReset = renderLayered()
 
-    expect(await screen.findByRole('button', { name: 'check, decision, Changed' })).toBe(
+    expect(await screen.findByRole('button', { name: `check, decision, ${text('shell.studio.module.changed')}` })).toBe(
       screen.getByTestId('studio-graph-node-2'),
     )
     expect(screen.getByRole('button', { name: 'submit, operation' })).toBeInTheDocument()
     expect(
-      within(screen.getByTestId('studio-step-2')).getByRole('note', { name: 'check, changed by this application' }),
+      within(screen.getByTestId('studio-step-2')).getByRole('note', {
+        name: text('shell.studio.module.changedName', { name: 'check' }),
+      }),
     ).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Reset to module check' }))
+    await userEvent.click(
+      screen.getByRole('button', { name: text('shell.studio.module.resetElementName', { name: 'check' }) }),
+    )
 
     expect(onReset).toHaveBeenCalledWith('/steps', 'check')
   })
@@ -310,8 +332,12 @@ describe('a module process with a customization layer', () => {
 
     const row = await screen.findByTestId('studio-layer-removed-/steps/review')
     expect(row).toHaveAttribute('data-muted')
-    expect(within(row).getByRole('note', { name: 'review, removed by this application' })).toBeInTheDocument()
-    await userEvent.click(within(row).getByRole('button', { name: 'Reset to module review' }))
+    expect(
+      within(row).getByRole('note', { name: text('shell.studio.module.removedName', { name: 'review' }) }),
+    ).toBeInTheDocument()
+    await userEvent.click(
+      within(row).getByRole('button', { name: text('shell.studio.module.resetElementName', { name: 'review' }) }),
+    )
 
     expect(onReset).toHaveBeenCalledWith('/steps', 'review')
   })
@@ -319,8 +345,12 @@ describe('a module process with a customization layer', () => {
   it('turns Reset to module off while the draft has unsaved edits', async () => {
     renderLayered(true)
 
-    expect(await screen.findByRole('button', { name: 'Reset to module check' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Reset to module review' })).toBeDisabled()
+    expect(
+      await screen.findByRole('button', { name: text('shell.studio.module.resetElementName', { name: 'check' }) }),
+    ).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: text('shell.studio.module.resetElementName', { name: 'review' }) }),
+    ).toBeDisabled()
   })
 
   it('shows no marks when the process has no layer', async () => {
@@ -349,10 +379,10 @@ describe('downloading the graph', () => {
     vi.stubGlobal('SVGImageElement', class {})
   })
 
-  /** Chooses `format` in the Download menu and waits for the file that is saved. */
-  async function download(format: 'SVG' | 'PNG') {
-    await userEvent.click(await screen.findByRole('button', { name: 'Download' }))
-    await userEvent.click(await screen.findByRole('menuitem', { name: format }))
+  /** Chooses the Download menu item whose text is `format`, a text key, and waits for the file that is saved. */
+  async function download(format: TextKey) {
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.inspector.graph.download') }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: text(format) }))
     await waitFor(() => expect(saveFile).toHaveBeenCalledTimes(1))
     return vi.mocked(saveFile).mock.calls[0]!
   }
@@ -360,7 +390,7 @@ describe('downloading the graph', () => {
   it('saves the whole graph as an SVG named after the process, with no control', async () => {
     renderDesign(null, undefined, { draft: purchase })
 
-    const [blob, name] = await download('SVG')
+    const [blob, name] = await download('shell.inspector.graph.downloadSvg')
     const svg = await blob.text()
 
     expect(name).toBe('purchase-approval.svg')
@@ -373,9 +403,9 @@ describe('downloading the graph', () => {
       'react-flow__background',
       'react-flow__attribution',
       'react-flow__controls',
-      'Zoom in',
-      'Find a step',
-      'Download',
+      text('shell.inspector.graph.zoomIn'),
+      text('shell.inspector.graph.findStep'),
+      text('shell.inspector.graph.download'),
     ]) {
       expect(svg).not.toContain(left)
     }
@@ -398,7 +428,7 @@ describe('downloading the graph', () => {
     )
     renderDesign(null, undefined, { draft: purchase })
 
-    const [blob, name] = await download('PNG')
+    const [blob, name] = await download('shell.inspector.graph.downloadPng')
 
     expect(name).toBe('purchase-approval.png')
     expect(blob.type).toBe('image/png')
@@ -408,7 +438,7 @@ describe('downloading the graph', () => {
   it('names a module process after the text past its last slash', async () => {
     renderDesign(null, undefined, { draft: { ...purchase, name: 'orders/ShipOrder' } })
 
-    const [, name] = await download('SVG')
+    const [, name] = await download('shell.inspector.graph.downloadSvg')
 
     expect(name).toBe('ship-order.svg')
   })
@@ -416,7 +446,7 @@ describe('downloading the graph', () => {
   it('draws the light theme on a white surface in dark mode, with no selection and no diagnostic mark', async () => {
     renderDesign(0, undefined, { draft: purchase, diagnosticPaths: ['/steps/0'], initialMode: 'dark' })
 
-    const [blob] = await download('SVG')
+    const [blob] = await download('shell.inspector.graph.downloadSvg')
     const svg = await blob.text()
 
     const rgb = (hex: string) => {
