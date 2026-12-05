@@ -5,6 +5,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { designTokensFor } from '../platform/designTokens'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
+import { text } from '../test/texts'
 import { ResourceReference } from './ResourceReference'
 
 const entity = { kind: 'entity', name: 'PurchaseRequest', titles: { en: 'Purchase requests' } }
@@ -34,7 +35,9 @@ describe.each(['light', 'dark'] as const)('ResourceReference in %s mode', (mode)
       'href',
       '/studio?app=Shop&resource=e1',
     )
-    expect(screen.getByText('Entity')).toHaveStyle({ color: designTokensFor(mode).colour.textMuted })
+    expect(screen.getByText(text('shell.studio.nav.kindOne.entity'))).toHaveStyle({
+      color: designTokensFor(mode).colour.textMuted,
+    })
     expect(screen.queryByText(file)).not.toBeInTheDocument()
   })
 
@@ -44,7 +47,7 @@ describe.each(['light', 'dark'] as const)('ResourceReference in %s mode', (mode)
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
     expect(screen.queryByRole('button')).not.toBeInTheDocument()
     expect(screen.getByText('Purchase requests')).toBeInTheDocument()
-    expect(screen.getByText('Entity')).toBeInTheDocument()
+    expect(screen.getByText(text('shell.studio.nav.kindOne.entity'))).toBeInTheDocument()
   })
 
   it('shows the muted file and no link when there is no resource', () => {

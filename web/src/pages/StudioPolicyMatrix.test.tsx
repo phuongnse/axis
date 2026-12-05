@@ -10,6 +10,7 @@ import { studioResourceAddress } from '../platform/studioAddress'
 import { ThemeModeProvider } from '../platform/theme'
 import { buttonVariant, chooseOption, emptyDescription, optionTexts, removeTag } from '../test/antd'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
+import { text } from '../test/texts'
 import { StudioPolicyMatrixTable } from './StudioPolicyMatrix'
 
 const sharedPolicyId = '3f1c2d4e-5a6b-4c7d-8e9f-0a1b2c3d4e5f'
@@ -229,13 +230,13 @@ describe.each(['light', 'dark'])('StudioPolicyMatrixTable in %s mode', (mode) =>
     renderMatrix()
     expect(screen.getByTestId('studio-matrix-cell-manager-entity-PurchaseRequest')).toBeInTheDocument()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Filter' }))
-    await userEvent.click(within(dialog()).getByRole('combobox', { name: 'Column' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
+    await userEvent.click(within(dialog()).getByRole('combobox', { name: text('shell.table.filterColumn') }))
     expect(optionTexts()).toContain('Role')
     expect(optionTexts()).toContain('Entity PurchaseRequest')
     await chooseOption('Role')
     await pick('Operator', 0, 'is')
-    await userEvent.type(within(dialog()).getByRole('textbox', { name: 'Value' }), 'employee')
+    await userEvent.type(within(dialog()).getByRole('textbox', { name: text('shell.table.filterValue') }), 'employee')
     await clickInDialog('Apply')
 
     expect(screen.getByTestId('studio-matrix-cell-employee-entity-PurchaseRequest')).toBeInTheDocument()
@@ -250,13 +251,15 @@ describe.each(['light', 'dark'])('StudioPolicyMatrixTable in %s mode', (mode) =>
 
     const grants = screen.getAllByTestId('studio-matrix-grant')
     expect(grants).toHaveLength(1)
-    expect(within(grants[0]).getByText('Shared')).toBeInTheDocument()
+    expect(within(grants[0]).getByText(text('shell.studio.matrix.shared'))).toBeInTheDocument()
     expect(within(grants[0]).queryByRole('checkbox')).not.toBeInTheDocument()
-    expect(within(grants[0]).getByRole('link', { name: 'Open policy' })).toHaveAttribute(
+    expect(within(grants[0]).getByRole('link', { name: text('shell.studio.matrix.openPolicy') })).toHaveAttribute(
       'href',
       studioResourceAddress(application, sharedPolicyId),
     )
-    expect(within(grants[0]).queryByRole('button', { name: 'Open policy' })).not.toBeInTheDocument()
+    expect(
+      within(grants[0]).queryByRole('button', { name: text('shell.studio.matrix.openPolicy') }),
+    ).not.toBeInTheDocument()
   })
 
   it('tags a module grant with its module and offers no link to open its policy', async () => {
@@ -292,9 +295,9 @@ describe.each(['light', 'dark'])('StudioPolicyMatrixTable in %s mode', (mode) =>
 
     const grant = screen.getByTestId('studio-matrix-grant')
     expect(within(grant).getByText('approvals/ApproverAccess')).toBeInTheDocument()
-    expect(within(grant).getByText('Shared')).toBeInTheDocument()
+    expect(within(grant).getByText(text('shell.studio.matrix.shared'))).toBeInTheDocument()
     expect(within(grant).getByText('approvals')).toBeInTheDocument()
-    expect(within(grant).queryByRole('link', { name: 'Open policy' })).not.toBeInTheDocument()
+    expect(within(grant).queryByRole('link', { name: text('shell.studio.matrix.openPolicy') })).not.toBeInTheDocument()
   })
 
   it('shows the filter and the fields of a grant of a read-only row, and all fields when none are listed', async () => {
@@ -303,12 +306,12 @@ describe.each(['light', 'dark'])('StudioPolicyMatrixTable in %s mode', (mode) =>
     await userEvent.click(screen.getByTestId('studio-matrix-cell-manager-entity-PurchaseRequest'))
 
     const grants = screen.getAllByTestId('studio-matrix-grant')
-    expect(within(grants[0]).getByText('Every record')).toBeInTheDocument()
-    expect(within(grants[0]).getByText('All fields')).toBeInTheDocument()
+    expect(within(grants[0]).getByText(text('shell.studio.matrix.noFilter'))).toBeInTheDocument()
+    expect(within(grants[0]).getByText(text('shell.studio.matrix.allFields'))).toBeInTheDocument()
     expect(within(grants[1]).getByText('record.requester == user.id')).toBeInTheDocument()
     expect(within(grants[1]).getByText('title')).toBeInTheDocument()
     expect(within(grants[1]).getByText('amount')).toBeInTheDocument()
-    expect(within(grants[1]).queryByText('All fields')).not.toBeInTheDocument()
+    expect(within(grants[1]).queryByText(text('shell.studio.matrix.allFields'))).not.toBeInTheDocument()
   })
 
   it('draws the record filter of an editable grant as a labelled field with its help', async () => {
@@ -320,7 +323,7 @@ describe.each(['light', 'dark'])('StudioPolicyMatrixTable in %s mode', (mode) =>
     const grants = screen.getAllByTestId('studio-matrix-own-grant')
     expect(grants).toHaveLength(2)
     for (const grant of grants) {
-      expect(within(grant).getByText('Record filter').tagName).toBe('LABEL')
+      expect(within(grant).getByText(text('shell.studio.field.policy.grants.filter')).tagName).toBe('LABEL')
       expect(
         within(grant).getByText(platformEnglish['shell.studio.field.policy.grants.filter.help']),
       ).toBeInTheDocument()
@@ -335,13 +338,13 @@ describe.each(['light', 'dark'])('StudioPolicyMatrixTable in %s mode', (mode) =>
 
     for (const grant of screen.getAllByTestId('studio-matrix-own-grant')) {
       const group = within(grant).getByRole('group', {
-        name: 'Actions',
+        name: text('shell.table.rowActions'),
         description: platformEnglish['shell.studio.field.policy.grants.actions.help'],
       })
       expect(within(group).getByRole('checkbox', { name: 'read' })).toBeInTheDocument()
       expect(
         within(grant).getByRole('combobox', {
-          name: 'Fields',
+          name: text('shell.studio.field.policy.grants.fields'),
           description: platformEnglish['shell.studio.field.policy.grants.fields.help'],
         }),
       ).toBeInTheDocument()
@@ -355,7 +358,7 @@ describe.each(['light', 'dark'])('StudioPolicyMatrixTable in %s mode', (mode) =>
     await userEvent.click(screen.getByTestId('studio-matrix-cell-manager-entity-PurchaseRequest'))
 
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Add grant' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.studio.matrix.addGrant') })).not.toBeInTheDocument()
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
@@ -365,7 +368,7 @@ describe.each(['light', 'dark'])('StudioPolicyMatrixTable in %s mode', (mode) =>
 
     await userEvent.click(screen.getByTestId('studio-matrix-cell-employee-entity-PurchaseRequest'))
     const panel = screen.getByRole('region', { name: 'Grants of employee on PurchaseRequest' })
-    const addGrant = await within(panel).findByRole('button', { name: 'Add grant' })
+    const addGrant = await within(panel).findByRole('button', { name: text('shell.studio.matrix.addGrant') })
 
     expect(buttonVariant(addGrant)).toBe('outlined')
     expect(buttonVariant(addGrant)).not.toBe('text')
@@ -423,8 +426,10 @@ describe.each(['light', 'dark'])('StudioPolicyMatrixTable in %s mode', (mode) =>
 
     const own = await screen.findByTestId('studio-matrix-own-grants')
     expect(within(screen.getByTestId('studio-matrix-grant')).getByText('StaffAccess')).toBeInTheDocument()
-    expect(within(screen.getByTestId('studio-matrix-grant')).getByText('Shared')).toBeInTheDocument()
-    expect(within(own).queryByText('This role has no grant here.')).not.toBeInTheDocument()
+    expect(
+      within(screen.getByTestId('studio-matrix-grant')).getByText(text('shell.studio.matrix.shared')),
+    ).toBeInTheDocument()
+    expect(within(own).queryByText(text('shell.studio.matrix.noGrants'))).not.toBeInTheDocument()
   })
 
   it('offers only the actions a process takes', async () => {
@@ -461,9 +466,9 @@ describe.each(['light', 'dark'])('StudioPolicyMatrixTable in %s mode', (mode) =>
     }
 
     await userEvent.click(screen.getByTestId('studio-matrix-cell-employee-endpoint-Intake'))
-    await screen.findByRole('button', { name: 'Add grant' })
+    await screen.findByRole('button', { name: text('shell.studio.matrix.addGrant') })
     expect(screen.queryByTestId('studio-matrix-actions')).not.toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: 'Add grant' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.matrix.addGrant') }))
     expect(screen.getAllByRole('checkbox').map((box) => (box as HTMLInputElement).value)).toEqual(['invoke'])
   })
 
@@ -478,7 +483,7 @@ describe.each(['light', 'dark'])('StudioPolicyMatrixTable in %s mode', (mode) =>
 
     expect(
       within(await screen.findByRole('region', { name: 'Grants of employee on PurchaseRequest' })).getByText(
-        'Loading the grants…',
+        text('shell.studio.matrix.grantsLoading'),
       ),
     ).toBeVisible()
   })
@@ -490,7 +495,7 @@ describe.each(['light', 'dark'])('StudioPolicyMatrixTable in %s mode', (mode) =>
     await userEvent.click(screen.getByTestId('studio-matrix-cell-employee-process-PurchaseApproval'))
     const group = await screen.findByTestId('studio-matrix-actions')
     await userEvent.click(within(group).getByRole('checkbox', { name: 'inspect' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.matrix.save') }))
 
     await waitFor(() => expect(onWritten).toHaveBeenCalled())
     expect(onWritten.mock.calls[0]).toEqual([[], undefined])
@@ -503,7 +508,7 @@ describe.each(['light', 'dark'])('StudioPolicyMatrixTable in %s mode', (mode) =>
       { op: 'replace', path: '/grants/1/actions', value: ['start', 'inspect'] },
     ])
     expect(await screen.findByTestId('studio-matrix-saved')).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Save' })).toBeDisabled())
+    await waitFor(() => expect(screen.getByRole('button', { name: text('shell.studio.matrix.save') })).toBeDisabled())
   })
 
   it('names an added grant with a name no other grant of the policy has, ignoring case', async () => {
@@ -515,13 +520,13 @@ describe.each(['light', 'dark'])('StudioPolicyMatrixTable in %s mode', (mode) =>
     renderMatrix()
 
     await userEvent.click(screen.getByTestId('studio-matrix-cell-employee-process-PurchaseApproval'))
-    await userEvent.click(await screen.findByRole('button', { name: 'Add grant' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.matrix.addGrant') }))
     const names = screen.getAllByTestId('studio-matrix-grant-name')
     expect(names.map((name) => name.textContent)).toEqual(['PurchaseApproval1', 'purchaseApproval2'])
     expect(within(screen.getAllByTestId('studio-matrix-own-grant')[2]).queryByRole('textbox')).not.toBeInTheDocument()
     const added = screen.getAllByTestId('studio-matrix-own-grant')[2]
     await userEvent.click(within(added).getByRole('checkbox', { name: 'start' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.matrix.save') }))
 
     await waitFor(() => expect(patches(fetchMock)).toHaveLength(1))
     const sent = JSON.parse(patches(fetchMock)[0][1]!.body as string)
@@ -543,7 +548,7 @@ describe.each(['light', 'dark'])('StudioPolicyMatrixTable in %s mode', (mode) =>
     const group = await screen.findByTestId('studio-matrix-actions')
     expect(screen.getByText('read does not apply here')).toBeInTheDocument()
     await userEvent.click(within(group).getByRole('checkbox', { name: 'cancel' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.matrix.save') }))
 
     await waitFor(() => expect(patches(fetchMock)).toHaveLength(1))
     expect(JSON.parse(patches(fetchMock)[0][1]!.body as string)).toEqual([
@@ -582,7 +587,7 @@ describe.each(['light', 'dark'])('StudioPolicyMatrixTable in %s mode', (mode) =>
     await screen.findAllByTestId('studio-matrix-actions')
     const own = screen.getAllByTestId('studio-matrix-own-grant')
     await removeTag(own[1], 'title')
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.matrix.save') }))
 
     await waitFor(() => expect(patches(fetchMock)).toHaveLength(1))
     expect(JSON.parse(patches(fetchMock)[0][1]!.body as string)).toEqual([{ op: 'remove', path: '/grants/2/fields' }])
@@ -594,23 +599,27 @@ describe.each(['light', 'dark'])('StudioPolicyMatrixTable in %s mode', (mode) =>
 
     await userEvent.click(screen.getByTestId('studio-matrix-cell-employee-process-PurchaseApproval'))
     const group = await screen.findByTestId('studio-matrix-actions')
-    expect(screen.getByRole('button', { name: 'Delete grant' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Delete grant' }).querySelector('.anticon-delete')).not.toBeNull()
+    expect(screen.getByRole('button', { name: text('shell.studio.matrix.removeGrant') })).toBeDisabled()
+    expect(
+      screen.getByRole('button', { name: text('shell.studio.matrix.removeGrant') }).querySelector('.anticon-delete'),
+    ).not.toBeNull()
     expect(screen.queryByTestId('studio-matrix-actions-required')).toBeNull()
 
     await userEvent.click(within(group).getByRole('checkbox', { name: 'start' }))
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: text('shell.studio.matrix.save') })).toBeEnabled()
     expect(screen.queryByTestId('studio-matrix-actions-required')).toBeNull()
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.matrix.save') }))
 
-    expect(screen.getByTestId('studio-matrix-actions-required')).toHaveTextContent('Tick at least one action.')
+    expect(screen.getByTestId('studio-matrix-actions-required')).toHaveTextContent(
+      text('shell.studio.matrix.actionsRequired'),
+    )
     expect(group).toHaveAttribute('aria-describedby', screen.getByTestId('studio-matrix-actions-required').id)
     expect(within(group).getAllByRole('checkbox')[0]).toHaveFocus()
     expect(patches(fetchMock)).toHaveLength(0)
 
     await userEvent.click(within(group).getByRole('checkbox', { name: 'retry' }))
     expect(screen.queryByTestId('studio-matrix-actions-required')).toBeNull()
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: text('shell.studio.matrix.save') })).toBeEnabled()
   })
 
   it('focuses the first grant that has no action, and sends the save once every grant has one', async () => {
@@ -619,9 +628,9 @@ describe.each(['light', 'dark'])('StudioPolicyMatrixTable in %s mode', (mode) =>
 
     await userEvent.click(screen.getByTestId('studio-matrix-cell-employee-process-PurchaseApproval'))
     await screen.findByTestId('studio-matrix-actions')
-    await userEvent.click(screen.getByRole('button', { name: 'Add grant' }))
-    expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled()
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.matrix.addGrant') }))
+    expect(screen.getByRole('button', { name: text('shell.studio.matrix.save') })).toBeEnabled()
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.matrix.save') }))
 
     const grants = screen.getAllByTestId('studio-matrix-own-grant')
     expect(grants).toHaveLength(2)
@@ -629,11 +638,15 @@ describe.each(['light', 'dark'])('StudioPolicyMatrixTable in %s mode', (mode) =>
     expect(within(grants[1]).getByTestId('studio-matrix-actions-required')).toBeVisible()
     expect(within(grants[1]).getAllByRole('checkbox')[0]).toHaveFocus()
     expect(patches(fetchMock)).toHaveLength(0)
-    expect(screen.getAllByRole('button', { name: 'Delete grant' })[0]).toBeEnabled()
-    expect(screen.getAllByRole('button', { name: 'Delete grant' })[0].querySelector('.anticon-delete')).not.toBeNull()
+    expect(screen.getAllByRole('button', { name: text('shell.studio.matrix.removeGrant') })[0]).toBeEnabled()
+    expect(
+      screen
+        .getAllByRole('button', { name: text('shell.studio.matrix.removeGrant') })[0]
+        .querySelector('.anticon-delete'),
+    ).not.toBeNull()
 
     await userEvent.click(within(grants[1]).getAllByRole('checkbox')[0])
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.matrix.save') }))
     await waitFor(() => expect(patches(fetchMock)).toHaveLength(1))
   })
 
@@ -644,12 +657,12 @@ describe.each(['light', 'dark'])('StudioPolicyMatrixTable in %s mode', (mode) =>
     await userEvent.click(screen.getByTestId('studio-matrix-cell-employee-process-PurchaseApproval'))
     const group = await screen.findByTestId('studio-matrix-actions')
     await userEvent.click(within(group).getByRole('checkbox', { name: 'cancel' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.matrix.save') }))
 
     expect(await screen.findByTestId('studio-matrix-conflict')).toHaveTextContent('Someone else changed this policy')
     expect(within(screen.getByTestId('studio-matrix-actions')).getByRole('checkbox', { name: 'cancel' })).toBeChecked()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Reload' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.matrix.reload') }))
     await waitFor(() => expect(screen.queryByTestId('studio-matrix-conflict')).not.toBeInTheDocument())
     expect(
       within(await screen.findByTestId('studio-matrix-actions')).getByRole('checkbox', { name: 'cancel' }),
@@ -691,9 +704,9 @@ describe.each(['light', 'dark'])('StudioPolicyMatrixTable in %s mode', (mode) =>
     const { onWritten } = renderMatrix({ roles })
 
     await userEvent.click(screen.getByTestId('studio-matrix-cell-tester-process-PurchaseApproval'))
-    await userEvent.click(await screen.findByRole('button', { name: 'Add grant' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.matrix.addGrant') }))
     await userEvent.click(screen.getByRole('checkbox', { name: 'start' }))
-    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.matrix.save') }))
 
     await waitFor(() => expect(onWritten).toHaveBeenCalled())
     expect(fetchMock).toHaveBeenCalledTimes(1)

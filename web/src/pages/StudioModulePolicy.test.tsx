@@ -5,6 +5,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
 import { emptyDescription } from '../test/antd'
+import { text } from '../test/texts'
 import { StudioModulePolicy } from './StudioModulePolicy'
 
 const policy = {
@@ -34,7 +35,7 @@ describe('StudioModulePolicy', () => {
     for (const index of [0, 1]) {
       const grant = screen.getByTestId(`studio-module-policy-grant-${index}`)
       const group = within(grant).getByRole('group', {
-        name: 'Actions',
+        name: text('shell.table.rowActions'),
         description: platformEnglish['shell.studio.field.policy.grants.actions.help'],
       })
       expect(within(group).getByRole('checkbox', { name: 'read' })).toBeChecked()
@@ -43,7 +44,9 @@ describe('StudioModulePolicy', () => {
 
   it('sends the grant its new actions when an action is ticked', async () => {
     const onChange = renderPolicy()
-    const group = within(screen.getByTestId('studio-module-policy-grant-1')).getByRole('group', { name: 'Actions' })
+    const group = within(screen.getByTestId('studio-module-policy-grant-1')).getByRole('group', {
+      name: text('shell.table.rowActions'),
+    })
 
     await userEvent.click(within(group).getByRole('checkbox', { name: 'export' }))
 
@@ -62,7 +65,7 @@ describe('StudioModulePolicy', () => {
   it('deletes a grant with its trash icon, and leaves the others', async () => {
     const onChange = renderPolicy()
     const remove = within(screen.getByTestId('studio-module-policy-grant-0')).getByRole('button', {
-      name: 'Delete grant',
+      name: text('shell.studio.matrix.removeGrant'),
     })
     expect(remove.querySelector('.anticon-delete')).not.toBeNull()
 
@@ -74,7 +77,7 @@ describe('StudioModulePolicy', () => {
   it('turns off the trash icon when the policy has one grant left', () => {
     renderPolicy({ ...policy, grants: [policy.grants[0]] })
 
-    const remove = screen.getByRole('button', { name: 'Delete grant' })
+    const remove = screen.getByRole('button', { name: text('shell.studio.matrix.removeGrant') })
     expect(remove).toBeDisabled()
     expect(remove.querySelector('.anticon-delete')).not.toBeNull()
   })
