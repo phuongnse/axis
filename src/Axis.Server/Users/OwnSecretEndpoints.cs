@@ -62,6 +62,11 @@ internal static partial class OwnSecretEndpoints
         }
 
         await using var platform = CellEndpoints.Open(dataSource);
+        if (!await HasDirectoryRowAsync(platform, open.TenantId, cancellationToken))
+        {
+            return NoTenant();
+        }
+
         var rows = await platform.PersonSecrets.AsNoTracking()
             .Where(secret => secret.TenantId == open.TenantId && secret.UserId == open.UserId)
             .Select(secret => new OwnSecretItem(secret.Name, secret.UpdatedAt, secret.LastUsedAt))
@@ -96,6 +101,11 @@ internal static partial class OwnSecretEndpoints
 
         await using var platform = writer.Open();
         await using var transaction = await platform.Database.BeginTransactionAsync(cancellationToken);
+        if (!await HasDirectoryRowAsync(platform, open.TenantId, cancellationToken))
+        {
+            return NoTenant();
+        }
+
         platform.PersonSecretKeys.Add(NewKey(open, cipher, sealedValue, name, out var keyId, out var wrapped));
         platform.PersonSecrets.Add(new PersonSecretRow
         {
@@ -147,6 +157,11 @@ internal static partial class OwnSecretEndpoints
 
         await using var platform = writer.Open();
         await using var transaction = await platform.Database.BeginTransactionAsync(cancellationToken);
+        if (!await HasDirectoryRowAsync(platform, open.TenantId, cancellationToken))
+        {
+            return NoTenant();
+        }
+
         var secret = await FindAsync(platform, open, upper, cancellationToken);
         if (secret is null)
         {
@@ -188,6 +203,11 @@ internal static partial class OwnSecretEndpoints
 
         await using var platform = writer.Open();
         await using var transaction = await platform.Database.BeginTransactionAsync(cancellationToken);
+        if (!await HasDirectoryRowAsync(platform, open.TenantId, cancellationToken))
+        {
+            return NoTenant();
+        }
+
         var secret = await FindAsync(platform, open, upper, cancellationToken);
         if (secret is null)
         {
@@ -202,6 +222,10 @@ internal static partial class OwnSecretEndpoints
         await transaction.CommitAsync(cancellationToken);
         return Results.NoContent();
     }
+
+    // The secrets refer to the directory row, which a tenant under the configuration source may not have, and a preview tenant keeps none.
+    private static Task<bool> HasDirectoryRowAsync(PlatformDbContext platform, string tenantId, CancellationToken cancellationToken) =>
+        platform.Tenants.AsNoTracking().AnyAsync(row => row.Id == tenantId && row.PreviewOf == null, cancellationToken);
 
     // The row is locked until the transaction ends, so two changes of one secret run one after the other.
     private static Task<PersonSecretRow?> FindAsync(PlatformDbContext platform, Opening open, string name, CancellationToken cancellationToken) =>
@@ -296,11 +320,14 @@ internal static partial class OwnSecretEndpoints
     private static IResult BadSealedValue() =>
         ProblemAnswer.Of(ProblemTypes.InvalidRequest, "The request needs a sealed value in base64url without padding, 82 to 8192 bytes long.");
 
+    private static IResult NoTenant() =>
+        ProblemAnswer.Of(ProblemTypes.NotFound, "This tenant keeps no secrets.");
+
     private static IResult NoSecret() =>
         ProblemAnswer.Of(ProblemTypes.NotFound, "The person has no secret with this name.");
 
-    // A signed-in user from the session only, because a service account's bearer token has no right here (401), and a tenant with a
-    // directory row that is not a preview tenant (404).
+    // A signed-in user from the session only, because a service account's bearer token has no right here (401), and a tenant that is
+    // not a preview tenant (404). The directory row is checked over the platform database by each route.
     private static async Task<(Opening? Opening, IResult? Refusal)> OpenAsync(HttpContext httpContext)
     {
         var services = httpContext.RequestServices;
@@ -313,7 +340,7 @@ internal static partial class OwnSecretEndpoints
         if (services.GetRequiredService<ITenantContextAccessor>().Current is not { } tenant
             || services.GetRequiredService<ITenantCatalog>().Find(tenant.TenantId) is not { PreviewOf: null })
         {
-            return (null, ProblemAnswer.Of(ProblemTypes.NotFound, "This tenant keeps no secrets."));
+            return (null, NoTenant());
         }
 
         return (new Opening(tenant.TenantId, caller.Id), null);

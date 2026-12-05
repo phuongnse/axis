@@ -258,6 +258,54 @@ public sealed class OwnSecretsTests(PostgreSqlFixture database, KeycloakFixture 
         Assert.Equal(audit, await CountAuditAsync());
     }
 
+    [Fact]
+    public async Task A_tenant_with_no_directory_row_or_that_is_a_preview_tenant_answers_404_on_every_route_and_nothing_is_stored()
+    {
+        await using var factory = await StartAsync();
+        using var client = factory.CreateClient().SignedInAs("ana");
+        using var agent = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        var sealedValue = Seal(agent, "ana", "API_KEY", "value");
+        using var added = await SendAsync(client, HttpMethod.Post, "/api/me/secrets", new { name = "API_KEY", sealedValue });
+        Assert.Equal(HttpStatusCode.Created, added.StatusCode);
+        var rows = await CountAsync("platform.person_secrets");
+        var audit = await CountAuditAsync();
+
+        // The tenant catalog was loaded at start, so its entry stays while the directory row changes under the host.
+        await ExecuteAsync("UPDATE platform.tenants SET preview_of = 'b' WHERE id = 'a'");
+        await AssertNotFoundAsync(client, sealedValue);
+        Assert.Equal(rows, await CountAsync("platform.person_secrets"));
+
+        await ExecuteAsync("UPDATE platform.tenants SET preview_of = NULL WHERE id = 'a'");
+        using var back = await SendAsync(client, HttpMethod.Get, "/api/me/secrets");
+        Assert.Equal(HttpStatusCode.OK, back.StatusCode);
+
+        await using var tenantDatabase = await OpenTenantAsync();
+        await ExecuteAsync("DELETE FROM platform.person_secrets");
+        await ExecuteAsync("DELETE FROM platform.person_secret_keys");
+        await ExecuteAsync("DELETE FROM platform.tenants WHERE id IN ('a-preview', 'a')");
+        await AssertNotFoundAsync(client, sealedValue);
+        Assert.Equal(0, await CountAsync("platform.person_secrets"));
+        Assert.Equal(0, await CountAsync("platform.person_secret_keys"));
+        await using var count = new NpgsqlCommand("SELECT count(*) FROM axis.audit_records WHERE action LIKE 'secret.%'", tenantDatabase);
+        Assert.Equal(audit, (long)(await count.ExecuteScalarAsync(CancellationToken))!);
+    }
+
+    private static async Task AssertNotFoundAsync(HttpClient client, string sealedValue)
+    {
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(client, HttpMethod.Get, "/api/me/secrets")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(client, HttpMethod.Post, "/api/me/secrets", new { name = "OTHER", sealedValue })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(client, HttpMethod.Put, "/api/me/secrets/API_KEY", new { sealedValue })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendAsync(client, HttpMethod.Delete, "/api/me/secrets/API_KEY")).StatusCode);
+    }
+
+    private async Task ExecuteAsync(string sql)
+    {
+        await using var connection = new NpgsqlConnection(_platform);
+        await connection.OpenAsync(CancellationToken);
+        await using var command = new NpgsqlCommand(sql, connection);
+        await command.ExecuteNonQueryAsync(CancellationToken);
+    }
+
     private async Task AssertNothingStoredAsync()
     {
         Assert.Equal(0, await CountAsync("platform.person_secrets"));
