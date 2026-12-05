@@ -3,6 +3,8 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Axis.Agent;
+using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Server.Tests;
 using Axis.Tenancy;
 using Axis.Tenancy.Keys;
@@ -97,9 +99,7 @@ public sealed class AgentHostKeyTests(PostgreSqlFixture database) : IClassFixtur
             "The agent host did not read the directory.");
         using var response = await StudioPublishTests.SendAsync(client, HttpMethod.Get, Path, StudioPublishTests.HostA);
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
-        using var problem = await StudioPublishTests.ReadAsync(response);
-        Assert.Equal("No agent host key is published.", problem.RootElement.GetProperty("title").GetString());
+        using var problem = await ProblemAssert.HasTypeAsync(response, ProblemTypes.NotFound, CancellationToken);
         Assert.Null(agent.Services.GetService<AgentHostKey>());
     }
 

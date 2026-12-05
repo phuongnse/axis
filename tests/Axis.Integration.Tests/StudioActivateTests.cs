@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json;
 using Axis.Configuration.Diagnostics;
+using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Processes.Instances;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.StudioPublishTests;
@@ -142,8 +144,7 @@ public sealed class StudioActivateTests : IAsyncLifetime
         var url = $"{ApplicationUrl}/releases/{release:D}/activate";
 
         using var withoutPublisher = await SendAsync(employee, HttpMethod.Post, url, HostA);
-        Assert.Equal(HttpStatusCode.Forbidden, withoutPublisher.StatusCode);
-        Assert.Equal("You do not hold the publisher role.", (await ReadAsync(withoutPublisher)).RootElement.GetProperty("title").GetString());
+        using var withoutPublisherProblem = await ProblemAssert.HasTypeAsync(withoutPublisher, ProblemTypes.NoGrant, CancellationToken);
         using var withoutAuthor = await SendAsync(requester, HttpMethod.Post, url, HostA);
         Assert.Equal(HttpStatusCode.Forbidden, withoutAuthor.StatusCode);
         using var signedOut = await SendAsync(nobody, HttpMethod.Post, url, HostA);

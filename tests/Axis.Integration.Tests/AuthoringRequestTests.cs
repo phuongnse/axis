@@ -5,6 +5,8 @@ using System.Text.Json;
 using Axis.Data.Audit;
 using Axis.Data.Records;
 using Axis.Data.Storage;
+using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Server.Studio;
 using Axis.Server.Tests;
 using Axis.Tenancy;
@@ -183,8 +185,7 @@ public sealed class AuthoringRequestTests : IAsyncLifetime
         foreach (var (action, body) in new[] { ("approve", null), ("change-plan", """{ "comment": "No." }"""), ("drop", null) })
         {
             using var refused = await StudioPublishTests.SendAsync(employee, HttpMethod.Post, $"{Url}/{id}/{action}", Host, body);
-            Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
-            Assert.Equal("Only the author of the request may do this.", (await StudioPublishTests.ReadAsync(refused)).RootElement.GetProperty("title").GetString());
+            using var problem = await ProblemAssert.HasTypeAsync(refused, ProblemTypes.NoGrant, CancellationToken);
         }
 
         Assert.Equal("awaitingApproval", await StateAsync(connectionString, id));
@@ -229,13 +230,11 @@ public sealed class AuthoringRequestTests : IAsyncLifetime
 
         // Another author learns nothing of the state, and a request that is not ready or has no draft cannot be accepted.
         using var other = await StudioPublishTests.SendAsync(employee, HttpMethod.Post, $"{Url}/{id}/accept", Host);
-        Assert.Equal(HttpStatusCode.Forbidden, other.StatusCode);
-        Assert.Equal("Only the author of the request may do this.", (await StudioPublishTests.ReadAsync(other)).RootElement.GetProperty("title").GetString());
+        using var otherProblem = await ProblemAssert.HasTypeAsync(other, ProblemTypes.NoGrant, CancellationToken);
         Assert.Equal(0L, await CountPublishRequestsAsync(connectionString));
         await SetStateAsync(connectionString, id, "awaitingApproval");
         using var notReady = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{id}/accept", Host);
-        Assert.Equal(HttpStatusCode.Conflict, notReady.StatusCode);
-        Assert.Equal("The request is not in a state that allows this.", (await StudioPublishTests.ReadAsync(notReady)).RootElement.GetProperty("title").GetString());
+        using var notReadyProblem = await ProblemAssert.HasTypeAsync(notReady, ProblemTypes.StateConflict, CancellationToken);
         await PostgreSqlServer.AdminScalarAsync(
             connectionString, $"UPDATE axis.authoring_requests SET state = 'ready', draft_id = NULL WHERE id = '{id}'", CancellationToken);
         using var noDraft = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{id}/accept", Host);
@@ -262,10 +261,7 @@ public sealed class AuthoringRequestTests : IAsyncLifetime
 
         // The accept that has not finished refuses a second one, and it stores nothing.
         using var again = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{id}/accept", Host);
-        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
-        Assert.Equal(
-            "The draft already has an accept that has not finished.",
-            (await StudioPublishTests.ReadAsync(again)).RootElement.GetProperty("title").GetString());
+        using var againProblem = await ProblemAssert.HasTypeAsync(again, ProblemTypes.StateConflict, CancellationToken);
         Assert.Equal(1L, await CountPublishRequestsAsync(connectionString));
         Assert.Equal("ready", await StateAsync(connectionString, id));
     }
@@ -305,10 +301,7 @@ public sealed class AuthoringRequestTests : IAsyncLifetime
         using var accepted = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{id}/accept", Host);
         Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
         using var pending = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{id}/request-changes", Host, Comment);
-        Assert.Equal(HttpStatusCode.Conflict, pending.StatusCode);
-        Assert.Equal(
-            "The draft already has an accept that has not finished.",
-            (await StudioPublishTests.ReadAsync(pending)).RootElement.GetProperty("title").GetString());
+        using var pendingProblem = await ProblemAssert.HasTypeAsync(pending, ProblemTypes.StateConflict, CancellationToken);
         Assert.Equal("ready|3", await StringAsync(connectionString, $"SELECT state || '|' || round FROM axis.authoring_requests WHERE id = '{id}'"));
         Assert.Equal(0L, await ScalarAsync(connectionString, "SELECT count(*) FROM axis.authoring_request_steps"));
         await PostgreSqlServer.AdminScalarAsync(connectionString, "DELETE FROM axis.publish_requests", CancellationToken);

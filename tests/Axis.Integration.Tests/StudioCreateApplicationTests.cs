@@ -3,6 +3,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axis.Configuration.Tests;
+using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Server.Studio;
 using Axis.Server.Tests;
 using Microsoft.AspNetCore.Hosting;
@@ -144,8 +146,7 @@ public sealed class StudioCreateApplicationTests(PostgreSqlFixture database) : I
         {
             using var response = await PostAsync(client, $$"""{ "name": "{{name}}" }""");
 
-            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-            Assert.Equal("An application with this name or folder already exists.", (await ReadAsync(response)).RootElement.GetProperty("title").GetString());
+            using var problem = await ProblemAssert.HasTypeAsync(response, ProblemTypes.ValueNotUnique, CancellationToken);
             Assert.Equal(before, Entries(setup.ApplicationsPath));
         }
     }
@@ -212,8 +213,7 @@ public sealed class StudioCreateApplicationTests(PostgreSqlFixture database) : I
         using var withoutPath = await Setup.StartAsync(database, applicationsPath: false);
         using var withoutPathAuthor = withoutPath.Factory.CreateClient().SignedInAs("author");
         using var refused = await PostAsync(withoutPathAuthor, """{ "name": "Fine" }""");
-        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
-        Assert.Equal("Studio cannot create applications here.", (await ReadAsync(refused)).RootElement.GetProperty("title").GetString());
+        using var problem = await ProblemAssert.HasTypeAsync(refused, ProblemTypes.NoGrant, CancellationToken);
         Assert.Empty(Directory.GetFileSystemEntries(withoutPath.ApplicationsPath));
     }
 

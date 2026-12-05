@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.RecordApiFixture;
 
@@ -46,8 +47,7 @@ public sealed class ModuleEffectProcessTests(ModuleEffectFixture fixture) : ICla
 
         using var response = await CompleteAsync(client, task);
 
-        using var problem = await ReadProblemAsync(response, HttpStatusCode.Conflict);
-        Assert.Equal("A required change could not be recorded.", problem.RootElement.GetProperty("title").GetString());
+        using var problem = await ReadProblemAsync(response, ProblemTypes.StateConflict);
         Assert.Equal(Point, problem.RootElement.GetProperty("point").GetString());
         Assert.Equal("open", (await fixture.Steps.TasksAsync(task.Instance)).Single().State);
         Assert.Equal(("submitted", 1), await fixture.ClaimAsync(claim));

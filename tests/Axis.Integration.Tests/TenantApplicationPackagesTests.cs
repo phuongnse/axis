@@ -2,6 +2,8 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Processes.Storage;
 using Axis.Server.Tests;
 using Axis.Tenancy;
@@ -64,12 +66,10 @@ public sealed class TenantApplicationPackagesTests(PostgreSqlFixture database, K
 
         using var refused = await SendAsync(client, HttpMethod.Put, """{"on":true}""");
 
-        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
-        var problem = await refused.Content.ReadFromJsonAsync<JsonElement>(CancellationToken);
-        Assert.Equal("This tenant has reached its package run time quota.", problem.GetProperty("title").GetString());
-        Assert.Equal("quota-exceeded", problem.GetProperty("reason").GetString());
-        Assert.Equal("packageCpuSecondsPerDay", problem.GetProperty("quota").GetString());
-        Assert.Equal(0, problem.GetProperty("limit").GetInt64());
+        using var problem = await ProblemAssert.HasTypeAsync(refused, ProblemTypes.QuotaExceeded, CancellationToken);
+        Assert.Equal("quota-exceeded", problem.RootElement.GetProperty("reason").GetString());
+        Assert.Equal("packageCpuSecondsPerDay", problem.RootElement.GetProperty("quota").GetString());
+        Assert.Equal(0, problem.RootElement.GetProperty("limit").GetInt64());
         Assert.Equal(version, await VersionAsync());
         Assert.Equal(0, await CountAsync("platform.audit_records"));
         Assert.False((await ReadAsync(client)).GetProperty("on").GetBoolean());

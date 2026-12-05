@@ -6,6 +6,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Server.Authentication;
 using Axis.Server.Tests;
 using Microsoft.AspNetCore.Authentication;
@@ -60,8 +62,8 @@ public sealed class EndpointCallerTests(KeycloakFixture keycloak) : IAsyncLifeti
         using var call = await SendAsync(HttpMethod.Post, EndpointPath, HostA, token);
         using var status = await SendAsync(HttpMethod.Get, StatusPath, HostA, token);
 
-        await AssertProblemAsync(call, HttpStatusCode.NotFound, "No endpoint exists with this name.");
-        await AssertProblemAsync(status, HttpStatusCode.NotFound, "No endpoint exists with this name.");
+        await AssertProblemAsync(call, ProblemTypes.NotFound);
+        await AssertProblemAsync(status, ProblemTypes.NotFound);
         Assert.Equal(2, _callers.Count);
         Assert.All(_callers, caller =>
         {
@@ -151,7 +153,7 @@ public sealed class EndpointCallerTests(KeycloakFixture keycloak) : IAsyncLifeti
 
         using var call = await SendAsync(HttpMethod.Post, EndpointPath, HostA, token);
 
-        await AssertProblemAsync(call, HttpStatusCode.NotFound, "No endpoint exists with this name.");
+        await AssertProblemAsync(call, ProblemTypes.NotFound);
         Assert.Empty(TokenRefusals());
     }
 
@@ -357,15 +359,11 @@ public sealed class EndpointCallerTests(KeycloakFixture keycloak) : IAsyncLifeti
     }
 
     private static async Task AssertUnauthorizedAsync(HttpResponseMessage response) =>
-        await AssertProblemAsync(response, HttpStatusCode.Unauthorized, "A valid bearer token is needed to call this endpoint.", bearerChallenge: true);
+        await AssertProblemAsync(response, ProblemTypes.AuthenticationRequired, bearerChallenge: true);
 
-    private static async Task AssertProblemAsync(HttpResponseMessage response, HttpStatusCode statusCode, string title, bool bearerChallenge = false)
+    private static async Task AssertProblemAsync(HttpResponseMessage response, ProblemType type, bool bearerChallenge = false)
     {
-        var body = await response.Content.ReadAsStringAsync(CancellationToken);
-        Assert.True(response.StatusCode == statusCode, $"{response.StatusCode}: {body}");
-        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        using var problem = JsonDocument.Parse(body);
-        Assert.Equal(title, problem.RootElement.GetProperty("title").GetString());
+        using var problem = await ProblemAssert.HasTypeAsync(response, type, CancellationToken);
         if (bearerChallenge)
         {
             Assert.Equal("Bearer", response.Headers.WwwAuthenticate.ToString());

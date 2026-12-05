@@ -4,6 +4,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Axis.Configuration.Tests;
+using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Server.Studio;
 using Axis.Server.Tests;
 using Axis.Studio;
@@ -367,10 +369,8 @@ public sealed class StudioRevisionTests(PostgreSqlFixture database) : IClassFixt
 
         using var undo = await SendAsync(client, HttpMethod.Post, $"{Url}/revisions/{shas[1]}/undo", null);
 
-        Assert.Equal(HttpStatusCode.Conflict, undo.StatusCode);
-        var problem = await ReadAsync(undo);
-        Assert.Equal("A later revision changed the same files. Undo it first.", problem.GetProperty("title").GetString());
-        Assert.Equal([shas[2]], problem.GetProperty("revisions").EnumerateArray().Select(item => item.GetProperty("id").GetString()));
+        using var problem = await ProblemAssert.HasTypeAsync(undo, ProblemTypes.StateConflict, CancellationToken);
+        Assert.Equal([shas[2]], problem.RootElement.GetProperty("revisions").EnumerateArray().Select(item => item.GetProperty("id").GetString()));
         Assert.Equal(files, File.ReadAllBytes(rule));
         Assert.Equal(shas, CommitShas(path));
     }
@@ -398,8 +398,7 @@ public sealed class StudioRevisionTests(PostgreSqlFixture database) : IClassFixt
         using var malformed = await SendAsync(client, HttpMethod.Get, $"{Url}/revisions/main", null);
         using var unknownDiff = await SendAsync(client, HttpMethod.Get, $"{Url}/revisions/{new string('a', 40)}", null);
 
-        Assert.Equal(HttpStatusCode.Conflict, start.StatusCode);
-        Assert.Equal("The start of history cannot be undone.", (await ReadAsync(start)).GetProperty("title").GetString());
+        using var startProblem = await ProblemAssert.HasTypeAsync(start, ProblemTypes.StateConflict, CancellationToken);
         Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, malformed.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, unknownDiff.StatusCode);

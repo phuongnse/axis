@@ -4,6 +4,8 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axis.Configuration.Tests;
+using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Server.Studio;
 using Axis.Server.Tests;
 using Axis.Studio;
@@ -138,15 +140,8 @@ public sealed class StudioLiveDiffTests : IAsyncLifetime
         using var forbidden = await requester.SendAsync(RecordApiFixture.Request(LiveDiffUrl, Host), CancellationToken);
         using var missing = await anonymous.SendAsync(RecordApiFixture.Request(LiveDiffUrl, Host), CancellationToken);
 
-        Assert.Equal(HttpStatusCode.NotFound, none.StatusCode);
-        Assert.Equal("The application has no live release.", await TitleAsync(none));
+        using var noneProblem = await ProblemAssert.HasTypeAsync(none, ProblemTypes.NotFound, CancellationToken);
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, missing.StatusCode);
-    }
-
-    private static async Task<string?> TitleAsync(HttpResponseMessage response)
-    {
-        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(CancellationToken));
-        return body.RootElement.GetProperty("title").GetString();
     }
 }

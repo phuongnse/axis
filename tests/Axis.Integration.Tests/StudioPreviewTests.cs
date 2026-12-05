@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text.Json;
 using Axis.Configuration.Tests;
+using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Server.Tests;
 
 namespace Axis.Integration.Tests;
@@ -78,8 +80,7 @@ public sealed class StudioPreviewTests : IAsyncLifetime
 
         using var refused = await StudioPublishTests.SendAsync(author, HttpMethod.Post, PreviewUrl, HostA);
 
-        Assert.Equal(HttpStatusCode.Conflict, refused.StatusCode);
-        Assert.Equal("This tenant has no preview tenant.", (await StudioPublishTests.ReadAsync(refused)).RootElement.GetProperty("title").GetString());
+        using var problem = await ProblemAssert.HasTypeAsync(refused, ProblemTypes.StateConflict, CancellationToken);
         Assert.Equal(0L, await StudioPublishTests.CountRequestsAsync(main));
 
         using var unknown = await StudioPublishTests.SendAsync(author, HttpMethod.Post, "/api/studio/apps/NoSuchApplication/preview", HostA);

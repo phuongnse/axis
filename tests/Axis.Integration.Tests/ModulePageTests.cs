@@ -1,5 +1,7 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Server.Tests;
 
 namespace Axis.Integration.Tests;
@@ -46,8 +48,7 @@ public sealed class ModulePageTests(ModuleAppFixture fixture) : IClassFixture<Mo
         var widget = Assert.Single(page.RootElement.GetProperty("widgets").EnumerateArray().ToList());
         Assert.Equal("form", widget.GetProperty("type").GetString());
         Assert.Equal("departments/Department", widget.GetProperty("entity").GetProperty("name").GetString());
-        using var forbidden = await GetAsync(manager, $"{Site}/records/departments/Department", HttpStatusCode.Forbidden);
-        Assert.Equal("You have no grant for this action.", forbidden.RootElement.GetProperty("title").GetString());
+        using var forbidden = await GetProblemAsync(manager, $"{Site}/records/departments/Department", ProblemTypes.NoGrant);
     }
 
     [Fact]
@@ -67,9 +68,8 @@ public sealed class ModulePageTests(ModuleAppFixture fixture) : IClassFixture<Mo
     {
         using var client = fixture.CreateClient().SignedInAs("manager");
 
-        using var forbidden = await GetAsync(client, Page, HttpStatusCode.Forbidden);
+        using var forbidden = await GetProblemAsync(client, Page, ProblemTypes.NoGrant);
 
-        Assert.Equal("You have no grant for this action.", forbidden.RootElement.GetProperty("title").GetString());
         using var site = await GetAsync(client, Site, HttpStatusCode.OK);
         Assert.Empty(site.RootElement.GetProperty("navigation").EnumerateArray());
     }
@@ -82,9 +82,7 @@ public sealed class ModulePageTests(ModuleAppFixture fixture) : IClassFixture<Mo
     {
         using var client = fixture.CreateClient().SignedInAs("requester");
 
-        using var problem = await GetAsync(client, $"{Site}/{path}", HttpStatusCode.NotFound);
-
-        Assert.Equal("The site's application has no page with this name.", problem.RootElement.GetProperty("title").GetString());
+        using var problem = await GetProblemAsync(client, $"{Site}/{path}", ProblemTypes.NotFound);
     }
 
     private static async Task<JsonDocument> GetAsync(HttpClient client, string path, HttpStatusCode expected)
@@ -93,5 +91,12 @@ public sealed class ModulePageTests(ModuleAppFixture fixture) : IClassFixture<Mo
         using var response = await client.SendAsync(request, CancellationToken);
         Assert.Equal(expected, response.StatusCode);
         return JsonDocument.Parse(await response.Content.ReadAsStringAsync(CancellationToken));
+    }
+
+    private static async Task<JsonDocument> GetProblemAsync(HttpClient client, string path, ProblemType type)
+    {
+        using var request = RecordApiFixture.Request(HttpMethod.Get, path, ModuleAppFixture.Host);
+        using var response = await client.SendAsync(request, CancellationToken);
+        return await ProblemAssert.HasTypeAsync(response, type, CancellationToken);
     }
 }

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 
 namespace Axis.Integration.Tests;
@@ -37,7 +38,7 @@ public sealed class ModuleLifecycleLayerTests(ModuleAppFixture fixture) : IClass
 
         using var response = await SendAsync(client, HttpMethod.Patch, $"{Records}/{id}", $$"""{ "version": {{version}}, "values": { "status": "onHold" } }""");
 
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Conflict);
+        using var problem = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.StateConflict);
         AssertRefusal(problem, "The transition 'hold' does not allow this change.");
         await AssertUnchangedAsync(client, id, version, "submitted");
     }
@@ -51,7 +52,7 @@ public sealed class ModuleLifecycleLayerTests(ModuleAppFixture fixture) : IClass
 
         using var response = await SendAsync(client, HttpMethod.Patch, $"{Records}/{id}", $$"""{ "version": {{version}}, "values": { "status": "approved" } }""");
 
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Conflict);
+        using var problem = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.StateConflict);
         AssertRefusal(problem, "No transition goes from 'onHold' to 'approved'.");
         await AssertUnchangedAsync(client, id, version, "onHold");
     }
@@ -63,13 +64,12 @@ public sealed class ModuleLifecycleLayerTests(ModuleAppFixture fixture) : IClass
 
         using var response = await SendAsync(client, HttpMethod.Post, Records, """{ "values": { "title": "Held", "amount": 5, "status": "onHold" } }""");
 
-        using var problem = await RecordApiFixture.ReadProblemAsync(response, HttpStatusCode.Conflict);
+        using var problem = await RecordApiFixture.ReadProblemAsync(response, ProblemTypes.StateConflict);
         AssertRefusal(problem, "A record cannot be created in the state 'onHold'.");
     }
 
     private static void AssertRefusal(JsonDocument problem, string message)
     {
-        Assert.Equal("The record's state does not allow this change.", problem.RootElement.GetProperty("title").GetString());
         var error = Assert.Single(problem.RootElement.GetProperty("errors").EnumerateObject());
         Assert.Equal("/values/status", error.Name);
         Assert.Equal([message], error.Value.EnumerateArray().Select(text => text.GetString()));

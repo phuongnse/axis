@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.RecordApiFixture;
 
@@ -33,8 +34,7 @@ public sealed class ModuleContractRefusalTests(ModuleContractFlowFixture fixture
         using (var refused = await SendAsync(
             client, HttpMethod.Post, $"{App}/tasks/{task.Id:D}/complete", $$"""{ "outcome": "done", "version": {{version}}, "values": { "status": "submitted" } }"""))
         {
-            using var problem = await ReadProblemAsync(refused, HttpStatusCode.Conflict);
-            Assert.Equal("The record's state does not allow this change.", problem.RootElement.GetProperty("title").GetString());
+            using var problem = await ReadProblemAsync(refused, ProblemTypes.StateConflict);
             Assert.Equal(
                 ["/values/status"],
                 problem.RootElement.GetProperty("errors").EnumerateObject().Select(error => error.Name));

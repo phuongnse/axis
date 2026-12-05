@@ -1,6 +1,8 @@
 using System.Net;
 using System.Text;
 using System.Text.Json;
+using Axis.Hosting.Problems;
+using Axis.Hosting.Tests;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.EndpointOutputFixture;
 
@@ -96,22 +98,22 @@ public sealed class EndpointOutputTests(EndpointOutputFixture fixture) : IClassF
         }
 
         using var noCaller = await GetAsync(location, caller: null);
-        await AssertProblemAsync(noCaller, HttpStatusCode.Unauthorized, "A valid bearer token is needed to call this endpoint.");
+        using var noCallerProblem = await ProblemAssert.HasTypeAsync(noCaller, ProblemTypes.AuthenticationRequired, CancellationToken);
         using var reader = await GetAsync(location, caller: "reader-system");
-        await AssertProblemAsync(reader, HttpStatusCode.Forbidden, "You have no grant for this action.");
+        using var readerProblem = await ProblemAssert.HasTypeAsync(reader, ProblemTypes.NoGrant, CancellationToken);
         using var readerUnknown = await GetAsync($"{Endpoints}/ImportReviewedNote/instances/{Guid.CreateVersion7():D}", caller: "reader-system");
-        await AssertProblemAsync(readerUnknown, HttpStatusCode.Forbidden, "You have no grant for this action.");
+        using var readerUnknownProblem = await ProblemAssert.HasTypeAsync(readerUnknown, ProblemTypes.NoGrant, CancellationToken);
 
         using var other = await GetAsync(location, caller: "other-importer");
-        await AssertProblemAsync(other, HttpStatusCode.NotFound, "No instance of this endpoint exists with this id.");
+        using var otherProblem = await ProblemAssert.HasTypeAsync(other, ProblemTypes.NotFound, CancellationToken);
         using var otherEndpoint = await GetAsync($"{Endpoints}/ImportClosedNote/instances/{instanceId}");
-        await AssertProblemAsync(otherEndpoint, HttpStatusCode.NotFound, "No instance of this endpoint exists with this id.");
+        using var otherEndpointProblem = await ProblemAssert.HasTypeAsync(otherEndpoint, ProblemTypes.NotFound, CancellationToken);
         using var unknown = await GetAsync($"{Endpoints}/ImportReviewedNote/instances/{Guid.CreateVersion7():D}");
-        await AssertProblemAsync(unknown, HttpStatusCode.NotFound, "No instance of this endpoint exists with this id.");
+        using var unknownProblem = await ProblemAssert.HasTypeAsync(unknown, ProblemTypes.NotFound, CancellationToken);
         using var invalid = await GetAsync($"{Endpoints}/ImportReviewedNote/instances/not-a-uuid");
-        await AssertProblemAsync(invalid, HttpStatusCode.NotFound, "No instance of this endpoint exists with this id.");
+        using var invalidProblem = await ProblemAssert.HasTypeAsync(invalid, ProblemTypes.NotFound, CancellationToken);
         using var unknownEndpoint = await GetAsync($"{Endpoints}/ImportMissing/instances/{instanceId}");
-        await AssertProblemAsync(unknownEndpoint, HttpStatusCode.NotFound, "No endpoint exists with this name.");
+        using var unknownEndpointProblem = await ProblemAssert.HasTypeAsync(unknownEndpoint, ProblemTypes.NotFound, CancellationToken);
     }
 
     [Fact]
@@ -294,14 +296,5 @@ public sealed class EndpointOutputTests(EndpointOutputFixture fixture) : IClassF
         Assert.True(response.StatusCode == statusCode, $"{response.StatusCode}: {body}");
         Assert.Equal("application/json", response.Content.Headers.ContentType?.MediaType);
         return JsonDocument.Parse(body);
-    }
-
-    private static async Task AssertProblemAsync(HttpResponseMessage response, HttpStatusCode statusCode, string title)
-    {
-        var body = await response.Content.ReadAsStringAsync(CancellationToken);
-        Assert.True(response.StatusCode == statusCode, $"{response.StatusCode}: {body}");
-        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
-        using var problem = JsonDocument.Parse(body);
-        Assert.Equal(title, problem.RootElement.GetProperty("title").GetString());
     }
 }

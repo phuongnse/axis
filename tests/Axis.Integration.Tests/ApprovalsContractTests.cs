@@ -1,5 +1,6 @@
 using System.Net;
 using System.Text.Json;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using static Axis.Integration.Tests.RecordApiFixture;
 
@@ -37,8 +38,7 @@ public sealed class ApprovalsContractTests(ApprovalsAppFixture fixture) : IClass
 
         using var response = await PatchAsync(client, request, version, $$"""{ "status": "{{status}}" }""");
 
-        using var problem = await ReadProblemAsync(response, HttpStatusCode.Conflict);
-        Assert.Equal("The record's state does not allow this change.", problem.RootElement.GetProperty("title").GetString());
+        using var problem = await ReadProblemAsync(response, ProblemTypes.StateConflict);
         Assert.Equal(["/values/status"], problem.RootElement.GetProperty("errors").EnumerateObject().Select(error => error.Name));
         Assert.Equal(("submitted", 1L), await fixture.RequestAsync(request));
     }
