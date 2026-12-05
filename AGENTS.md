@@ -16,6 +16,7 @@ the frontend React, TypeScript and Ant Design, and the storage PostgreSQL.
 - [Development](docs/development.md) covers running Axis locally, the ports and the scripts.
   [Development services](docs/development-services.md) covers the samples and their development
   users, and the test data.
+- Project skills, the runbooks of one role's workflow, live in [.agents/skills/](.agents/skills/), as [short skills](docs/writing-docs.md#structure) describes.
 
 ## Working rules
 
