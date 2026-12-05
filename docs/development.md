@@ -151,9 +151,8 @@ build also fails when the login theme has no `theme.properties`, `login.ftl` or
   which `scripts/check-test-assertions.mjs` checks, see [Testing](testing.md#rules-for-tests);
 - that no .NET test checks an exit code outside `CommandAssert.Exit` or `AdminResult.AssertExit`, which
   `scripts/check-test-assertions.mjs` checks, see [Testing](testing.md#rules-for-tests);
-- that no code under `src/` or `controlplane/src/` builds a problem details answer outside `ProblemAnswer`, except in
-  the files of the baseline, which `scripts/check-problem-types.mjs` checks, see
-  [problem types](reference/problem-types.md#how-the-list-stays-true);
+- that no code under `src/` or `controlplane/src/` builds a problem details answer outside `ProblemAnswer`, which
+  `scripts/check-problem-types.mjs` checks, see [problem types](reference/problem-types.md#how-the-list-stays-true);
 - that no .NET test takes a date from the real clock, see [Testing](testing.md#rules-for-tests);
 - that no .NET test waits for a time outside `Polling` and `MinioFixture`'s retry pause, which
   `scripts/check-test-waits.mjs` checks, see [Testing](testing.md#rules-for-tests);
