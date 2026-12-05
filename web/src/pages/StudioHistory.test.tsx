@@ -2,11 +2,11 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import type { StudioRevision } from '../platform/studio'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
 import { expectNothingHappened } from '../test/nothingHappened'
+import { platformCatalog, text } from '../test/texts'
 import { StudioHistory } from './StudioHistory'
 
 const application = 'PurchaseRequests'
@@ -52,7 +52,7 @@ function renderHistory(address = '/studio?app=PurchaseRequests&view=history') {
   render(
     <MemoryRouter initialEntries={[address]}>
       <ThemeModeProvider>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+        <TextProvider catalogs={[platformCatalog]} development={false}>
           <StudioHistory application={application} folderRevision={1} onUndone={vi.fn()} />
           <Location />
         </TextProvider>
@@ -81,7 +81,7 @@ describe('StudioHistory', () => {
     expect(query.get('search')).toBe('supplier')
     expect(query.get('filter')).toBe(filter)
     expect(query.get('sort')).toBe('-time')
-    expect(screen.getByRole('searchbox', { name: 'Search' })).toHaveValue('supplier')
+    expect(screen.getByRole('searchbox', { name: text('shell.table.search') })).toHaveValue('supplier')
   })
 
   it('keeps a search typed in the Search box in the address and asks the server again', async () => {
@@ -89,7 +89,7 @@ describe('StudioHistory', () => {
     renderHistory()
     await screen.findByText('Added a supplier field')
 
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Search' }), 'supplier{Enter}')
+    await userEvent.type(screen.getByRole('searchbox', { name: text('shell.table.search') }), 'supplier{Enter}')
 
     await vi.waitFor(() => expect(requested()).toContain(`${path}?search=supplier`))
     expect(screen.getByTestId('location')).toHaveTextContent('search=supplier')
@@ -100,7 +100,7 @@ describe('StudioHistory', () => {
     renderHistory()
     await screen.findByText('Added a supplier field')
 
-    await userEvent.click(screen.getByRole('columnheader', { name: 'Who' }))
+    await userEvent.click(screen.getByRole('columnheader', { name: text('shell.studio.history.who') }))
 
     await vi.waitFor(() => expect(requested()).toContain(`${path}?sort=author`))
     expect(screen.getByTestId('location')).toHaveTextContent('sort=author')
@@ -113,7 +113,7 @@ describe('StudioHistory', () => {
     renderHistory()
     await screen.findByText('Added a supplier field')
 
-    await user.click(screen.getByRole('columnheader', { name: 'Summary' }))
+    await user.click(screen.getByRole('columnheader', { name: text('shell.studio.history.summary') }))
 
     await expectNothingHappened(() => {
       expect(requested()).toEqual([path])
@@ -139,7 +139,7 @@ describe('StudioHistory', () => {
     renderHistory()
     await screen.findByText('Added a supplier field')
 
-    await userEvent.click(screen.getByRole('button', { name: 'Refresh' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.refresh') }))
 
     await vi.waitFor(() => expect(requested()).toHaveLength(2))
   })
@@ -165,15 +165,15 @@ describe('StudioHistory', () => {
 
   it('names the signed-in author with "(you)" and a revision the server made as System, with no link', async () => {
     stubRevisions(
-      () => answer([revision('r2', 'Second'), { ...revision('r1', 'First', 'Axis'), userId: null }], 2, null),
+      () => answer([revision('r2', 'Second'), { ...revision('r1', 'First', 'Ops bot'), userId: null }], 2, null),
       true,
     )
     renderHistory()
 
     await screen.findByText('Second')
     await vi.waitFor(() => expect(screen.getAllByRole('link', { name: 'Linh Nguyen' })).toHaveLength(1))
-    expect(screen.getByText('System')).toBeVisible()
-    expect(screen.queryByRole('link', { name: 'System' })).not.toBeInTheDocument()
+    expect(screen.getByText(text('shell.studio.releases.system'))).toBeVisible()
+    expect(screen.queryByRole('link', { name: text('shell.studio.releases.system') })).not.toBeInTheDocument()
   })
 
   it('gives every revision an Undo button except the one the server names as the start of history', async () => {

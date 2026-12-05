@@ -11,7 +11,8 @@ import { RecordList, type RecordListValue } from './recordList'
 import { RecordPagesContext } from './recordPages'
 import type { EntityWidgetMetadata, FieldMetadata, FieldType } from './site'
 import { TextProvider } from './TextProvider'
-import { platformCatalog } from '../test/texts'
+import { platformCatalog, text } from '../test/texts'
+import { escapeRegExp } from '../test/textPattern'
 import { hostileMarkup } from '../test/hostile'
 import { NarrowWidthOverride } from './useNarrowWidth'
 
@@ -137,10 +138,10 @@ const instanceJson = `{"id":"01926b3e-5f40-7c8a-9b1d-2e3f4a5b6c7e","process":"No
 
 const site = {
   'notes.nav': 'Notes',
-  'note.label': 'Note',
-  'note.title': 'Title',
-  'note.done': 'Done',
-  'note.category': 'Category',
+  'note.label': 'Memo',
+  'note.title': 'Headline',
+  'note.done': 'Closed',
+  'note.category': 'Section',
   'note.receipt': 'Receipt',
   'note.lines': 'Lines',
   'note.software': 'Software',
@@ -203,7 +204,7 @@ function renderTitled(widget: EntityWidgetMetadata, namesPage: boolean, onCanvas
     <MemoryRouter initialEntries={[`/e2e/notedetail?note=${noteId}`]}>
       <TextProvider catalogs={catalogs} development={false}>
         <CanvasActionsContext.Provider value={onCanvas ? { selected: undefined } : null}>
-          <PageLayout title="Page">
+          <PageLayout title="Note page">
             <DetailWidget widget={widget} sitePath="e2e" recordId={noteId} locale="en" namesPage={namesPage} />
           </PageLayout>
         </CanvasActionsContext.Provider>
@@ -301,9 +302,9 @@ describe('DetailWidget', () => {
 
     expect(await screen.findByText('Main')).toBeInTheDocument()
     expect(screen.getByText('Details')).toBeInTheDocument()
-    expect(fieldItem('Title')).toHaveTextContent('Buy paper')
-    expect(fieldItem('Category')).toHaveTextContent('Office')
-    expect(fieldItem('Done')).toHaveTextContent('Yes')
+    expect(fieldItem('Headline')).toHaveTextContent('Buy paper')
+    expect(fieldItem('Section')).toHaveTextContent('Office')
+    expect(fieldItem('Closed')).toHaveTextContent(text('shell.table.yes'))
     expect(screen.queryByText('priority')).toBeNull()
     // The detail shows every field as plain text, the child collection's rows included.
     expect(screen.queryAllByRole('textbox')).toHaveLength(0)
@@ -331,11 +332,11 @@ describe('DetailWidget', () => {
     await screen.findByText('Main')
     const lists = screen.getByTestId('detail').querySelectorAll('dl')
     expect(lists).toHaveLength(2)
-    expect(screen.getByText('Title', { selector: 'dt' }).closest('dl')).toBe(lists[0])
+    expect(screen.getByText('Headline', { selector: 'dt' }).closest('dl')).toBe(lists[0])
     expect(lists[0]).toHaveStyle({ gridTemplateColumns: 'repeat(12, minmax(0, 1fr))' })
-    expect(fieldItem('Title')).toHaveStyle({ gridColumn: 'span 6' })
-    expect(fieldItem('Title').querySelector('dd')).toHaveTextContent('Buy paper')
-    expect(fieldItem('Category')).toHaveStyle({ gridColumn: 'span 6' })
+    expect(fieldItem('Headline')).toHaveStyle({ gridColumn: 'span 6' })
+    expect(fieldItem('Headline').querySelector('dd')).toHaveTextContent('Buy paper')
+    expect(fieldItem('Section')).toHaveStyle({ gridColumn: 'span 6' })
   })
 
   it('gives every field the whole row at narrow width', async () => {
@@ -352,8 +353,8 @@ describe('DetailWidget', () => {
     )
 
     await screen.findByText('Main')
-    expect(fieldItem('Title')).toHaveStyle({ gridColumn: 'span 12' })
-    expect(fieldItem('Category')).toHaveStyle({ gridColumn: 'span 12' })
+    expect(fieldItem('Headline')).toHaveStyle({ gridColumn: 'span 12' })
+    expect(fieldItem('Section')).toHaveStyle({ gridColumn: 'span 12' })
   })
 
   it('shows every field of the entity without a form, labelled by its label key or its name', async () => {
@@ -361,9 +362,9 @@ describe('DetailWidget', () => {
 
     renderDetail()
 
-    expect(await screen.findByText('Title')).toBeInTheDocument()
+    expect(await screen.findByText('Headline')).toBeInTheDocument()
     expect(fieldItem('priority')).toHaveTextContent('7')
-    expect(fieldItem('Category')).toHaveTextContent('Office')
+    expect(fieldItem('Section')).toHaveTextContent('Office')
     expect(screen.queryByText('Main')).toBeNull()
   })
 
@@ -373,13 +374,13 @@ describe('DetailWidget', () => {
 
     renderDetail()
 
-    expect(await screen.findByText('Title')).toBeInTheDocument()
-    expect(fieldItem('Title')).toHaveTextContent(/^TitleNot set$/)
-    expect(screen.getByText('Title', { selector: 'dt' })).toHaveStyle({ fontWeight: '500' })
-    expect(within(fieldItem('Title')).getByText('Not set')).toHaveStyle({ fontStyle: 'italic' })
-    expect(fieldItem('priority')).toHaveTextContent(/^priorityNot set$/)
-    expect(fieldItem('Category')).toHaveTextContent(/^CategoryNot set$/)
-    expect(fieldItem('Done')).toHaveTextContent('Yes')
+    expect(await screen.findByText('Headline')).toBeInTheDocument()
+    expect(fieldItem('Headline')).toHaveTextContent(new RegExp(`^Headline${escapeRegExp(text('shell.value.notSet'))}$`))
+    expect(screen.getByText('Headline', { selector: 'dt' })).toHaveStyle({ fontWeight: '500' })
+    expect(within(fieldItem('Headline')).getByText(text('shell.value.notSet'))).toHaveStyle({ fontStyle: 'italic' })
+    expect(fieldItem('priority')).toHaveTextContent(new RegExp(`^priority${escapeRegExp(text('shell.value.notSet'))}$`))
+    expect(fieldItem('Section')).toHaveTextContent(new RegExp(`^Section${escapeRegExp(text('shell.value.notSet'))}$`))
+    expect(fieldItem('Closed')).toHaveTextContent(text('shell.table.yes'))
   })
 
   it('shows labels and values at body size, with values in the text colour', async () => {
@@ -387,10 +388,10 @@ describe('DetailWidget', () => {
 
     renderDetail()
 
-    expect(await screen.findByText('Title')).toBeInTheDocument()
-    const label = screen.getByText('Title', { selector: 'dt' })
+    expect(await screen.findByText('Headline')).toBeInTheDocument()
+    const label = screen.getByText('Headline', { selector: 'dt' })
     expect(label).toHaveStyle({ fontSize: '14px', lineHeight: '22px' })
-    const value = fieldItem('Title').querySelector('dd')!
+    const value = fieldItem('Headline').querySelector('dd')!
     expect(value).toHaveTextContent('Buy paper')
     expect(value).toHaveStyle({ fontSize: '14px', lineHeight: '22px' })
   })
@@ -403,7 +404,7 @@ describe('DetailWidget', () => {
     expect(await screen.findByTestId('cell-lines-0-description')).toHaveTextContent('Pens')
     expect(screen.getByTestId('cell-lines-0-quantity')).toHaveTextContent('2')
     expect(screen.queryByRole('textbox')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Add row' })).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.form.addRow') })).toBeNull()
   })
 
   it('shows the labels of a references field in order, and the id where a label is missing', async () => {
@@ -542,7 +543,7 @@ describe('DetailWidget', () => {
 
     const heading = screen.getByTestId('page-heading')
     expect(await within(heading).findByRole('heading', { level: 1, name: 'Buy paper' })).toBeInTheDocument()
-    expect(within(heading).getByText('Note')).toHaveStyle({ color: designTokensFor('light').colour.textMuted })
+    expect(within(heading).getByText('Memo')).toHaveStyle({ color: designTokensFor('light').colour.textMuted })
   })
 
   it("keeps the page's title when the page does not name it, or on a designer's canvas", async () => {
@@ -550,13 +551,13 @@ describe('DetailWidget', () => {
     stubFetch({ status: 200, body: noteJson('Buy paper') })
     const { unmount } = renderTitled(named, false)
     expect(await screen.findByText('Buy paper')).toBeInTheDocument()
-    expect(screen.getByTestId('page-heading')).toHaveTextContent(/^Page$/)
+    expect(screen.getByTestId('page-heading')).toHaveTextContent(/^Note page$/)
     unmount()
 
     stubFetch({ status: 200, body: noteJson('Buy paper') })
     renderTitled(named, true, true)
     expect(await screen.findByText('Buy paper')).toBeInTheDocument()
-    expect(screen.getByTestId('page-heading')).toHaveTextContent(/^Page$/)
+    expect(screen.getByTestId('page-heading')).toHaveTextContent(/^Note page$/)
   })
 
   it('shows the missing-record line with a link to its list when the record API answers 404', async () => {
@@ -565,9 +566,12 @@ describe('DetailWidget', () => {
     renderDetail(noteWidget, { labelKey: 'notes.nav', to: '/e2e' })
 
     expect(await screen.findByTestId('record-not-found')).toHaveTextContent(
-      'This record does not exist, or you cannot open it. Go to Notes',
+      `${text('shell.record.notFound')} ${text('shell.record.goToList', { page: 'Notes' })}`,
     )
-    expect(screen.getByRole('link', { name: 'Go to Notes' })).toHaveAttribute('href', '/e2e')
+    expect(screen.getByRole('link', { name: text('shell.record.goToList', { page: 'Notes' }) })).toHaveAttribute(
+      'href',
+      '/e2e',
+    )
     expect(screen.queryByTestId('detail')).toBeNull()
     expect(screen.queryByTestId('not-found')).toBeNull()
   })
@@ -586,7 +590,7 @@ describe('DetailWidget', () => {
 
     renderDetail()
 
-    expect(await screen.findByTestId('detail-load-error')).toHaveTextContent('The record could not be loaded.')
+    expect(await screen.findByTestId('detail-load-error')).toHaveTextContent(text('shell.form.loadFailed'))
   })
 
   it('is busy while it loads', () => {
@@ -602,7 +606,7 @@ describe('DetailWidget', () => {
 
     renderDetail()
 
-    await screen.findByText('Title')
+    await screen.findByText('Headline')
     expect(screen.queryByRole('button')).toBeNull()
   })
 
@@ -616,7 +620,7 @@ describe('DetailWidget', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Close note' }))
 
-    expect(await screen.findByTestId('detail-started')).toHaveTextContent('The process has started.')
+    expect(await screen.findByTestId('detail-started')).toHaveTextContent(text('shell.form.processStarted'))
     expect(await screen.findByText('Closed by the process')).toBeInTheDocument()
     expect(requests()).toEqual([
       { url: `${recordsPath}/${noteId}`, method: 'GET', body: undefined },
@@ -638,9 +642,9 @@ describe('DetailWidget', () => {
     await userEvent.click(button)
     expect(await screen.findByText('Only an open note can be closed.')).toBeInTheDocument()
     await userEvent.click(button)
-    expect(await screen.findByText('This record is already in a running process.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.form.processRunning'))).toBeInTheDocument()
     await userEvent.click(button)
-    expect(await screen.findByText('The process could not be started.')).toBeInTheDocument()
+    expect(await screen.findByText(text('shell.form.startFailed'))).toBeInTheDocument()
     expect(screen.queryByTestId('detail-started')).toBeNull()
   })
 
@@ -660,7 +664,7 @@ describe('DetailWidget', () => {
     stubFetch({ status: 200, body: noteJson('Buy paper') })
     renderDetail({ ...noteWidget, actions: [{ ...openAction, parameters: { title: 'concat(title, done)' } }] })
 
-    await screen.findByText('Title')
+    await screen.findByText('Headline')
     expect(screen.queryByRole('button', { name: 'Open notes' })).toBeNull()
   })
 
@@ -674,7 +678,7 @@ describe('DetailWidget', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: 'Open notes' }))
 
-    expect(await screen.findByTestId('detail-error')).toHaveTextContent('The page could not be opened.')
+    expect(await screen.findByTestId('detail-error')).toHaveTextContent(text('shell.navigate.failed'))
     expect(screen.getByTestId('location')).toHaveTextContent(`/e2e/notedetail?note=${noteId}`)
     expect(requests().map((request) => request.url)).toEqual([
       `${recordsPath}/${noteId}`,

@@ -7,7 +7,8 @@ import { designTokensFor } from './designTokens'
 import { KpiWidget } from './KpiWidget'
 import type { KpiMetadata, NavigateAction, WidgetMetadata } from './site'
 import { TextProvider } from './TextProvider'
-import { platformCatalog } from '../test/texts'
+import { platformCatalog, text } from '../test/texts'
+import { escapeRegExp } from '../test/textPattern'
 
 const rowsPath = '/api/apps/E2eApp/data-sources/NoteTotals/rows'
 
@@ -68,7 +69,7 @@ function totalRow(values: string) {
 }
 
 const texts = {
-  'kpi.open': 'Open',
+  'kpi.open': 'Unresolved',
   'kpi.urgent': 'Urgent',
   'kpi.showNotes': 'Show notes',
 }
@@ -118,7 +119,7 @@ describe('KpiWidget', () => {
 
     renderKpi(withComparison)
 
-    await waitFor(() => expect(screen.getByTestId('kpi-value')).toHaveTextContent(/^Open: 12\.50$/))
+    await waitFor(() => expect(screen.getByTestId('kpi-value')).toHaveTextContent(/^Unresolved: 12\.50$/))
     expect(screen.getByTestId('kpi-comparison')).toHaveTextContent(/^Urgent: 3$/)
     expect(requested()).toEqual([rowsPath])
   })
@@ -175,7 +176,7 @@ describe('KpiWidget', () => {
 
     renderKpi({ ...withComparison, comparison: null })
 
-    await waitFor(() => expect(screen.getByTestId('kpi-value')).toHaveTextContent(/^Open: 12\.50$/))
+    await waitFor(() => expect(screen.getByTestId('kpi-value')).toHaveTextContent(/^Unresolved: 12\.50$/))
     expect(screen.queryByTestId('kpi-comparison')).not.toBeInTheDocument()
   })
 
@@ -184,7 +185,11 @@ describe('KpiWidget', () => {
 
     renderKpi(withComparison)
 
-    await waitFor(() => expect(screen.getByTestId('kpi-value')).toHaveTextContent(/^Open: —No value$/))
+    await waitFor(() =>
+      expect(screen.getByTestId('kpi-value')).toHaveTextContent(
+        new RegExp(`^Unresolved: —${escapeRegExp(text('shell.kpi.empty'))}$`),
+      ),
+    )
     expect(screen.getByTestId('kpi-comparison')).toHaveTextContent(/^Urgent: 3$/)
   })
 
@@ -202,7 +207,7 @@ describe('KpiWidget', () => {
       fontVariantNumeric: 'tabular-nums',
     })
     expect(screen.getByTestId('kpi-value')).toContainElement(measure)
-    expect(screen.getByText('Open', { selector: 'div' })).toHaveStyle({ fontWeight: '500' })
+    expect(screen.getByText('Unresolved', { selector: 'div' })).toHaveStyle({ fontWeight: '500' })
   })
 
   it('shows a muted italic dash at the measure size, with the empty text hidden for assistive technology', async () => {
@@ -216,7 +221,7 @@ describe('KpiWidget', () => {
     expect(dash.parentElement).toHaveStyle({ fontStyle: 'italic' })
     expect(dash).toHaveStyle({ fontWeight: '400' })
     // The hidden text stays in the accessibility tree but is clipped out of sight.
-    expect(screen.getByText('No value')).toHaveStyle({ position: 'absolute', width: '1px' })
+    expect(screen.getByText(text('shell.kpi.empty'))).toHaveStyle({ position: 'absolute', width: '1px' })
   })
 
   it('shows the empty text when the data source returns no row', async () => {
@@ -224,7 +229,11 @@ describe('KpiWidget', () => {
 
     renderKpi(withComparison)
 
-    await waitFor(() => expect(screen.getByTestId('kpi-value')).toHaveTextContent(/^Open: —No value$/))
+    await waitFor(() =>
+      expect(screen.getByTestId('kpi-value')).toHaveTextContent(
+        new RegExp(`^Unresolved: —${escapeRegExp(text('shell.kpi.empty'))}$`),
+      ),
+    )
   })
 
   it('shows the loading text and is busy until the row arrives', async () => {
@@ -233,10 +242,10 @@ describe('KpiWidget', () => {
     renderKpi(withComparison)
 
     expect(screen.getByTestId('kpi-tile')).toHaveAttribute('aria-busy', 'true')
-    expect(screen.getByText('Loading…')).toBeInTheDocument()
+    expect(screen.getByText(text('shell.kpi.loading'))).toBeInTheDocument()
     await waitFor(() => expect(screen.getByTestId('kpi-value')).toBeInTheDocument())
     expect(screen.getByTestId('kpi-tile')).toHaveAttribute('aria-busy', 'false')
-    expect(screen.queryByText('Loading…')).not.toBeInTheDocument()
+    expect(screen.queryByText(text('shell.kpi.loading'))).not.toBeInTheDocument()
   })
 
   it('shows the error text when the request fails', async () => {
@@ -245,7 +254,7 @@ describe('KpiWidget', () => {
 
     renderKpi(withComparison)
 
-    expect(await screen.findByTestId('kpi-error')).toHaveTextContent('The value could not be loaded.')
+    expect(await screen.findByTestId('kpi-error')).toHaveTextContent(text('shell.kpi.loadFailed'))
     expect(screen.queryByTestId('kpi-value')).not.toBeInTheDocument()
   })
 
@@ -255,7 +264,7 @@ describe('KpiWidget', () => {
 
     renderKpi({ ...withComparison, navigate: showNotes })
 
-    const link = await screen.findByRole('link', { name: /Open: 12\.50/ })
+    const link = await screen.findByRole('link', { name: /Unresolved: 12\.50/ })
     expect(link).toHaveTextContent('Show notes')
     await user.click(link)
     expect(screen.getByTestId('path')).toHaveTextContent('/e2e/notes')
@@ -282,7 +291,7 @@ describe('KpiWidget', () => {
     await screen.findByTestId('kpi-tile')
     const rule = Array.from(document.querySelectorAll('style'))
       .map((element) => element.textContent ?? '')
-      .find((text) => text.includes('[data-tile]:focus-visible'))
+      .find((line) => line.includes('[data-tile]:focus-visible'))
     expect(rule).toContain(`outline: 2px solid ${designTokensFor('light').colour.focusRing}`)
   })
 
