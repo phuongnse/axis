@@ -14,8 +14,8 @@ function PickDialog() {
   const [open, setOpen] = useState(false)
   return (
     <ThemeModeProvider>
-      <button onClick={() => setOpen(true)}>Open</button>
-      <Modal open={open} title="Pick" onCancel={() => setOpen(false)}>
+      <button onClick={() => setOpen(true)}>Show the dialog</button>
+      <Modal open={open} title="Pick" cancelText="Dismiss" onCancel={() => setOpen(false)}>
         x
       </Modal>
     </ThemeModeProvider>
@@ -24,8 +24,8 @@ function PickDialog() {
 
 async function openAndCancel() {
   render(<PickDialog />)
-  await userEvent.click(screen.getByRole('button', { name: 'Open' }))
-  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+  await userEvent.click(screen.getByRole('button', { name: 'Show the dialog' }))
+  await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Dismiss' }))
 }
 
 describe('reduced motion in Vitest', () => {

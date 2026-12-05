@@ -9,7 +9,7 @@ function renderDangerButton() {
   return render(
     <ConfigProvider {...antConfigFor('light')}>
       <Button danger type="text">
-        Delete
+        Discard draft
       </Button>
       <Select options={[{ value: 'open', label: 'Open' }]} />
     </ConfigProvider>,
@@ -19,7 +19,7 @@ function renderDangerButton() {
 describe('without antd styles', () => {
   it('renders antd components with no style rule in jsdom', () => {
     renderDangerButton()
-    const button = screen.getByRole('button', { name: 'Delete' })
+    const button = screen.getByRole('button', { name: 'Discard draft' })
 
     expect(screen.getByRole('combobox')).toBeInTheDocument()
     const rules = [...document.querySelectorAll('style')].reduce(
@@ -37,8 +37,8 @@ describe('with antd styles', () => {
   it('computes the dangerText colour of a danger button', () => {
     renderDangerButton()
 
-    expect(getComputedStyle(screen.getByRole('button', { name: 'Delete' })).getPropertyValue('--ant-color-error')).toBe(
-      designTokensFor('light').colour.dangerText,
-    )
+    expect(
+      getComputedStyle(screen.getByRole('button', { name: 'Discard draft' })).getPropertyValue('--ant-color-error'),
+    ).toBe(designTokensFor('light').colour.dangerText)
   })
 })

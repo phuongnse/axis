@@ -10,6 +10,12 @@ import { catalogs, chooseFixtures, stateSlug, type PreviewState } from './previe
 /** The class of the State control, whose options row the style below lets wrap. */
 const stateControlClass = 'axis-state-control'
 
+/**
+ * The label of the State control. It is the design system's own text, not a platform text, so a test names the control
+ * by this constant. See docs/reference/widget-previews.md#the-bundle.
+ */
+export const stateControlLabel = 'State'
+
 function Canvas({ children }: { children: ReactNode }) {
   const { colour, spacing } = useDesignTokens()
   return (
@@ -94,11 +100,11 @@ function Chooser({ states }: { states: readonly PreviewState[] }) {
       {/* The options sit in the row under the control, which wraps them, see docs/reference/widget-previews.md#the-bundle. */}
       <style>{`.${stateControlClass} > * { flex-wrap: wrap; }`}</style>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: spacing.sm }}>
-        <span style={{ color: colour.textMuted }}>State</span>
+        <span style={{ color: colour.textMuted }}>{stateControlLabel}</span>
         <Segmented
           className={stateControlClass}
           data-testid="design-system-state"
-          aria-label="State"
+          aria-label={stateControlLabel}
           style={{ maxWidth: '100%' }}
           options={states.map(({ caption }) => caption)}
           value={state.caption}

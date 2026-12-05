@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installFixtureFetch } from './fixtureFetch'
 import { fixtureScopes, routes } from './fixtures'
 import { Preview } from './Preview'
+import { text } from '../test/texts'
 import { chosenRoutes, previews, stateRoutes } from './previews'
 
 describe('the design-system Entity with expressions state', () => {
@@ -35,7 +36,7 @@ describe('the design-system Entity with expressions state', () => {
     for (const reading of readings) {
       // Each reading sits under its own expression box, and Expand is inside that box.
       const box = reading.parentElement!.querySelector<HTMLElement>('.cm-editor')!
-      expect(within(box).getByRole('button', { name: 'Expand' })).toBeInTheDocument()
+      expect(within(box).getByRole('button', { name: text('shell.studio.expression.expand') })).toBeInTheDocument()
     }
   }, 30000)
 })
