@@ -7,6 +7,8 @@ import { AxisField, type AxisFieldStatus } from '../platform/AxisField'
 import { AxisForm } from '../platform/AxisForm'
 import { AxisTable } from '../platform/AxisTable'
 import { DialogFooter } from '../platform/DialogFooter'
+import { fillText } from '../platform/fillText'
+import { formatValue } from '../platform/formatValue'
 import {
   addOwnSecret,
   changeOwnSecret,
@@ -149,7 +151,8 @@ export function AccountSecrets() {
                 key: 'updatedAt',
                 kind: 'fixed',
                 title: t('shell.account.secrets.updatedAt'),
-                render: (_value, secret) => new Date(secret.updatedAt).toLocaleString(locale),
+                render: (_value, secret) =>
+                  formatValue({ name: 'updatedAt', type: 'date-time' }, secret.updatedAt, {}, { locale, text: t }),
                 filter: { kind: 'date', value: (secret) => dayjs(secret.updatedAt).format('YYYY-MM-DD') },
               },
             ]}
@@ -186,7 +189,7 @@ export function AccountSecrets() {
           width={size.dialog.small}
           title={
             dialog?.kind === 'remove'
-              ? t('shell.account.secrets.removeTitle').replace('{name}', dialog.name)
+              ? fillText(t('shell.account.secrets.removeTitle'), { name: dialog.name })
               : undefined
           }
           footer={
@@ -253,9 +256,7 @@ function SecretDialog({ name, onSaved, onCancel }: { name?: string; onSaved: () 
     <Modal
       open
       width={size.dialog.small}
-      title={
-        adding ? t('shell.account.secrets.addTitle') : t('shell.account.secrets.changeTitle').replace('{name}', name)
-      }
+      title={adding ? t('shell.account.secrets.addTitle') : fillText(t('shell.account.secrets.changeTitle'), { name })}
       footer={
         <DialogFooter
           finishText={t(adding ? 'shell.account.secrets.addOk' : 'shell.account.secrets.changeOk')}
