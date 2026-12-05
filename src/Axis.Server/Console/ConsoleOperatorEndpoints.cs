@@ -2,6 +2,7 @@ using Axis.Configuration.Model;
 using Axis.Configuration.Packages;
 using Axis.Core.Tenancy;
 using Axis.Data.Records;
+using Axis.Hosting.Problems;
 using Axis.Policy;
 using Axis.Processes.Instances;
 using Axis.Server.Applications;
@@ -55,7 +56,7 @@ internal static class ConsoleOperatorEndpoints
         var (reason, errors) = ProcessOperatorEndpoints.ReadReason(await ProcessOperatorEndpoints.ReadBodyAsync(request, cancellationToken));
         if (errors is not null)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         if (id is not { Length: 36 } || !Guid.TryParseExact(id, "D", out var instanceId))
@@ -103,7 +104,7 @@ internal static class ConsoleOperatorEndpoints
         var (reason, errors) = ProcessOperatorEndpoints.ReadReason(await ProcessOperatorEndpoints.ReadBodyAsync(request, cancellationToken));
         if (errors is not null)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         if (id is not { Length: 36 } || !Guid.TryParseExact(id, "D", out var instanceId))
@@ -166,7 +167,7 @@ internal static class ConsoleOperatorEndpoints
         var (body, errors) = ProcessOperatorEndpoints.ReadResolve(await ProcessOperatorEndpoints.ReadBodyAsync(request, cancellationToken));
         if (errors is not null)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         if (id is not { Length: 36 } || !Guid.TryParseExact(id, "D", out var instanceId))
@@ -176,7 +177,7 @@ internal static class ConsoleOperatorEndpoints
 
         if (callId is not { Length: 36 } || !Guid.TryParseExact(callId, "D", out var operationId))
         {
-            return Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "No call of this instance exists with this id.");
+            return ProblemAnswer.Of(ProblemTypes.NotFound, "No call of this instance exists with this id.");
         }
 
         var user = await OperatorAsync(request);
@@ -262,10 +263,10 @@ internal static class ConsoleOperatorEndpoints
     }
 
     private static IResult InstanceNotFound() =>
-        Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "No instance exists with this id.");
+        ProblemAnswer.Of(ProblemTypes.NotFound, "No instance exists with this id.");
 
     private static IResult Conflict(string title) =>
-        Results.Problem(statusCode: StatusCodes.Status409Conflict, title: title);
+        ProblemAnswer.Of(ProblemTypes.StateConflict, title);
 
     private sealed record Target(ActiveApplication? Active, ProcessModel? Process, IResult? Failure);
 }

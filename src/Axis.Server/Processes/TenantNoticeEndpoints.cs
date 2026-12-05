@@ -1,5 +1,6 @@
 using Axis.Configuration.Compilation;
 using Axis.Data.Profiles;
+using Axis.Hosting.Problems;
 using Axis.Presentation.Texts;
 using Axis.Processes.Instances;
 using Axis.Server.Authentication;
@@ -67,7 +68,7 @@ internal static class TenantNoticeEndpoints
 
         if (!paging || errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         var connection = await database.GetConnectionAsync(cancellationToken);

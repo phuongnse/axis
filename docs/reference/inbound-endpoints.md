@@ -302,7 +302,7 @@ A repeat of the same key with a different input:
 
 ```json
 {
-  "type": "https://tools.ietf.org/html/rfc4918#section-11.2",
+  "type": "https://github.com/phuongnse/axis/blob/main/docs/reference/problem-types.md#idempotency-key-reused",
   "title": "This idempotency key was used with a different input.",
   "status": 422
 }

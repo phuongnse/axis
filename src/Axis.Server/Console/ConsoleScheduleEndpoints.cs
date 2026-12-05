@@ -1,4 +1,5 @@
 using Axis.Configuration.Model;
+using Axis.Hosting.Problems;
 using Axis.Processes.Instances;
 using Axis.Server.Applications;
 using Axis.Server.Http;
@@ -67,7 +68,7 @@ internal static class ConsoleScheduleEndpoints
         var query = ListQuery<ConsoleScheduleItem>.Read(httpContext.Request, _listColumns, errors);
         if (errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         var models = await resolver.ListAsync(cancellationToken);

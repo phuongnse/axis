@@ -23,6 +23,7 @@ import {
   selectRoot,
   shownDropdown,
 } from '../test/antd'
+import { platformCatalog, text, type TextKey } from '../test/texts'
 import { ConnectorEditor } from './ConnectorEditor'
 
 const connector = {
@@ -70,7 +71,7 @@ function renderEditor(
   render(
     <ThemeModeProvider>
       <ThemeRoot>
-        <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+        <TextProvider catalogs={[platformCatalog]} development={false}>
           <StudioBindingsContext.Provider value={bindings}>
             <ConfigProvider componentDisabled={readOnly}>
               <ConnectorEditor value={value} onChange={onChange} />
@@ -90,7 +91,7 @@ const starter = {
   name: oauth2Fixture.name,
   formatVersion: 1,
   baseUrl: { binding: '' },
-  operations: [{ name: 'Operation', method: 'GET', path: '/' }],
+  operations: [{ name: 'checkStock', method: 'GET', path: '/' }],
 }
 
 /** Holds the draft as Studio does: each change is applied to it, and `onDraft` gets every new draft. */
@@ -107,7 +108,7 @@ function renderStateful(onDraft: (draft: Record<string, unknown>) => void) {
   }
   render(
     <ThemeModeProvider>
-      <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+      <TextProvider catalogs={[platformCatalog]} development={false}>
         <Harness />
       </TextProvider>
     </ThemeModeProvider>,
@@ -151,7 +152,7 @@ describe.each(['light', 'dark'])('ConnectorEditor in %s mode', (mode) => {
     expect(field('operations.path', 'textbox', within(first))).toBeVisible()
     const inputs = within(screen.getByTestId('studio-field-/operations/0/input'))
     expect(inputs.getAllByRole('textbox', { name: texts('operations.input.name').label })).toHaveLength(2)
-    expect(screen.getByRole('button', { name: 'Add operation' })).toBeVisible()
+    expect(screen.getByRole('button', { name: text('shell.studio.connector.addOperation') })).toBeVisible()
   })
 })
 
@@ -160,7 +161,7 @@ describe('ConnectorEditor', () => {
     const onChange = renderEditor({ ...connector, description: { textKey: 'connectors.purchasing.description' } })
 
     const description = screen.getByTestId('studio-field-/description')
-    const box = within(description).getByRole('textbox', { name: 'Text key' })
+    const box = within(description).getByRole('textbox', { name: text('shell.studio.labelKey') })
     expect(box).toHaveValue('connectors.purchasing.description')
     expect(
       screen.getByTestId('studio-field-/name').compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -230,15 +231,15 @@ describe('ConnectorEditor', () => {
   it('adds an operation after the others and removes one by its index', async () => {
     const onChange = renderEditor()
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add operation' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.connector.addOperation') }))
     expect(onChange).toHaveBeenLastCalledWith('/operations', [
       ...connector.operations,
       { name: '', method: 'POST', path: '/' },
     ])
 
     const operation = within(screen.getByTestId('studio-operation-1'))
-    expect(operation.queryByRole('button', { name: 'Actions' })).toBeNull()
-    await userEvent.click(operation.getByRole('button', { name: 'Delete operation' }))
+    expect(operation.queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
+    await userEvent.click(operation.getByRole('button', { name: text('shell.studio.connector.removeOperation') }))
     expect(onChange).toHaveBeenLastCalledWith('/operations/1', undefined)
   })
 
@@ -246,45 +247,45 @@ describe('ConnectorEditor', () => {
     const onChange = renderEditor()
     const first = within(screen.getByTestId('studio-operation-0'))
 
-    await userEvent.click(first.getByRole('button', { name: 'Add input' }))
+    await userEvent.click(first.getByRole('button', { name: text('shell.studio.connector.addInput') }))
     expect(onChange).toHaveBeenLastCalledWith('/operations/0/input', [
       ...connector.operations[0].input,
       { name: '', type: 'text' },
     ])
-    await userEvent.click(first.getByRole('button', { name: 'Add output' }))
+    await userEvent.click(first.getByRole('button', { name: text('shell.studio.connector.addOutput') }))
     expect(onChange).toHaveBeenLastCalledWith('/operations/0/output', [
       ...connector.operations[0].output,
       { name: '', type: 'text' },
     ])
 
     const row = within(screen.getByTestId('studio-field-/operations/0/input/1'))
-    await userEvent.click(row.getByRole('button', { name: 'Delete' }))
+    await userEvent.click(row.getByRole('button', { name: text('shell.studio.connector.removeField') }))
     expect(onChange).toHaveBeenLastCalledWith('/operations/0/input/1', undefined)
   })
 
   it('puts Add input on its title row and each input row with its Delete as the trash icon', () => {
     renderEditor()
     const input = within(screen.getByTestId('studio-field-/operations/0/input'))
-    const add = input.getByRole('button', { name: 'Add input' })
+    const add = input.getByRole('button', { name: text('shell.studio.connector.addInput') })
 
     expect(add.closest('legend')).not.toBeNull()
     expect(buttonVariant(add)).toBe('outlined')
     const row = within(screen.getByTestId('studio-field-/operations/0/input/0'))
-    const remove = row.getByRole('button', { name: 'Delete' })
+    const remove = row.getByRole('button', { name: text('shell.studio.connector.removeField') })
     expect(remove).toBeVisible()
     expect(remove.querySelector('.anticon-delete')).not.toBeNull()
-    expect(row.queryByRole('button', { name: 'Actions' })).toBeNull()
+    expect(row.queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
   })
 
   it('shows no Add, no operation menu and no row menu while the editor is read-only', () => {
     renderEditor(connector, vi.fn(), undefined, true)
 
-    expect(screen.queryByRole('button', { name: 'Add operation' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Add input' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Add output' })).toBeNull()
-    expect(screen.queryAllByRole('button', { name: 'Actions' })).toHaveLength(0)
-    expect(screen.queryAllByRole('button', { name: 'Delete operation' })).toHaveLength(0)
-    expect(screen.queryAllByRole('button', { name: 'Delete' })).toHaveLength(0)
+    expect(screen.queryByRole('button', { name: text('shell.studio.connector.addOperation') })).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.studio.connector.addInput') })).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.studio.connector.addOutput') })).toBeNull()
+    expect(screen.queryAllByRole('button', { name: text('shell.table.rowActions') })).toHaveLength(0)
+    expect(screen.queryAllByRole('button', { name: text('shell.studio.connector.removeOperation') })).toHaveLength(0)
+    expect(screen.queryAllByRole('button', { name: text('shell.studio.connector.removeField') })).toHaveLength(0)
   })
 
   it('edits a field row by name, type and required', async () => {
@@ -390,7 +391,7 @@ describe('ConnectorEditor', () => {
     const rows = screen.getByTestId('studio-field-/operations/0/input')
     const warning = screen.getByTestId('studio-connector-get-no-input')
     expect(warning.tagName).toBe('DIV')
-    expect(warning).toHaveTextContent(platformEnglish['shell.studio.connector.getNoInput'])
+    expect(warning).toHaveTextContent(text('shell.studio.connector.getNoInput'))
     expect(warning).toHaveStyle({ color: designTokensFor('light').colour.warningText })
     expect(rows.compareDocumentPosition(warning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
@@ -444,7 +445,7 @@ describe('ConnectorEditor', () => {
     await user.type(field('operations.path', 'textbox', operation), '/warehouses/{{warehouse}/shipments')
 
     for (let index = 0; index < 3; index++) {
-      await user.click(operation.getByRole('button', { name: 'Add input' }))
+      await user.click(operation.getByRole('button', { name: text('shell.studio.connector.addInput') }))
     }
     const row = (index: number) => `studio-field-/operations/0/input/${index}`
     const warehouse = within(screen.getByTestId(row(0)))
@@ -463,13 +464,15 @@ describe('ConnectorEditor', () => {
     const sku = within(screen.getByTestId(`${row(2)}/fields/0`))
     await user.type(field('operations.input.fields.name', 'textbox', sku), 'sku')
     await user.click(field('operations.input.fields.required', 'checkbox', sku))
-    await user.click(within(screen.getByTestId(row(2))).getByRole('button', { name: 'Add nested field' }))
+    await user.click(
+      within(screen.getByTestId(row(2))).getByRole('button', { name: text('shell.studio.connector.addNestedField') }),
+    )
     const quantity = within(screen.getByTestId(`${row(2)}/fields/1`))
     await user.type(field('operations.input.fields.name', 'textbox', quantity), 'quantity')
     await chooseOption('integer', screen.getByTestId(`${row(2)}/fields/1/type`))
     await user.click(field('operations.input.fields.required', 'checkbox', quantity))
 
-    await user.click(operation.getByRole('button', { name: 'Add output' }))
+    await user.click(operation.getByRole('button', { name: text('shell.studio.connector.addOutput') }))
     const output = within(screen.getByTestId('studio-field-/operations/0/output/0'))
     await user.type(field('operations.output.name', 'textbox', output), 'trackingNumber')
     await user.type(field('operations.output.source', 'textbox', output), '/shipment/tracking/number')
@@ -512,7 +515,7 @@ describe('ConnectorEditor', () => {
   })
 
   it("lists only the tenant's URL bindings for the base URL, and its secret bindings for the token", async () => {
-    const bindings = { url: ['ShopUrl', 'ShopTokenUrl'], secret: ['ShopToken'], storage: ['Files'] }
+    const bindings = { url: ['ShopUrl', 'ShopTokenUrl'], secret: ['ShopToken'], storage: ['ShopFiles'] }
     const onChange = renderEditor(
       { ...connector, baseUrl: { binding: 'ShopUrl' }, auth: { type: 'bearer', token: { binding: 'ShopToken' } } },
       vi.fn(),
@@ -609,7 +612,7 @@ describe('ConnectorEditor', () => {
     ]
     const onChange = renderEditor({ ...connector, operations })
 
-    await userEvent.click(screen.getByRole('button', { name: 'Add nested field' }))
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.connector.addNestedField') }))
     expect(onChange).toHaveBeenLastCalledWith('/operations/0/input/0/fields', [
       { name: 'sku', type: 'text' },
       { name: '', type: 'text' },
@@ -617,7 +620,7 @@ describe('ConnectorEditor', () => {
     const nested = within(screen.getByTestId('studio-field-/operations/0/input/0/fields/0'))
     await userEvent.click(field('operations.input.fields.required', 'checkbox', nested))
     expect(onChange).toHaveBeenLastCalledWith('/operations/0/input/0/fields/0/required', true)
-    await userEvent.click(nested.getByRole('button', { name: 'Delete' }))
+    await userEvent.click(nested.getByRole('button', { name: text('shell.studio.connector.removeField') }))
     expect(onChange).toHaveBeenLastCalledWith('/operations/0/input/0/fields/0', undefined)
   })
 
@@ -678,14 +681,23 @@ describe('ConnectorEditor', () => {
   it('says in one line that there are no operations yet', () => {
     renderEditor({ ...connector, operations: [] })
 
-    expect(emptyDescription('No operations yet.', screen.getByTestId('studio-field-/operations'))).toBeVisible()
+    expect(
+      emptyDescription(text('shell.studio.connector.noOperations'), screen.getByTestId('studio-field-/operations')),
+    ).toBeVisible()
   })
 
   it('says in one line that an operation has no input or output yet', () => {
     renderEditor({ ...connector, operations: [{ name: 'a', method: 'POST', path: '/' }] })
 
-    expect(emptyDescription('No input yet.', screen.getByTestId('studio-field-/operations/0/input'))).toBeVisible()
-    expect(emptyDescription('No output yet.', screen.getByTestId('studio-field-/operations/0/output'))).toBeVisible()
+    expect(
+      emptyDescription(text('shell.studio.connector.noInput'), screen.getByTestId('studio-field-/operations/0/input')),
+    ).toBeVisible()
+    expect(
+      emptyDescription(
+        text('shell.studio.connector.noOutput'),
+        screen.getByTestId('studio-field-/operations/0/output'),
+      ),
+    ).toBeVisible()
   })
 
   it('says in one line that a nested field list has no fields yet', () => {
@@ -695,7 +707,10 @@ describe('ConnectorEditor', () => {
     })
 
     expect(
-      emptyDescription('No nested fields yet.', screen.getByTestId('studio-field-/operations/0/input/0/fields')),
+      emptyDescription(
+        text('shell.studio.connector.noNestedFields'),
+        screen.getByTestId('studio-field-/operations/0/input/0/fields'),
+      ),
     ).toBeVisible()
   })
 
@@ -791,16 +806,18 @@ describe('ConnectorEditor', () => {
     for (const name of ['general', 'service', 'auth', 'operations']) {
       const prefix = `shell.studio.section.connector.${name}`
       const section = within(screen.getByTestId(`studio-section-${name}`))
-      expect(
-        section.getByRole('heading', { name: platformEnglish[prefix as keyof typeof platformEnglish] }),
-      ).toBeVisible()
-      expect(section.getByText(platformEnglish[`${prefix}.line` as keyof typeof platformEnglish])).toBeVisible()
+      expect(section.getByRole('heading', { name: text(prefix as TextKey) })).toBeVisible()
+      expect(section.getByText(text(`${prefix}.line` as TextKey))).toBeVisible()
     }
     expect(
-      within(screen.getByTestId('studio-section-operations')).getByRole('button', { name: 'Add operation' }),
+      within(screen.getByTestId('studio-section-operations')).getByRole('button', {
+        name: text('shell.studio.connector.addOperation'),
+      }),
     ).toBeVisible()
     expect(
-      within(screen.getByTestId('studio-section-general')).queryByRole('button', { name: 'Add operation' }),
+      within(screen.getByTestId('studio-section-general')).queryByRole('button', {
+        name: text('shell.studio.connector.addOperation'),
+      }),
     ).toBeNull()
   })
 
@@ -828,12 +845,16 @@ describe('ConnectorEditor blocks', () => {
     const first = screen.getByTestId('studio-operation-0')
     const second = screen.getByTestId('studio-operation-1')
     expect(within(first).getByRole('heading', { level: 3, name: 'createPurchaseOrder' })).toBeInTheDocument()
-    expect(within(second).getByRole('heading', { level: 3, name: 'Operation 2' })).toBeInTheDocument()
+    expect(
+      within(second).getByRole('heading', { level: 3, name: text('shell.studio.connector.operation', { number: 2 }) }),
+    ).toBeInTheDocument()
     expect(titleRowOf(first)).toHaveStyle({ borderBottom: rule })
     expect(titleRowOf(second)).toHaveStyle({ borderBottom: rule })
     expect(first.previousElementSibling).toBeNull()
     expect(second.previousElementSibling).toHaveAttribute('role', 'separator')
-    expect(within(titleRowOf(second)).getByRole('button', { name: 'Delete operation' })).toBeInTheDocument()
+    expect(
+      within(titleRowOf(second)).getByRole('button', { name: text('shell.studio.connector.removeOperation') }),
+    ).toBeInTheDocument()
   })
 
   it('leaves the method and auth type selects as wide as their fields, with no minimum width of their own', () => {

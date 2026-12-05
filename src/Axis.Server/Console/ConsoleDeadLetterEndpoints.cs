@@ -1,4 +1,5 @@
 using Axis.Core.Tenancy;
+using Axis.Hosting.Problems;
 using Axis.Processes.Instances;
 using Axis.Server.Applications;
 using Axis.Server.Http;
@@ -87,7 +88,7 @@ internal static class ConsoleDeadLetterEndpoints
 
         if (errors.Count > 0)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         var connection = await database.GetConnectionAsync(cancellationToken);
@@ -132,7 +133,7 @@ internal static class ConsoleDeadLetterEndpoints
         var (reason, errors) = ProcessOperatorEndpoints.ReadReason(await ProcessOperatorEndpoints.ReadBodyAsync(request, cancellationToken));
         if (errors is not null)
         {
-            return Results.ValidationProblem(errors);
+            return ProblemAnswer.Invalid(ProblemTypes.InvalidRequest, errors);
         }
 
         if (id is not { Length: 36 } || !Guid.TryParseExact(id, "D", out var deadLetterId))
@@ -208,10 +209,10 @@ internal static class ConsoleDeadLetterEndpoints
             row.SettledAt?.UtcDateTime,
             row.State == DeadLetters.Open ? [Redeliver, Discard] : []);
 
-    private static IResult DeadLetterNotFound() => Results.Problem(statusCode: StatusCodes.Status404NotFound, title: "No dead letter exists with this id.");
+    private static IResult DeadLetterNotFound() => ProblemAnswer.Of(ProblemTypes.NotFound, "No dead letter exists with this id.");
 
     private static IResult Conflict(string title) =>
-        Results.Problem(statusCode: StatusCodes.Status409Conflict, title: title);
+        ProblemAnswer.Of(ProblemTypes.StateConflict, title);
 }
 
 /// <summary>One page of the dead letters of the tenant, and the number of them on every page.</summary>

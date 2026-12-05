@@ -42,6 +42,9 @@ public static class ProblemTypes
     public static readonly ProblemType OriginNotAllowed = new(
         "origin-not-allowed", StatusCodes.Status403Forbidden, "The request comes from an origin the route does not serve.");
 
+    public static readonly ProblemType NotAssignee = new(
+        "not-assignee", StatusCodes.Status403Forbidden, "The task is assigned to someone else, so the caller cannot act on it.");
+
     public static readonly ProblemType NotFound = new(
         "not-found", StatusCodes.Status404NotFound, "Nothing is served at this host or path, or the thing asked for does not exist.");
 
@@ -65,6 +68,9 @@ public static class ProblemTypes
 
     public static readonly ProblemType UnsupportedMediaType = new(
         "unsupported-media-type", StatusCodes.Status415UnsupportedMediaType, "The request body, or a file in it, has a media type the route does not accept.");
+
+    public static readonly ProblemType IdempotencyKeyReused = new(
+        "idempotency-key-reused", StatusCodes.Status422UnprocessableEntity, "The idempotency key was used before with a different input.");
 
     public static readonly ProblemType VersionRequired = new(
         "version-required", StatusCodes.Status428PreconditionRequired, "The write must name the version it was made from in If-Match, or send If-None-Match: * for a thing that does not exist yet.");
@@ -106,6 +112,7 @@ public static class ProblemTypes
         OperatorTermsPending,
         RecentSignInRequired,
         OriginNotAllowed,
+        NotAssignee,
         NotFound,
         AccessCheckPending,
         StaleVersion,
@@ -114,6 +121,7 @@ public static class ProblemTypes
         StateConflict,
         ContentTooLarge,
         UnsupportedMediaType,
+        IdempotencyKeyReused,
         VersionRequired,
         TooManyRequests,
         IdentityProviderFailed,

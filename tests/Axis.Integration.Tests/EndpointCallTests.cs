@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Axis.Data.Naming;
+using Axis.Hosting.Problems;
 using Axis.Server.Tests;
 using Microsoft.Extensions.Primitives;
 using static Axis.Integration.Tests.EndpointCallFixture;
@@ -241,7 +242,8 @@ public sealed class EndpointCallTests(EndpointCallFixture fixture) : IClassFixtu
 
         using var repeat = await CallAsync("""{ "input": { "title": "Second input", "status": "open" } }""", key: Key);
 
-        await AssertProblemAsync(repeat, HttpStatusCode.UnprocessableEntity, "This idempotency key was used with a different input.");
+        using var problem = await AssertProblemAsync(repeat, HttpStatusCode.UnprocessableEntity, "This idempotency key was used with a different input.");
+        Assert.Equal(ProblemTypes.IdempotencyKeyReused.TypeUri, problem.RootElement.GetProperty("type").GetString());
         Assert.Equal(before, await CountWritesAsync());
         Assert.Equal(0L, await CountNotesAsync("Second input"));
     }

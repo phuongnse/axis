@@ -2,9 +2,9 @@ import { DndContext } from '@dnd-kit/core'
 import { fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
+import { platformCatalog, text } from '../test/texts'
 import { buildProcessGraph } from './processGraph'
 import StudioProcessGraph from './StudioProcessGraph'
 
@@ -35,7 +35,7 @@ function renderGraph(handlers: Partial<Parameters<typeof StudioProcessGraph>[0]>
   }
   render(
     <ThemeModeProvider>
-      <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+      <TextProvider catalogs={[platformCatalog]} development={false}>
         <DndContext>
           <div style={{ width: 800, height: 600 }}>
             <StudioProcessGraph {...props} />
@@ -109,7 +109,7 @@ describe('StudioProcessGraph', () => {
   it('selects a step from Find a step, which lists the steps in the file order', async () => {
     const props = renderGraph()
 
-    await userEvent.click(await screen.findByRole('combobox', { name: 'Find a step' }))
+    await userEvent.click(await screen.findByRole('combobox', { name: text('shell.inspector.graph.findStep') }))
     expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
       'submit',
       'review',
@@ -124,7 +124,7 @@ describe('StudioProcessGraph', () => {
   it('removes nothing for a Backspace typed into the search of Find a step', async () => {
     const props = renderGraph()
 
-    const search = await screen.findByRole('combobox', { name: 'Find a step' })
+    const search = await screen.findByRole('combobox', { name: text('shell.inspector.graph.findStep') })
     await userEvent.type(search, 'rev{Backspace}')
 
     expect(props.onRemove).not.toHaveBeenCalled()
