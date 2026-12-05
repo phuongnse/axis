@@ -210,11 +210,6 @@ function FormField({
         ...(rules ?? []),
       ]}
       {...statusItemProps(status)}
-      extra={
-        status === undefined ? undefined : (
-          <Announcement>{status.state === 'passed' ? status.message : undefined}</Announcement>
-        )
-      }
     >
       {/* Ant Design gives the one child of a named item its value, its change handler and its accessibility props. */}
       <HelpedInput help={help} input={children} onChange={children.props.onChange} status={status} />
@@ -283,6 +278,7 @@ const HelpedInput = forwardRef(function HelpedInput(
           ...(error === undefined ? {} : { 'aria-invalid': true, status: 'error' }),
         } as object)}
       </FieldInputFrame>
+      {status !== undefined && <Announcement>{status.state === 'passed' ? status.message : undefined}</Announcement>}
       {error !== undefined && (
         <div id={errorId} style={{ color: colour.dangerText }}>
           {error}

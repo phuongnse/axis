@@ -61,7 +61,7 @@
   "shell.account.secrets.addOk": "Add",
   "shell.account.secrets.addFailed": "The secret was not added.",
   "shell.account.secrets.name": "Name",
-  "shell.account.secrets.nameHelp": "Letters, digits and underscores, starting with a letter. A setting finds the value by this name, such as ANTHROPIC_API_KEY.",
+  "shell.account.secrets.nameHelp": "Letters, digits and underscores, starting with a letter. A setting finds the value by this name.",
   "shell.account.secrets.nameRequired": "Enter a name.",
   "shell.account.secrets.nameInvalid": "Use letters, digits and underscores, and start with a letter.",
   "shell.account.secrets.nameTaken": "You already have a secret with this name. Change its value instead.",
