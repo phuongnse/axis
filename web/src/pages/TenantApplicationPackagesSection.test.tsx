@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { TextProvider } from '../platform/TextProvider'
 import { expectNothingHappened } from '../test/nothingHappened'
+import { text } from '../test/texts'
 import { PlatformContext, type Platform } from './context'
 import { TenantApplicationPackagesSection } from './TenantApplicationPackagesSection'
 
@@ -60,8 +61,8 @@ function renderSection() {
 async function expectHidden(fetchMock: ReturnType<typeof stubServer>) {
   await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith(path, expect.anything()))
   await expectNothingHappened(() => {
-    expect(screen.queryByRole('region', { name: 'Application packages' })).toBeNull()
-    expect(screen.queryByText('Application packages')).toBeNull()
+    expect(screen.queryByRole('region', { name: text('shell.users.applicationPackages.title') })).toBeNull()
+    expect(screen.queryByText(text('shell.users.applicationPackages.title'))).toBeNull()
   })
 }
 
@@ -95,11 +96,13 @@ describe('TenantApplicationPackagesSection', () => {
     stubServer([json({ on: false })])
     renderSection()
 
-    const section = await screen.findByRole('region', { name: 'Application packages' })
-    expect(within(section).getByRole('heading', { name: 'Application packages', level: 2 })).toBeVisible()
-    expect(within(section).getByText('Application packages are off.')).toBeVisible()
-    expect(within(section).getByRole('button', { name: 'Turn on…' })).toBeVisible()
-    expect(within(section).queryByRole('button', { name: 'Turn off…' })).toBeNull()
+    const section = await screen.findByRole('region', { name: text('shell.users.applicationPackages.title') })
+    expect(
+      within(section).getByRole('heading', { name: text('shell.users.applicationPackages.title'), level: 2 }),
+    ).toBeVisible()
+    expect(within(section).getByText(text('shell.users.applicationPackages.off'))).toBeVisible()
+    expect(within(section).getByRole('button', { name: text('shell.users.applicationPackages.turnOn') })).toBeVisible()
+    expect(within(section).queryByRole('button', { name: text('shell.users.applicationPackages.turnOff') })).toBeNull()
   })
 
   it('sends the PUT only from the confirmation, then reads the switch again', async () => {
@@ -107,18 +110,20 @@ describe('TenantApplicationPackagesSection', () => {
     const fetchMock = stubServer([json({ on: false }), json({ on: true })])
     renderSection()
 
-    await user.click(await screen.findByRole('button', { name: 'Turn on…' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Turn on application packages?' })
+    await user.click(await screen.findByRole('button', { name: text('shell.users.applicationPackages.turnOn') }))
+    const dialog = await screen.findByRole('dialog', {
+      name: text('shell.users.applicationPackages.turnOnConfirm'),
+    })
     expect(changes(fetchMock)).toHaveLength(0)
-    await user.click(within(dialog).getByRole('button', { name: 'Turn on' }))
+    await user.click(within(dialog).getByRole('button', { name: text('shell.users.applicationPackages.turnOn.ok') }))
 
-    expect(await screen.findByText('Application packages are on.')).toBeVisible()
+    expect(await screen.findByText(text('shell.users.applicationPackages.on'))).toBeVisible()
     expect(changes(fetchMock)).toHaveLength(1)
     const [input, init] = changes(fetchMock)[0]
     expect(input).toBe(path)
     expect(JSON.parse(init?.body as string)).toEqual({ on: true })
     expect(reads(fetchMock)).toHaveLength(2)
-    expect(screen.getByRole('button', { name: 'Turn off…' })).toBeVisible()
+    expect(screen.getByRole('button', { name: text('shell.users.applicationPackages.turnOff') })).toBeVisible()
   })
 
   it('turns packages off from the confirmation', async () => {
@@ -126,11 +131,13 @@ describe('TenantApplicationPackagesSection', () => {
     const fetchMock = stubServer([json({ on: true }), json({ on: false })])
     renderSection()
 
-    await user.click(await screen.findByRole('button', { name: 'Turn off…' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Turn off application packages?' })
-    await user.click(within(dialog).getByRole('button', { name: 'Turn off' }))
+    await user.click(await screen.findByRole('button', { name: text('shell.users.applicationPackages.turnOff') }))
+    const dialog = await screen.findByRole('dialog', {
+      name: text('shell.users.applicationPackages.turnOffConfirm'),
+    })
+    await user.click(within(dialog).getByRole('button', { name: text('shell.users.applicationPackages.turnOff.ok') }))
 
-    expect(await screen.findByText('Application packages are off.')).toBeVisible()
+    expect(await screen.findByText(text('shell.users.applicationPackages.off'))).toBeVisible()
     expect(JSON.parse(changes(fetchMock)[0][1]?.body as string)).toEqual({ on: false })
   })
 
@@ -139,9 +146,11 @@ describe('TenantApplicationPackagesSection', () => {
     const fetchMock = stubServer([json({ on: false })])
     renderSection()
 
-    await user.click(await screen.findByRole('button', { name: 'Turn on…' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Turn on application packages?' })
-    await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await user.click(await screen.findByRole('button', { name: text('shell.users.applicationPackages.turnOn') }))
+    const dialog = await screen.findByRole('dialog', {
+      name: text('shell.users.applicationPackages.turnOnConfirm'),
+    })
+    await user.click(within(dialog).getByRole('button', { name: text('shell.users.roles.cancel') }))
 
     expect(changes(fetchMock)).toHaveLength(0)
     expect(reads(fetchMock)).toHaveLength(1)
@@ -164,12 +173,14 @@ describe('TenantApplicationPackagesSection', () => {
     )
     renderSection()
 
-    await user.click(await screen.findByRole('button', { name: 'Turn on…' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Turn on application packages?' })
-    await user.click(within(dialog).getByRole('button', { name: 'Turn on' }))
+    await user.click(await screen.findByRole('button', { name: text('shell.users.applicationPackages.turnOn') }))
+    const dialog = await screen.findByRole('dialog', {
+      name: text('shell.users.applicationPackages.turnOnConfirm'),
+    })
+    await user.click(within(dialog).getByRole('button', { name: text('shell.users.applicationPackages.turnOn.ok') }))
 
     expect(await screen.findByText('This tenant has reached its package run time quota.')).toBeVisible()
-    expect(screen.getByText('Application packages are off.')).toBeVisible()
+    expect(screen.getByText(text('shell.users.applicationPackages.off'))).toBeVisible()
   })
 
   it('shows a message when the change was not saved', async () => {
@@ -177,17 +188,21 @@ describe('TenantApplicationPackagesSection', () => {
     stubServer([json({ on: false })], new Response(null, { status: 500 }))
     renderSection()
 
-    await user.click(await screen.findByRole('button', { name: 'Turn on…' }))
-    const dialog = await screen.findByRole('dialog', { name: 'Turn on application packages?' })
-    await user.click(within(dialog).getByRole('button', { name: 'Turn on' }))
+    await user.click(await screen.findByRole('button', { name: text('shell.users.applicationPackages.turnOn') }))
+    const dialog = await screen.findByRole('dialog', {
+      name: text('shell.users.applicationPackages.turnOnConfirm'),
+    })
+    await user.click(within(dialog).getByRole('button', { name: text('shell.users.applicationPackages.turnOn.ok') }))
 
-    const notice = await screen.findByText('The change was not saved.')
+    const notice = await screen.findByText(text('shell.users.applicationPackages.changeFailed'))
     expect(notice).toBeVisible()
-    expect(notice.compareDocumentPosition(screen.getByText('Application packages are off.'))).toBe(
+    expect(notice.compareDocumentPosition(screen.getByText(text('shell.users.applicationPackages.off')))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     )
-    expect(notice.compareDocumentPosition(screen.getByRole('button', { name: 'Turn on…' }))).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    )
+    expect(
+      notice.compareDocumentPosition(
+        screen.getByRole('button', { name: text('shell.users.applicationPackages.turnOn') }),
+      ),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
   })
 })

@@ -11,6 +11,7 @@ import {
   type TenantUsage,
 } from '../platform/tenantUsage'
 import { expectNothingHappened } from '../test/nothingHappened'
+import { text } from '../test/texts'
 import { PlatformContext, type Platform } from './context'
 import { TenantUsageSection } from './TenantUsageSection'
 
@@ -155,7 +156,12 @@ describe('TenantUsageSection', () => {
     const headers = within(table)
       .getAllByRole('columnheader')
       .map((header) => header.textContent)
-    expect(headers).toEqual(['Quota', 'Used', 'Limit', 'Share of limit'])
+    expect(headers).toEqual([
+      text('shell.users.usage.quotas.quota'),
+      text('shell.users.usage.quotas.used'),
+      text('shell.users.usage.quotas.limit'),
+      text('shell.users.usage.quotas.share'),
+    ])
     const keys = Array.from(table.querySelectorAll('tbody tr[data-row-key]')).map((row) =>
       row.getAttribute('data-row-key'),
     )
@@ -167,19 +173,24 @@ describe('TenantUsageSection', () => {
     renderSection()
 
     const storage = await quotaRow('storage')
-    expect(cellTexts(storage).slice(0, 3)).toEqual(['Storage', '512 MB', '1 GB'])
-    expect(within(storage).getByRole('progressbar', { name: 'Storage' })).toHaveAttribute('data-tone', 'primary')
-
-    const applications = await quotaRow('applications')
-    expect(cellTexts(applications).slice(0, 3)).toEqual(['Applications', '8', '10'])
-    expect(within(applications).getByRole('progressbar', { name: 'Applications' })).toHaveAttribute(
+    expect(cellTexts(storage).slice(0, 3)).toEqual([text('shell.users.usage.quota.storage'), '512 MB', '1 GB'])
+    expect(within(storage).getByRole('progressbar', { name: text('shell.users.usage.quota.storage') })).toHaveAttribute(
       'data-tone',
-      'warning',
+      'primary',
     )
 
+    const applications = await quotaRow('applications')
+    expect(cellTexts(applications).slice(0, 3)).toEqual([text('shell.users.usage.quota.applications'), '8', '10'])
+    expect(
+      within(applications).getByRole('progressbar', { name: text('shell.users.usage.quota.applications') }),
+    ).toHaveAttribute('data-tone', 'warning')
+
     const users = await quotaRow('users')
-    expect(cellTexts(users).slice(0, 3)).toEqual(['Users', '5', '5'])
-    expect(within(users).getByRole('progressbar', { name: 'Users' })).toHaveAttribute('data-tone', 'danger')
+    expect(cellTexts(users).slice(0, 3)).toEqual([text('shell.users.usage.quota.users'), '5', '5'])
+    expect(within(users).getByRole('progressbar', { name: text('shell.users.usage.quota.users') })).toHaveAttribute(
+      'data-tone',
+      'danger',
+    )
   })
 
   it('shows the bars at all three levels and no tag for a quota at its limit', async () => {
@@ -200,11 +211,21 @@ describe('TenantUsageSection', () => {
     renderSection()
 
     const workerWeight = await quotaRow('workerWeight')
-    expect(cellTexts(workerWeight)).toEqual(['Share of background work', '—', 'No limit', '—'])
+    expect(cellTexts(workerWeight)).toEqual([
+      text('shell.users.usage.quota.workerWeight'),
+      '—',
+      text('shell.users.usage.noLimit'),
+      '—',
+    ])
     expect(within(workerWeight).queryByRole('progressbar')).toBeNull()
 
     const authoring = await quotaRow('authoringRequests')
-    expect(cellTexts(authoring)).toEqual(['AI authoring requests a month', '12', 'No limit', '—'])
+    expect(cellTexts(authoring)).toEqual([
+      text('shell.users.usage.quota.authoringRequests'),
+      '12',
+      text('shell.users.usage.noLimit'),
+      '—',
+    ])
     expect(within(authoring).queryByRole('progressbar')).toBeNull()
   })
 
@@ -213,7 +234,7 @@ describe('TenantUsageSection', () => {
     renderSection()
 
     const queries = await quotaRow('concurrentQueries')
-    expect(cellTexts(queries)).toEqual(['Queries at once', '—', '8', '—'])
+    expect(cellTexts(queries)).toEqual([text('shell.users.usage.quota.concurrentQueries'), '—', '8', '—'])
     expect(within(queries).queryByRole('progressbar')).toBeNull()
   })
 
@@ -222,12 +243,12 @@ describe('TenantUsageSection', () => {
     renderSection()
 
     const days = await screen.findByTestId('tenant-usage-days')
-    expect(within(days).getByText('Daily usage, last 30 days')).toBeVisible()
+    expect(within(days).getByText(text('shell.users.usage.days.title'))).toBeVisible()
     await vi.waitFor(() => expect(lastDrawings().size).toBe(2))
 
     const drawings = lastDrawings()
-    const storage = drawings.get('Storage')
-    const activity = drawings.get('Activity')
+    const storage = drawings.get(text('shell.users.usage.days.storage'))
+    const activity = drawings.get(text('shell.users.usage.days.activity'))
     expect(storage?.kind).toBe('line')
     expect(activity?.kind).toBe('line')
 
@@ -235,14 +256,17 @@ describe('TenantUsageSection', () => {
     expect(storage?.categories).toEqual(oldestFirst)
     expect(activity?.categories).toEqual(oldestFirst)
 
-    expect(storage?.series.map((series) => series.label)).toEqual(['Database', 'Files'])
+    expect(storage?.series.map((series) => series.label)).toEqual([
+      text('shell.users.usage.day.databaseBytes'),
+      text('shell.users.usage.day.fileBytes'),
+    ])
     expect(storage?.series[0].values).toEqual([3, 3])
     expect(storage?.format?.(3)).toBe('3 MB')
 
     expect(activity?.series.map((series) => series.label)).toEqual([
-      'Emails sent',
-      'Connector calls',
-      'Background jobs run',
+      text('shell.users.usage.day.emailsSent'),
+      text('shell.users.usage.day.connectorCalls'),
+      text('shell.users.usage.day.workItemsRun'),
     ])
     expect(activity?.series[0].values).toEqual([0, 4])
   })
@@ -253,8 +277,8 @@ describe('TenantUsageSection', () => {
 
     await quotaRow('storage')
     const days = screen.getByTestId('tenant-usage-days')
-    expect(within(days).getByText('Daily usage, last 30 days')).toBeVisible()
-    expect(within(days).getByText('No usage recorded yet.')).toBeVisible()
+    expect(within(days).getByText(text('shell.users.usage.days.title'))).toBeVisible()
+    expect(within(days).getByText(text('shell.users.usage.noDays'))).toBeVisible()
     expect(screen.queryAllByRole('img')).toHaveLength(0)
     expect(drawn.props).toHaveLength(0)
   })
@@ -267,8 +291,8 @@ describe('TenantUsageSection', () => {
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/tenant/usage', expect.anything()))
 
     await expectNothingHappened(() => {
-      expect(screen.queryByRole('region', { name: 'Usage' })).toBeNull()
-      expect(screen.queryByText('Usage')).toBeNull()
+      expect(screen.queryByRole('region', { name: text('shell.users.usage.title') })).toBeNull()
+      expect(screen.queryByText(text('shell.users.usage.title'))).toBeNull()
     })
   })
 
@@ -279,27 +303,27 @@ describe('TenantUsageSection', () => {
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/tenant/usage', expect.anything()))
     await vi.waitFor(() => expect(warn).toHaveBeenCalledWith('Reading the usage failed with status 503.'))
-    expect(screen.queryByRole('region', { name: 'Usage' })).toBeNull()
+    expect(screen.queryByRole('region', { name: text('shell.users.usage.title') })).toBeNull()
   })
 
   it.each([
-    ['trialing', 'Trial', 'Trial ends', '12/16/2026'],
-    ['active', 'Active', 'Paid through', '12/31/2026'],
-    ['pastDue', 'Payment overdue', 'Read-only from', '12/14/2026'],
-    ['readOnly', 'Expired', 'Deleted unless paid by', '02/28/2027'],
-    ['cancelled', 'Cancelled', 'Read-only from', '01/01/2027'],
-  ] as const)('shows a %s subscription as the tag %s with %s over its date', async (state, tag, term, date) => {
+    ['trialing', '12/16/2026'],
+    ['active', '12/31/2026'],
+    ['pastDue', '12/14/2026'],
+    ['readOnly', '02/28/2027'],
+    ['cancelled', '01/01/2027'],
+  ] as const)('shows a %s subscription with its tag and the term over its date', async (state, date) => {
     const nextAt = `${date.slice(6)}-${date.slice(0, 2)}-${date.slice(3, 5)}T00:00:00+00:00`
     stubServer(() => json({ ...usage, subscription: { ...trial, planName: { en: 'Business' }, state, nextAt } }))
     renderSection()
 
-    expect(await screen.findByRole('heading', { name: 'Plan and usage' })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: text('shell.users.usage.titleWithPlan') })).toBeVisible()
     const plan = await screen.findByTestId('tenant-usage-plan')
-    expect(within(plan).getByText('Plan')).toBeVisible()
+    expect(within(plan).getByText(text('shell.users.usage.plan'))).toBeVisible()
     expect(within(plan).getByText('Business')).toBeVisible()
-    const tagged = within(plan).getByText(tag)
+    const tagged = within(plan).getByText(text(`shell.users.usage.state.${state}`))
     expect(tagged).toHaveAttribute('data-tone', subscriptionStateTones[state satisfies SubscriptionState])
-    expect(within(plan).getByText(term)).toBeVisible()
+    expect(within(plan).getByText(text(`shell.users.usage.next.${state}`))).toBeVisible()
     expect(within(plan).getByText(date)).toBeVisible()
   })
 
@@ -308,25 +332,25 @@ describe('TenantUsageSection', () => {
     renderSection()
 
     const plan = await screen.findByTestId('tenant-usage-plan')
-    expect(within(plan).getByText('Expired')).toHaveAttribute('data-tone', 'danger')
+    expect(within(plan).getByText(text('shell.users.usage.state.readOnly'))).toHaveAttribute('data-tone', 'danger')
   })
 
   it('heads the section Usage with no plan and no billing link for a tenant with no subscription', async () => {
     stubServer(() => json(usage), 'https://billing.example.com/tenants/t1')
     renderSection()
 
-    expect(await screen.findByRole('heading', { name: 'Usage' })).toBeVisible()
+    expect(await screen.findByRole('heading', { name: text('shell.users.usage.title') })).toBeVisible()
     await quotaRow('storage')
     expect(screen.queryByTestId('tenant-usage-plan')).toBeNull()
-    expect(screen.queryByText('Plan')).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Open billing page' })).toBeNull()
+    expect(screen.queryByText(text('shell.users.usage.plan'))).toBeNull()
+    expect(screen.queryByRole('link', { name: text('shell.users.usage.billing') })).toBeNull()
   })
 
   it('shows Open billing page with the billing address when there is a subscription and a billing address', async () => {
     stubServer(() => json({ ...usage, subscription: trial }), 'https://billing.example.com/tenants/t1')
     renderSection()
 
-    expect(await screen.findByRole('link', { name: 'Open billing page' })).toHaveAttribute(
+    expect(await screen.findByRole('link', { name: text('shell.users.usage.billing') })).toHaveAttribute(
       'href',
       'https://billing.example.com/tenants/t1',
     )
@@ -339,6 +363,8 @@ describe('TenantUsageSection', () => {
 
     await screen.findByTestId('tenant-usage-plan')
     // The current user has loaded, because the page's own request for it has been answered.
-    await expectNothingHappened(() => expect(screen.queryByRole('link', { name: 'Open billing page' })).toBeNull())
+    await expectNothingHappened(() =>
+      expect(screen.queryByRole('link', { name: text('shell.users.usage.billing') })).toBeNull(),
+    )
   })
 })

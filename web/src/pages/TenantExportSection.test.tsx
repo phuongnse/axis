@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { TextProvider } from '../platform/TextProvider'
+import { text, textPattern } from '../test/texts'
 import { PlatformContext, type Platform } from './context'
 import { TenantExportSection } from './TenantExportSection'
 
@@ -20,7 +21,6 @@ const platform: Platform = {
 }
 
 const exportId = '6f1c0d52-8d0e-4a47-9c1b-2f7e5a9d4c01'
-const warning = 'The file holds every value in clear, sensitive ones included. Keep it somewhere safe.'
 const storageKey = 'axis.tenantExport'
 
 function json(body: unknown, status = 200) {
@@ -75,33 +75,37 @@ describe('TenantExportSection', () => {
     renderSection()
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledWith('/api/me', expect.anything()))
-    expect(screen.queryByRole('region', { name: 'Export data' })).toBeNull()
-    expect(screen.queryByText('Export data')).toBeNull()
+    expect(screen.queryByRole('region', { name: text('shell.users.export.title') })).toBeNull()
+    expect(screen.queryByText(text('shell.users.export.title'))).toBeNull()
   })
 
   it('warns first, and sends the start only when the confirmation is confirmed', async () => {
     const fetchMock = stubServer(true)
     renderSection()
 
-    const section = await screen.findByRole('region', { name: 'Export data' })
-    expect(within(section).getByRole('heading', { name: 'Export data', level: 2 })).toBeVisible()
-    expect(within(section).getByText(warning)).toBeVisible()
+    const section = await screen.findByRole('region', { name: text('shell.users.export.title') })
+    expect(within(section).getByRole('heading', { name: text('shell.users.export.title'), level: 2 })).toBeVisible()
+    expect(within(section).getByText(text('shell.users.export.warning'))).toBeVisible()
     expect(
       within(section)
-        .getByText(warning)
-        .compareDocumentPosition(within(section).getByRole('button', { name: 'Start export…' })),
+        .getByText(text('shell.users.export.warning'))
+        .compareDocumentPosition(within(section).getByRole('button', { name: text('shell.users.export.start') })),
     ).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
 
-    await userEvent.click(within(section).getByRole('button', { name: 'Start export…' }))
-    const dialog = (await screen.findByText('Start the export?')).closest<HTMLElement>('[role="dialog"]')!
-    expect(within(dialog).getByText(warning)).toBeInTheDocument()
+    await userEvent.click(within(section).getByRole('button', { name: text('shell.users.export.start') }))
+    const dialog = (await screen.findByText(text('shell.users.export.confirm'))).closest<HTMLElement>(
+      '[role="dialog"]',
+    )!
+    expect(within(dialog).getByText(text('shell.users.export.warning'))).toBeInTheDocument()
     expect(posts(fetchMock)).toHaveLength(0)
 
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: text('shell.users.roles.cancel') }))
     expect(posts(fetchMock)).toHaveLength(0)
 
-    await userEvent.click(within(section).getByRole('button', { name: 'Start export…' }))
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Start' }))
+    await userEvent.click(within(section).getByRole('button', { name: text('shell.users.export.start') }))
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: text('shell.users.export.ok') }),
+    )
 
     await vi.waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
     expect(posts(fetchMock)[0][0]).toBe('/api/tenant/exports')
@@ -111,11 +115,13 @@ describe('TenantExportSection', () => {
     stubServer(true)
     renderSection()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Start export…' }))
-    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Start' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.users.export.start') }))
+    await userEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: text('shell.users.export.ok') }),
+    )
 
-    expect(await screen.findByRole('button', { name: 'Download ZIP' })).toBeVisible()
-    expect(screen.getByTestId('tenant-export-ready')).toHaveTextContent('The file is ready until')
+    expect(await screen.findByRole('button', { name: text('shell.users.export.download') })).toBeVisible()
+    expect(screen.getByTestId('tenant-export-ready')).toHaveTextContent(textPattern('shell.users.export.ready'))
     expect(localStorage.getItem(storageKey)).toBe(exportId)
   })
 
@@ -124,15 +130,15 @@ describe('TenantExportSection', () => {
     const fetchMock = stubServer(true)
     const first = renderSection()
 
-    expect(await screen.findByRole('button', { name: 'Download ZIP' })).toBeVisible()
+    expect(await screen.findByRole('button', { name: text('shell.users.export.download') })).toBeVisible()
     expect(fetchMock).toHaveBeenCalledWith(`/api/tenant/exports/${exportId}`, expect.anything())
-    expect(screen.queryByRole('button', { name: 'Start export…' })).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.users.export.start') })).toBeNull()
     first.unmount()
 
     stubServer(true, () => new Response(null, { status: 410 }))
     renderSection()
 
-    expect(await screen.findByRole('button', { name: 'Start export…' })).toBeVisible()
+    expect(await screen.findByRole('button', { name: text('shell.users.export.start') })).toBeVisible()
     expect(localStorage.getItem(storageKey)).toBeNull()
   })
 
@@ -142,11 +148,11 @@ describe('TenantExportSection', () => {
     stubServer(true, () => (reads++ === 0 ? json(tenantExport('succeeded')) : new Response(null, { status: 404 })))
     renderSection()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Download ZIP' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.users.export.download') }))
 
     const notice = await screen.findByTestId('tenant-export-notice')
-    expect(notice).toHaveTextContent('The file was deleted after 7 days. Start a new export.')
-    expect(notice.compareDocumentPosition(screen.getByRole('button', { name: 'Start export…' }))).toBe(
+    expect(notice).toHaveTextContent(text('shell.users.export.expired'))
+    expect(notice.compareDocumentPosition(screen.getByRole('button', { name: text('shell.users.export.start') }))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     )
   })
@@ -157,15 +163,17 @@ describe('TenantExportSection', () => {
     stubServer(true, () => (reads++ === 0 ? json(tenantExport('succeeded')) : new Response(null, { status: 500 })))
     renderSection()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Download ZIP' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.users.export.download') }))
 
     const notice = await screen.findByTestId('tenant-export-notice')
-    expect(notice).toHaveTextContent('The file could not be downloaded.')
+    expect(notice).toHaveTextContent(text('shell.users.export.downloadFailed'))
     expect(notice.compareDocumentPosition(screen.getByTestId('tenant-export-ready'))).toBe(
       Node.DOCUMENT_POSITION_FOLLOWING,
     )
     // The button's name is read while it is still loading, so its label is found by its text.
-    expect(notice.compareDocumentPosition(screen.getByText('Download ZIP'))).toBe(Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(notice.compareDocumentPosition(screen.getByText(text('shell.users.export.download')))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    )
   })
 
   it('says a failed export failed and offers to start again', async () => {
@@ -173,7 +181,7 @@ describe('TenantExportSection', () => {
     stubServer(true, () => json(tenantExport('failed')))
     renderSection()
 
-    expect(await screen.findByText('The export failed. Start it again.')).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Start export…' })).toBeVisible()
+    expect(await screen.findByText(text('shell.users.export.failed'))).toBeVisible()
+    expect(screen.getByRole('button', { name: text('shell.users.export.start') })).toBeVisible()
   })
 })
