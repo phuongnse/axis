@@ -17,19 +17,19 @@ describe('a failed query', () => {
         {Array.from({ length: 3000 }, (_, index) => (
           <p key={index}>Row {index}</p>
         ))}
-        <input aria-label="Name" />
+        <input aria-label="Full name" />
         <div role="dialog" aria-label="Delete record">
           <button>Cancel</button>
           <button>Delete</button>
         </div>
       </>,
     )
-    screen.getByRole('textbox', { name: 'Name' }).focus()
+    screen.getByRole('textbox', { name: 'Full name' }).focus()
 
-    const message = messageOf(() => screen.getByText('Missing', { exact: true }))
+    const message = messageOf(() => screen.getByText('Absent text', { exact: true }))
 
-    expect(message).toContain('Unable to find an element with the text: Missing')
-    expect(message).toContain('Focused element: textbox "Name"')
+    expect(message).toContain('Unable to find an element with the text: Absent text')
+    expect(message).toContain('Focused element: textbox "Full name"')
     expect(message).toContain('dialog "Delete record"')
     expect(message).toContain('    button "Cancel"')
     expect(message).toContain('    button "Delete"')
@@ -48,7 +48,7 @@ describe('a failed query', () => {
       </>,
     )
 
-    const message = messageOf(() => screen.getByText('Missing', { exact: true }))
+    const message = messageOf(() => screen.getByText('Absent text', { exact: true }))
 
     expect(message).toContain('Focused element: none')
     expect(message).toContain('Open dialogs, menus and lists: none')
@@ -71,7 +71,7 @@ describe('a failed query', () => {
       </>,
     )
 
-    const message = messageOf(() => screen.getByText('Missing', { exact: true }))
+    const message = messageOf(() => screen.getByText('Absent text', { exact: true }))
 
     expect(message).toContain('menu "Actions"')
     expect(message).toContain('menuitem "Edit"')
@@ -92,7 +92,7 @@ describe('a failed query', () => {
       </ul>,
     )
 
-    const message = messageOf(() => screen.getByText('Missing', { exact: true }))
+    const message = messageOf(() => screen.getByText('Absent text', { exact: true }))
 
     expect(message).toContain('option "Item 59"')
     expect(message).not.toContain('option "Item 60"')
@@ -103,22 +103,22 @@ describe('a failed query', () => {
 describe('a waitFor that times out', () => {
   // These waits use the shared time-out, which stays under Vitest's testTimeout.
   it('shows the focused element, once, when the check was a query', async () => {
-    render(<input aria-label="Name" />)
-    screen.getByRole('textbox', { name: 'Name' }).focus()
+    render(<input aria-label="Full name" />)
+    screen.getByRole('textbox', { name: 'Full name' }).focus()
 
-    const error = await waitFor(() => screen.getByText('Missing', { exact: true })).catch((caught: Error) => caught)
+    const error = await waitFor(() => screen.getByText('Absent text', { exact: true })).catch((caught: Error) => caught)
 
     const message = (error as Error).message
-    expect(message).toContain('Focused element: textbox "Name"')
+    expect(message).toContain('Focused element: textbox "Full name"')
     expect(message.match(/Focused element:/g)).toHaveLength(1)
   })
 
   it('shows the focused element when the check was an assertion', async () => {
-    render(<input aria-label="Name" />)
-    screen.getByRole('textbox', { name: 'Name' }).focus()
+    render(<input aria-label="Full name" />)
+    screen.getByRole('textbox', { name: 'Full name' }).focus()
 
     const error = await waitFor(() => expect(1).toBe(2)).catch((caught: Error) => caught)
 
-    expect((error as Error).message).toContain('Focused element: textbox "Name"')
+    expect((error as Error).message).toContain('Focused element: textbox "Full name"')
   })
 })

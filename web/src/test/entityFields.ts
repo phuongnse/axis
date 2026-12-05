@@ -1,5 +1,6 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { text } from './texts'
 
 /** Finds the row of field `index` in the Fields table, once it is drawn. */
 function entityFieldRow(index: number): Promise<HTMLElement> {
@@ -37,5 +38,5 @@ export async function entityFieldAction(index: number, action: string): Promise<
 
 /** Clicks Add field. */
 export async function addEntityField(): Promise<void> {
-  await userEvent.click(await screen.findByRole('button', { name: 'Add field' }))
+  await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.entity.addField') }))
 }
