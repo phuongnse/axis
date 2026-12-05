@@ -6,6 +6,8 @@ import { describe, expect, it, vi } from 'vitest'
 import { ReasonDialog } from './ReasonDialog'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
+import { designTokensFor } from './designTokens'
+import { dialogBox } from '../test/antd'
 
 const catalogs = [{ texts: {}, fallbackTexts: {} }]
 
@@ -38,6 +40,14 @@ describe('ReasonDialog', () => {
     renderDialog()
 
     expect(screen.getByRole('button', { name: 'Relabel' }).style.background).toBe('')
+  })
+
+  it('opens at the medium dialog width, since it always asks for a field', () => {
+    renderDialog()
+
+    expect(dialogBox(screen.getByRole('dialog'))).toHaveStyle({
+      width: `${designTokensFor('light').size.dialog.medium}px`,
+    })
   })
 
   it('draws a refused send above the field', async () => {

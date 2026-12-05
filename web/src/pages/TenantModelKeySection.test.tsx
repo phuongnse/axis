@@ -2,8 +2,10 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
+import { designTokensFor } from '../platform/designTokens'
 import { TextProvider } from '../platform/TextProvider'
 import type { TenantModelKey } from '../platform/tenantModelKey'
+import { dialogBox } from '../test/antd'
 import { expectNothingHappened } from '../test/nothingHappened'
 import { text } from '../test/texts'
 import { PlatformContext, type Platform } from './context'
@@ -207,6 +209,17 @@ describe('TenantModelKeySection', () => {
     await user.click(within(dialog).getByRole('button', { name: text('shell.users.modelKey.save') }))
     expect(await screen.findByTestId('tenant-model-key-masked')).toHaveTextContent(/^••••7890$/)
     expect(changes(fetchMock)).toHaveLength(1)
+  })
+
+  it('opens the key dialog at the medium width, since it asks for a field', async () => {
+    const user = userEvent.setup()
+    stubServer([json(keySet)])
+    renderSection()
+
+    await user.click(await screen.findByRole('button', { name: text('shell.users.modelKey.change') }))
+    const dialog = await screen.findByRole('dialog', { name: text('shell.users.modelKey.changeTitle') })
+
+    expect(dialogBox(dialog)).toHaveStyle({ width: `${designTokensFor('light').size.dialog.medium}px` })
   })
 
   it('names the dialog Change when a key is set and sends nothing on Cancel', async () => {

@@ -60,9 +60,10 @@ export const radiusTokens = { base: 6 }
 
 /**
  * Fixed sizes in px: the shell header (`bar`), a small control and the line a table row holds, and a table row. A
- * dialog's width (`dialog`) is one of three, picked by what the dialog holds: a confirmation, a short form or a list.
- * A side panel is `sidePanel` wide. A chevron draws at `chevron` px, see the Chevron widget. A dropdown menu is at least
- * `menu` wide.
+ * dialog's width (`dialog`) is one of three, picked by what the dialog holds: `small` for a confirmation or notice
+ * with no field, `medium` for every form and `large` for a list or a preview, see
+ * docs/reference/actions-and-controls.md#dialogs. A side panel is `sidePanel` wide. A chevron draws at `chevron` px,
+ * see the Chevron widget. A dropdown menu is at least `menu` wide.
  */
 export const sizeTokens = {
   bar: 48,

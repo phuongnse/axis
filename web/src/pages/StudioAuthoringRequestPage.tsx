@@ -459,7 +459,6 @@ export function StudioAuthoringRequestPage({
         </ShellBarSlot>
         {changePlanOpen && (
           <ReasonDialog
-            size="medium"
             title={t('shell.studio.aiRequest.changePlan.title')}
             label={t('shell.studio.aiRequest.changePlan.label')}
             help=""
@@ -479,7 +478,6 @@ export function StudioAuthoringRequestPage({
         )}
         {answerOpen && (
           <ReasonDialog
-            size="medium"
             title={t('shell.studio.aiRequest.answer.title')}
             label={t('shell.studio.aiRequest.answer.label')}
             help={t('shell.studio.aiRequest.answer.help')}
@@ -499,7 +497,6 @@ export function StudioAuthoringRequestPage({
         )}
         {requestChangesOpen && (
           <ReasonDialog
-            size="medium"
             title={t('shell.studio.aiRequest.requestChanges.title')}
             label={t('shell.studio.aiRequest.requestChanges.label')}
             help={t('shell.studio.aiRequest.requestChanges.help')}

@@ -11,10 +11,11 @@ import {
   type CellTenantUsageDayPage,
 } from '../platform/cell'
 import { TextProvider } from '../platform/TextProvider'
+import { designTokensFor } from '../platform/designTokens'
 import { ThemeModeProvider } from '../platform/theme'
 import { CellTenantPage } from './CellTenantPage'
 import { PlatformContext, type Platform } from './context'
-import { cards, formItem, hasFieldError, isRequiredLabel, shownMenu } from '../test/antd'
+import { cards, dialogBox, formItem, hasFieldError, isRequiredLabel, shownMenu } from '../test/antd'
 import { clickInDialog, pick } from '../test/tableFilter'
 import { escapeRegExp } from '../test/textPattern'
 import { text, textPattern, type TextKey } from '../test/texts'
@@ -620,6 +621,30 @@ describe('CellTenantPage', () => {
     expect(await screen.findByRole('dialog')).toHaveTextContent(
       text('shell.cell.tenant.suspendConfirm', { tenant: 'acme' }),
     )
+  })
+
+  it('opens Delete at the medium width, since it asks for the tenant id', async () => {
+    stubRoutes(ok(acme))
+    const user = userEvent.setup()
+    renderPage('/tenants/acme')
+
+    await chooseMore(user, 'cell-tenant-delete')
+
+    expect(dialogBox(await screen.findByRole('dialog'))).toHaveStyle({
+      width: `${designTokensFor('light').size.dialog.medium}px`,
+    })
+  })
+
+  it('opens Suspend at the small width, since it has no field', async () => {
+    stubRoutes(ok(acme))
+    const user = userEvent.setup()
+    renderPage('/tenants/acme')
+
+    await chooseMore(user, 'cell-tenant-suspend')
+
+    expect(dialogBox(await screen.findByRole('dialog'))).toHaveStyle({
+      width: `${designTokensFor('light').size.dialog.small}px`,
+    })
   })
 
   it('shows the purge date of a deleting tenant next to its status', async () => {

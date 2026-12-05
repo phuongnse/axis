@@ -121,7 +121,7 @@ function ExpressionQuestion({
   return (
     <Modal
       open
-      width={size.dialog.small}
+      width={size.dialog.medium}
       title={t(convert ? 'shell.studio.entity.migration.convertTitle' : 'shell.studio.entity.migration.fillTitle')}
       onCancel={onCancel}
       footer={
