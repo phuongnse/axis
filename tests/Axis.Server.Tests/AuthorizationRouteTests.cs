@@ -1,5 +1,7 @@
 using System.Net;
+using System.Text.Json;
 using System.Text.RegularExpressions;
+using Axis.Hosting.Problems;
 using Axis.Server.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Builder;
@@ -111,6 +113,7 @@ public sealed partial class AuthorizationRouteTests
             using var response = await client.SendAsync(request, TestContext.Current.CancellationToken);
 
             var contentType = response.Content.Headers.ContentType?.MediaType;
+            var type = await ReadProblemType(response);
             var refused = response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
                 && contentType == "application/problem+json";
             if (new PathString(path).StartsWithSegments("/api/cell", StringComparison.OrdinalIgnoreCase))
@@ -136,13 +139,26 @@ public sealed partial class AuthorizationRouteTests
                     && response.Headers.WwwAuthenticate.ToString().StartsWith("Bearer", StringComparison.Ordinal);
             }
 
+            // Every refusal names its kind of problem with a type of the catalog, see docs/reference/problem-types.md.
+            refused = refused && ProblemTypes.IsKnown(type);
             if (!refused)
             {
-                failures.Add($"{name} -> {(int)response.StatusCode} {contentType}");
+                failures.Add($"{name} -> {(int)response.StatusCode} {contentType} {type}");
             }
         }
 
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+    }
+
+    private static async Task<string?> ReadProblemType(HttpResponseMessage response)
+    {
+        if (response.Content.Headers.ContentType?.MediaType != "application/problem+json")
+        {
+            return null;
+        }
+
+        using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+        return body.RootElement.TryGetProperty("type", out var type) ? type.GetString() : null;
     }
 
     // A pattern can be mapped for several methods, so a route is named by its method and pattern.

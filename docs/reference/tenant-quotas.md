@@ -55,7 +55,7 @@ nothing:
 
 ```json
 {
-  "type": "https://tools.ietf.org/html/rfc9110#section-15.5.4",
+  "type": "https://github.com/phuongnse/axis/blob/main/docs/reference/problem-types.md#quota-exceeded",
   "title": "This tenant has reached its storage quota.",
   "status": 403,
   "reason": "quota-exceeded",

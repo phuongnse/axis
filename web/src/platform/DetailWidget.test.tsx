@@ -204,7 +204,7 @@ function renderTitled(widget: EntityWidgetMetadata, namesPage: boolean, onCanvas
     <MemoryRouter initialEntries={[`/e2e/notedetail?note=${noteId}`]}>
       <TextProvider catalogs={catalogs} development={false}>
         <CanvasActionsContext.Provider value={onCanvas ? { selected: undefined } : null}>
-          <PageLayout title="Page">
+          <PageLayout title="Note page">
             <DetailWidget widget={widget} sitePath="e2e" recordId={noteId} locale="en" namesPage={namesPage} />
           </PageLayout>
         </CanvasActionsContext.Provider>
@@ -551,13 +551,13 @@ describe('DetailWidget', () => {
     stubFetch({ status: 200, body: noteJson('Buy paper') })
     const { unmount } = renderTitled(named, false)
     expect(await screen.findByText('Buy paper')).toBeInTheDocument()
-    expect(screen.getByTestId('page-heading')).toHaveTextContent(/^Page$/)
+    expect(screen.getByTestId('page-heading')).toHaveTextContent(/^Note page$/)
     unmount()
 
     stubFetch({ status: 200, body: noteJson('Buy paper') })
     renderTitled(named, true, true)
     expect(await screen.findByText('Buy paper')).toBeInTheDocument()
-    expect(screen.getByTestId('page-heading')).toHaveTextContent(/^Page$/)
+    expect(screen.getByTestId('page-heading')).toHaveTextContent(/^Note page$/)
   })
 
   it('shows the missing-record line with a link to its list when the record API answers 404', async () => {
@@ -566,7 +566,7 @@ describe('DetailWidget', () => {
     renderDetail(noteWidget, { labelKey: 'notes.nav', to: '/e2e' })
 
     expect(await screen.findByTestId('record-not-found')).toHaveTextContent(
-      'This record does not exist, or you cannot open it. Go to Notes',
+      `${text('shell.record.notFound')} Go to Notes`,
     )
     expect(screen.getByRole('link', { name: 'Go to Notes' })).toHaveAttribute('href', '/e2e')
     expect(screen.queryByTestId('detail')).toBeNull()

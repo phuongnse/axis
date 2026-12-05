@@ -1978,10 +1978,14 @@ describe('TableWidget import', () => {
     await chooseAndCheck()
 
     const status = await screen.findByTestId('import-status')
-    await waitFor(() => expect(status).toHaveTextContent('Row 2, Headline: Required.'))
-    expect(status).toHaveTextContent('Row 3: Wrong number of cells.')
-    expect(status).toHaveTextContent('Column 3: Unknown field.')
-    expect(status).toHaveTextContent('File: No header.')
+    await waitFor(() =>
+      expect(status).toHaveTextContent(
+        text('shell.table.importFieldError', { row: 2, field: 'Headline', message: 'Required.' }),
+      ),
+    )
+    expect(status).toHaveTextContent(text('shell.table.importRowError', { row: 3, message: 'Wrong number of cells.' }))
+    expect(status).toHaveTextContent(text('shell.table.importColumnError', { column: 3, message: 'Unknown field.' }))
+    expect(status).toHaveTextContent(text('shell.table.importFileError', { message: 'No header.' }))
     expect(status).toHaveAttribute('aria-live', 'polite')
     expect(screen.queryByRole('button', { name: text('shell.table.importCommit') })).not.toBeInTheDocument()
     const [url, init] = uploads()[0]
@@ -2223,17 +2227,15 @@ describe('TableWidget export', () => {
 
     await chooseExport(text('shell.table.exportCsv'))
 
-    expect(await screen.findByTestId('table-export-truncated')).toHaveTextContent(
-      'The file holds rows up to the limit only.',
-    )
+    expect(await screen.findByTestId('table-export-truncated')).toHaveTextContent(text('shell.table.exportTruncated'))
     expect(click).toHaveBeenCalledTimes(1)
     click.mockRestore()
   })
 
   it.each([
     [403, text('shell.table.exportDenied')],
-    [409, 'A field is still being recomputed.'],
-    [503, 'The export took too long and stopped.'],
+    [409, text('shell.table.exportPending')],
+    [503, text('shell.table.exportTimeout')],
     [500, text('shell.table.exportFailed')],
   ])('shows its own message for an export answered with %i and saves nothing', async (status, message) => {
     stubExport(() => new Response(null, { status }))

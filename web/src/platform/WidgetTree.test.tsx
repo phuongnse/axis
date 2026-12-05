@@ -298,13 +298,13 @@ describe('WidgetTree', () => {
       renderTree([totals({ collapsed: true })])
 
       const section = screen.getByRole('region', { name: 'Totals' })
-      const show = within(section).getByRole('button', { name: 'Show section Totals' })
+      const show = within(section).getByRole('button', { name: text('shell.section.show', { title: 'Totals' }) })
       expect(show).toHaveAttribute('aria-expanded', 'false')
       expect(screen.queryByTestId('leaf')).not.toBeInTheDocument()
 
       await userEvent.click(show)
 
-      const hide = within(section).getByRole('button', { name: 'Hide section Totals' })
+      const hide = within(section).getByRole('button', { name: text('shell.section.hide', { title: 'Totals' }) })
       expect(hide).toHaveAttribute('aria-expanded', 'true')
       expect(screen.getByTestId('leaf')).toBeVisible()
       expect(section.querySelector(`#${hide.getAttribute('aria-controls')}`)).toContainElement(
@@ -313,7 +313,10 @@ describe('WidgetTree', () => {
 
       await userEvent.click(hide)
 
-      expect(screen.getByRole('button', { name: 'Show section Totals' })).toHaveAttribute('aria-expanded', 'false')
+      expect(screen.getByRole('button', { name: text('shell.section.show', { title: 'Totals' }) })).toHaveAttribute(
+        'aria-expanded',
+        'false',
+      )
       expect(screen.queryByTestId('leaf')).not.toBeInTheDocument()
     })
   })

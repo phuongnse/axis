@@ -1,4 +1,5 @@
 using Axis.Core.Tenancy;
+using Axis.Hosting.Problems;
 using Axis.Server.Http;
 
 namespace Axis.Server.Tenancy;
@@ -42,10 +43,10 @@ internal static class ReadOnlyTenant
 
     /// <summary>The <c>403</c> problem details with the <c>reason</c> <c>tenant-read-only</c>. The title never names the tenant.</summary>
     public static IResult Problem() =>
-        Results.Problem(
-            statusCode: StatusCodes.Status403Forbidden,
-            title: "This workspace is read-only.",
-            extensions: new Dictionary<string, object?> { ["reason"] = "tenant-read-only" });
+        ProblemAnswer.Of(
+            ProblemTypes.TenantReadOnly,
+            "This workspace is read-only.",
+            new Dictionary<string, object?> { ["reason"] = ProblemTypes.TenantReadOnly.Name });
 
     /// <summary>The route of the request as <c>METHOD pattern</c>, the form of <see cref="OpenWrites"/>.</summary>
     internal static string Key(HttpContext context) =>
