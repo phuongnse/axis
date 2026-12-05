@@ -2,16 +2,16 @@ import { DndContext } from '@dnd-kit/core'
 import { render, screen, within } from '@testing-library/react'
 import { theme } from 'antd'
 import { describe, expect, it } from 'vitest'
-import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { antThemeFor } from '../platform/antTheme'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
+import { platformCatalog, text } from '../test/texts'
 import { FormOutline } from './FormOutline'
 
 function renderOutline(draft: Record<string, unknown>, selected: string | null = null) {
   render(
     <ThemeModeProvider>
-      <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
+      <TextProvider catalogs={[platformCatalog]} development={false}>
         <DndContext>
           <FormOutline draft={draft} selected={selected} onSelect={() => {}} />
         </DndContext>
@@ -32,7 +32,7 @@ describe('FormOutline', () => {
     const rows = screen.getAllByTestId('studio-outline-section')
     const empty = within(rows[0]).getByTestId('studio-outline-empty-section')
     expect(rows[0]).toHaveAttribute('data-path', '/sections/0')
-    expect(empty).toHaveTextContent('Drop a field here')
+    expect(empty).toHaveTextContent(text('shell.studio.design.dropFieldHere'))
     expect(within(rows[1]).queryByTestId('studio-outline-empty-section')).toBeNull()
     expect(screen.getAllByTestId('studio-outline-empty-section')).toHaveLength(1)
   })
