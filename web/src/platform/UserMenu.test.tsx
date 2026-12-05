@@ -8,6 +8,7 @@ import type { CurrentUser } from './currentUser'
 import { assignLocation } from './navigation'
 import { avatarOf } from '../test/antd'
 import { expectNothingHappened } from '../test/nothingHappened'
+import { text } from '../test/texts'
 import { TextProvider } from './TextProvider'
 import { UserMenu } from './UserMenu'
 
@@ -177,7 +178,7 @@ describe('UserMenu', () => {
     renderMenu()
 
     expect(await screen.findByRole('button', { name: 'Author User' })).toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Studio' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: text('shell.appSwitcher.studio') })).not.toBeInTheDocument()
   })
 
   it('shows no sign-in button on the home page, which is the sign-in screen, when nobody is signed in', async () => {
@@ -201,7 +202,7 @@ describe('UserMenu', () => {
     stubServer(null)
     renderMenu()
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Sign in' }))
+    await userEvent.click(await screen.findByRole('button', { name: text('shell.account.signIn') }))
 
     expect(assignLocation).toHaveBeenCalledExactlyOnceWith(
       '/api/auth/sign-in?returnUrl=%2Fe2e%2Fnotes%3FpageSize%3D100',
@@ -213,7 +214,7 @@ describe('UserMenu', () => {
     renderMenu()
 
     await userEvent.click(await screen.findByRole('button', { name: 'Requester User' }))
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Sign out' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: text('shell.account.signOut') }))
 
     await waitFor(() => expect(assignLocation).toHaveBeenCalledExactlyOnceWith(signOutUrl))
     const [, init] = fetchMock.mock.calls.find(([input]) => input === '/api/auth/sign-out')!

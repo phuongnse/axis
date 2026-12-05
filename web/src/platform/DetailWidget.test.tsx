@@ -566,9 +566,12 @@ describe('DetailWidget', () => {
     renderDetail(noteWidget, { labelKey: 'notes.nav', to: '/e2e' })
 
     expect(await screen.findByTestId('record-not-found')).toHaveTextContent(
-      `${text('shell.record.notFound')} Go to Notes`,
+      `${text('shell.record.notFound')} ${text('shell.record.goToList', { page: 'Notes' })}`,
     )
-    expect(screen.getByRole('link', { name: 'Go to Notes' })).toHaveAttribute('href', '/e2e')
+    expect(screen.getByRole('link', { name: text('shell.record.goToList', { page: 'Notes' }) })).toHaveAttribute(
+      'href',
+      '/e2e',
+    )
     expect(screen.queryByTestId('detail')).toBeNull()
     expect(screen.queryByTestId('not-found')).toBeNull()
   })

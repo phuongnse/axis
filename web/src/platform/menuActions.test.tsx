@@ -140,13 +140,13 @@ describe('menuOf', () => {
 
   it('gives an entry the attributes of its action, such as its test id, and keeps its own label', () => {
     const { items } = menuOf(
-      [action('a', { attributes: { 'data-testid': 'entry-a', label: 'Other' } }), action('b')],
+      [action('a', { attributes: { 'data-testid': 'entry-a', label: 'Spare' } }), action('b')],
       text,
     )
     const { getByTestId } = render(<Menu items={items} />)
 
     expect(getByTestId('entry-a')).toHaveTextContent('text:test.a')
-    expect(getByTestId('entry-a')).not.toHaveTextContent('Other')
+    expect(getByTestId('entry-a')).not.toHaveTextContent('Spare')
   })
 })
 

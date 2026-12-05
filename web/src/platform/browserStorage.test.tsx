@@ -9,7 +9,7 @@ const storageApi = /\b(localStorage|sessionStorage|indexedDB)\b|document\.cookie
 
 function ChooseDark() {
   const { choose } = useThemeMode()
-  return <button onClick={() => choose('dark')}>Dark</button>
+  return <button onClick={() => choose('dark')}>Night</button>
 }
 
 describe('browser storage', () => {
@@ -48,7 +48,7 @@ describe('browser storage', () => {
         <ChooseDark />
       </ThemeModeProvider>,
     )
-    await userEvent.click(screen.getByRole('button', { name: 'Dark' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Night' }))
     storeLocale('vi')
     localStorage.setItem('axis.tenantExport', 'export-1')
     localStorage.setItem('axis.sidePanelWidth', '400')
