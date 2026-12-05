@@ -108,6 +108,8 @@ that a framed `studio` state fills the window down to the canvas's padding, is n
 follows a resize. It also proves that a dialog opened in the scrolled Entity state of `studio` shows inside the
 frame. It also proves that the `studio` preview's Settings page and its Entity state draw no panel, and that each
 part of them has no background, border, padding or radius.
+A shell state that clicks or types on mount, with `ClickOnMount` and `TypedOnMount`, acts anywhere in its frame,
+`data-preview-frame`, so it can act inside a dialog, which is drawn into the frame.
 A unit test compares the groups, the previews and the state captions of the cards table with `cardOrder.ts`
 and `previews.tsx`. The Shell group's rows link to [shell](shell.md#design-system-previews) for their states, which
 that page lists.

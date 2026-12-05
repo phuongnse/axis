@@ -127,7 +127,7 @@ be kept right.
   come from that list too. Configuration names no icon, so an action an author configures, such as a table widget's
   `navigate` or `startProcess`, has none. Remove and Delete are the trash icon in `dangerText`. Open in Studio is the
   export icon, and it stays a link with a real address, so Ctrl+click opens it in a new tab.
-- **Change value is the edit icon** _(planned, #5178)_. Its meaning is `change`, for a row action that replaces a write-only
+- **Change value is the edit icon**. Its meaning is `change`, for a row action that replaces a write-only
   value, such as a secret's.
 - **A row shows icons only, or one "…" menu**. A row, in a table or a list, never mixes icon
   buttons with a "…" menu. It shows only icon buttons when every action has an icon and the row has fewer than four.
@@ -141,7 +141,7 @@ be kept right.
   check. The controls show on every row, never only on hover, and each has its name as a tooltip.
 - **Opening a row.** A row opens from its identifying cell, a real link, so a row
   has no Edit icon, see [opening things](actions-and-controls.md#opening-things).
-- **A write-only row** _(planned, #5178)_. A row whose value is write-only cannot be opened, so it has a Change value…
+- **A write-only row**. A row whose value is write-only cannot be opened, so it has a Change value…
   action with the `change` meaning instead of a link, and it is the one exception to "no Edit icon", as a secret on the
   [account page](platform-pages.md#secrets) does.
 - **An empty table keeps its header**, with the
@@ -149,7 +149,7 @@ be kept right.
 - **Paging.** A long table pages. A table that edits a draft, such as Studio's seed grid and the entity designer's
   Fields, turns paging off with the view's `paging` option and shows every row with no pager, because a pager would
   move the row an author is editing. Studio's policy matrix, the tables of a module contract, the operator console's Tenant
-  table, the two licences lists, the account page's Authenticators and Sessions, the users page's Connected
+  table, the two licences lists, the account page's Authenticators, Sessions and Secrets, the users page's Connected
   apps, the tables of a process instance's page, apart from its History timeline, and the History of an AI request's
   page also show every row with no pager. Only a table that holds all its rows reads it.
 - **How many.** A paged table says what it shows of how many, as "1–20 of 143", with the numbers in the

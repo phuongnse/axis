@@ -23,7 +23,8 @@ export function ShellPreview() {
 
 /**
  * Waits until the shell draws an element matching `selector`, then runs `act` on it once, so a state opens, collapses or
- * types into it once.
+ * types into it once. It looks in the whole preview frame, `[data-preview-frame]`, not only in its own children, because
+ * a dialog is drawn into the frame, outside them, see docs/reference/widget-previews.md.
  */
 function useActOnMount(selector: string, act: (target: HTMLElement) => void) {
   const wrapper = useRef<HTMLDivElement>(null)
@@ -33,8 +34,9 @@ function useActOnMount(selector: string, act: (target: HTMLElement) => void) {
     if (!element) {
       return
     }
+    const frame = element.closest<HTMLElement>('[data-preview-frame]') ?? element
     const run = () => {
-      const target = element.querySelector<HTMLElement>(selector)
+      const target = frame.querySelector<HTMLElement>(selector)
       if (acted.current || !target) {
         return false
       }
@@ -50,7 +52,7 @@ function useActOnMount(selector: string, act: (target: HTMLElement) => void) {
         observer.disconnect()
       }
     })
-    observer.observe(element, { childList: true, subtree: true })
+    observer.observe(frame, { childList: true, subtree: true })
     return () => observer.disconnect()
   }, [selector, act])
   return wrapper
@@ -64,13 +66,17 @@ export function ClickOnMount({ selector, children }: { selector: string; childre
   return <div ref={wrapper}>{children}</div>
 }
 
-/** Types `text` after the value of the first input matching `selector` once the shell draws it, so a state shows a change. */
+/**
+ * Types `text` after the value of the first input or text area matching `selector` once the shell draws it, so a state
+ * shows a change. It may be in a dialog, see {@link useActOnMount}.
+ */
 export function TypedOnMount({ selector, text, children }: { selector: string; text: string; children: ReactNode }) {
   const type = useCallback(
     (target: HTMLElement) => {
-      const input = target as HTMLInputElement
-      // React tracks an input's value, so the native setter lets its input event read the change.
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, input.value + text)
+      const input = target as HTMLInputElement | HTMLTextAreaElement
+      // React tracks an input's value, so the element's own native setter, an input's or a text area's, lets its input
+      // event read the change.
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!.call(input, input.value + text)
       input.dispatchEvent(new Event('input', { bubbles: true }))
     },
     [text],
