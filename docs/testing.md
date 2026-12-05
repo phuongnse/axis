@@ -131,8 +131,15 @@ These rules keep the tests reliable, and `scripts/lint.sh` enforces the ones a m
       `const key: TextKey = '…'`, then `[key]: '…'`, as `web/src/App.test.tsx` does. The rule does not
       check a key held in a variable. That constant is the documented way to write an override, not an
       exception to the rule.
-- **Errors by type.** _(planned, #5481)_ A .NET test checks a problem answer by its `type`, not its
-  title, through a shared assertion that prints the whole answer when it fails.
+- **Errors by type.** A .NET test checks a problem answer by its `type`, not its title, as D176 agrees, so
+  a reworded title changes no test. `ProblemAssert.HasTypeAsync(response, type)` in
+  `tests/Axis.Hosting.Tests/ProblemAssert.cs` checks that the status is the type's status, that the media type
+  is `application/problem+json` and that `type` is the type's URI. A failure shows the expected and actual
+  status, media type and type, and the whole body. The method returns the parsed body, so a test can check
+  `errors` or extensions. `RecordApiFixture.ReadProblemAsync(response, type)` also checks that the answer
+  leaks nothing. A test that checks a title's wording on purpose says why in a comment.
+  - **Title checks refused.** _(planned, #5481)_ Lint refuses a .NET test that compares a problem's title
+    outside a list of wording checks.
 - **Waits.** A test waits for a state through the shared helpers of its runner,
   never for a time. In every .NET test project, waits go through `Polling`. `scripts/lint.sh` runs
   `scripts/check-test-waits.mjs`, which refuses `Task.Delay` and `Thread.Sleep` in every `.cs` file under

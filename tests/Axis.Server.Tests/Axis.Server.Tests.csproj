@@ -24,6 +24,7 @@
     <Compile Include="..\Axis.Configuration.Tests\SamplePackages.cs" Link="SamplePackages.cs" />
     <Compile Include="..\Axis.Configuration.Tests\SampleModules.cs" Link="SampleModules.cs" />
     <Compile Include="..\Axis.Configuration.Tests\JsonAssert.cs" Link="JsonAssert.cs" />
+    <Compile Include="..\Axis.Hosting.Tests\ProblemAssert.cs" Link="ProblemAssert.cs" />
     <Compile Include="..\Axis.Expressions.Tests\Fuzz.cs" Link="Fuzz.cs" />
   </ItemGroup>
 
