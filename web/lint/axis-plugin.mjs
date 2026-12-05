@@ -1,8 +1,8 @@
 // Axis's lint rules, run by oxlint through `jsPlugins`. The rules for the SPA's source are on in
 // web/.oxlintrc.json, which includes no-compound-boolean-assertion for the Vitest files. The rules for the end-to-end
 // tests, exact-locators, platform-texts and wait-for-state, are on in tests/e2e/.oxlintrc.json. platform-texts is also
-// on for the Vitest files and src/test/ in web/.oxlintrc.json, with its own baseline. no-platform-text-catalogue is on
-// for the same files, with no baseline.
+// on for the Vitest files and src/test/ in web/.oxlintrc.json, with a baseline of the texts those tests still write out.
+// no-platform-text-catalogue is on for the same files, with no baseline.
 //
 // They are written against ESLint's rule API only, so ESLint can run them if oxlint's JS plugins change.
 // Each rule reads the syntax tree, so a comment or a string that names a forbidden call is not reported.

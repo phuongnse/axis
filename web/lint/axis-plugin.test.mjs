@@ -573,15 +573,7 @@ describe('axis/platform-texts', () => {
   const goTo = english['shell.record.goToList']
   const rule = 'axis(platform-texts)'
   const file = 'a.spec.ts'
-  const baselineFile = path.join(folder, 'platform-texts-baseline.json')
-  const reported = (source, baseline) => {
-    writeFileSync(baselineFile, JSON.stringify(baseline ?? {}))
-    return lint(source, {
-      rules: { 'axis/platform-texts': ['error', { baseline: baselineFile }] },
-      extension: 'ts',
-      name: file,
-    })
-  }
+  const reported = (source) => lint(source, { rules: { 'axis/platform-texts': 'error' }, extension: 'ts', name: file })
 
   it('reports a platform text as a getByRole name and in toHaveText', () => {
     const source = [
@@ -628,37 +620,31 @@ describe('axis/platform-texts', () => {
     expect(reported(`page.getByText(\`${home} \${x}\`, { exact: true })\n`)).toEqual([])
   })
 
-  it('accepts a listed text, and refuses one the baseline does not list', () => {
-    const source = `page.getByText('${home}', { exact: true })\npage.getByText('${goTo}', { exact: true })\n`
-    expect(reported(source, { [file]: [home, goTo] })).toEqual([])
-    expect(reported(source, { [file]: [home] })).toEqual([`${rule}:2`])
-    expect(reported(source, { 'b.spec.ts': [home, goTo] })).toEqual([`${rule}:1`, `${rule}:2`])
+  it('refuses every platform text with the plain error setting', () => {
+    const source = `page.getByText('${home}', { exact: true })\n`
+    expect(reported(source)).toEqual([`${rule}:1`])
   })
 
-  it('reports a listed text that the file no longer uses', () => {
-    const source = `page.getByText('${home}', { exact: true })\n`
-    expect(reported(source, { [file]: [home, goTo] })).toEqual([`${rule}:1`])
-    expect(reported("page.getByText(text('shell.nav.home'), { exact: true })\n", { [file]: [home] })).toEqual([
-      `${rule}:1`,
-    ])
-  })
-
-  it('keys a file by its path from the baseline, with / separators', () => {
-    mkdirSync(path.join(folder, 'specs'), { recursive: true })
-    const source = `page.getByText('${home}', { exact: true })\n`
-    writeFileSync(baselineFile, JSON.stringify({ 'specs/b.spec.ts': [home] }))
-    const rules = { 'axis/platform-texts': ['error', { baseline: baselineFile }] }
-    expect(lint(source, { rules, extension: 'ts', name: 'specs/b.spec.ts' })).toEqual([])
-    expect(lint(source, { rules, extension: 'ts', name: 'specs/c.spec.ts' })).toEqual([`${rule}:1`])
-  })
-
-  it('refuses every platform text with no baseline option', () => {
-    const source = `page.getByText('${home}', { exact: true })\n`
-    expect(lint(source, { rules: { 'axis/platform-texts': 'error' }, extension: 'ts' })).toEqual([`${rule}:1`])
+  it('refuses a platform text in a spec and in a helper, with the config of tests/e2e', () => {
+    const source = `export const a = (page) => page.getByText('${home}', { exact: true })\n`
+    const copy = path.join(folder, 'e2e-texts')
+    mkdirSync(path.join(copy, 'specs'), { recursive: true })
+    const configFile = path.join(copy, '.oxlintrc.json')
+    // The copy sits outside tests/e2e, so the plugin is named by its path.
+    writeFileSync(configFile, JSON.stringify(readConfig(path.join(webRoot, '../tests/e2e/.oxlintrc.json'))))
+    writeFileSync(path.join(copy, 'specs/a.spec.ts'), source)
+    writeFileSync(path.join(copy, 'helper.ts'), source)
+    const run = (file) =>
+      JSON.parse(
+        spawnSync(oxlint, ['-c', configFile, '--format', 'json', file], { cwd: copy, encoding: 'utf8' }).stdout,
+      ).diagnostics.map((diagnostic) => diagnostic.code)
+    expect(run('specs/a.spec.ts')).toEqual([rule])
+    expect(run('helper.ts')).toEqual([rule])
   })
 
   describe('in a Vitest test', () => {
     const testFile = 'a.test.tsx'
+    const baselineFile = path.join(folder, 'platform-texts-baseline.json')
     const reportedInTest = (source, baseline) => {
       writeFileSync(baselineFile, JSON.stringify(baseline ?? {}))
       return lint(source, {
@@ -711,6 +697,15 @@ describe('axis/platform-texts', () => {
     it('reports a listed text that the test no longer uses', () => {
       const source = `screen.getByLabelText('${home}')\n`
       expect(reportedInTest(source, { [testFile]: [home, goTo] })).toEqual([`${rule}:1`])
+    })
+
+    it('keys a file by its path from the baseline, with / separators', () => {
+      mkdirSync(path.join(folder, 'src'), { recursive: true })
+      const source = `screen.getByLabelText('${home}')\n`
+      writeFileSync(baselineFile, JSON.stringify({ 'src/b.test.tsx': [home] }))
+      const rules = { 'axis/platform-texts': ['error', { baseline: baselineFile }] }
+      expect(lint(source, { rules, extension: 'tsx', name: 'src/b.test.tsx' })).toEqual([])
+      expect(lint(source, { rules, extension: 'tsx', name: 'src/c.test.tsx' })).toEqual([`${rule}:1`])
     })
 
     it('reports a platform text in a shared helper under src/test/', () => {
