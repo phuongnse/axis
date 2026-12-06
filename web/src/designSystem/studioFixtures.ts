@@ -415,7 +415,7 @@ const typicalReleases = {
       actor: '3f8e9d0c-1b2a-4c3d-8e4f-5a6b7c8d9e0f',
       actorName: 'Alex Morgan',
       label: 'Approval step',
-      note: null,
+      note: 'Adds the approval step to purchase requests, so a manager approves every request over the spending limit before it is ordered.',
       requestId: null,
       offStandard: false,
       relaxed: [],

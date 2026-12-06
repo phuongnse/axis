@@ -347,6 +347,7 @@ describe('TaskPage', () => {
         .getAllByRole('term')
         .map((term) => term.textContent),
     ).toEqual([text('shell.tasks.subject'), text('shell.tasks.dueAt')])
+    expect(within(facts).getAllByRole('term')[0].closest('dl')).toHaveStyle({ display: 'flex', flexWrap: 'wrap' })
     expect(within(facts).getByRole('link', { name: 'PR-2026-00042' })).toHaveAttribute(
       'href',
       `/e2e/requests/${subjectId}`,

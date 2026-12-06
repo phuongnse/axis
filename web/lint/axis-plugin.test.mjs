@@ -1024,6 +1024,11 @@ describe('the rules of web/.oxlintrc.json', () => {
     expect(run('src/pages/Page.tsx')).toEqual([])
   })
 
+  it('refuses a Descriptions imported from antd, since a list of facts is a TermList', () => {
+    const source = "import { Descriptions } from 'antd'\nconst a = 1\n"
+    expect(lint(source, { config: realConfig, extension: 'ts' })).toEqual(['eslint(no-restricted-imports):1'])
+  })
+
   it('reports Object.assign, DOMParser and a Table imported from antd', () => {
     const source = "import { Table } from 'antd'\nObject.assign({}, a)\nnew DOMParser()\n"
     expect(lint(source, { config: realConfig, extension: 'ts' }).sort()).toEqual([

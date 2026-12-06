@@ -26,6 +26,7 @@ import { EmptyDash } from './EmptyValue'
 import { EmptyState } from './EmptyState'
 import { StartFromField } from './StartFromField'
 import { StepsBar } from './StepsBar'
+import { TermList } from './TermList'
 import { TextProvider } from './TextProvider'
 import { platformCatalog } from '../test/texts'
 
@@ -130,6 +131,23 @@ const widgets: Record<string, ReactElement> = {
   CardPage: <CardPage title="Sign in">Body</CardPage>,
   StepsBar: <StepsBar titles={['Account', 'Team']} current={0} />,
   Announcement: <Announcement>Saved</Announcement>,
+  'TermList with one fact to a row': (
+    <TermList
+      terms={[
+        { key: 'record', term: 'Parcel', value: 'Laptop' },
+        { key: 'owner', term: 'Owner', value: 'Mai' },
+      ]}
+    />
+  ),
+  'TermList as a strip': (
+    <TermList
+      row
+      terms={[
+        { key: 'record', term: 'Parcel', value: 'Laptop' },
+        { key: 'owner', term: 'Owner', value: 'Mai' },
+      ]}
+    />
+  ),
 }
 
 // Named widgets draw inside a vertical form, where the form gives the space between its fields.

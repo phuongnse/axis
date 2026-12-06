@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
@@ -57,6 +57,7 @@ describe('CellPage', () => {
     renderPage()
 
     const overview = await screen.findByTestId('cell-overview')
+    expect(within(overview).getAllByRole('term')[0].closest('dl')).toHaveStyle({ display: 'flex', flexWrap: 'wrap' })
     expect(overview).toHaveTextContent('vn-1')
     expect(overview).toHaveTextContent('vn')
     expect(overview).toHaveTextContent('12 of 50')
@@ -90,6 +91,7 @@ describe('CellPage', () => {
     renderPage()
 
     const check = await screen.findByTestId('cell-restore-check')
+    expect(check.closest('div')).toHaveStyle({ flex: '1 0 100%' })
     expect(check).toHaveTextContent(
       text('shell.cell.overview.restoreCheck.passed', {
         tenant: 'acme',

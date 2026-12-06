@@ -270,18 +270,18 @@ These rules hold for every Ant Design form in the SPA and in the identity provid
 A list of facts, each a term over its value, is only read. Its rules sit apart from a form's inputs, which stay under
 [fields](#fields).
 
-- **One widget for facts** _(planned, #5888)_. Every list of read-only facts is drawn by `TermList`, never by Ant
+- **One widget for facts** . Every list of read-only facts is drawn by `TermList`, never by Ant
   Design's `Descriptions`, see [which widget](shared-widgets.md#which-widget).
-- **A strip of facts** _(planned, #5888)_. Short facts that head or describe a page or section, such as a process
+- **A strip of facts** . Short facts that head or describe a page or section, such as a process
   instance's, a release's or a task's, sit in one line through `TermList`'s `row`. Each fact is as wide as its content,
   `spacing-xl` apart. The strip wraps onto a new line `spacing-md` below when the line is full.
-- **One fact to a row** _(planned, #5888)_. Facts with a block value, such as `ValueTable`, `BodyView`, `CodeBlock` or
+- **One fact to a row** . Facts with a block value, such as `ValueTable`, `BodyView`, `CodeBlock` or
   `CopyableValue`, facts in a narrow region such as a `SidePanel` or a `medium` dialog, and a detail widget's fields
   each get a row of their own on `ColumnGrid`. A detail widget's fields keep the column widths of their section. Two
   facts share a row only when they belong together, such as a start and an end date.
-- **A prose fact in a strip** _(planned, #5888)_. A long or prose fact, such as a release's Note or a cell's Restore
+- **A prose fact in a strip** . A long or prose fact, such as a release's Note or a cell's Restore
   check, sets `full` on its `Term` and takes a full line of its own beneath the short facts, in the same list.
-- **A long value wraps** _(planned, #5888)_. A long unbroken value wraps, through `overflowWrap: 'anywhere'`, instead of
+- **A long value wraps** . A long unbroken value wraps, through `overflowWrap: 'anywhere'`, instead of
   running past the edge of its fact. This holds in a strip and with one fact to a row.
 
 ## Messages

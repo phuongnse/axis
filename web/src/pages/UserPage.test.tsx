@@ -107,6 +107,10 @@ describe('UserPage', () => {
     const email = within(within(page).getByTestId('user-email'))
     expect(email.getByText(text('shell.users.email'), { selector: 'dt' })).toBeVisible()
     expect(email.getByText('ann@axis.local', { selector: 'dd' })).toBeVisible()
+    expect(email.getByText(text('shell.users.email'), { selector: 'dt' }).closest('dl')).toHaveStyle({
+      display: 'flex',
+      flexWrap: 'wrap',
+    })
     expect(fetchMock.mock.calls.map(([input]) => input)).toContain('/api/users/u1/roles')
     expect(within(roleRow(page, 'buyer')).getByText(text('shell.users.roles.given'))).toBeVisible()
     expect(

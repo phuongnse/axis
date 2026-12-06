@@ -786,6 +786,7 @@ function StudioWorkspace() {
                       <SectionParts>
                         <SectionPart testName="facts">
                           <TermList
+                            row
                             terms={[
                               { key: 'module', term: t('shell.studio.module'), value: selectedModuleItem.module },
                             ]}

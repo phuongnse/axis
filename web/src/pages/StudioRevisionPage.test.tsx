@@ -84,6 +84,10 @@ describe('StudioRevisionPage', () => {
 
     await screen.findByTestId('studio-section-facts')
     expect(fact(text('shell.studio.history.who')).getByText('Linh Nguyen')).toBeVisible()
+    expect(within(screen.getByTestId('studio-section-facts')).getAllByRole('term')[0].closest('dl')).toHaveStyle({
+      display: 'flex',
+      flexWrap: 'wrap',
+    })
     // /api/me has answered once the page stays without a link.
     await vi.waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/me', expect.anything()))
     expect(screen.queryByRole('link')).not.toBeInTheDocument()
