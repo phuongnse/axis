@@ -114,8 +114,8 @@ export function StudioAuthoringRequestResult({
   }
 
   const { checks, review } = result
-  // A passed review stores no text, so it has no summary. A review with findings shows its own text.
-  const reviewSummary = review === null ? null : review.summaryKey === null ? review.findings : t(review.summaryKey)
+  // A passed review shows no summary. A review that asked for changes shows its own summary.
+  const reviewSummary = review === null ? null : review.summaryKey === null ? review.summary : t(review.summaryKey)
   return (
     <Flex vertical gap={spacing.sm} data-testid="studio-ai-request-result">
       {checks !== null && (

@@ -9,7 +9,7 @@
 # sends it. It sits on the internal network runners, which only the worker shares, and publishes no port. The purchase request
 # approval calls `payment-terms` in its `assignPaymentDueDate` step.
 # NexKit's engine runs beside the agent host, from NexKit's pinned image. It sits on the internal network engine, which only
-# the agent host shares, and publishes no port.
+# the agent host and the server share, and publishes no port.
 # Mailpit, a local mail server, keeps every email the worker sends. Its web page is at http://localhost:8025.
 # All six ports are published on 127.0.0.1 only. AXIS_SERVER_PORT (default 5206),
 # AXIS_POSTGRES_PORT (default 5432), AXIS_KEYCLOAK_PORT (default 8080), AXIS_PURCHASING_PORT
@@ -78,6 +78,11 @@ services:
 
   server:
     build: .
+    # The server shares the internal network engine with NexKit's engine, which Studio's routes call through Ai:EngineUrl, the default
+    # http://engine:8080. No route calls it yet.
+    networks:
+      - default
+      - engine
     depends_on:
       postgres:
         condition: service_healthy
@@ -264,10 +269,10 @@ services:
 
   # NexKit's engine, from NexKit's pinned image, which is not an image Axis builds. The image starts `nexkit-engine serve` on
   # port 8080 of its container, as the user 65534, and the engine needs no setting. It sits only on the internal network
-  # engine that the agent host shares, and publishes no port, see
+  # engine that the agent host and the server share, and publishes no port, see
   # docs/reference/installation-on-premises.md#on-premises and D171. The image has no curl, so it has no health check.
   engine:
-    image: ghcr.io/phuongnse/nexkit-engine:7.1.0
+    image: ghcr.io/phuongnse/nexkit-engine:7.1.1
     read_only: true
     tmpfs:
       - /tmp
@@ -305,7 +310,7 @@ services:
       start_period: 5s
 
 # Internal, so the package host has no route out and nothing outside the stack reaches it. The same holds for the network
-# engine, which only the agent host and NexKit's engine share.
+# engine, which only the server, the agent host and NexKit's engine share.
 networks:
   runners:
     internal: true

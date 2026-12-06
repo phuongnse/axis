@@ -30,7 +30,7 @@ public sealed class AgentCheckingTests(KeycloakFixture keycloak, PostgreSqlFixtu
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
     [Fact]
-    public async Task An_approved_request_that_passes_every_check_records_them_is_reviewed_and_a_review_that_answers_PASSED_makes_it_ready_and_the_read_route_answers_both()
+    public async Task An_approved_request_that_passes_every_check_records_them_is_reviewed_and_a_review_that_passes_makes_it_ready_and_the_read_route_answers_both()
     {
         using var client = await _realm.SignInAsync();
         var id = await SendAsync(client);
@@ -45,7 +45,7 @@ public sealed class AgentCheckingTests(KeycloakFixture keycloak, PostgreSqlFixtu
                 ModelStopReason.ToolUse,
                 new ModelTokens(100, 20)),
             new ModelAnswer([new ModelText("Done.")], ModelStopReason.EndTurn, new ModelTokens(30, 10)),
-            Answer("PASSED\nThe draft does the request."),
+            ReviewAnswer(),
         ]);
         await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
         await host.StartAsync(CancellationToken);

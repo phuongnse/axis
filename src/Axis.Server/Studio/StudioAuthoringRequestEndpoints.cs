@@ -25,7 +25,8 @@ namespace Axis.Server.Studio;
 /// The routes of an application's authoring requests, see <c>docs/reference/authoring-requests.md#routes</c>.
 /// <c>POST /api/studio/apps/{application}/authoring-requests</c> stores a request in the <c>planning</c> state in the database of
 /// the tenant of the host and answers 202 with the request and a <c>Location</c> for <c>GET .../authoring-requests/{id}</c>.
-/// The checks run in this order: session (401), author role (403), in a cell the tenant's <c>authoringRequests</c> quota
+/// The checks run in this order: session (401), author role (403), the tenant's AI authoring switch (403 <c>no-grant</c>, see
+/// <c>docs/reference/user-administration.md#ai-authoring</c>), in a cell the tenant's <c>authoringRequests</c> quota
 /// (403 <c>quota-exceeded</c>), the application (404), a manifest with a UUID <c>id</c> (409), the content type (415), then the body
 /// (400), which is <c>{ text, autoAccept? }</c> with a <c>text</c> of up to 4000 characters. Then the send gets the agent host's token for
 /// the author, see <c>docs/reference/authoring-requests.md#acting-for-the-author</c>, before the transaction and the quota lock, so a bad
@@ -138,6 +139,7 @@ internal static class StudioAuthoringRequestEndpoints
         TenantDatabase database,
         TenantQuotas quotas,
         ITenantContextAccessor tenants,
+        ITenantCatalog catalog,
         IAuthorTokenExchange exchange,
         SensitiveValues values,
         ILoggerFactory loggers)
@@ -145,6 +147,12 @@ internal static class StudioAuthoringRequestEndpoints
         if (await StudioEndpoints.RefuseAsync(httpContext, options) is { } refusal)
         {
             return refusal;
+        }
+
+        // The tenant's AI authoring switch comes before the quota and the application, so a send that is off reads neither.
+        if (!StudioEndpoints.AiAuthoringOn(catalog, tenants))
+        {
+            return StudioEndpoints.Problem(ProblemTypes.NoGrant, "AI authoring is off in this tenant.");
         }
 
         var cancellationToken = httpContext.RequestAborted;

@@ -320,6 +320,39 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
     internal static ModelAnswer Answer(string text, int inputTokens = 0, int outputTokens = 0) =>
         new([new ModelText(text)], ModelStopReason.EndTurn, new ModelTokens(inputTokens, outputTokens));
 
+    // The answer of a review step that fits the review's shape. It has one criterion for each of the plan's checks and each of Axis's checklist items met. A
+    // blocking review has one blocking finding and the outcome findings. Otherwise the review passes, with a suggestion in its findings when one is given.
+    internal static ModelAnswer ReviewAnswer(
+        bool blocking = false,
+        IReadOnlyList<string>? checks = null,
+        string? suggestion = null,
+        int inputTokens = 0,
+        int outputTokens = 0,
+        Action<JsonObject>? change = null)
+    {
+        var findings = new JsonArray();
+        if (blocking)
+        {
+            findings.Add(new JsonObject { ["severity"] = "blocking", ["text"] = "The scenario for the finance review is missing.", ["file"] = "scenarios/finance.json", ["path"] = null });
+        }
+
+        if (suggestion is not null)
+        {
+            findings.Add(new JsonObject { ["severity"] = "suggestion", ["text"] = suggestion, ["file"] = null, ["path"] = null });
+        }
+
+        var answer = new JsonObject
+        {
+            ["outcome"] = blocking ? "findings" : "passed",
+            ["summary"] = blocking ? "The draft misses a scenario." : "The draft does the request.",
+            ["findings"] = findings,
+            ["criteria"] = new JsonArray([.. (checks ?? []).Select(check => (JsonNode)new JsonObject { ["check"] = check, ["outcome"] = "met", ["note"] = null })]),
+            ["checklist"] = new JsonArray([.. PlanShape.ChecklistItems.Select(item => (JsonNode)new JsonObject { ["item"] = item, ["outcome"] = "met", ["note"] = null })]),
+        };
+        change?.Invoke(answer);
+        return Answer(answer.ToJsonString(), inputTokens, outputTokens);
+    }
+
     internal static JsonElement Json(string json)
     {
         using var document = JsonDocument.Parse(json);

@@ -20,8 +20,11 @@ client. A cookie carried to another tenant's host must not act there.
 - **A session belongs to one tenant.** On another tenant's host it is no session.
 - **Roles are read at sign-in,** from the roles claim.
 - **Application content needs a session.** Only what the shell needs before sign-in stays open.
-- **CSRF by a header.** Every write under `/api` carries `X-Axis-Csrf: 1`, or gets `403`, besides the
-  JSON content type and the SameSite cookie. There is no antiforgery token.
+- **CSRF by a header.** Every write under `/api` that relies on the session cookie carries
+  `X-Axis-Csrf: 1`, or gets `403`, besides the JSON content type and the SameSite cookie. There is
+  no antiforgery token. A request that carries a bearer token and no cookie needs no header, because
+  a browser cannot attach a bearer token by itself. The exempt kinds are listed in
+  [the CSRF header rule](../reference/security.md#csrf-header).
 - **A development realm** with users of fixed ids, committed and never valid outside development and
   the tests.
 - **The actor is the session's user id.** Audit records keep no display name

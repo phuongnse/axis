@@ -25,8 +25,9 @@ installation chooses either.
   529, the call waits as `Retry-After` asks, at most 60 seconds, or 1, 2 and 4 seconds, and tries
   again. After four attempts, or on any other error, it fails with a message that names the binding
   and the status code, never the response body or a header.
-- **Tokens.** Each call reports its input and output tokens and writes one log line with the binding,
-  the model and the tokens.
+- **Tokens.** Each call reports its input, cached and output tokens and writes one log line with the binding,
+  the model and the input and output tokens. The input counts its cached tokens too. Only `anthropic` reports
+  cached tokens, as its cache reads, and `openai-compatible` reports 0.
 - **Tests.** A scripted adapter replays recorded answers for every binding, for the request loop's
   tests and the journey. The host refuses to register it outside Development and Testing. A started
   agent host uses it when `Ai:ScriptedAnswersFile` names a file of answers.
@@ -43,17 +44,17 @@ The agent host reads these settings:
 | `Ai:DefaultBinding`                  | The binding requests use. With no value, AI authoring is off and Studio shows no request panel. The server reads only whether it has a value, for `studioAi` |
 | `Ai:ReviewBinding`                   | The binding of the review session. Empty uses the request's binding, or else the default binding       |
 | `Ai:AllowTenantKeys`                 | Whether a tenant may bring its own key, `false` by default. The server and the agent host read it      |
-| `Ai:FixRounds`                       | Fix rounds per request, 3 by default, see [budgets](authoring-requests.md#budgets)                     |
-| `Ai:RequestTokenBudget`              | Tokens per request, 2,000,000 by default, see [budgets](authoring-requests.md#budgets)                 |
-| `Ai:RequestTimeout`                  | Time per request after the plan's approval, 30 minutes by default, see [budgets](authoring-requests.md#budgets) |
-| `Ai:EngineUrl`                       | The address of NexKit's engine, `nexkit-engine serve`, `http://engine:8080` by default, see [authoring requests on NexKit's engine](authoring-request-engine.md#the-calls) |
+| `Ai:FixRounds`                       | Fix rounds per request, 3 by default, see [budgets](authoring-requests.md#budgets). The server reads it too, for the policies it sends the engine |
+| `Ai:RequestTokenBudget`              | Tokens per request, 2,000,000 by default, see [budgets](authoring-requests.md#budgets). The server reads it too |
+| `Ai:RequestTimeout`                  | Time per request after the plan's approval, 30 minutes by default, see [budgets](authoring-requests.md#budgets). The server reads it too |
+| `Ai:EngineUrl`                       | The address of NexKit's engine, `nexkit-engine serve`, `http://engine:8080` by default, see [authoring requests on NexKit's engine](authoring-request-engine.md#the-calls). The server reads it too, and in Helm both pods set `http://127.0.0.1:8080` |
 | `Ai:ScriptedAnswersFile`             | A JSON file of recorded answers, each shaped as a Messages API response. With it, every binding replays them in order. Development and Testing only |
 | `Ai:HostKeyFile`                     | A file that holds the agent host's own private key, an EC P-256 key in PEM form, or with `KeyService:Kind` set the wrapped key that `platform key wrap --purpose agent-host-key` prints. Optional, and read only with `Ai:DefaultBinding` set. See [AI settings](host-settings.md#ai-settings) |
 
 - **Bad values.** An unknown kind, a missing model, a key file that cannot be read, a
   `MaxOutputTokens` that is not a whole number of at least 1, a default or review binding that names
   no binding, an `Ai:FixRounds` that is not a whole number of at least 0, an `Ai:RequestTokenBudget` that is not a whole number of at least 1, an
-  `Ai:RequestTimeout` that is not a positive time span, or an `Ai:EngineUrl` that is not an absolute http or https URL stops the agent host's start and names the setting, never a value. An `Ai:ScriptedAnswersFile` outside Development and Testing, or one that names a file that cannot be read or that holds no array of answers, also stops the start and names the setting, never the path. So does an `Ai:HostKeyFile` that names a file that cannot be read or that holds no EC P-256 private key, with AI authoring on. An `Ai:AllowTenantKeys`
+  `Ai:RequestTimeout` that is not a positive time span, or an `Ai:EngineUrl` that is not an absolute http or https URL stops the agent host's start and the server's start, and names the setting, never a value. An `Ai:ScriptedAnswersFile` outside Development and Testing, or one that names a file that cannot be read or that holds no array of answers, also stops the start and names the setting, never the path. So does an `Ai:HostKeyFile` that names a file that cannot be read or that holds no EC P-256 private key, with AI authoring on. An `Ai:AllowTenantKeys`
   that is not `true` or `false` stops the server's start in the same way, and the agent host's start
   with AI authoring on.
 - **Secrets.** A key is read from its file at start, kept in memory only, and never logged, sent to a
@@ -76,9 +77,31 @@ the engine's runner contract, so the engine never sees a key.
 - **How it runs.** It runs the session through [the request's binding](#bindings), on [the author's own key](#a-persons-own-key),
   with each stage's tools as [the states](authoring-requests.md#states) give them. The budget of the action is the
   [budgets](authoring-requests.md#budgets) of the request.
-- **What it answers.** It answers `output`, `tokens` (input, cached and output), `seconds`, `limit` with its reset,
-  `transient`, `timedOut`, `noResult`, `error`, `session`, `untrusted` and `changeVersion`. A rate limit the
-  [retries](#bindings) cannot wait out is `limit`, which pauses the request until its reset.
+- **What it answers.** It answers `output`, `tokens` (input, cached and output), `seconds`, `session` and
+  `changeVersion`, and at most one of `limit` with its reset, `transient`, `timedOut`, `noResult` or `error`. The
+  `tokens` input leaves out the cached tokens. It answers `session` as the action gave it, and never `untrusted`
+  or `upToDate`, because the draft has no base. The author's token is the agent host's identity.
+- **Which tools.** The plan stage gets the seven read tools and `propose_plan`. The change and the fix stages get
+  the draft tools. The review stage gets the five read tools and `diff_draft`. A call to any other tool gets a tool
+  error and never reaches the MCP server.
+- **What each stage answers.** The plan stage answers the title and the plan as `propose_plan` checks them. The
+  review stage answers the review in [its shape](authoring-requests.md#states), with `open`. The change and the fix
+  stages answer the model's last text. Any other answer from the plan or the review stage is `noResult`. Every
+  action starts a new conversation.
+- **The version.** The change and the fix stages answer the draft's tip, read once with `diff_draft` after the
+  session. The plan and the review stages answer the version they were given. The change stage makes or reuses the
+  request's draft. The fix stage needs a draft that is already stored, and has `noResult` without one.
+- **The first message.** It is the engine's prompt. In a fix round it starts with the checks in `diagnose` and what
+  failed in them, and the prompt follows. The model has written nothing at that point.
+- **How a session ends.** The budget's time used up is `timedOut`. The budget's model calls or tokens used up, an
+  answer cut off at the output limit, no valid output, a missing draft and an application the author can no longer
+  list are `noResult`. A provider that cannot be reached, a status of 500 or more and an MCP server that did not
+  answer as expected are `transient`. A 429 or a 529 after the [retries](#bindings) is `limit`. Any other failure of
+  the provider or the binding, an unknown stage and an access that does not match the stage are `error`, and the
+  last two call no model.
+- **The reset.** The reset of `limit` is the time of the last answer plus its `Retry-After`, in seconds or as a
+  date, with no cap. Without `Retry-After` it is 60 seconds after that answer, the longest the retries ever wait.
+  The answer holds no key.
 - **No key leaves the host.** The key is read for the call only, as [secrets](#bindings) say, and the engine's state,
   its prompts and its answers hold none.
 
@@ -115,8 +138,8 @@ Where `Ai:AllowTenantKeys` is on, a tenant may pay for its own model use.
 
 - **No tenant key** _(planned for M35)_. A tenant has no model key. `Ai:AllowTenantKeys`, `Ai:ReviewBinding`,
   the model key routes, the key controls of the Model key section and threats P141 to P143 go, because each
-  author's own key pays, see [a person's own key](#a-persons-own-key). The [Model key section](platform-pages.md#model-key)
-  stays as the AI authoring switch.
+  author's own key pays, see [a person's own key](#a-persons-own-key). The AI authoring switch has
+  [its own section](platform-pages.md#ai-authoring) of the users page.
 - **The key.** A tenant administrator sets, changes and removes the tenant's own key through the
   [model key routes](user-administration.md#the-tenants-model-key). It is kept as the tenant secret
   `model_key`, encrypted as other tenant secrets are, see

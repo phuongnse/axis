@@ -49,7 +49,7 @@ that work:
 | `studioDeveloper`              | True when `studio` is true, the user also holds the developer role and the tenant's application packages switch is on                                       | Show New package…                                               |
 | `studioPreviewHost`            | The first host of the served tenant whose `PreviewOf` is the session's tenant, else `null`, and `null` when `studio` is false                               | Show Preview, only when it is set                               |
 
-- **The tenant's setting** _(planned for M35)_. `studioAi` is also false while the tenant's [AI authoring](user-administration.md#ai-authoring) setting is off.
+- **The tenant's setting.** `studioAi` is also false while the tenant's [AI authoring](user-administration.md#ai-authoring) setting is off.
 
 `studioPreviewHost` names a host and no port, so Studio takes the port and the protocol from its own
 page.

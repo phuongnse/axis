@@ -14,7 +14,7 @@ internal static class DraftWork
     /// <summary>The most model calls one working or fix step makes.</summary>
     internal const int MaxModelCalls = 50;
 
-    private static readonly HashSet<string> _tools = new(StringComparer.Ordinal)
+    internal static IReadOnlySet<string> Tools { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
         "read_reference",
         "list_resources",
@@ -62,7 +62,7 @@ internal static class DraftWork
         string firstMessage,
         CancellationToken cancellationToken)
     {
-        var tools = await ModelLoop.ListToolsAsync(context, _tools, cancellationToken);
+        var tools = await ModelLoop.ListToolsAsync(context, Tools, cancellationToken);
         var binding = context.Request.Binding ?? settings.DefaultBinding!;
         var model = await adapters.ForAsync(context.TenantId, binding, cancellationToken);
         var loop = await ModelLoop.RunAsync(
@@ -73,7 +73,7 @@ internal static class DraftWork
             tools,
             MaxModelCalls,
             settings.MaxOutputTokensOf(binding),
-            (call, token) => DraftToolPolicy.AnswerAsync(context, state, _tools, application, draft, call, token),
+            (call, token) => DraftToolPolicy.AnswerAsync(context, state, Tools, application, draft, call, token),
             cancellationToken);
 
         return loop.End == ModelLoopEnd.EndTurn

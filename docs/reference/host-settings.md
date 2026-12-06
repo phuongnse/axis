@@ -511,6 +511,9 @@ The agent host reads the `Ai` settings: the model bindings, the default and revi
 `Ai:AllowTenantKeys`, see [a tenant's own key](model-bindings.md#a-tenants-own-key). The server also reads
 `Ai:DefaultBinding`, only to know whether it has a value, for `studioAi`, see
 [roles and the current user](security.md#roles-and-the-current-user). It never checks the name against a binding.
+The server and the agent host also read `Ai:EngineUrl`, `Ai:FixRounds`, `Ai:RequestTokenBudget` and `Ai:RequestTimeout`, the address of
+[NexKit's engine](authoring-request-engine.md#the-calls) and the budgets of the policies they send it, through one parser. A bad value stops
+the server's start, whether or not AI authoring is on, and names the setting, never the value. The server does not call the engine at start.
 
 With `Ai:DefaultBinding` set, the agent host also reads its tenants, as the worker does under
 [tenancy settings](#tenancy-settings). With it unset, AI authoring is off and the agent host starts

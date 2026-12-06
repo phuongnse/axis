@@ -247,7 +247,7 @@ below it. It says what the page is.
   every one of them, filling `PageLayout`'s name, tags and line, see [which widget](shared-widgets.md#which-widget).
 - **Facts as the first part**. What else the platform keeps of the thing, and the page does not show
   elsewhere, is the page's first part. It is a list of facts through `TermList`, see
-  [fields](actions-and-controls.md#fields), above a `borderSubtle` rule. It never sits on the heading's line.
+  [facts](actions-and-controls.md#facts), above a `borderSubtle` rule. It never sits on the heading's line.
 - **Platform pages.** The platform home page has no band and no breadcrumb, and has its own headings,
   see the [platform home page](#platform-home-page).
 
@@ -517,7 +517,7 @@ to the frame shows in every state. How previews work is in
 
   | Preview          | States                                                                                                                                                                                                                                                                                                                                                                                        |
   | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `shell`          | Application site, Navigation collapsed, Form page, Default record page, Saved record, Saved record with a change, Record not found, Task, Task not found, Dashboard, Process instance, Platform site, App switcher, Language and theme, Account page, Account notifications, Account secrets none, Account secrets, Account secrets add, Account secrets name taken, Account secrets change, Account secrets remove, Account AI none, Account AI, Account AI add, Account AI edit, Account AI remove, Users page, User page, Usage, Usage active, Usage payment overdue, Usage read-only, Usage cancelled, Usage without a plan, Package runners, Package runners empty, Add package runner, Package runner created, Revoke package runner, New terms, New data processing agreement, and Accepting the new terms failed                                                               |
+  | `shell`          | Application site, Navigation collapsed, Form page, Default record page, Saved record, Saved record with a change, Record not found, Task, Task not found, Dashboard, Process instance, Platform site, App switcher, Language and theme, Account page, Account notifications, Account secrets none, Account secrets, Account secrets add, Account secrets name taken, Account secrets change, Account secrets remove, Account AI none, Account AI, Account AI add, Account AI edit, Account AI remove, Users page, User page, Usage, Usage active, Usage payment overdue, Usage read-only, Usage cancelled, Usage without a plan, Package runners, Package runners empty, Add package runner, Package runner created, Revoke package runner, AI authoring, AI authoring off, New terms, New data processing agreement, and Accepting the new terms failed                                                               |
   | `signIn`         | Sign-in refused, Signed out and Session ended, with the organization's heading over the cards                                                                                                                                                                                                                                                                                                 |
   | `identitySignIn` | The sign-in page of [Axis's identity provider](identity-provider.md#theme) in Sign in, Wrong password, Fields left empty, Organization sign-in only, Two-step verification, Wrong code, Forgot password, Set password, Add an authenticator, Choose how to sign in, Update your profile, Terms and privacy, Terms not accepted, Sign out, Notice, Error, and Language and theme with the gear's menu open |
 
@@ -574,6 +574,10 @@ to the frame shows in every state. How previews work is in
   - **Package runner created** types a name into the Add dialog and clicks Create. Its `POST` answers `201` with
     `createdPackageRunner`, whose `id` is the first runner's so the list behind the dialog does not grow, so the dialog
     shows the client ID and the secret.
+- **AI authoring states.** The `shell` preview gains AI authoring and AI authoring off on `/users`.
+  Each state's `GET /api/tenant/ai-authoring` answers `{ "on": true }` and `{ "on": false }`, and `PUT` answers `204`,
+  so the switch toggles live. The default `/api/tenant/ai-authoring` fixture answers `404`, so Users page still shows
+  only its people.
 - **New terms states.** The `shell` preview gains New terms, New data processing agreement and Accepting the new
   terms failed, each at `/` for a tenant administrator whose `GET /api/me` fixture has `operatorTerms` waiting: only
   `terms`, only `dpa`, and both. The State control forgets the loaded user when it changes state, so the shell reads

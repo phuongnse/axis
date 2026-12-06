@@ -1,0 +1,308 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using Axis.Agent.Models;
+
+namespace Axis.Agent.Engine;
+
+/// <summary>
+/// The agent host as the runner of NexKit's engine: it carries out one <c>runAgent</c> action and answers the result of protocol 1.1, see
+/// <c>docs/reference/model-bindings.md#the-runner</c>. It runs a model session through the request's binding with the tools of the action's stage and the
+/// draft rules of <see cref="DraftToolPolicy"/>, and checks what a plan or a review stage produced against the plan shape and the review shape. It reads the
+/// action's <c>stage</c>, <c>access</c>, <c>budget</c>, <c>session</c>, <c>changeVersion</c> and <c>diagnose</c>, and its <c>prompt</c> when the caller sets it.
+/// The answer holds <c>output</c>, <c>tokens</c>, <c>seconds</c>, <c>changeVersion</c>, <c>session</c> and at most one of <c>limit</c>, <c>transient</c>,
+/// <c>timedOut</c>, <c>noResult</c> or <c>error</c>. It never holds <c>upToDate</c> or a key. An author's token that ended and a claim that was lost
+/// are not answers: they pass through to the caller.
+/// </summary>
+internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings settings, TimeProvider time)
+{
+    private static readonly Dictionary<string, string> _accessOfStage = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        ["plan"] = "read",
+        ["review"] = "read",
+        ["implement"] = "write",
+        ["fix"] = "write",
+    };
+
+    /// <summary>Runs the action's session and answers the action's result.</summary>
+    /// <exception cref="AuthoringTokenEndedException">The author's token ended.</exception>
+    /// <exception cref="AuthoringClaimLostException">The host no longer holds the claim.</exception>
+    public async Task<JsonObject> RunAsync(JsonObject action, AuthoringStepContext context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+        ArgumentNullException.ThrowIfNull(context);
+
+        var started = time.GetUtcNow();
+        var session = Text(action["session"]);
+        var given = Text(action["changeVersion"]);
+        var counter = new Counter();
+        var outcome = await RunStageAsync(action, context, counter, given, started, cancellationToken);
+        return Answer(outcome, counter, session, given, started);
+    }
+
+    private async Task<Outcome> RunStageAsync(
+        JsonObject action, AuthoringStepContext context, Counter counter, string? given, DateTimeOffset started, CancellationToken cancellationToken)
+    {
+        var stage = Text(action["stage"]);
+        if (stage is null || !_accessOfStage.TryGetValue(stage, out var access))
+        {
+            return Outcome.Error("The runAgent action names a stage that the agent host does not run.");
+        }
+
+        if (!string.Equals(Text(action["access"]), access, StringComparison.Ordinal))
+        {
+            return Outcome.Error($"The {stage} stage needs {access} access.");
+        }
+
+        var request = context.Request;
+        var binding = stage == "review" ? ReviewingStep.BindingFor(settings, request) : request.Binding ?? settings.DefaultBinding;
+        if (string.IsNullOrEmpty(binding))
+        {
+            return Outcome.Error("The request has no model binding.");
+        }
+
+        var budget = action["budget"] as JsonObject;
+        using var timeout = Seconds(budget) is { } seconds ? new CancellationTokenSource(TimeSpan.FromSeconds(seconds), time) : new CancellationTokenSource();
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
+        try
+        {
+            return await RunSessionAsync(action, context, counter, stage, binding, budget, given, linked.Token);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Only the budget's time, or the HTTP client's own limit on a call, ends a session this way.
+            return timeout.IsCancellationRequested ? Outcome.TimedOut() : Outcome.Transient("The model call timed out.");
+        }
+        catch (ModelCallException exception) when (exception.RateLimitReset is { } reset)
+        {
+            return Outcome.Limit(reset);
+        }
+        catch (ModelCallException exception) when (exception.Transient)
+        {
+            return Outcome.Transient(exception.Message);
+        }
+        catch (ModelCallException exception)
+        {
+            return Outcome.Error(exception.Message);
+        }
+        catch (AuthoringOverBudgetException)
+        {
+            return Outcome.NoResult();
+        }
+        catch (InvalidOperationException)
+        {
+            // The MCP server did not answer as expected. The message is not kept, so no address, token or session id reaches the engine.
+            return Outcome.Transient("The MCP server did not answer as expected.");
+        }
+    }
+
+    private async Task<Outcome> RunSessionAsync(
+        JsonObject action,
+        AuthoringStepContext context,
+        Counter counter,
+        string stage,
+        string binding,
+        JsonObject? budget,
+        string? given,
+        CancellationToken cancellationToken)
+    {
+        var request = context.Request;
+        var application = await ModelLoop.FindApplicationNameAsync(context, cancellationToken);
+        if (application is null)
+        {
+            return Outcome.NoResult();
+        }
+
+        Guid draft = default;
+        if (stage == "implement")
+        {
+            draft = await RequestDraft.FindOrCreateAsync(context, application, cancellationToken) ?? default;
+        }
+        else if (stage != "plan")
+        {
+            draft = request.DraftId ?? default;
+        }
+
+        if (stage != "plan" && draft == default)
+        {
+            return Outcome.NoResult();
+        }
+
+        IModelAdapter model;
+        try
+        {
+            model = new CountingModelAdapter(await adapters.ForAsync(context.TenantId, binding, cancellationToken), counter);
+        }
+        catch (InvalidOperationException exception)
+        {
+            // The message names a setting or the tenant and never a key, see TenantModelAdapters.ForAsync.
+            return Outcome.Error(exception.Message);
+        }
+
+        var checks = stage == "review" ? ReviewShape.PlanChecks(request.Plan) : [];
+        var proposal = new PlanningStep.Proposal();
+        var (names, system, state, fallback) = stage switch
+        {
+            "plan" => (PlanningStep.ReadTools, PlanningStep.SystemText(application), "planning", PlanningStep.FirstMessage(request)),
+            "implement" => (DraftWork.Tools, DraftWork.SystemText(application, draft), "working", WorkingStep.FirstMessage(request)),
+            "fix" => (DraftWork.Tools, DraftWork.SystemText(application, draft), "fixing", FixingStep.FirstMessage(request)),
+            _ => (ReviewingStep.Tools, ReviewingStep.SystemText(application, draft, checks), "reviewing", ReviewingStep.FirstMessage(request)),
+        };
+        var tools = await ModelLoop.ListToolsAsync(context, names, cancellationToken);
+        if (stage == "plan")
+        {
+            tools = [.. tools, PlanShape.Tool];
+        }
+
+        var loop = await ModelLoop.RunAsync(
+            model,
+            context,
+            system,
+            FirstMessage(action, stage, request, Text(action["prompt"]) ?? fallback),
+            tools,
+            Calls(budget) ?? (stage is "plan" or "review" ? PlanningStep.MaxModelCalls : DraftWork.MaxModelCalls),
+            settings.MaxOutputTokensOf(binding),
+            (call, token) => stage == "plan"
+                ? PlanningStep.AnswerToolCallAsync(context, application, proposal, call, token)
+                : DraftToolPolicy.AnswerAsync(context, state, names, application, draft, call, token),
+            cancellationToken,
+            stage == "plan" ? () => proposal.Plan is not null : null,
+            Tokens(budget));
+
+        var last = loop.End == ModelLoopEnd.EndTurn
+            ? string.Concat(loop.Last!.Content.OfType<ModelText>().Select(part => part.Text)).Trim()
+            : "";
+        switch (stage)
+        {
+            case "plan":
+                return proposal is { Plan: { } plan, Title: { } title }
+                    ? Outcome.Done(new JsonObject { ["title"] = title, ["plan"] = plan }, given)
+                    : Outcome.NoResult();
+            case "review":
+                return last.Length > 0 && ReviewShape.TryRead(last, checks, out var review, out _)
+                    ? Outcome.Done(review, given)
+                    : Outcome.NoResult();
+            default:
+                return last.Length == 0 ? Outcome.NoResult() : await DoneAsync(context, application, draft, last, cancellationToken);
+        }
+    }
+
+    // The version a write stage leaves is the draft's tip, see docs/reference/model-bindings.md#the-runner.
+    private static async Task<Outcome> DoneAsync(AuthoringStepContext context, string application, Guid draft, string output, CancellationToken cancellationToken)
+    {
+        var diff = await context.Mcp.ReadToolAsync(
+            "diff_draft", new JsonObject { ["application"] = application, ["draft"] = draft.ToString("D") }, cancellationToken);
+        return !diff.IsError && Text(diff.StructuredContent?["tip"]) is { Length: > 0 } tip
+            ? Outcome.Done(JsonValue.Create(output), tip)
+            : Outcome.Transient("The draft's version could not be read.");
+    }
+
+    // A fix round gives the checks to diagnose first, then the engine's prompt. The model has written nothing at that point.
+    private static string FirstMessage(JsonObject action, string stage, AuthoringRequestToWork request, string prompt)
+    {
+        if (stage != "fix" || action["diagnose"] is not JsonArray diagnose || diagnose.Count == 0)
+        {
+            return prompt;
+        }
+
+        var message = new StringBuilder("Diagnose these failed checks before you change the draft:");
+        foreach (var check in diagnose.Select(Text).OfType<string>())
+        {
+            message.Append("\n- ").Append(check);
+        }
+
+        return message.Append("\n\nWhat failed in them:\n").Append(FixingStep.Failures(request.LatestChecks)).Append("\n\n").Append(prompt).ToString();
+    }
+
+    private JsonObject Answer(Outcome outcome, Counter counter, string? session, string? given, DateTimeOffset started)
+    {
+        var elapsed = time.GetUtcNow() - started;
+        return new JsonObject
+        {
+            ["output"] = outcome.Output,
+            ["tokens"] = new JsonObject
+            {
+                ["input"] = Math.Max(0, counter.Input - counter.Cached),
+                ["cached"] = counter.Cached,
+                ["output"] = counter.Output,
+            },
+            ["seconds"] = (long)Math.Ceiling(Math.Max(0, elapsed.TotalSeconds)),
+            ["changeVersion"] = outcome.ChangeVersion ?? given,
+            ["session"] = session,
+            ["limit"] = outcome.Reset is { } reset
+                ? new JsonObject { ["message"] = "The model provider's usage limit.", ["reset"] = Reset(reset) }
+                : null,
+            ["transient"] = outcome.IsTransient,
+            ["timedOut"] = outcome.IsTimedOut,
+            ["noResult"] = outcome.IsNoResult,
+            ["error"] = outcome.ErrorText,
+        };
+    }
+
+    // Whole seconds, rounded up, so a request is never resumed before the provider's limit ends.
+    private static string Reset(DateTimeOffset reset)
+    {
+        var utc = reset.UtcDateTime;
+        var rest = utc.Ticks % TimeSpan.TicksPerSecond;
+        return (rest == 0 ? utc : utc.AddTicks(TimeSpan.TicksPerSecond - rest)).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture);
+    }
+
+    private static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+    private static double? Seconds(JsonObject? budget) => Number(budget, "seconds") is { } seconds and > 0 ? seconds : null;
+
+    private static int? Calls(JsonObject? budget) => Number(budget, "modelCalls") is { } calls and > 0 ? (int)Math.Min(calls, int.MaxValue) : null;
+
+    private static long? Tokens(JsonObject? budget) => Number(budget, "tokens") is { } tokens and > 0 ? (long)tokens : null;
+
+    // A number read from JSON text and one built in code have different backing types, so the value goes through an element.
+    private static double? Number(JsonObject? budget, string name) =>
+        budget?[name] is JsonValue value && JsonSerializer.SerializeToElement(value) is { ValueKind: JsonValueKind.Number } element && element.TryGetDouble(out var number)
+            ? number
+            : null;
+
+    /// <summary>The tokens that the calls of one run used, kept even when a later call fails.</summary>
+    private sealed class Counter
+    {
+        public long Input { get; set; }
+
+        public long Cached { get; set; }
+
+        public long Output { get; set; }
+    }
+
+    private sealed class CountingModelAdapter(IModelAdapter inner, Counter counter) : IModelAdapter
+    {
+        public async Task<ModelAnswer> CallAsync(ModelCall request, CancellationToken cancellationToken)
+        {
+            var answer = await inner.CallAsync(request, cancellationToken);
+            counter.Input += answer.Tokens.Input;
+            counter.Cached += answer.Tokens.Cached;
+            counter.Output += answer.Tokens.Output;
+            return answer;
+        }
+    }
+
+    private sealed record Outcome(
+        JsonNode? Output,
+        string? ChangeVersion,
+        DateTimeOffset? Reset,
+        bool IsTransient,
+        bool IsTimedOut,
+        bool IsNoResult,
+        string? ErrorText)
+    {
+        public static Outcome Done(JsonNode? output, string? changeVersion) => new(output, changeVersion, null, false, false, false, null);
+
+        public static Outcome Limit(DateTimeOffset reset) => new(null, null, reset, false, false, false, null);
+
+        public static Outcome Transient(string message) => new(null, null, null, true, false, false, message);
+
+        public static Outcome TimedOut() => new(null, null, null, false, true, false, null);
+
+        public static Outcome NoResult() => new(null, null, null, false, false, true, null);
+
+        public static Outcome Error(string message) => new(null, null, null, false, false, false, message);
+    }
+}

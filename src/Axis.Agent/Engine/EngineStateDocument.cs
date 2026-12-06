@@ -18,7 +18,7 @@ public static class EngineStateDocument
     private const string PlanRef = "plan";
 
     // Axis's draft has no version of its own that the engine could compare, so every draft is its first version.
-    private const string DraftVersion = "v1";
+    internal const string DraftVersion = "v1";
 
     /// <summary>
     /// The document for the request, at revision 1. It keeps the request's state, its round as <c>rounds.started</c> and <c>rounds.counted</c>, its draft as

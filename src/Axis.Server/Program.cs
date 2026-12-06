@@ -2,6 +2,7 @@ using Axis.Configuration.Modules;
 using Axis.Configuration.Packages;
 using Axis.Configuration.Templates;
 using Axis.Data;
+using Axis.Data.Engine;
 using Axis.Data.Records;
 using Axis.Hosting.Problems;
 using Axis.Presentation.Sites;
@@ -281,6 +282,17 @@ builder.Services.AddSingleton(ConsoleSettings.Load(builder.Configuration));
 builder.Services.AddSingleton(UsersSettings.Load(builder.Configuration));
 builder.Services.AddSingleton(TenantModelKeySettings.Load(builder.Configuration));
 
+// The server reaches NexKit's engine at Ai:EngineUrl with the client it shares with the agent host, see docs/reference/authoring-request-engine.md#the-calls.
+// No route calls the engine yet, and nothing calls it at start or in a health check. A bad setting stops the start, and its error never quotes the value.
+var engineSettings = EngineSettings.Load(builder.Configuration);
+builder.Services.AddSingleton(engineSettings);
+// A call to the engine follows no redirect.
+builder.Services.AddHttpClient(EngineHttpTransport.HttpClientName, client => client.Timeout = TimeSpan.FromSeconds(30))
+    .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+builder.Services.AddSingleton<IEngineTransport>(provider =>
+    new EngineHttpTransport(provider.GetRequiredService<IHttpClientFactory>().CreateClient(EngineHttpTransport.HttpClientName), engineSettings.EngineUrl));
+builder.Services.AddSingleton<EngineClient>();
+
 builder.Services.AddSingleton<McpSession>();
 builder.Services.AddScoped<TenantDatabase>();
 builder.Services.AddSingleton<ActiveModelCache>();
@@ -411,6 +423,7 @@ sessions.MapTenantUsageEndpoints();
 sessions.MapTenantModelKeyEndpoints();
 sessions.MapTenantOutsideClientsEndpoints();
 sessions.MapTenantApplicationPackagesEndpoints();
+sessions.MapTenantAiAuthoringEndpoints();
 sessions.MapTenantPackageRunnersEndpoints();
 sessions.MapTenantHostsEndpoints();
 sessions.MapOperatorTermsEndpoints();

@@ -25,8 +25,10 @@ when the author approves, changes the plan or drops it. The publisher moves a `r
   is `{ summary }` with its text as the summary and every other group `[]`. `engine_state` (`jsonb`, null) is the
   engine state document, at most 48,000 bytes as sorted, compact UTF-8 JSON, see
   [the state document](authoring-request-engine.md#the-state-document), and `engine_revision` (`bigint`) is its
-  revision, 0 at first. The agent host's store writes a new document only when `engine_revision` is still the one it
-  read, and raises it by one, so a stale write changes nothing.
+  revision, 0 at first. A write of a new document takes effect only when `engine_revision` is still the one the writer
+  read, and raises it by one, so a stale write changes nothing. One commit writes the document, the derived `state`, `round` and `tokens`
+  columns and the step rows, inside a transaction that its caller opens and ends. The agent host's store calls it, and so can a route of the server
+  together with its audit record.
 - **`axis.authoring_request_steps`.** One row per step: `id` (`uuid`), `request_id` (`uuid`, deleted
   with its request), `ordinal` (`integer`, unique per request), `kind`, `input_summary` and `outcome`
   (`text`, null), `tokens` (`bigint`), `messages` (`jsonb`, null), `checks` (`jsonb`, null), `resource` (`jsonb`, null), `started_at` (`timestamptz`) and
@@ -52,8 +54,9 @@ when the author approves, changes the plan or drops it. The publisher moves a `r
   results of the run. `packages` has its `items`, one for each package that the draft changed and still holds, each with its `package`,
   its `request` id, its `status`, its `diagnostics` and its `tests`, the test results of the package.
   A `review` step has the `outcome` `passed`, `findings` or `unfinished`, see [reviewing](authoring-requests.md#states) and
-  [review calls](authoring-requests.md#budgets), and its `checks` holds `{ review: { outcome, findings } }`: the `outcome` is `passed` or
-  `findings`, and `findings` is the text of the review, null when it passed. A review that is `unfinished` stores no `checks`.
+  [review calls](authoring-requests.md#budgets), and its `checks` holds `{ review }`, the review in
+  [the review's shape](authoring-requests.md#states): `{ outcome, summary, findings, criteria, checklist, open }`. The `outcome` is `passed` or
+  `findings`, and `open` holds the suggestions of a passed review. A review that is `unfinished` stores no `checks`.
   An `accept` step has the `outcome` `accepted`, `refused`, `conflict` or `notAccepted`, see
   [accepting by the agent](authoring-requests.md#states) and [accepting time](authoring-requests.md#budgets), and it stores
   no `checks`. A `conflict` clears the request's `draft_id` in the commit that moves it to `working`. The publisher
@@ -70,8 +73,7 @@ _(planned for M35)_
 
 - **`axis.authoring_requests`.** `client` (`text`, `studio` or the outside client id) and
   `co_authors` (`text[]`).
-- **`axis.authoring_request_steps`.** A `review` step has the new outcome `notReviewed`, and its `checks` holds the review's shape, see
-  [the review's shape](authoring-requests.md#states).
+- **`axis.authoring_request_steps`.** A `review` step has the new outcome `notReviewed`.
 - **Outside apps.** An outside app's request has its refresh token stored at approval, not at send, because
   approval is the first moment its author has a Studio session for it, see
   [outside apps](authoring-requests.md#states).

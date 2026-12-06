@@ -130,6 +130,9 @@ public sealed class StorageQuotaRouteTests
         // The tenant's application packages switch is a platform row and no tenant data, so the storage quota does not count it.
         "PUT /api/tenant/application-packages",
 
+        // The tenant's AI authoring switch is a platform row and no tenant data, so the storage quota does not count it.
+        "PUT /api/tenant/ai-authoring",
+
         // A consent revoke is a security action and is never refused over the quota, see docs/reference/tenant-quotas.md#refusals.
         "POST /api/tenant/connected-apps/{clientId}/revoke",
 

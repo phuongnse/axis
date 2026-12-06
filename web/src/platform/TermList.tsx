@@ -17,7 +17,7 @@ interface TermListProps {
 }
 
 /**
- * A list of facts, each a term over its value, see docs/reference/actions-and-controls.md#fields. It gives each fact a
+ * A list of facts, each a term over its value, see docs/reference/actions-and-controls.md#facts. It gives each fact a
  * row of its own on the shared {@link ColumnGrid}, or with `row` draws a strip of facts in one line.
  */
 export function TermList({ terms, row = false }: TermListProps) {

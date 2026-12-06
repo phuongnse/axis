@@ -1,4 +1,4 @@
-namespace Axis.Agent.Engine;
+namespace Axis.Data.Engine;
 
 /// <summary>
 /// A call to NexKit's engine failed: the engine answered an error, refused the call, did not answer, or answered another

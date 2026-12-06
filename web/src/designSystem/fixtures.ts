@@ -1971,6 +1971,7 @@ export const routes: Record<string, FixtureRoute> = {
   '/api/tenant/hosts': () => new Response(null, { status: 404 }),
   '/api/tenant/model-key': () => new Response(null, { status: 404 }),
   '/api/tenant/application-packages': () => new Response(null, { status: 404 }),
+  '/api/tenant/ai-authoring': () => new Response(null, { status: 404 }),
   '/api/tenant/package-runners': () => new Response(null, { status: 404 }),
   '/api/about': () => ({ version: '0.1.0' }),
   '/api/notifications': () => tenantNoticePage,

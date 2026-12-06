@@ -392,14 +392,31 @@ failure shows "The model key could not be loaded." and is logged. Its texts are 
 - **Remove.** The "Remove key…" button opens a confirmation titled "Remove the model key?". Only the confirmation's
   "Remove" button sends `DELETE /api/tenant/model-key`. A failed remove shows "The key was not removed."
 - **After a change.** The section reads `GET /api/tenant/model-key` again, so it shows what the server stored.
-- **The switch** _(planned for M35)_. The section is the AI authoring switch, see
-  [AI authoring](user-administration.md#ai-authoring). It shows to an administrator without `Ai:AllowTenantKeys`,
-  and it does not depend on `GET /api/tenant/model-key`. Each person keeps their own key as a
-  [secret](#secrets) and names it in an [AI connection](#ai) on the account page, not here.
+### AI authoring
+
+The People tab has an "AI authoring" section below Model key, where an administrator turns AI authoring on or off
+for the tenant, see [AI authoring](user-administration.md#ai-authoring). The section is a `SectionPart` of its own, like
+Model key. Its title is "AI authoring" ("Dùng AI trong Studio"), and its line reads "Authors set up their own AI
+connection in Account. Outside MCP clients keep their own setting under Connected apps." Its texts are
+`shell.users.aiAuthoring.*`.
+
+- **Loading.** The section loads `GET /api/tenant/ai-authoring`, independently of `Ai:AllowTenantKeys` and
+  `GET /api/tenant/model-key`. A `403` or `404` leaves the section out and is not logged. That hides it from a user who
+  is not an administrator, from a preview tenant and from a tenant with no directory row. Any other failure shows "The AI authoring
+  setting could not be loaded." in the section.
+- **The switch.** One switch, labelled "Allow in Studio", is on by default. Its help reads "Turn this off to block new AI
+  requests in Studio for this tenant; requests already running finish normally." It is an `AxisCheckboxField` with
+  `kind="switch"`.
+- **Saved at once.** Turning the switch sends `PUT /api/tenant/ai-authoring` straight away. There is no Save button and
+  no confirmation, as [fields](actions-and-controls.md#fields) allows for a setting that takes effect as it is turned on.
+  While the change saves, the switch shows as busy. A `204` announces "The setting was saved."
+- **A refusal.** A failed change turns the switch back to its previous value and shows an error in the section that reads "The setting was not saved."
+- **A person's own AI connection** _(planned, #5821)_. Each person keeps their own key as a [secret](#secrets) and
+  names it in an [AI connection](#ai) on the account page, not here.
 
 ### Application packages
 
-The People tab has an "Application packages" section below Model key, where
+The People tab has an "Application packages" section below AI authoring, where
 an administrator turns the tenant's application packages on or off, see
 [application packages](user-administration.md#application-packages). The section is a component of its own, like Model
 key. It loads `GET /api/tenant/application-packages` and renders nothing unless the route answers `200`, so a user who is

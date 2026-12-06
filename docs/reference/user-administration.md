@@ -206,19 +206,30 @@ only, as the command routes do.
 
 ### AI authoring
 
-_(planned for M35)_
+An administrator turns AI authoring on or off for the tenant with the switch "Allow in Studio" in the
+[AI authoring section](platform-pages.md#ai-authoring) of the users page. It is on by default. The routes answer to an
+administrator with a browser session only, as the command routes do.
 
-An administrator turns AI authoring on or off for the tenant with the setting "Authors may use AI with their own
-Anthropic key", which is on by default. The setting is in the [Model key section](platform-pages.md#model-key) of
-the users page.
+| Route                                              | Body              | Answer                       |
+| -------------------------------------------------- | ----------------- | ---------------------------- |
+| `GET /api/tenant/ai-authoring` | None              | `200` with `{ "on": true }`  |
+| `PUT /api/tenant/ai-authoring` | `{ "on": false }` | `204`                        |
 
-- **Off.** Sending an [authoring request](authoring-requests.md#routes) is refused with `403`, and `studioAi` is
-  false for every person, so Studio hides the request panel. Requests already sent go on until they end.
-- **On.** An author who has a usable AI connection can send requests, see
+- **The order of the checks.** A request is checked in this order: a signed-in user (`401`, which also covers a service
+  account's bearer token), `Users:AdministratorRole` (`403`), a tenant with a row in the tenant directory that is not a
+  preview tenant (`404`), and for `PUT` the body (`400`). It checks none of `Ai:AllowTenantKeys`, quotas or realm sync.
+- **Read-only.** A [read-only tenant](subscriptions.md#the-read-only-tenant) refuses `PUT`.
+- **Stored in the directory.** The setting is a tenant setting in the tenant directory. Each change raises the tenant's
+  version, and hosts load it at their next refresh. A preview tenant follows its main tenant's setting.
+- **Off.** A send of an [authoring request](authoring-requests.md#routes) answers `403` before the application is
+  looked up. `studioAi` is false for every person, so Studio hides the request panel. Requests already sent go on until
+  they end, and the other authoring request routes stay open.
+- **On** _(planned for M35)_. An author who has a usable AI connection can send requests, see
   [a person's own key](model-bindings.md#a-persons-own-key).
 - **Outside clients.** The setting does not change outside MCP clients. They keep their own switch, see
   [outside MCP clients](#outside-mcp-clients).
-- **Audit.** A change of the setting writes a platform audit record, see
+- **Audit.** Each accepted `PUT` writes a `tenant ai-authoring set` platform audit record with `aiAuthoring` in
+  `changed`. It writes one also when the value is unchanged, see
   [when a record is written](tenant-setting-commands.md#when-a-record-is-written).
 
 ### Outside MCP clients

@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Axis.Agent;
 using Axis.Agent.Engine;
+using Axis.Data.Engine;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -50,7 +51,7 @@ public sealed class OpenRequestMoveTests(PostgreSqlFixture database, NexKitEngin
                 {
                     ["state"] = JsonNode.Parse(stored.Document!),
                     ["event"] = new JsonObject { ["protocol"] = 1, ["kind"] = "tick", ["id"] = $"tick-{state}", ["item"] = id.ToString("D"), ["at"] = "2026-12-06T10:00:00Z", ["wait"] = "w0" },
-                    ["policies"] = EnginePolicies.Step(host.Settings, false, false),
+                    ["policies"] = EnginePolicies.Step(host.Settings.Engine, false, false),
                 },
                 CancellationToken);
 

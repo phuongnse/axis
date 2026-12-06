@@ -11,8 +11,10 @@ model.
 
 ## Decision
 
-- **Three scopes:** the product, the installation, and the way Axis is built, NexKit, CI and the
-  agents included.
+- **Four scopes:** the product, the installation, the way Axis is built, NexKit, CI and the agents
+  included, and the control plane, whose trust boundaries
+  [D168](d168-billing-is-the-operators-own-system-and-axis-keeps-plans-as-quotas-the-clock-and-a-billing-api.md)
+  names.
 - **Widely used methods.** The Threat Modeling Manifesto's four questions frame it. STRIDE finds the
   threats at each trust boundary, LINDDUN the privacy threats, and OWASP's agentic AI threats those
   to the agents.

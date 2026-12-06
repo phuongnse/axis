@@ -3,6 +3,7 @@ using System.Text.Json.Nodes;
 using Axis.Agent;
 using Axis.Agent.Engine;
 using Axis.Configuration.Tests;
+using Axis.Data.Engine;
 
 namespace Axis.Integration.Tests;
 
@@ -14,7 +15,7 @@ namespace Axis.Integration.Tests;
 /// </summary>
 public sealed class EngineConformanceTests(NexKitEngineFixture engine) : IDisposable
 {
-    private const string SuiteVersion = "7.1.0";
+    private const string SuiteVersion = "7.1.1";
     private readonly HttpClient _http = new();
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
@@ -67,7 +68,7 @@ public sealed class EngineConformanceTests(NexKitEngineFixture engine) : IDispos
         var client = new EngineClient(new EngineHttpTransport(_http, await engine.BaseAddressAsync()));
         var settings = new AiSettings { Bindings = new Dictionary<string, ModelBinding>(), FixRounds = 4, RequestTokenBudget = 123_456, RequestTimeout = TimeSpan.FromMinutes(45) };
         var request = EngineClientTests.StepRequest();
-        request["policies"] = EnginePolicies.Step(settings, applicationAllows, requestAsks);
+        request["policies"] = EnginePolicies.Step(settings.Engine, applicationAllows, requestAsks);
 
         var answer = await client.StepAsync(request, CancellationToken);
 
@@ -84,7 +85,7 @@ public sealed class EngineConformanceTests(NexKitEngineFixture engine) : IDispos
     {
         var client = new EngineClient(new EngineHttpTransport(_http, await engine.BaseAddressAsync()));
         var request = EngineClientTests.SweepRequest();
-        request["policies"] = EnginePolicies.Sweep();
+        request["policies"] = EnginePolicies.Sweep(AgentFairShare.StepsPerTurn);
         request["running"] = 0;
         // An awaited item starts beyond the limit, so neither item is awaited.
         foreach (var item in request["items"]!.AsArray())

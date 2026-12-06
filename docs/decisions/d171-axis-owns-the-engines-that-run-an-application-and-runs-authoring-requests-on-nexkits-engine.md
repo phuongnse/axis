@@ -36,8 +36,9 @@ This part is new:
   - **Through a protocol.** The engine runs as a program beside `axis-agent`, from the same images,
     Compose file and Helm chart, at the version Axis pins. Axis never imports its code, so the
     engine's language is not Axis's choice.
-  - **Axis's adapter, in C#.** The agent host stores the engine's state with the request in the
-    tenant database, sends it the events of Studio's routes, the MCP server and its own turns, and
+  - **Axis's adapter, in C#.** Axis stores the engine's state with the request in the
+    tenant database, and the agent host and the server share one client to the engine. The server sends it
+    the events of Studio's routes, and the agent host those of the MCP server and its own turns. The agent host
     carries out its actions through the MCP server and the publisher. Each step is still a row, and
     a restart still resumes at the last finished step.
   - **Axis's own runner.** The agent host runs each model session itself, through its

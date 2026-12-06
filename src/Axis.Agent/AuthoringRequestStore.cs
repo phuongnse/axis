@@ -1,8 +1,8 @@
 using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
-using Axis.Configuration.Releases;
 using Axis.Configuration.Storage;
+using Axis.Data.Engine;
 using Axis.Data.Records;
 using Axis.Data.Storage;
 using Axis.Tenancy;
@@ -58,7 +58,7 @@ public sealed record AuthoringRequestToMove(Guid Id, string State, Guid? DraftId
 public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
 {
     /// <summary>The most bytes of an engine state document, as sorted, compact UTF-8 JSON, see <c>docs/reference/authoring-request-engine.md#the-state-document</c>.</summary>
-    public const int MaxEngineStateBytes = 48_000;
+    public const int MaxEngineStateBytes = AuthoringRequestEngineCommits.MaxStateBytes;
 
     /// <summary>The states of a request that need work, see <c>docs/reference/authoring-requests.md#states</c>.</summary>
     public static readonly IReadOnlyList<string> StatesNeedingWork = ["planning", "working", "checking", "reviewing", "fixing", "ready"];
@@ -212,21 +212,7 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
             return null;
         }
 
-        var stepId = Guid.CreateVersion7();
-        await using (var command = new NpgsqlCommand(
-            """
-            INSERT INTO axis.authoring_request_steps (id, request_id, ordinal, kind, started_at)
-            SELECT @step, @id, coalesce(max(ordinal), 0) + 1, @kind, now()
-            FROM axis.authoring_request_steps WHERE request_id = @id
-            """,
-            connection,
-            transaction))
-        {
-            command.Parameters.AddWithValue("step", stepId);
-            command.Parameters.AddWithValue("id", requestId);
-            command.Parameters.AddWithValue("kind", kind);
-            await command.ExecuteNonQueryAsync(cancellationToken);
-        }
+        var stepId = await AuthoringRequestEngineCommits.InsertStepAsync(connection, transaction, requestId, new EngineStepRow(kind, Finished: false), cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
         return stepId;
@@ -482,7 +468,7 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
         }
 
         // An exception, the size check's too, leaves the transaction without a commit, so the request stays as it was.
-        var written = await WriteEngineStateAsync(connection, transaction, requestId, revision, CanonicalEngineState(build(request)), cancellationToken);
+        var written = await AuthoringRequestEngineCommits.WriteAsync(connection, transaction, requestId, revision, AuthoringRequestEngineCommits.Canonical(build(request)), cancellationToken);
         await transaction.CommitAsync(cancellationToken);
         return written;
     }
@@ -497,48 +483,49 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
     public async Task<bool> WriteEngineStateAsync(string tenantId, Guid requestId, long expectedRevision, string document, CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(expectedRevision);
-        var canonical = CanonicalEngineState(document);
+        var canonical = AuthoringRequestEngineCommits.Canonical(document);
 
         await using var connection = await OpenAsync(tenantId, cancellationToken);
-        return await WriteEngineStateAsync(connection, null, requestId, expectedRevision, canonical, cancellationToken);
+        return await AuthoringRequestEngineCommits.WriteAsync(connection, null, requestId, expectedRevision, canonical, cancellationToken);
     }
 
-    // The one write of a document, which the store's write and the move of an open request share.
-    private static async Task<bool> WriteEngineStateAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, Guid requestId, long expectedRevision, string canonical, CancellationToken cancellationToken)
+    /// <summary>
+    /// Commits an engine answer in one transaction, see <c>docs/reference/authoring-request-engine.md#the-state-document</c>: it stores the document like
+    /// <see cref="WriteEngineStateAsync(string, Guid, long, string, CancellationToken)"/>, writes the request's <c>state</c>, <c>round</c> and <c>tokens</c> columns from it and inserts the
+    /// step rows in order. The <c>state</c> is the document's <c>state</c> as <c>docs/reference/authoring-request-engine.md#states</c> maps it, the <c>round</c> its
+    /// <c>rounds.started</c> and the <c>tokens</c> the sum of its <c>used.tokens</c> <c>input</c>, <c>cached</c> and <c>output</c>. A commit that leaves the request in
+    /// <c>accepted</c>, <c>noChange</c>, <c>dropped</c> or <c>failed</c> also sets <c>finished_at</c>, when it has none, and erases the refresh token. The revision
+    /// fences the commit, not <c>claimed_by</c>, so the claim stays as it is. It answers <c>false</c> and writes nothing, no step row either, when the revision moved on or
+    /// there is no such request.
+    /// </summary>
+    /// <param name="steps">The step rows to insert after the existing ones, in this order.</param>
+    /// <exception cref="ArgumentException">The document is not valid JSON, is over <see cref="MaxEngineStateBytes"/> bytes, or has no <c>state</c> that the engine knows, no
+    /// <c>rounds.started</c> or no <c>used.tokens</c> number. The database is not touched.</exception>
+    /// <exception cref="InvalidOperationException">The tenant is not configured, or its role fails the runtime role check.</exception>
+    public async Task<bool> CommitEngineAnswerAsync(
+        string tenantId,
+        Guid requestId,
+        long expectedRevision,
+        string document,
+        IReadOnlyList<EngineStepRow> steps,
+        CancellationToken cancellationToken = default)
     {
-        await using var command = new NpgsqlCommand(
-            "UPDATE axis.authoring_requests SET engine_state = @doc, engine_revision = engine_revision + 1 WHERE id = @id AND engine_revision = @expected",
-            connection,
-            transaction);
-        command.Parameters.Add(new NpgsqlParameter("doc", NpgsqlDbType.Jsonb) { Value = canonical });
-        command.Parameters.AddWithValue("id", requestId);
-        command.Parameters.AddWithValue("expected", expectedRevision);
-        return await command.ExecuteNonQueryAsync(cancellationToken) > 0;
-    }
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedRevision);
+        ArgumentNullException.ThrowIfNull(steps);
 
-    // The document's size counts as RFC 8785 text in UTF-8, whatever its formatting, see docs/reference/authoring-request-engine.md#the-state-document.
-    internal static string CanonicalEngineState(string document)
-    {
-        ArgumentNullException.ThrowIfNull(document);
+        // A document that fails its checks throws before the connection is opened, so the database is not touched.
+        _ = AuthoringRequestEngineCommits.Canonical(document);
 
-        string canonical;
-        try
+        await using var connection = await OpenAsync(tenantId, cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        if (!await AuthoringRequestEngineCommits.CommitAsync(connection, transaction, requestId, expectedRevision, document, steps, cancellationToken))
         {
-            using var parsed = JsonDocument.Parse(document);
-            canonical = JsonCanonicalizer.Canonicalize(parsed.RootElement);
-        }
-        catch (JsonException exception)
-        {
-            throw new ArgumentException("The engine state document is not valid JSON.", nameof(document), exception);
+            await transaction.RollbackAsync(cancellationToken);
+            return false;
         }
 
-        var bytes = Encoding.UTF8.GetByteCount(canonical);
-        if (bytes > MaxEngineStateBytes)
-        {
-            throw new ArgumentException($"The engine state document is {bytes} bytes as sorted, compact UTF-8 JSON, over the limit of {MaxEngineStateBytes} bytes.", nameof(document));
-        }
-
-        return canonical;
+        await transaction.CommitAsync(cancellationToken);
+        return true;
     }
 
     /// <summary>Drops the passed role check of the tenant, so the next use checks the role again over its new settings.</summary>

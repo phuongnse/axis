@@ -72,9 +72,8 @@ These parts change:
 - **No installation key runs requests, and no tenant holds a model key.** _(planned for M35)_ The
   installation's key encrypts the installation's own secrets only, and `Ai:AllowTenantKeys` goes. See
   [a tenant's own key](../reference/model-bindings.md#a-tenants-own-key).
-- **A tenant setting turns AI authoring off.** _(planned for M35)_ It is named "Authors may use AI with
-  their own Anthropic key" and is on by default. Off, it refuses new sends, and requests already sent
-  go on. See [AI authoring](../reference/user-administration.md#ai-authoring).
+- **A tenant setting turns AI authoring off.** It is on by default. Off, it refuses
+  new sends, and requests already sent go on. See [AI authoring](../reference/user-administration.md#ai-authoring).
 - **Claude comes first,** _(planned for M35)_ through an Anthropic API key, and the Axis SaaS default
   binding uses it.
 - **A Claude subscription works only through the MCP server,** that is through an outside client such as

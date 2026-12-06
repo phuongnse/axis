@@ -392,7 +392,7 @@ request, because a running host would carry it past Working, and the page then s
 check fails in every fix round ends Failed, with its reason, its checks and its draft's diff. The layer test makes a
 second application, `AskAiApprovals`, from the `approvals` template, which pins the organization module. The scripted
 answers are a plan, a `write_layer` that adds a text field `costCentre` to the module's Department entity, the end of
-work and the review `PASSED`. The author approves the plan, and the request reaches Ready with Checks Passed. Its diff
+work and a review that passes, in the review's shape. The author approves the plan, and the request reaches Ready with Checks Passed. Its diff
 lists Department with `costCentre` marked Added, and the request stays Ready, for the browser tests that accept it. The
 check runs the request's scenarios as a `test` publish request, so the spec starts a publisher of its own, with the
 server's Studio settings, the scenario role, `AXIS_E2E_SCENARIO_DATABASE`, and the runtime role, `AXIS_E2E_DATABASE`, for
@@ -413,7 +413,7 @@ the author role and the publisher role, which `Studio:PublisherRole` reads, so t
 application from the built-in `approvals` template and gives the first test's scripted answers, in order: a plan, a read of the
 employee role, a `write_layer` that adds the approver kind `director` to the module's `ApprovalStep` with its label, two
 `write_resource` calls that add the same label to the application's `en` and `vi` texts, a scenario, the end of the work
-and the review `PASSED`. The label's text key is `approvalStep.approver.director`, which is not under the module's
+and a review that passes, in the review's shape. The label's text key is `approvalStep.approver.director`, which is not under the module's
 `approvals.` prefix, because an application text may not start with the prefix of a module it uses. The scenario,
 `DirectorApprovesLargeRequests`, says that a request of 1500 needs the line manager and then the director, and that a
 request of 500 needs the line manager alone. The diff marks whole fields of a keyed list, not the values of an enum, so
