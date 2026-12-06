@@ -137,7 +137,10 @@ export function UserPage() {
           <SectionParts>
             {roles && (
               <SectionPart testId="user-email">
-                <TermList terms={[{ key: 'email', term: t('shell.users.email'), value: roles.email ?? <NotSet /> }]} />
+                <TermList
+                  row
+                  terms={[{ key: 'email', term: t('shell.users.email'), value: roles.email ?? <NotSet /> }]}
+                />
               </SectionPart>
             )}
             {sections.map((section) => (

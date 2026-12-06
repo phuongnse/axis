@@ -1,9 +1,9 @@
-import { Descriptions } from 'antd'
 import { AxisAlert } from '../platform/AxisAlert'
 import { useEffect, useState } from 'react'
 import { fetchCell, type Cell } from '../platform/cell'
 import { EmptyDash } from '../platform/EmptyValue'
 import { PageLayout } from '../platform/PageLayout'
+import { TermList } from '../platform/TermList'
 import { useText } from '../platform/texts'
 import { useCellConsole } from './cellConsoleContext'
 import { usePlatform } from './context'
@@ -40,43 +40,45 @@ export function CellPage() {
     <PageLayout title={t('shell.cell.overview.title')}>
       {failed && <AxisAlert data-testid="cell-error" kind="error" message={t('shell.cell.loadFailed')} />}
       {cell && (
-        <Descriptions
-          data-testid="cell-overview"
-          column={1}
-          items={[
-            { key: 'id', label: t('shell.cell.overview.id'), children: cell.id },
-            { key: 'region', label: t('shell.cell.overview.region'), children: cell.region },
-            {
-              key: 'tenants',
-              label: t('shell.cell.overview.tenants'),
-              children:
-                cell.cap === null
-                  ? cell.tenants
-                  : t('shell.cell.overview.tenantsOfCap')
-                      .replace('{tenants}', String(cell.tenants))
-                      .replace('{cap}', String(cell.cap)),
-            },
-            {
-              key: 'restoreCheck',
-              label: t('shell.cell.overview.restoreCheck'),
-              children: (
-                <span data-testid="cell-restore-check">
-                  {cell.restoreCheck === null ? (
-                    <EmptyDash />
-                  ) : (
-                    t(
-                      cell.restoreCheck.passed
-                        ? 'shell.cell.overview.restoreCheck.passed'
-                        : 'shell.cell.overview.restoreCheck.failed',
-                    )
-                      .replace('{tenant}', cell.restoreCheck.tenantId)
-                      .replace('{time}', new Date(cell.restoreCheck.ranAt).toLocaleString(locale))
-                  )}
-                </span>
-              ),
-            },
-          ]}
-        />
+        <div data-testid="cell-overview">
+          <TermList
+            row
+            terms={[
+              { key: 'id', term: t('shell.cell.overview.id'), value: cell.id },
+              { key: 'region', term: t('shell.cell.overview.region'), value: cell.region },
+              {
+                key: 'tenants',
+                term: t('shell.cell.overview.tenants'),
+                value:
+                  cell.cap === null
+                    ? cell.tenants
+                    : t('shell.cell.overview.tenantsOfCap')
+                        .replace('{tenants}', String(cell.tenants))
+                        .replace('{cap}', String(cell.cap)),
+              },
+              {
+                key: 'restoreCheck',
+                term: t('shell.cell.overview.restoreCheck'),
+                full: true,
+                value: (
+                  <span data-testid="cell-restore-check">
+                    {cell.restoreCheck === null ? (
+                      <EmptyDash />
+                    ) : (
+                      t(
+                        cell.restoreCheck.passed
+                          ? 'shell.cell.overview.restoreCheck.passed'
+                          : 'shell.cell.overview.restoreCheck.failed',
+                      )
+                        .replace('{tenant}', cell.restoreCheck.tenantId)
+                        .replace('{time}', new Date(cell.restoreCheck.ranAt).toLocaleString(locale))
+                    )}
+                  </span>
+                ),
+              },
+            ]}
+          />
+        </div>
       )}
     </PageLayout>
   )

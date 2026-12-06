@@ -1,10 +1,11 @@
-import { Checkbox, Descriptions, Flex, Typography } from 'antd'
+import { Checkbox, Flex, Typography } from 'antd'
 import { useContext } from 'react'
 import { RowActions } from '../platform/AxisTable'
 import { AxisFieldGroup } from '../platform/AxisFieldGroup'
 import { EmptyState } from '../platform/EmptyState'
 import { fillText } from '../platform/fillText'
 import { StatusTag } from '../platform/StatusTag'
+import { TermList } from '../platform/TermList'
 import { useText } from '../platform/texts'
 import { PlatformContext } from './context'
 import { useFieldTexts } from './fieldTexts'
@@ -45,13 +46,13 @@ export function StudioModulePolicy({
 
   return (
     <Flex vertical gap="middle">
-      <Descriptions
-        column={1}
-        items={[
+      <TermList
+        row
+        terms={[
           {
             key: 'roles',
-            label: t('shell.studio.moduleRoles'),
-            children:
+            term: t('shell.studio.moduleRoles'),
+            value:
               new Intl.ListFormat(locale, { type: 'conjunction' }).format(strings(value.roles)) ||
               t('shell.studio.moduleGrants.none'),
           },

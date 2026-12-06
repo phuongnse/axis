@@ -266,8 +266,9 @@ The page shows, in order:
 
 1. **The heading** "Release N" with its tags and Release as its line, and Activate… as the page's action on the
    heading's right, through `PageActions`.
-2. **The facts**, the page's first part, with no heading: Label; Status, live since or replaced on; Published;
-   Published by; and Note, one to a row.
+2. **The facts**, the page's first part, with no heading: Label, Status (live since or replaced on), Published and
+   Published by in a strip of facts, and Note on a line of its own beneath the strip, see
+   [facts](actions-and-controls.md#facts).
 3. **Relaxed points**, for a release that pins a module: the module's label, the point's label with a
    muted line that says what kind of point it is and on which entity, and the reason. With none, one
    line says that the release follows every contract of its modules. Point labels are described in
