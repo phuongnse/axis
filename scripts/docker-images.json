@@ -4,6 +4,7 @@
   "caddy:2.10.2-alpine",
   "eclipse-temurin:21-jdk",
   "edoburu/pgbouncer:v1.24.1-p1",
+  "ghcr.io/phuongnse/nexkit-engine:7.1.0",
   "internetsystemsconsortium/bind9:9.20",
   "mcr.microsoft.com/dotnet/aspnet:10.0",
   "mcr.microsoft.com/dotnet/runtime:10.0",

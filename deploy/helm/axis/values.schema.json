@@ -72,7 +72,14 @@
       "properties": {
         "repository": { "type": "string" },
         "replicas": { "type": "integer", "minimum": 0 },
-        "resources": { "type": "object" }
+        "resources": { "type": "object" },
+        "engine": {
+          "type": "object",
+          "properties": {
+            "image": { "type": "string" }
+          },
+          "additionalProperties": false
+        }
       }
     },
     "packageHost": {
