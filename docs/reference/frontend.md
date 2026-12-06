@@ -545,7 +545,7 @@ below answers `200`.
   same page keeps the position, by `preventScrollReset`: a table's search, filter, sort, page or page size, or a tab.
   Pages load their rows after they open, so after Back the frame's content keeps the height it had until it is that
   tall again, and the position still fits.
-- **A time range in the address** _(planned, #5885)_. A screen with a `TimeRangePicker` keeps the chosen span in the
+- **A time range in the address**. A screen with a `TimeRangePicker` keeps the chosen span in the
   query as `?range=<preset>` or `?from=YYYY-MM-DD&to=YYYY-MM-DD`, under its `prefix` when it has one. The query stays
   empty while the default preset is chosen. A value that is not valid, or that falls outside the bounds, is corrected
   in place. The correction replaces the history entry and keeps the scroll position. A person's change adds a history

@@ -187,7 +187,7 @@ These rules hold for every Ant Design form in the SPA and in the identity provid
   password or a label's Translations.
 - **An action on a select's value**. It is an icon joined after the select, such as a reference's Open, the
   two as wide as the field.
-- **A time range is a select, then two dates** _(planned, #5885)_. A chart over time takes its span from one select of
+- **A time range is a select, then two dates**. A chart over time takes its span from one select of
   presets, followed by Custom. Choosing Custom shows a start date and an end date side by side. They start from the
   span of the preset that was chosen before. The start date cannot be after the end date or before the earliest day
   the data holds. The end date cannot be before the start date or after the latest day. The control is a group named
