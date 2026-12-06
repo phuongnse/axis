@@ -352,12 +352,18 @@ export function Shell({
                       }
                     : {
                         flex: 'none',
+                        display: 'flex',
+                        flexDirection: 'column',
                         background: colour.surface,
                         borderInlineStart: `1px solid ${colour.borderSubtle}`,
                       }
                 }
               >
-                <div ref={setAsideTarget} />
+                {/* The column is as tall as the row, so a side panel fills it and scrolls, see docs/reference/shell.md#layout. */}
+                <div
+                  ref={setAsideTarget}
+                  style={narrow ? undefined : { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
+                />
               </div>
             )}
           </Layout>

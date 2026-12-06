@@ -1,8 +1,11 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
 import { docsTables } from '../test/docTables'
 import { cardGroups, cardName } from './cardOrder'
 import { fixtureScopes, routes } from './fixtures'
 import { chooseFixtures, chosenRoutes, type PreviewState, previews, stateSlug } from './previews'
+import { manyProblemsDiagnostics } from './studioFixtures'
 
 function hasEmptyState(name: string): boolean {
   return ['taskInbox', 'detail', 'kpi'].includes(name) || name.startsWith('chart-')
@@ -265,7 +268,7 @@ describe('design-system previews', () => {
     }
   })
 
-  test('the studio preview has its twenty-one states, each with a slug of its own and a frame', () => {
+  test('the studio preview has its twenty-two states, each with a slug of its own and a frame', () => {
     const states = previews.studio
 
     expect(states.map(({ caption }) => caption)).toEqual([
@@ -290,6 +293,7 @@ describe('design-system previews', () => {
       'Ask AI without a connection',
       'Ask AI',
       'Publish page',
+      'Problems panel with many problems',
     ])
     expect(states.map(({ caption }) => stateSlug(caption))).toEqual([
       'typical',
@@ -313,10 +317,24 @@ describe('design-system previews', () => {
       'ask-ai-without-a-connection',
       'ask-ai',
       'publish-page',
+      'problems-panel-with-many-problems',
     ])
     for (const { frameHeight, fixtures } of states) {
       expect(frameHeight).toBeGreaterThan(0)
       expect(Object.keys(fixtures ?? {})).toContain('/api/studio/apps')
+    }
+  })
+
+  test('the problems panel with many problems lists more problems than the panel shows, each with a code the docs list', () => {
+    const doc = readFileSync(join(process.cwd(), '../docs/reference/diagnostic-codes-resources.md'), 'utf8')
+    const rows = doc.split('\n')
+    const codes = manyProblemsDiagnostics.map(({ code }) => code)
+
+    expect(codes.length).toBeGreaterThanOrEqual(20)
+    for (const code of codes) {
+      const row = rows.find((line) => line.startsWith(`| \`${code}\``))
+      expect(row, code).toBeDefined()
+      expect(row, code).not.toContain('Retired.')
     }
   })
 

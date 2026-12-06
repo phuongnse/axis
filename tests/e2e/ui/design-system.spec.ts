@@ -970,6 +970,7 @@ const framedPreviews: Record<
       "Ask AI without a connection",
       "Ask AI",
       "Publish page",
+      "Problems panel with many problems",
     ],
     pickedInState: true,
   },
@@ -1704,4 +1705,68 @@ test("only the bundle holds the fixtures, and the production SPA does not", () =
       ),
     ),
   ).toEqual([]);
+});
+
+test("the studio problems panel with many problems scrolls on its own, and the window and the page's band do not move", async ({
+  page,
+}) => {
+  const recording = await openHarness(
+    page,
+    "?preview=studio&mode=light&state=problems-panel-with-many-problems",
+  );
+  const screen = figure(page, "Problems panel with many problems").locator(
+    ":scope > div > :first-child",
+  );
+  // The window never scrolls, the page's frame and the side panel each scroll inside it, see docs/reference/shell.md#layout.
+  const pageFrame = screen.locator("[data-shell-scroll]");
+  const panel = page.getByTestId("studio-diagnostics");
+  const heading = panel.getByRole("heading", {
+    name: text("shell.studio.problems.title"),
+    exact: true,
+  });
+  const close = page.getByTestId("studio-problems-close");
+  // The shell's header is the screen's only header, which the preview's figure does not name as a banner.
+  const banner = screen.locator("header");
+  const band = page.getByTestId("studio-band");
+
+  await expect(panel).toBeVisible();
+  expect(
+    await pageFrame.evaluate(
+      (element) => element.scrollHeight > element.clientHeight,
+    ),
+  ).toBe(true);
+  expect(
+    await panel.evaluate(
+      (element) => element.scrollHeight > element.clientHeight,
+    ),
+  ).toBe(true);
+  const bannerBefore = await banner.boundingBox();
+  const bandBefore = await band.boundingBox();
+
+  await pageFrame.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect
+    .poll(() => pageFrame.evaluate((element) => element.scrollTop))
+    .toBeGreaterThan(0);
+  await panel.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect
+    .poll(() => panel.evaluate((element) => element.scrollTop))
+    .toBeGreaterThan(0);
+
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  expect((await banner.boundingBox())?.y).toBe(bannerBefore?.y);
+  expect((await band.boundingBox())?.y).toBe(bandBefore?.y);
+  // The head stays at the top of the panel's scroll: the title sits in its padding, centred on the close button.
+  const panelBox = await panel.boundingBox();
+  const headingBox = await heading.boundingBox();
+  await expect(close).toBeVisible();
+  expect(panelBox).not.toBeNull();
+  expect(headingBox).not.toBeNull();
+  const offset = headingBox!.y - panelBox!.y;
+  expect(offset).toBeGreaterThanOrEqual(0);
+  expect(offset).toBeLessThanOrEqual(spacingTokens.sm + spacingTokens.xs);
+  expect(recording.errors).toEqual([]);
 });
