@@ -19,6 +19,8 @@ their own controls where they expect them.
   padding at its sides, and the items on its right are `spacing-sm` apart.
   On the cell console's host the operator's name takes the place of the app switcher and the account
   button, see [the console's views](cell-console.md#views).
+- **The operator's account button** _(planned, #5854)_. On the cell console's host a signed-in operator has the account
+  button in the place of the app switcher, see [the console's views](cell-console.md#views).
 - **The bell's audience** _(planned for M35)_. Every signed-in person on the platform site has the bell, see [the bell](notifications.md#the-bell).
 - **Read-only banner.** While the tenant is [read-only](subscriptions.md#the-read-only-tenant), a
   warning banner with the alert role sits at the top of the content, under the header and beside the
@@ -310,10 +312,12 @@ Sign-in itself is in [sign-in and the session](security.md#sign-in-and-the-sessi
   [account page](platform-pages.md#tabs), and Sign out, as [signed in](#account-button) says. Account is
   drawn selected, on the selected tint, and marked `aria-current="page"` while the account page is open. Sign out
   follows a divider.
-- **The Legal group** _(planned, #5065)_. Between Account and Sign out, each part set off by a divider, the menu holds a
+- **The Legal group** _(planned, #5854)_. Between Account and Sign out, each part set off by a divider, the menu holds a
   group named Legal, `shell.legal.label`. It holds Privacy and Terms when the site or its tenant sets them, then
   Licences, always, as the language and theme menu groups its choices. Its links and labels are the
   [legal line](legal.md#legal-line)'s.
+- **The operator menu** _(planned, #5854)_. On the cell console's host the menu has no Account. It holds the Legal group,
+  then Sign out after a divider, see [the console's views](cell-console.md#views).
 - **Texts.** The platform texts are `shell.account.signIn`, `shell.account.signOut` and
   `shell.account.label`, the menu's label.
 
@@ -533,6 +537,10 @@ to the frame shows in every state. How previews work is in
   a name and a value into the Add dialog and sends it, and its `POST` answers `409`, so the dialog shows the refusal
   under Name. They use fixtures of `GET /api/me/secrets` and `GET /api/agent-host/key`, whose fixed key the browser's
   check accepts, so the value is sealed as in the app.
+- **Account menu and cell console states** _(planned, #5854)_. The `shell` preview gains Account menu, the platform site
+  with its account menu open, and Cell console and Cell console operator menu. The last two show the cell console's host,
+  over fixtures of `GET /api/cell/session`, `GET /api/cell` and `POST /api/cell/auth/sign-out`, which follow the answers
+  in `src/Axis.Server/Cell/CellEndpoints.cs`.
 - **Users states.** The `shell` preview gains Users page, the platform's `/users`, and User page, `/users/{id}` of the
   first person listed. Both use fixtures of `GET /api/users`, `GET /api/users/{id}/roles` and
   `GET /api/me/tables/users`. The six tenant sections of the users page, `GET /api/tenant/outside-clients`, `usage`,
