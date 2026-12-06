@@ -1,8 +1,8 @@
 import { Flex, Modal } from 'antd'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { AxisButton } from '../platform/AxisButton'
 import { AxisTable, type AxisColumn, type ColumnKind } from '../platform/AxisTable'
-import { focusFirstError } from '../platform/focusFirstError'
+import { useFocusFirstError } from '../platform/focusFirstError'
 import { setAt } from '../platform/jsonPatch'
 import { PartBoundary } from '../platform/SectionParts'
 import { useText } from '../platform/texts'
@@ -106,24 +106,13 @@ export function ObjectListTable({
   const t = useText()
   const { size } = useDesignTokens()
   const [editing, setEditing] = useState<Editing | null>(null)
-  // Counts the clicks on Done that found a required field empty, so each click asks for the focus once more.
-  const [focusRequest, setFocusRequest] = useState(0)
   const bodyRef = useRef<HTMLDivElement>(null)
   const named = (text: string) => text.replace('{name}', itemName)
   const emptyRequired = (copy: Item) => required.filter((name) => !hasValue(copy[name]))
   const missing = editing?.checked ? emptyRequired(editing.copy) : []
 
-  // The first box in error takes the focus. A box the dialog draws a render later is not there yet, so the observer
-  // waits for it, and it stops once a box has the focus.
-  useEffect(() => {
-    const body = bodyRef.current
-    if (focusRequest === 0 || body === null || focusFirstError(body)) return
-    const observer = new MutationObserver(() => {
-      if (focusFirstError(body)) observer.disconnect()
-    })
-    observer.observe(body, { subtree: true, childList: true, attributes: true, attributeFilter: ['aria-invalid'] })
-    return () => observer.disconnect()
-  }, [focusRequest])
+  // A click on Done that finds a required field empty asks for the focus on the first box in error.
+  const focusError = useFocusFirstError(bodyRef)
 
   const rows: Row[] = items.map((item, index) => ({ key: String(index), index, item }))
   const cellOf = (column: ObjectListColumn, item: Item) => (column.render ? column.render(item) : item[column.key])
@@ -136,21 +125,18 @@ export function ObjectListTable({
   )
 
   const openAdd = () => {
-    setFocusRequest(0)
     setEditing({ index: null, copy: newItem(), checked: false })
   }
   const openEdit = (index: number) => {
-    setFocusRequest(0)
     setEditing({ index, copy: structuredClone(items[index]), checked: false })
   }
   const done = () => {
     if (editing === null) return
     if (emptyRequired(editing.copy).length > 0) {
-      setFocusRequest((count) => count + 1)
+      focusError()
       setEditing({ ...editing, checked: true })
       return
     }
-    setFocusRequest(0)
     if (editing.index === null) {
       onChange(pointer, [...items, editing.copy])
     } else {
@@ -160,7 +146,6 @@ export function ObjectListTable({
     onDone?.()
   }
   const cancel = () => {
-    setFocusRequest(0)
     setEditing(null)
     onCancel?.()
   }

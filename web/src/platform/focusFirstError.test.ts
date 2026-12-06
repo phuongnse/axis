@@ -1,5 +1,6 @@
+import { act, renderHook } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import { focusFirstError } from './focusFirstError'
+import { focusFirstBox, focusFirstError, useFocusFirstError } from './focusFirstError'
 
 /** A root of inputs, each marked `aria-invalid` when `invalid` is set, and disabled when `disabled` is set. */
 function boxes(...inputs: { id: string; invalid?: boolean; disabled?: boolean }[]) {
@@ -50,5 +51,56 @@ describe('focusFirstError', () => {
     expect(focusFirstError(null)).toBe(false)
     expect(document.activeElement).toBe(before)
     expect(outside.querySelector('#outside')).not.toBeNull()
+  })
+})
+
+describe('focusFirstBox', () => {
+  it('focuses the first box that is neither disabled nor read-only and says it did', () => {
+    const root = boxes({ id: 'off', disabled: true }, { id: 'on' })
+    root.querySelector<HTMLInputElement>('#on')!.readOnly = true
+    const next = document.createElement('input')
+    next.id = 'next'
+    root.append(next)
+
+    expect(focusFirstBox(root)).toBe(true)
+    expect(document.activeElement).toBe(next)
+  })
+
+  it('says it did not and leaves the focus when no box can take it, and finds nothing without a root', () => {
+    const root = boxes({ id: 'off', disabled: true })
+    const before = document.activeElement
+
+    expect(focusFirstBox(root)).toBe(false)
+    expect(focusFirstBox(null)).toBe(false)
+    expect(document.activeElement).toBe(before)
+  })
+})
+
+describe('useFocusFirstError', () => {
+  it('focuses the first box in error at once when a request finds one', () => {
+    const root = boxes({ id: 'plain' }, { id: 'bad', invalid: true })
+    const { result } = renderHook(() => useFocusFirstError({ current: root }))
+
+    act(() => result.current())
+
+    expect(document.activeElement).toBe(root.querySelector('#bad'))
+  })
+
+  it('waits for a box marked in error that is drawn later, and asks again on the next request', async () => {
+    const root = boxes({ id: 'plain' })
+    const { result } = renderHook(() => useFocusFirstError({ current: root }))
+
+    act(() => result.current())
+    expect(document.activeElement).not.toBe(root.querySelector('#plain'))
+    root.querySelector('#plain')!.setAttribute('aria-invalid', 'true')
+    await act(async () => {
+      await Promise.resolve()
+    })
+    expect(document.activeElement).toBe(root.querySelector('#plain'))
+
+    root.querySelector<HTMLElement>('#plain')!.blur()
+    act(() => result.current())
+
+    expect(document.activeElement).toBe(root.querySelector('#plain'))
   })
 })

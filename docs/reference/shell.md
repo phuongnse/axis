@@ -82,17 +82,17 @@ their own controls where they expect them.
   `surface`, as the band stays at the top of the page's frame. A `borderSubtle` rule runs under the head, from the
   panel's start edge to its scrollbar, so the body that scrolls under it is parted from it. At narrow width the panel
   is as tall as its content and has no scroll of its own, so the page's frame scrolls it, see [narrow width](frontend.md#narrow-width).
-- **A side panel's head names what it shows** _(planned, #5049)_. The head names what the panel shows, such as the field's
+- **A side panel's head names what it shows**. The head names what the panel shows, such as the field's
   name or New field, though the field's Name box repeats it. Once the body scrolls, the head tells which item is open,
   and the panel's name is its accessible name.
-- **A side panel's actions** _(planned, #5049)_. `SidePanel` takes `actions`, drawn in an `ActionBar` at the panel's foot that
+- **A side panel's actions**. `SidePanel` takes `actions`, drawn in an `ActionBar` at the panel's foot that
   stays in place under the body. The actions are outlined, with the main action last on the right, so Cancel stands
-  before the main action. Its actions end where the body's content ends, past the room the body keeps for its scrollbar.
+  before the main action. Its actions end where the body's content ends, past the room the body keeps for its scrollbar. At narrow width the panel has no scroll of its own, so the bar sits at the panel's end.
 - **A part of the page in the side panel** _(planned, #5059)_. A part of what the page edits, such as an entity's field while
   the other fields show, is edited in the side panel rather than a dialog. The panel keeps what is typed until Done, or
   the main action of a new part, and Cancel stands beside that action in its bar. Cancel and Close drop what is typed, and the panel asks first when
   that would drop text.
-- **A side panel's parts** _(planned, #5049)_. A side panel's parts are sections, each with its heading and a line under it. A
+- **A side panel's parts**. A side panel's parts are sections, each with its heading and a line under it. A
   `borderSubtle` rule runs between them from the panel's edge to its scrollbar.
 - **Collapsed sidebar.** The header's button collapses the sidebar to a narrow strip of the entries'
   icons, each centred and named by a tooltip, and opens it again. Collapsed, a group's title gives way

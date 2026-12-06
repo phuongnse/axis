@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { ColumnGrid, ColumnGridCell } from './ColumnGrid'
 import { ContentInsetContext } from './contentInsetContext'
+import { spacingTokens } from './designTokens'
 import { PartBoundary } from './SectionParts'
 import { SidePanel } from './SidePanel'
 import { ShellAsideContext } from './shellAsideContext'
@@ -95,7 +96,7 @@ describe('the content inset that a page gives what it holds', () => {
     expect(screen.getByTestId('sidebar')).toHaveTextContent('0')
   })
 
-  it('gives a reader inside a side panel no inset, beside a reader that keeps the inset of the page', () => {
+  it('gives a reader inside a side panel its padding as the inset, beside a reader that keeps the inset of the page', () => {
     const aside = targetElement()
     renderOnPage(
       <ShellAsideContext.Provider value={{ target: aside, claim: () => () => {} }}>
@@ -107,6 +108,6 @@ describe('the content inset that a page gives what it holds', () => {
     )
 
     expect(screen.getByTestId('page')).toHaveTextContent('24')
-    expect(screen.getByTestId('panel-body')).toHaveTextContent('0')
+    expect(screen.getByTestId('panel-body')).toHaveTextContent(String(spacingTokens.sm))
   })
 })

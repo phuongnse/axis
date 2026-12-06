@@ -48,9 +48,22 @@ function useRegionClaim() {
 function useAsideClaim() {
   const [claims, setClaims] = useState<{ id: string; closable: boolean }[]>([])
   const [target, setTarget] = useState<HTMLElement | null>(null)
-  const claim = useCallback((id: string, closable: boolean) => {
+  // How each claim that can be ended ends, by its id, kept apart from the state because no render reads it.
+  const ends = useRef(new Map<string, () => void>())
+  const claim = useCallback((id: string, closable: boolean, end?: () => void) => {
+    // Opening a panel the person can close ends the other claims that can be ended, as docs/reference/shell.md#layout
+    // says in One side panel frame. It runs over a copy, outside any state update, as an end sets its owner's state.
+    if (closable) {
+      for (const [other, endOther] of [...ends.current]) {
+        if (other !== id) endOther()
+      }
+    }
+    if (end !== undefined) ends.current.set(id, end)
     setClaims((all) => [...all, { id, closable }])
-    return () => setClaims((all) => all.filter((claimed) => claimed.id !== id))
+    return () => {
+      ends.current.delete(id)
+      setClaims((all) => all.filter((claimed) => claimed.id !== id))
+    }
   }, [])
   // The newest panel that a person opened shows, else the newest.
   const current = (claims.findLast((claimed) => claimed.closable) ?? claims.at(-1))?.id
