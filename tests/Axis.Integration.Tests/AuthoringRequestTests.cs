@@ -709,6 +709,25 @@ public sealed class AuthoringRequestTests : IAsyncLifetime
         Assert.Equal(0L, await CountAuditAsync(connectionString, AuditActions.AuthoringRequestSent));
     }
 
+    [Fact]
+    public async Task With_the_tenants_AI_authoring_off_a_send_answers_403_and_stores_nothing_while_the_list_stays_open()
+    {
+        using var folder = StudioPublishTests.NewFolder();
+        var connectionString = await _database.CreateDatabaseAsync("authoring_requests_ai_off", CancellationToken);
+        await using var factory = NewCellFactory(folder.Path, connectionString)
+            .WithWebHostBuilder(builder => builder.ConfigureTestServices(
+                services => ChangedTenantCatalog.Change(services, entry => entry with { AiAuthoring = false })));
+        using var author = factory.CreateClient().SignedInAs("author");
+
+        using var refused = await StudioPublishTests.SendAsync(author, HttpMethod.Post, Url, Host, Text);
+
+        using var problem = await ProblemAssert.HasTypeAsync(refused, ProblemTypes.NoGrant, CancellationToken);
+        Assert.Equal(0L, await CountRequestsAsync(connectionString));
+        Assert.Equal(0L, await CountAuditAsync(connectionString, AuditActions.AuthoringRequestSent));
+        using var list = await StudioPublishTests.SendAsync(author, HttpMethod.Get, Url, Host);
+        Assert.Equal(HttpStatusCode.OK, list.StatusCode);
+    }
+
     private static WebApplicationFactory<Program> NewCellFactory(string folder, string connectionString) =>
         NewFactory(folder, connectionString).WithWebHostBuilder(builder => builder.InCell(1, QuotaKeys.AuthoringRequests));
 

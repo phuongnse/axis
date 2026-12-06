@@ -803,6 +803,12 @@ namespace Axis.Tenancy.Platform.Migrations
                         .HasColumnName("ai_allowed_clients")
                         .HasDefaultValueSql("'{}'::text[]");
 
+                    b.Property<bool>("AiAuthoring")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("ai_authoring");
+
                     b.PrimitiveCollection<string[]>("AiClientDocumentDomains")
                         .IsRequired()
                         .ValueGeneratedOnAdd()

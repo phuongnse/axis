@@ -48,6 +48,7 @@ public interface ITenantCatalog
 /// <param name="ReadOnly">Whether the tenant is read-only: its hosts are served, and each request learns it. Only the <c>directory</c> source has read-only tenants.</param>
 /// <param name="RealmAgent">What the server needs to exchange an author's token for the agent host, or <c>null</c> when the source holds none for this tenant. Both sources have it, and a preview tenant has none.</param>
 /// <param name="ApplicationPackages">Whether the tenant's application packages are on (<c>docs/reference/user-administration.md#application-packages</c>). Only the <c>directory</c> source has it, and a preview tenant has its main tenant's.</param>
+/// <param name="AiAuthoring">Whether the tenant's AI authoring is on (<c>docs/reference/user-administration.md#ai-authoring</c>). Only the <c>directory</c> source has it, and a preview tenant has its main tenant's.</param>
 /// <param name="OperatorTerms">The operator's documents that wait for a tenant administrator to accept (<c>docs/reference/security.md#the-operators-new-terms</c>), or <c>null</c> when nothing waits. Only the <c>directory</c> source has it, and a preview tenant never has it.</param>
 public sealed record TenantEntry(
     string Id,
@@ -68,7 +69,8 @@ public sealed record TenantEntry(
     bool ReadOnly = false,
     TenantRealmAgent? RealmAgent = null,
     bool ApplicationPackages = false,
-    TenantOperatorTerms? OperatorTerms = null);
+    TenantOperatorTerms? OperatorTerms = null,
+    bool AiAuthoring = true);
 
 /// <summary>One of the operator's documents: its current version and its English and Vietnamese addresses, each <c>null</c> for none.</summary>
 public sealed record TenantOperatorTermsDocument(string Version, string? UrlEn, string? UrlVi);
