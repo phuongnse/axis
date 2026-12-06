@@ -44,14 +44,28 @@ export const signInDeclinedPath = '/?signIn=declined'
 /** The shell's signed-out card, where the identity provider sends the browser after sign-out. */
 export const signedOutPath = '/?signedOut'
 
-/** Whether the address is one of the three cards on `/`: a refused sign-in, a declined terms step or a signed-out person. */
-export function isSignInCardAddress(pathname: string, search: string): boolean {
+/** The state of the sign-in card on `/`: a refused sign-in, a declined terms step or a signed-out person. */
+export type SignInCardState = 'refused' | 'declined' | 'signedOut'
+
+/** The sign-in card that `pathname` and `search` ask for, or `null` for any other address. */
+export function signInCardState(pathname: string, search: string): SignInCardState | null {
   if (pathname !== '/') {
-    return false
+    return null
   }
   const params = new URLSearchParams(search)
   const signIn = params.get('signIn')
-  return signIn === 'failed' || signIn === 'declined' || params.has('signedOut')
+  if (signIn === 'failed') {
+    return 'refused'
+  }
+  if (signIn === 'declined') {
+    return 'declined'
+  }
+  return params.has('signedOut') ? 'signedOut' : null
+}
+
+/** Whether the address is one of the three cards on `/`: a refused sign-in, a declined terms step or a signed-out person. */
+export function isSignInCardAddress(pathname: string, search: string): boolean {
+  return signInCardState(pathname, search) !== null
 }
 
 /**

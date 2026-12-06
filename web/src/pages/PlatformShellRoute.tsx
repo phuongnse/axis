@@ -23,8 +23,8 @@ const cellConsoleNavigation: NavigationItem[] = [
 /**
  * Renders a page in the platform shell, with the platform texts, navigation and locales. The header has
  * the notification bell for an administrator, who sees the tenant notices. On the cell console's host the
- * shell has the console's title and its three entries, no bell, and shows `account` in place of the app switcher
- * and the account button.
+ * shell has the console's title and its three entries, no bell and no app switcher, and draws `account` through
+ * `UserMenu` (or omits the menu when `account` is missing).
  */
 export function PlatformShellRoute({
   children,

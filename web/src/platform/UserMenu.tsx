@@ -4,7 +4,7 @@ import { AxisButton } from './AxisButton'
 import { startSignIn } from './api'
 import { signOut, useCurrentUser } from './currentUser'
 import { menuOf, type AxisAction } from './menuActions'
-import { licencesPath } from './shellLegalLinks'
+import { shellLegalActions } from './shellLegalLinks'
 import type { SiteLegal } from './site'
 import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
@@ -63,45 +63,22 @@ export function UserMenu({ account, legal }: { account?: AccountMenuIdentity; le
   const displayName = account ? account.displayName : user!.displayName
   const onSignOut = account ? account.onSignOut : signOut
 
-  // Proposed, #5067 (matching #4934 / #5065): Account (for tenant users only), then a Legal group (Privacy and Terms
-  // when set, then Licences always), then Sign out behind a divider.
-  const actions: AxisAction[] = []
-  if (account === undefined) {
-    actions.push({
-      key: 'account',
-      labelKey: 'shell.account.title',
-      href: '/account',
-      selected: pathname === '/account' || pathname.startsWith('/account/'),
-    })
-  }
-  if (legal?.privacyUrl) {
-    actions.push({
-      key: 'privacy',
-      labelKey: 'shell.legal.privacy',
-      href: legal.privacyUrl,
-      groupKey: 'shell.legal.label',
-      selected: false,
-    })
-  }
-  if (legal?.termsUrl) {
-    actions.push({
-      key: 'terms',
-      labelKey: 'shell.legal.terms',
-      href: legal.termsUrl,
-      groupKey: 'shell.legal.label',
-      selected: false,
-    })
-  }
-  actions.push(
-    {
-      key: 'licences',
-      labelKey: 'shell.legal.licences',
-      href: licencesPath,
-      groupKey: 'shell.legal.label',
-      selected: pathname.toLowerCase().replace(/\/+$/, '') === licencesPath,
-    },
+  // Proposed, #5067 (matching #4934 / #5065): Account (for tenant users only), then the Legal group from
+  // `shellLegalActions`, then Sign out behind a divider.
+  const actions: AxisAction[] = [
+    ...(account === undefined
+      ? [
+          {
+            key: 'account',
+            labelKey: 'shell.account.title',
+            href: '/account',
+            selected: pathname === '/account' || pathname.startsWith('/account/'),
+          },
+        ]
+      : []),
+    ...shellLegalActions(legal, pathname),
     { key: 'signOut', labelKey: 'shell.account.signOut', onClick: onSignOut },
-  )
+  ]
 
   const menu = menuOf(actions, t)
 

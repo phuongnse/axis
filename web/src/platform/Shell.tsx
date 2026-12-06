@@ -12,7 +12,7 @@ import { OperatorTermsPage } from './OperatorTermsPage'
 import { ReadOnlyBanner } from './ReadOnlyBanner'
 import { PreferencesMenu } from './PreferencesMenu'
 import { sizeTokens } from './designTokens'
-import { licencesPath } from './shellLegalLinks'
+import { isLicencesPath } from './shellLegalLinks'
 import { ShellFooter } from './ShellFooter'
 import { ShellNavigation } from './ShellNavigation'
 import { ContentInsetContext } from './contentInsetContext'
@@ -107,9 +107,8 @@ function activeNavigationKey(navigation: readonly NavigationItem[], pathname: st
  * see docs/reference/shell.md#layout.
  * Ant Design components and dayjs follow the locale. At narrow width, below
  * 992 px, the navigation and the language and theme menu sit in a panel that a Menu button opens and closes, and
- * there is no sidebar. The app switcher stays in the header. A shell given `account` shows it in place of the app switcher
- * and the account button. While the tenant is read-only, a banner tops the content
- * column on every page, see `ReadOnlyBanner`. A shell given `account` has no tenant and shows no banner.
+ * there is no sidebar. The app switcher stays in the header. A shell given `account` has no tenant, omits the app
+ * switcher and read-only banner, and renders `UserMenu` with that identity (or omits `UserMenu` when `account` is `null`).
  * A tenant's shell, one given no `account`, draws nothing until `GET /api/me` answers. While the operator's new terms wait for
  * the user, it draws `OperatorTermsPage` in place of the frame and every page, except the Licences page, see
  * docs/reference/shell.md#the-operators-new-terms. When loading the user fails, it draws the frame. A shell given `account`
@@ -179,7 +178,6 @@ export function Shell({
     ) : (
       <ShellNavigation entries={entries} activeKey={activeKey} collapsed={iconsOnly} />
     )
-  const hasAccount = account !== undefined
   const accountMenu = account === null ? null : <UserMenu account={account} legal={legal} />
   const preferences = <PreferencesMenu locales={locales} locale={locale} onLocaleChange={onLocaleChange} />
 
@@ -199,10 +197,7 @@ export function Shell({
   }, [locale])
 
   const waiting = tenant && user === undefined && !failed
-  const termsPage =
-    tenant && user?.operatorTerms && pathname.toLowerCase().replace(/\/+$/, '') !== licencesPath
-      ? user.operatorTerms
-      : null
+  const termsPage = tenant && user?.operatorTerms && !isLicencesPath(pathname) ? user.operatorTerms : null
   // A design-system frame sets --shell-min-height to its own height, so its states fit their card.
   const frame = (
     <Layout style={{ minHeight: 'var(--shell-min-height, 100vh)' }}>
@@ -244,7 +239,7 @@ export function Shell({
         {narrow ? (
           <>
             {bell}
-            {!hasAccount && <AppSwitcher locale={locale} />}
+            {tenant && <AppSwitcher locale={locale} />}
             {accountMenu}
             <AxisButton
               ref={toggle}
@@ -260,7 +255,7 @@ export function Shell({
         ) : (
           <Flex align="center" gap={spacing.sm}>
             {bell}
-            {!hasAccount && <AppSwitcher locale={locale} />}
+            {tenant && <AppSwitcher locale={locale} />}
             {preferences}
             {accountMenu}
           </Flex>
@@ -315,7 +310,7 @@ export function Shell({
                   collapse the page in a column, see docs/reference/shell.md#layout. */}
           <Layout hasSider={!narrow} style={{ minWidth: 0, flexDirection: narrow ? 'column' : undefined }}>
             <Layout style={{ minWidth: 0 }}>
-              {!hasAccount && <ReadOnlyBanner locale={locale} />}
+              {tenant && <ReadOnlyBanner locale={locale} />}
               <Layout.Content style={{ background: colour.surface, padding: inset }}>
                 <ContentInsetContext.Provider value={inset}>
                   <ShellSidebarContext.Provider value={sidebarContext}>
