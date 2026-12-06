@@ -50,7 +50,7 @@ export function nextDay(nextAt: string): string {
   return new Date(nextAt).toISOString().slice(0, 10)
 }
 
-/** The tenant's quotas by key, its last 30 days, newest first, and its subscription, `null` for a tenant with none. */
+/** The tenant's quotas by key, its daily usage rows for the requested span (newest first), and its subscription, `null` for a tenant with none. */
 export interface TenantUsage {
   quotas: Record<string, TenantQuotaUse>
   days: TenantUsageDay[]

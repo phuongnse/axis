@@ -5,7 +5,7 @@ import { datePickerChevrons } from './datePickerChevrons'
 import { datePattern } from './formatValue'
 import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
-import { clampBounds, presetBounds, utcToday, type TimeRangePreset, type TimeRangeValue } from './timeRange'
+import { clampBounds, resolveTimeRange, utcToday, type TimeRangePreset, type TimeRangeValue } from './timeRange'
 
 export interface TimeRangePickerProps {
   /** Presets the screen's data can draw, in order, followed automatically by Custom. */
@@ -26,8 +26,8 @@ export interface TimeRangePickerProps {
 /**
  * Proposed: Shared time range picker for charts over time, see #5407. Shows the screen's presets followed by Custom
  * in one `Select`, and shows two standard Axis `DatePicker`s (spreading `datePickerChevrons`, formatted with
- * `datePattern(locale, false)`) separated by an en dash while Custom is chosen. Keeps no outer margin, see
- * docs/reference/shared-widgets.md#the-rule.
+ * `datePattern(locale, false)`) separated by a muted `MinusOutlined` dash while Custom is chosen. Keeps no outer
+ * margin, see docs/reference/shared-widgets.md#the-rule.
  */
 export function TimeRangePicker({
   presets,
@@ -56,11 +56,7 @@ export function TimeRangePicker({
 
   const handleSelectChange = (next: TimeRangePreset | 'custom') => {
     if (next === 'custom') {
-      const initial =
-        value.kind === 'custom'
-          ? { from: value.from, to: value.to }
-          : clampBounds(presetBounds(value.preset, anchor), minDate, maxDate)
-      onChange({ kind: 'custom', ...initial })
+      onChange({ kind: 'custom', ...resolveTimeRange(value, anchor, minDate, maxDate) })
       return
     }
     onChange({ kind: 'preset', preset: next })
@@ -71,6 +67,7 @@ export function TimeRangePicker({
       <Select<TimeRangePreset | 'custom'>
         data-testid={`${testId}-preset`}
         aria-label={label}
+        virtual={false}
         style={{ minWidth: 140 }}
         value={activeOption}
         options={options}

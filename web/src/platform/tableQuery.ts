@@ -136,16 +136,25 @@ export function writeTableQuery(
 }
 
 /**
+ * The entries of `current` whose names belong to `names` (each with `prefix`), as text in address order. A hook such
+ * as `useTableView` or `useTimeRange` compares these, not the whole address, to see whether its own query parameters
+ * are written in canonical form, so co-located hooks on one page never rewrite each other's names.
+ */
+export function ownQueryEntries(current: URLSearchParams, names: readonly string[], prefix = ''): string {
+  const own = new Set(names.map((name) => prefix + name))
+  return new URLSearchParams([...current].filter(([name]) => own.has(name))).toString()
+}
+
+/**
  * The entries of `current` that a table owns, as text in address order: its data source parameters and its `search`,
- * `filter`, `columns`, `page`, `pageSize` and `sort`, each with the `prefix`. A table compares these, not the whole
- * address, to see whether its view is written in canonical form, so two tables on one page never rewrite each other's
- * order of the other names.
+ * `filter`, `columns`, `page`, `pageSize` and `sort`, each with the `prefix`.
  */
 export function ownEntries(current: URLSearchParams, parameterNames: readonly string[] = [], prefix = ''): string {
-  const own = new Set(
-    [...parameterNames, 'search', 'filter', 'columns', 'page', 'pageSize', 'sort'].map((name) => prefix + name),
+  return ownQueryEntries(
+    current,
+    [...parameterNames, 'search', 'filter', 'columns', 'page', 'pageSize', 'sort'],
+    prefix,
   )
-  return new URLSearchParams([...current].filter(([name]) => own.has(name))).toString()
 }
 
 /**

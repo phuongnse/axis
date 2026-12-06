@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo } from 'react'
 import { useSearchParams } from 'react-router'
+import { ownQueryEntries } from './tableQuery'
 
 /**
  * Proposed: The named spans that `TimeRangePicker` offers, see #5407. A screen passes only the presets that match its
@@ -151,16 +152,7 @@ export function writeTimeRange(
   return next
 }
 
-function ownRangeEntries(params: URLSearchParams, prefix: string): string {
-  const names = [`${prefix}range`, `${prefix}from`, `${prefix}to`]
-  const own = new URLSearchParams()
-  for (const name of names) {
-    for (const value of params.getAll(name)) {
-      own.append(name, value)
-    }
-  }
-  return own.toString()
-}
+const rangeParamNames = ['range', 'from', 'to'] as const
 
 /**
  * Proposed: Keeps a screen's chosen time range in the URL address, like `useTableView` keeps a table's view, so a reload
@@ -188,7 +180,9 @@ export function useTimeRange(
 
   useEffect(() => {
     const canonical = writeTimeRange(searchParams, value, defaultPreset, prefix)
-    if (ownRangeEntries(canonical, prefix) !== ownRangeEntries(searchParams, prefix)) {
+    if (
+      ownQueryEntries(canonical, rangeParamNames, prefix) !== ownQueryEntries(searchParams, rangeParamNames, prefix)
+    ) {
       setSearchParams(canonical, { replace: true, preventScrollReset: true })
     }
   }, [searchParams, value, defaultPreset, prefix, setSearchParams])

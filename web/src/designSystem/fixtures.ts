@@ -1774,11 +1774,43 @@ export const noTableChoices = { columns: null, views: [] }
 const mb = 1024 ** 2
 
 /**
+ * Deterministic daily usage rows for an inclusive `[from, to]` range, newest first, capped at 400 days. Shared by the
+ * default `tenantUsage` fixture and `tenantUsageFor` (`GET /api/tenant/usage?from=&to=`).
+ */
+function usageDaysBetween(from: string, to: string): TenantUsageDay[] {
+  const days: TenantUsageDay[] = []
+  let current = to
+  const maxDays = 400
+  while (current >= from && days.length < maxDays) {
+    const epochDay = Math.floor(Date.parse(`${current}T00:00:00Z`) / 86_400_000)
+    // Storage grows steadily over a 13-month window up to the current 1285 MB total; activity varies across days.
+    const daysBack = days.length
+    const progress = Math.max(0, 1 - daysBack / 395)
+    const databaseMb = Math.round(420 + 570 * progress + ((epochDay * 13) % 18))
+    const fileMb = Math.round(90 + 205 * progress + ((epochDay * 7) % 10))
+    const weekday = new Date(`${current}T00:00:00Z`).getUTCDay()
+    const weekendFactor = weekday === 0 || weekday === 6 ? 0.45 : 1
+    days.push({
+      day: current,
+      databaseBytes: databaseMb * mb,
+      fileBytes: fileMb * mb,
+      users: 8,
+      applications: 5,
+      emailsSent: Math.round((80 + ((epochDay * 17) % 65)) * weekendFactor),
+      connectorCalls: Math.round((380 + ((epochDay * 37) % 260)) * weekendFactor),
+      workItemsRun: Math.round((28 + ((epochDay * 11) % 28)) * weekendFactor),
+    })
+    current = addDays(current, -1)
+  }
+  return days
+}
+
+/**
  * The usage of a tenant, as `GET /api/tenant/usage` answers it in `src/Axis.Server/Cell/TenantUsageEndpoints.cs`. Its
  * quotas follow `QuotaKeys.All` and cover each level: storage under 80%, users from 80%, applications at the limit,
- * package run time with no limit, and the concurrent quotas with a use the server does not count. Its 30 days run newest
- * first, from 2026-11-30 back to 2026-11-01, with fixed values, so the preview looks the same on every run. Its
- * `subscription` is a trial that ends on 2026-12-16, the first of the states of {@link tenantUsageByState}.
+ * package run time with no limit, and the concurrent quotas with a use the server does not count. Its default 30 days
+ * run newest first from 2026-11-30 back to 2026-11-01 through {@link usageDaysBetween}. Its `subscription` is a trial
+ * that ends on 2026-12-16, the first of the states of {@link tenantUsageByState}.
  */
 export const tenantUsage: TenantUsage = {
   subscription: { planName: { en: 'Trial', vi: 'Dùng thử' }, state: 'trialing', nextAt: '2026-12-16T00:00:00+00:00' },
@@ -1794,21 +1826,7 @@ export const tenantUsage: TenantUsage = {
     workerWeight: { limit: 1, used: null },
     authoringRequests: { limit: 200, used: null },
   },
-  days: Array.from({ length: 30 }, (_, index) => {
-    // `age` counts the days since 2026-11-01, so the newest day (index 0) has the largest values: 990 MB of database
-    // and 295 MB of files, which is the storage use of 1285 MB.
-    const age = 29 - index
-    return {
-      day: `2026-11-${String(30 - index).padStart(2, '0')}`,
-      databaseBytes: (700 + 10 * age) * mb,
-      fileBytes: (150 + 5 * age) * mb,
-      users: 8,
-      applications: 5,
-      emailsSent: 80 + ((age * 7) % 60),
-      connectorCalls: 400 + ((age * 37) % 250),
-      workItemsRun: 30 + ((age * 11) % 25),
-    }
-  }),
+  days: usageDaysBetween('2026-11-01', '2026-11-30'),
 }
 
 /** A subscription in a state, for the states of {@link tenantUsageByState}. */
@@ -1844,31 +1862,7 @@ export function tenantUsageFor(base: TenantUsage, url?: URL): TenantUsage {
   if (!from || !to || !isIsoDay(from) || !isIsoDay(to) || from > to) {
     return base
   }
-  const days: TenantUsageDay[] = []
-  let current = to
-  const maxDays = 400
-  while (current >= from && days.length < maxDays) {
-    const epochDay = Math.floor(Date.parse(`${current}T00:00:00Z`) / 86_400_000)
-    // Storage grows steadily over a 13-month window up to the current 1285 MB total; activity varies across days.
-    const daysBack = days.length
-    const progress = Math.max(0, 1 - daysBack / 395)
-    const databaseMb = Math.round(420 + 570 * progress + ((epochDay * 13) % 18))
-    const fileMb = Math.round(90 + 205 * progress + ((epochDay * 7) % 10))
-    const weekday = new Date(`${current}T00:00:00Z`).getUTCDay()
-    const weekendFactor = weekday === 0 || weekday === 6 ? 0.45 : 1
-    days.push({
-      day: current,
-      databaseBytes: databaseMb * mb,
-      fileBytes: fileMb * mb,
-      users: 8,
-      applications: 5,
-      emailsSent: Math.round((80 + ((epochDay * 17) % 65)) * weekendFactor),
-      connectorCalls: Math.round((380 + ((epochDay * 37) % 260)) * weekendFactor),
-      workItemsRun: Math.round((28 + ((epochDay * 11) % 28)) * weekendFactor),
-    })
-    current = addDays(current, -1)
-  }
-  return { ...base, days }
+  return { ...base, days: usageDaysBetween(from, to) }
 }
 
 /** The administrator of the Usage states: the cell sets a billing page, so the section links it. */
