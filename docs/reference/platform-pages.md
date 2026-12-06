@@ -411,7 +411,7 @@ connection in Account. Outside MCP clients keep their own setting under Connecte
   no confirmation, as [fields](actions-and-controls.md#fields) allows for a setting that takes effect as it is turned on.
   While the change saves, the switch shows as busy. A `204` announces "The setting was saved."
 - **A refusal.** A failed change turns the switch back to its previous value and shows an error in the section that reads "The setting was not saved."
-- **A person's own AI connection** _(planned, #5821)_. Each person keeps their own key as a [secret](#secrets) and
+- **A person's own AI connection.** Each person keeps their own key as a [secret](#secrets) and
   names it in an [AI connection](#ai) on the account page, not here.
 
 ### Application packages
