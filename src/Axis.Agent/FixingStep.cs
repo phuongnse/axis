@@ -46,7 +46,7 @@ internal sealed class FixingStep(TenantModelAdapters adapters, AiSettings settin
     }
 
     // The compile diagnostics when the compile failed, the package tests that did not pass and the scenario items that did not pass, as the check step stored them.
-    private static string Failures(string? checks)
+    internal static string Failures(string? checks)
     {
         if (checks is null || JsonNode.Parse(checks) is not JsonObject root)
         {
