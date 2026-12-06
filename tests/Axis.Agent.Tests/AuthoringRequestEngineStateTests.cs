@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Axis.Data.Storage;
 
 namespace Axis.Agent.Tests;
 
@@ -14,7 +15,7 @@ public sealed class AuthoringRequestEngineStateTests
     {
         var document = Document(new string('x', AuthoringRequestStore.MaxEngineStateBytes - 8));
 
-        var canonical = AuthoringRequestStore.CanonicalEngineState(document);
+        var canonical = AuthoringRequestEngineCommits.Canonical(document);
 
         Assert.Equal(AuthoringRequestStore.MaxEngineStateBytes, Encoding.UTF8.GetByteCount(canonical));
     }
@@ -24,7 +25,7 @@ public sealed class AuthoringRequestEngineStateTests
     {
         var document = Document(new string('x', AuthoringRequestStore.MaxEngineStateBytes - 7));
 
-        var exception = Assert.Throws<ArgumentException>(() => AuthoringRequestStore.CanonicalEngineState(document));
+        var exception = Assert.Throws<ArgumentException>(() => AuthoringRequestEngineCommits.Canonical(document));
 
         Assert.Contains("48001", exception.Message, StringComparison.Ordinal);
         Assert.Contains("48000", exception.Message, StringComparison.Ordinal);
@@ -42,7 +43,7 @@ public sealed class AuthoringRequestEngineStateTests
             """;
         Assert.True(Encoding.UTF8.GetByteCount(document) > AuthoringRequestStore.MaxEngineStateBytes);
 
-        var canonical = AuthoringRequestStore.CanonicalEngineState(document);
+        var canonical = AuthoringRequestEngineCommits.Canonical(document);
 
         Assert.Equal(AuthoringRequestStore.MaxEngineStateBytes, Encoding.UTF8.GetByteCount(canonical));
         Assert.StartsWith("""{"a":"y","b":"x""", canonical, StringComparison.Ordinal);
@@ -55,11 +56,11 @@ public sealed class AuthoringRequestEngineStateTests
         var atLimit = Document(new string('é', 23_996));
         var overLimit = Document(new string('é', 23_996) + "x");
 
-        var accepted = AuthoringRequestStore.CanonicalEngineState(atLimit);
+        var accepted = AuthoringRequestEngineCommits.Canonical(atLimit);
 
         Assert.Equal(AuthoringRequestStore.MaxEngineStateBytes, Encoding.UTF8.GetByteCount(accepted));
         Assert.True(accepted.Length < AuthoringRequestStore.MaxEngineStateBytes);
-        Assert.Throws<ArgumentException>(() => AuthoringRequestStore.CanonicalEngineState(overLimit));
+        Assert.Throws<ArgumentException>(() => AuthoringRequestEngineCommits.Canonical(overLimit));
     }
 
     [Theory]
@@ -68,7 +69,7 @@ public sealed class AuthoringRequestEngineStateTests
     [InlineData("""{"a":}""")]
     public void A_document_that_is_not_valid_JSON_is_refused(string document)
     {
-        var exception = Assert.Throws<ArgumentException>(() => AuthoringRequestStore.CanonicalEngineState(document));
+        var exception = Assert.Throws<ArgumentException>(() => AuthoringRequestEngineCommits.Canonical(document));
 
         Assert.IsAssignableFrom<JsonException>(exception.InnerException);
     }

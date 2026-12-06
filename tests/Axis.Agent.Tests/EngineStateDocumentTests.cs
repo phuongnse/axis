@@ -2,6 +2,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Axis.Agent.Engine;
 using Axis.Configuration.Releases;
+using Axis.Data.Engine;
 
 namespace Axis.Agent.Tests;
 

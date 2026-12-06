@@ -67,6 +67,9 @@ spec:
             - name: Ai__DefaultBinding
               value: {{ . | quote }}
             {{- end }}
+            # The engine is the second container of this pod and listens on loopback, not on the Compose service. No route calls it yet.
+            - name: Ai__EngineUrl
+              value: http://127.0.0.1:8080
             {{- range $i, $proxy := .Values.forwardedHeaders.knownProxies }}
             - name: ForwardedHeaders__KnownProxies__{{ $i }}
               value: {{ $proxy | quote }}
@@ -94,6 +97,7 @@ spec:
             - name: studio
               mountPath: /studio
             {{- end }}
+        {{- include "axis.engineContainer" . | nindent 8 }}
       volumes:
         {{- include "axis.volumes" (dict "root" . "entries" (list "platformConnection" "platformSchemaConnection" "platformSecretKey")) | nindent 8 }}
         - name: server-tls
@@ -106,6 +110,8 @@ spec:
                 path: tls.crt
               - key: tls.key
                 path: tls.key
+        - name: engine-tmp
+          emptyDir: {}
         {{- if or .Values.studio.folders .Values.cell.id }}
         - name: studio
           {{- toYaml .Values.studio.persistence | nindent 10 }}

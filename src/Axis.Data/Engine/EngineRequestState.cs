@@ -1,6 +1,6 @@
 using Axis.Configuration.Storage;
 
-namespace Axis.Agent.Engine;
+namespace Axis.Data.Engine;
 
 /// <summary>
 /// How the 14 states of protocol 1.1 map to a request's <c>state</c> column, and which request states end the request, see

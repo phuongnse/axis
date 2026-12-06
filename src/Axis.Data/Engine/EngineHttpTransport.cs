@@ -1,13 +1,13 @@
 using System.Text;
 
-namespace Axis.Agent.Engine;
+namespace Axis.Data.Engine;
 
 /// <summary>Sends each call as <c>POST /&lt;call&gt;</c> to <c>nexkit-engine serve</c>, see <c>docs/reference/authoring-request-engine.md#the-calls</c>.</summary>
 /// <param name="client">The client. It follows no redirect.</param>
 /// <param name="baseAddress">The engine's address, <c>Ai:EngineUrl</c>.</param>
 public sealed class EngineHttpTransport(HttpClient client, Uri baseAddress) : IEngineTransport
 {
-    /// <summary>The name of the <see cref="HttpClient"/> that <see cref="AgentServiceCollectionExtensions.AddAxisAgent"/> registers for the engine.</summary>
+    /// <summary>The name of the <see cref="HttpClient"/> that that each host registers for the engine.</summary>
     public const string HttpClientName = "axis-engine";
 
     public async Task<string> SendAsync(string callName, string requestJson, CancellationToken cancellationToken)

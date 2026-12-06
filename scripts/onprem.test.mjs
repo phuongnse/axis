@@ -594,7 +594,7 @@ describe('the package hosts', () => {
 
 describe("NexKit's engine", () => {
   // See docs/reference/installation-on-premises.md#on-premises and D171. The image starts `nexkit-engine serve` itself.
-  test('runs the listed pinned image with no setting, secret, port or volume, and is only on the internal network engine that only the agent host shares', () => {
+  test('runs the listed pinned image with no setting, secret, port or volume, and is only on the internal network engine that the servers and the agent host share', () => {
     const config = render()
     const { services } = config
     const engine = services.engine
@@ -612,9 +612,13 @@ describe("NexKit's engine", () => {
     assert.equal(config.networks.engine.internal, true)
     assert.deepEqual(Object.keys(engine.networks), ['engine'])
     const members = Object.keys(services).filter((name) => Object.hasOwn(services[name].networks ?? {}, 'engine'))
-    assert.deepEqual(members.sort(), ['agent', 'engine'])
-    // The agent host keeps the default network for PostgreSQL.
+    assert.deepEqual(members.sort(), ['agent', 'engine', 'server', 'server-2'])
+    // The agent host and the servers keep the default network for PostgreSQL. The servers keep their alias on it.
     assert.deepEqual(Object.keys(services.agent.networks).sort(), ['default', 'engine'])
+    for (const name of ['server', 'server-2']) {
+      assert.deepEqual(Object.keys(services[name].networks).sort(), ['default', 'engine'])
+      assert.deepEqual(services[name].networks.default.aliases, ['servers'])
+    }
   })
 
   test('is not one of the images that AXIS_VERSION and AXIS_IMAGE_PREFIX name', () => {

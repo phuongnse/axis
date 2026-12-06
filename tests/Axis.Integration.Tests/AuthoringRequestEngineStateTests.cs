@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Axis.Agent;
+using Axis.Data.Storage;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;

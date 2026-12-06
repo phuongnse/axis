@@ -101,6 +101,37 @@ describe('the Axis Helm chart', () => {
     assert.match(find(named, 'Deployment', 'axis-agent'), /image: "registry\.example\.com\/nexkit\/engine:9\.9\.9"/)
   })
 
+  test("the server's pod runs the same pinned engine as a second container that listens on loopback and mounts no secret", () => {
+    const output = renderOk()
+    const server = find(output, 'Deployment', 'axis-server')
+    const engine = server.slice(server.indexOf('- name: engine\n')).split(/^      volumes:$/m)[0]
+    assert.ok(engine.startsWith('- name: engine'), 'no engine container')
+
+    const pinned = listedImage(fileURLToPath(new URL('..', import.meta.url)), 'ghcr.io/phuongnse/nexkit-engine')
+    assert.ok(engine.includes(`image: "${pinned}"`), engine)
+    assert.match(engine, /- serve\n\s+- --host\n\s+- 127\.0\.0\.1\n/)
+    // The server container, not the engine, names the engine's address.
+    assert.match(server.slice(0, server.indexOf('- name: engine\n')), /- name: Ai__EngineUrl\n\s+value: http:\/\/127\.0\.0\.1:8080\n/)
+    assert.doesNotMatch(engine, /0\.0\.0\.0|containerPort|env:|secretKeyRef|\/run\/secrets|probe/i)
+    assert.match(engine, /readOnlyRootFilesystem: true/)
+    assert.match(engine, /allowPrivilegeEscalation: false/)
+    assert.match(engine, /mountPath: \/tmp\n/)
+    assert.equal([...engine.matchAll(/mountPath:/g)].length, 1)
+    // The pod declares the engine's own /tmp, and the server listens only on 8443, so 8080 on loopback is free.
+    assert.match(server, /- name: engine-tmp\n\s+emptyDir: \{\}\n/)
+    assert.doesNotMatch(server, /containerPort: 8080/)
+    // Both pods render the container from one template, so they run the same container.
+    const agent = find(output, 'Deployment', 'axis-agent')
+    const agentEngine = agent.slice(agent.indexOf('- name: engine\n')).split(/^      volumes:$/m)[0]
+    assert.equal(engine, agentEngine)
+
+    // The same value names the image of both pods, which image.registry and image.tag do not change.
+    const named = renderOk('--set', 'agent.engine.image=registry.example.com/nexkit/engine:9.9.9', '--set', 'image.registry=ignored.example.com', '--set', 'image.tag=1.2.3')
+    for (const name of ['axis-server', 'axis-agent']) {
+      assert.match(find(named, 'Deployment', name), /image: "registry\.example\.com\/nexkit\/engine:9\.9\.9"/)
+    }
+  })
+
   test("the cloud install doc's agent host row of 'Which pod gets which secret' lists the secrets the chart gives the agent host", () => {
     const keys = [...readFileSync(new URL('../deploy/helm/axis/values.yaml', import.meta.url), 'utf8').matchAll(/^  ([a-z][A-Za-z]+):\n    name:/gm)].map((match) => match[1])
     assert.ok(keys.length > 10, 'no secrets in values.yaml')

@@ -296,3 +296,29 @@ readinessProbe:
     {{- end }}
   periodSeconds: 10
 {{- end }}
+
+{{/*
+NexKit's engine as a container of the pod of the agent host and of the server, which D171 runs authoring requests on. Both pods render it
+from this template and take its image from agent.engine.image, so an install gets one engine version. It shares only the pod's loopback
+with the host: it listens on 127.0.0.1, so no Service or other pod reaches it, and it mounts no secret, gets no env entry and has its own
+/tmp, the volume engine-tmp, which the pod declares. The command replaces the image's entrypoint, which listens on all interfaces. The image
+runs as the user 65534. See docs/reference/installation-in-the-cloud.md#in-the-cloud.
+*/}}
+{{- define "axis.engineContainer" -}}
+- name: engine
+  image: {{ .Values.agent.engine.image | quote }}
+  imagePullPolicy: {{ .Values.image.pullPolicy }}
+  command:
+    - python
+    - /opt/nexkit/bin/nexkit-engine
+    - serve
+    - --host
+    - 127.0.0.1
+    - --port
+    - "8080"
+  securityContext:
+    {{- include "axis.containerSecurityContext" . | nindent 4 }}
+  volumeMounts:
+    - name: engine-tmp
+      mountPath: /tmp
+{{- end }}

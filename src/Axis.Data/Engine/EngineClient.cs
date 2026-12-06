@@ -1,10 +1,10 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace Axis.Agent.Engine;
+namespace Axis.Data.Engine;
 
 /// <summary>
-/// The agent host's client for NexKit's engine, protocol 1.1: the four calls <c>describe</c>, <c>step</c>, <c>prompt</c> and
+/// Axis's client for NexKit's engine, protocol 1.1: the four calls <c>describe</c>, <c>step</c>, <c>prompt</c> and
 /// <c>sweep</c>, see <c>docs/reference/authoring-request-engine.md#the-calls</c>. Requests and answers stay JSON objects. The client checks only
 /// the protocol's major version and the two fields that protocol 1.1 added, <c>stated</c> in <c>partEnded</c> and <c>upToDate</c> in
 /// <c>runAgent</c>'s result, which the agent host never sends. An engine error, a refused call or an answer of another major

@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 
-namespace Axis.Agent.Engine;
+namespace Axis.Data.Engine;
 
 /// <summary>
 /// Axis's policies as protocol 1.1 of NexKit's engine reads them, see <c>docs/reference/authoring-request-engine.md#axiss-policies</c>.
@@ -14,10 +14,10 @@ public static class EnginePolicies
     /// <c>conflicts</c> is <c>redo</c>, which makes the change again on a new draft. Otherwise the author accepts, and <c>conflicts</c> is
     /// <c>person</c>. The budgets are those of <c>docs/reference/authoring-requests.md#budgets</c>, for the whole request.
     /// </summary>
-    /// <param name="settings">The <c>Ai</c> settings, which give the fix rounds, the token budget and the time limit.</param>
+    /// <param name="settings">The engine settings, which give the fix rounds, the token budget and the time limit.</param>
     /// <param name="applicationAllowsAutoAccept">Whether the application's auto-accept setting is on.</param>
     /// <param name="requestAsksAutoAccept">Whether the request asked for auto-accept when it was sent.</param>
-    public static JsonObject Step(AiSettings settings, bool applicationAllowsAutoAccept, bool requestAsksAutoAccept)
+    public static JsonObject Step(EngineSettings settings, bool applicationAllowsAutoAccept, bool requestAsksAutoAccept)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
@@ -47,12 +47,13 @@ public static class EnginePolicies
     }
 
     /// <summary>
-    /// The policies of a <c>sweep</c>: <c>maxParallel</c> is the steps of one turn, and <c>priority</c> is empty, because every tenant has
-    /// the same share, see <see cref="AgentFairShare"/>.
+    /// The policies of a <c>sweep</c>: <c>maxParallel</c> is the steps of one turn, which the agent host passes from its fair share,
+    /// and <c>priority</c> is empty, because every tenant has the same share.
     /// </summary>
-    public static JsonObject Sweep() => new()
+    /// <param name="maxParallel">The steps of one turn.</param>
+    public static JsonObject Sweep(int maxParallel) => new()
     {
-        ["maxParallel"] = AgentFairShare.StepsPerTurn,
+        ["maxParallel"] = maxParallel,
         ["priority"] = new JsonArray(),
     };
 }

@@ -24,7 +24,7 @@ The engine has four calls: `step`, `prompt`, `sweep` and `describe`. `step` take
 new state and actions. `prompt` writes the text of a stage. `sweep` picks which requests start and which wait. The
 agent host runs them as `nexkit-engine <call>`, or over HTTP with `nexkit-engine serve`, see
 [the engine's image](installation.md#images).
-The agent host reaches `serve` at `Ai:EngineUrl`, see [bindings](model-bindings.md#bindings).
+The agent host and the server reach `serve` at `Ai:EngineUrl`, see [bindings](model-bindings.md#bindings).
 
 - **The agent host is the engine's host.** It sends each event, keeps the state that the engine answers, and carries
   out each action. The engine runs no model, reads no tenant and never sees a key.

@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Axis.Agent.Engine;
 using Axis.Configuration.Tests;
+using Axis.Data.Engine;
 
 namespace Axis.Agent.Tests;
 
@@ -22,7 +23,7 @@ public sealed class EnginePoliciesTests
     [MemberData(nameof(Combinations))]
     public void Step_gives_each_value_of_the_policies_page(bool applicationAllows, bool requestAsks, string accept, string conflicts)
     {
-        var policies = EnginePolicies.Step(_defaults, applicationAllows, requestAsks);
+        var policies = EnginePolicies.Step(_defaults.Engine, applicationAllows, requestAsks);
 
         var expected = new JsonObject
         {
@@ -47,7 +48,7 @@ public sealed class EnginePoliciesTests
     [Fact]
     public void Step_leaves_out_the_policies_the_page_does_not_name()
     {
-        var policies = EnginePolicies.Step(_defaults, applicationAllowsAutoAccept: true, requestAsksAutoAccept: true);
+        var policies = EnginePolicies.Step(_defaults.Engine, applicationAllowsAutoAccept: true, requestAsksAutoAccept: true);
 
         Assert.False(policies.ContainsKey("conflictRounds"));
     }
@@ -63,7 +64,7 @@ public sealed class EnginePoliciesTests
             RequestTimeout = TimeSpan.FromMinutes(45),
         };
 
-        var policies = EnginePolicies.Step(settings, applicationAllowsAutoAccept: false, requestAsksAutoAccept: false);
+        var policies = EnginePolicies.Step(settings.Engine, applicationAllowsAutoAccept: false, requestAsksAutoAccept: false);
 
         Assert.Equal(5, policies["fixRounds"]!.GetValue<int>());
         var item = policies["budgets"]!["item"]!;
@@ -76,7 +77,7 @@ public sealed class EnginePoliciesTests
     {
         var settings = new AiSettings { Bindings = new Dictionary<string, ModelBinding>(), RequestTimeout = TimeSpan.FromMilliseconds(1) };
 
-        var policies = EnginePolicies.Step(settings, applicationAllowsAutoAccept: false, requestAsksAutoAccept: false);
+        var policies = EnginePolicies.Step(settings.Engine, applicationAllowsAutoAccept: false, requestAsksAutoAccept: false);
 
         Assert.Equal(1, policies["budgets"]!["item"]!["seconds"]!.GetValue<long>());
     }
@@ -84,7 +85,7 @@ public sealed class EnginePoliciesTests
     [Fact]
     public void Sweep_takes_its_parallel_starts_from_the_steps_of_a_turn_and_has_no_priority()
     {
-        var policies = EnginePolicies.Sweep();
+        var policies = EnginePolicies.Sweep(AgentFairShare.StepsPerTurn);
 
         Assert.Equal(AgentFairShare.StepsPerTurn, policies["maxParallel"]!.GetValue<int>());
         Assert.Empty(policies["priority"]!.AsArray());
