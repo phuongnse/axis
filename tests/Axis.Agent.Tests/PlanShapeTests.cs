@@ -33,6 +33,7 @@ public sealed class PlanShapeTests
         Assert.Empty((JsonArray)plan["questions"]!);
         Assert.Single((JsonArray)plan["changes"]!);
         Assert.Equal(PlanShape.ChecklistItems.Count, ((JsonArray)plan["checklist"]!).Count);
+        Assert.False(plan.ContainsKey("noChange"));
     }
 
     [Fact]
@@ -99,6 +100,53 @@ public sealed class PlanShapeTests
             }
         }), out _, out _, out var error));
         Assert.Contains("changes", error);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_plan_with_no_change_is_accepted_with_empty_or_missing_changes_and_keeps_the_text(bool listed)
+    {
+        var input = Input(changePlan: plan =>
+        {
+            plan["noChange"] = "Purchases already have a cost centre.";
+            if (listed)
+            {
+                plan["changes"] = new JsonArray();
+            }
+            else
+            {
+                plan.Remove("changes");
+            }
+        });
+
+        Assert.True(PlanShape.TryRead(input, out _, out var plan, out var error), error);
+
+        Assert.Equal("Purchases already have a cost centre.", (string?)plan!["noChange"]);
+        Assert.Empty((JsonArray)plan["changes"]!);
+        Assert.Equal(PlanShape.ChecklistItems.Count, ((JsonArray)plan["checklist"]!).Count);
+    }
+
+    [Fact]
+    public void A_plan_with_changes_and_no_change_is_accepted()
+    {
+        Assert.True(PlanShape.TryRead(Input(changePlan: plan => plan["noChange"] = "Part of it exists."), out _, out var plan, out var error), error);
+
+        Assert.Single((JsonArray)plan!["changes"]!);
+        Assert.Equal("Part of it exists.", (string?)plan["noChange"]);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData(7)]
+    public void A_blank_or_wrong_no_change_is_refused_even_with_changes(object noChange)
+    {
+        var input = Input(changePlan: plan => plan["noChange"] = noChange switch { string text => text, int number => number, _ => null });
+
+        Assert.False(PlanShape.TryRead(input, out _, out var plan, out var error));
+        Assert.Null(plan);
+        Assert.Contains("noChange", error);
     }
 
     [Fact]

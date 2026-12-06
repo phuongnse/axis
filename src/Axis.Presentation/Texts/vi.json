@@ -2787,6 +2787,7 @@
   "shell.studio.aiRequest.plan.asked": "Đã yêu cầu kế hoạch khác: “{comment}”",
   "shell.studio.aiRequest.plan.recommended": "{option} (nên chọn)",
   "shell.studio.aiRequest.plan.questions": "Câu hỏi",
+  "shell.studio.aiRequest.plan.noChange": "Vì sao không cần thay đổi",
   "shell.studio.aiRequest.plan.changes": "Thay đổi gì",
   "shell.studio.aiRequest.plan.decisions": "Quyết định cần xem lại",
   "shell.studio.aiRequest.plan.risks": "Rủi ro và giới hạn",

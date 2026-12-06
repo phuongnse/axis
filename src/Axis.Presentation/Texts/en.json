@@ -2787,6 +2787,7 @@
   "shell.studio.aiRequest.plan.asked": "Asked for another plan: “{comment}”",
   "shell.studio.aiRequest.plan.recommended": "{option} (recommended)",
   "shell.studio.aiRequest.plan.questions": "Questions",
+  "shell.studio.aiRequest.plan.noChange": "Why no change is needed",
   "shell.studio.aiRequest.plan.changes": "What changes",
   "shell.studio.aiRequest.plan.decisions": "Decisions to check",
   "shell.studio.aiRequest.plan.risks": "Risks and limits",
