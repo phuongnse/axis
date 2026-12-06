@@ -1938,6 +1938,7 @@ export const routes: Record<string, FixtureRoute> = {
   '/api/tenant/outside-clients': () => new Response(null, { status: 404 }),
   '/api/tenant/usage': () => new Response(null, { status: 404 }),
   '/api/tenant/hosts': () => new Response(null, { status: 404 }),
+  '/api/tenant/ai-authoring': () => new Response(null, { status: 404 }),
   '/api/tenant/model-key': () => new Response(null, { status: 404 }),
   '/api/tenant/application-packages': () => new Response(null, { status: 404 }),
   '/api/tenant/package-runners': () => new Response(null, { status: 404 }),

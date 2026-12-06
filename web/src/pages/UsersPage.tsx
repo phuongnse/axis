@@ -26,6 +26,7 @@ import { ConnectedAppsTab } from './ConnectedAppsTab'
 import { usePlatform } from './context'
 import { InviteUserModal } from './InviteUserModal'
 import { NotFoundPage } from './NotFoundPage'
+import { TenantAiAuthoringSection } from './TenantAiAuthoringSection'
 import { TenantApplicationPackagesSection } from './TenantApplicationPackagesSection'
 import { TenantPackageRunnersSection } from './TenantPackageRunnersSection'
 import { TenantExportSection } from './TenantExportSection'
@@ -303,6 +304,7 @@ export function UsersPage() {
                   <TenantExportSection />
                   <TenantUsageSection />
                   <TenantHostsSection />
+                  <TenantAiAuthoringSection />
                   <TenantModelKeySection />
                   <TenantApplicationPackagesSection />
                   <TenantPackageRunnersSection />

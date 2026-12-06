@@ -233,6 +233,21 @@ function usageState(caption: string, usage: TenantUsage, user: CurrentUser = usa
 }
 
 /**
+ * Proposed, #4624: a `shell` state of the users page's AI authoring section, with the switch on (default) or off.
+ */
+function aiAuthoringState(caption: string, on: boolean): PreviewState {
+  return {
+    caption,
+    draw: () => <ShellPreview />,
+    fixtures: {
+      '/api/tenant/ai-authoring': (init) => (init?.method === 'PUT' ? new Response(null, { status: 204 }) : { on }),
+    },
+    entry: '/users',
+    frameHeight: shellFrameHeight,
+  }
+}
+
+/**
  * A `shell` state of the users page's Package runners section. Its `GET` answers `fixtures`, the two runners unless the
  * state says otherwise, and `draw` wraps the shell to act on it, see docs/reference/shell.md#design-system-previews.
  */
@@ -492,6 +507,8 @@ export const previews: Record<string, readonly PreviewState[]> = {
     usageState('Usage read-only', tenantUsageByState.readOnly, readOnlyUsageUser),
     usageState('Usage cancelled', tenantUsageByState.cancelled),
     usageState('Usage without a plan', tenantUsageWithoutPlan),
+    aiAuthoringState('AI authoring', true),
+    aiAuthoringState('AI authoring off', false),
     packageRunnersState('Package runners'),
     packageRunnersState('Package runners empty', undefined, { '/api/tenant/package-runners': () => ({ items: [] }) }),
     packageRunnersState('Add package runner', (shell) => (
