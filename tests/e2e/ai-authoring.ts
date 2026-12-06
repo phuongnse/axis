@@ -64,6 +64,22 @@ export function planAnswer(
   }
 }
 
+/**
+ * The answer of a scripted model that ends a review, shaped as a Messages API response: a text answer in the review's shape, see
+ * docs/reference/authoring-requests.md#states. The review passes with no finding. It has no criteria, because the plan of `planAnswer`
+ * has no checks, and each item of Axis's checklist is met.
+ */
+export function reviewAnswer(usage: { input_tokens: number; output_tokens: number }) {
+  const review = {
+    outcome: 'passed',
+    summary: 'The draft does the request.',
+    findings: [],
+    criteria: [],
+    checklist: planChecklist.map((item) => ({ item, outcome: 'met', note: null })),
+  }
+  return { content: [{ type: 'text', text: JSON.stringify(review) }], stop_reason: 'end_turn', usage }
+}
+
 /** An author's account in a tenant's realm: its name, its password and the Base32 secret of its authenticator. */
 export interface AuthoringAccount {
   username: string

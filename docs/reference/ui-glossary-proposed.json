@@ -495,6 +495,20 @@
       "note": "The state of an AI request that AI could not finish."
     },
     {
+      "concept": "AI request state: Split",
+      "en": "Split",
+      "vi": "Đã tách",
+      "status": "proposed",
+      "note": "The state of an AI request whose plan was split into parts, which waits for them."
+    },
+    {
+      "concept": "AI request state: No change needed",
+      "en": "No change needed",
+      "vi": "Không cần thay đổi",
+      "status": "proposed",
+      "note": "The state of an AI request whose plan found that the application needs no change."
+    },
+    {
       "concept": "Review (of an AI request)",
       "en": "Review",
       "vi": "Rà soát",
@@ -605,6 +619,13 @@
       "vi": "kết nối AI",
       "status": "proposed",
       "note": "A person's provider, endpoint and secret that their AI requests run on."
+    },
+    {
+      "concept": "AI authoring",
+      "en": "AI authoring",
+      "vi": "Dùng AI trong Studio",
+      "status": "proposed",
+      "note": "The tenant setting that lets authors send AI requests in Studio, on the users page."
     }
   ]
 }

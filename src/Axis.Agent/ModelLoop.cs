@@ -33,10 +33,11 @@ internal static class ModelLoop
     /// <summary>Runs the model until it ends its turn, is cut off, has made <paramref name="maxCalls"/> calls, or the step says it is finished.</summary>
     /// <param name="answer">The step's answer to one tool call. A tool error is a result with <see cref="ModelToolResult.IsError"/>.</param>
     /// <param name="finished">Asked after the answers to a turn's tool calls. When it says <see langword="true"/> the loop stops with <see cref="ModelLoopEnd.Finished"/> and makes no further call.</param>
+    /// <param name="sessionTokenBudget">The tokens this run alone may use, with the same estimate as the request's budget, or <see langword="null"/> for none, see <c>docs/reference/model-bindings.md#the-runner</c>.</param>
     /// <param name="maxOutputTokens">The binding's output limit, which the estimate before each call counts as the call's output.</param>
     /// <exception cref="AuthoringClaimLostException">The host no longer holds the claim.</exception>
     /// <exception cref="AuthoringOverBudgetException">
-    /// The tokens used so far, the last call's input in this step and <paramref name="maxOutputTokens"/> together pass the request's token budget,
+    /// The tokens used so far, the last call's input in this step and <paramref name="maxOutputTokens"/> together pass the request's token budget or the run's <paramref name="sessionTokenBudget"/>,
     /// see <c>docs/reference/authoring-requests.md#budgets</c>. The loop makes no further call.
     /// </exception>
     internal static async Task<ModelLoopResult> RunAsync(
@@ -49,19 +50,22 @@ internal static class ModelLoop
         int maxOutputTokens,
         Func<ModelToolCall, CancellationToken, Task<ModelToolResult>> answer,
         CancellationToken cancellationToken,
-        Func<bool>? finished = null)
+        Func<bool>? finished = null,
+        long? sessionTokenBudget = null)
     {
+        long sessionTokens = 0;
         var messages = new List<ModelMessage> { new(ModelRole.User, [new ModelText(firstMessage)]) };
         ModelAnswer? last = null;
         for (var call = 0; call < maxCalls; call++)
         {
             var estimate = context.Tokens + (last?.Tokens.Input ?? 0) + maxOutputTokens;
-            if (estimate > context.TokenBudget)
+            if (estimate > context.TokenBudget || (sessionTokenBudget is { } budget && sessionTokens + (last?.Tokens.Input ?? 0) + maxOutputTokens > budget))
             {
                 throw new AuthoringOverBudgetException();
             }
 
             last = await model.CallAsync(new ModelCall(system, [.. messages], tools), cancellationToken);
+            sessionTokens += (long)last.Tokens.Input + last.Tokens.Output;
             await context.AddTokensAsync((long)last.Tokens.Input + last.Tokens.Output, cancellationToken);
             messages.Add(new ModelMessage(ModelRole.Assistant, last.Content));
             switch (last.StopReason)

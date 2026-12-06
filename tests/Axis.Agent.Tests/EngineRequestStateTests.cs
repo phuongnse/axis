@@ -1,0 +1,49 @@
+using Axis.Agent.Engine;
+
+namespace Axis.Agent.Tests;
+
+/// <summary>The request state that each of the engine's 14 states is stored as, see <c>docs/reference/authoring-request-engine.md#states</c>.</summary>
+public sealed class EngineRequestStateTests
+{
+    // Each row: the engine's state and the request state it maps to.
+    public static TheoryData<string, string> States => new()
+    {
+        { "new", "planning" },
+        { "planning", "planning" },
+        { "awaitingApproval", "awaitingApproval" },
+        { "working", "working" },
+        { "checking", "checking" },
+        { "reviewing", "reviewing" },
+        { "fixing", "fixing" },
+        { "ready", "ready" },
+        { "accepting", "ready" },
+        { "accepted", "accepted" },
+        { "split", "split" },
+        { "noChange", "noChange" },
+        { "dropped", "dropped" },
+        { "failed", "failed" },
+    };
+
+    [Theory]
+    [MemberData(nameof(States))]
+    public void RequestStateOf_maps_each_engine_state_as_the_states_page_gives(string engineState, string requestState) =>
+        Assert.Equal(requestState, EngineRequestState.RequestStateOf(engineState));
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Planning")]
+    [InlineData("done")]
+    public void RequestStateOf_refuses_a_name_that_is_not_an_engine_state(string engineState) =>
+        Assert.Throws<ArgumentException>(() => EngineRequestState.RequestStateOf(engineState));
+
+    [Theory]
+    [InlineData("accepted", true)]
+    [InlineData("noChange", true)]
+    [InlineData("dropped", true)]
+    [InlineData("failed", true)]
+    [InlineData("split", false)]
+    [InlineData("ready", false)]
+    [InlineData("planning", false)]
+    public void Ends_is_true_for_the_states_that_end_a_request(string requestState, bool ends) =>
+        Assert.Equal(ends, EngineRequestState.Ends(requestState));
+}

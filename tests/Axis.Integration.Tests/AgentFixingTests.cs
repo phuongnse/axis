@@ -48,7 +48,7 @@ public sealed class AgentFixingTests(KeycloakFixture keycloak, PostgreSqlFixture
                 ModelStopReason.ToolUse,
                 new ModelTokens(100, 20)),
             new ModelAnswer([new ModelText("Fixed.")], ModelStopReason.EndTurn, new ModelTokens(30, 10)),
-            Answer("PASSED\nThe draft does the request."),
+            ReviewAnswer(),
         ]);
         await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
         await using var publisher = StudioPublishTests.RunPublisher(Tenant, Host, _realm.SchemaConnection);

@@ -28,6 +28,8 @@ export const authoringRequestStates: Record<AuthoringRequestState, { word: strin
   reviewing: { word: 'shell.studio.aiRequest.state.reviewing', tone: 'neutral' },
   ready: { word: 'shell.studio.aiRequest.state.ready', tone: 'attention' },
   accepted: { word: 'shell.studio.aiRequest.state.accepted', tone: 'success' },
+  split: { word: 'shell.studio.aiRequest.state.split', tone: 'neutral' },
+  noChange: { word: 'shell.studio.aiRequest.state.noChange', tone: 'muted' },
   dropped: { word: 'shell.studio.aiRequest.state.dropped', tone: 'muted' },
   failed: { word: 'shell.studio.aiRequest.state.failed', tone: 'danger' },
 }
@@ -37,6 +39,7 @@ export const endedAuthoringRequestStates: ReadonlySet<AuthoringRequestState> = n
   'awaitingApproval',
   'ready',
   'accepted',
+  'noChange',
   'dropped',
   'failed',
 ])
@@ -77,14 +80,14 @@ export interface ChecksResult {
 }
 
 /**
- * The Review line of a request. `summaryKey` names the text of a review that stored no text, `notReviewed` only, and
- * `findings` is the text a review with findings stored.
+ * The Review line of a request. `summaryKey` names the text of a review that was not run, `notReviewed` only, and
+ * `summary` is the summary of a review that asked for changes.
  */
 export interface ReviewResult {
   verdict: 'passed' | 'findings' | 'notReviewed'
   tone: StatusTone
   summaryKey: string | null
-  findings: string | null
+  summary: string | null
 }
 
 /** What the Result item of a request shows, see docs/reference/ai-authoring-in-studio.md#checks-and-review. */
@@ -154,12 +157,12 @@ function reviewResult(
   )
   if (verdict !== undefined) {
     return verdict.outcome === 'passed'
-      ? { verdict: 'passed', tone: 'success', summaryKey: null, findings: null }
+      ? { verdict: 'passed', tone: 'success', summaryKey: null, summary: null }
       : {
           verdict: 'findings',
           tone: 'attention',
           summaryKey: null,
-          findings: (verdict.checks as AuthoringRequestReviewChecks | null)?.review.findings ?? null,
+          summary: (verdict.checks as AuthoringRequestReviewChecks | null)?.review.summary ?? null,
         }
   }
   if (request.state !== 'ready' && request.state !== 'accepted') {
@@ -171,7 +174,7 @@ function reviewResult(
     summaryKey: isAuthor
       ? 'shell.studio.aiRequest.review.notReviewedAuthor'
       : 'shell.studio.aiRequest.review.notReviewedOther',
-    findings: null,
+    summary: null,
   }
 }
 

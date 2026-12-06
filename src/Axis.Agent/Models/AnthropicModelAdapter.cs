@@ -136,7 +136,7 @@ internal sealed class AnthropicModelAdapter(ModelBinding binding, HttpClient cli
 
         var usage = root.GetProperty("usage");
         var input = Tokens(usage, "input_tokens") + Tokens(usage, "cache_creation_input_tokens") + Tokens(usage, "cache_read_input_tokens");
-        return new ModelAnswer(content, stopReason, new ModelTokens(input, Tokens(usage, "output_tokens")));
+        return new ModelAnswer(content, stopReason, new ModelTokens(input, Tokens(usage, "output_tokens"), Tokens(usage, "cache_read_input_tokens")));
     }
 
     private static int Tokens(JsonElement usage, string name) =>

@@ -7,7 +7,7 @@ import { expect, test } from '../test'
 import { sparePort } from '../activate'
 import { runAdmin } from '../admin-tool'
 import { startAgentHost } from '../agent-host'
-import { askAi, holdAiSpecLock, planAnswer, signIn, startSpecPublisher, type AuthoringAccount } from '../ai-authoring'
+import { askAi, holdAiSpecLock, planAnswer, reviewAnswer, signIn, startSpecPublisher, type AuthoringAccount } from '../ai-authoring'
 import { csrfHeaders } from '../csrf'
 import { confirmDialog, waitForDialog } from '../dialogs'
 import { startDirectoryServer } from '../directory-server'
@@ -427,11 +427,7 @@ test("a request whose work adds a field to a module entity's layer reaches Ready
         stop_reason: 'end_turn',
         usage,
       },
-      {
-        content: [{ type: 'text', text: 'PASSED\nThe draft does the request.' }],
-        stop_reason: 'end_turn',
-        usage,
-      },
+      reviewAnswer(usage),
     ]),
   )
   agent = await startAgentHost(

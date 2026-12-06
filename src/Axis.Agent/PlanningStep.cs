@@ -22,7 +22,7 @@ internal sealed class PlanningStep(TenantModelAdapters adapters, AiSettings sett
 
     private const string StoredText = "The plan is stored.";
 
-    private static readonly HashSet<string> _readTools = new(StringComparer.Ordinal)
+    internal static IReadOnlySet<string> ReadTools { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
         "read_reference",
         "list_resources",
@@ -46,7 +46,7 @@ internal sealed class PlanningStep(TenantModelAdapters adapters, AiSettings sett
             return new AuthoringStepResult("failed", "noPlan");
         }
 
-        var tools = (await ModelLoop.ListToolsAsync(context, _readTools, cancellationToken)).Append(PlanShape.Tool).ToList();
+        var tools = (await ModelLoop.ListToolsAsync(context, ReadTools, cancellationToken)).Append(PlanShape.Tool).ToList();
         var proposal = new Proposal();
         var binding = request.Binding ?? settings.DefaultBinding!;
         var model = await adapters.ForAsync(context.TenantId, binding, cancellationToken);
@@ -69,7 +69,7 @@ internal sealed class PlanningStep(TenantModelAdapters adapters, AiSettings sett
     }
 
     // propose_plan is answered here and never reaches the MCP server. A tool outside the seven, or a call that names another application, never does either.
-    private static async Task<ModelToolResult> AnswerToolCallAsync(
+    internal static async Task<ModelToolResult> AnswerToolCallAsync(
         AuthoringStepContext context, string application, Proposal proposal, ModelToolCall call, CancellationToken cancellationToken)
     {
         if (call.Name == PlanShape.ToolName)
@@ -77,7 +77,7 @@ internal sealed class PlanningStep(TenantModelAdapters adapters, AiSettings sett
             return ProposePlan(application, proposal, call);
         }
 
-        if (!_readTools.Contains(call.Name))
+        if (!ReadTools.Contains(call.Name))
         {
             return new ModelToolResult(call.Id, NotOffered, true);
         }
@@ -121,14 +121,14 @@ internal sealed class PlanningStep(TenantModelAdapters adapters, AiSettings sett
         return new ModelToolResult(call.Id, StoredText, false);
     }
 
-    private sealed class Proposal
+    internal sealed class Proposal
     {
         public string? Title { get; set; }
 
         public JsonObject? Plan { get; set; }
     }
 
-    private static string SystemText(string application)
+    internal static string SystemText(string application)
     {
         var checklist = string.Join("\n", PlanShape.ChecklistItems.Select((item, index) => $"  {index + 1}. {item}"));
         return $"""
@@ -159,7 +159,7 @@ internal sealed class PlanningStep(TenantModelAdapters adapters, AiSettings sett
         """;
     }
 
-    private static string FirstMessage(AuthoringRequestToWork request)
+    internal static string FirstMessage(AuthoringRequestToWork request)
     {
         var message = new StringBuilder("The request:\n").Append(request.Text);
         if (request.Plan is not null)

@@ -570,6 +570,10 @@ to the frame shows in every state. How previews work is in
   - **Package runner created** types a name into the Add dialog and clicks Create. Its `POST` answers `201` with
     `createdPackageRunner`, whose `id` is the first runner's so the list behind the dialog does not grow, so the dialog
     shows the client ID and the secret.
+- **AI authoring states** _(planned, #5175)_. The `shell` preview gains AI authoring and AI authoring off on `/users`.
+  Each state's `GET /api/tenant/ai-authoring` answers `{ "on": true }` and `{ "on": false }`, and `PUT` answers `204`,
+  so the switch toggles live. The default `/api/tenant/ai-authoring` fixture answers `404`, so Users page still shows
+  only its people.
 - **New terms states.** The `shell` preview gains New terms, New data processing agreement and Accepting the new
   terms failed, each at `/` for a tenant administrator whose `GET /api/me` fixture has `operatorTerms` waiting: only
   `terms`, only `dpa`, and both. The State control forgets the loaded user when it changes state, so the shell reads

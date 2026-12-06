@@ -12,6 +12,7 @@ import {
   applicationName,
   planAnswer,
   planChecklist,
+  reviewAnswer,
   startingTemplate,
   tenantHost,
   tunnelTarget,
@@ -319,6 +320,22 @@ describe('the scripted plan answer', () => {
     assert.deepEqual(call.input.plan.changes, ['Change: Change nothing.'])
     assert.deepEqual(call.input.plan.checklist.map(({ item }) => item), planChecklist)
     assert.equal(planChecklist.length, 4)
+  })
+})
+
+describe('the scripted review answer', () => {
+  test('is a text answer in the review\'s shape: passed, no finding, no criteria and Axis\'s checklist met', () => {
+    const answer = reviewAnswer({ input_tokens: 1, output_tokens: 1 })
+
+    assert.equal(answer.stop_reason, 'end_turn')
+    const [part] = answer.content
+    assert.equal(part.type, 'text')
+    const review = JSON.parse(part.text)
+    assert.deepEqual(Object.keys(review), ['outcome', 'summary', 'findings', 'criteria', 'checklist'])
+    assert.equal(review.outcome, 'passed')
+    assert.deepEqual(review.findings, [])
+    assert.deepEqual(review.criteria, [])
+    assert.deepEqual(review.checklist, planChecklist.map((item) => ({ item, outcome: 'met', note: null })))
   })
 })
 
