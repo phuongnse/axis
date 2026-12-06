@@ -24,7 +24,7 @@ The chart has these objects:
   - **The engine.** A second container in the agent host's pod, named `engine`, runs NexKit's image `ghcr.io/phuongnse/nexkit-engine`,
     at the version `agent.engine.image` names, as `nexkit-engine serve`, see [the images](installation.md#images). It listens on `127.0.0.1:8080`, the pod's loopback,
     so only the agent host reaches it, and the chart gives it no container port, Service, probe, env entry or secret. It runs non-root on a read-only
-    root with its own `/tmp` volume, so it shares nothing with the agent host but the loopback. The agent host does not call it yet.
+    root with its own `/tmp` volume, so it shares nothing with the agent host but the loopback. The chart sets the agent host's `Ai__EngineUrl` to `http://127.0.0.1:8080`, because the Compose default `http://engine:8080` points nowhere in a pod. The agent host does not call it yet.
 - **The publisher.** A Deployment with one replica that runs the `axis-admin` image with the command
   `publisher`. It uses the `Recreate` strategy, so a rollout never runs two publishers. It has no
   Service, no container port, no probe and no Ingress, because the publisher has no HTTP endpoint. Its
