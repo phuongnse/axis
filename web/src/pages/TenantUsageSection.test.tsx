@@ -1,7 +1,14 @@
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { ConfigProvider } from 'antd'
+import dayjs from 'dayjs'
+import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
+import platformVietnamese from '../../../src/Axis.Presentation/Texts/vi.json'
+import { antConfigFor } from '../platform/antTheme'
 import type { ChartDrawingProps } from '../platform/ChartDrawing'
+import { datePattern } from '../platform/formatValue'
 import { TextProvider } from '../platform/TextProvider'
 import type { CurrentUser } from '../platform/currentUser'
 import {
@@ -10,6 +17,7 @@ import {
   type TenantSubscription,
   type TenantUsage,
 } from '../platform/tenantUsage'
+import { chooseDay, chooseOption, isDisabledDay, showYearBefore } from '../test/antd'
 import { expectNothingHappened } from '../test/nothingHappened'
 import { text } from '../test/texts'
 import { PlatformContext, type Platform } from './context'
@@ -113,10 +121,13 @@ function administrator(billingUrl: string | null): CurrentUser {
   return { id: 'u1', displayName: 'Alex', roles: [], billingUrl } as unknown as CurrentUser
 }
 
-/** Answers each request by its address, with a fresh `Response` each time, since a body is read once. */
-function stubServer(usageAnswer: () => Response, billingUrl: string | null = null) {
+/**
+ * Answers each request by its address, with a fresh `Response` each time, since a body is read once. The usage answer gets
+ * the address, so a test can give a span its own days.
+ */
+function stubServer(usageAnswer: (address: string) => Response, billingUrl: string | null = null) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL) =>
-    String(input) === '/api/me' ? json(administrator(billingUrl)) : usageAnswer(),
+    String(input) === '/api/me' ? json(administrator(billingUrl)) : usageAnswer(String(input)),
   )
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
@@ -128,18 +139,30 @@ const trial: TenantSubscription = {
   nextAt: '2026-12-16T00:00:00+00:00',
 }
 
-function renderSection() {
+/** The platform texts of each locale, by key, for the tests that run in both. */
+const catalogs: Record<'en' | 'vi', Record<string, string>> = { en: platformEnglish, vi: platformVietnamese }
+
+function renderSection(locale: 'en' | 'vi' = 'en') {
+  const current: Platform =
+    locale === 'vi' ? { ...platform, current: { locale: 'vi', texts: platformVietnamese } } : platform
   return render(
-    <PlatformContext.Provider value={platform}>
-      <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-        <TenantUsageSection />
-      </TextProvider>
-    </PlatformContext.Provider>,
+    <ConfigProvider {...antConfigFor('light')}>
+      <MemoryRouter initialEntries={['/users']}>
+        <PlatformContext.Provider value={current}>
+          <TextProvider catalogs={[{ texts: catalogs[locale], fallbackTexts: platformEnglish }]} development={false}>
+            <TenantUsageSection />
+          </TextProvider>
+        </PlatformContext.Provider>
+      </MemoryRouter>
+    </ConfigProvider>,
   )
 }
 
 beforeEach(() => {
   drawn.props.length = 0
+  // Today is fixed, so the default span and the picker's bounds are the same on every run.
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-06T10:00:00Z'))
 })
 
 afterEach(() => {
@@ -279,7 +302,8 @@ describe('TenantUsageSection', () => {
     const days = screen.getByTestId('tenant-usage-days')
     expect(within(days).getByText(text('shell.users.usage.days.title'))).toBeVisible()
     expect(within(days).getByText(text('shell.users.usage.noDays'))).toBeVisible()
-    expect(screen.queryAllByRole('img')).toHaveLength(0)
+    expect(screen.queryByRole('img', { name: text('shell.users.usage.days.storage') })).toBeNull()
+    expect(screen.queryByRole('img', { name: text('shell.users.usage.days.activity') })).toBeNull()
     expect(drawn.props).toHaveLength(0)
   })
 
@@ -366,5 +390,82 @@ describe('TenantUsageSection', () => {
     await expectNothingHappened(() =>
       expect(screen.queryByRole('link', { name: text('shell.users.usage.billing') })).toBeNull(),
     )
+  })
+})
+
+/** The answer of the 7-day span from 2026-11-30 to 2026-12-06, with the sample's two days moved into it. */
+const sevenDays: TenantUsage = {
+  ...usage,
+  days: [
+    { ...usage.days[0], day: '2026-12-06' },
+    { ...usage.days[1], day: '2026-11-30' },
+  ],
+}
+
+describe.each(['en', 'vi'] as const)('the time range of the Usage charts in %s', (locale) => {
+  const word = (key: string) => catalogs[locale][key]
+  const shown = (day: string) => dayjs(day).format(datePattern(locale, false))
+
+  it('reloads both charts for 7 days, and keeps the quotas table on the page', async () => {
+    const fetchMock = stubServer((address) => json(address.includes('from=') ? sevenDays : usage))
+    renderSection(locale)
+    const quotas = await screen.findByTestId('tenant-usage-quotas')
+    await vi.waitFor(() => expect(lastDrawings().size).toBe(2))
+    const group = screen.getByRole('group', { name: word('shell.timeRange.label') })
+    expect(
+      within(screen.getByTestId('tenant-usage-days')).getByText(word('shell.users.usage.days.title')),
+    ).toBeVisible()
+
+    await chooseOption(word('shell.timeRange.preset.7d'), group)
+
+    await vi.waitFor(() =>
+      expect(fetchMock).toHaveBeenLastCalledWith('/api/tenant/usage?from=2026-11-30&to=2026-12-06', expect.anything()),
+    )
+    const newestFirst = [shown('2026-11-30'), shown('2026-12-06')]
+    await vi.waitFor(() =>
+      expect(lastDrawings().get(word('shell.users.usage.days.storage'))?.categories).toEqual(newestFirst),
+    )
+    expect(lastDrawings().get(word('shell.users.usage.days.activity'))?.categories).toEqual(newestFirst)
+    expect(screen.getByTestId('tenant-usage-quotas')).toBe(quotas)
+    expect(quotas.isConnected).toBe(true)
+  })
+
+  it('shows Start date and End date for Custom, bounded by the 13 months and today, and reloads the span chosen', async () => {
+    const fetchMock = stubServer(() => json(usage))
+    renderSection(locale)
+    await screen.findByTestId('tenant-usage-quotas')
+    const group = screen.getByRole('group', { name: word('shell.timeRange.label') })
+
+    await chooseOption(word('shell.timeRange.custom'), group)
+    await userEvent.click(within(group).getByRole('textbox', { name: word('shell.timeRange.from') }))
+    await showYearBefore()
+    expect(isDisabledDay('2025-11-05')).toBe(true)
+    expect(isDisabledDay('2025-11-06')).toBe(false)
+
+    await userEvent.click(within(group).getByRole('textbox', { name: word('shell.timeRange.to') }))
+    expect(isDisabledDay('2026-12-07')).toBe(true)
+    expect(isDisabledDay('2026-12-06')).toBe(false)
+
+    await chooseDay('2026-12-02')
+    await vi.waitFor(() =>
+      expect(fetchMock).toHaveBeenLastCalledWith('/api/tenant/usage?from=2026-11-07&to=2026-12-02', expect.anything()),
+    )
+  })
+
+  it('shows the empty state in place of both charts when the span has no days, and keeps the quotas table', async () => {
+    stubServer((address) => json(address.includes('from=') ? { ...usage, days: [] } : usage))
+    renderSection(locale)
+    const quotas = await screen.findByTestId('tenant-usage-quotas')
+    await vi.waitFor(() => expect(lastDrawings().size).toBe(2))
+    const group = screen.getByRole('group', { name: word('shell.timeRange.label') })
+
+    await chooseOption(word('shell.timeRange.preset.7d'), group)
+
+    await waitFor(() =>
+      expect(within(screen.getByTestId('tenant-usage-days')).getByText(word('shell.users.usage.noDays'))).toBeVisible(),
+    )
+    expect(screen.queryByRole('img', { name: word('shell.users.usage.days.storage') })).toBeNull()
+    expect(screen.queryByRole('img', { name: word('shell.users.usage.days.activity') })).toBeNull()
+    expect(screen.getByTestId('tenant-usage-quotas')).toBe(quotas)
   })
 })

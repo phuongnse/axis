@@ -1,3 +1,4 @@
+import dayjs from 'dayjs'
 import type { ReactNode } from 'react'
 import type { InitialEntry } from 'react-router'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
@@ -15,6 +16,7 @@ import { studioRequestAddress } from '../platform/studioAddress'
 import { TableWidget } from '../platform/TableWidget'
 import { TaskInboxWidget } from '../platform/TaskInboxWidget'
 import type { TenantUsage } from '../platform/tenantUsage'
+import { utcToday } from '../platform/timeRange'
 import { WidgetTree } from '../platform/WidgetTree'
 import { FieldPreview } from './FieldPreview'
 import type { FixtureRoute } from './fixtureFetch'
@@ -91,6 +93,8 @@ import {
   packageRunners,
   readOnlyUsageUser,
   tenantUsageByState,
+  tenantUsageEmpty,
+  tenantUsageFor,
   tenantUsageWithoutPlan,
   usageUser,
   wizardFormRoutes,
@@ -223,17 +227,33 @@ const secretsEntry = '/account?tab=secrets'
 /** The account page's AI tab, which the Account AI states open. */
 const aiEntry = '/account?tab=ai'
 
+/** The day that is `days` before today in UTC, as `YYYY-MM-DD`. */
+const daysBeforeToday = (days: number) => dayjs(utcToday()).subtract(days, 'day').format('YYYY-MM-DD')
+
+/**
+ * The address of Usage custom range: a span from 59 days before today to 15 days before it, so it stays inside the 13
+ * months that the section allows whatever day the preview is opened. Its days come from `tenantUsageFor`.
+ */
+const customUsageEntry = `/users?${new URLSearchParams({ from: daysBeforeToday(59), to: daysBeforeToday(15) })}`
+
 /**
  * A `shell` state of the users page's Usage section over the usage of a tenant, with the administrator whose `/api/me`
- * holds a billing page. The state shows the section's heading, plan strip and billing link for that subscription, see
+ * holds a billing page. `answer` is that usage, or a route that answers it from the request's address, such as the span
+ * that `entry` names. The state shows the section's heading, plan strip and billing link for that subscription, see
  * docs/reference/shell.md#design-system-previews.
  */
-function usageState(caption: string, usage: TenantUsage, user: CurrentUser = usageUser): PreviewState {
+function usageState(
+  caption: string,
+  answer: TenantUsage | FixtureRoute,
+  user: CurrentUser = usageUser,
+  entry = '/users',
+): PreviewState {
+  const usageRoute: FixtureRoute = typeof answer === 'function' ? answer : () => answer
   return {
     caption,
     draw: () => <ShellPreview />,
-    fixtures: { '/api/tenant/usage': () => usage, '/api/me': () => user },
-    entry: '/users',
+    fixtures: { '/api/tenant/usage': usageRoute, '/api/me': () => user },
+    entry,
     frameHeight: shellFrameHeight,
   }
 }
@@ -582,6 +602,8 @@ export const previews: Record<string, readonly PreviewState[]> = {
     usageState('Usage read-only', tenantUsageByState.readOnly, readOnlyUsageUser),
     usageState('Usage cancelled', tenantUsageByState.cancelled),
     usageState('Usage without a plan', tenantUsageWithoutPlan),
+    usageState('Usage custom range', (_init, url) => tenantUsageFor(url), usageUser, customUsageEntry),
+    usageState('Usage empty', tenantUsageEmpty),
     packageRunnersState('Package runners'),
     packageRunnersState('Package runners empty', undefined, { '/api/tenant/package-runners': () => ({ items: [] }) }),
     packageRunnersState('Add package runner', (shell) => (
@@ -832,8 +854,8 @@ export function chooseFixtures(state: PreviewState): void {
 
 /**
  * The fixture paths that states answer for themselves, each answered by the chosen state, or by the shared `routes` when
- * the chosen state has no answer on it. A path that neither answers is logged as a missing fixture and answered with a
- * 404, as a path with no route is.
+ * the chosen state has no answer on it. The request's `URL` goes to the answer too. A path that neither answers is logged
+ * as a missing fixture and answered with a 404, as a path with no route is.
  */
 export function chosenRoutes(
   all: Record<string, readonly PreviewState[]>,
@@ -843,10 +865,10 @@ export function chosenRoutes(
   return Object.fromEntries(
     paths.map((path) => [
       path,
-      (init) => {
+      (init, url) => {
         const answer = chosen[path] ?? shared[path]
         if (answer) {
-          return answer(init)
+          return answer(init, url)
         }
         console.error('No design-system fixture for', path)
         return new Response(null, { status: 404 })

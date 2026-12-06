@@ -68,8 +68,21 @@ describe('installFixtureFetch', () => {
 
     const response = await window.fetch('/api/apps/Sample/expressions/check', init)
 
-    expect(route).toHaveBeenCalledExactlyOnceWith(init)
+    expect(route).toHaveBeenCalledExactlyOnceWith(
+      init,
+      new URL('/api/apps/Sample/expressions/check', window.location.href),
+    )
     expect(await response.json()).toEqual({ answered: true })
+  })
+
+  test("gives a route the request's resolved URL, so it can answer by its query", async () => {
+    const route = vi.fn((_init?: RequestInit, url?: URL) => ({ from: url?.searchParams.get('from') }))
+    installFixtureFetch({ '/api/apps/Sample/days': route }, scopes)
+
+    const response = await window.fetch('/api/apps/Sample/days?from=2026-11-01&to=2026-11-30')
+
+    expect(route.mock.calls[0][1]?.search).toBe('?from=2026-11-01&to=2026-11-30')
+    expect(await response.json()).toEqual({ from: '2026-11-01' })
   })
 
   test('keeps the fetch pending when the route never settles', async () => {
