@@ -295,7 +295,7 @@
   "shell.users.packageRunners.addTitle": "Add a package runner",
   "shell.users.packageRunners.createdTitle": "Package runner added",
   "shell.users.packageRunners.name": "Name",
-  "shell.users.packageRunners.nameHelp": "A name that identifies where this runner runs, such as Finance network runner.",
+  "shell.users.packageRunners.nameHelp": "A name that identifies where this runner runs, up to 100 characters.",
   "shell.users.packageRunners.nameRequired": "Enter a name for the runner.",
   "shell.users.packageRunners.nameTooLong": "The name must be 100 characters or fewer.",
   "shell.users.packageRunners.create": "Create",
