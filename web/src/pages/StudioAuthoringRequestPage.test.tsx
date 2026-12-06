@@ -184,6 +184,26 @@ const site: StudioResourceItem = {
   titles: { en: 'Purchasing' },
 }
 
+/** The changes of a request whose draft adds the scenario `r1`, which no resource of the application holds. */
+const scenarioAdded: AuthoringRequestDiff = {
+  start: 'c0',
+  tip: 'c1',
+  cursor: null,
+  resources: [
+    {
+      file: 'scenarios/approval.json',
+      change: 'added',
+      id: 'r1',
+      kind: 'scenario',
+      name: 'ApprovalBelowThreshold',
+      before: null,
+      after: '{"name":"ApprovalBelowThreshold"}',
+      target: null,
+      titles: null,
+    },
+  ],
+}
+
 /**
  * A server that answers by URL and method: a read answers the request as `server.current` holds it, and each action
  * answers with the request in the state it moves to, or with a 500 when `refuse` names it. `calls` lists the actions. The
@@ -1257,6 +1277,42 @@ describe('the History', () => {
     ])
   })
 
+  it("names a resource only the draft adds by the diff's label and links it to its block", async () => {
+    const added: AuthoringRequestDiff = {
+      start: 'c0',
+      tip: 'c1',
+      cursor: null,
+      resources: [
+        {
+          file: 'entities/supplier.json',
+          change: 'added',
+          id: entity.id,
+          kind: 'entity',
+          name: 'Supplier',
+          before: null,
+          after: '{"name":"Supplier"}',
+          target: null,
+          titles: { en: 'Suppliers' },
+        },
+      ],
+    }
+    const steps = [
+      write(1, entity),
+      step('check', 2, { outcome: 'passed', checks: passedChecks as AuthoringRequestStep['checks'] }),
+    ]
+    vi.stubGlobal('fetch', serverOf(request({ ...approved, state: 'ready', steps }), [], added).fetch)
+    renderPage()
+
+    const table = await show()
+
+    const pointer = within(table).getByRole('link', { name: 'Suppliers' })
+    expect(pointer).toHaveAttribute(
+      'href',
+      `/studio?app=${application}&view=requests&request=r1#change-entities-supplier-json`,
+    )
+    expect(within(table).queryByText('Supplier', { exact: true })).not.toBeInTheDocument()
+  })
+
   it('shows Show the steps to a reader who is not the author', async () => {
     vi.stubGlobal('fetch', serverOf(request({ ...approved, state: 'ready', steps: [step('work', 6)] })).fetch)
     renderPage({ userId: 'u9' })
@@ -1489,6 +1545,69 @@ describe('StudioAuthoringRequestPage Result item', () => {
     )
     expect(within(muted).getByText('department-budgets/X')).toBeVisible()
     expect(within(muted).queryByRole('link')).not.toBeInTheDocument()
+  })
+
+  it('links a scenario only the draft adds to its block in the changes, and opens and scrolls to the block on a click', async () => {
+    const scrollIntoView = vi.fn()
+    Element.prototype.scrollIntoView = scrollIntoView
+    try {
+      const server = serverOf(
+        request({ state: 'ready', author: 'u1', steps: [checkStep(passedChecks, 'passed')] }),
+        [],
+        scenarioAdded,
+      )
+      vi.stubGlobal('fetch', server.fetch)
+      renderPage({ userId: 'u1' })
+
+      const block = await screen.findByTestId('studio-changes-file')
+      const name = { name: text('shell.studio.changes.hideDiffName', { name: 'ApprovalBelowThreshold' }) }
+      await userEvent.click(within(block).getByRole('button', name))
+      expect(
+        within(block).getByRole('button', {
+          name: text('shell.studio.changes.showDiffName', { name: 'ApprovalBelowThreshold' }),
+          expanded: false,
+        }),
+      ).toBeVisible()
+
+      const summary = await screen.findByTestId('studio-ai-request-checks')
+      await userEvent.click(within(summary).getByRole('button', { name: text('shell.studio.aiRequest.checks.show') }))
+      const pointer = within(screen.getByTestId('studio-ai-request-checks-detail')).getByRole('link', {
+        name: 'ApprovalBelowThreshold',
+      })
+      expect(pointer).toHaveAttribute('href', `/studio?app=${application}&view=requests&request=r1#${block.id}`)
+      expect(block.id).toBe('change-scenarios-approval-json')
+
+      await userEvent.click(pointer)
+
+      expect(
+        within(block).getByRole('button', {
+          name: text('shell.studio.changes.hideDiffName', { name: 'ApprovalBelowThreshold' }),
+          expanded: true,
+        }),
+      ).toBeVisible()
+      await waitFor(() => expect(scrollIntoView.mock.contexts).toEqual([block]))
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView
+    }
+  })
+
+  it('links a scenario of an accepted request to its Studio address, with no anchor in the page', async () => {
+    const server = serverOf(
+      request({ state: 'accepted', author: 'u1', steps: [checkStep(passedChecks, 'passed')] }),
+      [],
+      scenarioAdded,
+    )
+    vi.stubGlobal('fetch', server.fetch)
+    renderPage({ userId: 'u1' })
+
+    const block = await screen.findByTestId('studio-changes-file')
+    expect(block).not.toHaveAttribute('id')
+    const summary = await screen.findByTestId('studio-ai-request-checks')
+    await userEvent.click(within(summary).getByRole('button', { name: text('shell.studio.aiRequest.checks.show') }))
+    const pointer = within(screen.getByTestId('studio-ai-request-checks-detail')).getByRole('link', {
+      name: 'ApprovalBelowThreshold',
+    })
+    expect(pointer).toHaveAttribute('href', studioResourceAddress(application, 'r1'))
   })
 
   it('shows a failed request with its reason, its failed checks with both problems, and no review line', async () => {

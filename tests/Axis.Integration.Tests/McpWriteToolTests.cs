@@ -423,6 +423,7 @@ public sealed class McpWriteToolTests(KeycloakFixture keycloak, PostgreSqlFixtur
         Assert.All(pages, page => Assert.Equal(pages[0]["tip"]!.GetValue<string>(), page["tip"]!.GetValue<string>()));
         Assert.Null(pages[^1]["cursor"]);
         Assert.Equal(expected, pages.SelectMany(page => page["resources"]!.AsArray()).Select(entry => entry!["file"]!.GetValue<string>()));
+        Assert.All(pages.SelectMany(page => page["resources"]!.AsArray()), entry => Assert.Null(entry!["titles"]));
         Assert.Equal("The cursor is not one this draft gave.", (await CallAsync("diff_draft", Arguments(("draft", draft), ("cursor", "garbage")))).Error);
         Assert.Equal(0L, await AuditCountAsync(draft, "diff_draft"));
         Assert.Equal(1L, await AuditCountAsync(draft, null));

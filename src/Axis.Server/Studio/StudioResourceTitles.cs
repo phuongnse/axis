@@ -1,5 +1,10 @@
 using System.Text.Json;
 using Axis.Studio;
+using TitleRead = System.Collections.Generic.IReadOnlyDictionary<
+    System.Guid,
+    (System.Collections.Generic.IReadOnlyDictionary<string, string> Titles,
+        System.Collections.Generic.IReadOnlyDictionary<string, string> Descriptions,
+        string? Locale)>;
 
 namespace Axis.Server.Studio;
 
@@ -73,6 +78,21 @@ internal static class StudioResourceTitles
                 document.Dispose();
             }
         }
+    }
+
+    /// <summary>
+    /// The labels of the resource a diff entry names, by locale, or null when it has none. A removed entry reads them from
+    /// <paramref name="start"/>, the side the resource was on, and every other entry from <paramref name="tip"/>. An entry
+    /// that names no resource, or one whose side lacks it, has none.
+    /// </summary>
+    public static IReadOnlyDictionary<string, string>? For(StudioRevisionChange change, TitleRead tip, TitleRead start)
+    {
+        var read = change.Change == "removed" ? start : tip;
+        return Guid.TryParseExact(change.Id, "D", out var resourceId)
+            && read.TryGetValue(resourceId, out var found)
+            && found.Titles is { Count: > 0 } titles
+                ? titles
+                : null;
     }
 
     private static string? TitleProperty(string kind) => kind switch

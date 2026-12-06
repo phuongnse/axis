@@ -8,7 +8,6 @@ import { StatusTag } from '../platform/StatusTag'
 import {
   type AuthoringRequest,
   type AuthoringRequestDiffEntry,
-  fetchAuthoringRequestDiff,
   fetchStudioRequest,
   findPreviewLinks,
   type PreviewLink,
@@ -28,43 +27,26 @@ import { StudioProblemList } from './StudioProblems'
 import { StudioRequestStatus } from './StudioRequestStatus'
 import { StudioTestResults } from './StudioTestResults'
 
-/** Every page of the request's diff, in order, or null when the request has neither a draft nor an accept. */
-async function allDiffEntries(
-  application: string,
-  id: string,
-  signal: AbortSignal,
-): Promise<AuthoringRequestDiffEntry[] | null> {
-  const entries: AuthoringRequestDiffEntry[] = []
-  let cursor: string | null | undefined
-  do {
-    const page = await fetchAuthoringRequestDiff(application, id, cursor, signal)
-    if (page === null) {
-      return null
-    }
-    entries.push(...page.resources)
-    cursor = page.cursor
-  } while (cursor)
-  return entries
-}
-
 /**
  * The body of the Result item of a ready, failed or accepted request: the Checks and Review lines with their verdicts,
- * then the request's changes, folded resource by resource. Show the checks opens the compile's problems and the scenario
- * results, whose names link to Studio. The changes are read again when the request moves on, and a failed read shows no
- * changes. A ready request's author sees Preview the draft after the changes when `previewHost` is set. It sends the draft's
- * preview route and follows the request with `fetchStudioRequest`, kept in memory for this visit, and is off while it runs.
+ * then the request's changes, `files`, which the page reads with `useRequestDiff`, folded resource by resource. Show the
+ * checks opens the compile's problems and the scenario results, whose names link to Studio, or to their block in the
+ * changes when the draft adds the scenario. A ready request's author sees Preview the draft after the changes when
+ * `previewHost` is set. It sends the draft's preview route and follows the request with `fetchStudioRequest`, kept in memory for this visit, and is off while it runs.
  * Its status line ends with a link to each of `sites` on the preview host, as the band's Preview does. See
  * docs/reference/ai-authoring-in-studio.md#the-diff and #preview-the-draft.
  */
 export function StudioAuthoringRequestResult({
   application,
   request,
+  files,
   isAuthor,
   previewHost,
   sites,
 }: {
   application: string
   request: AuthoringRequest
+  files: AuthoringRequestDiffEntry[]
   isAuthor: boolean
   previewHost: string | null
   sites: StudioResourceItem[]
@@ -72,11 +54,6 @@ export function StudioAuthoringRequestResult({
   const t = useText()
   const { spacing } = useDesignTokens()
   const { generation, lost } = useStudioConnection()
-  // `key` names the request, its state, its round and the connection. A change of any of them reads the changes again, and
-  // until then the changes of the old key are not shown.
-  const [loaded, setLoaded] = useState<{ key: string; files: AuthoringRequestDiffEntry[] }>()
-  const key = `${application}/${request.id}/${request.state}/${request.round}/${generation}`
-  const files = loaded?.key === key ? loaded.files : []
   const [checksOpen, setChecksOpen] = useState(false)
   // The preview that the author sent in this visit and the links it ended with. It is never read back from the server.
   const [previewed, setPreviewed] = useState<{ requestId: string; value: StudioRequest; links: PreviewLink[] }>()
@@ -98,29 +75,6 @@ export function StudioAuthoringRequestResult({
     alignItems: 'baseline',
   }
   const whole: CSSProperties = { gridColumn: '1 / -1' }
-
-  useEffect(() => {
-    const controller = new AbortController()
-    allDiffEntries(application, request.id, controller.signal).then(
-      (entries) => {
-        if (!controller.signal.aborted) {
-          setLoaded({ key, files: entries ?? [] })
-        }
-      },
-      (error: unknown) => {
-        if (controller.signal.aborted) {
-          return
-        }
-        if (error instanceof ServerUnreachableError) {
-          lost()
-          return
-        }
-        console.warn(`Loading the changes of the authoring request '${request.id}' of '${application}' failed`, error)
-        setLoaded({ key, files: [] })
-      },
-    )
-    return () => controller.abort()
-  }, [key, application, request.id, lost])
 
   useFollowJob(previewId === null ? null : `${application}/${previewId}/${generation}`, {
     read: (signal) => fetchStudioRequest(application, previewId!, signal),

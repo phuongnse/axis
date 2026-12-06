@@ -165,7 +165,42 @@ public sealed class AuthoringRequestDiffTests : IAsyncLifetime
         AssertCostCenterFieldAdded(entries.Single(entry => entry.GetProperty("file").GetString() == BudgetLayer));
         var ruleEntry = entries.Single(entry => entry.GetProperty("id").GetString() == RuleId);
         Assert.False(ruleEntry.TryGetProperty("module", out _));
-        Assert.False(ruleEntry.TryGetProperty("titles", out _));
+        Assert.Equal(JsonValueKind.Null, ruleEntry.GetProperty("titles").ValueKind);
+    }
+
+    [Fact]
+    public async Task A_ready_requests_draft_diff_gives_each_entry_its_labels_by_locale_and_null_without_a_label()
+    {
+        using var folder = StudioPublishTests.NewFolder();
+        using var revisions = new TemporaryFolder();
+        var connectionString = await _database.CreateDatabaseAsync("arq_diff_ready_titles", CancellationToken);
+        await using var factory = NewFactory(folder.Path, connectionString, revisions.Path);
+        using var employee = factory.CreateClient().SignedInAs("employee");
+        var (drafts, draft) = await NewDraftAsync(factory, revisions.Path, folder.Path);
+
+        var supplier = (await drafts.ReadAsync(draft, Guid.Parse(SupplierId), CancellationToken)).Value!;
+        var changed = JsonNode.Parse(supplier.Bytes)!.AsObject();
+        changed["fields"]!.AsArray().Add(JsonNode.Parse("""{ "name": "city", "type": "text", "maxLength": 50 }"""));
+        Assert.Null((await drafts.WriteAsync(draft, changed, CancellationToken)).Refusal);
+        var fresh = Guid.NewGuid();
+        Assert.Null((await drafts.WriteAsync(draft, new JsonObject { ["id"] = fresh.ToString("D"), ["kind"] = "policy", ["name"] = "Fresh" }, CancellationToken)).Refusal);
+        var role = StudioFolder.List(folder.Path).Single(file => file.File == "roles/operator.json");
+        Assert.Null((await drafts.DeleteAsync(draft, role.Id, CancellationToken)).Refusal);
+        var request = await InsertRequestAsync(connectionString, folder.Path, "ready", draft);
+
+        var entries = (await GetAsync(employee, request)).GetProperty("resources").EnumerateArray().ToList();
+
+        var supplierEntry = entries.Single(entry => entry.GetProperty("id").GetString() == SupplierId);
+        Assert.Equal("changed", supplierEntry.GetProperty("change").GetString());
+        Assert.False(string.IsNullOrEmpty(supplierEntry.GetProperty("titles").GetProperty("en").GetString()));
+        Assert.False(string.IsNullOrEmpty(supplierEntry.GetProperty("titles").GetProperty("vi").GetString()));
+        var roleEntry = entries.Single(entry => entry.GetProperty("id").GetString() == role.Id.ToString("D"));
+        Assert.Equal("removed", roleEntry.GetProperty("change").GetString());
+        Assert.False(string.IsNullOrEmpty(roleEntry.GetProperty("titles").GetProperty("en").GetString()));
+        Assert.False(string.IsNullOrEmpty(roleEntry.GetProperty("titles").GetProperty("vi").GetString()));
+        var policyEntry = entries.Single(entry => entry.GetProperty("id").GetString() == fresh.ToString("D"));
+        Assert.Equal("added", policyEntry.GetProperty("change").GetString());
+        Assert.Equal(JsonValueKind.Null, policyEntry.GetProperty("titles").ValueKind);
     }
 
     [Fact]

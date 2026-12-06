@@ -68,9 +68,11 @@ A cursor that is not one this draft gave answers `400`, titled "The cursor is no
 A draft that does not exist, or that is another person's, answers `404`, titled "The application has no
 draft with this id." The write lock is taken to read, so a lock that cannot be taken answers `503`.
 
-- **Titles** _(planned for M35)_. Each entry of `resources` also carries `titles`: the resource's label by locale, as
+- **Titles.** Each entry of `resources` also carries `titles`: the resource's label by locale, as
   `GET .../resources` gives it, see [release history](authoring-publishing.md#release-history) for `changes`. It is null
-  without a label text key.
+  without a label text key. A removed resource takes its label from the commit the draft started at, and every other
+  entry from the page's tip. The request diff of a request that is not accepted and the MCP tool `diff_draft` give the
+  same entries.
 
 ## Live diff
 

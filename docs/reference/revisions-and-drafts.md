@@ -92,7 +92,7 @@ from every other draft.
   [authoring request](authoring-requests.md#states) makes the draft, and its record also holds the request id.
 - **Preview.** A draft is tried on the preview tenant by the draft preview route, see
   [routes](authoring-requests.md#routes).
-- **Titles** _(planned for M35)_. The entries of a draft's diff carry `titles`, see
+- **Titles.** The entries of a draft's diff carry `titles`, see
   [the draft diff](authoring-revisions.md#draft-diff).
 - **Dropping.** Dropping a draft deletes its branch and its record.
 - **Ending by accept.** An accepted draft's branch and record are deleted, and its accept stays
