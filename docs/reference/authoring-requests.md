@@ -77,7 +77,8 @@ loses no work.
 - **Claimed with a lease.** The agent host claims a request whose state needs work, as the publisher
   claims [publish requests](authoring-publishing.md#lifecycle): it sets `claimed_by` and `claimed_until`, renews
   the lease while it works, and lets it lapse when it stops. A host that dies leaves the request
-  claimable after the lease. The host claims only a state whose step it has, and a `ready` request only when it asked
+  claimable after the lease. The host claims no request that has an engine state document, see
+  [the state document](authoring-request-engine.md#the-state-document). The host claims only a state whose step it has, and a `ready` request only when it asked
   for auto-accept, has a draft and no `accept` step has finished since its newest `review` step. An `accept` step
   that was interrupted does not count, so it runs again. The claim leaves the application's auto-accept setting to
   `accept_draft`. Every write after the claim is fenced by `claimed_by`, which is new for each claim, so a host that
