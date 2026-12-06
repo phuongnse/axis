@@ -6,7 +6,8 @@ namespace Axis.Data.Engine;
 /// <summary>
 /// Builds the protocol 1.1 events that Studio's routes and the agent host's turns send to NexKit's engine, in one envelope, see
 /// <c>docs/reference/authoring-request-engine.md#events</c>. A turn's events take their id from what they say, so an event that is sent twice is the same
-/// event: <c>tick</c> from its wait, <c>actionStarted</c> and <c>actionFinished</c> from the action, see <c>docs/reference/authoring-request-engine.md#actions</c>.
+/// event: <c>tick</c> from its wait, <c>actionStarted</c>, <c>actionFinished</c> and <c>actionLost</c> from the action, see
+/// <c>docs/reference/authoring-request-engine.md#actions</c>, and <c>stopped</c> from its outcome.
 /// </summary>
 public static class EngineEvents
 {
@@ -65,6 +66,38 @@ public static class EngineEvents
         @event["action"] = id;
         @event["changeVersion"] = TextOf(action, "changeVersion");
         @event["result"] = result;
+        return @event;
+    }
+
+    /// <summary>
+    /// An <c>actionLost</c> for the action with the id <paramref name="actionId"/>, whose lease lapsed after the agent host started it, see
+    /// <c>docs/reference/authoring-request-engine.md#events</c>. The engine requires <c>changeVersion</c>, <c>tokens</c> and <c>seconds</c>, and they are null here, because a
+    /// lapsed lease leaves no record of what the lost session spent or which version of the draft it reached. Under the <c>lostWaits</c> policy the engine asks for the action again with a new action id, see <see cref="EnginePolicies.Step"/>.
+    /// </summary>
+    public static JsonObject ActionLost(Guid item, string actionId, DateTimeOffset at)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(actionId);
+
+        var @event = Envelope("actionLost", "lost-" + actionId, item, at);
+        @event["action"] = actionId;
+        @event["changeVersion"] = null;
+        @event["tokens"] = null;
+        @event["seconds"] = null;
+        return @event;
+    }
+
+    /// <summary>
+    /// A <c>stopped</c> with the <paramref name="outcome"/> that the agent host met, such as <c>tokenEnded</c>, and the <paramref name="text"/> that the engine shows a person. The
+    /// engine moves the request to <c>failed</c>, see <c>docs/reference/authoring-request-engine.md#events</c>. The event names no action, so its id comes from the outcome.
+    /// </summary>
+    public static JsonObject Stopped(Guid item, string outcome, string text, DateTimeOffset at)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(outcome);
+        ArgumentException.ThrowIfNullOrEmpty(text);
+
+        var @event = Envelope("stopped", "stopped-" + outcome, item, at);
+        @event["outcome"] = outcome;
+        @event["text"] = text;
         return @event;
     }
 

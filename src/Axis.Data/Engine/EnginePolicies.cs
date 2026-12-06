@@ -12,7 +12,8 @@ public static class EnginePolicies
     /// The policies that go with each <c>step</c> of a request, see <c>docs/reference/authoring-requests.md#accepting</c>. <c>accept</c> is
     /// <c>autoWhenPassed</c> only when the application allows auto-accept and the request asked for it. The agent accepts only then, so
     /// <c>conflicts</c> is <c>redo</c>, which makes the change again on a new draft. Otherwise the author accepts, and <c>conflicts</c> is
-    /// <c>person</c>. The budgets are those of <c>docs/reference/authoring-requests.md#budgets</c>, for the whole request.
+    /// <c>person</c>. The budgets are those of <c>docs/reference/authoring-requests.md#budgets</c>, for the whole request. <c>lostWaits</c> says how often the engine starts
+    /// an action again after its lease lapsed: without it, the engine fails the request at the first <c>actionLost</c>.
     /// </summary>
     /// <param name="settings">The engine settings, which give the fix rounds, the token budget and the time limit.</param>
     /// <param name="applicationAllowsAutoAccept">Whether the application's auto-accept setting is on.</param>
@@ -43,6 +44,7 @@ public static class EnginePolicies
             ["splits"] = true,
             ["parentEnd"] = "whenPartAccepted",
             ["afterFailure"] = "person",
+            ["lostWaits"] = new JsonArray(0, 30, 60),
         };
     }
 

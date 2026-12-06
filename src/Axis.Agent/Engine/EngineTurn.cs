@@ -16,7 +16,10 @@ namespace Axis.Agent.Engine;
 /// <see cref="EngineActions"/>. Each answer of the engine is committed with its step row, see <see cref="AuthoringRequestStore.CommitEngineAnswerAsync"/>, and the
 /// <c>actionFinished</c> of a plan session also commits the request's plan and title. A commit that finds the revision moved on stops the turn and frees the claim,
 /// with no retry, because the revision and not the claim fences the document. Any other failure after the claim leaves it to lapse, as the old loop does. A request is
-/// not claimed when its action started already or its <c>wait</c> has not come due.
+/// not claimed when its <c>wait</c> has not come due. A commit finishes an action before the claim is freed, so an action that is still started when a turn lists the
+/// request, which has no live claim, lost its lease. The turn then sends <c>actionLost</c>, writes the step of the action as <c>interrupted</c> and carries out the action
+/// that the engine asks for next, in the same claim. An author whose sign-in ended, see <c>docs/reference/authoring-requests.md#acting-for-the-author</c>, stops the request:
+/// the turn sends <c>stopped</c> with <c>tokenEnded</c> and writes the step as <c>tokenEnded</c>, and the commit ends the request <c>failed</c> and erases its refresh token.
 /// </summary>
 public sealed partial class EngineTurn
 {
@@ -107,7 +110,7 @@ public sealed partial class EngineTurn
         var items = new JsonArray();
         foreach (var listed in await _store.ListOnEngineAsync(tenantId, cancellationToken))
         {
-            if (JsonNode.Parse(listed.Document) is JsonObject document && NextAction(document, now) is not null)
+            if (JsonNode.Parse(listed.Document) is JsonObject document && (NextAction(document, now) is not null || LostAction(document) is not null))
             {
                 items.Add(new JsonObject
                 {
@@ -170,6 +173,18 @@ public sealed partial class EngineTurn
                 return true;
             }
 
+            // The claim was free, so a started action lost its lease, see docs/reference/authoring-request-engine.md#events. The engine's answer holds the action again, with
+            // a new id, or holds the restart back, and the next action is read from the new document.
+            if (LostAction(state) is { } lost)
+            {
+                var lostStep = RunAgentSteps.StepKindOf(lost) is { } lostKind ? new[] { new EngineStepRow(lostKind, "interrupted") } : [];
+                if (!await SendAsync(EngineEvents.ActionLost(request.Id, lost["id"]!.GetValue<string>(), _time.GetUtcNow()), lostStep))
+                {
+                    await StopAsync(tenantId, request.Id, claimedBy, cancellationToken);
+                    return;
+                }
+            }
+
             var action = NextAction(state, _time.GetUtcNow());
             if (action is not null && WaitToTick(state, action, _time.GetUtcNow()) is { } wait)
             {
@@ -197,7 +212,26 @@ public sealed partial class EngineTurn
             }
 
             var started = state["pending"]!.AsArray().OfType<JsonObject>().First(pending => pending["id"]?.GetValue<string>() == id);
-            var outcome = await RunActionAsync(tenantId, request, claimedBy, started, cancellationToken);
+            Carried outcome;
+            try
+            {
+                outcome = await RunActionAsync(tenantId, request, claimedBy, started, cancellationToken);
+            }
+            catch (AuthoringTokenEndedException)
+            {
+                // The author's sign-in ended, see docs/reference/authoring-requests.md#acting-for-the-author. The engine fails the request and the commit erases its token.
+                LogTokenEnded(request.Id);
+                var ended = new[] { new EngineStepRow(RunAgentSteps.StepKindOf(started) ?? "work", "tokenEnded") };
+                if (!await SendAsync(EngineEvents.Stopped(request.Id, "tokenEnded", "The author's sign-in ended.", _time.GetUtcNow()), ended))
+                {
+                    await StopAsync(tenantId, request.Id, claimedBy, cancellationToken);
+                    return;
+                }
+
+                await ReleaseAsync(tenantId, request.Id, claimedBy, cancellationToken);
+                return;
+            }
+
             if (outcome.Finished is not null)
             {
                 var steps = outcome.Step is { } step ? new[] { step } : [];
@@ -272,18 +306,31 @@ public sealed partial class EngineTurn
 
     /// <summary>
     /// The action that the turn carries out next in the document, or null when there is none. It is the first pending action that is not a notice for a person. It must be one
-    /// that the turn carries out, must not have started already, which only a lapsed lease leaves behind, and a <c>wait</c> must have come due.
+    /// that the turn carries out, must not have started already, which only a lapsed lease leaves behind and <see cref="LostAction"/> finds, and a <c>wait</c> must have come due.
     /// </summary>
     internal static JsonObject? NextAction(JsonObject document, DateTimeOffset now)
     {
         var next = (document["pending"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(pending => !_notices.Contains(TextOf(pending, "kind"), StringComparer.Ordinal));
-        if (next is null || !_carried.Contains(TextOf(next, "kind"), StringComparer.Ordinal) || TextOf(next, "id") is null || next["started"] is JsonValue { } flag && flag.TryGetValue<bool>(out var wasStarted) && wasStarted)
+        if (next is null || !_carried.Contains(TextOf(next, "kind"), StringComparer.Ordinal) || TextOf(next, "id") is null || IsStarted(next))
         {
             return null;
         }
 
         return TextOf(next, "kind") == "wait" && !(UntilOf(next) <= now) ? null : next;
     }
+
+    /// <summary>
+    /// The action that a lapsed lease lost, or null when there is none: the first pending action that is not a notice, that the turn carries out, has an <c>id</c> and is marked
+    /// <c>started</c>. A turn commits <c>actionFinished</c> before it frees its claim, so a request without a live claim holds a started action only when the claim lapsed or the
+    /// turn stopped, see <c>docs/reference/authoring-request-engine.md#events</c>.
+    /// </summary>
+    internal static JsonObject? LostAction(JsonObject document)
+    {
+        var next = (document["pending"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(pending => !_notices.Contains(TextOf(pending, "kind"), StringComparer.Ordinal));
+        return next is not null && _carried.Contains(TextOf(next, "kind"), StringComparer.Ordinal) && TextOf(next, "id") is not null && IsStarted(next) ? next : null;
+    }
+
+    private static bool IsStarted(JsonObject action) => action["started"] is JsonValue { } flag && flag.TryGetValue<bool>(out var started) && started;
 
     // The id of the wait that a due wait action names, while the document still holds it: the engine ends that wait with a tick, and the action itself with its actionFinished.
     private static string? WaitToTick(JsonObject document, JsonObject action, DateTimeOffset now)
@@ -310,6 +357,9 @@ public sealed partial class EngineTurn
 
     [LoggerMessage(LogLevel.Warning, "The agent host no longer holds the claim on authoring request {RequestId}. It writes nothing more to it.")]
     private partial void LogClaimLost(Guid requestId);
+
+    [LoggerMessage(LogLevel.Information, "The token of authoring request {RequestId} has ended, so the request stops as failed.")]
+    private partial void LogTokenEnded(Guid requestId);
 
     [LoggerMessage(LogLevel.Information, "The agent host stopped working on authoring request {RequestId}. The lease lapses and a later turn resumes it.")]
     private partial void LogStopped(Guid requestId);

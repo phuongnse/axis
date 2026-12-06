@@ -36,6 +36,27 @@ internal static class RunAgentSteps
         return stage == "plan" && answer.Plan is { } plan && answer.Title is { } title ? (plan.ToJsonString(), title) : null;
     }
 
+    /// <summary>
+    /// The kind of the step row that an action gives the request, or null when it gives none, see <c>docs/reference/authoring-requests.md#steps</c>. A <c>runAgent</c> has its
+    /// stage's kind, <c>runChecks</c> is <c>check</c> and <c>accept</c> is <c>accept</c>. <c>publish</c>, <c>updateChange</c> and <c>replaceChange</c> write the draft, which
+    /// belongs to the <c>work</c> step. <c>close</c>, <c>cancel</c> and <c>wait</c> make no call and belong to no step.
+    /// </summary>
+    public static string? StepKindOf(JsonObject action)
+    {
+        ArgumentNullException.ThrowIfNull(action);
+
+        return Text(action, "kind") switch
+        {
+            "runAgent" => Text(action, "stage") is { } stage ? KindOf(stage) : null,
+            "runChecks" => EngineActions.ChecksStep,
+            "accept" => EngineActions.AcceptStep,
+            "publish" or "updateChange" or "replaceChange" => "work",
+            _ => null,
+        };
+    }
+
+    private static string? Text(JsonObject node, string name) => node[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
     private static string KindOf(string stage) => stage switch
     {
         "plan" => "plan",

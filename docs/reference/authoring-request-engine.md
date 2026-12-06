@@ -157,6 +157,9 @@ A policy that this list does not name, such as `conflictRounds`, is left out, so
   author's accept, who decides with the retry route, see [retrying a conflict](authoring-requests.md#accepting).
 - **`splits`** is on, and **`parentEnd`** is `whenPartAccepted`, see [splits](authoring-requests.md#states).
 - **`afterFailure`** is `person`: a failed request waits for the author, who sends it again.
+- **`lostWaits`** is 0, 30 and 60 minutes, as NexKit's own host sets it. An action whose lease lapsed, which is `actionLost`,
+  starts again at once, then after 30 minutes and then after 60. After the last, or after a second run of an agent that
+  spent tokens, the request ends `failed` for the author. Without it the engine would fail the request at the first loss.
 
 The agent host gives the calls their own inputs. `sweep`'s `maxParallel` and `priority` are the turns' fair share,
 see [fair use](authoring-requests.md#durable-requests): `maxParallel` is 1, the one step of a turn, and `priority` is
