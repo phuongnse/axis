@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, type ReactNode } from 'react'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { PlatformContext, type Platform } from '../pages/context'
 import { PlatformRoutes } from '../pages/PlatformRoutes'
+import type { SiteMetadata } from '../platform/site'
 import { locale, platformSite } from './fixtures'
 
-const platform: Platform = {
+const defaultPlatform: Platform = {
   site: platformSite,
   fallbackTexts: platformEnglish,
   current: { locale, texts: platformEnglish },
@@ -13,9 +14,10 @@ const platform: Platform = {
 }
 
 /** The platform's own routes over the fixtures, so the preview draws the pages as the app does. */
-export function ShellPreview() {
+export function ShellPreview({ site }: { site?: SiteMetadata }) {
+  const value = useMemo<Platform>(() => (site ? { ...defaultPlatform, site } : defaultPlatform), [site])
   return (
-    <PlatformContext.Provider value={platform}>
+    <PlatformContext.Provider value={value}>
       <PlatformRoutes />
     </PlatformContext.Provider>
   )

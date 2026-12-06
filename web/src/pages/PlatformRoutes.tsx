@@ -41,6 +41,8 @@ export function PlatformRoutes() {
           <Route path="jobs" element={<CellJobsPage />} />
           <Route path="tenants" element={<CellTenantsPage />} />
           <Route path="tenants/:id" element={<CellTenantPage />} />
+          {/* Proposed, #5067: the operator menu's Legal group links to Licences inside the cell console shell. */}
+          <Route path={licencesPath.slice(1)} element={<LicencesPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>

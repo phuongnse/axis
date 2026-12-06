@@ -37,6 +37,7 @@ import {
   application,
   blankDetailWidget,
   categoryId,
+  cellConsoleSite,
   chartWidget,
   columnsFormRoutes,
   columnsRequestForm,
@@ -386,6 +387,32 @@ export const previews: Record<string, readonly PreviewState[]> = {
         </ClickOnMount>
       ),
       entry: '/sample/requests',
+      frameHeight: shellFrameHeight,
+    },
+    {
+      caption: 'Account menu',
+      draw: () => (
+        <ClickOnMount selector='[data-testid="account-menu"]'>
+          <ShellPreview />
+        </ClickOnMount>
+      ),
+      entry: '/sample/requests',
+      frameHeight: shellFrameHeight,
+    },
+    {
+      caption: 'Cell console',
+      draw: () => <ShellPreview site={cellConsoleSite} />,
+      entry: '/',
+      frameHeight: shellFrameHeight,
+    },
+    {
+      caption: 'Cell console operator menu',
+      draw: () => (
+        <ClickOnMount selector='[data-testid="account-menu"]'>
+          <ShellPreview site={cellConsoleSite} />
+        </ClickOnMount>
+      ),
+      entry: '/',
       frameHeight: shellFrameHeight,
     },
     { caption: 'Account page', draw: () => <ShellPreview />, entry: '/account', frameHeight: shellFrameHeight },

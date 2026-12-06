@@ -1,5 +1,6 @@
-import { apiFetch } from './api'
+import { apiFetch, signedOutPath } from './api'
 import { fileNameOf } from './exports'
+import { assignLocation } from './navigation'
 import type { StatusTone } from './statusTones'
 import type { TenantQuotaUse, TenantUsageDay } from './tenantUsage'
 
@@ -148,6 +149,25 @@ async function fetchCellRoute<T>(
 /** Loads the signed-in operator. */
 export function fetchCellSession(signal?: AbortSignal): Promise<CellResult<CellSession>> {
   return fetchCellRoute('/api/cell/session', 'session', signal)
+}
+
+/**
+ * Proposed, #5067: ends the operator's cell console session through `POST /api/cell/auth/sign-out` and sends the
+ * browser to the signed-out card on `/`.
+ */
+export async function signOutCellSession(): Promise<string> {
+  const response = await apiFetch('/api/cell/auth/sign-out', { method: 'POST' }, { promptSignInOnUnauthorized: false })
+  if (!response.ok) {
+    throw new Error(`Signing out of the cell console failed with status ${response.status}.`)
+  }
+  return signedOutPath
+}
+
+/** Ends the operator's cell console session and moves to the signed-out card. */
+export function signOutCell(): void {
+  signOutCellSession().then(assignLocation, (error: unknown) =>
+    console.warn('Signing out of the cell console failed', error),
+  )
 }
 
 /** Loads the cell. */

@@ -23,7 +23,7 @@ import { SiteMark } from './SiteMark'
 import type { NavigationItem, SiteLegal } from './site'
 import { useText } from './texts'
 import { useDesignTokens, useThemeMode } from './themeMode'
-import { UserMenu } from './UserMenu'
+import { UserMenu, type AccountMenuIdentity } from './UserMenu'
 import { useNarrowWidth } from './useNarrowWidth'
 
 const headerHeight = sizeTokens.bar
@@ -66,8 +66,11 @@ interface ShellProps {
   notifications?: { path: string; sitePath: string }
   /** The privacy and terms links the footer shows, from the site the shell shows. */
   legal?: SiteLegal | null
-  /** What the header shows in place of the app switcher and the account button, such as the cell console's operator name. `null` shows nothing there. */
-  account?: ReactNode
+  /**
+   * Proposed, #5067: an explicit signed-in account for a non-tenant host such as the cell console, drawn through the
+   * same `UserMenu` without the app switcher. `null` shows nothing there.
+   */
+  account?: AccountMenuIdentity | null
   children: ReactNode
 }
 
@@ -177,6 +180,7 @@ export function Shell({
       <ShellNavigation entries={entries} activeKey={activeKey} collapsed={iconsOnly} />
     )
   const hasAccount = account !== undefined
+  const accountMenu = account === null ? null : <UserMenu account={account} legal={legal} />
   const preferences = <PreferencesMenu locales={locales} locale={locale} onLocaleChange={onLocaleChange} />
 
   const bell = notifications && <NotificationBell path={notifications.path} sitePath={notifications.sitePath} />
@@ -240,8 +244,8 @@ export function Shell({
         {narrow ? (
           <>
             {bell}
-            {hasAccount ? account : <AppSwitcher locale={locale} />}
-            {!hasAccount && <UserMenu />}
+            {!hasAccount && <AppSwitcher locale={locale} />}
+            {accountMenu}
             <AxisButton
               ref={toggle}
               role="subtle"
@@ -258,7 +262,7 @@ export function Shell({
             {bell}
             {!hasAccount && <AppSwitcher locale={locale} />}
             {preferences}
-            {hasAccount ? account : <UserMenu />}
+            {accountMenu}
           </Flex>
         )}
       </Layout.Header>

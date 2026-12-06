@@ -1,12 +1,11 @@
-import { Result, Typography } from 'antd'
+import { Result } from 'antd'
 import { AxisAlert } from '../platform/AxisAlert'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Outlet, useLocation } from 'react-router'
 import { cellSignInUrl, isSignInCardAddress, startSignIn } from '../platform/api'
-import { fetchCellSession, type CellSession } from '../platform/cell'
+import { fetchCellSession, signOutCell, type CellSession } from '../platform/cell'
 import { assignLocation } from '../platform/navigation'
 import { useText } from '../platform/texts'
-import { useDesignTokens } from '../platform/themeMode'
 import { SignInCard } from './HomePage'
 import { PlatformShellRoute } from './PlatformShellRoute'
 import type { CellConsoleContext } from './cellConsoleContext'
@@ -14,16 +13,7 @@ import type { CellConsoleContext } from './cellConsoleContext'
 /** What the session read, or a refusal that a page reported later. `null` is a failed read. */
 type Access = { kind: 'ok'; session: CellSession } | { kind: 'unauthorized' } | { kind: 'forbidden' } | null
 
-function OperatorName({ session }: { session: CellSession }) {
-  const { colour } = useDesignTokens()
-  return (
-    <Typography.Text data-testid="cell-account" style={{ color: colour.textMuted }}>
-      {session.displayName}
-    </Typography.Text>
-  )
-}
-
-function Refused({ kind }: { kind: 'unauthorized' | 'forbidden' | 'failed' }) {
+function Refused({ kind, signedOut }: { kind: 'unauthorized' | 'forbidden' | 'failed'; signedOut: boolean }) {
   const t = useText()
   if (kind === 'forbidden') {
     return (
@@ -35,19 +25,22 @@ function Refused({ kind }: { kind: 'unauthorized' | 'forbidden' | 'failed' }) {
   if (kind === 'failed') {
     return <AxisAlert data-testid="cell-error" kind="error" message={t('shell.cell.loadFailed')} />
   }
-  return <SignInCard state="refused" onSignIn={() => startSignIn(cellSignInUrl)} />
+  // Proposed, #5067: signing out sends the operator to `/?signedOut`, which shows the signed-out card rather than refused.
+  return <SignInCard state={signedOut ? 'signedOut' : 'refused'} onSignIn={() => startSignIn(cellSignInUrl)} />
 }
 
 /**
  * The layout route of the cell console's pages. It reads the operator's session once. Without a session the browser goes
  * to the console's sign-in, except on the sign-in card's address, where the card shows instead so that a refused sign-in
  * does not loop. A person without the operator role sees the forbidden page. A signed-in operator sees the pages in the
- * shell, with their display name in the header. A page reports a refusal of its own call through the outlet context.
+ * shell, with their operator menu in the header (Proposed, #5067). A page reports a refusal of its own call through the
+ * outlet context.
  */
 export function CellConsoleRoute() {
   const { pathname, search } = useLocation()
   const [access, setAccess] = useState<Access | undefined>()
   const onCard = isSignInCardAddress(pathname, search)
+  const signedOut = onCard && new URLSearchParams(search).has('signedOut')
   const redirecting = access?.kind === 'unauthorized' && !onCard
 
   useEffect(() => {
@@ -78,14 +71,14 @@ export function CellConsoleRoute() {
   }
   if (access?.kind === 'ok') {
     return (
-      <PlatformShellRoute account={<OperatorName session={access.session} />}>
+      <PlatformShellRoute account={{ displayName: access.session.displayName, onSignOut: signOutCell }}>
         <Outlet context={context} />
       </PlatformShellRoute>
     )
   }
   return (
     <PlatformShellRoute>
-      <Refused kind={access === null ? 'failed' : access.kind} />
+      <Refused kind={access === null ? 'failed' : access.kind} signedOut={signedOut} />
     </PlatformShellRoute>
   )
 }

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { useCurrentUser } from '../platform/currentUser'
 import { storeLocale } from '../platform/locale'
 import { Shell } from '../platform/Shell'
+import type { AccountMenuIdentity } from '../platform/UserMenu'
 import type { NavigationItem } from '../platform/site'
 import { TextProvider } from '../platform/TextProvider'
 import { fetchTexts } from '../platform/texts'
@@ -25,7 +26,13 @@ const cellConsoleNavigation: NavigationItem[] = [
  * shell has the console's title and its three entries, no bell, and shows `account` in place of the app switcher
  * and the account button.
  */
-export function PlatformShellRoute({ children, account }: { children: ReactNode; account?: ReactNode }) {
+export function PlatformShellRoute({
+  children,
+  account,
+}: {
+  children: ReactNode
+  account?: AccountMenuIdentity | null
+}) {
   const { site, fallbackTexts, current, setCurrent, development } = usePlatform()
   const [localeFailed, setLocaleFailed] = useState(false)
   const localeRequest = useRef<AbortController>(undefined)

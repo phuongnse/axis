@@ -158,6 +158,11 @@ export function menuOf(
     }
     let group = groups.get(choice.groupKey)
     if (group === undefined) {
+      // Proposed, #5067: when an ungrouped choice such as Account precedes a group such as Legal, a divider parts them,
+      // while adjacent groups such as Languages and Themes keep no divider between them.
+      if (items.length > 0 && groups.size === 0) {
+        items.push({ type: 'divider', key: 'groups-divider' })
+      }
       group = { type: 'group', key: choice.groupKey, label: t(choice.groupKey), children: [] }
       groups.set(choice.groupKey, group)
       items.push(group as Item)

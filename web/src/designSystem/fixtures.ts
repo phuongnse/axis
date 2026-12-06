@@ -1,3 +1,4 @@
+import type { Cell, CellSession } from '../platform/cell'
 import type { ChartKind } from '../platform/chartOption'
 import type { CurrentUser, OperatorTermsDocument } from '../platform/currentUser'
 import type { LegalLinks } from '../platform/LegalLine'
@@ -797,6 +798,24 @@ export const platformSite: SiteMetadata = {
   titleKey: 'shell.title',
   locales: { default: locale, fallback: locale, available: [locale] },
   navigation: [{ key: 'home', path: '/', labelKey: 'shell.nav.home', icon: 'home' }],
+}
+
+/** Proposed, #5067: the platform site on the cell console's host, with no tenant legal links. */
+export const cellConsoleSite: SiteMetadata = {
+  ...platformSite,
+  cellConsole: true,
+}
+
+/** Proposed, #5067: the signed-in operator as `GET /api/cell/session` answers it in `src/Axis.Server/Cell/CellEndpoints.cs`. */
+export const cellSession: CellSession = { displayName: 'Cell Operator' }
+
+/** Proposed, #5067: the cell overview as `GET /api/cell` answers it in `src/Axis.Server/Cell/CellEndpoints.cs`. */
+export const cellOverview: Cell = {
+  id: 'vn-1',
+  region: 'vn',
+  tenants: 42,
+  cap: 1000,
+  restoreCheck: { ranAt: '2026-11-30T03:15:00Z', tenantId: 'contoso', passed: true },
 }
 
 /** The application site, with two navigation pages, so its shell has a sidebar that collapses. */
@@ -1764,6 +1783,7 @@ export const fixtureScopes = [
   '/api/users',
   '/api/tenant/',
   '/api/agent-host/',
+  '/api/cell',
 ] as const
 
 /** A person's table choices when nothing is kept. */
@@ -1908,4 +1928,7 @@ export const routes: Record<string, FixtureRoute> = {
   '/api/tenant/application-packages': () => new Response(null, { status: 404 }),
   '/api/about': () => ({ version: '0.1.0' }),
   '/api/notifications': () => tenantNoticePage,
+  '/api/cell/session': () => cellSession,
+  '/api/cell': () => cellOverview,
+  '/api/cell/auth/sign-out': () => new Response(null, { status: 204 }),
 }
