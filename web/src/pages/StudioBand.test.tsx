@@ -73,6 +73,12 @@ function renderBand(
 }
 
 describe('StudioBand', () => {
+  it("stays at the top of the page's frame, as the window does not scroll", () => {
+    renderBand(live)
+
+    expect(screen.getByTestId('studio-band')).toHaveStyle({ position: 'sticky', top: '0px' })
+  })
+
   it('says the errors and warnings as one button, the errors in dangerText and the warnings in warningText', () => {
     renderBand(live, [diagnostic('error', 'AXC1'), diagnostic('error', 'AXC2'), diagnostic('warning', 'AXC3')])
 

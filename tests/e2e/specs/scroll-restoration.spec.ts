@@ -13,7 +13,9 @@ import { text } from '../texts'
 // A server starts in beforeAll, which takes a few seconds.
 test.setTimeout(180_000)
 
-const scrollY = (page: Page) => page.evaluate(() => window.scrollY)
+// The window never scrolls, the shell's page frame does, see docs/reference/shell.md#layout.
+const frameTop = (page: Page) => page.locator('[data-shell-scroll]').evaluate((element) => element.scrollTop)
+const windowTop = (page: Page) => page.evaluate(() => window.scrollY)
 
 test.describe('Studio on a copy of its own', () => {
   let copy: string
@@ -53,17 +55,19 @@ test.describe('Studio on a copy of its own', () => {
     const late = lateTestId!.slice('studio-resource-'.length)
     const lateButton = page.getByTestId(lateTestId!)
     await lateButton.scrollIntoViewIfNeeded()
-    const before = await scrollY(page)
+    const before = await frameTop(page)
     expect(before).toBeGreaterThan(0)
+    expect(await windowTop(page)).toBe(0)
 
     await lateButton.click()
     await expect(page).toHaveURL(new RegExp(`[?&]resource=${late}$`))
-    await expect.poll(() => scrollY(page)).toBe(0)
+    await expect.poll(() => frameTop(page)).toBe(0)
 
     await page.goBack()
     await expect(page).toHaveURL(/[?&]kind=role&pageSize=100$/)
     await expect(lateButton).toBeVisible()
-    await expect.poll(() => scrollY(page)).toBe(before)
+    await expect.poll(() => frameTop(page)).toBe(before)
+    expect(await windowTop(page)).toBe(0)
   })
 })
 
@@ -100,12 +104,13 @@ test.describe('A long table page of a site', () => {
     await page.goto('/e2e/noterows')
     await expect(lateRow).toBeVisible()
     await lateRow.scrollIntoViewIfNeeded()
-    const before = await scrollY(page)
+    const before = await frameTop(page)
     expect(before).toBeGreaterThan(0)
+    expect(await windowTop(page)).toBe(0)
 
     await lateRow.getByRole('link', { name: lateTitle, exact: true }).click()
     await expect(page).toHaveURL(new RegExp(`/e2e/noteform/${lateId}$`))
-    await expect.poll(() => scrollY(page)).toBe(0)
+    await expect.poll(() => frameTop(page)).toBe(0)
 
     // Hold the rows response of the page after Back until the test lets it go.
     let release: () => void = () => {}
@@ -128,7 +133,8 @@ test.describe('A long table page of a site', () => {
     await expect(lateRow).toHaveCount(0)
     release()
     await expect(lateRow).toBeVisible()
-    await expect.poll(() => scrollY(page)).toBe(before)
+    await expect.poll(() => frameTop(page)).toBe(before)
+    expect(await windowTop(page)).toBe(0)
     await page.unroute(rowsPath)
 
     await page
@@ -136,6 +142,6 @@ test.describe('A long table page of a site', () => {
       .getByRole('link', { name: 'Categories', exact: true })
       .click()
     await expect(page).toHaveURL(/\/e2e\/categories$/)
-    await expect.poll(() => scrollY(page)).toBe(0)
+    await expect.poll(() => frameTop(page)).toBe(0)
   })
 })

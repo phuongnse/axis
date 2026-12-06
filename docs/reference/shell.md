@@ -76,7 +76,7 @@ their own controls where they expect them.
   every side panel opens at the width last chosen. The handle is there above narrow width only, see [narrow width](frontend.md#narrow-width). Its title can carry a `status`, such as a `StatusTag`, and a line under it. Its head
   stays in place and its body scrolls on its own, keeping room for its scrollbar, so its content keeps its width when
   a scrollbar comes. A panel with no close button, such as the process designer's step panel, gives way while a panel
-  the person opened is open, and comes back when that one closes. The page keeps the browser's scroll.
+  the person opened is open, and comes back when that one closes.
 - **A side panel's scroll** _(planned, #5065)_. The panel is as tall as the column under the header and scrolls from its top,
   with its scrollbar at its edge. Its head, the name and the close button, stays at the top of that scroll on
   `surface`, as the band stays at the top of the page's frame. A `borderSubtle` rule runs under the head, from the
@@ -108,17 +108,16 @@ their own controls where they expect them.
 - **Window.** The shell fills the browser window: the page has no margin round it, and the document
   behind it is `canvas` in both modes, so no white shows at its edges or when the page scrolls past its
   end. Text that draws no colour of its own takes `text` of the mode, as the controls' text does.
-- **Scrolling.** The page keeps the browser's own scroll. The header stays at the top and a compact
-  band stays under it. The sidebar's background runs the page's height, while its navigation stays
-  under the header with a scroll of its own. That scroll stops at its end, as
-  [scroll areas](actions-and-controls.md#scroll-areas) say. A regular band scrolls with the page. The page declares its
-  colour scheme, so every scrollbar, the page's and the sidebar's, follows the mode.
-- **Each region scrolls on its own** _(planned, #5065)_. The window does not scroll, and the shell is as tall as the
-  window. The header stays at the top. Under it each region scrolls in a frame of its own, with its scrollbar at
-  its own edge: the sidebar's menu, the page's frame and the side panel. So a scrollbar always stands beside what
-  it scrolls, as in a workspace such as VS Code or Gmail. Each region stops at its end, see
-  [scroll areas](actions-and-controls.md#scroll-areas).
-- **What stays at the top of the page** _(planned, #5065)_. What stays at the top of the page, such as Studio's compact
+- **Each region scrolls on its own.** The window does not scroll, and the shell is as tall as the window. The header
+  stays at the top. Under it each region scrolls in a frame of its own, with its scrollbar at its own edge: the
+  sidebar's menu, the page's frame and the side panel. So a scrollbar always stands beside what it scrolls, as in a
+  workspace such as VS Code or Gmail. The menu fills the height under the header and scrolls on its own. A regular
+  band scrolls with the page. The page declares its colour scheme, so every scrollbar follows the mode. Each region
+  stops at its end, see [scroll areas](actions-and-controls.md#scroll-areas). The page's frame is the page's column,
+  `[data-shell-scroll]`. At narrow width it is the row that stacks the page and the side panel, so the panel scrolls
+  with the page there, see [narrow width](frontend.md#narrow-width). Following a link opens the page at the top of its
+  frame, and Back and Forward bring the frame back to where the person left it, see [routing](frontend.md#routing).
+- **What stays at the top of the page.** What stays at the top of the page, such as Studio's compact
   band, stays at the top of the page's frame.
 - **Flush page area.** Pages draw on `surface`, flush with the frame, with `spacing-lg` padding. A wide table
   scrolls inside its widget, so the page never scrolls sideways.
@@ -169,11 +168,10 @@ their own controls where they expect them.
   in `border` at the middle of its rule, lying over the rule, and the rule and the grip turn `primary` under the
   pointer or a drag. `ResizeHandle` draws it.
 - **Action bar** _(planned for M35)_. A page's action bar sits at the foot of the page area.
-- **The bar slot.** The save bar and a Studio request's guide draw in the shell's bar slot, `ShellBarSlot`, in the
-  content column. The slot sticks to the window's foot while the page scrolls, so a bar stays in reach. Outside a shell,
-  as in a widget preview, a bar draws in place. See the [save bar](studio-resource-form.md#save-bar).
-- **The page's frame holds the save bar** _(planned, #5065)_. The page's frame holds the page and the bar slot at its foot,
-  so the save bar stays at the frame's foot while the page scrolls.
+- **The page's frame holds the save bar.** The save bar and a Studio request's guide draw in the shell's bar slot,
+  `ShellBarSlot`, the last child of the page's frame. The slot sticks to the frame's foot while the page scrolls, so a
+  bar stays in reach, and on a short page it rests at the bottom of the window. Outside a shell, as in a widget
+  preview, a bar draws in place. See the [save bar](studio-resource-form.md#save-bar).
 - **No link back**. A page has no link back, because the navigation and the browser lead back. A record's
   page whose record does not exist keeps one link to its list, see [routing](frontend.md#routing).
 - **No footer**. The shell has no footer, so no row of the window is kept for one, and it shows no copyright
@@ -517,8 +515,8 @@ to the frame shows in every state. How previews work is in
   through the shared sign-in components in `web/src/identitySignIn/`. Its states from Two-step
   verification to Error are the same components that the theme draws.
 - **A frame is a screen.** A shell preview draws the shell in a frame that fills the window down to the canvas's
-  padding and is never shorter than the state's height. The page scrolls inside it as in a window, so a dialog
-  opens in the middle of what shows.
+  padding and is never shorter than the state's height. The shell's page frame scrolls inside it, as it does in
+  a window, so a dialog opens in the middle of what shows.
 - **The State control.** `shell`, `signIn` and `identitySignIn` show one state at a time under a State
   control, as `studio` does, and `&state=<slug>` opens one.
 - **Account states.** The `shell` preview gains Account page, the platform's `/account` on its

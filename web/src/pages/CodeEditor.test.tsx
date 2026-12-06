@@ -299,6 +299,32 @@ describe('CodeEditor', () => {
       expect(host.style.height).toBe('884px')
     })
 
+    it("keeps its height while the page's frame scrolls, as the window never does", () => {
+      stub(window, 'innerHeight', 1000)
+      stub(HTMLElement.prototype, 'offsetParent', document.body)
+      const frameOf = () => document.querySelector<HTMLElement>('[data-shell-scroll]')!
+      // The frame stands under a 48 px header and is 900 px high. The editor starts 100 px into its content, so its
+      // top on the screen moves up as the frame scrolls.
+      stub(HTMLElement.prototype, 'getBoundingClientRect', function (this: HTMLElement) {
+        return (
+          this.hasAttribute('data-shell-scroll')
+            ? { top: 48, bottom: 948, height: 900 }
+            : { top: 148 - frameOf().scrollTop, bottom: 148 - frameOf().scrollTop, height: 0 }
+        ) as DOMRect
+      })
+      const { rerender } = renderEditor({ fill: true }, { wrap: (editor) => <div data-shell-scroll>{editor}</div> })
+      stub(frameOf(), 'clientHeight', 900)
+      const host = screen.getByRole('textbox', { name: 'Code' }).closest('.cm-editor')!.parentElement!
+      rerender({})
+      const unscrolled = host.style.height
+
+      frameOf().scrollTop = 300
+      rerender({})
+
+      expect(unscrolled).toBe(`${jsonViewHeight({ windowHeight: 948, top: 148, below: 0, gap: 16 })}px`)
+      expect(host.style.height).toBe(unscrolled)
+    })
+
     it('has no fixed height without fill', () => {
       renderEditor()
 
@@ -344,7 +370,9 @@ describe('CodeEditor', () => {
         const { editor, scroller } = parts()
         expect(winningRule(editor, 'height')).toBe('100%')
         expect(winningRule(editor, 'border-width')).toBe('1px')
-        expect(winningRule(scroller, 'overflow')).toBe('auto')
+        expect(winningRule(scroller, 'overflow-x')).toBe('auto')
+        expect(winningRule(scroller, 'overflow-y')).toBe('auto')
+        expect(winningRule(scroller, 'overscroll-behavior')).toBe('contain')
       })
 
       it('has a minimum height when editable, and none when read-only', () => {

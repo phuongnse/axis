@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, Outlet, RouterProvider, useLocation } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
@@ -490,38 +490,26 @@ async function findShellRoot(mode: 'light' | 'dark') {
 }
 
 describe('App', () => {
-  it('scrolls to the top at a new address and back to the saved position on Back', async () => {
+  it("scrolls the page's frame to the top at a new address and back to the saved position on Back", async () => {
     stubServer()
-    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
-    const scrollY = Object.getOwnPropertyDescriptor(window, 'scrollY')
-    try {
-      const router = createMemoryRouter(appRoutes(false), { initialEntries: ['/'] })
-      render(
-        <ThemeModeProvider>
-          <RouterProvider router={router} />
-        </ThemeModeProvider>,
-      )
-      await screen.findByRole('heading', { name: text('shell.home.applications.title') })
+    // The platform shell remounts between / and /licences, so each address has a frame of its own.
+    const frame = () => document.querySelector<HTMLElement>('[data-shell-scroll]')!
+    const router = createMemoryRouter(appRoutes(false), { initialEntries: ['/'] })
+    render(
+      <ThemeModeProvider>
+        <RouterProvider router={router} />
+      </ThemeModeProvider>,
+    )
+    await screen.findByRole('heading', { name: text('shell.home.applications.title') })
+    fireEvent.scroll(frame(), { target: { scrollTop: 640 } })
 
-      Object.defineProperty(window, 'scrollY', { value: 640, configurable: true })
-      scrollTo.mockClear()
-      await act(() => router.navigate('/licences'))
-      await screen.findByRole('heading', { name: text('shell.licences.title') })
-      expect(scrollTo).toHaveBeenLastCalledWith(0, 0)
+    await act(() => router.navigate('/licences'))
+    await screen.findByRole('heading', { name: text('shell.licences.title') })
+    expect(frame().scrollTop).toBe(0)
 
-      Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
-      scrollTo.mockClear()
-      await act(() => router.navigate(-1))
-      await screen.findByRole('heading', { name: text('shell.home.applications.title') })
-      expect(scrollTo).toHaveBeenLastCalledWith(0, 640)
-    } finally {
-      scrollTo.mockRestore()
-      if (scrollY) {
-        Object.defineProperty(window, 'scrollY', scrollY)
-      } else {
-        delete (window as { scrollY?: number }).scrollY
-      }
-    }
+    await act(() => router.navigate(-1))
+    await screen.findByRole('heading', { name: text('shell.home.applications.title') })
+    expect(frame().scrollTop).toBe(640)
   })
 
   it('switches between light and dark mode and remembers the choice', async () => {

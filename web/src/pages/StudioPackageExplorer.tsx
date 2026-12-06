@@ -22,6 +22,7 @@ import { useStudioConnection } from '../platform/studioConnection'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import { useCopy } from '../platform/useCopy'
+import { scrollArea } from '../platform/scrollArea'
 import { PlatformContext } from './context'
 import { UnsavedDot } from './UnsavedDot'
 import type { PackageRow } from './useStudioPackages'
@@ -484,7 +485,7 @@ export function StudioPackageExplorer({
       <div style={{ position: 'relative', flex: 1 }}>
         <div
           data-testid="studio-package-tree"
-          style={{ position: 'absolute', inset: 0, overflow: 'auto', overscrollBehavior: 'contain' }}
+          style={{ position: 'absolute', inset: 0, ...scrollArea, overflowX: 'auto' }}
           onKeyDown={onKeyDown}
           onDragOver={(event) => {
             if (dragged.current !== null) {

@@ -539,13 +539,12 @@ below answers `200`.
 
 - **A data router.** The SPA uses `createBrowserRouter`, so `useBlocker` guards Back and Forward with
   [Leave without saving?](studio.md#editor).
-- **Scroll restoration.** `<ScrollRestoration>` returns a person to where they were when they go Back or Forward, and
-  a new address opens at the top. A change that stays on the same page keeps the position: a table's search, filter,
-  sort, page or page size, or a tab. Pages load their rows after they open, so after Back the page keeps the height it
-  had until its content is that tall again, and the position still fits.
-- **Scroll kept in the page's frame** _(planned, #5065)_. The page's frame, not the window, keeps its scroll position for each
-  history entry. A new address opens at the top of the frame, and Back and Forward bring the frame back to where the
-  person left it.
+- **Scroll restoration.** `PageScroll` keeps the scroll position of the page's frame, `[data-shell-scroll]`, for each
+  history entry, in memory, because the window does not scroll, see [layout](shell.md#layout). Back and Forward return a
+  person to where they were, and a new address opens at the top of the frame, a reload too. A change that stays on the
+  same page keeps the position, by `preventScrollReset`: a table's search, filter, sort, page or page size, or a tab.
+  Pages load their rows after they open, so after Back the frame's content keeps the height it had until it is that
+  tall again, and the position still fits.
 - **A time range in the address** _(planned, #5885)_. A screen with a `TimeRangePicker` keeps the chosen span in the
   query as `?range=<preset>` or `?from=YYYY-MM-DD&to=YYYY-MM-DD`, under its `prefix` when it has one. The query stays
   empty while the default preset is chosen. A value that is not valid, or that falls outside the bounds, is corrected
