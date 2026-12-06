@@ -1,0 +1,295 @@
+using System.Collections.Concurrent;
+using System.Globalization;
+using System.Text.Json.Nodes;
+using Axis.Data.Engine;
+using Axis.Data.Storage;
+
+namespace Axis.Agent.Engine;
+
+/// <summary>
+/// The agent host's turn for a request that has an engine state document, see <c>docs/reference/authoring-request-engine.md#events</c> and
+/// <c>docs/reference/authoring-request-engine.md#actions</c>. It lists the tenant's open requests that have a document and no live claim, and keeps those whose next
+/// action it carries out now. It asks the engine's <c>sweep</c>, with <c>maxParallel</c> of the fair share, which one starts, and claims that one with a lease. It
+/// sends <c>tick</c> for a <c>wait</c> whose time has come and <c>actionStarted</c>, carries out the action with <see cref="EngineActions"/> under the lease
+/// renewal, sends <c>actionFinished</c> and frees the claim. Each answer of the engine is committed with its step row, see
+/// <see cref="AuthoringRequestStore.CommitEngineAnswerAsync"/>. A commit that finds the revision moved on stops the turn and frees the claim, with no retry, because the
+/// revision and not the claim fences the document. Any other failure after the claim leaves it to lapse, as the old loop does. A <c>runAgent</c> action is not carried out
+/// here, so such a request is not claimed, and nor is one whose action started already or whose <c>wait</c> has not come due.
+/// </summary>
+public sealed partial class EngineTurn
+{
+    private readonly AuthoringRequestStore _store;
+    private readonly EngineClient _engine;
+    private readonly EngineActions _actions;
+    private readonly AuthoringLease _lease;
+    private readonly AuthoringLoopOptions _options;
+    private readonly AiSettings _settings;
+    private readonly TimeProvider _time;
+    private readonly ILogger<EngineTurn> _logger;
+
+    internal EngineTurn(
+        AuthoringRequestStore store,
+        EngineClient engine,
+        EngineActions actions,
+        AuthoringLease lease,
+        AuthoringLoopOptions options,
+        AiSettings settings,
+        TimeProvider time,
+        ILogger<EngineTurn> logger)
+    {
+        _store = store;
+        _engine = engine;
+        _actions = actions;
+        _lease = lease;
+        _options = options;
+        _settings = settings;
+        _time = time;
+        _logger = logger;
+    }
+
+    // The actions that need no model, which EngineActions carries out. The others are the runner's, or notices for a person, or are never asked for.
+    private static readonly string[] _carried = ["publish", "updateChange", "replaceChange", "runChecks", "accept", "close", "cancel", "wait"];
+
+    // Actions that show a person something and stay pending beside the action that moves the request on.
+    private static readonly string[] _notices = ["show", "needPerson"];
+
+    // The last failure logged for each tenant, so a tenant that fails in every turn is logged once until it changes or recovers.
+    private readonly ConcurrentDictionary<string, string> _failures = new(StringComparer.Ordinal);
+
+    /// <summary>Runs one turn of the tenant: claims one request that has a document and carries out one action of it. It answers whether it claimed a request.</summary>
+    public async Task<bool> RunTurnAsync(string tenantId, CancellationToken cancellationToken)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(tenantId);
+
+        var claimedBy = AuthoringLease.NewClaim();
+        AuthoringRequestClaimedOnEngine? claimed;
+        try
+        {
+            var started = await SweepAsync(tenantId, cancellationToken);
+            claimed = started is { } id ? await _store.ClaimOnEngineAsync(tenantId, id, claimedBy, _options.Lease, cancellationToken) : null;
+            _failures.TryRemove(tenantId, out _);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            // The role check refusal names the tenant and the role. Any other failure may name the database host or the engine's address, so only its type is logged.
+            var cause = exception is InvalidOperationException ? exception.Message : exception.GetType().Name;
+            if (!_failures.TryGetValue(tenantId, out var last) || last != cause)
+            {
+                _failures[tenantId] = cause;
+                LogTenantFailed(tenantId, cause);
+            }
+
+            return false;
+        }
+
+        if (claimed is null)
+        {
+            return false;
+        }
+
+        await RunOnClaimAsync(tenantId, claimed, claimedBy, cancellationToken);
+        return true;
+    }
+
+    // The request that the engine's sweep starts, or null when no request has an action to carry out or the sweep starts none. Nothing is sent to the engine when
+    // no request has an action, so a tenant with nothing to do costs no call.
+    private async Task<Guid?> SweepAsync(string tenantId, CancellationToken cancellationToken)
+    {
+        var now = _time.GetUtcNow();
+        var items = new JsonArray();
+        foreach (var listed in await _store.ListOnEngineAsync(tenantId, cancellationToken))
+        {
+            if (JsonNode.Parse(listed.Document) is JsonObject document && NextAction(document, now) is not null)
+            {
+                items.Add(new JsonObject
+                {
+                    ["item"] = listed.Id.ToString("D"),
+                    ["tags"] = new JsonArray(),
+                    ["group"] = 0,
+                    ["wave"] = 0,
+                    ["awaited"] = false,
+                    ["account"] = null,
+                });
+            }
+        }
+
+        if (items.Count == 0)
+        {
+            return null;
+        }
+
+        var answer = await _engine.SweepAsync(
+            new JsonObject
+            {
+                ["policies"] = EnginePolicies.Sweep(AgentFairShare.StepsPerTurn),
+                ["running"] = 0,
+                ["limited"] = new JsonArray(),
+                ["items"] = items,
+            },
+            cancellationToken);
+        return answer["starts"] is JsonArray { Count: > 0 } starts && starts[0]?["item"]?.GetValue<string>() is { } item && Guid.TryParse(item, out var id) ? id : null;
+    }
+
+    private async Task RunOnClaimAsync(string tenantId, AuthoringRequestClaimedOnEngine claimed, string claimedBy, CancellationToken cancellationToken)
+    {
+        var request = claimed.Request;
+        var state = JsonNode.Parse(claimed.Document) as JsonObject ?? throw new InvalidOperationException("The stored engine state document is not a JSON object.");
+        var revision = claimed.Revision;
+        var policies = EnginePolicies.Step(_settings.Engine, claimed.ApplicationAllowsAutoAccept, claimed.RequestAsksAutoAccept);
+        try
+        {
+            // Sends the event, and commits the engine's next document with the step rows. It answers false, and changes nothing, when the revision moved on.
+            async Task<bool> SendAsync(JsonObject @event, params EngineStepRow[] steps)
+            {
+                var answer = await _engine.StepAsync(
+                    new JsonObject { ["state"] = state.DeepClone(), ["event"] = @event, ["policies"] = policies.DeepClone() },
+                    cancellationToken);
+                var next = answer["state"] as JsonObject ?? throw new EngineCallException("step", "The engine's 'step' call failed: the answer holds no state.");
+                if (steps.Length == 0 && JsonNode.DeepEquals(next, state))
+                {
+                    return true;
+                }
+
+                if (!await _store.CommitEngineAnswerAsync(tenantId, request.Id, revision, next.ToJsonString(), steps, cancellationToken))
+                {
+                    return false;
+                }
+
+                state = next;
+                revision++;
+                return true;
+            }
+
+            var action = NextAction(state, _time.GetUtcNow());
+            if (action is not null && WaitToTick(state, action, _time.GetUtcNow()) is { } wait)
+            {
+                if (!await SendAsync(EngineEvents.Tick(request.Id, wait, _time.GetUtcNow())))
+                {
+                    await StopAsync(tenantId, request.Id, claimedBy, cancellationToken);
+                    return;
+                }
+
+                action = NextAction(state, _time.GetUtcNow());
+            }
+
+            // The claim was taken for an action, and the tick may have changed which one is next. A runAgent action is the next part's.
+            if (action is null)
+            {
+                await ReleaseAsync(tenantId, request.Id, claimedBy, cancellationToken);
+                return;
+            }
+
+            var id = action["id"]!.GetValue<string>();
+            if (!await SendAsync(EngineEvents.ActionStarted(request.Id, id, _time.GetUtcNow())))
+            {
+                await StopAsync(tenantId, request.Id, claimedBy, cancellationToken);
+                return;
+            }
+
+            var started = state["pending"]!.AsArray().OfType<JsonObject>().First(pending => pending["id"]?.GetValue<string>() == id);
+            var outcome = await RunActionAsync(tenantId, request, claimedBy, started, cancellationToken);
+            if (outcome.Finished is not null)
+            {
+                var steps = outcome.Step is { } step ? new[] { step } : [];
+                if (!await SendAsync(outcome.Finished, steps))
+                {
+                    await StopAsync(tenantId, request.Id, claimedBy, cancellationToken);
+                    return;
+                }
+            }
+
+            await ReleaseAsync(tenantId, request.Id, claimedBy, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            // The host stopped, or the claim was lost. Nothing more is written, and the lease lapses.
+            LogStopped(request.Id);
+        }
+        catch (AuthoringClaimLostException)
+        {
+            LogClaimLost(request.Id);
+        }
+        catch (Exception exception)
+        {
+            // Only the type is logged: a message may hold a connection value. The lease lapses, and a later turn tries again.
+            LogTurnFailed(request.Id, exception.GetType().Name);
+        }
+    }
+
+    // The renewal runs beside the action and cancels the action's token when the claim is gone, as the old loop's step does.
+    private async Task<EngineActionOutcome> RunActionAsync(string tenantId, AuthoringRequestToWork request, string claimedBy, JsonObject action, CancellationToken cancellationToken)
+    {
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var renewal = _lease.KeepAsync(tenantId, request.Id, claimedBy, linked);
+        try
+        {
+            return await _actions.RunAsync(tenantId, request, claimedBy, action, linked.Token);
+        }
+        finally
+        {
+            await linked.CancelAsync();
+            await renewal;
+        }
+    }
+
+    private async Task StopAsync(string tenantId, Guid requestId, string claimedBy, CancellationToken cancellationToken)
+    {
+        LogRevisionMoved(requestId);
+        await ReleaseAsync(tenantId, requestId, claimedBy, cancellationToken);
+    }
+
+    private async Task ReleaseAsync(string tenantId, Guid requestId, string claimedBy, CancellationToken cancellationToken)
+    {
+        if (!await _store.ReleaseAsync(tenantId, requestId, claimedBy, cancellationToken))
+        {
+            LogClaimLost(requestId);
+        }
+    }
+
+    /// <summary>
+    /// The action that the turn carries out next in the document, or null when there is none. It is the first pending action that is not a notice for a person. It must be one
+    /// that <see cref="EngineActions"/> carries out, must not have started already, which only a lapsed lease leaves behind, and a <c>wait</c> must have come due.
+    /// </summary>
+    internal static JsonObject? NextAction(JsonObject document, DateTimeOffset now)
+    {
+        var next = (document["pending"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(pending => !_notices.Contains(TextOf(pending, "kind"), StringComparer.Ordinal));
+        if (next is null || !_carried.Contains(TextOf(next, "kind"), StringComparer.Ordinal) || TextOf(next, "id") is null || next["started"] is JsonValue { } flag && flag.TryGetValue<bool>(out var wasStarted) && wasStarted)
+        {
+            return null;
+        }
+
+        return TextOf(next, "kind") == "wait" && !(UntilOf(next) <= now) ? null : next;
+    }
+
+    // The id of the wait that a due wait action names, while the document still holds it: the engine ends that wait with a tick, and the action itself with its actionFinished.
+    private static string? WaitToTick(JsonObject document, JsonObject action, DateTimeOffset now)
+    {
+        if (TextOf(action, "kind") != "wait" || TextOf(action, "wait") is not { } id)
+        {
+            return null;
+        }
+
+        var held = (document["waits"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(wait => TextOf(wait, "id") == id);
+        return held is not null && UntilOf(held) <= now ? id : null;
+    }
+
+    private static DateTimeOffset? UntilOf(JsonObject node) =>
+        TextOf(node, "until") is { } text && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var until) ? until : null;
+
+    private static string? TextOf(JsonObject node, string name) => node[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
+
+    [LoggerMessage(LogLevel.Error, "Running the engine turn of tenant {TenantId} failed. {Cause}")]
+    private partial void LogTenantFailed(string tenantId, string cause);
+
+    [LoggerMessage(LogLevel.Information, "The engine state document of authoring request {RequestId} moved on, so the turn stops and frees the claim.")]
+    private partial void LogRevisionMoved(Guid requestId);
+
+    [LoggerMessage(LogLevel.Warning, "The agent host no longer holds the claim on authoring request {RequestId}. It writes nothing more to it.")]
+    private partial void LogClaimLost(Guid requestId);
+
+    [LoggerMessage(LogLevel.Information, "The agent host stopped working on authoring request {RequestId}. The lease lapses and a later turn resumes it.")]
+    private partial void LogStopped(Guid requestId);
+
+    [LoggerMessage(LogLevel.Error, "The engine turn of authoring request {RequestId} failed ({Cause}). The lease lapses and a later turn tries again.")]
+    private partial void LogTurnFailed(Guid requestId, string cause);
+}

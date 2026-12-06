@@ -49,6 +49,18 @@ public sealed record AuthoringRequestEngineState(string? Document, long Revision
 public sealed record AuthoringRequestToMove(Guid Id, string State, Guid? DraftId, string? Plan, int Round, long Tokens, bool AutoAccept, int AcceptConflicts);
 
 /// <summary>
+/// An open request that has an engine state document and no live claim, as the engine turn lists it: its document as JSON text and the revision it was read at, see
+/// <c>docs/reference/authoring-request-engine.md#events</c>.
+/// </summary>
+public sealed record AuthoringRequestOnEngine(Guid Id, string Document, long Revision);
+
+/// <summary>
+/// A request that has an engine state document, claimed by the engine turn: the request as the actions read it, its document and the revision it was read at, and
+/// the two auto-accept settings that the engine's policies need, see <c>docs/reference/authoring-requests.md#accepting</c>.
+/// </summary>
+public sealed record AuthoringRequestClaimedOnEngine(AuthoringRequestToWork Request, string Document, long Revision, bool ApplicationAllowsAutoAccept, bool RequestAsksAutoAccept);
+
+/// <summary>
 /// The agent host's reads and writes of <c>axis.authoring_requests</c> and <c>axis.authoring_request_steps</c> in a tenant database, see
 /// <c>docs/reference/authoring-requests.md#durable-requests</c> and <c>docs/reference/authoring-requests.md#states</c>. It opens a tenant database with the tenant's runtime role only:
 /// the first use of a tenant runs the <see cref="RuntimeRoleCheck"/> over the connection, and a role that fails it reads and writes nothing.
@@ -167,6 +179,82 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
         command.Parameters.AddWithValue("lease", lease);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken) ? ReadRequest(reader) : null;
+    }
+
+    /// <summary>
+    /// Lists the tenant's requests that have an engine state document, are not in a state that ends a request and have no claim or a lapsed one, oldest first,
+    /// see <c>docs/reference/authoring-request-engine.md#events</c>. The old loop never lists them, see <see cref="ListNeedingWorkAsync"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The tenant is not configured, or its role fails the runtime role check.</exception>
+    public async Task<IReadOnlyList<AuthoringRequestOnEngine>> ListOnEngineAsync(string tenantId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(tenantId, cancellationToken);
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT a.id, a.engine_state::text, a.engine_revision
+            FROM axis.authoring_requests a
+            WHERE a.engine_state IS NOT NULL AND a.state <> ALL(@ended)
+              AND (a.claimed_until IS NULL OR a.claimed_until < clock_timestamp())
+            ORDER BY a.sent_at, a.id
+            """,
+            connection);
+        command.Parameters.AddWithValue("ended", AuthoringRequest.States.Where(EngineRequestState.Ends).ToArray());
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var requests = new List<AuthoringRequestOnEngine>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            requests.Add(new AuthoringRequestOnEngine(reader.GetGuid(0), reader.GetString(1), reader.GetInt64(2)));
+        }
+
+        return requests;
+    }
+
+    /// <summary>
+    /// Claims the one request with a lease, when it has an engine state document and no claim or a lapsed one, see <c>docs/reference/authoring-request-engine.md#events</c>.
+    /// It sets <c>claimed_by</c> and <c>claimed_until</c>, and answers <c>null</c> when another host holds the claim, the request has no document or it is gone.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The tenant is not configured, or its role fails the runtime role check.</exception>
+    public async Task<AuthoringRequestClaimedOnEngine?> ClaimOnEngineAsync(string tenantId, Guid requestId, string claimedBy, TimeSpan lease, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(claimedBy);
+
+        await using var connection = await OpenAsync(tenantId, cancellationToken);
+        // clock_timestamp() and not now(): now() is fixed when the transaction starts, before the wait for the lock.
+        await using var command = new NpgsqlCommand(
+            $"""
+            WITH next AS (
+              SELECT r.id FROM axis.authoring_requests r
+              WHERE r.id = @id AND r.engine_state IS NOT NULL AND (r.claimed_until IS NULL OR r.claimed_until < clock_timestamp())
+              FOR UPDATE SKIP LOCKED)
+            UPDATE axis.authoring_requests a
+            SET claimed_by = @me, claimed_until = clock_timestamp() + @lease
+            FROM next WHERE a.id = next.id
+            RETURNING {RequestColumns}, a.engine_state::text, a.engine_revision, a.auto_accept,
+                      coalesce((SELECT s.auto_accept FROM axis.application_settings s WHERE s.application_id = a.application_id), false)
+            """,
+            connection);
+        command.Parameters.AddWithValue("id", requestId);
+        command.Parameters.AddWithValue("me", claimedBy);
+        command.Parameters.AddWithValue("lease", lease);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            return null;
+        }
+
+        return new AuthoringRequestClaimedOnEngine(ReadRequest(reader), reader.GetString(15), reader.GetInt64(16), reader.GetBoolean(18), reader.GetBoolean(17));
+    }
+
+    /// <summary>Frees the claim, so the next turn may claim the request, see <c>docs/reference/authoring-request-engine.md#events</c>. It answers <c>false</c> when the host no longer holds it.</summary>
+    public async Task<bool> ReleaseAsync(string tenantId, Guid requestId, string claimedBy, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(tenantId, cancellationToken);
+        await using var command = new NpgsqlCommand(
+            "UPDATE axis.authoring_requests SET claimed_by = NULL, claimed_until = NULL WHERE id = @id AND claimed_by = @me",
+            connection);
+        command.Parameters.AddWithValue("id", requestId);
+        command.Parameters.AddWithValue("me", claimedBy);
+        return await command.ExecuteNonQueryAsync(cancellationToken) > 0;
     }
 
     /// <summary>Renews the lease of the claim, and answers <c>false</c> when the host no longer holds it.</summary>
