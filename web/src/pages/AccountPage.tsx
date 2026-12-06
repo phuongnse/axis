@@ -21,6 +21,7 @@ import { recordPageSize } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { useAddressTab } from '../platform/useAddressTab'
 import { useTableView } from '../platform/useTableView'
+import { AccountAi } from './AccountAi'
 import { AccountNotifications } from './AccountNotifications'
 import { AccountSecrets } from './AccountSecrets'
 import { usePlatform } from './context'
@@ -28,7 +29,7 @@ import { usePlatform } from './context'
 const noParameters: string[] = []
 
 /** The keys of the account page's tabs in the address, Security first, see docs/reference/platform-pages.md#tabs. */
-const accountTabs = ['security', 'notifications', 'secrets'] as const
+const accountTabs = ['security', 'notifications', 'secrets', 'ai'] as const
 
 const authenticatorFields = [
   { name: 'label', type: 'text' },
@@ -42,8 +43,8 @@ const sessionFields = [
 
 /**
  * The person's account page, titled Account, with a Security tab, which opens first, a Notifications tab, see
- * {@link AccountNotifications}, and a Secrets tab, see {@link AccountSecrets}. The open tab is kept in the address as
- * `tab`: Security leaves it out, and an unknown `tab` opens Security, see docs/reference/platform-pages.md#tabs. On
+ * {@link AccountNotifications}, a Secrets tab, see {@link AccountSecrets}, and an AI tab, see {@link AccountAi}. The
+ * open tab is kept in the address as `tab`: Security leaves it out, and an unknown `tab` opens Security, see docs/reference/platform-pages.md#tabs. On
  * Security, for an account of the tenant's realm, Change password and the
  * authenticators come first: each button sends the browser to the identity provider's own step
  * through the sign-in route, which returns here. Remove is disabled on the only authenticator. A
@@ -320,6 +321,7 @@ export function AccountPage() {
           },
           { key: 'notifications', label: t('shell.account.tabs.notifications'), children: <AccountNotifications /> },
           { key: 'secrets', label: t('shell.account.tabs.secrets'), children: <AccountSecrets /> },
+          { key: 'ai', label: t('shell.account.tabs.ai'), children: <AccountAi /> },
         ]}
       />
     </PageLayout>

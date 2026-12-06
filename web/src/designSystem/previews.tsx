@@ -76,6 +76,7 @@ import {
   routes,
   sectionWidgets,
   shellRequestId,
+  ownAiConnectionId,
   shellUserId,
   signUpApplications,
   signUpDocuments,
@@ -219,6 +220,8 @@ function studioDesignerStates(resourceId: string): readonly PreviewState[] {
 const shellFrameHeight = 800
 /** The account page's Secrets tab, which the Account secrets states open. */
 const secretsEntry = '/account?tab=secrets'
+/** The account page's AI tab, which the Account AI states open. */
+const aiEntry = '/account?tab=ai'
 
 /**
  * A `shell` state of the users page's Usage section over the usage of a tenant, with the administrator whose `/api/me`
@@ -529,6 +532,41 @@ export const previews: Record<string, readonly PreviewState[]> = {
         </ClickOnMount>
       ),
       entry: secretsEntry,
+      frameHeight: shellFrameHeight,
+    },
+    {
+      caption: 'Account AI none',
+      draw: () => <ShellPreview />,
+      entry: aiEntry,
+      fixtures: { '/api/me/ai-connections': () => ({ connections: [] }) },
+      frameHeight: shellFrameHeight,
+    },
+    { caption: 'Account AI', draw: () => <ShellPreview />, entry: aiEntry, frameHeight: shellFrameHeight },
+    {
+      caption: 'Account AI add',
+      draw: () => (
+        <ClickOnMount selector='[data-testid="ai-connections-add"]'>
+          <ShellPreview />
+        </ClickOnMount>
+      ),
+      entry: aiEntry,
+      frameHeight: shellFrameHeight,
+    },
+    {
+      // The address names the first connection, so the page opens its Edit dialog as a click on its Name link does.
+      caption: 'Account AI edit',
+      draw: () => <ShellPreview />,
+      entry: `${aiEntry}&connection=${ownAiConnectionId}`,
+      frameHeight: shellFrameHeight,
+    },
+    {
+      caption: 'Account AI remove',
+      draw: () => (
+        <ClickOnMount selector='[data-testid="ai-connection-remove"]'>
+          <ShellPreview />
+        </ClickOnMount>
+      ),
+      entry: aiEntry,
       frameHeight: shellFrameHeight,
     },
     { caption: 'Users page', draw: () => <ShellPreview />, entry: '/users', frameHeight: shellFrameHeight },

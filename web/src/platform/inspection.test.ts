@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import {
@@ -14,6 +16,7 @@ import {
   startKindText,
   stateText,
   stateTone,
+  stepProblems,
   stepRuns,
   stepTypeText,
   takenTransition,
@@ -528,5 +531,40 @@ describe('deadLetterActions', () => {
     const actions = deadLetterActions(item(['discard']), vi.fn(), 'console')
 
     expect(actions.map((action) => action.key)).toEqual(['discard'])
+  })
+})
+
+describe('the step problem codes', () => {
+  // Vitest runs from the web folder, as `npm test --prefix web` does.
+  const root = join(process.cwd(), '..')
+
+  // The codes of the Problem codes list in step errors, see docs/reference/process-inspection.md#step-errors-in-inspection.
+  const documentedCodes = () => {
+    const doc = readFileSync(join(root, 'docs/reference/process-inspection.md'), 'utf8')
+    const start = doc.indexOf('**Problem codes.**')
+    const end = doc.indexOf('\n### ', start + 1)
+    const section = doc.slice(start, end === -1 ? undefined : end)
+    return [...section.matchAll(/^- `([A-Za-z]+)`:/gm)].map((match) => match[1])
+  }
+
+  // The codes that StepProblem builds, such as `new("timeout", wait.TotalSeconds)`.
+  const engineCodes = () =>
+    [
+      ...readFileSync(join(root, 'src/Axis.Processes/Instances/StepProblem.cs'), 'utf8').matchAll(
+        /new\("([A-Za-z]+)"/g,
+      ),
+    ].map((match) => match[1])
+
+  it('lists the same codes in the doc, in StepProblem and in the SPA', () => {
+    const documented = documentedCodes()
+    expect(documented.length).toBeGreaterThan(0)
+
+    const lacking = (from: readonly string[], side: readonly string[]) => from.filter((code) => !side.includes(code))
+    expect({
+      notInDocFromEngine: lacking(engineCodes(), documented),
+      notInDocFromSpa: lacking(stepProblems, documented),
+      notInEngine: lacking(documented, engineCodes()),
+      notInSpa: lacking(documented, stepProblems),
+    }).toEqual({ notInDocFromEngine: [], notInDocFromSpa: [], notInEngine: [], notInSpa: [] })
   })
 })

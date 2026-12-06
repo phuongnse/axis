@@ -180,6 +180,54 @@ describe('the design-system shell states', () => {
     }, 30000)
   })
 
+  describe('Account AI states', () => {
+    const noMissingFixture = (error: { mock: { calls: unknown[][] } }) =>
+      error.mock.calls.filter(([message]) => String(message).startsWith('No design-system fixture'))
+
+    beforeEach(() => {
+      // A preview of one state chooses no fixtures, so the answers that Account AI none chose would stay.
+      chooseFixtures({ caption: 'No fixtures', draw: () => null })
+    })
+
+    it('shows the rows of Account AI with a Missing tag, and the empty text of Account AI none', async () => {
+      const error = vi.spyOn(console, 'error')
+
+      const { unmount } = render(<Preview states={[state('Account AI')]} />)
+      expect(await screen.findByText('Work Claude', {}, { timeout: 15000 })).toBeVisible()
+      expect(screen.getByText('Office gateway')).toBeVisible()
+      expect(await screen.findByText(text('shell.account.ai.missing'))).toBeVisible()
+      unmount()
+
+      render(<Preview states={[state('Account AI none')]} />)
+      expect(await screen.findByText(text('shell.account.ai.empty'), {}, { timeout: 15000 })).toBeVisible()
+      expect(noMissingFixture(error)).toEqual([])
+    }, 30000)
+
+    it('opens the Add dialog in Account AI add', async () => {
+      const error = vi.spyOn(console, 'error')
+
+      render(<Preview states={[state('Account AI add')]} />)
+
+      const dialog = await screen.findByRole('dialog', {}, { timeout: 15000 })
+      expect(within(dialog).getByText(text('shell.account.ai.addTitle'))).toBeVisible()
+      expect(noMissingFixture(error)).toEqual([])
+    }, 30000)
+
+    it('opens the Edit and Remove dialogs of the first connection', async () => {
+      const error = vi.spyOn(console, 'error')
+
+      const { unmount } = render(<Preview states={[state('Account AI edit')]} />)
+      const edit = await screen.findByRole('dialog', {}, { timeout: 15000 })
+      expect(within(edit).getByText(text('shell.account.ai.editTitle', { name: 'Work Claude' }))).toBeVisible()
+      unmount()
+
+      render(<Preview states={[state('Account AI remove')]} />)
+      const remove = await screen.findByRole('dialog', {}, { timeout: 15000 })
+      expect(within(remove).getByText(text('shell.account.ai.removeTitle', { name: 'Work Claude' }))).toBeVisible()
+      expect(noMissingFixture(error)).toEqual([])
+    }, 30000)
+  })
+
   it('shows the users page with the quota table at every level and 30 days in each chart', async () => {
     const error = vi.spyOn(console, 'error')
 

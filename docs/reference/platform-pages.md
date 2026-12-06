@@ -20,10 +20,9 @@ menu's entry that opens it reads the same. It has four tabs:
   sections below describe.
 - **Notifications** (`shell.account.tabs.notifications`). Holds [Notifications](#notifications).
 - **Secrets** (`shell.account.tabs.secrets`, "Secrets" and "Biến bí mật"). Holds [Secrets](#secrets).
-- **AI** _(planned, #5821)_ (`shell.account.tabs.ai`, "AI" in both locales). Holds [AI](#ai). Its key in the address is
-  `ai`.
+- **AI** (`shell.account.tabs.ai`, "AI" in both locales). Holds [AI](#ai).
 - **The tab in the address.** The open tab is kept in the address as `tab` through
-  `useAddressTab`, with the keys `security`, `notifications` and `secrets`, so `/account?tab=secrets` opens
+  `useAddressTab`, with the keys `security`, `notifications`, `secrets` and `ai`, so `/account?tab=secrets` opens
   Secrets. Security, the first tab, leaves `tab` out, and an unknown `tab` opens Security. Each switch adds
   a history entry, so Back returns to the tab before.
 
@@ -165,8 +164,6 @@ Its texts are `shell.account.secrets.*`.
 
 ### AI
 
-_(planned, #5821)_
-
 The AI tab holds one part, drawn by `SectionParts` and `SectionPart`: the heading "AI connections", with the line
 "Connections used when you ask AI for changes. Each connection reads its API key from one of your secrets, and your
 account with its provider pays for them." One list serves authoring requests on Axis's engine and any later feature
@@ -174,34 +171,44 @@ that talks to a person's AI, so there is one connection system. A connection nam
 [a person's secrets and AI connections](user-administration.md#a-persons-secrets-and-ai-connections).
 
 - **One table.** An `AxisTable` fills the width of the tab. It takes `loading` and `failure` as the Secrets table
-  does, and its `emptyText` is "No AI connections yet."
+  does, and its `emptyText` is "No AI connections yet." A failed load shows "Your AI connections could not be loaded."
+  in place of the rows.
 - **Toolbar.** "Add connection…" is the main action. Filter is kept through `useTableView` with the prefix `ai.` and
   no paging.
 - **Columns.** Name is a real link to `/account?tab=ai&connection=<id>`, which keeps the active `ai.*` parameters. A
   plain click opens Edit in place and Ctrl+click opens a new tab, see [tables](tables.md#tables) ("Opening a row").
   Provider shows "Anthropic" or "OpenAI-compatible". Endpoint shows the base URL, or `EmptyDash` when it is empty and the
   provider's own API is used. Secret shows the name of the secret, or `EmptyDash` when the endpoint needs no key. When
-  the secret no longer exists in [Secrets](#secrets), a "Missing" `StatusTag` in `attention` sits beside its name.
-  Last used and Updated read as they do in Secrets, with Updated last before the row actions.
+  the secret no longer exists in [Secrets](#secrets), a "Missing" `StatusTag` in `attention` sits beside its name. The
+  page loads the secrets with the connections, and when they fail to load, no row shows the tag.
+  Last used and Updated read as they do in Secrets, with Updated last before the row actions. Nothing sets Last used yet,
+  so it stays empty until the agent host uses connections.
 - **Row action.** "Remove" with the `remove` meaning is the only one. There is no Edit icon, because the Name link opens
   Edit.
 - **Add and Edit dialogs.** Both are a `Modal` at `size.dialog.medium` with `AxisForm`, `AxisField` and `DialogFooter`,
   rendered only while open. "Add AI connection" has the finish button "Add", and "Edit {name}", built with `fillText`,
-  has "Save". Closing or saving Edit clears `connection` from the address with `replace`. The fields are:
-  - **Name.** Required. Its help is "A name to tell your connections apart." A `409` shows under it as `refused`,
-    "You already have a connection with this name.", and clears when the person edits the name.
+  has "Save". Closing or saving Edit clears `connection` from the address with `replace`, and an address whose
+  `connection` is not in the list opens no dialog. The fields are:
+  - **Name.** Required, and an empty one shows "Enter a name." under it. Its help is "A name to tell your connections
+    apart." A `409` shows under it as `refused`, "You already have a connection with this name.", and clears when the
+    person edits the name.
   - **Provider.** A required `Select` of "Anthropic" and "OpenAI-compatible", with `anthropic` chosen on Add. Its help is
     "The API format this connection speaks."
   - **Endpoint.** An optional `Input` of `type="url"`, which must be `http://` or `https://` when filled. Its help is
-    "Base URL of the API. Leave it empty to use the provider's own API."
+    "Base URL of the API. Leave it empty to use the provider's own API." An address that does not start with `http://`
+    or `https://` shows "Enter an address that starts with http:// or https://." under it.
   - **Secret.** An optional `Select` with `allowClear`, filled from `GET /api/me/secrets`. Its help is "The secret that
     holds your API key. Leave it empty if the endpoint needs no key." It ends with `ChoiceActions`, which offer "Manage
-    secrets…" as a link to `/account?tab=secrets` and close the dialog on click.
-  - Any other failure shows an error `AxisAlert` first in the form's `message` and keeps the dialog open. A save that
-    succeeds closes the dialog and loads the list again.
+    secrets…" as a link to `/account?tab=secrets`. Add closes on that click, and the address change closes Edit. The list
+    holds the names of the person's secrets. A connection that names a removed secret keeps that name in the select
+    until the person chooses another or clears it. When the secrets fail to load, the list is empty.
+  - Any other failure shows an error `AxisAlert`, "The connection was not saved.", first in the form's `message` and
+    keeps the dialog open. A save that succeeds closes the dialog and loads the list again. Empty Endpoint and Secret
+    are sent as `null`.
 - **Remove confirmation.** "Remove" opens a `Modal` at `size.dialog.small`, titled "Remove {name}?" and built with
   `fillText`, with a destructive `DialogFooter`. Its body reads "This removes the connection only. Your saved secret stays
-  in Secrets."
+  in Secrets." A failed remove keeps the confirmation open and shows an error `AxisAlert`, "The connection was not
+  removed.", above the body. A remove that succeeds closes it and loads the list again.
 
 Its texts are `shell.account.ai.*`.
 
@@ -410,7 +417,7 @@ connection in Account. Outside MCP clients keep their own setting under Connecte
   no confirmation, as [fields](actions-and-controls.md#fields) allows for a setting that takes effect as it is turned on.
   While the change saves, the switch shows as busy. A `204` announces "The setting was saved."
 - **A refusal.** A failed change turns the switch back to its previous value and shows an error in the section that reads "The setting was not saved."
-- **A person's own AI connection** _(planned, #5821)_. Each person keeps their own key as a [secret](#secrets) and
+- **A person's own AI connection.** Each person keeps their own key as a [secret](#secrets) and
   names it in an [AI connection](#ai) on the account page, not here.
 
 ### Application packages

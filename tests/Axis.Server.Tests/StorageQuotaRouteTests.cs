@@ -82,6 +82,12 @@ public sealed class StorageQuotaRouteTests
         "POST /api/me/secrets",
         "PUT /api/me/secrets/{name}",
 
+        // A person's AI connections are small platform rows that hold no secret value, never refused over the quota, see
+        // docs/reference/tenant-quotas.md#refusals.
+        "DELETE /api/me/ai-connections/{id}",
+        "POST /api/me/ai-connections",
+        "PUT /api/me/ai-connections/{id}",
+
         // A person's notification preferences are one small row, never refused over the quota, see docs/reference/tenant-quotas.md#refusals.
         "PUT /api/me/notification-preferences",
 

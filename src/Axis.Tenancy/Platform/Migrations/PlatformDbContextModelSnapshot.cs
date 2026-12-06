@@ -238,6 +238,57 @@ namespace Axis.Tenancy.Platform.Migrations
                     b.ToTable("operator_sessions", "platform");
                 });
 
+            modelBuilder.Entity("Axis.Tenancy.Platform.PersonAiConnectionRow", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Endpoint")
+                        .HasColumnType("text")
+                        .HasColumnName("endpoint");
+
+                    b.Property<DateTimeOffset?>("LastUsedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_used_at");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("provider");
+
+                    b.Property<string>("SecretName")
+                        .HasColumnType("text")
+                        .HasColumnName("secret_name");
+
+                    b.Property<string>("TenantId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UserId")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_person_ai_connections");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_person_ai_connections_tenant_id");
+
+                    b.ToTable("person_ai_connections", "platform");
+                });
+
             modelBuilder.Entity("Axis.Tenancy.Platform.PersonSecretKeyRow", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1268,6 +1319,16 @@ namespace Axis.Tenancy.Platform.Migrations
 
                             t.HasCheckConstraint("ck_tenant_usage_work_items_run", "work_items_run >= 0");
                         });
+                });
+
+            modelBuilder.Entity("Axis.Tenancy.Platform.PersonAiConnectionRow", b =>
+                {
+                    b.HasOne("Axis.Tenancy.Platform.TenantRow", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_person_ai_connections_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("Axis.Tenancy.Platform.PersonSecretRow", b =>

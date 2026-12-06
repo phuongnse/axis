@@ -6,6 +6,8 @@
   ],
   "keep": {
     "names": [
+      "AI",
+      "Anthropic",
       "API",
       "AXC codes such as AXC0035",
       "Axis",
