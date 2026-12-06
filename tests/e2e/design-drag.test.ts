@@ -8,9 +8,12 @@ import { dragTo } from "./design-drag.ts";
 // On pointer up, `window.dropped` says whether the pointer is inside the target.
 function draggablePage({ moves, marks }: { moves: boolean; marks: boolean }) {
   return `
+<style>body { margin: 0 }</style>
+<div data-shell-scroll style="height: 100vh; overflow: auto">
 <div data-testid="studio-page-design" style="position: relative; width: 800px; height: 900px">
   <div id="source" style="position: absolute; left: 20px; top: 20px; width: 120px; height: 40px; background: #ccc"></div>
   <div id="target" style="position: absolute; left: 300px; top: 500px; width: 200px; height: 32px; background: #eee"></div>
+</div>
 </div>
 <script>
   const moves = ${moves};
@@ -83,17 +86,21 @@ test("dragTo rejects when the target never gets data-drop-over", { timeout: test
   }
 });
 
-// The window is 3000 px tall and the target sits in its bottom fifth. A few ms after a pointer move in that fifth, the
-// window scrolls 3 px, as the drag library's auto-scroll does, and the target leaves the pointer. The marks only follow
-// the pointer's moves, so the mark can be stale when the mouse is released.
+// The page's frame holds a 3000 px tall page and the target sits in the frame's bottom fifth. A few ms after a pointer
+// move in that fifth, the frame scrolls 3 px, as the drag library's auto-scroll does, and the target leaves the pointer.
+// The marks only follow the pointer's moves, so the mark can be stale when the mouse is released.
 const scrollingPage = `
+<style>body { margin: 0 }</style>
+<div data-shell-scroll style="height: 100vh; overflow: auto">
 <div data-testid="studio-page-design" style="position: relative; width: 800px; height: 3000px">
   <div id="source" style="position: absolute; left: 20px; top: 20px; width: 120px; height: 40px; background: #ccc"></div>
   <div id="target" style="position: absolute; left: 300px; top: 620px; width: 200px; height: 20px; background: #eee"></div>
 </div>
+</div>
 <script>
   const source = document.getElementById("source");
   const target = document.getElementById("target");
+  const frame = document.querySelector("[data-shell-scroll]");
   const inside = (event, box) =>
     event.clientX >= box.left && event.clientX <= box.right && event.clientY >= box.top && event.clientY <= box.bottom;
   let dragging = false;
@@ -102,7 +109,7 @@ const scrollingPage = `
   });
   window.addEventListener("pointermove", (event) => {
     if (!dragging) return;
-    if (event.clientY > window.innerHeight * 0.8) setTimeout(() => window.scrollBy(0, 3), 3);
+    if (event.clientY > window.innerHeight * 0.8) setTimeout(() => frame.scrollBy(0, 3), 3);
     if (inside(event, target.getBoundingClientRect())) {
       target.setAttribute("data-drop-over", "true");
     } else {

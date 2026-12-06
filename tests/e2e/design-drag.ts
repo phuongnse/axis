@@ -6,31 +6,29 @@ export async function waitForCanvas(page: Page) {
 }
 
 /**
- * Scrolls `element` to the top of the window, just below the shell's sticky header and the Studio band under it, which
- * cover the top of the window and would take the mouse of a drag that starts or aims there.
+ * Scrolls `element` to the top of the shell's page frame, just below the Studio band, which stays at the top of the
+ * frame and would take the mouse of a drag that starts or aims there. The window never scrolls, see
+ * docs/reference/shell.md#layout, and the header is above the frame, so only the band covers it.
  */
 export async function scrollBelowHeader(element: Locator) {
   await element.evaluate((node) => {
-    const covered = ['header', '[data-testid="studio-band"]'].reduce(
-      (sum, selector) => sum + (document.querySelector(selector)?.getBoundingClientRect().height ?? 0),
-      0,
-    )
+    const covered = document.querySelector('[data-testid="studio-band"]')?.getBoundingClientRect().height ?? 0
     node.scrollIntoView({ block: 'start' })
-    window.scrollBy(0, -covered)
+    node.closest('[data-shell-scroll]')?.scrollBy(0, -covered)
   })
 }
 
 /**
  * Drags `source` with the mouse to the point of `target` that is `fraction` of its height down: a small move starts the
  * drag, then steps reach the point. `designer` is the test id of the Design tab, 'studio-page-design' or
- * 'studio-form-design'. It is scrolled to the top of the window, below the header, first, and both points are measured after that, because
+ * 'studio-form-design'. It is scrolled to the top of the page's frame, below the band, first, and both points are measured after that, because
  * the page scrolls while it loads and a mouse outside the window hits nothing. On a page designer it first waits until
  * the canvas has drawn the latest draft, and until the target holds still, because a redraw can move the target. After
  * the mouse reaches the point, a page designer aims again until the canvas marks the target with `data-drop-over`, and
  * only then releases the mouse, because the target can move during the drag. After the release, a page designer waits
- * until the canvas has drawn the dropped draft, so that a click that follows does not meet a layout that is moving. A point in the top fifth of the window
- * moves to 40% down first, because the drag library scrolls the window while the pointer stays in that fifth. A point in
- * the bottom fifth does the same once the drag has started: the window scrolls it to 40% down while the pointer is still
+ * until the canvas has drawn the dropped draft, so that a click that follows does not meet a layout that is moving. A point in the top fifth of the frame
+ * moves to 40% down first, because the drag library scrolls the frame while the pointer stays in that fifth. A point in
+ * the bottom fifth does the same once the drag has started: the frame scrolls it to 40% down while the pointer is still
  * near the source, because the library would scroll the target away from the pointer between the aim and the release.
  */
 export async function dragTo(page: Page, designer: string, source: Locator, target: Locator, fraction = 0.5) {
@@ -45,11 +43,12 @@ export async function dragTo(page: Page, designer: string, source: Locator, targ
     last = box
     expect(same).toBe(true)
   }).toPass({ intervals: [100], timeout: 30_000 })
-  const height = await page.evaluate(() => window.innerHeight)
+  const frame = page.locator('[data-shell-scroll]')
+  const area = (await frame.boundingBox())!
   const reach = (await target.boundingBox())!
   const reachY = reach.y + reach.height * fraction
-  if (reachY < height * 0.2) {
-    await page.evaluate((by) => window.scrollBy(0, by), reachY - height * 0.4)
+  if (reachY < area.y + area.height * 0.2) {
+    await frame.evaluate((node, by) => node.scrollBy(0, by), reachY - (area.y + area.height * 0.4))
   }
   const from = (await source.boundingBox())!
   const startX = from.x + from.width / 2
@@ -59,8 +58,8 @@ export async function dragTo(page: Page, designer: string, source: Locator, targ
   await page.mouse.move(startX + 10, startY + 10)
   const below = (await target.boundingBox())!
   const belowY = below.y + below.height * fraction
-  if (belowY > height * 0.8) {
-    await page.evaluate((by) => window.scrollBy(0, by), belowY - height * 0.4)
+  if (belowY > area.y + area.height * 0.8) {
+    await frame.evaluate((node, by) => node.scrollBy(0, by), belowY - (area.y + area.height * 0.4))
   }
   const to = (await target.boundingBox())!
   await page.mouse.move(to.x + to.width / 2, to.y + to.height * fraction, { steps: 15 })

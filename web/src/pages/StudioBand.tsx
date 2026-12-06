@@ -11,8 +11,8 @@ import { useDesignTokens } from '../platform/themeMode'
 export const problemsPanelId = 'studio-problems-panel'
 
 /**
- * The band of an open application: one row as high as the shell's header, which stays under the header while the page
- * scrolls. On its left is the application's state in words. Errors and warnings are one text button, such as "2 errors,
+ * The band of an open application: one row as high as the shell's header, which stays at the top of the page's frame
+ * while the page scrolls. On its left is the application's state in words. Errors and warnings are one text button, such as "2 errors,
  * 1 warning", that calls `onToggleProblems` and shows only when there is one. After it come the release state, in
  * `textMuted`: "Changes not live" when the folder differs from the live release, "Not published yet" when there is no
  * live release, and "Release 7 is live" otherwise, or "Release 7 is live, off-standard" when the live release is
@@ -50,7 +50,7 @@ export function StudioBand({
       data-testid="studio-band"
       style={{
         position: 'sticky',
-        top: size.bar,
+        top: 0,
         zIndex: 5,
         height: size.bar,
         margin: `-${inset}px -${inset}px 0`,

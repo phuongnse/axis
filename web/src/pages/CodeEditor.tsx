@@ -22,6 +22,7 @@ import { codeEditorTheme, sharedTheme } from './codeEditorTheme'
 import { indentFolding, languageSupport, type FileLanguage } from './fileLanguage'
 import { findCount, findField, findNone, findPanel } from './jsonFindPanel'
 import { useFillHeight } from './jsonViewHeight'
+import { scrollArea } from '../platform/scrollArea'
 import { diffShape, diffText, lineDiff, type DiffShape } from './lineDiff'
 
 /** Marks a change that came from the value, not from the author, so it is not reported as an edit. */
@@ -416,7 +417,7 @@ const editorTheme = sharedTheme((tokens, mode, selectedTint: string, height: Edi
       // see docs/reference/actions-and-controls.md#scroll-areas. A growing editor has none, its pane scrolls.
       '.cm-scroller': grows
         ? { overflowX: 'auto', overflowY: 'hidden', overscrollBehavior: 'auto' }
-        : { overflow: 'auto', overscrollBehavior: 'contain' },
+        : { ...scrollArea, overflowX: 'auto' },
       ...(height === 'growEditable' ? { '.cm-content, .cm-gutter': { minHeight: `${growMinimumLines}lh` } } : {}),
       '.cm-content': { padding: `${spacing.sm}px 0` },
       '.cm-line': { paddingInline: `${spacing.sm}px` },

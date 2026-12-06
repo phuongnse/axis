@@ -35,6 +35,7 @@ import { useFillHeight } from './jsonViewHeight'
 import { StudioPackageExplorer } from './StudioPackageExplorer'
 import { StudioPackageRun } from './StudioPackageRun'
 import { StudioProblemList } from './StudioProblems'
+import { scrollArea } from '../platform/scrollArea'
 import { StudioTestResults } from './StudioTestResults'
 import { UnsavedDot } from './UnsavedDot'
 import { useStudioPackages, type PackageRow } from './useStudioPackages'
@@ -677,8 +678,7 @@ function Workspace({
                     <div
                       style={{
                         height: outputHeight - workspaceRowHeight(tokens),
-                        overflowY: 'auto',
-                        overscrollBehavior: 'contain',
+                        ...scrollArea,
                       }}
                     >
                       {problems.length === 0 ? (
@@ -699,8 +699,7 @@ function Workspace({
                     <div
                       style={{
                         height: outputHeight - workspaceRowHeight(tokens),
-                        overflowY: 'auto',
-                        overscrollBehavior: 'contain',
+                        ...scrollArea,
                       }}
                     >
                       {job === null ? (
@@ -739,8 +738,7 @@ function Workspace({
                     <div
                       style={{
                         height: outputHeight - workspaceRowHeight(tokens),
-                        overflowY: 'auto',
-                        overscrollBehavior: 'contain',
+                        ...scrollArea,
                       }}
                     >
                       {testRun === null ? (

@@ -1025,6 +1025,8 @@ test("a dialog opened in the scrolled entity state of studio shows inside the fr
     "?preview=studio&mode=light&state=entity",
   );
   const screen = figure(page, "Entity").locator(":scope > div > :first-child");
+  // The window never scrolls, the shell's page frame inside the screen does, see docs/reference/shell.md#layout.
+  const pageFrame = screen.locator("[data-shell-scroll]");
 
   await expect(page.getByTestId("studio-entity-designer")).toBeVisible();
   await page
@@ -1034,15 +1036,15 @@ test("a dialog opened in the scrolled entity state of studio shows inside the fr
   await expect(page.getByTestId("studio-save-bar")).toBeVisible();
 
   expect(
-    await screen.evaluate(
+    await pageFrame.evaluate(
       (element) => element.scrollHeight > element.clientHeight,
     ),
   ).toBe(true);
-  await screen.evaluate((element) => {
+  await pageFrame.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
   await expect
-    .poll(() => screen.evaluate((element) => element.scrollTop))
+    .poll(() => pageFrame.evaluate((element) => element.scrollTop))
     .toBeGreaterThan(0);
 
   await page
@@ -1064,9 +1066,9 @@ test("a dialog opened in the scrolled entity state of studio shows inside the fr
   expect(dialogBox.y + dialogBox.height).toBeLessThanOrEqual(
     screenBox.y + screenBox.height,
   );
-  expect(await screen.evaluate((element) => element.scrollTop)).toBeGreaterThan(
-    0,
-  );
+  expect(
+    await pageFrame.evaluate((element) => element.scrollTop),
+  ).toBeGreaterThan(0);
   expect(recording.errors).toEqual([]);
 });
 
@@ -1085,6 +1087,8 @@ test("a framed studio state fills the window, never less than its height, and fo
   const state = figure(page.frameLocator("iframe"), "Entity");
   const frame = state.locator(":scope > div");
   const screen = state.locator(":scope > div > :first-child");
+  // The window never scrolls, the shell's page frame inside the screen does, see docs/reference/shell.md#layout.
+  const pageFrame = screen.locator("[data-shell-scroll]");
   await expect(screen).toBeVisible();
   // Studio loads in a chunk of its own, so the entity is drawn after the frame is.
   await expect(
@@ -1112,12 +1116,12 @@ test("a framed studio state fills the window, never less than its height, and fo
     .poll(async () => Math.abs(await gapUnderFrame()))
     .toBeLessThanOrEqual(1);
   expect(
-    await screen.evaluate(
+    await pageFrame.evaluate(
       (element) => element.scrollHeight > element.clientHeight,
     ),
   ).toBe(true);
   expect(
-    await screen.evaluate((element) => getComputedStyle(element).overflowY),
+    await pageFrame.evaluate((element) => getComputedStyle(element).overflowY),
   ).toBe("auto");
 
   await page.setViewportSize({ width: 1280, height: 900 });

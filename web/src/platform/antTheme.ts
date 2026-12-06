@@ -2,6 +2,7 @@ import { theme, type ConfigProviderProps, type ThemeConfig } from 'antd'
 import type { CSSProperties } from 'react'
 import { colourTokens, designTokensFor, type ColourName, type DesignTokens, type PageTokenValues } from './designTokens'
 import type { StatusTone } from './statusTones'
+import { scrollArea } from './scrollArea'
 import type { ThemeMode } from './themeMode'
 
 // The only file that names Ant Design tokens. It maps the Axis tokens to Ant Design's theme.
@@ -203,8 +204,7 @@ export function antConfigFor(mode: ThemeMode, page?: PageTokenValues, reducedMot
         body: {
           flex: '1 1 auto',
           minHeight: 0,
-          overflowY: 'auto',
-          overscrollBehavior: 'contain',
+          ...scrollArea,
           padding: `${spacing.xs}px ${spacing.lg}px`,
         },
         footer: { marginTop: spacing.lg - spacing.xs, padding: `0 ${spacing.lg}px ${spacing.lg}px` },

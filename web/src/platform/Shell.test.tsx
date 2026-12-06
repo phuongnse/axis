@@ -947,10 +947,22 @@ describe('ShellNavigation parent entries', () => {
 })
 
 describe('Shell scrolling', () => {
-  it('keeps the header at the top while the page scrolls', () => {
+  it('is as tall as the window and never scrolls it, so the header stays at the top', () => {
+    const { container } = renderShell('en', ['/'], notesNavigation)
+
+    const root = screen.getByRole('banner').parentElement!
+    expect(root).toHaveStyle({ height: 'var(--shell-min-height, 100dvh)', overflow: 'hidden' })
+    expect(screen.getByRole('banner')).not.toHaveStyle({ position: 'sticky' })
+    expect(container.querySelectorAll('[data-shell-scroll]')).toHaveLength(1)
+  })
+
+  it('scrolls the page in its own frame, which stops at its end', () => {
     renderShell('en', ['/'], notesNavigation)
 
-    expect(screen.getByRole('banner')).toHaveStyle({ position: 'sticky', top: '0px' })
+    const frame = document.querySelector<HTMLElement>('[data-shell-scroll]')!
+    expect(frame).toHaveStyle({ overflowY: 'auto', overscrollBehavior: 'contain' })
+    expect(frame).toContainElement(screen.getByRole('main'))
+    expect(frame).not.toContainElement(screen.getByRole('banner'))
   })
 
   it('stops the sidebar navigation at its end, so the page does not scroll', () => {
@@ -1069,7 +1081,7 @@ describe('Shell account slot', () => {
 })
 
 describe('Shell bar slot', () => {
-  it('draws a bar after the page, in a slot that sticks to the window foot', async () => {
+  it('draws a bar after the page, in the last child of the page frame, which sticks to its foot', async () => {
     renderShell(
       'en',
       ['/'],
@@ -1082,7 +1094,29 @@ describe('Shell bar slot', () => {
     const main = screen.getByRole('main')
     expect(main).not.toContainElement(bar)
     expect(main.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(bar.closest('[data-shell-bar-slot]')).toHaveStyle({ position: 'sticky', bottom: '0px' })
+    const slot = bar.closest('[data-shell-bar-slot]')
+    expect(slot).toHaveStyle({ position: 'sticky', bottom: '0px' })
+    expect(document.querySelector('[data-shell-scroll]')!.lastElementChild).toBe(slot)
+  })
+
+  it('draws the bar in the frame of the row at narrow width, which holds the side panel too', async () => {
+    stubWindowWidth(breakpointTokens.narrowWidth - 1)
+    try {
+      renderShell(
+        'en',
+        ['/'],
+        notesNavigation,
+        <SaveBar unsaved saveable busy={false} onDiscard={vi.fn()} onSave={vi.fn()} data-testid="bar" />,
+      )
+
+      const bar = await screen.findByTestId('bar')
+
+      const frame = document.querySelector('[data-shell-scroll]')!
+      expect(frame).toContainElement(bar)
+      expect(frame).toHaveStyle({ overflowY: 'auto' })
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
 

@@ -193,7 +193,7 @@ The JSON view is a CodeMirror editor with JSON highlighting and line numbers.
   place where the content breaks the kind's schema, in words, such as "Add version.".
 - **Its look.** Its border is a field's, `border` with `radius-base`, and the gutter stays inside it.
   Its text keeps `spacing-sm` from the border.
-- **Its height.** It reaches down to `spacing-md` above the window's foot, or above the save bar while that
+- **Its height.** It reaches down to `spacing-md` above the page frame's foot, or above the save bar while that
   shows, at any window height, and scrolls inside and stops at its end, as
   [scroll areas](actions-and-controls.md#scroll-areas) say.
 - **One code editor.** The JSON view is the same editor as a package's files, `CodeEditor`, with its folding, bracket
