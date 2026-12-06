@@ -92,6 +92,7 @@ const secretFiles = {
   identity: ['IdentityProvider__AdminClientSecret', 'KC_DB_PASSWORD', 'KC_DB_URL', 'KC_DB_USERNAME'],
   worker: ['ConnectionStrings__Platform', 'Platform__SecretKey', keyFile],
   agent: ['ConnectionStrings__Platform', 'Platform__SecretKey', keyFile],
+  engine: [],
   'package-host-dotnet': [],
   'package-host-python': [],
   'package-host-node': [],
@@ -182,7 +183,7 @@ describe('the example holds no secret', () => {
 
   test('the rendered config takes every connection string and the installation key only from secrets files', () => {
     const config = render()
-    assert.deepEqual(Object.keys(config.services).sort(), ['admin', 'agent', 'application-package-host', 'identity', 'package-host-dotnet', 'package-host-node', 'package-host-python', 'proxy', 'publisher', 'server', 'server-2', 'worker'])
+    assert.deepEqual(Object.keys(config.services).sort(), ['admin', 'agent', 'application-package-host', 'engine', 'identity', 'package-host-dotnet', 'package-host-node', 'package-host-python', 'proxy', 'publisher', 'server', 'server-2', 'worker'])
 
     for (const [name, service] of Object.entries(config.services)) {
       for (const [key, value] of Object.entries(service.environment ?? {})) {
@@ -588,6 +589,40 @@ describe('the package hosts', () => {
     assert.ok(Object.hasOwn(services.worker.networks, 'default'), 'the worker left the default network')
     // The publisher keeps the default network for PostgreSQL and the identity provider.
     assert.deepEqual(Object.keys(services.publisher.networks).sort(), ['default', 'runners'])
+  })
+})
+
+describe("NexKit's engine", () => {
+  // See docs/reference/installation-on-premises.md#on-premises and D171. The image starts `nexkit-engine serve` itself.
+  test('runs the listed pinned image with no setting, secret, port or volume, and is only on the internal network engine that only the agent host shares', () => {
+    const config = render()
+    const { services } = config
+    const engine = services.engine
+    assert.equal(engine.image, listedImage(root, 'ghcr.io/phuongnse/nexkit-engine'))
+    assert.equal(engine.read_only, true)
+    assert.ok(engine.tmpfs.includes('/tmp'), 'no /tmp tmpfs')
+    assert.deepEqual(engine.cap_drop, ['ALL'])
+    assert.deepEqual(Object.keys(engine.environment ?? {}), [])
+    assert.deepEqual(engine.secrets ?? [], [])
+    assert.deepEqual(engine.ports ?? [], [])
+    assert.deepEqual(engine.volumes ?? [], [])
+    assert.equal(engine.depends_on, undefined)
+    assert.equal(services.agent.depends_on, undefined)
+
+    assert.equal(config.networks.engine.internal, true)
+    assert.deepEqual(Object.keys(engine.networks), ['engine'])
+    const members = Object.keys(services).filter((name) => Object.hasOwn(services[name].networks ?? {}, 'engine'))
+    assert.deepEqual(members.sort(), ['agent', 'engine'])
+    // The agent host keeps the default network for PostgreSQL.
+    assert.deepEqual(Object.keys(services.agent.networks).sort(), ['default', 'engine'])
+  })
+
+  test('is not one of the images that AXIS_VERSION and AXIS_IMAGE_PREFIX name', () => {
+    const env = { ...process.env, AXIS_VERSION: 'x', AXIS_IMAGE_PREFIX: 'registry.example.com/axis/', AXIS_IDENTITY_HOST: identityHost }
+    for (const name of Object.keys(env)) if (name.startsWith('COMPOSE_')) delete env[name]
+    const result = spawnSync('docker', ['compose', '-f', composeFile, 'config', '--format', 'json'], { cwd: root, encoding: 'utf8', env })
+    assert.equal(result.status, 0, result.stderr)
+    assert.equal(JSON.parse(result.stdout).services.engine.image, listedImage(root, 'ghcr.io/phuongnse/nexkit-engine'))
   })
 })
 

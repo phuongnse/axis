@@ -10,6 +10,7 @@ import { after, before, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { describeNotReady, parsePs } from './lib/compose-status.mjs'
 import { runDocker } from './lib/docker-build.mjs'
+import { listedImage } from './lib/docker-images.mjs'
 import { freePort, startOnFreePorts } from './lib/free-ports.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -103,7 +104,7 @@ test('the stack runs from source', { timeout }, async () => {
       const log = inspect.status === 0 ? (JSON.parse(inspect.stdout).Log ?? []) : []
       lastChecks[service] = log.at(-1)?.Output ?? ''
     }
-    for (const service of ['server', 'worker', 'agent', 'publisher', 'package-host-node', 'keycloak', 'purchasing', 'mailpit', 'postgres']) {
+    for (const service of ['server', 'worker', 'agent', 'engine', 'publisher', 'package-host-node', 'keycloak', 'purchasing', 'mailpit', 'postgres']) {
       compose(['logs', service], { stdio: 'inherit' })
     }
     assert.fail(`docker compose up exited with ${up.status}\n${tail(up.stderr ?? '', 2000)}\n${describeNotReady(containers, lastChecks)}`)
@@ -402,6 +403,33 @@ test('the agent host checks /health/ready and publishes no port', () => {
   const { services } = JSON.parse(config.stdout)
   assert.equal(services.agent.ports, undefined)
   assert.match(services.agent.healthcheck.test.join(' '), /\/health\/ready/)
+})
+
+// See docs/reference/installation-on-premises.md#on-premises and D171.
+test("NexKit's engine runs the listed pinned image and is only on the internal network engine that the agent host shares", () => {
+  const config = compose(['config', '--format', 'json'])
+  assert.equal(config.status, 0, config.stderr)
+  const { services, networks } = JSON.parse(config.stdout)
+  const { engine } = services
+  assert.equal(engine.image, listedImage(root, 'ghcr.io/phuongnse/nexkit-engine'))
+  assert.equal(engine.read_only, true)
+  assert.ok(engine.tmpfs.includes('/tmp'), 'no /tmp tmpfs')
+  assert.deepEqual(engine.cap_drop, ['ALL'])
+  assert.deepEqual(Object.keys(engine.environment ?? {}), [])
+  assert.equal(engine.ports, undefined)
+  assert.equal(engine.volumes, undefined)
+  assert.deepEqual(Object.keys(engine.networks), ['engine'])
+  assert.equal(networks.engine.internal, true)
+  const members = Object.keys(services).filter((name) => Object.hasOwn(services[name].networks ?? {}, 'engine'))
+  assert.deepEqual(members.sort(), ['agent', 'engine'])
+  assert.deepEqual(Object.keys(services.agent.networks).sort(), ['default', 'engine'])
+})
+
+test("NexKit's engine is running after docker compose up --wait", () => {
+  const ps = compose(['ps', '--all', '--format', 'json', 'engine'])
+  assert.equal(ps.status, 0, ps.stderr)
+  const containers = parsePs(ps.stdout)
+  assert.deepEqual(containers.map((container) => container.State), ['running'])
 })
 
 // Compose prints a duration such as `5m0s`.
