@@ -65,5 +65,28 @@ public sealed class EngineResultShapesTests
         Assert.Equal("It does.", (string?)result["checklist"]![0]!["how"]);
         JsonAssert.Equal(plan["changes"]!, result["changes"]!);
         Assert.NotSame(plan["changes"], result["changes"]);
+        Assert.Equal("", (string?)result["no_change"]);
+    }
+
+    [Fact]
+    public void A_plan_with_a_no_change_text_gives_it_as_no_change_and_an_empty_list_of_changes()
+    {
+        var plan = new JsonObject
+        {
+            ["summary"] = "A plan.",
+            ["questions"] = new JsonArray(),
+            ["changes"] = new JsonArray(),
+            ["decisions"] = new JsonArray(),
+            ["risks"] = new JsonArray(),
+            ["checks"] = new JsonArray(),
+            ["checklist"] = new JsonArray(new JsonObject { ["item"] = "One.", ["how"] = "It does." }),
+            ["details"] = new JsonArray(),
+            ["noChange"] = "Purchases already have a cost centre.",
+        };
+
+        var result = EngineResultShapes.Plan(plan);
+
+        Assert.Equal("Purchases already have a cost centre.", (string?)result["no_change"]);
+        Assert.Empty(result["changes"]!.AsArray());
     }
 }

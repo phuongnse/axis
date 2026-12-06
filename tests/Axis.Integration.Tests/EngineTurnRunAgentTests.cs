@@ -21,7 +21,8 @@ namespace Axis.Integration.Tests;
 /// The agent host's engine turn runs the engine's model sessions through the runner on the real <c>nexkit-engine serve</c>, with a scripted model, and takes a request from its
 /// <c>created</c> document to <c>awaitingApproval</c> and, after the approve route, through work, check and review to <c>ready</c>, see
 /// <c>docs/reference/authoring-request-engine.md#actions</c> and <c>docs/reference/model-bindings.md#the-runner</c>. The plan session's plan and title are stored with the
-/// engine's next document, so Studio and the review read the plan as before. The host is built and not started, so only the test's turns run.
+/// engine's next document, so Studio and the review read the plan as before. A plan that finds no change waits for its author's approval as every plan does, with its reason, its
+/// refresh token and no claim, see <c>docs/reference/authoring-requests.md#states</c>. The host is built and not started, so only the test's turns run.
 /// </summary>
 public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSqlFixture database, NexKitEngineFixture engine) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
 {
@@ -98,6 +99,41 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         Assert.Equal(1, document["rounds"]!["started"]!.GetValue<int>());
         Assert.Equal("true", await ScalarAsync($"SELECT (claimed_by IS NULL)::text FROM axis.authoring_requests WHERE id = '{id}'"));
         Assert.Equal(5, script.Calls.Count);
+    }
+
+    [Fact]
+    public async Task A_plan_that_finds_no_change_waits_in_awaitingApproval_with_its_reason_its_refresh_token_and_no_claim()
+    {
+        using var http = new HttpClient();
+        var engineClient = EngineTestDocuments.Client(http, _engineAddress);
+        using var client = await _realm.SignInAsync();
+        var input = PlanInput(Summary, Title);
+        var plan = (JsonObject)input["plan"]!;
+        plan.Remove("changes");
+        plan["noChange"] = "Purchases already have a cost centre.";
+        var script = new ScriptedModelAdapter([ToolUse("plan-1", "propose_plan", input.ToJsonString(), 100, 20)]);
+        await using var host = BuildAgent(
+            _realm,
+            script,
+            new RecordingHandler(_realm.Factory.Server.CreateHandler()),
+            new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() });
+        var store = host.Services.GetRequiredService<AuthoringRequestStore>();
+        var turn = host.Services.GetRequiredService<EngineTurn>();
+        var id = await SendAsync(client);
+        var created = await EngineTestDocuments.CreatedAsync(engineClient, id, DateTimeOffset.UtcNow, CancellationToken);
+        var started = await EngineTestDocuments.StartedForPlanAsync(engineClient, created, id, DateTimeOffset.UtcNow, CancellationToken);
+        Assert.True(await store.CommitEngineAnswerAsync(Tenant, id, 0, started.ToJsonString(), [], cancellationToken: CancellationToken));
+
+        await RunTurnsAsync(turn);
+
+        Assert.Equal("awaitingApproval", await ScalarAsync($"SELECT state FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("awaitingApproval", (await DocumentAsync(store, id))["state"]!.GetValue<string>());
+        Assert.Equal("Purchases already have a cost centre.", await ScalarAsync($"SELECT plan->>'noChange' FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("0", await ScalarAsync($"SELECT jsonb_array_length(plan->'changes')::text FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("true|true|true", await ScalarAsync($"SELECT (refresh_token IS NOT NULL)::text || '|' || (finished_at IS NULL)::text || '|' || (claimed_by IS NULL)::text FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("plan:-:120", await StepsAsync(id));
+        await AssertColumnsMatchDocumentAsync(store, id);
+        Assert.Single(script.Calls);
     }
 
     [Fact]

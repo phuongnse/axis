@@ -131,9 +131,8 @@ to show. The page has no tabs and no stages bar.
   while the request is ready, done once it is accepted and idle when it failed. It is described in
   [the diff](#the-diff).
 - **Dropped** is an idle item with the word Dropped and the time the request was dropped.
-- **For what the engine adds** _(planned for M35)_. A plan that finds no change shows its reason in the Plan item,
-  and no Work item follows it. A request that is split shows an item, Parts, which is waiting while a part runs and
-  done once the parts have ended. The Parts item is [a split request's](#a-split-request).
+- **For what the engine adds** _(planned for M35)_. A request that ends in `noChange` shows no Work item. A request that is split shows an item, Parts, which is
+  waiting while a part runs and done once the parts have ended. The Parts item is [a split request's](#a-split-request).
 
 ### The Work item
 
@@ -264,6 +263,8 @@ The Plan item shows the plan in each of its states.
 - While the plan waits for its author, nothing sits beside its title, and the plan is open.
 - The open plan shows its summary, then, under **Show the plan** or **Hide the plan**, its groups as
   [the plan's groups](#the-plans-groups) gives them.
+- **A plan that finds no change.** Its reason shows under the summary, under the bold heading **Why no change is needed**.
+  The plan has no changes, so **Show the plan** does not show.
 - **Once the plan is approved.** The item reads "Approved on <time>", and the plan is folded
   under its summary.
 - **The summary.** The summary is under the title in every state once AI has written the
