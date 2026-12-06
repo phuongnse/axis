@@ -1,8 +1,6 @@
-import { CheckOutlined, CopyOutlined } from '@ant-design/icons'
 import { Flex, Typography } from 'antd'
-import { AxisButton } from './AxisButton'
+import { CopyIconButton } from './CopyableId'
 import { useDesignTokens } from './themeMode'
-import { useCopy } from './useCopy'
 
 /**
  * Proposed: A full selectable value in the code font, such as a one-time secret or a client ID, with a Copy button
@@ -19,8 +17,7 @@ export function CopyableValue({
   value: string
   testId?: string
 }) {
-  const { colour, radius, spacing, type } = useDesignTokens()
-  const { copied, copy } = useCopy()
+  const { colour, radius, size, spacing, type } = useDesignTokens()
 
   return (
     <Flex
@@ -39,21 +36,13 @@ export function CopyableValue({
         style={{
           fontFamily: type.codeFontFamily,
           wordBreak: 'break-all',
-          lineHeight: '24px',
+          lineHeight: `${size.smallControl}px`,
           minWidth: 0,
         }}
       >
         {value}
       </Typography.Text>
-      <AxisButton
-        role="subtle"
-        size="small"
-        nameKey="shell.copy.copy"
-        nameSuffix={label}
-        doneKey={copied ? 'shell.copy.copied' : undefined}
-        icon={copied ? <CheckOutlined /> : <CopyOutlined />}
-        onClick={() => void copy(value)}
-      />
+      <CopyIconButton value={value} nameSuffix={label} size="small" />
     </Flex>
   )
 }

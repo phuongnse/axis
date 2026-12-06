@@ -17,6 +17,7 @@ import {
   type CreatedPackageRunner,
   type TenantPackageRunner,
 } from '../platform/tenantPackageRunners'
+import { TermList } from '../platform/TermList'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 
@@ -192,22 +193,32 @@ function AddPackageRunnerDialog({ onAdded, onClose }: { onAdded: () => void; onC
             message={t('shell.users.packageRunners.secretOnce')}
           />
           <Typography.Text>{t('shell.users.packageRunners.createdIntro')}</Typography.Text>
-          <Flex vertical gap={spacing.xs}>
-            <Typography.Text strong>{t('shell.users.packageRunners.clientId')}</Typography.Text>
-            <CopyableValue
-              label={t('shell.users.packageRunners.clientId')}
-              value={created.clientId}
-              testId="package-runner-client-id"
-            />
-          </Flex>
-          <Flex vertical gap={spacing.xs}>
-            <Typography.Text strong>{t('shell.users.packageRunners.clientSecret')}</Typography.Text>
-            <CopyableValue
-              label={t('shell.users.packageRunners.clientSecret')}
-              value={created.clientSecret}
-              testId="package-runner-client-secret"
-            />
-          </Flex>
+          <TermList
+            terms={[
+              {
+                key: 'clientId',
+                term: t('shell.users.packageRunners.clientId'),
+                value: (
+                  <CopyableValue
+                    label={t('shell.users.packageRunners.clientId')}
+                    value={created.clientId}
+                    testId="package-runner-client-id"
+                  />
+                ),
+              },
+              {
+                key: 'clientSecret',
+                term: t('shell.users.packageRunners.clientSecret'),
+                value: (
+                  <CopyableValue
+                    label={t('shell.users.packageRunners.clientSecret')}
+                    value={created.clientSecret}
+                    testId="package-runner-client-secret"
+                  />
+                ),
+              },
+            ]}
+          />
         </Flex>
       ) : (
         <AxisForm
