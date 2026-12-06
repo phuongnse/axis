@@ -17,6 +17,11 @@ The cell console answers on a host of its own, which belongs to no tenant.
   `cellConsole: true` there and `false` on a tenant host, and `GET /api/texts/{locale}`. Its API is
   the [provisioning API](tenant-lifecycle.md#provisioning-api) under `/api/cell/`. Every other path
   answers `404`.
+- **Licences on the console's host** _(planned, #5854)_. The host also serves the SPA's `/licences` page, from
+  `PlatformRoutes`, and `GET /api/licences` and `GET /api/about`. Both routes count a signed-in operator session
+  that holds `Cell:OperatorRole`, as well as a tenant session. They answer `200`, with the package versions and the
+  server version, to that operator, and `401` to anyone else. So an anonymous visitor reads `/licences.json`, which
+  has no versions, see [open source licences](legal.md#open-source-licences).
 - **Network.** `Cell:ConsoleAllowedNetworks`, a list of address ranges, limits who reaches the host.
   It is empty by default, which allows every address, because the second factor guards sign-in. When
   it lists ranges, a request to the console host from an address outside every range gets `403`, on
@@ -55,6 +60,9 @@ session.
   operator's session at the identity provider. Like every write under `/api`, it is refused with
   `403` unless it carries the `X-Axis-Csrf` header. These two routes are the only ones under
   `/api/cell/` that need no operator role. Sign-in answers `404` on any other host.
+- **Sign-out clears the browser's data** _(planned, #5854)_. A successful `POST /api/cell/auth/sign-out` also sets
+  `Clear-Site-Data: "cache", "storage"`, so the browser drops what the console stored when the session ends. It still
+  answers `204` and does not end the operator's session at the identity provider, see [headers](headers-and-rate-limits.md).
 - **Session read.** `GET /api/cell/session` answers `{ displayName }` of the signed-in operator. It
   answers `401` without a session and `403` without the role. For a machine caller with a bearer
   token the display name is the client id.
@@ -140,6 +148,17 @@ tenant button of the Tenants view and the actions of the Tenant view.
     action, each with a dialog that names the tenant, see [actions](#actions).
 - **Application**. A row of the Tenants view and the Tenant view show the tenant's
   application, as the [tenant reads](tenant-lifecycle.md#routes) answer it.
+- **The operator's account button** _(planned, #5854)_. A signed-in operator gets the same account button as every
+  signed-in person, see [account button](shell.md#account-button). The header still has no app switcher and no
+  notification bell, and no account button when nobody is signed in.
+- **The operator menu** _(planned, #5854)_. The menu has no Account entry, because the console has no account page.
+  Its Legal group holds Licences alone on this host, since `GET /api/site` answers `legal: null` here. Sign out comes
+  after a divider.
+- **Signing out** _(planned, #5854)_. Sign out calls `POST /api/cell/auth/sign-out` with `X-Axis-Csrf`, and a `401`
+  answer shows no sign-in prompt. The browser then goes to `/?signedOut`, where the console shows the signed-out
+  [sign-in card](shell.md#the-sign-in-card). Its button starts `GET /api/cell/auth/sign-in`.
+- **Licences without a session** _(planned, #5854)_. On `/licences`, a person with no session, without the role, or
+  whose session read fails still sees the page, with no account button. The console never sends that person to sign-in there.
 
 ## Actions
 
