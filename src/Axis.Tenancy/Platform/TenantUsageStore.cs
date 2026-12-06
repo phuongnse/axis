@@ -153,20 +153,27 @@ public sealed class TenantUsageStore(NpgsqlDataSource platform)
     }
 
     /// <summary>
-    /// The tenant's day rows from <paramref name="from"/> on, newest first. The rows hold sizes and counts only.
+    /// The tenant's day rows from <paramref name="from"/> on, up to and including <paramref name="to"/> when it is given, newest
+    /// first. The rows hold sizes and counts only.
     /// </summary>
-    public async Task<IReadOnlyList<TenantUsageRow>> ListDaysAsync(string tenantId, DateOnly from, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<TenantUsageRow>> ListDaysAsync(
+        string tenantId, DateOnly from, CancellationToken cancellationToken, DateOnly? to = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(tenantId);
         await using var command = platform.CreateCommand(
-            """
+            $"""
             SELECT day, database_bytes, file_bytes, users, applications, emails_sent, connector_calls, work_items_run
             FROM platform.tenant_usage
-            WHERE tenant_id = @tenant AND day >= @from
+            WHERE tenant_id = @tenant AND day >= @from{(to is null ? "" : " AND day <= @to")}
             ORDER BY day DESC
             """);
         command.Parameters.AddWithValue("tenant", tenantId);
         command.Parameters.AddWithValue("from", from);
+        if (to is { } last)
+        {
+            command.Parameters.AddWithValue("to", last);
+        }
+
         var rows = new List<TenantUsageRow>();
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         while (await reader.ReadAsync(cancellationToken))
