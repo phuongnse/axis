@@ -26,7 +26,7 @@ import type {
 } from '../platform/site'
 import type { TaskItem, TaskPage } from '../platform/tasks'
 import type { CreatedPackageRunner, PackageRunner } from '../platform/tenantPackageRunners'
-import type { SubscriptionState, TenantSubscription, TenantUsage } from '../platform/tenantUsage'
+import type { SubscriptionState, TenantSubscription, TenantUsage, TenantUsageDay } from '../platform/tenantUsage'
 import type {
   AddAuthenticatorContext,
   AddAuthenticatorTexts,
@@ -1823,6 +1823,31 @@ export const fixtureScopes = [
 export const noTableChoices = { columns: null, views: [] }
 
 const mb = 1024 ** 2
+const dayMilliseconds = 24 * 60 * 60 * 1000
+
+/**
+ * The days from `from` to `to`, both included, as `GET /api/tenant/usage` answers them: newest first. Each day's values
+ * come from its age, the days since `from`, so a span has the same shape wherever it starts. Every Usage fixture uses
+ * this one generator, see docs/reference/shell.md#design-system-previews.
+ */
+export function usageDaysBetween(from: string, to: string): TenantUsageDay[] {
+  const newest = Date.parse(`${to}T00:00:00Z`)
+  const count = (newest - Date.parse(`${from}T00:00:00Z`)) / dayMilliseconds + 1
+  return Array.from({ length: count }, (_, index) => {
+    // The newest day (index 0) has the largest age, so it has the largest values.
+    const age = count - 1 - index
+    return {
+      day: new Date(newest - index * dayMilliseconds).toISOString().slice(0, 10),
+      databaseBytes: (700 + 10 * age) * mb,
+      fileBytes: (150 + 5 * age) * mb,
+      users: 8,
+      applications: 5,
+      emailsSent: 80 + ((age * 7) % 60),
+      connectorCalls: 400 + ((age * 37) % 250),
+      workItemsRun: 30 + ((age * 11) % 25),
+    }
+  })
+}
 
 /**
  * The usage of a tenant, as `GET /api/tenant/usage` answers it in `src/Axis.Server/Cell/TenantUsageEndpoints.cs`. Its
@@ -1845,22 +1870,22 @@ export const tenantUsage: TenantUsage = {
     workerWeight: { limit: 1, used: null },
     authoringRequests: { limit: 200, used: null },
   },
-  days: Array.from({ length: 30 }, (_, index) => {
-    // `age` counts the days since 2026-11-01, so the newest day (index 0) has the largest values: 990 MB of database
-    // and 295 MB of files, which is the storage use of 1285 MB.
-    const age = 29 - index
-    return {
-      day: `2026-11-${String(30 - index).padStart(2, '0')}`,
-      databaseBytes: (700 + 10 * age) * mb,
-      fileBytes: (150 + 5 * age) * mb,
-      users: 8,
-      applications: 5,
-      emailsSent: 80 + ((age * 7) % 60),
-      connectorCalls: 400 + ((age * 37) % 250),
-      workItemsRun: 30 + ((age * 11) % 25),
-    }
-  }),
+  // The newest day has 990 MB of database and 295 MB of files, which is the storage use of 1285 MB.
+  days: usageDaysBetween('2026-11-01', '2026-11-30'),
 }
+
+/**
+ * The usage of a tenant for the span that the request's `from` and `to` name, when it names both. Otherwise it is
+ * {@link tenantUsage}, the default 30 days. A fixture route gets the request's `URL` from `installFixtureFetch`.
+ */
+export function tenantUsageFor(url?: URL): TenantUsage {
+  const from = url?.searchParams.get('from')
+  const to = url?.searchParams.get('to')
+  return from && to ? { ...tenantUsage, days: usageDaysBetween(from, to) } : tenantUsage
+}
+
+/** The usage of a tenant with no days in the span, so the Usage charts give way to their empty state. */
+export const tenantUsageEmpty: TenantUsage = { ...tenantUsage, days: [] }
 
 /** A subscription in a state, for the states of {@link tenantUsageByState}. */
 function subscriptionIn(state: SubscriptionState, planName: TenantSubscription['planName'], nextAt: string) {

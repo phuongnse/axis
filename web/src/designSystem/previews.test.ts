@@ -173,6 +173,8 @@ describe('design-system previews', () => {
         'Usage read-only',
         'Usage cancelled',
         'Usage without a plan',
+        'Usage custom range',
+        'Usage empty',
         'Package runners',
         'Package runners empty',
         'Add package runner',
@@ -361,7 +363,7 @@ describe('design-system previews', () => {
     const own: PreviewState = {
       caption: 'Own',
       draw: () => null,
-      fixtures: { '/api/me': () => 'own', '/api/own': () => 'own page' },
+      fixtures: { '/api/me': () => 'own', '/api/own': (_init, url) => url?.search },
     }
     const plain: PreviewState = { caption: 'Plain', draw: () => null }
     const answers = chosenRoutes({ preview: [own, plain] }, shared)
@@ -376,6 +378,12 @@ describe('design-system previews', () => {
       chooseFixtures(plain)
 
       expect(answers['/api/me']()).toBe('shared')
+    })
+
+    test("forwards the request's URL to the chosen state's fixture", () => {
+      chooseFixtures(own)
+
+      expect(answers['/api/own'](undefined, new URL('http://localhost/api/own?from=a'))).toBe('?from=a')
     })
 
     test('logs a path that neither answers as a missing fixture, and answers it with a 404', () => {

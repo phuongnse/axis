@@ -302,6 +302,32 @@ describe('the design-system shell states', () => {
     expect(error.mock.calls.filter(([message]) => String(message).startsWith('No design-system fixture'))).toEqual([])
   }, 30000)
 
+  it('shows the Usage custom range state with Custom chosen and a chart row for each day of its span', async () => {
+    const error = vi.spyOn(console, 'error')
+
+    render(<Preview states={[state('Usage custom range')]} />)
+
+    expect(await screen.findByRole('textbox', { name: text('shell.timeRange.from') }, { timeout: 15000 })).toBeVisible()
+    const storage = await screen.findByRole(
+      'table',
+      { name: text('shell.users.usage.days.storage') },
+      { timeout: 15000 },
+    )
+    // The span runs from 59 to 15 days before today, which is 45 days.
+    expect(storage.querySelectorAll('tbody tr')).toHaveLength(45)
+    expect(error.mock.calls.filter(([message]) => String(message).startsWith('No design-system fixture'))).toEqual([])
+  }, 30000)
+
+  it('shows the Usage empty state with no days, so neither chart is drawn', async () => {
+    const error = vi.spyOn(console, 'error')
+
+    render(<Preview states={[state('Usage empty')]} />)
+
+    expect(await screen.findByText(text('shell.users.usage.noDays'), {}, { timeout: 15000 })).toBeVisible()
+    expect(screen.queryByRole('table', { name: text('shell.users.usage.days.storage') })).toBeNull()
+    expect(error.mock.calls.filter(([message]) => String(message).startsWith('No design-system fixture'))).toEqual([])
+  }, 30000)
+
   it('shows a saved record with Submit for approval on the page heading and its history', async () => {
     render(<Preview states={[state('Saved record')]} />)
 

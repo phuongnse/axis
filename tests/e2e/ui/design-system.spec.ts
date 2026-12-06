@@ -225,6 +225,13 @@ const stateKeys: Record<string, Record<string, (state: Locator) => Locator>> = {
         level: 1,
       }),
     Usage: (state) => state.getByTestId("tenant-usage-quotas"),
+    "Usage custom range": (state) =>
+      state.getByRole("textbox", {
+        name: text("shell.timeRange.from"),
+        exact: true,
+      }),
+    "Usage empty": (state) =>
+      state.getByText(text("shell.users.usage.noDays"), { exact: true }),
   },
   signIn: {
     "Sign-in refused": (state) => state.getByTestId("sign-in-failed"),
