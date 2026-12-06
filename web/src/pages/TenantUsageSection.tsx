@@ -1,4 +1,5 @@
 import { Flex, Progress, Typography } from 'antd'
+import dayjs from 'dayjs'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { AxisButton } from '../platform/AxisButton'
 import { AxisTable, type AxisColumn } from '../platform/AxisTable'
@@ -12,6 +13,7 @@ import { SectionPart } from '../platform/SectionParts'
 import { localized } from '../platform/site'
 import { StatusTag } from '../platform/StatusTag'
 import { TermList } from '../platform/TermList'
+import { TimeRangePicker } from '../platform/TimeRangePicker'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import {
@@ -21,11 +23,13 @@ import {
   nextDay,
   quotaLevel,
   subscriptionStateTones,
+  usageRetentionMonths,
   type TenantSubscription,
   type TenantQuotaUse,
   type TenantUsage,
   type TenantUsageDay,
 } from '../platform/tenantUsage'
+import { type TimeRange, type TimeRangePreset, useTimeRange, utcToday } from '../platform/timeRange'
 import { usePlatform } from './context'
 
 /** A quota of the usage table, keyed by the quota's key. */
@@ -34,10 +38,14 @@ type QuotaRow = { key: string } & TenantQuotaUse
 /** The bytes in a megabyte. The storage chart plots megabytes, so its axis steps fall on round sizes. */
 const megabyte = 1024 ** 2
 
+/** The spans that the Usage charts offer besides Custom. The default, 30 days, sends no dates to the route. */
+const usagePresets: readonly TimeRangePreset[] = ['7d', '30d', '3m']
+const usageDefaultPreset: TimeRangePreset = '30d'
+
 /**
  * The "Usage" section of the users page for an administrator in a cell tenant. It renders nothing unless
  * `GET /api/tenant/usage` answers `200`, so it stays hidden outside a cell and for a non-administrator. Its quota table
- * and its last 30 days follow docs/reference/platform-pages.md#export-data-and-usage. With a subscription it is headed
+ * and its daily usage follow docs/reference/platform-pages.md#export-data-and-usage. With a subscription it is headed
  * "Plan and usage", opens with the plan strip, and carries Open billing page when `GET /api/me` gives a `billingUrl`. A
  * tenant with no subscription keeps the heading "Usage", with no plan and no link, see
  * docs/reference/subscriptions.md#what-a-tenant-administrator-sees.
@@ -48,10 +56,23 @@ export function TenantUsageSection() {
   const { colour } = useDesignTokens()
   const user = useCurrentUser()
   const [usage, setUsage] = useState<TenantUsage | null>(null)
+  // No span starts before the retention allows or ends after today in UTC, see docs/reference/tenant-quotas.md#usage.
+  const maxDate = utcToday()
+  const minDate = dayjs(maxDate).subtract(usageRetentionMonths, 'month').format('YYYY-MM-DD')
+  const { range, setRange } = useTimeRange({
+    presets: usagePresets,
+    defaultPreset: usageDefaultPreset,
+    minDate,
+    maxDate,
+  })
+  // The default span sends no dates, so its request stays the one that the route has always answered.
+  const askedFrom = range.preset === usageDefaultPreset ? '' : range.from
+  const askedTo = range.preset === usageDefaultPreset ? '' : range.to
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchTenantUsage(controller.signal).then(
+    // A new span keeps the previous answer on screen until its own answer comes, so the plan and quotas stay mounted.
+    fetchTenantUsage(controller.signal, askedFrom ? { from: askedFrom, to: askedTo } : undefined).then(
       (answer) => {
         if (!controller.signal.aborted) {
           setUsage(answer)
@@ -64,7 +85,7 @@ export function TenantUsageSection() {
       },
     )
     return () => controller.abort()
-  }, [])
+  }, [askedFrom, askedTo])
 
   if (!usage) {
     return null
@@ -140,7 +161,14 @@ export function TenantUsageSection() {
           dataSource={quotas}
           columns={columns}
         />
-        <TenantUsageDays days={usage.days} locale={locale} />
+        <TenantUsageDays
+          days={usage.days}
+          range={range}
+          onRangeChange={setRange}
+          minDate={minDate}
+          maxDate={maxDate}
+          locale={locale}
+        />
       </Flex>
     </SectionPart>
   )
@@ -181,12 +209,26 @@ function TenantPlan({ subscription, locale }: { subscription: TenantSubscription
 }
 
 /**
- * The last 30 days of the usage, under the quotas: two line charts, Storage and Activity, with their names muted above,
- * or the empty state when no day is recorded, see docs/reference/platform-pages.md#export-data-and-usage. The API sends
- * the newest day first, and the charts run oldest first. `data-testid` is `tenant-usage-days`, which holds the heading,
- * the charts and the empty state.
+ * The days of the chosen span of the usage, under the quotas: two line charts, Storage and Activity, with their names muted
+ * above, or the empty state when no day is recorded, see docs/reference/platform-pages.md#export-data-and-usage. The
+ * heading holds the title on the left and the time range picker on the right. The API sends the newest day first, and the
+ * charts run oldest first. `data-testid` is `tenant-usage-days`, which holds the heading, the charts and the empty state.
  */
-function TenantUsageDays({ days, locale }: { days: TenantUsageDay[]; locale: string }) {
+function TenantUsageDays({
+  days,
+  range,
+  onRangeChange,
+  minDate,
+  maxDate,
+  locale,
+}: {
+  days: TenantUsageDay[]
+  range: TimeRange
+  onRangeChange: (next: TimeRange) => void
+  minDate: string
+  maxDate: string
+  locale: string
+}) {
   const t = useText()
   const { colour, spacing } = useDesignTokens()
   const chart = useMemo(() => {
@@ -213,7 +255,17 @@ function TenantUsageDays({ days, locale }: { days: TenantUsageDay[]; locale: str
 
   return (
     <Flex vertical gap={spacing.lg} data-testid="tenant-usage-days">
-      <Typography.Text strong>{t('shell.users.usage.days.title')}</Typography.Text>
+      <Flex justify="space-between" align="center" gap="small" wrap>
+        <Typography.Text strong>{t('shell.users.usage.days.title')}</Typography.Text>
+        <TimeRangePicker
+          value={range}
+          onChange={onRangeChange}
+          presets={usagePresets}
+          minDate={minDate}
+          maxDate={maxDate}
+          locale={locale}
+        />
+      </Flex>
       {days.length === 0 ? (
         <EmptyState text={t('shell.users.usage.noDays')} />
       ) : (

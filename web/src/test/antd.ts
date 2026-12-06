@@ -155,6 +155,15 @@ export async function chooseDay(day: string): Promise<void> {
   await userEvent.click(openDay(day))
 }
 
+/** Moves the open date picker panel back a year with its double arrow, so a day of the year before is in view. */
+export async function showYearBefore(): Promise<void> {
+  const arrow = document.querySelector<HTMLElement>(
+    '.ant-picker-dropdown:not(.ant-picker-dropdown-hidden) .ant-picker-header-super-prev-btn',
+  )
+  if (!arrow) throw new Error('The open date picker has no year arrow')
+  await userEvent.click(arrow)
+}
+
 /** Hovers the date picker in `field` and clicks its clear button. */
 export async function clearPicker(field: HTMLElement): Promise<void> {
   const picker = datePicker(field)!
