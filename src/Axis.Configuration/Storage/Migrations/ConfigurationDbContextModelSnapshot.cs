@@ -132,6 +132,16 @@ namespace Axis.Configuration.Storage.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("draft_id");
 
+                    b.Property<long>("EngineRevision")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasDefaultValue(0L)
+                        .HasColumnName("engine_revision");
+
+                    b.Property<string>("EngineState")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("engine_state");
+
                     b.Property<DateTimeOffset?>("FinishedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("finished_at");
