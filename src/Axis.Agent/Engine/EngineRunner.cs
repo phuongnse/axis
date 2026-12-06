@@ -117,7 +117,7 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
         Guid draft = default;
         if (stage == "implement")
         {
-            draft = await WorkingStep.FindDraftAsync(context, application, cancellationToken) ?? default;
+            draft = await RequestDraft.FindOrCreateAsync(context, application, cancellationToken) ?? default;
         }
         else if (stage != "plan")
         {
