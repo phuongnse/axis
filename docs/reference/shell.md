@@ -559,6 +559,9 @@ to the frame shows in every state. How previews work is in
     as a read-only tenant's does. The Usage section adds nothing to the banner.
   - **Usage without a plan** answers `tenantUsageWithoutPlan`, whose `subscription` is `null`: the heading reads
     "Usage", with no plan strip and no billing link.
+  - **Usage custom range and Usage empty** _(planned, #5885)_. Usage custom range opens `/users` with a Custom span in
+    the address, and its fixture answers the days of that span. Usage empty answers no days, so both charts give way to
+    `EmptyState`. One generator of fixture days serves every Usage state.
 - **Package runners states.** The `shell` preview gains five states of the platform's `/users` with its Package runners
   section. Each state's `GET /api/tenant/package-runners` answers `packageRunners`, two runners: one with two packages
   and a last call, and one with no packages and no call, so its cells show `—`. The other tenant sections still answer

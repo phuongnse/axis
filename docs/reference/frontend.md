@@ -546,6 +546,12 @@ below answers `200`.
 - **Scroll kept in the page's frame** _(planned, #5065)_. The page's frame, not the window, keeps its scroll position for each
   history entry. A new address opens at the top of the frame, and Back and Forward bring the frame back to where the
   person left it.
+- **A time range in the address** _(planned, #5885)_. A screen with a `TimeRangePicker` keeps the chosen span in the
+  query as `?range=<preset>` or `?from=YYYY-MM-DD&to=YYYY-MM-DD`, under its `prefix` when it has one. The query stays
+  empty while the default preset is chosen. A value that is not valid, or that falls outside the bounds, is corrected
+  in place. The correction replaces the history entry and keeps the scroll position. A person's change adds a history
+  entry and keeps the scroll position, so Back returns to the earlier span. `useTimeRange` and `useTableView` read the
+  keys they own through one `ownQueryEntries`, so hooks on one page never rewrite each other's keys.
 
 | Address                                | Shows                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

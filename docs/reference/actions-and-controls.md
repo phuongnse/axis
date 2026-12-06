@@ -187,6 +187,15 @@ These rules hold for every Ant Design form in the SPA and in the identity provid
   password or a label's Translations.
 - **An action on a select's value**. It is an icon joined after the select, such as a reference's Open, the
   two as wide as the field.
+- **A time range is a select, then two dates** _(planned, #5885)_. A chart over time takes its span from one select of
+  presets, followed by Custom. Choosing Custom shows a start date and an end date side by side. They start from the
+  span of the preset that was chosen before. The start date cannot be after the end date or before the earliest day
+  the data holds. The end date cannot be before the start date or after the latest day. The control is a group named
+  "Time range" / "Khoảng thời gian" (`shell.timeRange.label`). Its dates are named "Start date" / "Từ ngày"
+  (`shell.timeRange.from`) and "End date" / "Đến ngày" (`shell.timeRange.to`). Custom reads "Custom" / "Tùy chọn"
+  (`shell.timeRange.custom`), and the presets are `shell.timeRange.preset.*`. The two dates have no visible label or
+  help, because they sit in a heading row and not in a form, so only assistive technology hears their names. The label
+  rule above does not cover them. See `TimeRangePicker` in [which widget](shared-widgets.md#which-widget).
 - **One dialog keeps saved items.** Saved items that a person names, such as a table's views and a package's saved run
   inputs, are kept in one dialog, `SavedItemsDialog`. Each name opens its item, its line holds one split button,
   Overwrite with Rename and Delete in its menu, and Name with Save saves what is shown now as a new item. A table opens

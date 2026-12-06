@@ -304,7 +304,7 @@ one for the platform, where the administrator gives and removes them. Their text
 In a tenant of a cell, the People tab has three more sections for an administrator:
 
 - **Export data.** Described below.
-- **Usage.** The tenant's quotas and its usage of the last 30 days, see [usage](tenant-quotas.md#usage).
+- **Usage.** The tenant's quotas and its daily usage, see [usage](tenant-quotas.md#usage).
 - **Hosts.** The hosts that the tenant asked for, and a way to add one, see
   [hosts by a tenant administrator](tenant-lifecycle.md#hosts-by-a-tenant-administrator).
 
@@ -343,8 +343,14 @@ are `shell.users.usage.*`.
   the last column and takes the width left. It holds a 6 px `Progress` bar for a counted quota with a limit:
   `primary` under 80%, `warning` from 80% and `danger` at the limit. Other rows show the em dash. No tag marks a quota
   at its limit, so Used, Limit and the bar's level say it.
-- **The last 30 days**. Under the quotas, "Daily usage, last 30 days" / "Mức sử dụng theo ngày, 30 ngày qua", strong,
-  heads two shared `Chart`s, one above the other, `spacing-lg` apart. Each has its name muted above it. **Storage** /
+- **Daily usage** _(planned, #5885)_. Under the quotas, a row that wraps when the width is narrow holds "Daily usage" /
+  "Mức sử dụng theo ngày" (`shell.users.usage.days.title`), strong, on the left, and a `TimeRangePicker` on the right.
+  Its presets are 7 days, 30 days, which is the default, and 3 months, then Custom. Custom reaches back 13 months, the
+  retention of [usage](tenant-quotas.md#usage), through today in UTC. The span is kept in the address as
+  [routing](frontend.md#routing) says. A new span reloads the days for both charts, while the plan strip and the quotas
+  table stay in place.
+- **Storage and Activity charts**. Under the quotas, a heading and two shared `Chart`s, one above the other,
+  `spacing-lg` apart. Each has its name muted above it. **Storage** /
   **Dung lượng** plots the database and the files in megabytes, with round axis steps and `formatBytes` on the axis and
   in the tooltip. **Activity** / **Hoạt động** plots the emails sent, the connector calls and the background jobs run as
   counts. Both share one axis of days, oldest first, each day through `formatValue` with `type: 'date'`. Each chart holds

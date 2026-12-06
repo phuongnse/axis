@@ -344,11 +344,16 @@ user name.
   `platform.tenant_usage` and nothing else. The route checks in the order of the
   [read routes](user-administration.md#read-routes) and answers `503` when the platform database
   cannot be read.
+- **A range of days** _(planned, #5885)_. `GET /api/tenant/usage` takes optional `from` and `to` query parameters,
+  inclusive UTC calendar dates written `YYYY-MM-DD`. When both are given, `days` holds the tenant's own rows from `from`
+  to `to`, newest first. When both are left out, `days` keeps today and the 29 days before it. Giving only one of them
+  answers `400` problem details. So does a value that is not a date, a `from` after `to`, a `from` earlier than 13
+  months before today, or a `to` after today, all in UTC. The 13 months are `TenantUsageStore.RetentionMonths`.
 - **The subscription.** `subscription` is the cell's copy of the tenant's subscription, see
   [what a tenant administrator sees](subscriptions.md#what-a-tenant-administrator-sees), or `null` for a tenant with
   no copy. The control plane writes the copy through [the provisioning API](tenant-lifecycle.md#routes).
 - **Plans.** The [plans](plans.md) read the usage, so that a downgrade is refused while the tenant's use is over the smaller plan.
-- **The tenant's own usage.** A tenant administrator sees the tenant's own quotas and its usage of the last 30 days
+- **The tenant's own usage.** A tenant administrator sees the tenant's own quotas and its daily usage
   in the users page's "Usage" section, see [platform pages](platform-pages.md#export-data-and-usage).
 - **The operator's billing system.** Axis sends each tenant's daily usage to the operator's billing
   system as a signed event, see [daily usage](billing-api.md#daily-usage).
