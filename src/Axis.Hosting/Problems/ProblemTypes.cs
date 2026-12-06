@@ -112,7 +112,7 @@ public static class ProblemTypes
         "not-configured", StatusCodes.Status503ServiceUnavailable, "A setting the route needs is missing, so an operator must configure it.");
 
     public static readonly ProblemType TemporarilyUnavailable = new(
-        "temporarily-unavailable", StatusCodes.Status503ServiceUnavailable, "A read failed for now, so nothing was changed and the client tries again in a moment.");
+        "temporarily-unavailable", StatusCodes.Status503ServiceUnavailable, "A read or a call to the engine failed for now, so nothing was changed and the client tries again in a moment.");
 
     public static readonly ProblemType WriteLockUnavailable = new(
         "write-lock-unavailable", StatusCodes.Status503ServiceUnavailable, "The application's write lock could not be taken, so nothing was written and the client tries again.");

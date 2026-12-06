@@ -44,7 +44,7 @@ wherever it is answered. The title still tells the cases of one kind apart.
 | `tenant-busy`                   | 503    | The tenant has no free query lease, so the client waits for the `Retry-After` time.                                             |
 | `release-changed`               | 503    | The application's active release changed on every attempt, so nothing was written and the client sends the request again.       |
 | `not-configured`                | 503    | A setting the route needs is missing, so an operator must configure it.                                                         |
-| `temporarily-unavailable`       | 503    | A read failed for now, so nothing was changed and the client tries again in a moment.                                           |
+| `temporarily-unavailable`       | 503    | A read or a call to the engine failed for now, so nothing was changed and the client tries again in a moment.                   |
 | `write-lock-unavailable`        | 503    | The application's write lock could not be taken, so nothing was written and the client tries again.                             |
 | `identity-provider-unavailable` | 503    | The identity provider did not answer, so nothing was done and the client tries again later.                                     |
 

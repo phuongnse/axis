@@ -732,7 +732,7 @@ public sealed class AuthoringRequestTests : IAsyncLifetime
         NewFactory(folder, connectionString).WithWebHostBuilder(builder => builder.InCell(1, QuotaKeys.AuthoringRequests));
 
     // A server whose exchange is the stub, and whose tenant has a data key so the stored token can be encrypted.
-    private static WebApplicationFactory<Program> NewFactory(string folder, string connectionString, string? dataKey = null) =>
+    internal static WebApplicationFactory<Program> NewFactory(string folder, string connectionString, string? dataKey = null) =>
         StudioPublishTests.NewFactory(folder, [("a", Host, connectionString)]).WithWebHostBuilder(builder =>
         {
             builder.UseSetting("Tenants:a:DataKeys:1", dataKey ?? _dataKey);
