@@ -350,13 +350,16 @@ the checks, an independent review and fix rounds.
 
   ```
   { summary, questions: [{ question, options, recommended }], changes: [text], decisions: [{ decision, reason }],
-    risks: [text], checks: [text], checklist: [{ item, how }], details: [text] }
+    risks: [text], checks: [text], checklist: [{ item, how }], details: [text], noChange: text }
   ```
 
-  `summary` and `changes` are required, and `changes` has at least one text. `title` is not blank and at most 80
+  `summary` is required. `changes` is required and has at least one text, unless the plan has `noChange`, a text that
+  says why no change is needed. `noChange` is not blank. A plan with `noChange` may leave `changes` empty or out, and
+  waits for its author's approval as every plan does. `title` is not blank and at most 80
   characters. A question's `recommended` is the number of one of its `options` counting from 1, or 0 for none. A property that
   the shape does not name is refused. `checklist` has one entry for each item of Axis's checklist, in its order and with the
-  item word for word. A group that the call leaves out is stored as `[]`, so a stored plan has all eight groups.
+  item word for word. A group that the call leaves out is stored as `[]`, so a stored plan has all eight groups, and
+  `noChange` when the call gave it.
   The whole plan is at most 64 KiB. The planning step ends by calling `propose_plan` for its own request, see
   [tools](mcp-server.md#tools). A turn that ends without a valid call has no plan (`noPlan`). The author answers
   `questions` through a change of plan.

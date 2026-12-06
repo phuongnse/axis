@@ -173,7 +173,8 @@ _(planned for M35)_
 
 The engine does what Axis's own loop never did. Each is shown to the author by [AI authoring in Studio](ai-authoring-in-studio.md).
 
-- **A plan that finds no change.** The request ends in `noChange` and the author sees why.
+- **A plan that finds no change.** The plan says why in `noChange` and waits for the author's approval, as every plan does,
+  because `planApproval` is `person`. The author sees why on the request's page.
 - **Questions while the change is made.** The engine's `needPerson` action asks the author, and the author answers
   through `POST /api/studio/apps/{application}/authoring-requests/{id}/answer`, which sends `answered`. The agent host
   never answers for the author.

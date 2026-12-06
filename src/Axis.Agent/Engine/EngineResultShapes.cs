@@ -9,11 +9,14 @@ namespace Axis.Agent.Engine;
 /// </summary>
 internal static class EngineResultShapes
 {
-    /// <summary>The plan stage's result: the plan's groups under the names of the schema, and a plan that is not too large, has no split and no revision.</summary>
+    /// <summary>
+    /// The plan stage's result: the plan's groups under the names of the schema, and a plan that is not too large, has no split and no revision.
+    /// The plan's <c>noChange</c> text, see <c>docs/reference/authoring-requests.md#states</c>, is the result's <c>no_change</c>, and <c>changes</c> is an empty list for a plan without any.
+    /// </summary>
     public static JsonObject Plan(JsonObject plan) => new()
     {
         ["summary"] = Copy(plan["summary"]),
-        ["changes"] = Copy(plan["changes"]),
+        ["changes"] = Copy(plan["changes"]) ?? new JsonArray(),
         ["decisions"] = Copy(plan["decisions"]),
         ["risks"] = Copy(plan["risks"]),
         ["acceptance_criteria"] = Copy(plan["checks"]),
@@ -30,7 +33,7 @@ internal static class EngineResultShapes
         ["split"] = new JsonArray(),
         ["revision"] = new JsonObject { ["started_over"] = false, ["changes"] = new JsonArray() },
         ["protected"] = new JsonArray(),
-        ["no_change"] = "",
+        ["no_change"] = (string?)plan["noChange"] ?? "",
     };
 
     /// <summary>The review stage's result: <c>approve</c> for a review that passed and <c>request_changes</c> for one with a blocking finding. Axis follows no findings across rounds.</summary>

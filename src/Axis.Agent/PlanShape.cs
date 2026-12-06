@@ -8,7 +8,7 @@ namespace Axis.Agent;
 /// <summary>
 /// The shape of a plan and its title, which the planning step takes from the model's <c>propose_plan</c> call, see <c>docs/reference/authoring-requests.md#states</c>.
 /// <see cref="Tool"/> is the tool the model is offered. <see cref="TryRead"/> checks a call strictly and builds the plan as an object with all
-/// eight groups, so a stored plan always has them.
+/// eight groups, so a stored plan always has them, and <c>noChange</c> when the call gave it.
 /// </summary>
 public static class PlanShape
 {
@@ -34,7 +34,7 @@ public static class PlanShape
 
     private static readonly HashSet<string> _planKeys = new(StringComparer.Ordinal)
     {
-        "summary", "questions", "changes", "decisions", "risks", "checks", "checklist", "details",
+        "summary", "noChange", "questions", "changes", "decisions", "risks", "checks", "checklist", "details",
     };
 
     /// <summary>The <c>propose_plan</c> tool as the model is offered it. The agent host answers its call itself.</summary>
@@ -45,8 +45,8 @@ public static class PlanShape
         JsonSerializer.SerializeToElement(Schema()));
 
     /// <summary>
-    /// Checks the input of a <c>propose_plan</c> call and builds the title and the plan. Unknown properties are refused, <c>summary</c> and
-    /// at least one change are required, <c>checklist</c> holds <see cref="ChecklistItems"/> in order, and the plan is at most <see cref="MaxBytes"/> as UTF-8 JSON.
+    /// Checks the input of a <c>propose_plan</c> call and builds the title and the plan. Unknown properties are refused, <c>summary</c> is required, at least one change is
+    /// required unless the plan has <c>noChange</c>, a text that says why no change is needed (a plan that has it may leave <c>changes</c> empty or out), <c>checklist</c> holds <see cref="ChecklistItems"/> in order, and the plan is at most <see cref="MaxBytes"/> as UTF-8 JSON.
     /// A missing optional group is stored as an empty list.
     /// </summary>
     /// <returns><see langword="true"/> with the title and the plan, or <see langword="false"/> with one short sentence that names what is wrong.</returns>
@@ -92,8 +92,20 @@ public static class PlanShape
         }
 
         built["summary"] = summary;
+        string? noChange = null;
+        if (given["noChange"] is not null)
+        {
+            if (!TryText(given["noChange"], out var reason))
+            {
+                error = "The plan's noChange must be a text that is not blank.";
+                return false;
+            }
+
+            noChange = reason;
+        }
+
         if (!TryQuestions(given["questions"], out var questions, out error)
-            || !TryTexts(given["changes"], "changes", required: true, out var changes, out error)
+            || !TryTexts(given["changes"], "changes", required: noChange is null, out var changes, out error)
             || !TryDecisions(given["decisions"], out var decisions, out error)
             || !TryTexts(given["risks"], "risks", required: false, out var risks, out error)
             || !TryTexts(given["checks"], "checks", required: false, out var checks, out error)
@@ -110,6 +122,11 @@ public static class PlanShape
         built["checks"] = checks;
         built["checklist"] = checklist;
         built["details"] = details;
+        if (noChange is not null)
+        {
+            built["noChange"] = noChange;
+        }
+
         if (Encoding.UTF8.GetByteCount(built.ToJsonString()) > MaxBytes)
         {
             error = $"The plan must have at most {MaxBytes / 1024} KiB.";
@@ -286,10 +303,11 @@ public static class PlanShape
                 {
                     ["type"] = "object",
                     ["additionalProperties"] = false,
-                    ["required"] = new JsonArray("summary", "changes", "checklist"),
+                    ["required"] = new JsonArray("summary", "checklist"),
                     ["properties"] = new JsonObject
                     {
                         ["summary"] = Text("What the plan does, in a sentence or two."),
+                        ["noChange"] = Text("Why no change is needed. Give it only when the request needs no change, and then leave changes empty."),
                         ["questions"] = new JsonObject
                         {
                             ["type"] = "array",
@@ -312,7 +330,7 @@ public static class PlanShape
                                 },
                             },
                         },
-                        ["changes"] = Texts("What the application will do differently, one text for each change, in words alone. At least one."),
+                        ["changes"] = Texts("What the application will do differently, one text for each change, in words alone. At least one, unless you give noChange."),
                         ["decisions"] = new JsonObject
                         {
                             ["type"] = "array",
