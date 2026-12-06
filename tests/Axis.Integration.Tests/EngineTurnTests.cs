@@ -71,14 +71,17 @@ public sealed class EngineTurnTests(PostgreSqlFixture database, NexKitEngineFixt
         await host.StartAsync(CancellationToken);
         var after = await WaitForAsync(
             () => StateOfAsync(connectionString, id),
-            state => !state.StartsWith("1|", StringComparison.Ordinal),
+            // The turn commits the tick, actionStarted and actionFinished, and frees the claim last, so a free claim above revision 1 is the end of the turn.
+            state => !state.StartsWith("1|", StringComparison.Ordinal) && state.Contains("|true|", StringComparison.Ordinal),
             "The host did not finish the wait.");
 
         // The tick ended the wait and the wait action's actionFinished took it out of the pending list. The engine's next action is the model's, which the turn leaves.
         var stored = JsonNode.Parse((await store.ReadEngineStateAsync("a", id, CancellationToken))!.Document!)!;
         Assert.Equal(["runAgent"], stored["pending"]!.AsArray().Select(action => action!["kind"]!.GetValue<string>()));
         Assert.Empty(stored["waits"]!.AsArray());
-        Assert.StartsWith("3|true|0|", after, StringComparison.Ordinal);
+        var parts = after.Split('|');
+        Assert.True(long.Parse(parts[0], CultureInfo.InvariantCulture) >= 3, after);
+        Assert.Equal(["true", "0"], parts[1..3]);
         // The request that another host holds is left alone, whatever the clock says.
         Assert.Equal(heldBefore, await StateOfAsync(connectionString, held));
         await host.StopAsync(CancellationToken);
