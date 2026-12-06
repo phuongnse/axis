@@ -2095,9 +2095,35 @@ export interface AuthoringRequestChecks {
   }
 }
 
-/** The checks of a `review` step: its verdict, and the review's text when it asked for changes. */
+/** One finding of a review. `file` and `path` are null for a finding that is about no place in particular. */
+export interface ReviewFinding {
+  severity: 'blocking' | 'suggestion'
+  text: string
+  file: string | null
+  path: string | null
+}
+
+/** A review's answer for a check of the plan (`check`) or for an item of Axis's checklist (`item`). `note` is null when it is `met`. */
+export interface ReviewOutcomeEntry {
+  check?: string
+  item?: string
+  outcome: 'met' | 'notMet' | 'skipped'
+  note: string | null
+}
+
+/**
+ * The checks of a `review` step: the review in its shape, see docs/reference/authoring-requests.md#states. `open` holds the
+ * suggestions of a review that passed.
+ */
 export interface AuthoringRequestReviewChecks {
-  review: { outcome: 'passed' | 'findings'; findings: string | null }
+  review: {
+    outcome: 'passed' | 'findings'
+    summary: string
+    findings: ReviewFinding[]
+    criteria: ReviewOutcomeEntry[]
+    checklist: ReviewOutcomeEntry[]
+    open: ReviewFinding[]
+  }
 }
 
 /** The resource a `write` step wrote or deleted. A part the call did not name is null. */

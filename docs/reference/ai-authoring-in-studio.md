@@ -320,7 +320,7 @@ line's summary sits under it, across the columns and flush with the name.
   run failed with no failed scenario, "Package tests fail", or a compile's problems, such as "It does not compile: 2 problems". **Show the checks**, or **Hide the checks** once it shows, ends the summary's line.
 - **Review** reads Changes requested (`attention`) when the review asked for changes. It reads No changes requested
   (`success`) when the review passed, or Not reviewed (`muted`) when a ready or accepted request had no review. A review
-  that asked for changes has its own text as its summary. A passed review stores no text, so it shows no summary.
+  that asked for changes has the summary that the review wrote as its summary. A passed review shows no summary.
   When Not reviewed, the author reads "Connect your AI to have a second AI review changes.", and anyone else
   reads "No second AI reviewed this change, as its author has not connected their AI."
 - The review never reads Approved. Only the author approves a change, by accepting it.

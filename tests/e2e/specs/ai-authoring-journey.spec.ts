@@ -10,6 +10,7 @@ import {
   holdAiSpecLock,
   largeRequestScenario,
   planAnswer,
+  reviewAnswer,
   readJson,
   readText,
   signIn,
@@ -219,11 +220,7 @@ test("an author asks AI for a director's approval above a threshold, and the req
           usage,
         },
         { content: [{ type: 'text', text: 'Done.' }], stop_reason: 'end_turn', usage },
-        {
-          content: [{ type: 'text', text: 'PASSED\nThe draft does the request.' }],
-          stop_reason: 'end_turn',
-          usage,
-        },
+        reviewAnswer(usage),
       ]),
     )
     agent = await startAgentHost(
