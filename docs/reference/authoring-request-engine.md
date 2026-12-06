@@ -26,8 +26,9 @@ agent host runs them as `nexkit-engine <call>`, or over HTTP with `nexkit-engine
 [the engine's image](installation.md#images).
 The agent host and the server reach `serve` at `Ai:EngineUrl`, see [bindings](model-bindings.md#bindings).
 
-- **The agent host is the engine's host.** It sends each event, keeps the state that the engine answers, and carries
-  out each action. The engine runs no model, reads no tenant and never sees a key.
+- **The agent host is the engine's host.** Studio's routes send a person's events, see [events](#events), and the
+  agent host sends the others. The agent host keeps the state that the engine answers and carries out each action. The
+  engine runs no model, reads no tenant and never sees a key.
 - **A gap is not filled in Axis.** Where protocol 1.1 lacks a rule that Axis needs, the rule is filed on NexKit and
   Axis adopts it when it pins the release that holds it.
 

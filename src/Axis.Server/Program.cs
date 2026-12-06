@@ -283,7 +283,8 @@ builder.Services.AddSingleton(UsersSettings.Load(builder.Configuration));
 builder.Services.AddSingleton(TenantModelKeySettings.Load(builder.Configuration));
 
 // The server reaches NexKit's engine at Ai:EngineUrl with the client it shares with the agent host, see docs/reference/authoring-request-engine.md#the-calls.
-// No route calls the engine yet, and nothing calls it at start or in a health check. A bad setting stops the start, and its error never quotes the value.
+// Studio's authoring request routes call it for a request that has a state document, and nothing calls it at start or in a health check. A bad setting
+// stops the start, and its error never quotes the value.
 var engineSettings = EngineSettings.Load(builder.Configuration);
 builder.Services.AddSingleton(engineSettings);
 // A call to the engine follows no redirect.

@@ -7,6 +7,7 @@ using Axis.Configuration.Packages;
 using Axis.Configuration.Storage;
 using Axis.Core.Tenancy;
 using Axis.Data.Audit;
+using Axis.Data.Engine;
 using Axis.Data.Profiles;
 using Axis.Data.Records;
 using Axis.Data.Storage;
@@ -41,7 +42,10 @@ namespace Axis.Server.Studio;
 /// keeps the comment as a <c>changeRequest</c> step, sets the round to 0, clears the agent host's claim and moves the request to <c>working</c>.
 /// <c>retry</c> takes no body and answers 409 unless the request is <c>ready</c> with a draft whose newest accept failed with <c>AXC0377</c>, a conflict. It
 /// clears the draft, sets the round to 0, clears the agent host's claim, stores a <c>retry</c> step with no comment and moves the request to <c>working</c>.
-/// They answer 200 with the request. Problem titles never contain text from the request. The drop erases the stored refresh
+/// They answer 200 with the request. For a request with an engine state document, the same five routes (never accept) send the events of
+/// <c>docs/reference/authoring-request-engine.md#events</c> after the same checks, and commit the engine's next document with the derived columns, the step row
+/// and the audit record in one transaction. They answer 409 when the document's revision moved while the engine answered, and 503
+/// (<c>temporarily-unavailable</c>) when the engine fails or refuses, and write nothing. Problem titles never contain text from the request. The drop erases the stored refresh
 /// token, and no answer carries it. <c>POST .../{id}/accept</c> takes no body and runs the same checks, then answers 409 for a request that is not
 /// <c>ready</c> or has no draft, and 409 for a draft that already has an accept queued or running. Otherwise it stores an <c>accept</c> publish request
 /// for the draft with the client <c>studio</c> and answers 202 with that request and a <c>Location</c> for <c>GET .../requests/{id}</c>. The accept writes the draft as a revision, so over the <c>storage</c> quota it is refused before any of these checks, as a save is, see
@@ -113,23 +117,23 @@ internal static class StudioAuthoringRequestEndpoints
         endpoints.MapGet("/api/studio/apps/{application}/authoring-requests/{id}", GetAsync);
         endpoints.MapGet("/api/studio/apps/{application}/authoring-requests/{id}/diff", DiffAsync);
         endpoints.MapPost("/api/studio/apps/{application}/authoring-requests/{id}/approve",
-            (string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database) =>
-                ChangeAsync(Action.Approve, application, id, httpContext, options, database));
+            (string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database, EngineClient engine, EngineSettings engineSettings, TimeProvider time) =>
+                ChangeAsync(Action.Approve, application, id, httpContext, options, database, engine, engineSettings, time));
         endpoints.MapPost("/api/studio/apps/{application}/authoring-requests/{id}/change-plan",
-            (string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database) =>
-                ChangeAsync(Action.ChangePlan, application, id, httpContext, options, database));
+            (string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database, EngineClient engine, EngineSettings engineSettings, TimeProvider time) =>
+                ChangeAsync(Action.ChangePlan, application, id, httpContext, options, database, engine, engineSettings, time));
         endpoints.MapPost("/api/studio/apps/{application}/authoring-requests/{id}/request-changes",
-            (string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database) =>
-                ChangeAsync(Action.RequestChanges, application, id, httpContext, options, database));
+            (string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database, EngineClient engine, EngineSettings engineSettings, TimeProvider time) =>
+                ChangeAsync(Action.RequestChanges, application, id, httpContext, options, database, engine, engineSettings, time));
         endpoints.MapPost("/api/studio/apps/{application}/authoring-requests/{id}/retry",
-            (string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database) =>
-                ChangeAsync(Action.Retry, application, id, httpContext, options, database));
+            (string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database, EngineClient engine, EngineSettings engineSettings, TimeProvider time) =>
+                ChangeAsync(Action.Retry, application, id, httpContext, options, database, engine, engineSettings, time));
         endpoints.MapPost("/api/studio/apps/{application}/authoring-requests/{id}/drop",
-            (string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database) =>
-                ChangeAsync(Action.Drop, application, id, httpContext, options, database));
+            (string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database, EngineClient engine, EngineSettings engineSettings, TimeProvider time) =>
+                ChangeAsync(Action.Drop, application, id, httpContext, options, database, engine, engineSettings, time));
         endpoints.MapPost("/api/studio/apps/{application}/authoring-requests/{id}/accept",
-            (string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database) =>
-                ChangeAsync(Action.Accept, application, id, httpContext, options, database)).WithStorageQuota();
+            (string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database, EngineClient engine, EngineSettings engineSettings, TimeProvider time) =>
+                ChangeAsync(Action.Accept, application, id, httpContext, options, database, engine, engineSettings, time)).WithStorageQuota();
     }
 
     private static async Task<IResult> SendAsync(
@@ -531,7 +535,15 @@ internal static class StudioAuthoringRequestEndpoints
 
     // The author's checks come before the body and the state, so a person who may not act learns nothing about either.
     private static async Task<IResult> ChangeAsync(
-        Action action, string application, string id, HttpContext httpContext, StudioOptions options, TenantDatabase database)
+        Action action,
+        string application,
+        string id,
+        HttpContext httpContext,
+        StudioOptions options,
+        TenantDatabase database,
+        EngineClient engine,
+        EngineSettings engineSettings,
+        TimeProvider time)
     {
         var (folder, refusal) = await StudioEndpoints.FindFolderAsync(application, httpContext, options);
         if (folder is null)
@@ -583,8 +595,11 @@ internal static class StudioAuthoringRequestEndpoints
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
         string? state = null;
         Guid? draftId = null;
+        string? document = null;
+        long revision = 0;
+        var requestAsksAutoAccept = false;
         await using (var lockRow = new NpgsqlCommand(
-            "SELECT state, draft_id FROM axis.authoring_requests WHERE id = @id FOR UPDATE", connection, transaction))
+            "SELECT state, draft_id, engine_state::text, engine_revision, auto_accept FROM axis.authoring_requests WHERE id = @id FOR UPDATE", connection, transaction))
         {
             lockRow.Parameters.AddWithValue("id", requestId);
             await using var reader = await lockRow.ExecuteReaderAsync(cancellationToken);
@@ -592,6 +607,9 @@ internal static class StudioAuthoringRequestEndpoints
             {
                 state = reader.GetString(0);
                 draftId = reader.IsDBNull(1) ? null : reader.GetGuid(1);
+                document = reader.IsDBNull(2) ? null : reader.GetString(2);
+                revision = reader.GetInt64(3);
+                requestAsksAutoAccept = reader.GetBoolean(4);
             }
         }
 
@@ -621,6 +639,16 @@ internal static class StudioAuthoringRequestEndpoints
         if (action == Action.Accept)
         {
             return await AcceptAsync(application, applicationId, draftId!.Value, name: manifest.Name ?? application, user, connection, transaction, cancellationToken);
+        }
+
+        if (document is not null)
+        {
+            // The document path reads under the lock above and releases it before the engine answers, so the row is free for the agent host meanwhile.
+            var applicationAllowsAutoAccept = await StudioSettingsEndpoints.ReadAutoAcceptAsync(connection, transaction, applicationId, cancellationToken);
+            await transaction.RollbackAsync(cancellationToken);
+            return await ChangeWithEngineAsync(
+                action, application, applicationId, requestId, user, comment, document, revision, applicationAllowsAutoAccept, requestAsksAutoAccept,
+                connection, engine, engineSettings, time, cancellationToken);
         }
 
         switch (action)
@@ -661,24 +689,96 @@ internal static class StudioAuthoringRequestEndpoints
         return Results.Ok(await ReadAsync(connection, requestId, applicationId, application, steps: false, user.DisplayName, cancellationToken));
     }
 
+    // The change of a request that has an engine state document, see docs/reference/authoring-request-engine.md#events. The checks and the lock are
+    // done and released. The route sends its events, then commits the engine's answer, fenced by the revision it read, with its step row, its audit record and
+    // approved_at in one transaction. The engine's actions stay in the document for the agent host's turns, so the claim and the draft are not touched.
+    private static async Task<IResult> ChangeWithEngineAsync(
+        Action action,
+        string application,
+        Guid applicationId,
+        Guid requestId,
+        CurrentUserResponse user,
+        string? comment,
+        string document,
+        long revision,
+        bool applicationAllowsAutoAccept,
+        bool requestAsksAutoAccept,
+        NpgsqlConnection connection,
+        EngineClient engine,
+        EngineSettings engineSettings,
+        TimeProvider time,
+        CancellationToken cancellationToken)
+    {
+        var kind = action switch
+        {
+            Action.Approve => StudioAuthoringRequestEngine.Event.Approve,
+            Action.ChangePlan => StudioAuthoringRequestEngine.Event.ChangePlan,
+            Action.RequestChanges => StudioAuthoringRequestEngine.Event.RequestChanges,
+            Action.Retry => StudioAuthoringRequestEngine.Event.Retry,
+            _ => StudioAuthoringRequestEngine.Event.Drop,
+        };
+
+        string next;
+        try
+        {
+            next = await StudioAuthoringRequestEngine.StepAsync(
+                engine, engineSettings, time, kind, requestId, user.Id, document, applicationAllowsAutoAccept, requestAsksAutoAccept, cancellationToken);
+        }
+        catch (EngineCallException)
+        {
+            return EngineUnavailable();
+        }
+
+        IReadOnlyList<EngineStepRow> steps = action switch
+        {
+            Action.ChangePlan => [new EngineStepRow("planChange", InputSummary: comment)],
+            Action.RequestChanges => [new EngineStepRow("changeRequest", InputSummary: comment)],
+            Action.Retry => [new EngineStepRow("retry")],
+            _ => [],
+        };
+        await using var commit = await connection.BeginTransactionAsync(cancellationToken);
+        bool committed;
+        try
+        {
+            committed = await AuthoringRequestEngineCommits.CommitAsync(connection, commit, requestId, revision, next, steps, cancellationToken);
+        }
+        catch (ArgumentException)
+        {
+            // The commit throws before it writes, so an answer that cannot be stored changes nothing.
+            await commit.RollbackAsync(cancellationToken);
+            return EngineUnavailable();
+        }
+
+        if (!committed)
+        {
+            await commit.RollbackAsync(cancellationToken);
+            return StudioEndpoints.Problem(ProblemTypes.StateConflict, "The request changed while this was sent. Reload it and try again.");
+        }
+
+        switch (action)
+        {
+            case Action.Approve:
+                await ExecuteAsync(
+                    "UPDATE axis.authoring_requests SET approved_at = now() WHERE id = @id", connection, commit, requestId, cancellationToken);
+                await AppendAuditAsync(commit, user.Id, AuditActions.AuthoringRequestApproved, applicationId, requestId, cancellationToken);
+                break;
+            case Action.Drop:
+                await AppendAuditAsync(commit, user.Id, AuditActions.AuthoringRequestDropped, applicationId, requestId, cancellationToken);
+                break;
+        }
+
+        await commit.CommitAsync(cancellationToken);
+        return Results.Ok(await ReadAsync(connection, requestId, applicationId, application, steps: false, user.DisplayName, cancellationToken));
+    }
+
+    // The engine failed, refused the event or answered what cannot be stored. Nothing was written, and the title quotes nothing from the request.
+    private static IResult EngineUnavailable() =>
+        StudioEndpoints.Problem(ProblemTypes.TemporarilyUnavailable, "The request could not be changed now. Try again in a moment.");
+
     // A finished step of the given kind that holds the author's comment, if any, after the request's last step.
     private static async Task InsertCommentStepAsync(
-        string kind, NpgsqlConnection connection, NpgsqlTransaction transaction, Guid requestId, string? comment, CancellationToken cancellationToken)
-    {
-        await using var step = new NpgsqlCommand(
-            """
-            INSERT INTO axis.authoring_request_steps (id, request_id, ordinal, kind, input_summary, finished_at)
-            SELECT @step, @id, coalesce(max(ordinal), 0) + 1, @kind, @comment, now()
-            FROM axis.authoring_request_steps WHERE request_id = @id
-            """,
-            connection,
-            transaction);
-        step.Parameters.AddWithValue("step", Guid.CreateVersion7());
-        step.Parameters.AddWithValue("id", requestId);
-        step.Parameters.AddWithValue("kind", kind);
-        step.Parameters.AddWithValue("comment", (object?)comment ?? DBNull.Value);
-        await step.ExecuteNonQueryAsync(cancellationToken);
-    }
+        string kind, NpgsqlConnection connection, NpgsqlTransaction transaction, Guid requestId, string? comment, CancellationToken cancellationToken) =>
+        await AuthoringRequestEngineCommits.InsertStepAsync(connection, transaction, requestId, new EngineStepRow(kind, InputSummary: comment), cancellationToken);
 
     // Queues the accept of the request's draft. It changes no authoring request: the publisher moves the request to accepted when the accept succeeds.
     private static async Task<IResult> AcceptAsync(

@@ -134,6 +134,13 @@ an accept, which [accepting](#accepting) describes.
   [`storage` quota](tenant-quotas.md#refusals) is refused with the quota's `403` before these checks,
   as a save is, because it writes the draft as a revision. A drop is not, so the author can still end
   the request.
+- **A request with a state document.** After the same checks, approve, change plan, request changes, retry and
+  drop send their [events](authoring-request-engine.md#events) to the engine, and accept still does not. The route
+  stores the engine's next document, the `state`, `round` and `tokens` columns, its step row and its audit record in one
+  transaction, and carries out none of the engine's actions. Approve also sets `approved_at`. It answers `409` when
+  another write moved the request's document while the engine answered, and `503` (`temporarily-unavailable`) when the
+  engine cannot be reached or refuses the event. Neither writes anything. A request without a document moves as the
+  table says.
 - **Order of checks with an own key** _(planned for M35)_. A send checks the session (`401`), the author role
   (`403`), the tenant's AI authoring setting (`403` when it is off), the application (`404`), its manifest `id`
   (`409`), the content type (`415`) and the body (`400`). It then checks that the author is connected, by the rule of [AI status](#routes) (`409`),
