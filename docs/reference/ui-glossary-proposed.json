@@ -619,6 +619,13 @@
       "vi": "kết nối AI",
       "status": "proposed",
       "note": "A person's provider, endpoint and secret that their AI requests run on."
+    },
+    {
+      "concept": "AI authoring",
+      "en": "AI authoring",
+      "vi": "Dùng AI trong Studio",
+      "status": "proposed",
+      "note": "The tenant setting that lets authors send AI requests in Studio, on the users page."
     }
   ]
 }
