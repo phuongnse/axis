@@ -15,6 +15,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\Axis.Configuration.Tests\JsonAssert.cs" Link="JsonAssert.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Axis.Agent\Axis.Agent.csproj" />
   </ItemGroup>
 

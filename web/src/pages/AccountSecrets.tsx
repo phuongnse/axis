@@ -13,7 +13,7 @@ import { EventTime } from '../platform/EventTime'
 import { fillText } from '../platform/fillText'
 import { formatValue } from '../platform/formatValue'
 import { addOwnSecret, changeOwnSecret, fetchOwnSecrets, removeOwnSecret, type OwnSecret } from '../platform/ownSecrets'
-import { SectionPart, SectionParts } from '../platform/SectionParts'
+import { MessageBlock, SectionPart, SectionParts } from '../platform/SectionParts'
 import { recordPageSize } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
@@ -265,7 +265,7 @@ function SecretDialog({ name, onSaved, onCancel }: { name?: string; onSaved: () 
 /** The confirmation of Remove. A failed remove keeps it open with an error above its body. */
 function RemoveDialog({ name, onRemoved, onCancel }: { name: string; onRemoved: () => void; onCancel: () => void }) {
   const t = useText()
-  const { size, spacing } = useDesignTokens()
+  const { size } = useDesignTokens()
   const [busy, setBusy] = useState(false)
   const [failed, setFailed] = useState(false)
 
@@ -304,11 +304,11 @@ function RemoveDialog({ name, onRemoved, onCancel }: { name: string; onRemoved: 
       }
       onCancel={onCancel}
     >
-      {failed && (
-        <div style={{ marginBottom: spacing.md }}>
+      <MessageBlock>
+        {failed && (
           <AxisAlert data-testid="secret-remove-error" kind="error" message={t('shell.account.secrets.removeFailed')} />
-        </div>
-      )}
+        )}
+      </MessageBlock>
       <Typography.Text>{t('shell.account.secrets.removeBody')}</Typography.Text>
     </Modal>
   )

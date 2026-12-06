@@ -119,8 +119,8 @@ test('the administrator disables an account on the users page, its next sign-in 
       await main.getByRole('searchbox', { name: text('shell.table.search'), exact: true }).fill(memberEmail)
       await adminPage.keyboard.press('Enter')
       const row = main.getByRole('row').filter({ hasText: memberEmail })
-      // The list before the search holds the member too, so wait until the search left only the header and the member.
-      await expect(main.getByRole('row')).toHaveCount(2)
+      // The list before the search holds the member too, so wait until the search left only the header and the member of the people table.
+      await expect(adminPage.getByTestId('users-people').getByRole('row')).toHaveCount(2)
       await expect(row).toHaveCount(1)
       return row
     }

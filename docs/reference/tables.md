@@ -69,7 +69,7 @@ be kept right.
     the [users page](platform-pages.md#export-data-and-usage). The DNS records of a host request dialog have none too.
     A [reference lookup](form-widget.md#lookup) on a target with no display field has none. The cell console's job
     table, on a tenant's view and in Create a tenant, has none, see [the cell console](cell-console.md).
-  - **The package runners table** _(planned for M37, #3996)_. The [users page](platform-pages.md#package-runners)'s
+  - **The package runners table**. The [users page](platform-pages.md#package-runners)'s
     Package runners table has none.
 - **A column of numbers.** `numberColumn` in `web/src/platform/numberColumn.ts` puts a column of numbers on the
   right in digits of equal width. The `table` widget, a child collection's table, the users page's quota table and the

@@ -43,6 +43,8 @@ public sealed class AiSettingsTests : IDisposable
         { "request-token-budget-text", "Ai:RequestTokenBudget" },
         { "request-timeout-zero", "Ai:RequestTimeout" },
         { "request-timeout-text", "Ai:RequestTimeout" },
+        { "engine-url-relative", "Ai:EngineUrl" },
+        { "engine-url-scheme", "Ai:EngineUrl" },
     };
 
     [Theory]
@@ -114,6 +116,12 @@ public sealed class AiSettingsTests : IDisposable
             case "request-timeout-text":
                 values["Ai:RequestTimeout"] = "half-an-hour-value";
                 break;
+            case "engine-url-relative":
+                values["Ai:EngineUrl"] = "engine-host-value:8080/path";
+                break;
+            case "engine-url-scheme":
+                values["Ai:EngineUrl"] = "ftp://engine-host-value:8080";
+                break;
             default:
                 throw new ArgumentOutOfRangeException(nameof(scenario), scenario, null);
         }
@@ -122,10 +130,20 @@ public sealed class AiSettingsTests : IDisposable
 
         var text = exception.ToString();
         Assert.Contains($"'{setting}'", text, StringComparison.Ordinal);
-        foreach (var secret in new[] { BadKind, ModelId, keyFile, missingFile, _folder, "host-key.pem", Key, "other-binding-name", "lots-of-tokens", "70707.5", "half-an-hour-value", "-4242", "three-rounds" })
+        foreach (var secret in new[] { BadKind, ModelId, keyFile, missingFile, _folder, "host-key.pem", Key, "other-binding-name", "lots-of-tokens", "70707.5", "half-an-hour-value", "-4242", "three-rounds", "engine-host-value" })
         {
             Assert.DoesNotContain(secret, text, StringComparison.Ordinal);
         }
+    }
+
+    [Fact]
+    public void The_engine_url_defaults_to_the_compose_service_and_takes_an_absolute_http_or_https_url()
+    {
+        Assert.Equal(new Uri("http://engine:8080"), AiSettings.Load(Configure(new Dictionary<string, string?>())).EngineUrl);
+        Assert.Equal(new Uri("http://engine:8080"), AiSettings.DefaultEngineUrl);
+        Assert.Equal(new Uri("http://engine:8080"), AiSettings.Load(Configure(new Dictionary<string, string?> { ["Ai:EngineUrl"] = " " })).EngineUrl);
+        Assert.Equal(new Uri("http://127.0.0.1:8080"), AiSettings.Load(Configure(new Dictionary<string, string?> { ["Ai:EngineUrl"] = "http://127.0.0.1:8080" })).EngineUrl);
+        Assert.Equal(new Uri("https://engine.example.com/"), AiSettings.Load(Configure(new Dictionary<string, string?> { ["Ai:EngineUrl"] = "https://engine.example.com" })).EngineUrl);
     }
 
     [Fact]

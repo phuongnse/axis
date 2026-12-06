@@ -27,6 +27,7 @@ import { usePlatform } from './context'
 import { InviteUserModal } from './InviteUserModal'
 import { NotFoundPage } from './NotFoundPage'
 import { TenantApplicationPackagesSection } from './TenantApplicationPackagesSection'
+import { TenantPackageRunnersSection } from './TenantPackageRunnersSection'
 import { TenantExportSection } from './TenantExportSection'
 import { TenantHostsSection } from './TenantHostsSection'
 import { TenantModelKeySection } from './TenantModelKeySection'
@@ -260,6 +261,7 @@ export function UsersPage() {
               children: (
                 <SectionParts>
                   <AxisTable<UserListItem>
+                    testId="users-people"
                     rowKey={(row) => row.id}
                     dataSource={list.items}
                     emptyText={t('shell.users.empty')}
@@ -303,6 +305,7 @@ export function UsersPage() {
                   <TenantHostsSection />
                   <TenantModelKeySection />
                   <TenantApplicationPackagesSection />
+                  <TenantPackageRunnersSection />
                 </SectionParts>
               ),
             },
