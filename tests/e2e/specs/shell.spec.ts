@@ -152,10 +152,8 @@ test('switching the locale changes the texts and survives a reload', async ({ pa
   await chooseLanguage(page, 'shell.locale.vi')
 
   await expect(page.getByRole('main').getByText('Bạn đã đăng xuất', { exact: true })).toBeVisible()
-  await expect(page.getByRole('contentinfo')).not.toContainText('Trạng thái máy chủ')
   await page.reload()
   await expect(page.getByRole('main').getByText('Bạn đã đăng xuất', { exact: true })).toBeVisible()
-  await expect(page.getByRole('contentinfo')).not.toContainText('Trạng thái máy chủ')
   await expectChosen(page, 'shell.locale.vi', 'Ngôn ngữ và giao diện')
 })
 
@@ -316,27 +314,12 @@ test('the platform site has no sidebar and no collapse button', async ({ page })
   await expect(page.getByRole('button', { name: /navigation$/ })).toHaveCount(0)
 })
 
-test('the footer shows the version only to a signed-in person', async ({ page }) => {
-  const year = new Date().getFullYear()
-  await page.goto('/?signedOut')
-  const footer = page.getByRole('contentinfo')
-  await expect(footer).toContainText(`© ${year} Axis`)
-  await expect(footer).not.toContainText('Server status')
-  await expect(footer.getByText(/^v\S+$/)).toHaveCount(0)
-
-  await useSession(page, 'requester')
-  await page.goto('/')
-
-  await expect(footer).toContainText(`© ${year} Axis`)
-  await expect(footer.getByText(/^v\S+$/)).toHaveCount(1)
-})
-
-test('the footer ends with the Legal landmark that holds a Licences link', async ({ page }) => {
+test('the sign-in card ends with the Legal landmark that holds a Licences link', async ({ page }) => {
   await page.goto('/?signedOut')
 
-  const footer = page.getByRole('contentinfo')
-  await expect(footer).toContainText(`© ${new Date().getFullYear()} Axis`)
-  const legal = footer.getByRole('navigation', { name: text('shell.legal.label'), exact: true })
+  const legal = page
+    .getByTestId('card-page-legal')
+    .getByRole('navigation', { name: text('shell.legal.label'), exact: true })
   await expect(legal.getByRole('link', { name: text('shell.legal.licences'), exact: true })).toHaveAttribute(
     'href',
     '/licences',

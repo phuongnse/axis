@@ -13,7 +13,6 @@ import { ReadOnlyBanner } from './ReadOnlyBanner'
 import { PreferencesMenu } from './PreferencesMenu'
 import { sizeTokens } from './designTokens'
 import { isLicencesPath } from './shellLegalLinks'
-import { ShellFooter } from './ShellFooter'
 import { ShellNavigation } from './ShellNavigation'
 import { ContentInsetContext } from './contentInsetContext'
 import { ShellAsideContext } from './shellAsideContext'
@@ -64,7 +63,7 @@ interface ShellProps {
   onLocaleChange: (locale: string) => void
   /** Where the notification bell reads, set on an application site and, for an administrator, on the platform site. Without it the header has no bell. */
   notifications?: { path: string; sitePath: string }
-  /** The privacy and terms links the footer shows, from the site the shell shows. */
+  /** The privacy and terms links the account menu shows, from the site the shell shows. */
   legal?: SiteLegal | null
   /**
    * Who the account button shows when the shell has no tenant user, such as the cell console's operator. The header then has no app
@@ -100,10 +99,9 @@ function activeNavigationKey(navigation: readonly NavigationItem[], pathname: st
  * and the sidebar's navigation stays under it with a scroll of its own. A site with two or more navigation entries
  * has a sidebar of labels that collapses to a strip of icons. A page can claim the sidebar with `ShellSidebar` and
  * draw its own navigation there, even on a one-page site, and then the page gets the tighter workspace padding.
- * A page can claim a column on the right with `ShellAside`, as wide as the panel it holds, beside the content column, from under the header to the footer. At narrow width the column is the window's width and stacks under the content column.
- * A page draws a bar at the foot of the content column with `ShellBarSlot`, which sticks to the window's foot and rests above the footer.
- * A footer runs under the page, with the copyright at the start and the legal links at the end. Without a sidebar it
- * runs across the bottom. Beside one it runs under the content column only, so the sidebar reaches the bottom of the window.
+ * A page can claim a column on the right with `ShellAside`, as wide as the panel it holds, beside the content column, from under the header. At narrow width the column is the window's width and stacks under the content column.
+ * A page draws a bar at the foot of the content column with `ShellBarSlot`, which sticks to the window's foot.
+ * The shell draws no footer: the account menu holds the legal links, see `UserMenu`.
  * The page area draws on `surface`, flush with the frame, and text with no colour of its own takes `text` of the mode,
  * see docs/reference/shell.md#layout.
  * Ant Design components and dayjs follow the locale. At narrow width, below
@@ -345,10 +343,8 @@ export function Shell({
               </div>
             )}
           </Layout>
-          {sidebar && <ShellFooter legal={legal} />}
         </Layout>
       </Layout>
-      {!sidebar && <ShellFooter legal={legal} />}
     </Layout>
   )
   const content = waiting ? null : termsPage ? (

@@ -25,7 +25,7 @@ export interface JsonViewProps {
 /** What the owner of a JSON view can ask it to do. */
 export type JsonViewHandle = CodeEditorHandle
 
-/** A code editor for a resource's JSON that fills the window down to the shell footer and checks the text as it is typed. */
+/** A code editor for a resource's JSON that fills the window down to its foot and checks the text as it is typed. */
 export default function JsonView({ label, value, onChange, boundary, kind, onProblems, ref }: JsonViewProps) {
   const t = useText()
   const latest = useRef({ kind, t })

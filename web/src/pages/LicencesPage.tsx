@@ -2,6 +2,7 @@ import { Flex, Input, Typography } from 'antd'
 import { AxisAlert } from '../platform/AxisAlert'
 import { useEffect, useMemo, useState } from 'react'
 import { fetchAboutVersion } from '../platform/about'
+import { fillText } from '../platform/fillText'
 import { AxisTable, type AxisColumn } from '../platform/AxisTable'
 import {
   axisLicenceUrl,
@@ -15,6 +16,7 @@ import { PageLayout } from '../platform/PageLayout'
 import { SectionPart, SectionParts } from '../platform/SectionParts'
 import { recordPageSize } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
+import { useDesignTokens } from '../platform/themeMode'
 import { useTableView } from '../platform/useTableView'
 
 const noParameters: string[] = []
@@ -23,10 +25,12 @@ const noParameters: string[] = []
  * The open source licences page, open without signing in. It names Axis's licence and links its text and Axis's source, which
  * points at the commit when the server's version names one. Below, the npm and NuGet packages Axis ships sit in two lists, one
  * above the other, that one search box filters by name or licence. Each list has a Filter of its own, kept in the address as
- * `npm.` and `nuget.`, see docs/reference/tables.md#tables. Only a signed-in person sees versions.
+ * `npm.` and `nuget.`, see docs/reference/tables.md#tables. Only a signed-in person sees versions: the packages' and the
+ * server's, which a muted line beside the links names, see docs/reference/legal.md#open-source-licences.
  */
 export function LicencesPage() {
   const t = useText()
+  const { colour } = useDesignTokens()
   const [licences, setLicences] = useState<Licences>()
   const [version, setVersion] = useState<string | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
@@ -67,6 +71,11 @@ export function LicencesPage() {
         <a href={sourceUrl(version)} target="_blank" rel="noreferrer">
           {t('shell.licences.source')}
         </a>
+        {version !== null && (
+          <Typography.Text data-testid="licences-server-version" style={{ color: colour.textMuted }}>
+            {fillText(t('shell.licences.serverVersion'), { version })}
+          </Typography.Text>
+        )}
       </Flex>
       {loadFailed && <AxisAlert data-testid="licences-error" kind="error" message={t('shell.licences.loadFailed')} />}
       {licences && (

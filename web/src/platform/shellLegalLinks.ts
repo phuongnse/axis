@@ -36,7 +36,7 @@ export function shellLegalActions(legal: SiteLegal | null | undefined, pathname:
 }
 
 /**
- * The legal line of the shell: Privacy and Terms when `legal` gives their addresses, and Licences always. The footer and the
+ * The legal line of a page that signs a person in or up: Privacy and Terms when `legal` gives their addresses, and Licences always. The sign-in card and the
  * acceptance page for the operator's new terms share it, see docs/reference/legal.md#legal-line.
  */
 export function useShellLegalLinks(legal?: SiteLegal | null): LegalLinks {

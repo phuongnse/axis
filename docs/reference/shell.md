@@ -1,7 +1,7 @@
 # Shell and home page
 
 The shell is the frame the SPA draws around every page of every site, the platform site and
-application sites alike: a header, the site's navigation, the page's header and a footer. The platform
+application sites alike: a header, the site's navigation and the page's header. The platform
 home page is the first page a person sees, and a person with no session goes to sign-in from it. This
 page holds the rules of both. The routes, the site endpoints and the widgets are in
 [frontend](frontend.md), and sign-in and the session in [security](security.md#sign-in-and-the-session).
@@ -68,7 +68,7 @@ their own controls where they expect them.
   [Studio workspace](studio-workspace.md#workspace). The sidebar and its collapse button show even on a
   one-page site.
 - **One side panel frame.** Every page draws its side panel in `SidePanel`, in a column on the right
-  from under the header to the footer. One shows at a time, so opening one, such as the problems panel or the Ask AI
+  from under the header. One shows at a time, so opening one, such as the problems panel or the Ask AI
   request panel, closes the other. It holds details or tools for what is chosen, while the page stays in use. A part of
   what the page edits opens in the panel, and a short task that stands alone is a dialog, as
   [opening things](actions-and-controls.md#opening-things) says. Its handle is the one [handle on a rule](#layout). It takes the
@@ -111,8 +111,8 @@ their own controls where they expect them.
 - **Scrolling.** The page keeps the browser's own scroll. The header stays at the top and a compact
   band stays under it. The sidebar's background runs the page's height, while its navigation stays
   under the header with a scroll of its own. That scroll stops at its end, as
-  [scroll areas](actions-and-controls.md#scroll-areas) say. A regular band and the footer scroll with the
-  page. The page declares its colour scheme, so every scrollbar, the page's and the sidebar's, follows the mode.
+  [scroll areas](actions-and-controls.md#scroll-areas) say. A regular band scrolls with the page. The page declares its
+  colour scheme, so every scrollbar, the page's and the sidebar's, follows the mode.
 - **Each region scrolls on its own** _(planned, #5065)_. The window does not scroll, and the shell is as tall as the
   window. The header stays at the top. Under it each region scrolls in a frame of its own, with its scrollbar at
   its own edge: the sidebar's menu, the page's frame and the side panel. So a scrollbar always stands beside what
@@ -170,29 +170,16 @@ their own controls where they expect them.
   pointer or a drag. `ResizeHandle` draws it.
 - **Action bar** _(planned for M35)_. A page's action bar sits at the foot of the page area.
 - **The bar slot.** The save bar and a Studio request's guide draw in the shell's bar slot, `ShellBarSlot`, in the
-  content column right above the footer. The slot sticks to the window's foot while the page scrolls and rests above
-  the footer at the page's end, so a bar never covers the footer. Outside a shell, as in a widget preview, a bar draws
-  in place. See the [save bar](studio-resource-form.md#save-bar).
+  content column. The slot sticks to the window's foot while the page scrolls, so a bar stays in reach. Outside a shell,
+  as in a widget preview, a bar draws in place. See the [save bar](studio-resource-form.md#save-bar).
 - **The page's frame holds the save bar** _(planned, #5065)_. The page's frame holds the page and the bar slot at its foot,
   so the save bar stays at the frame's foot while the page scrolls.
 - **No link back**. A page has no link back, because the navigation and the browser lead back. A record's
   page whose record does not exist keeps one link to its list, see [routing](frontend.md#routing).
-- **Footer.** A slim footer on `surface` with a `borderSubtle` rule above it, with `spacing-xs`
-  padding above and below and `spacing-lg` at its sides, and its text in `textMuted`. Without a
-  sidebar it runs the full width under the page. Beside a sidebar it sits under the content column
-  only, so the sidebar runs to the bottom of the window and is never pushed up by it. It holds the
-  [legal line](legal.md#legal-line): the copyright "© <year> Axis" on the left and the legal links on
-  the right, from the `legal` of the site the shell shows, see [legal settings](legal.md#legal-settings).
-  It shows no server status, and a page that cannot reach the server says so where it fails.
-- **No footer** _(planned, #5065)_. The shell has no footer, so no row of the window is kept for one, and it shows no copyright
+- **No footer**. The shell has no footer, so no row of the window is kept for one, and it shows no copyright
   and no version. App shells such as Gmail, Slack or Jira show no footer, and a footer at the end of the page's scroll
   would span only the page's column. The legal links are in the [account button](#account-button) for a signed-in
   person, see the [legal line](legal.md#legal-line).
-- **Version.** A signed-in person also sees the server's version in the footer, after the copyright.
-  An anonymous visitor never sees it, because it tells an attacker which known weaknesses to try.
-- **The version as an item of its own**. The version stands beside the copyright as
-  an item of its own, "v0.1.0", never joined to it by a separator, see
-  [text](actions-and-controls.md#text).
 
 ## Navigation icons
 
@@ -374,8 +361,8 @@ Axis shows a card only where going straight to sign-in would loop or surprise. I
 provider's frame: the organization's mark and name above one card in the middle of the page, or Axis
 while the organization is not known, see [theme](identity-provider.md#theme). A tenant has no name until
 `tenant create` takes one, see [realms](identity-provider.md#realms). The [card page](shared-widgets.md#which-widget)
-draws the card, as wide as the `small` dialog size token. It leaves out the language menu and the legal line, because
-the shell's header and footer have them. The card is on `surface` with a
+draws the card, as wide as the `small` dialog size token. It leaves out the language menu, because
+the shell's header has it, and it ends in the [legal line](#the-sign-in-card). The card is on `surface` with a
 `borderSubtle` border, `radius-base` corners and `spacing-xl` padding. The header shows no second Sign in
 button there, and nothing starts sign-in until the person clicks the card's button. A signed-in person
 who opens any of these addresses sees the launcher.
@@ -390,8 +377,9 @@ Starting sign-in at once after a failure would loop, as the identity provider's 
 The warning is an alert that screen readers announce, with the platform text `shell.home.signInFailed` or
 `shell.home.signInDeclined`. The card's button returns to `/` after sign-in, never to any of these
 addresses.
-- **The legal line under the card** _(planned, #5065)_. The card ends in the legal line, under it and as wide as it, as the
-  identity provider's card does. The shell has no footer to hold the line.
+- **The legal line under the card**. The card ends in the legal line, under it and as wide as it, as the
+  identity provider's card does. The shell has no footer to hold the line, so a signed-out person finds Privacy, Terms and
+  Licences here. Privacy and Terms are those of the site the shell shows, and there are none on the cell console's host.
 
 ### Endpoints
 
@@ -546,7 +534,8 @@ to the frame shows in every state. How previews work is in
   `connection=<id>` of the first connection in the address. They use fixtures of `GET /api/me/ai-connections` and
   `GET /api/me/secrets`, and its `POST` answers `201`.
 - **Account menu and cell console states.** The `shell` preview gains Account menu, the platform site
-  with its account menu open, and Cell console and Cell console operator menu. The last two show the cell console's host,
+  with its account menu open and its Legal group holding Privacy, Terms and Licences, and Cell console and Cell console
+  operator menu. The last two show the cell console's host,
   over fixtures of `GET /api/cell/session`, `GET /api/cell` and `POST /api/cell/auth/sign-out`, which follow the answers
   in `src/Axis.Server/Cell/CellEndpoints.cs`.
 - **Users states.** The `shell` preview gains Users page, the platform's `/users`, and User page, `/users/{id}` of the

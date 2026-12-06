@@ -273,6 +273,24 @@ describe('a menu marks its current choice on the selected tint', () => {
     expect(within(menu).getByRole('link', { name: text('shell.legal.licences') })).toHaveAttribute('href', '/licences')
   })
 
+  it('lists only the entry the site sets before Licences', async () => {
+    renderInTheme(<UserMenu legal={{ privacyUrl: null, termsUrl: 'https://example.test/terms' }} />, '/account')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Requester User' }))
+    const menu = await shownMenu(text('shell.account.label'))
+    const entries = [...menu.querySelectorAll('[role="menuitem"], [role="separator"]')].map((entry) =>
+      entry.getAttribute('role') === 'separator' ? 'divider' : entry.textContent,
+    )
+    expect(entries).toEqual([
+      text('shell.account.title'),
+      'divider',
+      text('shell.legal.terms'),
+      text('shell.legal.licences'),
+      'divider',
+      text('shell.account.signOut'),
+    ])
+  })
+
   it('marks Licences on the Licences page', async () => {
     renderInTheme(<UserMenu />, '/licences')
 

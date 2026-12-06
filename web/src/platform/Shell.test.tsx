@@ -110,25 +110,12 @@ function renderShell(
   return render(shellFor(navigation, children, locale, initialEntries))
 }
 
-/** Answers the footer's GET /api/about with the version, or with 401 for nobody signed in. */
-function stubAbout(version: string | null) {
+// Nobody is signed in, so the shell draws its frame at once, as it waits for GET /api/me before it draws anything.
+beforeEach(async () => {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: string) => {
-      if (input === '/api/about') {
-        return version === null
-          ? new Response(null, { status: 401 })
-          : new Response(JSON.stringify({ version }), { status: 200 })
-      }
-      return new Response(JSON.stringify({ title: 'Not found', status: 404 }), { status: 404 })
-    }),
+    vi.fn(async () => new Response(JSON.stringify({ title: 'Not found', status: 404 }), { status: 404 })),
   )
-}
-
-// The 401 answers the footer's GET /api/about, so the footer shows no version. Nobody is signed in, so the shell
-// draws its frame at once, as it waits for GET /api/me before it draws anything.
-beforeEach(async () => {
-  stubAbout(null)
   await sharedCurrentUser(async () => null)
 })
 
@@ -993,46 +980,19 @@ describe('Shell scrolling', () => {
   })
 })
 
-describe('Shell footer', () => {
-  it('sits under the content column beside a sidebar, and not in the sidebar', () => {
+describe('Shell without a footer', () => {
+  it('draws no footer beside a sidebar', () => {
     renderShell('en', ['/'], notesNavigation)
 
-    const parent = screen.getByRole('contentinfo').parentElement!
-    expect(parent).toContainElement(screen.getByRole('main'))
-    expect(parent).not.toContainElement(document.getElementById('shell-sidebar'))
+    expect(document.querySelector('footer')).toBeNull()
+    expect(screen.queryByRole('contentinfo')).toBeNull()
   })
 
-  it('runs across the page, beside the header, on a one-page site', () => {
+  it('draws no footer on a one-page site', () => {
     renderShell('en', ['/'], notesNavigation.slice(0, 1))
 
-    expect(screen.getByRole('contentinfo').parentElement).toBe(screen.getByRole('banner').parentElement)
-  })
-
-  it('shows the version to a signed-in person', async () => {
-    stubAbout('0.1.0')
-    renderShell('en', ['/'], notesNavigation)
-
-    await waitFor(() => expect(within(screen.getByRole('contentinfo')).getByText('v0.1.0')).toBeInTheDocument())
-    expect(within(screen.getByRole('contentinfo')).getByText(`© ${new Date().getFullYear()} Axis`)).toBeInTheDocument()
-  })
-
-  it('shows no version to an anonymous visitor', async () => {
-    renderShell('en', ['/'], notesNavigation)
-
-    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/about', expect.anything()))
-    const footer = screen.getByRole('contentinfo')
-    expect(within(footer).getByText(`© ${new Date().getFullYear()} Axis`)).toBeInTheDocument()
-    expect(within(footer).queryByText(/^v\d/)).toBeNull()
-  })
-
-  it('shows the footer without a server status', async () => {
-    renderShell('en', ['/'], notesNavigation)
-
-    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/about', expect.anything()))
-    const footer = screen.getByRole('contentinfo')
-    expect(footer).toHaveTextContent(`© ${new Date().getFullYear()} Axis`)
-    expect(footer).not.toHaveTextContent(/server status/i)
-    expect(vi.mocked(fetch).mock.calls.map(([input]) => input)).not.toContain('/health/ready')
+    expect(document.querySelector('footer')).toBeNull()
+    expect(screen.queryByRole('contentinfo')).toBeNull()
   })
 })
 
@@ -1109,7 +1069,7 @@ describe('Shell account slot', () => {
 })
 
 describe('Shell bar slot', () => {
-  it('draws a bar after the page and before the footer, in a slot that sticks to the window foot', async () => {
+  it('draws a bar after the page, in a slot that sticks to the window foot', async () => {
     renderShell(
       'en',
       ['/'],
@@ -1122,7 +1082,6 @@ describe('Shell bar slot', () => {
     const main = screen.getByRole('main')
     expect(main).not.toContainElement(bar)
     expect(main.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(bar.compareDocumentPosition(screen.getByRole('contentinfo')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(bar.closest('[data-shell-bar-slot]')).toHaveStyle({ position: 'sticky', bottom: '0px' })
   })
 })

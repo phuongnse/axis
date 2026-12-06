@@ -50,7 +50,7 @@ export interface CodeEditorProps {
   original?: string
   /** Refuses the author's edits. The cursor, find and `goTo` still work. */
   readOnly?: boolean
-  /** Fills the window down to the shell footer, and stops its scroll at its end. Without it, the editor is as tall as its text. */
+  /** Fills the window down to its foot, and stops its scroll at its end. Without it, the editor is as tall as its text. */
   fill?: boolean
   /**
    * With `fill`, the element whose bottom edge ends the content that follows the editor, such as the resource editor's
