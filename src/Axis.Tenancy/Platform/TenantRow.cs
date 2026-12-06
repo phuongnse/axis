@@ -131,6 +131,12 @@ public sealed class TenantRow
     public bool ApplicationPackages { get; set; }
 
     /// <summary>
+    /// The tenant's AI authoring switch, on by default: off, a new authoring request is refused and Studio hides AI requests. See
+    /// <c>docs/reference/user-administration.md#ai-authoring</c>.
+    /// </summary>
+    public bool AiAuthoring { get; set; } = true;
+
+    /// <summary>
     /// The application the create job made the tenant with: the template id, or the name of the blank application. <c>null</c> for a
     /// tenant made outside a create job. See <c>docs/reference/tenant-lifecycle.md#routes</c>.
     /// </summary>
