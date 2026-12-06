@@ -12,7 +12,7 @@ import { OperatorTermsPage } from './OperatorTermsPage'
 import { ReadOnlyBanner } from './ReadOnlyBanner'
 import { PreferencesMenu } from './PreferencesMenu'
 import { sizeTokens } from './designTokens'
-import { licencesPath } from './shellLegalLinks'
+import { isLicencesPath } from './shellLegalLinks'
 import { ShellFooter } from './ShellFooter'
 import { ShellNavigation } from './ShellNavigation'
 import { ContentInsetContext } from './contentInsetContext'
@@ -23,7 +23,7 @@ import { SiteMark } from './SiteMark'
 import type { NavigationItem, SiteLegal } from './site'
 import { useText } from './texts'
 import { useDesignTokens, useThemeMode } from './themeMode'
-import { UserMenu } from './UserMenu'
+import { UserMenu, type AccountMenuIdentity } from './UserMenu'
 import { useNarrowWidth } from './useNarrowWidth'
 
 const headerHeight = sizeTokens.bar
@@ -66,8 +66,12 @@ interface ShellProps {
   notifications?: { path: string; sitePath: string }
   /** The privacy and terms links the footer shows, from the site the shell shows. */
   legal?: SiteLegal | null
-  /** What the header shows in place of the app switcher and the account button, such as the cell console's operator name. `null` shows nothing there. */
-  account?: ReactNode
+  /**
+   * Who the account button shows when the shell has no tenant user, such as the cell console's operator. The header then has no app
+   * switcher, and the menu has no Account. `null` shows no account button, as nobody is signed in. Leave it out for a tenant's shell,
+   * whose button reads `GET /api/me`.
+   */
+  account?: AccountMenuIdentity | null
   children: ReactNode
 }
 
@@ -104,8 +108,8 @@ function activeNavigationKey(navigation: readonly NavigationItem[], pathname: st
  * see docs/reference/shell.md#layout.
  * Ant Design components and dayjs follow the locale. At narrow width, below
  * 992 px, the navigation and the language and theme menu sit in a panel that a Menu button opens and closes, and
- * there is no sidebar. The app switcher stays in the header. A shell given `account` shows it in place of the app switcher
- * and the account button. While the tenant is read-only, a banner tops the content
+ * there is no sidebar. The app switcher stays in the header. A shell given `account` has no app switcher, and its account
+ * button shows that identity, see `UserMenu`. While the tenant is read-only, a banner tops the content
  * column on every page, see `ReadOnlyBanner`. A shell given `account` has no tenant and shows no banner.
  * A tenant's shell, one given no `account`, draws nothing until `GET /api/me` answers. While the operator's new terms wait for
  * the user, it draws `OperatorTermsPage` in place of the frame and every page, except the Licences page, see
@@ -176,7 +180,6 @@ export function Shell({
     ) : (
       <ShellNavigation entries={entries} activeKey={activeKey} collapsed={iconsOnly} />
     )
-  const hasAccount = account !== undefined
   const preferences = <PreferencesMenu locales={locales} locale={locale} onLocaleChange={onLocaleChange} />
 
   const bell = notifications && <NotificationBell path={notifications.path} sitePath={notifications.sitePath} />
@@ -195,10 +198,7 @@ export function Shell({
   }, [locale])
 
   const waiting = tenant && user === undefined && !failed
-  const termsPage =
-    tenant && user?.operatorTerms && pathname.toLowerCase().replace(/\/+$/, '') !== licencesPath
-      ? user.operatorTerms
-      : null
+  const termsPage = tenant && user?.operatorTerms && !isLicencesPath(pathname) ? user.operatorTerms : null
   // A design-system frame sets --shell-min-height to its own height, so its states fit their card.
   const frame = (
     <Layout style={{ minHeight: 'var(--shell-min-height, 100vh)' }}>
@@ -240,8 +240,8 @@ export function Shell({
         {narrow ? (
           <>
             {bell}
-            {hasAccount ? account : <AppSwitcher locale={locale} />}
-            {!hasAccount && <UserMenu />}
+            {tenant && <AppSwitcher locale={locale} />}
+            <UserMenu account={account} legal={legal} />
             <AxisButton
               ref={toggle}
               role="subtle"
@@ -256,9 +256,9 @@ export function Shell({
         ) : (
           <Flex align="center" gap={spacing.sm}>
             {bell}
-            {!hasAccount && <AppSwitcher locale={locale} />}
+            {tenant && <AppSwitcher locale={locale} />}
             {preferences}
-            {hasAccount ? account : <UserMenu />}
+            <UserMenu account={account} legal={legal} />
           </Flex>
         )}
       </Layout.Header>
@@ -311,7 +311,7 @@ export function Shell({
                   collapse the page in a column, see docs/reference/shell.md#layout. */}
           <Layout hasSider={!narrow} style={{ minWidth: 0, flexDirection: narrow ? 'column' : undefined }}>
             <Layout style={{ minWidth: 0 }}>
-              {!hasAccount && <ReadOnlyBanner locale={locale} />}
+              {tenant && <ReadOnlyBanner locale={locale} />}
               <Layout.Content style={{ background: colour.surface, padding: inset }}>
                 <ContentInsetContext.Provider value={inset}>
                   <ShellSidebarContext.Provider value={sidebarContext}>

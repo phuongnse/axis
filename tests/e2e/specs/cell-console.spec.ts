@@ -74,7 +74,7 @@ test('a platform operator signs in with a password and a code, sees the tenants 
   await submitPassword(page, 'cell-operator', 'axis')
   await submitCode(page, await liveTotp(totpSecret('cell-operator', 'axis-operators')))
   await page.waitForURL(consoleUrl)
-  await expect(page.getByTestId('cell-account')).toHaveText('Cell Operator')
+  await expect(page.getByTestId('account-menu')).toContainText('Cell Operator')
 
   await expect(page.getByTestId('cell-overview')).toBeVisible()
   await expectNoViolations(page)

@@ -15,6 +15,7 @@ import { PreferencesMenu } from './PreferencesMenu'
 import { SaveBar } from './SaveBar'
 import { PartBoundary, SectionPart, SectionParts } from './SectionParts'
 import { Shell } from './Shell'
+import type { AccountMenuIdentity } from './UserMenu'
 import { ShellNavigation } from './ShellNavigation'
 import { ShellAside } from './shellAside'
 import { ShellSidebar } from './shellSidebar'
@@ -1047,7 +1048,7 @@ describe('Shell account slot', () => {
     platformCatalog,
   ]
 
-  function renderWith(account?: ReactNode) {
+  function renderWith(account?: AccountMenuIdentity | null) {
     // This user is the one that GET /api/me answers, not the signed-out one that the file's setup settled.
     resetCurrentUser()
     vi.stubGlobal(
@@ -1084,11 +1085,25 @@ describe('Shell account slot', () => {
     expect(await screen.findByRole('button', { name: text('shell.appSwitcher.label') })).toBeInTheDocument()
   })
 
-  it('shows the account in place of the app switcher and the account button', async () => {
-    renderWith(<span data-testid="account">Ada Operator</span>)
+  it('shows the account as the account button, with no app switcher and no request for the user', async () => {
+    const signOut = vi.fn()
+    renderWith({ displayName: 'Ada Operator', signOut })
 
-    expect(await screen.findByTestId('account')).toHaveTextContent('Ada Operator')
+    expect(await screen.findByTestId('account-menu')).toHaveTextContent('Ada Operator')
     await waitFor(() => expect(fetch).not.toHaveBeenCalledWith('/api/me', expect.anything()))
+    expect(screen.queryByRole('button', { name: text('shell.appSwitcher.label') })).not.toBeInTheDocument()
+
+    await userEvent.click(screen.getByTestId('account-menu'))
+    await userEvent.click(await screen.findByRole('menuitem', { name: text('shell.account.signOut') }))
+
+    expect(signOut).toHaveBeenCalledOnce()
+  })
+
+  it('shows no account button and no app switcher with the account null', async () => {
+    renderWith(null)
+
+    expect(await screen.findByText('page')).toBeInTheDocument()
+    expect(screen.queryByTestId('account-menu')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: text('shell.appSwitcher.label') })).not.toBeInTheDocument()
   })
 })

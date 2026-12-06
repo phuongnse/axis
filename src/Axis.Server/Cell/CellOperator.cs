@@ -185,8 +185,10 @@ internal sealed class CellOperatorRoute
 }
 
 /// <summary>
-/// The endpoint metadata that marks an open route which the console host serves besides the provisioning API: the SPA's page
-/// and the two shell reads. Tenant resolution reads it and never matches paths.
+/// The endpoint metadata that marks a route which the console host serves besides the provisioning API: the SPA's page,
+/// the shell reads, and the Licences page's two reads, <c>GET /api/licences</c> and <c>GET /api/about</c>. Those two are not
+/// open: on the console host their request is authenticated through the operator's session, see
+/// <see cref="EndpointCaller.RequestScheme"/>. Tenant resolution reads the marker and never matches paths.
 /// </summary>
 internal sealed class CellConsoleRoute
 {

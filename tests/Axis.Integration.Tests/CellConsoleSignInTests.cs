@@ -250,8 +250,49 @@ public sealed class CellConsoleSignInTests(PostgreSqlFixture database, KeycloakF
         using var afterSignOut = await client.GetAsync(new Uri("/api/cell/tenants", UriKind.Relative), CancellationToken);
 
         Assert.Equal(HttpStatusCode.NoContent, withHeader.StatusCode);
+        Assert.Equal(["\"cache\", \"storage\""], withHeader.Headers.GetValues("Clear-Site-Data"));
         Assert.Equal(HttpStatusCode.Unauthorized, afterSignOut.StatusCode);
         Assert.Equal(0L, await CountSessionsAsync(platform));
+    }
+
+    [Fact]
+    public async Task The_licences_and_about_reads_on_the_console_host_answer_200_with_versions_to_an_operator_with_the_role_and_401_to_anyone_else()
+    {
+        var contentRoot = Path.Combine(Path.GetTempPath(), $"axis-cell-licences-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(contentRoot);
+        try
+        {
+            File.WriteAllText(
+                Path.Combine(contentRoot, "licences.json"),
+                """{ "npm": [ { "name": "react", "version": "19.0.0", "licence": "MIT" } ], "nuget": [] }""");
+            var (factory, _) = await StartAsync(contentRoot: contentRoot);
+            await using var _ = factory;
+            using var anonymous = CreateClient(factory, _console);
+            using var client = CreateClient(factory, _console);
+            using var other = CreateClient(factory, _console);
+
+            using var anonymousLicences = await anonymous.GetAsync(new Uri("/api/licences", UriKind.Relative), CancellationToken);
+            using var anonymousAbout = await anonymous.GetAsync(new Uri("/api/about", UriKind.Relative), CancellationToken);
+            await SignInAsync(client, "operator");
+            using var licences = await client.GetAsync(new Uri("/api/licences", UriKind.Relative), CancellationToken);
+            using var about = await client.GetAsync(new Uri("/api/about", UriKind.Relative), CancellationToken);
+            await SignInAsync(other, "stranger");
+            using var withoutRoleLicences = await other.GetAsync(new Uri("/api/licences", UriKind.Relative), CancellationToken);
+            using var withoutRoleAbout = await other.GetAsync(new Uri("/api/about", UriKind.Relative), CancellationToken);
+
+            Assert.Equal(HttpStatusCode.Unauthorized, anonymousLicences.StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, anonymousAbout.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, licences.StatusCode);
+            Assert.Contains("\"version\":\"19.0.0\"", (await licences.Content.ReadAsStringAsync(CancellationToken)).Replace(" ", "", StringComparison.Ordinal), StringComparison.Ordinal);
+            Assert.Equal(HttpStatusCode.OK, about.StatusCode);
+            Assert.False(string.IsNullOrEmpty((await about.Content.ReadFromJsonAsync<JsonElement>(CancellationToken)).GetProperty("version").GetString()));
+            Assert.Equal(HttpStatusCode.Unauthorized, withoutRoleLicences.StatusCode);
+            Assert.Equal(HttpStatusCode.Unauthorized, withoutRoleAbout.StatusCode);
+        }
+        finally
+        {
+            Directory.Delete(contentRoot, recursive: true);
+        }
     }
 
     [Fact]
@@ -453,13 +494,18 @@ public sealed class CellConsoleSignInTests(PostgreSqlFixture database, KeycloakF
         return body.GetProperty("access_token").GetString()!;
     }
 
-    private async Task<(WebApplicationFactory<Program> Factory, string Platform)> StartAsync(bool withSecret = true, string? allowedNetwork = null, bool withInternalUrl = false)
+    private async Task<(WebApplicationFactory<Program> Factory, string Platform)> StartAsync(bool withSecret = true, string? allowedNetwork = null, bool withInternalUrl = false, string? contentRoot = null)
     {
         var authority = await keycloak.StartAsync();
         var platform = await CellTestPlatform.CreateAsync(database, authority, CancellationToken);
         var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Testing");
+            if (contentRoot is not null)
+            {
+                builder.UseContentRoot(contentRoot);
+            }
+
             builder.UseTestPlatform(platform);
             builder.UseSetting("Tenancy:Source", "directory");
             builder.UseSetting("Cell:Id", "vn-1");

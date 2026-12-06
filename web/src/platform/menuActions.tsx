@@ -136,7 +136,8 @@ function entryOf(action: AxisAction, t: Text): Item {
 
 /**
  * The menu of `actions`, see docs/reference/actions-and-controls.md#menus. The choices come first, in their groups with
- * a heading and no divider between groups. Then come the other actions, behind one divider, and a destructive action
+ * a heading. A divider parts a group from an entry before it, such as Account before Legal, and none sits between
+ * adjacent groups. Then come the other actions, behind one divider, and a destructive action
  * last, behind another. A menu with a choice marks it, through the `selectedKeys` this returns. Spread the result into
  * a menu's props.
  */
@@ -159,6 +160,9 @@ export function menuOf(
     let group = groups.get(choice.groupKey)
     if (group === undefined) {
       group = { type: 'group', key: choice.groupKey, label: t(choice.groupKey), children: [] }
+      if (items.length > 0 && items.at(-1)?.type !== 'group') {
+        items.push({ type: 'divider', key: `${choice.groupKey}-divider` })
+      }
       groups.set(choice.groupKey, group)
       items.push(group as Item)
     }

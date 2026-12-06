@@ -4,7 +4,7 @@ import { AxisButton } from '../platform/AxisButton'
 import { CardPage } from '../platform/CardPage'
 import { createElement, useEffect, useId, useMemo, useState, type ReactNode } from 'react'
 import { useLocation } from 'react-router'
-import { isSignInCardAddress, startSignIn } from '../platform/api'
+import { signInCardState, startSignIn, type SignInCardState } from '../platform/api'
 import { fetchCurrentUser, type CurrentUser } from '../platform/currentUser'
 import { EmptyState } from '../platform/EmptyState'
 import { navigationIcon } from '../platform/navigationIcons'
@@ -23,17 +23,6 @@ interface Loaded {
   sites: SiteListItem[] | null | 'failed'
   /** Which card replaces the page when a call answered 401. */
   card: SignInCardState | null
-}
-
-type SignInCardState = 'refused' | 'declined' | 'signedOut'
-
-/** The card the address asks for. A person who has no session and no card address goes to sign-in instead. */
-function cardOfAddress(pathname: string, search: string): SignInCardState | null {
-  if (!isSignInCardAddress(pathname, search)) {
-    return null
-  }
-  const signIn = new URLSearchParams(search).get('signIn')
-  return signIn === 'failed' ? 'refused' : signIn === 'declined' ? 'declined' : 'signedOut'
 }
 
 /**
@@ -236,7 +225,7 @@ export function HomePage() {
   const [loaded, setLoaded] = useState<Loaded>()
   const { pathname, search } = useLocation()
   // The card is the one the address asked for when the page opened.
-  const [card] = useState(() => cardOfAddress(pathname, search))
+  const [card] = useState(() => signInCardState(pathname, search))
 
   useEffect(() => {
     const controller = new AbortController()

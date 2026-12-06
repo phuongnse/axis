@@ -29,7 +29,8 @@ const LazyStudioPage = lazy(() => import('./StudioPage').then((module) => ({ def
  * The routes of the platform. On the host of a site the SPA serves that site at `/` and its pages at `/{page}`, and
  * nothing else, as the server serves nothing else there. Elsewhere it serves the platform's own routes and every site
  * under `/{site}`. On the cell console's host it serves the console's pages: Cell at `/`, Jobs at `/jobs`, Tenants at
- * `/tenants` and one tenant at `/tenants/{id}`.
+ * `/tenants` and one tenant at `/tenants/{id}`. It serves Licences at `/licences` there too, with or without a session, see
+ * docs/reference/cell-console.md#host-and-route.
  */
 export function PlatformRoutes() {
   const { hostSite, cellConsole } = usePlatform().site
@@ -41,6 +42,7 @@ export function PlatformRoutes() {
           <Route path="jobs" element={<CellJobsPage />} />
           <Route path="tenants" element={<CellTenantsPage />} />
           <Route path="tenants/:id" element={<CellTenantPage />} />
+          <Route path={licencesPath.slice(1)} element={<LicencesPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
       </Routes>

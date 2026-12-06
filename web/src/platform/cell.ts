@@ -1,5 +1,6 @@
-import { apiFetch } from './api'
+import { apiFetch, signedOutPath } from './api'
 import { fileNameOf } from './exports'
+import { assignLocation } from './navigation'
 import type { StatusTone } from './statusTones'
 import type { TenantQuotaUse, TenantUsageDay } from './tenantUsage'
 
@@ -148,6 +149,24 @@ async function fetchCellRoute<T>(
 /** Loads the signed-in operator. */
 export function fetchCellSession(signal?: AbortSignal): Promise<CellResult<CellSession>> {
   return fetchCellRoute('/api/cell/session', 'session', signal)
+}
+
+/**
+ * Ends the operator's console session, then loads the signed-out card with a full page load, so the page reads the
+ * missing session and drops its state, as tenant sign-out does. A 401 never shows the tenant sign-in prompt. When the
+ * request fails, the console stays on the page, see docs/reference/cell-console.md#sign-in.
+ */
+export function signOutOperator(): void {
+  apiFetch('/api/cell/auth/sign-out', { method: 'POST' }, { promptSignInOnUnauthorized: false }).then(
+    (response) => {
+      if (response.ok) {
+        assignLocation(signedOutPath)
+      } else {
+        console.warn('Signing out failed', response.status)
+      }
+    },
+    (error: unknown) => console.warn('Signing out failed', error),
+  )
 }
 
 /** Loads the cell. */

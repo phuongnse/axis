@@ -2,18 +2,21 @@ import { useCallback, useEffect, useRef, type ReactNode } from 'react'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { PlatformContext, type Platform } from '../pages/context'
 import { PlatformRoutes } from '../pages/PlatformRoutes'
+import type { SiteMetadata } from '../platform/site'
 import { locale, platformSite } from './fixtures'
 
-const platform: Platform = {
-  site: platformSite,
-  fallbackTexts: platformEnglish,
-  current: { locale, texts: platformEnglish },
-  setCurrent: () => {},
-  development: true,
-}
-
-/** The platform's own routes over the fixtures, so the preview draws the pages as the app does. */
-export function ShellPreview() {
+/**
+ * The platform's own routes over the fixtures, so the preview draws the pages as the app does. `site` is the site the host
+ * serves, the platform site unless a state shows another host, such as the cell console's.
+ */
+export function ShellPreview({ site = platformSite }: { site?: SiteMetadata }) {
+  const platform: Platform = {
+    site,
+    fallbackTexts: platformEnglish,
+    current: { locale, texts: platformEnglish },
+    setCurrent: () => {},
+    development: true,
+  }
   return (
     <PlatformContext.Provider value={platform}>
       <PlatformRoutes />

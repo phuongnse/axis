@@ -35,7 +35,7 @@ namespace Axis.Server.CellApi;
 /// <para>
 /// <c>GET /api/cell/auth/sign-in?returnUrl</c> sends the operator to the operator realm's login page, see
 /// <see cref="CellConsoleSignIn"/>, and answers <c>404</c> when the console offers no sign-in or the host is not
-/// <see cref="CellOptions.ConsoleHost"/>. <c>POST /api/cell/auth/sign-out</c> deletes the session and answers <c>204</c>.
+/// <see cref="CellOptions.ConsoleHost"/>. <c>POST /api/cell/auth/sign-out</c> deletes the session, sets <c>Clear-Site-Data: "cache", "storage"</c> and answers <c>204</c>.
 /// The two skip the operator policy, as they must work for a caller who has no session. Writes need the CSRF header.
 /// <c>GET /api/cell/session</c> answers <c>{ displayName }</c> of the operator, <c>401</c> without a session or token and
 /// <c>403</c> without the role.
@@ -286,6 +286,9 @@ internal static partial class CellEndpoints
     private static async ValueTask<IResult> SignOutAsync(HttpContext httpContext)
     {
         await httpContext.SignOutAsync(CellOperatorSession.Scheme);
+
+        // The browser drops what the signed-out operator's page left behind, as tenant sign-out does, see docs/reference/cell-console.md#sign-in.
+        httpContext.Response.Headers["Clear-Site-Data"] = "\"cache\", \"storage\"";
         return Results.NoContent();
     }
 

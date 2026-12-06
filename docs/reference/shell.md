@@ -17,10 +17,9 @@ their own controls where they expect them.
   administrator, then the app switcher, the language and theme menu and the account button. The
   header's items are centred by its flex row, never by its line height. The header has `spacing-md`
   padding at its sides, and the items on its right are `spacing-sm` apart.
-  On the cell console's host the operator's name takes the place of the app switcher and the account
-  button, see [the console's views](cell-console.md#views).
-- **The operator's account button** _(planned, #5854)_. On the cell console's host a signed-in operator has the account
-  button in the place of the app switcher, see [the console's views](cell-console.md#views).
+  On the cell console's host the header has no app switcher and no bell, and a signed-in operator has the same
+  account button as everyone else, see [the operator's account button](#account-button) and
+  [the console's views](cell-console.md#views).
 - **The bell's audience** _(planned for M35)_. Every signed-in person on the platform site has the bell, see [the bell](notifications.md#the-bell).
 - **Read-only banner.** While the tenant is [read-only](subscriptions.md#the-read-only-tenant), a
   warning banner with the alert role sits at the top of the content, under the header and beside the
@@ -309,15 +308,19 @@ Sign-in itself is in [sign-in and the session](security.md#sign-in-and-the-sessi
   the identity provider's session itself and the browser goes to `/?signedOut`. Only when that fails
   does the browser go to the identity provider's sign-out page.
 - **Account menu.** Its menu holds Account (`shell.account.title`), which opens the
-  [account page](platform-pages.md#tabs), and Sign out, as [signed in](#account-button) says. Account is
-  drawn selected, on the selected tint, and marked `aria-current="page"` while the account page is open. Sign out
-  follows a divider.
-- **The Legal group** _(planned, #5854)_. Between Account and Sign out, each part set off by a divider, the menu holds a
-  group named Legal, `shell.legal.label`. It holds Privacy and Terms when the site or its tenant sets them, then
-  Licences, always, as the language and theme menu groups its choices. Its links and labels are the
-  [legal line](legal.md#legal-line)'s.
-- **The operator menu** _(planned, #5854)_. On the cell console's host the menu has no Account. It holds the Legal group,
-  then Sign out after a divider, see [the console's views](cell-console.md#views).
+  [account page](platform-pages.md#tabs), the Legal group and Sign out, as [signed in](#account-button) says. Account is
+  drawn selected, on the selected tint, and marked `aria-current="page"` while the account page is open. A divider
+  parts Account from the Legal group, and another parts the group from Sign out.
+- **The Legal group.** Between Account and Sign out, the menu holds a group named Legal, `shell.legal.label`. It holds
+  Privacy and Terms when the site or its tenant sets them, then Licences, always, as the language and theme menu groups
+  its choices. Licences is drawn selected and marked `aria-current="page"` while `/licences` is open. Its links and labels
+  are the [legal line](legal.md#legal-line)'s.
+- **The operator's account button and menu.** On the cell console's host a signed-in operator has the same account
+  button, with their display name from the session read, without asking `GET /api/me`. The header still has no app
+  switcher and no bell, and no account button when nobody is signed in. The menu has no Account, because the console
+  has no account page. It holds the Legal group, which holds Licences alone there as `GET /api/site` answers
+  `legal: null`, then a divider and Sign out. Sign out ends the console session and goes to `/?signedOut`, see
+  [the console's views](cell-console.md#views).
 - **Texts.** The platform texts are `shell.account.signIn`, `shell.account.signOut` and
   `shell.account.label`, the menu's label.
 
@@ -411,8 +414,9 @@ The page uses three endpoints.
   the person holds the role that `Users:AdministratorRole` names and the tenant is not a preview tenant,
   see [users settings](host-settings.md#users-settings).
 - `GET /api/about` answers a signed-in person with `{ "version" }`, the server's informational version,
-  the one the images carry. Without a session it answers `401`, like every other `/api` path that needs
-  one.
+  the one the images carry. On the cell console's host it answers an operator with the operator role instead, see
+  [the console's host and route](cell-console.md#host-and-route). Without a session it answers `401`, like every other
+  `/api` path that needs one.
 
 ## Application and site descriptions
 
@@ -517,7 +521,7 @@ to the frame shows in every state. How previews work is in
 
   | Preview          | States                                                                                                                                                                                                                                                                                                                                                                                        |
   | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `shell`          | Application site, Navigation collapsed, Form page, Default record page, Saved record, Saved record with a change, Record not found, Task, Task not found, Dashboard, Process instance, Platform site, App switcher, Language and theme, Account page, Account notifications, Account secrets none, Account secrets, Account secrets add, Account secrets name taken, Account secrets change, Account secrets remove, Users page, User page, Usage, Usage active, Usage payment overdue, Usage read-only, Usage cancelled, Usage without a plan, Package runners, Package runners empty, Add package runner, Package runner created, Revoke package runner, AI authoring, AI authoring off, New terms, New data processing agreement, and Accepting the new terms failed                                                               |
+  | `shell`          | Application site, Navigation collapsed, Form page, Default record page, Saved record, Saved record with a change, Record not found, Task, Task not found, Dashboard, Process instance, Platform site, App switcher, Language and theme, Account menu, Cell console, Cell console operator menu, Account page, Account notifications, Account secrets none, Account secrets, Account secrets add, Account secrets name taken, Account secrets change, Account secrets remove, Users page, User page, Usage, Usage active, Usage payment overdue, Usage read-only, Usage cancelled, Usage without a plan, Package runners, Package runners empty, Add package runner, Package runner created, Revoke package runner, AI authoring, AI authoring off, New terms, New data processing agreement, and Accepting the new terms failed                                                               |
   | `signIn`         | Sign-in refused, Signed out and Session ended, with the organization's heading over the cards                                                                                                                                                                                                                                                                                                 |
   | `identitySignIn` | The sign-in page of [Axis's identity provider](identity-provider.md#theme) in Sign in, Wrong password, Fields left empty, Organization sign-in only, Two-step verification, Wrong code, Forgot password, Set password, Add an authenticator, Choose how to sign in, Update your profile, Terms and privacy, Terms not accepted, Sign out, Notice, Error, and Language and theme with the gear's menu open |
 
@@ -537,7 +541,7 @@ to the frame shows in every state. How previews work is in
   a name and a value into the Add dialog and sends it, and its `POST` answers `409`, so the dialog shows the refusal
   under Name. They use fixtures of `GET /api/me/secrets` and `GET /api/agent-host/key`, whose fixed key the browser's
   check accepts, so the value is sealed as in the app.
-- **Account menu and cell console states** _(planned, #5854)_. The `shell` preview gains Account menu, the platform site
+- **Account menu and cell console states.** The `shell` preview gains Account menu, the platform site
   with its account menu open, and Cell console and Cell console operator menu. The last two show the cell console's host,
   over fixtures of `GET /api/cell/session`, `GET /api/cell` and `POST /api/cell/auth/sign-out`, which follow the answers
   in `src/Axis.Server/Cell/CellEndpoints.cs`.

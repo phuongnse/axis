@@ -9,6 +9,7 @@ using Axis.Tenancy;
 using Axis.Tenancy.Realms;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.JsonWebTokens;
@@ -33,7 +34,8 @@ internal static class EndpointCaller
     /// <summary>
     /// The default scheme of every request: the bearer token on endpoint paths, the operator realm's bearer token on a
     /// route of the provisioning API (see <see cref="CellOperator"/>) when the request carries a bearer token, the
-    /// console operator's <see cref="CellOperatorSession"/> on such a route otherwise, the service account's bearer token
+    /// console operator's <see cref="CellOperatorSession"/> on such a route otherwise (and on a route that <see cref="CellConsoleRoute"/>
+    /// marks and that is not open, when the request is on the console host), the service account's bearer token
     /// on a service account route, the person's bearer token on the MCP server's route, the runner's bearer token on a package runner route, and the <see cref="Session"/> everywhere else.
     /// </summary>
     public const string RequestScheme = "Axis.Request";
@@ -56,6 +58,23 @@ internal static class EndpointCaller
         context.Request.Headers.Authorization.ToString().StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase)
             ? CellOperator.Scheme
             : CellOperatorSession.Scheme;
+
+    /// <summary>
+    /// Whether the request is on the console host and reaches a route that <see cref="CellConsoleRoute"/> marks and that is not
+    /// open, such as <c>GET /api/licences</c>. The tenant session scheme never accepts a request there, so the operator's
+    /// session authenticates it, and the fallback policy stays as strict as everywhere else.
+    /// </summary>
+    private static bool IsOperatorConsoleRoute(HttpContext context)
+    {
+        var metadata = context.GetEndpoint()?.Metadata;
+        if (metadata?.GetMetadata<CellConsoleRoute>() is null || metadata.GetMetadata<IAllowAnonymous>() is not null)
+        {
+            return false;
+        }
+
+        var cell = context.RequestServices.GetRequiredService<CellOptions>();
+        return cell.IsCell && CellOperatorSession.IsConsoleHost(context, cell.ConsoleHost);
+    }
 
     /// <summary>Whether the path is under <c>/api/apps/{app}/endpoints</c>, in any case.</summary>
     public static bool IsEndpointPath(PathString path)
@@ -130,6 +149,7 @@ internal static class EndpointCaller
             options.ForwardDefaultSelector = context =>
                 IsEndpointPath(context.Request.Path) ? Scheme
                 : context.GetEndpoint()?.Metadata.GetMetadata<CellOperatorRoute>() is not null ? CellOperatorScheme(context)
+                : IsOperatorConsoleRoute(context) ? CellOperatorScheme(context)
                 : McpCaller.Applies(context) ? McpCaller.Scheme
                 : PackageRunnerCaller.Applies(context) ? PackageRunnerCaller.Scheme
                 : ServiceAccount.Applies(context) ? ServiceAccount.Scheme

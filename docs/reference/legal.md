@@ -44,9 +44,7 @@ The legal line closes every page with the copyright and the legal links.
   narrow width the links wrap and stay at the end. The links sit in a navigation landmark named Legal.
 - **Labels.** Privacy, Terms and Licences, in Vietnamese Quyền riêng tư, Điều khoản and Giấy phép. The landmark's name is Legal, in Vietnamese Pháp lý. The page that
   Licences opens keeps its full title.
-- **Not in the account menu**. The account menu holds no legal line, because the footer holds it on
-  every page.
-- **In the account menu** _(planned, #5854)_. A signed-in person finds Privacy, Terms and Licences in the account menu's
+- **In the account menu.** A signed-in person finds Privacy, Terms and Licences in the account menu's
   Legal group, without the copyright, see [account button](shell.md#account-button). The cell console's operator menu
   holds the same Legal group.
 
@@ -68,7 +66,7 @@ Axis lists the licence of everything it ships on a page that anyone can open.
   weaknesses to try. A search box filters both by name or licence. A licence that is one SPDX identifier links its
   text on spdx.org, and one that is an `https` address links that address. Any other licence, such as an expression,
   a file name or `UNKNOWN`, shows as plain text.
-- **On the cell console's host** _(planned, #5854)_. The page opens there with or without a session. A signed-in
+- **On the cell console's host.** The page opens there with or without a session. A signed-in
   operator sees the package versions and the server's version, see [host and route](cell-console.md#host-and-route).
 - **The version Axis runs** _(planned, #5065)_. A signed-in person also sees the server's version on this page, from
   [`GET /api/about`](shell.md#endpoints), beside Axis's licence and source, as the shell shows no version. An
@@ -79,8 +77,8 @@ Axis lists the licence of everything it ships on a page that anyone can open.
 - **Built from what ships.** The build writes the list from the packages that ship, so it never falls behind them,
   and the SPA serves it. No list is kept by hand. `scripts/build.sh` runs `scripts/write-licences.mjs`, which writes
   the public `/licences.json`, with names and licences and no versions, and a server-side `licences.json` that also
-  holds versions. `GET /api/licences` gives the server-side file only to a signed-in person and answers `401` without a
-  session.
+  holds versions. `GET /api/licences` gives the server-side file only to a signed-in person, on the cell console's host an operator with the
+  operator role, and answers `401` without a session.
 - **A reserved path.** `licences` joins the reserved site paths, so no site can take `/licences`, see
   [sites and pages](configuration.md).
 

@@ -236,7 +236,51 @@ describe('a menu marks its current choice on the selected tint', () => {
     const entries = [...menu.querySelectorAll('[role="menuitem"], [role="separator"]')].map((entry) =>
       entry.getAttribute('role') === 'separator' ? 'divider' : entry.textContent,
     )
-    expect(entries).toEqual([text('shell.account.title'), 'divider', text('shell.account.signOut')])
+    expect(entries).toEqual([
+      text('shell.account.title'),
+      'divider',
+      text('shell.legal.licences'),
+      'divider',
+      text('shell.account.signOut'),
+    ])
+  })
+
+  it('lists Privacy and Terms before Licences when the site sets them, in a Legal group between two dividers', async () => {
+    renderInTheme(
+      <UserMenu legal={{ privacyUrl: 'https://example.test/privacy', termsUrl: 'https://example.test/terms' }} />,
+      '/account',
+    )
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Requester User' }))
+    const menu = await shownMenu(text('shell.account.label'))
+    const entries = [...menu.querySelectorAll('[role="menuitem"], [role="separator"]')].map((entry) =>
+      entry.getAttribute('role') === 'separator' ? 'divider' : entry.textContent,
+    )
+    expect(entries).toEqual([
+      text('shell.account.title'),
+      'divider',
+      text('shell.legal.privacy'),
+      text('shell.legal.terms'),
+      text('shell.legal.licences'),
+      'divider',
+      text('shell.account.signOut'),
+    ])
+    expect(within(menu).getByText(text('shell.legal.label'))).toBeInTheDocument()
+    expect(within(menu).getByRole('link', { name: text('shell.legal.privacy') })).toHaveAttribute(
+      'href',
+      'https://example.test/privacy',
+    )
+    expect(within(menu).getByRole('link', { name: text('shell.legal.licences') })).toHaveAttribute('href', '/licences')
+  })
+
+  it('marks Licences on the Licences page', async () => {
+    renderInTheme(<UserMenu />, '/licences')
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Requester User' }))
+    const licences = within(await shownMenu(text('shell.account.label'))).getByRole('link', {
+      name: text('shell.legal.licences'),
+    })
+    expect(licences).toHaveAttribute('aria-current', 'page')
   })
 
   it('does not mark Account away from the account page', async () => {
