@@ -29,6 +29,7 @@ A card that draws a screen also keeps the rules for every screen. Each rule is i
 - [Buttons](../../../docs/reference/actions-and-controls.md#buttons)
 - [Menus](../../../docs/reference/actions-and-controls.md#menus)
 - [Fields](../../../docs/reference/actions-and-controls.md#fields)
+- [Facts](../../../docs/reference/actions-and-controls.md#facts)
 - [Tab bars](../../../docs/reference/actions-and-controls.md#tab-bars)
 - [Scroll areas](../../../docs/reference/actions-and-controls.md#scroll-areas)
 - [Design tokens and previews](../../../docs/reference/frontend.md#design-tokens-and-previews), for the contrast

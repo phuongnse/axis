@@ -247,7 +247,7 @@ below it. It says what the page is.
   every one of them, filling `PageLayout`'s name, tags and line, see [which widget](shared-widgets.md#which-widget).
 - **Facts as the first part**. What else the platform keeps of the thing, and the page does not show
   elsewhere, is the page's first part. It is a list of facts through `TermList`, see
-  [fields](actions-and-controls.md#fields), above a `borderSubtle` rule. It never sits on the heading's line.
+  [facts](actions-and-controls.md#facts), above a `borderSubtle` rule. It never sits on the heading's line.
 - **Platform pages.** The platform home page has no band and no breadcrumb, and has its own headings,
   see the [platform home page](#platform-home-page).
 

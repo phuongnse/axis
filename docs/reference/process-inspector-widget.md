@@ -76,9 +76,8 @@ wrong form show the not-found page, and the instance is not requested.
   see [step errors](process-inspection.md#step-errors-in-inspection). A step whose entry has no `problem` code shows
   its stored error instead. A waiting or running instance has none, as its state tag says what it is.
 
-- **Facts**. Under the heading and above the tabs, a strip of facts through `TermList`'s `row`, in view
-  whichever tab is open. Each fact sits at its own width, `spacing-xl` apart, wraps when the line is full, and each
-  value stays on one line. The facts are, in order, Record, Started by, Started via, Started, Ended, Duration,
+- **Facts**. Under the heading and above the tabs, a strip of facts through `TermList`'s `row`, see
+  [facts](actions-and-controls.md#facts), in view whichever tab is open. The facts are, in order, Record, Started by, Started via, Started, Ended, Duration,
   Release and Instance ID. Record is a `RecordLink`, named as the instance list's Record column names it, and is
   left out for a process with no subject. Started by names a person through `PersonName`, or the trigger's,
   endpoint's or schedule's name, or the parent process's title, which opens the parent instance where the site has
