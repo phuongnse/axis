@@ -263,7 +263,7 @@ function packageRunnersState(
           const parsed = typeof init.body === 'string' ? (JSON.parse(init.body) as { name?: string }) : {}
           const name = parsed.name?.trim() || 'New runner'
           items = [
-            ...items,
+            ...items.filter((entry) => entry.id !== createdPackageRunner.id),
             {
               id: createdPackageRunner.id,
               name,

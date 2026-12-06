@@ -42,7 +42,9 @@ export function CopyableValue({
       >
         {value}
       </Typography.Text>
-      <CopyIconButton value={value} nameSuffix={label} size="small" />
+      <span style={{ flexShrink: 0 }}>
+        <CopyIconButton value={value} nameSuffix={label} size="small" />
+      </span>
     </Flex>
   )
 }

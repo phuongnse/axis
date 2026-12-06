@@ -11,7 +11,7 @@ import { DialogFooter } from '../platform/DialogFooter'
 import { EventTime } from '../platform/EventTime'
 import { FilledText } from '../platform/FilledText'
 import { assignLocation } from '../platform/navigation'
-import { SectionPart } from '../platform/SectionParts'
+import { MessageBlock, SectionPart } from '../platform/SectionParts'
 import {
   createTenantPackageRunner,
   fetchTenantPackageRunners,
@@ -43,7 +43,7 @@ export function TenantPackageRunnersSection() {
     const controller = new AbortController()
     fetchTenantPackageRunners(controller.signal).then(
       (answer) => {
-        if (!controller.signal.aborted) {
+        if (!controller.signal.aborted && (answer !== null || reload === 0)) {
           setRunners(answer)
         }
       },
@@ -301,7 +301,7 @@ function RevokePackageRunnerDialog({
   onClose: () => void
 }) {
   const t = useText()
-  const { size, spacing } = useDesignTokens()
+  const { size } = useDesignTokens()
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<'notFinished' | 'failed' | null>(null)
 
@@ -342,8 +342,8 @@ function RevokePackageRunnerDialog({
       }
       onCancel={onClose}
     >
-      {problem !== null && (
-        <div style={{ marginBottom: spacing.md }}>
+      <MessageBlock>
+        {problem !== null && (
           <AxisAlert
             data-testid="package-runner-revoke-error"
             kind="error"
@@ -353,8 +353,8 @@ function RevokePackageRunnerDialog({
                 : 'shell.users.packageRunners.revokeFailed',
             )}
           />
-        </div>
-      )}
+        )}
+      </MessageBlock>
       <FilledText
         text={t('shell.users.packageRunners.revokeEffect')}
         parts={{ name: <strong>{runner.name}</strong> }}
