@@ -6,7 +6,7 @@ import type { ChartDrawingProps } from '../platform/ChartDrawing'
 import { expectTitleAloneInBand } from '../test/pageBand'
 import { text } from '../test/texts'
 import { installFixtureFetch } from './fixtureFetch'
-import { categoryId, fixtureScopes, requestId, routes } from './fixtures'
+import { categoryId, createdPackageRunner, fixtureScopes, requestId, routes } from './fixtures'
 import { Preview, stateControlLabel } from './Preview'
 import { ShellPreview } from './ShellPreview'
 import { siteTexts } from './siteTexts'
@@ -368,4 +368,73 @@ describe('the design-system shell states', () => {
     ).toBeVisible()
     expect(screen.getByText('Started Delivery.')).toBeVisible()
   }, 30000)
+
+  describe('Package runners states', () => {
+    const noMissingFixture = (error: { mock: { calls: unknown[][] } }) =>
+      error.mock.calls.filter(([message]) => String(message).startsWith('No design-system fixture'))
+
+    beforeEach(() => {
+      // A preview of one state chooses no fixtures, so the answers that a state chose would stay.
+      chooseFixtures({ caption: 'No fixtures', draw: () => null })
+    })
+
+    it('lists the runners in Package runners, with a dash for the one that has not connected', async () => {
+      const error = vi.spyOn(console, 'error')
+
+      render(<Preview states={[state('Package runners')]} />)
+
+      const region = await screen.findByRole(
+        'region',
+        { name: text('shell.users.packageRunners.title') },
+        { timeout: 15000 },
+      )
+      expect(await within(region).findByText('Edge in Hanoi', {}, { timeout: 15000 })).toBeVisible()
+      expect(within(region).getByText('1.2.0')).toBeVisible()
+      const idle = within(region).getByText('Warehouse network').closest('tr')!
+      expect(within(idle).getAllByText('—')).toHaveLength(2)
+      expect(noMissingFixture(error)).toEqual([])
+    }, 30000)
+
+    it('shows the empty text in Package runners empty', async () => {
+      const error = vi.spyOn(console, 'error')
+
+      render(<Preview states={[state('Package runners empty')]} />)
+
+      expect(await screen.findByText(text('shell.users.packageRunners.empty'), {}, { timeout: 15000 })).toBeVisible()
+      expect(noMissingFixture(error)).toEqual([])
+    }, 30000)
+
+    it('opens the Add dialog in Add package runner', async () => {
+      const error = vi.spyOn(console, 'error')
+
+      render(<Preview states={[state('Add package runner')]} />)
+
+      const dialog = await screen.findByRole('dialog', {}, { timeout: 15000 })
+      expect(within(dialog).getByText(text('shell.users.packageRunners.addTitle'))).toBeVisible()
+      expect(noMissingFixture(error)).toEqual([])
+    }, 30000)
+
+    it('shows the client ID and the secret in Package runner created', async () => {
+      const error = vi.spyOn(console, 'error')
+
+      render(<Preview states={[state('Package runner created')]} />)
+
+      expect(await screen.findByText(createdPackageRunner.clientSecret, {}, { timeout: 15000 })).toBeVisible()
+      const dialog = screen.getByRole('dialog')
+      expect(within(dialog).getByText(text('shell.users.packageRunners.addedTitle'))).toBeVisible()
+      expect(within(dialog).getByText(createdPackageRunner.clientId)).toBeVisible()
+      expect(noMissingFixture(error)).toEqual([])
+    }, 30000)
+
+    it('opens the confirmation in Revoke package runner, naming the runner', async () => {
+      const error = vi.spyOn(console, 'error')
+
+      render(<Preview states={[state('Revoke package runner')]} />)
+
+      const dialog = await screen.findByRole('dialog', {}, { timeout: 15000 })
+      expect(within(dialog).getByText(text('shell.users.packageRunners.revokeTitle'))).toBeVisible()
+      expect(within(dialog).getByText('Edge in Hanoi')).toBeVisible()
+      expect(noMissingFixture(error)).toEqual([])
+    }, 30000)
+  })
 })

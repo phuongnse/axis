@@ -375,10 +375,14 @@ icon is hidden from assistive technology, which reads the word. Each item keeps 
   [customization layers](customization-layers.md#in-studio) editor gives it. The page offers no Reset to module.
 - The diff comes from [the request diff](authoring-requests.md#routes). The page reads it again when the request
   moves on.
-- **Pointers** _(planned for M35)_. A pointer to a resource that only the draft adds reads by its name and kind, as the
-  diff names it. A test result, a finding, a plan's implementation note or a History row can point to one. The pointer is a
-  link that opens the resource's block and scrolls to it. The page gives its diff to `DraftResourcesContext`, which
-  [`ResourceReference`](shared-widgets.md#which-widget) reads.
+- **Pointers.** A pointer to a resource that only the draft adds reads by its name and kind, as the diff names it. A
+  test result or a History row can point to one. The pointer is a link to the resource's block in the Result's diff, whose
+  address is the page's address with the block's anchor. A click opens the block if it was folded and scrolls to it. After
+  the accept the resource is in the application, so the pointer links to the resource in Studio, as it does on every other
+  page. The page gives its diff to `DraftResourcesContext` while the request is not accepted, and
+  [`ResourceReference`](shared-widgets.md#which-widget) reads it.
+- **Pointers in a finding and a plan's note** _(planned for M35)_. A finding and a plan's implementation note point to a
+  resource that only the draft adds as a test result does, once a finding names its resource and a note is more than text.
 
 ### Scenario results
 

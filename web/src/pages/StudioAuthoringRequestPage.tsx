@@ -1,5 +1,5 @@
 import { Flex, Modal, Spin, Typography } from 'antd'
-import { type ReactNode, useContext, useState } from 'react'
+import { type ReactNode, useCallback, useContext, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { ActionBar } from '../platform/ActionBar'
 import { AxisAlert } from '../platform/AxisAlert'
@@ -40,6 +40,7 @@ import { useDesignTokens } from '../platform/themeMode'
 import { useBulletList } from '../platform/useBulletList'
 import { useFollowJob } from '../platform/useFollowJob'
 import { PlatformContext } from './context'
+import { changeAnchorOf, type DraftResources, DraftResourcesContext } from './draftResourcesContext'
 import { ResourceReference } from './ResourceReference'
 import {
   authoringRequestStates,
@@ -55,6 +56,7 @@ import {
 } from './studioAuthoringRequest'
 import { StudioAuthoringRequestResult } from './StudioAuthoringRequestResult'
 import { StudioRequestStatus } from './StudioRequestStatus'
+import { useRequestDiff } from './useRequestDiff'
 
 const workingStates: ReadonlySet<AuthoringRequestState> = new Set<AuthoringRequestState>([
   'working',
@@ -201,6 +203,20 @@ export function StudioAuthoringRequestPage({
     },
   })
 
+  // The diff of a request that has a Result, read here so the pointers of the Work item and of the checks, which the
+  // Result shows, can name a resource only the draft adds and open its block.
+  const current = loaded?.requestId === requestId ? loaded.value : null
+  const hasResult = current !== null && requestFeed(current).some((entry) => entry.key === 'result')
+  const files = useRequestDiff(application, hasResult ? current : null)
+  const [opened, setOpened] = useState<DraftResources['opened']>(null)
+  const open = useCallback((file: string) => setOpened((previous) => ({ file, count: (previous?.count ?? 0) + 1 })), [])
+  // An accepted request has its resources in the application, so its pointers link to them as every other page's do.
+  const accepted = current?.state === 'accepted'
+  const draftResources = useMemo<DraftResources | null>(() => {
+    const added = files.filter((file) => file.change === 'added' && file.id !== null)
+    return accepted || added.length === 0 ? null : { added, anchorOf: changeAnchorOf, open, opened }
+  }, [accepted, files, open, opened])
+
   if (loaded?.requestId !== requestId) {
     return <Spin />
   }
@@ -301,6 +317,7 @@ export function StudioAuthoringRequestPage({
             <StudioAuthoringRequestResult
               application={application}
               request={request}
+              files={files}
               isAuthor={isAuthor}
               previewHost={previewHost}
               sites={resources.filter((item) => item.kind === 'site')}
@@ -382,7 +399,9 @@ export function StudioAuthoringRequestPage({
           <AxisAlert data-testid="studio-ai-request-error" kind="error" message={t('shell.studio.aiRequest.failed')} />
         )}
         <div data-testid="studio-ai-request-feed">
-          <StepsBar vertical titles={feed.map((entry) => t(feedTitles[entry.key]))} items={feed.map(feedItem)} />
+          <DraftResourcesContext.Provider value={draftResources}>
+            <StepsBar vertical titles={feed.map((entry) => t(feedTitles[entry.key]))} items={feed.map(feedItem)} />
+          </DraftResourcesContext.Provider>
         </div>
         <ShellBarSlot>
           <ActionBar
@@ -544,7 +563,8 @@ export function StudioAuthoringRequestPage({
  * here, its line, then Show the steps or Hide the steps once it has steps. That button folds in the History, closed at
  * first, a table of every step with no paging, newest first, see docs/reference/ai-authoring-in-studio.md#the-history. A
  * run of writes is one row that opens to each write, and a write names its resource, a link when `resources`, the
- * application's resource list, holds it.
+ * application's resource list, holds it, or, for a resource only the draft adds, a link to its block in the Result's
+ * diff, see `ResourceReference`.
  */
 function WorkBody({
   application,
@@ -584,6 +604,7 @@ function WorkBody({
             <ResourceReference
               file={found?.file ?? id ?? ''}
               resource={found ?? (kind && name ? { kind, name } : undefined)}
+              id={id}
               href={found ? studioResourceAddress(application, found.id) : undefined}
             />
           </>

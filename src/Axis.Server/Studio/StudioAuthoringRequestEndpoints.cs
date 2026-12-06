@@ -413,8 +413,8 @@ internal static class StudioAuthoringRequestEndpoints
         };
     }
 
-    // A page of the draft's diff. A layer file's entry also answers its module resource, from the draft's start commit and from the
-    // page's tip, so the files of both are read only when the page has a layer file.
+    // A page of the draft's diff with the titles of each resource. A layer file's entry also answers its module resource, from the
+    // draft's start commit and from the page's tip, so the files at the start are read when the page has a layer file or a removed one.
     private static async Task<IResult> DraftPageAsync(
         StudioDrafts drafts,
         string draft,
@@ -423,31 +423,28 @@ internal static class StudioAuthoringRequestEndpoints
         ModuleCatalog modules,
         CancellationToken cancellationToken)
     {
-        if (!page.Resources.Any(change => change.Target is not null))
-        {
-            return Results.Ok(new AuthoringRequestDraftDiff(page.Start, page.Tip, [.. page.Resources.Select(change => DraftEntry(change, null))], page.Cursor));
-        }
-
-        var start = await drafts.FilesAsync(draft, page.Start, cancellationToken);
         var tip = await drafts.FilesAsync(draft, page.Tip, cancellationToken);
-        if ((start.Refusal ?? tip.Refusal) is { } refusal)
+        var hasLayer = page.Resources.Any(change => change.Target is not null);
+        var start = hasLayer || page.Resources.Any(change => change.Change == "removed")
+            ? await drafts.FilesAsync(draft, page.Start, cancellationToken)
+            : null;
+        if ((start?.Refusal ?? tip.Refusal) is { } refusal)
         {
             return refusal == StudioWriteRefusal.Unavailable
                 ? StudioEndpoints.Problem(ProblemTypes.WriteLockUnavailable, StudioEndpoints.WriteLockUnavailable)
                 : StudioEndpoints.NotFound(NoChanges);
         }
 
-        var startSide = new StudioModuleSide(start.Value!, packages, modules);
-        var tipSide = new StudioModuleSide(tip.Value!, packages, modules);
+        var titled = StudioDraftDiffs.Title(page, tip.Value!, start?.Value);
+        var startSide = hasLayer ? new StudioModuleSide(start!.Value!, packages, modules) : null;
+        var tipSide = hasLayer ? new StudioModuleSide(tip.Value!, packages, modules) : null;
         return Results.Ok(new AuthoringRequestDraftDiff(
-            page.Start,
-            page.Tip,
-            [.. page.Resources.Select(change => DraftEntry(
-                change, change.Target is null ? null : StudioModuleLayers.Change(change.Target, startSide, tipSide, modules)))],
-            page.Cursor));
-
-        static AuthoringRequestDraftEntry DraftEntry(StudioRevisionChange change, AuthoringRequestLayerChange? module) =>
-            new(change.File, change.Change, change.Id, change.Kind, change.Name, change.Before, change.After, change.Target, module);
+            titled.Start,
+            titled.Tip,
+            [.. titled.Resources.Select(change => new AuthoringRequestDraftEntry(
+                change.File, change.Change, change.Id, change.Kind, change.Name, change.Before, change.After, change.Target, change.Titles,
+                change.Target is null ? null : StudioModuleLayers.Change(change.Target, startSide!, tipSide!, modules)))],
+            titled.Cursor));
     }
 
     // The changes of the revision the draft's newest succeeded accept made, with the titles of each resource, in one page.
@@ -513,17 +510,10 @@ internal static class StudioAuthoringRequestEndpoints
         var parentSide = new StudioModuleSide(parentMain?.Files ?? [], packages, modules);
         var tipSide = new StudioModuleSide(tipMain?.Files ?? [], packages, modules);
         var resources = diff.Resources
-            .Select(change =>
-            {
-                var read = change.Change == "removed" ? removedTitles : titles;
-                var entryTitles = Guid.TryParseExact(change.Id, "D", out var resourceId) && read.TryGetValue(resourceId, out var found)
-                    ? found.Titles
-                    : null;
-                return new AuthoringRequestDiffEntry(
-                    change.File, change.Change, change.Id, change.Kind, change.Name, change.Before, change.After, change.Target,
-                    entryTitles is { Count: > 0 } ? entryTitles : null,
-                    change.Target is null ? null : StudioModuleLayers.Change(change.Target, parentSide, tipSide, modules));
-            })
+            .Select(change => new AuthoringRequestDiffEntry(
+                change.File, change.Change, change.Id, change.Kind, change.Name, change.Before, change.After, change.Target,
+                StudioResourceTitles.For(change, titles, removedTitles),
+                change.Target is null ? null : StudioModuleLayers.Change(change.Target, parentSide, tipSide, modules)))
             .ToList();
         return Results.Ok(new AuthoringRequestRevisionDiff(list[index + 1].Id, list[index].Id, resources, null));
     }
@@ -972,7 +962,7 @@ internal sealed record AuthoringRequestDiffEntry(
     IReadOnlyDictionary<string, string>? Titles,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AuthoringRequestLayerChange? Module);
 
-/// <summary>One file a draft's diff changed, as <see cref="StudioRevisionChange"/> gives it, and its <c>module</c> when it is a layer file. It has no titles, as a ready request's diff has none.</summary>
+/// <summary>One file a draft's diff changed, as <see cref="StudioTitledChange"/> gives it, with the resource's label in each locale, or null when it has none, and its <c>module</c> when it is a layer file.</summary>
 internal sealed record AuthoringRequestDraftEntry(
     string File,
     string Change,
@@ -982,6 +972,7 @@ internal sealed record AuthoringRequestDraftEntry(
     string? Before,
     string? After,
     string? Target,
+    IReadOnlyDictionary<string, string>? Titles,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] AuthoringRequestLayerChange? Module);
 
 /// <summary>A page of a draft's diff, as <see cref="StudioDraftDiff"/> gives it, with the entries of <see cref="AuthoringRequestDraftEntry"/>.</summary>

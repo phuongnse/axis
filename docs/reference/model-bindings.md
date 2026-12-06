@@ -15,9 +15,6 @@ installation chooses either.
   API. The adapter sends the key in an `x-api-key` header.
 - **`openai-compatible`**, for any endpoint that speaks that API, such as OpenAI, Azure OpenAI, Gemini,
   DeepSeek, Qwen, Mistral, or a model the installation serves itself through vLLM or Ollama.
-- **Amazon Bedrock and Google Vertex AI** _(planned for M35)_ come with their own sign-in, which a key
-  file read once does not cover. Until then an `anthropic` binding reaches them only through a gateway
-  that speaks the Messages API.
 - **Who pays the provider** _(planned for M35)_. Each author's own key pays for the author's requests,
   on premises and in Axis SaaS. Axis counts no requests, see [a person's own key](#a-persons-own-key).
 - **No provider is built in.** The request loop, the tools and the checks talk to an adapter and do

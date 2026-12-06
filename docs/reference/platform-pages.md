@@ -412,22 +412,48 @@ not an administrator and a preview tenant do not see it. Its texts are `shell.us
 
 ### Package runners
 
-_(planned for M37)_
-
 The People tab has a "Package runners" section below Application packages, where an administrator adds a
-[customer-hosted runner](package-runners.md#customer-hosted-runners), sees the tenant's runners and revokes one, see
-[package runners](user-administration.md#package-runners). The section is a component of its own, like Model key. It
-loads `GET /api/tenant/package-runners` and renders nothing unless the route answers `200`, so a user who is not an
-administrator and a preview tenant do not see it. Its texts are `shell.users.packageRunners.*`.
+[customer-hosted runner](package-runners.md#customer-hosted-runners), sees the tenant's runners and revokes one. The
+section is a `SectionPart` of its own, like Model key. Its title is "Package runners" ("Trình chạy gói mở rộng"), and
+its line reads "Customer-hosted runners that run extension packages in the organization's own network." The routes and
+their answers are in [package runners](user-administration.md#package-runners).
 
-- **The list.** Each runner shows its name, its packages as id and version, and its last call. A runner that never
-  took a call shows "Never".
-- **Add.** The "Add runner…" button opens a dialog with a name field. Only its "Create" button sends
-  `POST /api/tenant/package-runners`. The dialog then shows the client ID and the secret, with "Copy the secret now.
-  It is not shown again." The section reads `GET /api/tenant/package-runners` again, so it shows what the server stored.
-- **Revoke.** Each row's Revoke is an icon button, see [row actions](tables.md#tables), that opens a confirmation titled "Revoke this runner?". Only its
-  "Revoke" button sends `POST /api/tenant/package-runners/{id}/revoke`. The section then reads
-  `GET /api/tenant/package-runners` again, so the runner drops out.
+The section loads `GET /api/tenant/package-runners` without a sign-in prompt, and renders nothing unless the first
+answer is `200`. So a user who is not an administrator, a preview tenant, or a tenant with no directory row or users
+client does not see it. A `403` or `404` is not logged. Any other failure is logged as a warning. Its texts are
+`shell.users.packageRunners.*`.
+
+- **The list.** One `AxisTable` with no view controls, as the Hosts table has. "Add runner…" is the toolbar's main
+  action.
+- **Columns.** Name shows as plain text, because a runner has no page of its own. Packages shows each package's `id`,
+  with its `version` muted, one package to a line. Last call shows the time through `EventTime`. An empty Packages
+  cell and a `null` last call show `EmptyDash` (`—`).
+- **Empty.** The column headers stay. The table then shows, through `EmptyState`, "No package runners yet. Add a runner
+  to run extension packages in the organization's own network."
+- **Revoke action.** Each row has one destructive icon action, `meaning: 'revoke'`, named "Revoke". See
+  [row actions](tables.md#tables).
+- **Add.** "Add runner…" opens a `medium` dialog titled "Add a package runner". It has one required Name field of up to
+  100 characters, with the help "A name that identifies where this runner runs, up to 100 characters.", and Cancel and
+  Create. Only Create, or Enter in Name once, sends `POST /api/tenant/package-runners`.
+- **A refusal.** A `403` whose problem type is `recent-sign-in-required` shows "Sign in again to add a package runner.",
+  with a "Sign in again" button that returns to `/users`. Any other refusal keeps the dialog open with an error in the
+  form. That covers a `400`, another `403`, a `502` and a network failure. The dialog never shows the server's English
+  title.
+- **The secret.** On `201`, the same dialog becomes "Package runner added". An outside click cannot close it. The
+  dialog shows the warning "Copy the secret now. It is not shown again.", then "Use these credentials to start the
+  runner in the organization's network. Its packages appear in the list once it connects." Client ID and Client secret
+  sit in a `TermList`, each shown through `CopyableValue`. A lone Close button ends the dialog, and closing clears the
+  secret from the page.
+- **After adding.** The section reads the list again behind the dialog. A failed reload keeps the list it had, so the
+  secret dialog never closes. The secret is shown only once, so it must stay copyable.
+- **Revoke.** A small confirmation titled "Revoke this runner?" says "{name} stops accepting package calls right away,
+  and its credential cannot be used again. This cannot be undone.", with the name in bold. A destructive Revoke button
+  sits beside Cancel. Only that Revoke sends `POST /api/tenant/package-runners/{id}/revoke`. On `204`, the dialog
+  closes and the section reads the list again, so the runner drops out.
+- **A failed revoke.** The dialog stays open, and the section does not read the list again. The server has already
+  stored the revoke, so a reload would drop the row before the administrator can choose Revoke again to finish. A `502`
+  shows "The runner was revoked, but its client could not be deleted at the identity provider. Choose Revoke again to
+  finish." Any other failure shows "The package runner could not be revoked."
 
 ### Connected apps
 

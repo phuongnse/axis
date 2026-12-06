@@ -27,6 +27,8 @@ public sealed class StudioRevisionTests(PostgreSqlFixture database) : IClassFixt
 
     private const string RuleId = "313225f1-c69f-41bc-b746-12d91f127c39";
 
+    private const string SupplierId = "2deb5acd-dfd8-4c5a-b546-a1aa03df6964";
+
     private const string PolicyId = "2eeb31d5-47d9-4fb9-bd84-eb7ffdc11f12";
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
@@ -460,6 +462,23 @@ public sealed class StudioRevisionTests(PostgreSqlFixture database) : IClassFixt
         Assert.Equal(JsonValueKind.Null, entry.GetProperty("before").ValueKind);
         Assert.Equal(JsonValueKind.Null, entry.GetProperty("target").ValueKind);
         Assert.Equal(policy.ToString("D"), entry.GetProperty("id").GetString());
+        Assert.Equal(JsonValueKind.Null, entry.GetProperty("titles").ValueKind);
+
+        // A labelled resource the draft changes, and one it removes, answer their labels by locale.
+        var supplier = (await mine.ReadAsync(own.Id, Guid.Parse(SupplierId), CancellationToken)).Value!;
+        var changed = System.Text.Json.Nodes.JsonNode.Parse(supplier.Bytes)!.AsObject();
+        changed["displayField"] = "code";
+        Assert.Null((await mine.WriteAsync(own.Id, changed, CancellationToken)).Refusal);
+        var role = StudioFolder.List(folder.Path).Single(file => file.File == "roles/operator.json");
+        Assert.Null((await mine.DeleteAsync(own.Id, role.Id, CancellationToken)).Refusal);
+        using var labelled = await SendAsync(author, HttpMethod.Get, DiffUrl(own.Id), null);
+        var entries = (await ReadAsync(labelled)).GetProperty("resources").EnumerateArray().ToList();
+        var supplierEntry = entries.Single(candidate => candidate.GetProperty("id").GetString() == SupplierId);
+        Assert.False(string.IsNullOrEmpty(supplierEntry.GetProperty("titles").GetProperty("en").GetString()));
+        var roleEntry = entries.Single(candidate => candidate.GetProperty("id").GetString() == role.Id.ToString("D"));
+        Assert.Equal("removed", roleEntry.GetProperty("change").GetString());
+        Assert.False(string.IsNullOrEmpty(roleEntry.GetProperty("titles").GetProperty("en").GetString()));
+        Assert.Equal(JsonValueKind.Null, entries.Single(candidate => candidate.GetProperty("id").GetString() == policy.ToString("D")).GetProperty("titles").ValueKind);
 
         using var missing = await SendAsync(anonymous, HttpMethod.Get, DiffUrl(own.Id), null);
         using var forbidden = await SendAsync(requester, HttpMethod.Get, DiffUrl(own.Id), null);
