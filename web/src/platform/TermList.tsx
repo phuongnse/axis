@@ -33,7 +33,13 @@ interface TermListProps {
 export function TermList({ terms, row = false }: TermListProps) {
   const { spacing, colour, type } = useDesignTokens()
   const termStyle = { fontWeight: 500, color: colour.textMuted, fontSize: type.fontSize, lineHeight: '22px' }
-  const valueStyle = { margin: '6px 0 0', fontSize: type.fontSize, lineHeight: '22px', color: colour.text }
+  const valueStyle = {
+    margin: '6px 0 0',
+    fontSize: type.fontSize,
+    lineHeight: '22px',
+    color: colour.text,
+    overflowWrap: 'anywhere' as const,
+  }
 
   if (row) {
     return (
@@ -49,7 +55,7 @@ export function TermList({ terms, row = false }: TermListProps) {
         {terms.map((fact) => (
           <div key={fact.key} style={fact.full ? { flex: '1 0 100%', minWidth: 0 } : { flex: '0 1 auto', minWidth: 0 }}>
             <dt style={termStyle}>{fact.term}</dt>
-            <dd style={{ ...valueStyle, overflowWrap: 'anywhere' }}>{fact.value}</dd>
+            <dd style={valueStyle}>{fact.value}</dd>
           </div>
         ))}
       </dl>
