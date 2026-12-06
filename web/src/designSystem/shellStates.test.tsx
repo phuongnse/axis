@@ -91,6 +91,17 @@ describe('the design-system shell states', () => {
 
   const state = (caption: string) => previews.shell.find((candidate) => candidate.caption === caption)!
 
+  it("lists Privacy, Terms and Licences in the Account menu state's Legal group", async () => {
+    window.history.replaceState({}, '', '/?state=account-menu')
+
+    render(<Preview states={previews.shell} />)
+
+    const menu = await screen.findByRole('menu', { name: text('shell.account.label') }, { timeout: 30000 })
+    for (const name of [text('shell.legal.privacy'), text('shell.legal.terms'), text('shell.legal.licences')]) {
+      expect(within(menu).getByRole('link', { name })).toBeVisible()
+    }
+  }, 30000)
+
   it.each([
     ['Account page', text('shell.account.title'), 'button', 'End all other sessions'],
     ['Users page', 'Users', 'link', 'Priya Raman'],

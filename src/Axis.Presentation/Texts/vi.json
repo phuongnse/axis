@@ -146,6 +146,7 @@
   "shell.licences.package": "Gói",
   "shell.licences.licence": "Giấy phép",
   "shell.licences.version": "Phiên bản",
+  "shell.licences.serverVersion": "Phiên bản Axis {version}",
   "shell.licences.loadFailed": "Không tải được danh sách giấy phép.",
   "shell.licences.empty": "Không có gói nào khớp.",
   "shell.users.title": "Người dùng",

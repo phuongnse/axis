@@ -8,25 +8,24 @@ export interface JsonViewHeightInput {
   windowHeight: number
   /** The top of the view on the page. */
   top: number
-  footerHeight: number
-  /** The space that sits below the view and above the footer: what follows the view and the content's padding. */
+  /** The space that sits below the view: what follows the view, the content's padding and the bar slot. */
   below: number
-  /** The gap kept between the view and the footer. */
+  /** The gap kept between the view and the window's foot. */
   gap: number
   /** The least height of the view. It defaults to `minHeight`. */
   least?: number
 }
 
-/** The height that puts the bottom of the view `gap` above the footer, which sits at the foot of the window. */
-export function jsonViewHeight({ windowHeight, top, footerHeight, below, gap, least }: JsonViewHeightInput): number {
-  return Math.max(windowHeight - footerHeight - gap - top - below, least ?? minHeight)
+/** The height that puts the bottom of the view `gap` above the window's foot. */
+export function jsonViewHeight({ windowHeight, top, below, gap, least }: JsonViewHeightInput): number {
+  return Math.max(windowHeight - gap - top - below, least ?? minHeight)
 }
 
 export interface FillOptions {
   /** The element whose bottom edge ends the content that follows, so what follows stays on screen. */
   boundary?: RefObject<HTMLElement | null>
   /**
-   * A design-system frame, which holds its own shell: no footer, bar or gap lies below it. `least` is the frame's
+   * A design-system frame, which holds its own shell: no bar or gap lies below it. `least` is the frame's
    * `frameHeight` and `below` the space under it, the canvas's padding and the frame's borders. See
    * docs/reference/shell.md#design-system-previews.
    */
@@ -34,7 +33,7 @@ export interface FillOptions {
 }
 
 /**
- * The height that fills the window down to the footer for the element in `ref`, while `fill` is on. The one
+ * The height that fills the window down to its foot for the element in `ref`, while `fill` is on. The one
  * measurement behind `CodeEditor`'s `fill`, the package workspace's empty editor area, see
  * docs/reference/studio-packages.md#a-packages-files, and a design-system frame's height, see
  * docs/reference/shell.md#design-system-previews.
@@ -58,7 +57,6 @@ export function useFillHeight(
       const next = jsonViewHeight({
         windowHeight: window.innerHeight,
         top: rect.top,
-        footerHeight: 0,
         below: frame.below,
         gap: 0,
         least: frame.least,
@@ -70,8 +68,6 @@ export function useFillHeight(
     const next = jsonViewHeight({
       windowHeight: window.innerHeight,
       top: rect.top + window.scrollY,
-      // Ant Design's `Layout.Footer` is a plain `footer` element and has no `contentinfo` role.
-      footerHeight: document.querySelector('footer')?.getBoundingClientRect().height ?? 0,
       below:
         (boundary?.current ? Math.max(boundary.current.getBoundingClientRect().bottom - rect.bottom, 0) : 0) +
         (content ? parseFloat(getComputedStyle(content).paddingBottom) || 0 : 0) +

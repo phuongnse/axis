@@ -240,7 +240,6 @@ function renderWorkspace(
       <MemoryRouter initialEntries={[entry]}>
         <ThemeModeProvider>
           <TextProvider catalogs={[platformCatalog]} development={false}>
-            <footer />
             <StudioPackageWorkspace
               application="Shop"
               packageId={packageId}

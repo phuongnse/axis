@@ -780,19 +780,6 @@ describe('App', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/e2e/notes')
   })
 
-  it('puts the footer under the content column of a site with a sidebar, and not in the sidebar', async () => {
-    stubServer()
-
-    renderApp('/e2e/notes')
-
-    await screen.findByRole('heading', { name: 'All notes' })
-    const sidebar = screen.getByRole('complementary')
-    const footer = screen.getByRole('contentinfo')
-    expect(sidebar).not.toContainElement(footer)
-    expect(footer.parentElement).toContainElement(screen.getByRole('main'))
-    expect(footer.parentElement).not.toContainElement(sidebar)
-  })
-
   it('shows the Studio and operator console tiles only for the roles that hold them', async () => {
     for (const [studio, console_] of [
       [true, false],
@@ -1026,14 +1013,16 @@ describe('App', () => {
     expect(await screen.findByTestId('card-page-card')).toHaveStyle({ maxWidth: '400px' })
   })
 
-  it('draws the sign-in card without a second Language and theme button or legal line', async () => {
+  it('ends the sign-in card in the legal line and draws no second Language and theme button', async () => {
     stubServer({ me: null })
 
     renderApp('/?signedOut')
 
-    await screen.findByTestId('card-page-card')
+    const card = await screen.findByTestId('card-page-card')
+    const legal = screen.getByTestId('card-page-legal')
+    expect(card.compareDocumentPosition(legal) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(legal).getByRole('link', { name: text('shell.legal.licences') })).toHaveAttribute('href', '/licences')
     expect(screen.getAllByRole('button', { name: text('shell.preferences.label') })).toHaveLength(1)
-    expect(screen.queryByTestId('card-page-legal')).not.toBeInTheDocument()
   })
 
   it('draws the 32 px Axis heading above the sign-in card and no mark inside it', async () => {

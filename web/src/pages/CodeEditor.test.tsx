@@ -41,7 +41,6 @@ function renderEditor(
     return (
       <ThemeModeProvider initialMode={initialMode}>
         <TextProvider catalogs={[{ texts, fallbackTexts: platformEnglish }]} development={false}>
-          <footer />
           {wrap ? wrap(editor) : editor}
         </TextProvider>
       </ThemeModeProvider>
@@ -288,20 +287,16 @@ describe('CodeEditor', () => {
 
     const rectOf = (top: number, height: number) => () => ({ top, bottom: top + height, height }) as DOMRect
 
-    it('ends above the shell footer, found as the footer element', () => {
+    it('fills the window below its top, less the gap', () => {
       stub(window, 'innerHeight', 1000)
       stub(HTMLElement.prototype, 'offsetParent', document.body)
-      stub(HTMLElement.prototype, 'getBoundingClientRect', function (this: HTMLElement) {
-        return this.tagName === 'FOOTER' ? rectOf(952, 48)() : rectOf(100, 0)()
-      })
+      stub(HTMLElement.prototype, 'getBoundingClientRect', rectOf(100, 0))
 
       renderEditor({ fill: true })
 
       const host = screen.getByRole('textbox', { name: 'Code' }).closest('.cm-editor')!.parentElement!
-      expect(host.style.height).toBe(
-        `${jsonViewHeight({ windowHeight: 1000, top: 100, footerHeight: 48, below: 0, gap: 16 })}px`,
-      )
-      expect(host.style.height).toBe('836px')
+      expect(host.style.height).toBe(`${jsonViewHeight({ windowHeight: 1000, top: 100, below: 0, gap: 16 })}px`)
+      expect(host.style.height).toBe('884px')
     })
 
     it('has no fixed height without fill', () => {

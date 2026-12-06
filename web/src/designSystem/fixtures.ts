@@ -19,6 +19,7 @@ import type {
   FormMetadata,
   PageMetadata,
   PageWidgetMetadata,
+  SiteLegal,
   SiteListItem,
   SiteMetadata,
   WidgetMetadata,
@@ -793,12 +794,20 @@ const requestTotalsPage: RecordPage = {
   totalCount: 1,
 }
 
+/**
+ * The tenant's Privacy and Terms addresses, which `GET /api/site` and `GET /api/sites/{path}` give a site that sets none of
+ * its own, see docs/reference/legal.md#legal-settings. Both the platform site and the application site use them, so the
+ * account menu's Legal group holds Privacy, Terms and Licences.
+ */
+const tenantLegal: SiteLegal = { privacyUrl: 'https://example.com/privacy', termsUrl: 'https://example.com/terms' }
+
 /** The platform site, with one Home entry, so the platform shell has no sidebar. */
 export const platformSite: SiteMetadata = {
   name: 'Axis',
   titleKey: 'shell.title',
   locales: { default: locale, fallback: locale, available: [locale] },
   navigation: [{ key: 'home', path: '/', labelKey: 'shell.nav.home', icon: 'home' }],
+  legal: tenantLegal,
 }
 
 /**
@@ -827,6 +836,7 @@ export const applicationSite: ApplicationSite = {
   notificationsPath,
   // Request has a form page. Category has none, so it opens on the default record page.
   recordPages: { Request: `/${sitePath}/request`, Category: `/${sitePath}/records/category` },
+  legal: tenantLegal,
 }
 
 const requestsPage: PageMetadata = {
@@ -1650,7 +1660,7 @@ export const identityTermsTexts: TermsTexts = {
   decline: 'Decline and sign out',
 }
 
-/** What the identity provider's terms page draws in the design system. Its links use their own addresses, apart from the footer's. */
+/** What the identity provider's terms page draws in the design system. Its links use their own addresses, apart from the site's. */
 export const identityTermsContext: TermsContext = {
   page: 'terms',
   title: identityTermsTexts.title,

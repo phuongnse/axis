@@ -9,7 +9,8 @@ import { fetchCurrentUser, type CurrentUser } from '../platform/currentUser'
 import { EmptyState } from '../platform/EmptyState'
 import { navigationIcon } from '../platform/navigationIcons'
 import { SiteMark } from '../platform/SiteMark'
-import { applicationTitle, fetchSites, localized, type SiteListItem } from '../platform/site'
+import { useShellLegalLinks } from '../platform/shellLegalLinks'
+import { applicationTitle, fetchSites, localized, type SiteLegal, type SiteListItem } from '../platform/site'
 import { useText } from '../platform/texts'
 import { Tile, TileFocusStyle } from '../platform/Tile'
 import { useDesignTokens } from '../platform/themeMode'
@@ -27,17 +28,27 @@ interface Loaded {
 
 /**
  * The card on `/` that replaces the page when nobody is signed in: after a refused sign-in, a declined terms step or
- * sign-out. Its button runs `onSignIn`, which starts the tenant's sign-in by default. The shell's header and footer hold
- * the language and theme gear and the legal line, so the card leaves them out.
+ * sign-out. Its button runs `onSignIn`, which starts the tenant's sign-in by default. It ends in the legal line, as wide as
+ * the card, from `legal`: Privacy and Terms when set, then Licences. The shell's header holds the language and theme gear, so
+ * the card leaves that out, see docs/reference/shell.md#the-sign-in-card.
  */
-export function SignInCard({ state, onSignIn = startSignIn }: { state: SignInCardState; onSignIn?: () => void }) {
+export function SignInCard({
+  state,
+  legal,
+  onSignIn = startSignIn,
+}: {
+  state: SignInCardState
+  legal?: SiteLegal | null
+  onSignIn?: () => void
+}) {
   const t = useText()
+  const legalLinks = useShellLegalLinks(legal)
   const { colour } = useDesignTokens()
   const declined = state === 'declined'
   const refused = state === 'refused' || declined
 
   return (
-    <CardPage title={t(refused ? 'shell.home.signIn.title' : 'shell.home.signedOut.title')}>
+    <CardPage title={t(refused ? 'shell.home.signIn.title' : 'shell.home.signedOut.title')} legal={legalLinks}>
       {refused ? (
         <AxisAlert
           data-testid={declined ? 'sign-in-declined' : 'sign-in-failed'}
@@ -220,7 +231,8 @@ function Applications({ sites, locale }: { sites: SiteListItem[] | 'failed'; loc
 }
 
 export function HomePage() {
-  const { locale } = usePlatform().current
+  const { current, site } = usePlatform()
+  const { locale } = current
   const { spacing } = useDesignTokens()
   const [loaded, setLoaded] = useState<Loaded>()
   const { pathname, search } = useLocation()
@@ -257,7 +269,7 @@ export function HomePage() {
   }
   // Either call answering 401 means the session is gone, even if the other call went through before it ended.
   if (loaded.user === null || loaded.sites === null) {
-    return loaded.card === null ? <Spin /> : <SignInCard state={loaded.card} />
+    return loaded.card === null ? <Spin /> : <SignInCard state={loaded.card} legal={site.legal} />
   }
 
   return (
