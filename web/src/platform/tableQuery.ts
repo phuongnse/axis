@@ -136,16 +136,25 @@ export function writeTableQuery(
 }
 
 /**
+ * The entries of `current` that a hook owns, as text in address order: those named in `names`, each with the `prefix`. A
+ * hook compares these, not the whole address, to see whether its part is written in canonical form, so two hooks on one
+ * page never rewrite each other's keys or their order, see docs/reference/frontend.md#routing.
+ */
+export function ownQueryEntries(current: URLSearchParams, names: readonly string[], prefix = ''): string {
+  const own = new Set(names.map((name) => prefix + name))
+  return new URLSearchParams([...current].filter(([name]) => own.has(name))).toString()
+}
+
+/**
  * The entries of `current` that a table owns, as text in address order: its data source parameters and its `search`,
- * `filter`, `columns`, `page`, `pageSize` and `sort`, each with the `prefix`. A table compares these, not the whole
- * address, to see whether its view is written in canonical form, so two tables on one page never rewrite each other's
- * order of the other names.
+ * `filter`, `columns`, `page`, `pageSize` and `sort`, each with the `prefix`.
  */
 export function ownEntries(current: URLSearchParams, parameterNames: readonly string[] = [], prefix = ''): string {
-  const own = new Set(
-    [...parameterNames, 'search', 'filter', 'columns', 'page', 'pageSize', 'sort'].map((name) => prefix + name),
+  return ownQueryEntries(
+    current,
+    [...parameterNames, 'search', 'filter', 'columns', 'page', 'pageSize', 'sort'],
+    prefix,
   )
-  return new URLSearchParams([...current].filter(([name]) => own.has(name))).toString()
 }
 
 /**

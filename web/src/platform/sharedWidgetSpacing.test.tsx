@@ -27,6 +27,7 @@ import { EmptyState } from './EmptyState'
 import { StartFromField } from './StartFromField'
 import { StepsBar } from './StepsBar'
 import { TextProvider } from './TextProvider'
+import { TimeRangePicker } from './TimeRangePicker'
 import { platformCatalog } from '../test/texts'
 
 // The shared rule: a shared widget keeps no space around itself, see docs/reference/shared-widgets.md#the-rule.
@@ -130,6 +131,16 @@ const widgets: Record<string, ReactElement> = {
   CardPage: <CardPage title="Sign in">Body</CardPage>,
   StepsBar: <StepsBar titles={['Account', 'Team']} current={0} />,
   Announcement: <Announcement>Saved</Announcement>,
+  'TimeRangePicker with Custom chosen': (
+    <TimeRangePicker
+      value={{ preset: 'custom', from: '2026-11-30', to: '2026-12-06' }}
+      onChange={onChange}
+      presets={['7d', '30d']}
+      minDate="2026-11-01"
+      maxDate="2026-12-06"
+      locale="en"
+    />
+  ),
 }
 
 // Named widgets draw inside a vertical form, where the form gives the space between its fields.
