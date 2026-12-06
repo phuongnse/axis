@@ -128,7 +128,8 @@ an accept, which [accepting](#accepting) describes.
   counts the quota again under a lock, so sends at the same time cannot pass it together. The other
   routes check the session, the author role and the application, then answer `404` for an `id` that is
   not a UUID of this application. Approve, change plan, request changes, retry, drop and accept then answer `403` to anyone but
-  the author of the request, and last answer `409` for a request in a state the action does not accept.
+  the author of the request. Change plan and request changes then check their body: `415` for a content type other than JSON,
+  and `400` for a bad body. Last, the routes answer `409` for a request in a state the action does not accept.
   Accept answers `409` for a request that is not `ready` or has no draft, and for a draft that already
   has an accept queued or running. A refused accept stores nothing. Request changes answers `409` for a
   request that is not `ready` and for a draft that has an accept queued or running, and it stores nothing then. Retry answers `409` for a request
@@ -151,7 +152,8 @@ an accept, which [accepting](#accepting) describes.
 - **Who.** Any author lists and reads the requests of an application. Only the author of a request
   approves its plan, changes it, asks for other changes to its draft, retries a conflict, drops it or accepts its draft.
 - **Body.** A send takes `{ text, autoAccept? }` with a `text` of 1 to 4,000 characters. A change of
-  plan or a request for changes takes `{ comment }` of 1 to 2,000 characters. The other routes take no body.
+  plan or a request for changes takes `{ comment }` of 1 to 2,000 characters and no other field. The body must be JSON
+  (`application/json`), and another content type answers `415`. Any other bad body answers `400`. The other routes take no body.
 - **Answer.** Accept answers `202` with the queued publish request, in the shape of
   `GET /api/studio/apps/{application}/requests/{id}`, and a `Location` for that route. The other
   routes answer a request, which has its `id`, `application`, `author`, `authorName`, `text`, `title`, `state`, `plan`,
