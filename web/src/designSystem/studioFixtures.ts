@@ -415,7 +415,8 @@ const typicalReleases = {
       actor: '3f8e9d0c-1b2a-4c3d-8e4f-5a6b7c8d9e0f',
       actorName: 'Alex Morgan',
       label: 'Approval step',
-      note: null,
+      // Proposed (#5120): real prose note so the Release page preview shows how a full-row fact sits below the strip.
+      note: 'Added the director approval step above the threshold and updated the finance task notification.',
       requestId: null,
       offStandard: false,
       relaxed: [],
