@@ -12,6 +12,8 @@ import { SectionPart } from '../platform/SectionParts'
 import { localized } from '../platform/site'
 import { StatusTag } from '../platform/StatusTag'
 import { TermList } from '../platform/TermList'
+import { TimeRangePicker } from '../platform/TimeRangePicker'
+import { monthsAgo, useTimeRange, utcToday, type TimeRangePreset, type TimeRangeValue } from '../platform/timeRange'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import {
@@ -35,6 +37,14 @@ type QuotaRow = { key: string } & TenantQuotaUse
 const megabyte = 1024 ** 2
 
 /**
+ * Proposed (#5407): Presets for the tenant's daily usage charts, whose rows are kept one per day for 13 months.
+ * Hourly presets such as 1 day and 3 days are left out because daily rows cannot draw them.
+ */
+const usagePresets: readonly TimeRangePreset[] = ['7d', '30d', '3m', '12m']
+const defaultUsagePreset: TimeRangePreset = '30d'
+const usageRetentionMonths = 13
+
+/**
  * The "Usage" section of the users page for an administrator in a cell tenant. It renders nothing unless
  * `GET /api/tenant/usage` answers `200`, so it stays hidden outside a cell and for a non-administrator. Its quota table
  * and its last 30 days follow docs/reference/platform-pages.md#export-data-and-usage. With a subscription it is headed
@@ -47,11 +57,22 @@ export function TenantUsageSection() {
   const { locale } = usePlatform().current
   const { colour } = useDesignTokens()
   const user = useCurrentUser()
+  const today = useMemo(() => utcToday(), [])
+  const earliestDay = useMemo(() => monthsAgo(today, usageRetentionMonths), [today])
+  const {
+    value: range,
+    bounds,
+    setValue: setRange,
+  } = useTimeRange(usagePresets, defaultUsagePreset, {
+    minDate: earliestDay,
+    maxDate: today,
+  })
   const [usage, setUsage] = useState<TenantUsage | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchTenantUsage(controller.signal).then(
+    // Proposed (#5407): pass `from` and `to` so `GET /api/tenant/usage` returns the days in the chosen span.
+    fetchTenantUsage(controller.signal, bounds).then(
       (answer) => {
         if (!controller.signal.aborted) {
           setUsage(answer)
@@ -64,7 +85,7 @@ export function TenantUsageSection() {
       },
     )
     return () => controller.abort()
-  }, [])
+  }, [bounds])
 
   if (!usage) {
     return null
@@ -140,7 +161,14 @@ export function TenantUsageSection() {
           dataSource={quotas}
           columns={columns}
         />
-        <TenantUsageDays days={usage.days} locale={locale} />
+        <TenantUsageDays
+          days={usage.days}
+          locale={locale}
+          range={range}
+          onRangeChange={setRange}
+          minDate={earliestDay}
+          maxDate={today}
+        />
       </Flex>
     </SectionPart>
   )
@@ -181,12 +209,27 @@ function TenantPlan({ subscription, locale }: { subscription: TenantSubscription
 }
 
 /**
- * The last 30 days of the usage, under the quotas: two line charts, Storage and Activity, with their names muted above,
- * or the empty state when no day is recorded, see docs/reference/platform-pages.md#export-data-and-usage. The API sends
- * the newest day first, and the charts run oldest first. `data-testid` is `tenant-usage-days`, which holds the heading,
- * the charts and the empty state.
+ * The daily usage charts under the quotas: two line charts, Storage and Activity, driven by the shared
+ * `TimeRangePicker`, with their names muted above, or the empty state when no day is recorded, see
+ * docs/reference/platform-pages.md#export-data-and-usage and #5407. The API sends the newest day first, and the charts
+ * run oldest first. `data-testid` is `tenant-usage-days`, which holds the heading, the picker, the charts and the empty
+ * state.
  */
-function TenantUsageDays({ days, locale }: { days: TenantUsageDay[]; locale: string }) {
+function TenantUsageDays({
+  days,
+  locale,
+  range,
+  onRangeChange,
+  minDate,
+  maxDate,
+}: {
+  days: TenantUsageDay[]
+  locale: string
+  range: TimeRangeValue
+  onRangeChange: (next: TimeRangeValue) => void
+  minDate: string
+  maxDate: string
+}) {
   const t = useText()
   const { colour, spacing } = useDesignTokens()
   const chart = useMemo(() => {
@@ -213,7 +256,18 @@ function TenantUsageDays({ days, locale }: { days: TenantUsageDay[]; locale: str
 
   return (
     <Flex vertical gap={spacing.lg} data-testid="tenant-usage-days">
-      <Typography.Text strong>{t('shell.users.usage.days.title')}</Typography.Text>
+      <Flex justify="space-between" align="center" wrap gap="small">
+        <Typography.Text strong>{t('shell.users.usage.days.title')}</Typography.Text>
+        <TimeRangePicker
+          presets={usagePresets}
+          value={range}
+          onChange={onRangeChange}
+          locale={locale}
+          minDate={minDate}
+          maxDate={maxDate}
+          testId="tenant-usage-range"
+        />
+      </Flex>
       {days.length === 0 ? (
         <EmptyState text={t('shell.users.usage.noDays')} />
       ) : (

@@ -97,9 +97,24 @@ export function formatQuotaAmount(key: string, value: number, locale: string): s
   return key === 'storage' ? formatBytes(value, locale) : value.toLocaleString(locale)
 }
 
-/** Reads the usage. Any status but `200` gives `null`, and a status other than `404` or `403` is logged. */
-export async function fetchTenantUsage(signal?: AbortSignal): Promise<TenantUsage | null> {
-  const response = await apiFetch('/api/tenant/usage', { signal }, { promptSignInOnUnauthorized: false })
+/**
+ * Reads the usage. Any status but `200` gives `null`, and a status other than `404` or `403` is logged.
+ * Proposed (#5407): `GET /api/tenant/usage` takes optional `from` and `to` (`YYYY-MM-DD`, inclusive) query parameters
+ * within the 13-month retention window; when omitted, the server answers today and the 29 days before it.
+ */
+export async function fetchTenantUsage(
+  signal?: AbortSignal,
+  range?: { from?: string; to?: string },
+): Promise<TenantUsage | null> {
+  const params = new URLSearchParams()
+  if (range?.from) {
+    params.set('from', range.from)
+  }
+  if (range?.to) {
+    params.set('to', range.to)
+  }
+  const query = params.size > 0 ? `?${params.toString()}` : ''
+  const response = await apiFetch(`/api/tenant/usage${query}`, { signal }, { promptSignInOnUnauthorized: false })
   if (!response.ok) {
     if (response.status !== 404 && response.status !== 403) {
       console.warn(`Reading the usage failed with status ${response.status}.`)

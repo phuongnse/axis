@@ -1,5 +1,5 @@
-/** A fixture's answer. It is called with the request's `RequestInit`, which a route may ignore. */
-export type FixtureRoute = (init?: RequestInit) => unknown
+/** A fixture's answer. It is called with the request's `RequestInit` and resolved `URL`, which a route may ignore. */
+export type FixtureRoute = (init?: RequestInit, url?: URL) => unknown
 
 /**
  * Replaces `window.fetch` so a preview answers the widgets' API calls from fixtures. Only a request to
@@ -24,7 +24,7 @@ export function installFixtureFetch(routes: Record<string, FixtureRoute>, scopes
       console.error('No design-system fixture for', href)
       return new Response(null, { status: 404 })
     }
-    const result = await route(init)
+    const result = await route(init, url)
     if (result instanceof Response) {
       return result
     }

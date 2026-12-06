@@ -24,7 +24,8 @@ import type {
 } from '../platform/site'
 import type { TaskItem, TaskPage } from '../platform/tasks'
 import type { CreatedPackageRunner, PackageRunner } from '../platform/tenantPackageRunners'
-import type { SubscriptionState, TenantSubscription, TenantUsage } from '../platform/tenantUsage'
+import type { SubscriptionState, TenantSubscription, TenantUsage, TenantUsageDay } from '../platform/tenantUsage'
+import { addDays, isIsoDay } from '../platform/timeRange'
 import type {
   AddAuthenticatorContext,
   AddAuthenticatorTexts,
@@ -1831,6 +1832,44 @@ export const tenantUsageByState: Record<SubscriptionState, TenantUsage> = {
 
 /** The usage of a tenant with no subscription, such as one created in the cell console: quotas and days, no plan. */
 export const tenantUsageWithoutPlan: TenantUsage = { ...tenantUsage, subscription: null }
+
+/**
+ * Proposed (#5407): Answers `GET /api/tenant/usage?from=&to=` with deterministic daily usage rows for the requested
+ * inclusive range, newest first, so changing presets or Custom in the Usage previews redraws both charts with realistic
+ * data over up to 13 months.
+ */
+export function tenantUsageFor(base: TenantUsage, url?: URL): TenantUsage {
+  const from = url?.searchParams.get('from')
+  const to = url?.searchParams.get('to')
+  if (!from || !to || !isIsoDay(from) || !isIsoDay(to) || from > to) {
+    return base
+  }
+  const days: TenantUsageDay[] = []
+  let current = to
+  const maxDays = 400
+  while (current >= from && days.length < maxDays) {
+    const epochDay = Math.floor(Date.parse(`${current}T00:00:00Z`) / 86_400_000)
+    // Storage grows steadily over a 13-month window up to the current 1285 MB total; activity varies across days.
+    const daysBack = days.length
+    const progress = Math.max(0, 1 - daysBack / 395)
+    const databaseMb = Math.round(420 + 570 * progress + ((epochDay * 13) % 18))
+    const fileMb = Math.round(90 + 205 * progress + ((epochDay * 7) % 10))
+    const weekday = new Date(`${current}T00:00:00Z`).getUTCDay()
+    const weekendFactor = weekday === 0 || weekday === 6 ? 0.45 : 1
+    days.push({
+      day: current,
+      databaseBytes: databaseMb * mb,
+      fileBytes: fileMb * mb,
+      users: 8,
+      applications: 5,
+      emailsSent: Math.round((80 + ((epochDay * 17) % 65)) * weekendFactor),
+      connectorCalls: Math.round((380 + ((epochDay * 37) % 260)) * weekendFactor),
+      workItemsRun: Math.round((28 + ((epochDay * 11) % 28)) * weekendFactor),
+    })
+    current = addDays(current, -1)
+  }
+  return { ...base, days }
+}
 
 /** The administrator of the Usage states: the cell sets a billing page, so the section links it. */
 export const usageUser: CurrentUser = { ...currentUser, billingUrl: 'https://billing.example.com/tenants/acme' }

@@ -87,6 +87,7 @@ import {
   packageRunners,
   readOnlyUsageUser,
   tenantUsageByState,
+  tenantUsageFor,
   tenantUsageWithoutPlan,
   usageUser,
   wizardFormRoutes,
@@ -222,12 +223,17 @@ const secretsEntry = '/account?tab=secrets'
  * holds a billing page. The state shows the section's heading, plan strip and billing link for that subscription, see
  * docs/reference/shell.md#design-system-previews.
  */
-function usageState(caption: string, usage: TenantUsage, user: CurrentUser = usageUser): PreviewState {
+function usageState(
+  caption: string,
+  usage: TenantUsage,
+  user: CurrentUser = usageUser,
+  entry = '/users',
+): PreviewState {
   return {
     caption,
     draw: () => <ShellPreview />,
-    fixtures: { '/api/tenant/usage': () => usage, '/api/me': () => user },
-    entry: '/users',
+    fixtures: { '/api/tenant/usage': (_init, url) => tenantUsageFor(usage, url), '/api/me': () => user },
+    entry,
     frameHeight: shellFrameHeight,
   }
 }
@@ -487,6 +493,7 @@ export const previews: Record<string, readonly PreviewState[]> = {
       frameHeight: shellFrameHeight,
     },
     usageState('Usage', tenantUsageByState.trialing),
+    usageState('Usage custom range', tenantUsageByState.trialing, usageUser, '/users?from=2026-10-01&to=2026-11-15'),
     usageState('Usage active', tenantUsageByState.active),
     usageState('Usage payment overdue', tenantUsageByState.pastDue),
     usageState('Usage read-only', tenantUsageByState.readOnly, readOnlyUsageUser),
@@ -728,10 +735,10 @@ export function chosenRoutes(
   return Object.fromEntries(
     paths.map((path) => [
       path,
-      (init) => {
+      (init, url) => {
         const answer = chosen[path] ?? shared[path]
         if (answer) {
-          return answer(init)
+          return answer(init, url)
         }
         console.error('No design-system fixture for', path)
         return new Response(null, { status: 404 })
