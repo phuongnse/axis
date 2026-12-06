@@ -49,10 +49,9 @@ public sealed class EngineActionTests(KeycloakFixture keycloak, PostgreSqlFixtur
         await using var actionsHost = BuildAgent(_realm, new ScriptedModelAdapter([]), new RecordingHandler(_realm.Factory.Server.CreateHandler()));
         var store = actionsHost.Services.GetRequiredService<AuthoringRequestStore>();
         var actions = actionsHost.Services.GetRequiredService<EngineActions>();
-        var (id, draft) = await PublishAsync(client, store, actions);
+        var (id, draft, checking) = await PublishAsync(client, store, actions);
 
-        var checking = await store.ClaimAsync(Tenant, ["checking"], ClaimedBy, _lease, CancellationToken);
-        Assert.Equal(draft, checking?.DraftId);
+        Assert.Equal(draft, checking.DraftId);
         var checks = await actions.RunAsync(Tenant, checking!, ClaimedBy, Action("a4.1", "runChecks"), CancellationToken);
         Assert.Equal("passed", checks.Step?.Outcome);
         // The draft changes no package, so only the compile and the scenarios run.
@@ -89,8 +88,7 @@ public sealed class EngineActionTests(KeycloakFixture keycloak, PostgreSqlFixtur
         await using var actionsHost = BuildAgent(_realm, new ScriptedModelAdapter([]), new RecordingHandler(_realm.Factory.Server.CreateHandler()));
         var store = actionsHost.Services.GetRequiredService<AuthoringRequestStore>();
         var actions = actionsHost.Services.GetRequiredService<EngineActions>();
-        var (id, first) = await PublishAsync(client, store, actions);
-        var request = (await store.ClaimAsync(Tenant, ["checking"], ClaimedBy, _lease, CancellationToken))!;
+        var (id, first, request) = await PublishAsync(client, store, actions);
         foreach (var kind in new[] { "check", "review" })
         {
             await ScalarAsync(
@@ -156,16 +154,16 @@ public sealed class EngineActionTests(KeycloakFixture keycloak, PostgreSqlFixtur
 
     private static JsonObject Action(string id, string kind) => new() { ["id"] = id, ["kind"] = kind, ["next"] = null };
 
-    // Sends a request that asked for auto-accept, gives it an engine state document in working and claims it. The publish action makes its draft. A host with no
-    // checking step then lets the working step read the supplier and write a scenario in that draft, and the request waits in checking, claimed again by the test.
-    private async Task<(Guid Id, Guid Draft)> PublishAsync(HttpClient client, AuthoringRequestStore store, EngineActions actions)
+    // Sends a request that asked for auto-accept and claims it in working. The publish action makes its draft. A host with no checking step then lets the working step
+    // read the supplier and write a scenario in that draft, and the request waits in checking. The test claims it there and only then gives it an engine state document,
+    // because the old loop never claims a request that has one, see docs/reference/authoring-requests.md#durable-requests.
+    private async Task<(Guid Id, Guid Draft, AuthoringRequestToWork Checking)> PublishAsync(HttpClient client, AuthoringRequestStore store, EngineActions actions)
     {
         using var sent = await StudioPublishTests.SendAsync(client, HttpMethod.Post, Url, Host, SendWithAutoAccept);
         Assert.Equal(HttpStatusCode.Accepted, sent.StatusCode);
         using var body = await StudioPublishTests.ReadAsync(sent);
         var id = Guid.Parse(body.RootElement.GetProperty("id").GetString()!);
         await ScalarAsync($"UPDATE axis.authoring_requests SET state = 'working', plan = '{PlanJson}' WHERE id = '{id}' RETURNING 1");
-        Assert.True(await store.MoveToEngineAsync(Tenant, id, request => EngineStateDocument.FromRequest(request).ToJsonString(), CancellationToken));
 
         var request = await store.ClaimAsync(Tenant, ["working"], ClaimedBy, _lease, CancellationToken);
         Assert.Equal(id, request?.Id);
@@ -174,7 +172,6 @@ public sealed class EngineActionTests(KeycloakFixture keycloak, PostgreSqlFixtur
         Assert.Equal(draft.ToString("D"), published.Finished!["result"]!["change"]!["id"]!.GetValue<string>());
         Assert.Equal(draft.ToString("D"), await ScalarAsync($"SELECT draft_id FROM axis.authoring_requests WHERE id = '{id}'"));
         Assert.Null(published.Step);
-        await CommitAsync(store, id, "working", draft);
 
         // The test gives up its claim, so the host's working step claims the request and finds the stored draft.
         await ScalarAsync($"UPDATE axis.authoring_requests SET claimed_by = NULL, claimed_until = NULL WHERE id = '{id}' RETURNING 1");
@@ -185,8 +182,12 @@ public sealed class EngineActionTests(KeycloakFixture keycloak, PostgreSqlFixtur
             await host.StopAsync(CancellationToken);
         }
 
+        var checking = await store.ClaimAsync(Tenant, ["checking"], ClaimedBy, _lease, CancellationToken);
+        Assert.Equal(id, checking?.Id);
+        Assert.True(await store.MoveToEngineAsync(Tenant, id, request => EngineStateDocument.FromRequest(request).ToJsonString(), CancellationToken));
+
         Assert.Equal(draft.ToString("D"), await ScalarAsync($"SELECT draft_id FROM axis.authoring_requests WHERE id = '{id}'"));
-        return (id, draft);
+        return (id, draft, checking!);
     }
 
     // Commits the next document of the request, which is its stored one with the state and the change the action left, and the step rows.

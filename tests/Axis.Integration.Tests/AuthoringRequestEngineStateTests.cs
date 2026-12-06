@@ -191,6 +191,26 @@ public sealed class AuthoringRequestEngineStateTests(PostgreSqlFixture database)
         Assert.Equal("", await StepsAsync(host.ConnectionString, id));
     }
 
+    [Fact]
+    public async Task The_old_loop_neither_lists_nor_claims_a_request_that_has_a_document_and_still_claims_one_without()
+    {
+        await using var host = await StartAsync();
+        var withDocument = await InsertRequestAsync(host.ConnectionString);
+        var without = await InsertRequestAsync(host.ConnectionString);
+        // The request with a document is the older one, so only the gate keeps it from being claimed first.
+        await PostgreSqlServer.AdminScalarAsync(host.ConnectionString, $"UPDATE axis.authoring_requests SET sent_at = now() - interval '1 hour' WHERE id = '{withDocument}'", CancellationToken);
+        Assert.True(await host.Store.WriteEngineStateAsync("a", withDocument, 0, """{"state":"planning"}""", CancellationToken));
+
+        var listed = await host.Store.ListNeedingWorkAsync("a", CancellationToken);
+        var claimed = await host.Store.ClaimAsync("a", AuthoringRequestStore.StatesNeedingWork.ToArray(), "probe", TimeSpan.FromMinutes(5), CancellationToken);
+        var again = await host.Store.ClaimAsync("a", AuthoringRequestStore.StatesNeedingWork.ToArray(), "probe", TimeSpan.FromMinutes(5), CancellationToken);
+
+        Assert.Equal([without], listed.Select(request => request.Id));
+        Assert.Equal(without, claimed?.Id);
+        Assert.Null(again);
+        Assert.Equal("True", Convert.ToString(await PostgreSqlServer.AdminScalarAsync(host.ConnectionString, $"SELECT claimed_by IS NULL FROM axis.authoring_requests WHERE id = '{withDocument}'", CancellationToken)));
+    }
+
     // An engine state document with the parts that a commit reads.
     private static string Document(string state, int rounds = 0, long input = 0, long cached = 0, long output = 0) =>
         JsonSerializer.Serialize(new
