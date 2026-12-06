@@ -56,10 +56,21 @@ public sealed class AnthropicModelAdapterTests
         Assert.Equal(("tool_result", "call-1", "the form", false), (toolResult.GetProperty("type").GetString(), toolResult.GetProperty("tool_use_id").GetString(), toolResult.GetProperty("content").GetString(), toolResult.GetProperty("is_error").GetBoolean()));
 
         Assert.Equal(ModelStopReason.ToolUse, answer.StopReason);
-        Assert.Equal(new ModelTokens(123, 42), answer.Tokens);
+        Assert.Equal(new ModelTokens(123, 42, 3), answer.Tokens);
         Assert.Equal("I will read it.", Assert.IsType<ModelText>(answer.Content[0]).Text);
         var toolCall = Assert.IsType<ModelToolCall>(answer.Content[1]);
         Assert.Equal(("toolu_9", "get_form", "f2"), (toolCall.Id, toolCall.Name, toolCall.Input.GetProperty("id").GetString()));
+    }
+
+    [Fact]
+    public async Task Cache_read_tokens_are_the_cached_tokens_and_stay_in_the_input()
+    {
+        const string cached = """{"content":[{"type":"text","text":"ok"}],"stop_reason":"end_turn","usage":{"input_tokens":10,"cache_read_input_tokens":90,"output_tokens":5}}""";
+        var adapter = Adapter(new RecordingHandler().Answer(HttpStatusCode.OK, cached), Binding(ModelBindingKind.Anthropic));
+
+        var answer = await adapter.CallAsync(Call(), CancellationToken);
+
+        Assert.Equal(new ModelTokens(100, 5, 90), answer.Tokens);
     }
 
     [Fact]

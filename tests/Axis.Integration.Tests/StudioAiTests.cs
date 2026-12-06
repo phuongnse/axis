@@ -1,4 +1,5 @@
 using Axis.Server.Tests;
+using Microsoft.AspNetCore.TestHost;
 
 namespace Axis.Integration.Tests;
 
@@ -31,6 +32,25 @@ public sealed class StudioAiTests : IAsyncLifetime
 
         Assert.True(me.RootElement.GetProperty("studio").GetBoolean());
         Assert.True(me.RootElement.GetProperty("studioAi").GetBoolean());
+    }
+
+    [Fact]
+    public async Task An_author_of_a_tenant_with_AI_authoring_off_gets_no_studioAi()
+    {
+        using var folder = StudioPublishTests.NewFolder();
+        var connectionString = await _database.CreateDatabaseAsync("studio_ai_tenant_off", CancellationToken);
+        await using var plain = StudioPublishTests.NewFactory(folder.Path, [("a", HostA, connectionString)]);
+        await using var factory = plain.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("Ai:DefaultBinding", "main");
+            builder.ConfigureTestServices(services => ChangedTenantCatalog.Change(services, entry => entry with { AiAuthoring = false }));
+        });
+        using var employee = factory.CreateClient().SignedInAs("employee");
+
+        using var me = await StudioPublishTests.GetJsonAsync(employee, "/api/me", HostA);
+
+        Assert.True(me.RootElement.GetProperty("studio").GetBoolean());
+        Assert.False(me.RootElement.GetProperty("studioAi").GetBoolean());
     }
 
     [Fact]

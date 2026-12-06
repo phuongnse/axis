@@ -1,14 +1,9 @@
 using System.Text.Json;
 using Axis.Administration;
-using Axis.Core.Tenancy;
 using Axis.Hosting.Problems;
-using Axis.Server.Authentication;
-using Axis.Server.Http;
 using Axis.Server.Tenancy;
-using Axis.Server.Users;
 using Axis.Tenancy;
 using Axis.Tenancy.Platform;
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 
@@ -42,7 +37,7 @@ internal static class TenantApplicationPackagesEndpoints
         NpgsqlDataSource dataSource,
         CancellationToken cancellationToken)
     {
-        var (opening, refusal) = await OpenAsync(httpContext);
+        var (opening, refusal) = await TenantAdministratorCheck.OpenAsync(httpContext, NoSetting);
         if (opening is not { } open)
         {
             return refusal!;
@@ -63,7 +58,7 @@ internal static class TenantApplicationPackagesEndpoints
         CellPlatformWriter writer,
         CancellationToken cancellationToken)
     {
-        var (opening, refusal) = await OpenAsync(httpContext);
+        var (opening, refusal) = await TenantAdministratorCheck.OpenAsync(httpContext, NoSetting);
         if (opening is not { } open)
         {
             return refusal!;
@@ -109,33 +104,6 @@ internal static class TenantApplicationPackagesEndpoints
 
     private static IResult NoSetting() =>
         ProblemAnswer.Of(ProblemTypes.NotFound, "This tenant has no application packages setting.");
-
-    // A signed-in user from the session only, because a service account's bearer token has no right here (401), the administrator
-    // role (403) and a tenant with a directory row that is not a preview tenant (404).
-    private static async Task<(Opening? Opening, IResult? Refusal)> OpenAsync(HttpContext httpContext)
-    {
-        var services = httpContext.RequestServices;
-        var authenticated = await httpContext.AuthenticateAsync(Session.Scheme);
-        if (!authenticated.Succeeded || Session.Read(authenticated.Principal) is not { } caller)
-        {
-            return (null, Grants.SignInRequired());
-        }
-
-        if (!services.GetRequiredService<UsersSettings>().Allows(caller.Roles))
-        {
-            return (null, Grants.Forbidden());
-        }
-
-        if (services.GetRequiredService<ITenantContextAccessor>().Current is not { } tenant
-            || services.GetRequiredService<ITenantCatalog>().Find(tenant.TenantId) is not { PreviewOf: null })
-        {
-            return (null, NoSetting());
-        }
-
-        return (new Opening(tenant.TenantId, caller.Id), null);
-    }
-
-    private sealed record Opening(string TenantId, string CallerId);
 }
 
 /// <summary>The body of <c>PUT /api/tenant/application-packages</c>.</summary>

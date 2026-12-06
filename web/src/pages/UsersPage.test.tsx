@@ -88,6 +88,7 @@ function json(body: unknown, status = 200) {
 
 const outsideClientsPath = '/api/tenant/outside-clients'
 const applicationPackagesPath = '/api/tenant/application-packages'
+const aiAuthoringPath = '/api/tenant/ai-authoring'
 const hostsPath = '/api/tenant/hosts'
 const packageRunnersPath = '/api/tenant/package-runners'
 
@@ -98,6 +99,7 @@ function stubServer(answer: (input: string, init?: RequestInit) => Response, me:
     input === hostsPath ||
     input === outsideClientsPath ||
     input === applicationPackagesPath ||
+    input === aiAuthoringPath ||
     input === packageRunnersPath
       ? new Response(null, { status: 404 })
       : input === '/api/me'
@@ -296,7 +298,7 @@ describe('UsersPage', () => {
     expect(screen.queryByRole('tab', { name: text('shell.users.connectedApps.title') })).toBeNull()
   })
 
-  it('shows Export data, Usage, Hosts, Model key, Application packages and Package runners as parts under the table, each with a rule above', async () => {
+  it('shows Export data, Usage, Hosts, Model key, AI authoring, Application packages and Package runners as parts under the table, each with a rule above', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string) => {
@@ -309,6 +311,8 @@ describe('UsersPage', () => {
             return json({ items: [] })
           case '/api/tenant/model-key':
             return json({ set: false })
+          case aiAuthoringPath:
+            return json({ on: true })
           case applicationPackagesPath:
             return json({ on: false })
           case packageRunnersPath:
@@ -328,16 +332,17 @@ describe('UsersPage', () => {
       text('shell.users.usage.title'),
       text('shell.users.hosts.title'),
       text('shell.users.modelKey.title'),
+      text('shell.users.aiAuthoring.title'),
       text('shell.users.applicationPackages.title'),
       text('shell.users.packageRunners.title'),
     ]) {
       const region = await screen.findByRole('region', { name })
       expect(within(region).getByRole('heading', { level: 2, name })).toBeVisible()
     }
-    expect(screen.getAllByRole('separator')).toHaveLength(6)
+    expect(screen.getAllByRole('separator')).toHaveLength(7)
   })
 
-  it('shows none of the six parts and no rule when their routes refuse', async () => {
+  it('shows none of the seven parts and no rule when their routes refuse', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const fetchMock = vi.fn(async (input: string) => {
       switch (input) {
@@ -346,6 +351,7 @@ describe('UsersPage', () => {
         case '/api/tenant/usage':
         case hostsPath:
         case '/api/tenant/model-key':
+        case aiAuthoringPath:
         case applicationPackagesPath:
         case packageRunnersPath:
           return new Response(null, { status: 403 })
@@ -365,6 +371,7 @@ describe('UsersPage', () => {
         '/api/tenant/usage',
         hostsPath,
         '/api/tenant/model-key',
+        aiAuthoringPath,
         applicationPackagesPath,
         packageRunnersPath,
       ]) {

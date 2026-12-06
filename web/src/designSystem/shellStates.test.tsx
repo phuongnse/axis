@@ -321,7 +321,7 @@ describe('the design-system shell states', () => {
     expect(screen.getByText('Started Delivery.')).toBeVisible()
   }, 30000)
 
-  describe('Package runners states', () => {
+  describe('Users page section states', () => {
     const noMissingFixture = (error: { mock: { calls: unknown[][] } }) =>
       error.mock.calls.filter(([message]) => String(message).startsWith('No design-system fixture'))
 
@@ -377,6 +377,28 @@ describe('the design-system shell states', () => {
       expect(within(dialog).getByText(createdPackageRunner.clientId)).toBeVisible()
       expect(noMissingFixture(error)).toEqual([])
     }, 30000)
+
+    it.each([
+      ['AI authoring', 'true'],
+      ['AI authoring off', 'false'],
+    ])(
+      'shows the switch in %s with its saved value',
+      async (caption, checked) => {
+        const error = vi.spyOn(console, 'error')
+
+        render(<Preview states={[state(caption)]} />)
+
+        const region = await screen.findByRole(
+          'region',
+          { name: text('shell.users.aiAuthoring.title') },
+          { timeout: 15000 },
+        )
+        const control = within(region).getByRole('switch', { name: text('shell.users.aiAuthoring.switch') })
+        expect(control.getAttribute('aria-checked')).toBe(checked)
+        expect(noMissingFixture(error)).toEqual([])
+      },
+      30000,
+    )
 
     it('opens the confirmation in Revoke package runner, naming the runner', async () => {
       const error = vi.spyOn(console, 'error')

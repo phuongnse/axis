@@ -582,7 +582,7 @@ The publisher and the server also write records for the operator's work in a cel
   transaction with the change, with the administrator as actor and `applicationPackages` in `changed`. Each accepted
   `PUT` writes one, also when the value is unchanged. See
   [application packages](user-administration.md#application-packages).
-- **AI authoring** _(planned, #5175)_. `PUT /api/tenant/ai-authoring` writes `tenant ai-authoring set` in one transaction
+- **AI authoring.** `PUT /api/tenant/ai-authoring` writes `tenant ai-authoring set` in one transaction
   with the change, with the administrator as actor and `aiAuthoring` in `changed`. Each accepted `PUT` writes one, also
   when the value is unchanged. See [AI authoring](user-administration.md#ai-authoring).
 - **Recycle bin period** _(planned for M41)_. `PUT /api/tenant/recycle-bin/settings` writes

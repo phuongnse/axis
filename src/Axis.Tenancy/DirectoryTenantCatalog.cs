@@ -422,7 +422,8 @@ public sealed class DirectoryTenantCatalog : ITenantCatalog
             row.Status == "readOnly",
             RealmAgent(row, cipher),
             signIn.ApplicationPackages,
-            operatorTerms);
+            operatorTerms,
+            signIn.AiAuthoring);
     }
 
     // What waits of the operator's terms stays out of DatabaseKey and OidcKey for the same reason as the legal links below.

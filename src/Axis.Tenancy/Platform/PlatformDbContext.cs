@@ -137,6 +137,8 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             tenant.Property(t => t.AiAllowedClients).HasColumnName("ai_allowed_clients").HasColumnType("text[]").HasDefaultValueSql("'{}'::text[]");
             tenant.Property(t => t.AiClientDocumentDomains).HasColumnName("ai_client_document_domains").HasColumnType("text[]").HasDefaultValueSql("'{}'::text[]");
             tenant.Property(t => t.ApplicationPackages).HasColumnName("application_packages").HasDefaultValue(false);
+            // The sentinel makes EF send an explicit false, because a bool with a default of true would otherwise take the default.
+            tenant.Property(t => t.AiAuthoring).HasColumnName("ai_authoring").HasDefaultValue(true).HasSentinel(true);
             tenant.Property(t => t.Application).HasColumnName("application");
             tenant.Property(t => t.PreviewOf).HasColumnName("preview_of");
             tenant.HasIndex(t => t.PreviewOf).IsUnique().HasDatabaseName("ix_tenants_preview_of");
