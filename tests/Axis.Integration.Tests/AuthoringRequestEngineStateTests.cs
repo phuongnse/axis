@@ -103,6 +103,121 @@ public sealed class AuthoringRequestEngineStateTests(PostgreSqlFixture database)
         Assert.Equal(results[0] ? "A" : "B", document.RootElement.GetProperty("winner").GetString());
     }
 
+    [Fact]
+    public async Task A_commit_writes_the_document_the_derived_columns_and_the_step_rows_together()
+    {
+        await using var host = await StartAsync();
+        var id = await InsertRequestAsync(host.ConnectionString);
+        var steps = new[]
+        {
+            new EngineStepRow("fix", Outcome: "unfinished", InputSummary: "Fix the checks.", Tokens: 40, Checks: """{"review":{"outcome":"findings"}}"""),
+            new EngineStepRow("check", Finished: false),
+        };
+
+        var committed = await host.Store.CommitEngineAnswerAsync("a", id, 0, Document("fixing", rounds: 2, input: 100, cached: 5, output: 20), steps, CancellationToken);
+
+        Assert.True(committed);
+        var stored = await host.Store.ReadEngineStateAsync("a", id, CancellationToken);
+        Assert.Equal(1, stored!.Revision);
+        using (var document = JsonDocument.Parse(stored.Document!))
+        {
+            Assert.Equal("fixing", document.RootElement.GetProperty("state").GetString());
+        }
+
+        Assert.Equal("fixing|2|125|true", await ColumnsAsync(host.ConnectionString, id));
+        Assert.Equal(
+            "1|fix|unfinished|Fix the checks.|40|true|true;2|check||||false|false",
+            await StepsAsync(host.ConnectionString, id));
+    }
+
+    [Fact]
+    public async Task A_commit_from_a_stale_revision_changes_no_document_column_or_step_row()
+    {
+        await using var host = await StartAsync();
+        var id = await InsertRequestAsync(host.ConnectionString);
+        Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, 0, Document("working", rounds: 0, input: 10), [new EngineStepRow("work")], CancellationToken));
+        var before = await host.Store.ReadEngineStateAsync("a", id, CancellationToken);
+        var columns = await ColumnsAsync(host.ConnectionString, id);
+        var steps = await StepsAsync(host.ConnectionString, id);
+
+        var stale = await host.Store.CommitEngineAnswerAsync("a", id, 0, Document("failed", rounds: 3, input: 999), [new EngineStepRow("check")], CancellationToken);
+
+        Assert.False(stale);
+        Assert.Equal(before, await host.Store.ReadEngineStateAsync("a", id, CancellationToken));
+        Assert.Equal(columns, await ColumnsAsync(host.ConnectionString, id));
+        Assert.Equal(steps, await StepsAsync(host.ConnectionString, id));
+        Assert.False(await host.Store.CommitEngineAnswerAsync("a", Guid.NewGuid(), 0, Document("working"), [new EngineStepRow("work")], CancellationToken));
+    }
+
+    [Fact]
+    public async Task A_commit_that_ends_in_noChange_sets_finished_at_and_erases_the_refresh_token()
+    {
+        await using var host = await StartAsync();
+        var id = await InsertRequestAsync(host.ConnectionString);
+        await PostgreSqlServer.AdminScalarAsync(host.ConnectionString, $"UPDATE axis.authoring_requests SET refresh_token = decode('0102', 'hex') WHERE id = '{id}'", CancellationToken);
+        Assert.Equal("planning|true|false", await EndColumnsAsync(host.ConnectionString, id));
+
+        // A commit that does not end the request keeps the token.
+        Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, 0, Document("working"), [], CancellationToken));
+        Assert.Equal("working|true|false", await EndColumnsAsync(host.ConnectionString, id));
+
+        Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, 1, Document("noChange"), [new EngineStepRow("plan", Outcome: "noChange")], CancellationToken));
+
+        Assert.Equal("noChange|false|true", await EndColumnsAsync(host.ConnectionString, id));
+    }
+
+    [Fact]
+    public async Task A_commit_of_a_document_the_columns_cannot_come_from_throws_and_writes_nothing()
+    {
+        await using var host = await StartAsync();
+        var id = await InsertRequestAsync(host.ConnectionString);
+        var step = new[] { new EngineStepRow("work") };
+
+        foreach (var document in new[]
+        {
+            Document("unknown"),
+            """{"rounds":{"started":0},"used":{"tokens":{"input":0,"cached":0,"output":0}}}""",
+            """{"state":"working","used":{"tokens":{"input":0,"cached":0,"output":0}}}""",
+            """{"state":"working","rounds":{"started":"1"},"used":{"tokens":{"input":0,"cached":0,"output":0}}}""",
+            """{"state":"working","rounds":{"started":0},"used":{"tokens":{"input":0,"cached":0}}}""",
+        })
+        {
+            await Assert.ThrowsAsync<ArgumentException>(() => host.Store.CommitEngineAnswerAsync("a", id, 0, document, step, CancellationToken));
+        }
+
+        Assert.Equal(new AuthoringRequestEngineState(null, 0), await host.Store.ReadEngineStateAsync("a", id, CancellationToken));
+        Assert.Equal("planning|false|false", await EndColumnsAsync(host.ConnectionString, id));
+        Assert.Equal("", await StepsAsync(host.ConnectionString, id));
+    }
+
+    // An engine state document with the parts that a commit reads.
+    private static string Document(string state, int rounds = 0, long input = 0, long cached = 0, long output = 0) =>
+        JsonSerializer.Serialize(new
+        {
+            state,
+            rounds = new { started = rounds },
+            used = new { tokens = new { input, cached, output } },
+        });
+
+    private static Task<string> ColumnsAsync(string connectionString, Guid id) => ScalarTextAsync(
+        connectionString,
+        $"SELECT state || '|' || round || '|' || tokens || '|' || (engine_state->>'state' = state) FROM axis.authoring_requests WHERE id = '{id}'");
+
+    private static Task<string> EndColumnsAsync(string connectionString, Guid id) => ScalarTextAsync(
+        connectionString,
+        $"SELECT state || '|' || (refresh_token IS NOT NULL) || '|' || (finished_at IS NOT NULL) FROM axis.authoring_requests WHERE id = '{id}'");
+
+    private static Task<string> StepsAsync(string connectionString, Guid id) => ScalarTextAsync(
+        connectionString,
+        $"""
+         SELECT coalesce(string_agg(ordinal || '|' || kind || '|' || coalesce(outcome, '') || '|' || coalesce(input_summary, '') || '|' || CASE WHEN tokens = 0 THEN '' ELSE tokens::text END
+                                    || '|' || (finished_at IS NOT NULL) || '|' || (checks IS NOT NULL), ';' ORDER BY ordinal), '')
+         FROM axis.authoring_request_steps WHERE request_id = '{id}'
+         """);
+
+    private static async Task<string> ScalarTextAsync(string connectionString, string sql) =>
+        (string)(await PostgreSqlServer.AdminScalarAsync(connectionString, sql, CancellationToken))!;
+
     private async Task<TestHost> StartAsync()
     {
         var connectionString = await database.CreateDatabaseAsync("engine_state", CancellationToken);

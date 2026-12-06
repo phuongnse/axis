@@ -1,10 +1,12 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AuthoringRequest, AuthoringRequestState } from '../platform/studio'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
+import { optionTexts } from '../test/antd'
+import { dialog, pick } from '../test/tableFilter'
 import { platformCatalog, text } from '../test/texts'
 import { StudioAuthoringRequests } from './StudioAuthoringRequests'
 
@@ -112,6 +114,39 @@ describe('StudioAuthoringRequests', () => {
     expect(waiting).toHaveAttribute('data-tone', 'attention')
     expect(fixing).toHaveTextContent(text('shell.studio.aiRequest.state.working'))
     expect(fixing).toHaveAttribute('data-tone', 'neutral')
+  })
+
+  it('shows a request that was split, or that needs no change, as a status tag with its word', async () => {
+    stubRequests(() =>
+      answer(
+        [request('r1', 'split', { title: 'Cost centre' }), request('r2', 'noChange', { title: 'Supplier field' })],
+        2,
+      ),
+    )
+    renderRequests()
+
+    const [split, noChange] = await screen.findAllByTestId('studio-ai-requests-state')
+    expect(split).toHaveTextContent(text('shell.studio.aiRequest.state.split'))
+    expect(split).toHaveAttribute('data-tone', 'neutral')
+    expect(noChange).toHaveTextContent(text('shell.studio.aiRequest.state.noChange'))
+    expect(noChange).toHaveAttribute('data-tone', 'muted')
+  })
+
+  it('offers Split and No change needed in the filter on State, after Accepted', async () => {
+    stubRequests(() => answer([request('r1', 'awaitingApproval', { title: 'Cost centre' })], 1))
+    renderRequests()
+    expect(await screen.findByText('Cost centre')).toBeVisible()
+
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
+    await pick(text('shell.table.filterColumn'), 0, text('shell.studio.aiRequests.state'))
+    await userEvent.click(within(dialog()).getAllByRole('combobox', { name: text('shell.table.filterValue') })[0])
+
+    const options = optionTexts()
+    expect(options).toContain(text('shell.studio.aiRequest.state.split'))
+    expect(options).toContain(text('shell.studio.aiRequest.state.noChange'))
+    expect(options.indexOf(text('shell.studio.aiRequest.state.split'))).toBeGreaterThan(
+      options.indexOf(text('shell.studio.aiRequest.state.accepted')),
+    )
   })
 
   it('names an untitled request by its first sentence and links it to its page', async () => {

@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text;
 using System.Text.Json;
+using Axis.Agent.Engine;
 using Axis.Configuration.Releases;
 using Axis.Configuration.Storage;
 using Axis.Data.Records;
@@ -47,6 +48,21 @@ public sealed record AuthoringRequestEngineState(string? Document, long Revision
 /// <c>docs/reference/authoring-request-engine.md#moving-open-requests</c>.
 /// </summary>
 public sealed record AuthoringRequestToMove(Guid Id, string State, Guid? DraftId, string? Plan, int Round, long Tokens, bool AutoAccept, int AcceptConflicts);
+
+/// <summary>
+/// A step row that <see cref="AuthoringRequestStore.CommitEngineAnswerAsync"/> inserts with the engine's answer, see <c>docs/reference/authoring-requests.md#steps</c>.
+/// <paramref name="Messages"/>, <paramref name="Checks"/> and <paramref name="Resource"/> are JSON text, stored as <c>jsonb</c>, or <see langword="null"/>. A step with
+/// <paramref name="Finished"/> <see langword="false"/> has no <c>finished_at</c>, like a step that is still running.
+/// </summary>
+public sealed record EngineStepRow(
+    string Kind,
+    string? Outcome = null,
+    string? InputSummary = null,
+    long Tokens = 0,
+    string? Messages = null,
+    string? Checks = null,
+    string? Resource = null,
+    bool Finished = true);
 
 /// <summary>
 /// The agent host's reads and writes of <c>axis.authoring_requests</c> and <c>axis.authoring_request_steps</c> in a tenant database, see
@@ -212,21 +228,7 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
             return null;
         }
 
-        var stepId = Guid.CreateVersion7();
-        await using (var command = new NpgsqlCommand(
-            """
-            INSERT INTO axis.authoring_request_steps (id, request_id, ordinal, kind, started_at)
-            SELECT @step, @id, coalesce(max(ordinal), 0) + 1, @kind, now()
-            FROM axis.authoring_request_steps WHERE request_id = @id
-            """,
-            connection,
-            transaction))
-        {
-            command.Parameters.AddWithValue("step", stepId);
-            command.Parameters.AddWithValue("id", requestId);
-            command.Parameters.AddWithValue("kind", kind);
-            await command.ExecuteNonQueryAsync(cancellationToken);
-        }
+        var stepId = await InsertStepAsync(connection, transaction, requestId, new EngineStepRow(kind, Finished: false), cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
         return stepId;
@@ -503,17 +505,164 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
         return await WriteEngineStateAsync(connection, null, requestId, expectedRevision, canonical, cancellationToken);
     }
 
-    // The one write of a document, which the store's write and the move of an open request share.
-    private static async Task<bool> WriteEngineStateAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, Guid requestId, long expectedRevision, string canonical, CancellationToken cancellationToken)
+    /// <summary>
+    /// Commits an engine answer in one transaction, see <c>docs/reference/authoring-request-engine.md#the-state-document</c>: it stores the document like
+    /// <see cref="WriteEngineStateAsync(string, Guid, long, string, CancellationToken)"/>, writes the request's <c>state</c>, <c>round</c> and <c>tokens</c> columns from it and inserts the
+    /// step rows in order. The <c>state</c> is the document's <c>state</c> as <c>docs/reference/authoring-request-engine.md#states</c> maps it, the <c>round</c> its
+    /// <c>rounds.started</c> and the <c>tokens</c> the sum of its <c>used.tokens</c> <c>input</c>, <c>cached</c> and <c>output</c>. A commit that leaves the request in
+    /// <c>accepted</c>, <c>noChange</c>, <c>dropped</c> or <c>failed</c> also sets <c>finished_at</c>, when it has none, and erases the refresh token. The revision
+    /// fences the commit, not <c>claimed_by</c>, so the claim stays as it is. It answers <c>false</c> and writes nothing, no step row either, when the revision moved on or
+    /// there is no such request.
+    /// </summary>
+    /// <param name="steps">The step rows to insert after the existing ones, in this order.</param>
+    /// <exception cref="ArgumentException">The document is not valid JSON, is over <see cref="MaxEngineStateBytes"/> bytes, or has no <c>state</c> that the engine knows, no
+    /// <c>rounds.started</c> or no <c>used.tokens</c> number. The database is not touched.</exception>
+    /// <exception cref="InvalidOperationException">The tenant is not configured, or its role fails the runtime role check.</exception>
+    public async Task<bool> CommitEngineAnswerAsync(
+        string tenantId,
+        Guid requestId,
+        long expectedRevision,
+        string document,
+        IReadOnlyList<EngineStepRow> steps,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedRevision);
+        ArgumentNullException.ThrowIfNull(steps);
+
+        var canonical = CanonicalEngineState(document);
+        var derived = DeriveColumns(canonical);
+
+        await using var connection = await OpenAsync(tenantId, cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        if (!await WriteEngineStateAsync(connection, transaction, requestId, expectedRevision, canonical, cancellationToken, derived))
+        {
+            await transaction.RollbackAsync(cancellationToken);
+            return false;
+        }
+
+        foreach (var step in steps)
+        {
+            await InsertStepAsync(connection, transaction, requestId, step, cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return true;
+    }
+
+    // The columns that a commit derives from the document, see docs/reference/authoring-request-engine.md#the-state-document. The tokens are those of the three counts
+    // that the move of an open request writes the request's tokens into, so reading them back gives the request's tokens.
+    private static DerivedColumns DeriveColumns(string document)
+    {
+        using var parsed = JsonDocument.Parse(document);
+        var root = parsed.RootElement;
+        var state = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("state", out var name) && name.ValueKind == JsonValueKind.String
+            ? EngineRequestState.RequestStateOf(name.GetString()!)
+            : throw new ArgumentException("The engine state document has no 'state'.", nameof(document));
+        var started = Property(root, "rounds", "started");
+        if (!started.TryGetInt32(out var round) || round < 0)
+        {
+            throw new ArgumentException("The engine state document's 'rounds.started' is not a whole number of 0 or more.", nameof(document));
+        }
+
+        long tokens = 0;
+        foreach (var kind in new[] { "input", "cached", "output" })
+        {
+            if (!Property(root, "used", "tokens", kind).TryGetInt64(out var count) || count < 0)
+            {
+                throw new ArgumentException($"The engine state document's 'used.tokens.{kind}' is not a whole number of 0 or more.", nameof(document));
+            }
+
+            tokens = checked(tokens + count);
+        }
+
+        return new DerivedColumns(state, round, tokens, EngineRequestState.Ends(state));
+    }
+
+    private static JsonElement Property(JsonElement document, params string[] path)
+    {
+        var current = document;
+        foreach (var name in path)
+        {
+            if (current.ValueKind != JsonValueKind.Object || !current.TryGetProperty(name, out current))
+            {
+                throw new ArgumentException($"The engine state document has no '{string.Join('.', path)}'.", nameof(document));
+            }
+        }
+
+        return current.ValueKind == JsonValueKind.Number
+            ? current
+            : throw new ArgumentException($"The engine state document's '{string.Join('.', path)}' is not a number.", nameof(document));
+    }
+
+    private readonly record struct DerivedColumns(string State, int Round, long Tokens, bool Ends);
+
+    // The one write of a document, which the store's write, the move of an open request and the commit of an answer share. Only the commit passes the derived
+    // columns, which it writes in the same statement, so the document and its columns never differ.
+    private static async Task<bool> WriteEngineStateAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction? transaction,
+        Guid requestId,
+        long expectedRevision,
+        string canonical,
+        CancellationToken cancellationToken,
+        DerivedColumns? derived = null)
     {
         await using var command = new NpgsqlCommand(
-            "UPDATE axis.authoring_requests SET engine_state = @doc, engine_revision = engine_revision + 1 WHERE id = @id AND engine_revision = @expected",
+            derived is null
+                ? "UPDATE axis.authoring_requests SET engine_state = @doc, engine_revision = engine_revision + 1 WHERE id = @id AND engine_revision = @expected"
+                : """
+                  UPDATE axis.authoring_requests
+                  SET engine_state = @doc,
+                      engine_revision = engine_revision + 1,
+                      state = @state,
+                      round = @round,
+                      tokens = @tokens,
+                      finished_at = CASE WHEN @ends THEN coalesce(finished_at, now()) ELSE finished_at END,
+                      refresh_token = CASE WHEN @ends THEN NULL ELSE refresh_token END
+                  WHERE id = @id AND engine_revision = @expected
+                  """,
             connection,
             transaction);
         command.Parameters.Add(new NpgsqlParameter("doc", NpgsqlDbType.Jsonb) { Value = canonical });
         command.Parameters.AddWithValue("id", requestId);
         command.Parameters.AddWithValue("expected", expectedRevision);
+        if (derived is { } columns)
+        {
+            command.Parameters.AddWithValue("state", columns.State);
+            command.Parameters.AddWithValue("round", columns.Round);
+            command.Parameters.AddWithValue("tokens", columns.Tokens);
+            command.Parameters.AddWithValue("ends", columns.Ends);
+        }
+
         return await command.ExecuteNonQueryAsync(cancellationToken) > 0;
+    }
+
+    // The one insert of a step row, which the start of a step and the commit of an answer share. The ordinal follows the request's last one.
+    private static async Task<Guid> InsertStepAsync(NpgsqlConnection connection, NpgsqlTransaction transaction, Guid requestId, EngineStepRow row, CancellationToken cancellationToken)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(row.Tokens);
+
+        var stepId = Guid.CreateVersion7();
+        await using var command = new NpgsqlCommand(
+            """
+            INSERT INTO axis.authoring_request_steps (id, request_id, ordinal, kind, input_summary, outcome, tokens, messages, checks, resource, started_at, finished_at)
+            SELECT @step, @id, coalesce(max(ordinal), 0) + 1, @kind, @input, @outcome, @tokens, @messages, @checks, @resource, now(), CASE WHEN @finished THEN now() END
+            FROM axis.authoring_request_steps WHERE request_id = @id
+            """,
+            connection,
+            transaction);
+        command.Parameters.AddWithValue("step", stepId);
+        command.Parameters.AddWithValue("id", requestId);
+        command.Parameters.AddWithValue("kind", row.Kind);
+        command.Parameters.Add(new NpgsqlParameter("input", NpgsqlDbType.Text) { Value = (object?)row.InputSummary ?? DBNull.Value });
+        command.Parameters.Add(new NpgsqlParameter("outcome", NpgsqlDbType.Text) { Value = (object?)row.Outcome ?? DBNull.Value });
+        command.Parameters.AddWithValue("tokens", row.Tokens);
+        command.Parameters.Add(new NpgsqlParameter("messages", NpgsqlDbType.Jsonb) { Value = (object?)row.Messages ?? DBNull.Value });
+        command.Parameters.Add(new NpgsqlParameter("checks", NpgsqlDbType.Jsonb) { Value = (object?)row.Checks ?? DBNull.Value });
+        command.Parameters.Add(new NpgsqlParameter("resource", NpgsqlDbType.Jsonb) { Value = (object?)row.Resource ?? DBNull.Value });
+        command.Parameters.AddWithValue("finished", row.Finished);
+        await command.ExecuteNonQueryAsync(cancellationToken);
+        return stepId;
     }
 
     // The document's size counts as RFC 8785 text in UTF-8, whatever its formatting, see docs/reference/authoring-request-engine.md#the-state-document.
