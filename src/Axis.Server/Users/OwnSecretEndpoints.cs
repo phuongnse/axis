@@ -34,7 +34,7 @@ namespace Axis.Server.Users;
 /// record that holds the name and never the value. A failure can leave a record without a change but never a change without a record.
 /// </para>
 /// </summary>
-internal static partial class OwnSecretEndpoints
+internal static class OwnSecretEndpoints
 {
     /// <summary>The shortest sealed value: the 65-byte encapsulated key, the 16-byte tag and at least one byte of the value.</summary>
     private const int MinSealedLength = 82;
@@ -55,16 +55,16 @@ internal static partial class OwnSecretEndpoints
 
     private static async Task<IResult> ListAsync(HttpContext httpContext, NpgsqlDataSource dataSource, CancellationToken cancellationToken)
     {
-        var (opening, refusal) = await OpenAsync(httpContext);
+        var (opening, refusal) = await OwnRows.OpenAsync(httpContext);
         if (opening is not { } open)
         {
             return refusal!;
         }
 
         await using var platform = CellEndpoints.Open(dataSource);
-        if (!await HasDirectoryRowAsync(platform, open.TenantId, cancellationToken))
+        if (!await OwnRows.HasDirectoryRowAsync(platform, open.TenantId, cancellationToken))
         {
-            return NoTenant();
+            return OwnRows.NoTenant();
         }
 
         var rows = await platform.PersonSecrets.AsNoTracking()
@@ -82,14 +82,14 @@ internal static partial class OwnSecretEndpoints
         TimeProvider clock,
         CancellationToken cancellationToken)
     {
-        var (opening, refusal) = await OpenAsync(httpContext);
+        var (opening, refusal) = await OwnRows.OpenAsync(httpContext);
         if (opening is not { } open)
         {
             return refusal!;
         }
 
-        var body = await ReadBodyAsync(httpContext, cancellationToken);
-        if (ReadName(body?.Name) is not { } name)
+        var body = await OwnRows.ReadBodyAsync<OwnSecretRequest>(httpContext, cancellationToken);
+        if (OwnRows.ReadSecretName(body?.Name) is not { } name)
         {
             return BadName();
         }
@@ -101,9 +101,9 @@ internal static partial class OwnSecretEndpoints
 
         await using var platform = writer.Open();
         await using var transaction = await platform.Database.BeginTransactionAsync(cancellationToken);
-        if (!await HasDirectoryRowAsync(platform, open.TenantId, cancellationToken))
+        if (!await OwnRows.HasDirectoryRowAsync(platform, open.TenantId, cancellationToken))
         {
-            return NoTenant();
+            return OwnRows.NoTenant();
         }
 
         platform.PersonSecretKeys.Add(NewKey(open, cipher, sealedValue, name, out var keyId, out var wrapped));
@@ -138,18 +138,18 @@ internal static partial class OwnSecretEndpoints
         TimeProvider clock,
         CancellationToken cancellationToken)
     {
-        var (opening, refusal) = await OpenAsync(httpContext);
+        var (opening, refusal) = await OwnRows.OpenAsync(httpContext);
         if (opening is not { } open)
         {
             return refusal!;
         }
 
-        if (ReadName(name) is not { } upper)
+        if (OwnRows.ReadSecretName(name) is not { } upper)
         {
             return BadName();
         }
 
-        var body = await ReadBodyAsync(httpContext, cancellationToken);
+        var body = await OwnRows.ReadBodyAsync<OwnSecretRequest>(httpContext, cancellationToken);
         if (ReadSealed(body?.SealedValue) is not { } sealedValue)
         {
             return BadSealedValue();
@@ -157,9 +157,9 @@ internal static partial class OwnSecretEndpoints
 
         await using var platform = writer.Open();
         await using var transaction = await platform.Database.BeginTransactionAsync(cancellationToken);
-        if (!await HasDirectoryRowAsync(platform, open.TenantId, cancellationToken))
+        if (!await OwnRows.HasDirectoryRowAsync(platform, open.TenantId, cancellationToken))
         {
-            return NoTenant();
+            return OwnRows.NoTenant();
         }
 
         var secret = await FindAsync(platform, open, upper, cancellationToken);
@@ -190,22 +190,22 @@ internal static partial class OwnSecretEndpoints
         CellPlatformWriter writer,
         CancellationToken cancellationToken)
     {
-        var (opening, refusal) = await OpenAsync(httpContext);
+        var (opening, refusal) = await OwnRows.OpenAsync(httpContext);
         if (opening is not { } open)
         {
             return refusal!;
         }
 
-        if (ReadName(name) is not { } upper)
+        if (OwnRows.ReadSecretName(name) is not { } upper)
         {
             return BadName();
         }
 
         await using var platform = writer.Open();
         await using var transaction = await platform.Database.BeginTransactionAsync(cancellationToken);
-        if (!await HasDirectoryRowAsync(platform, open.TenantId, cancellationToken))
+        if (!await OwnRows.HasDirectoryRowAsync(platform, open.TenantId, cancellationToken))
         {
-            return NoTenant();
+            return OwnRows.NoTenant();
         }
 
         var secret = await FindAsync(platform, open, upper, cancellationToken);
@@ -222,10 +222,6 @@ internal static partial class OwnSecretEndpoints
         await transaction.CommitAsync(cancellationToken);
         return Results.NoContent();
     }
-
-    // The secrets refer to the directory row, which a tenant under the configuration source may not have, and a preview tenant keeps none.
-    private static Task<bool> HasDirectoryRowAsync(PlatformDbContext platform, string tenantId, CancellationToken cancellationToken) =>
-        platform.Tenants.AsNoTracking().AnyAsync(row => row.Id == tenantId && row.PreviewOf == null, cancellationToken);
 
     // The row is locked until the transaction ends, so two changes of one secret run one after the other.
     private static Task<PersonSecretRow?> FindAsync(PlatformDbContext platform, Opening open, string name, CancellationToken cancellationToken) =>
@@ -267,26 +263,6 @@ internal static partial class OwnSecretEndpoints
         await transaction.CommitAsync(cancellationToken);
     }
 
-    private static async Task<OwnSecretRequest?> ReadBodyAsync(HttpContext httpContext, CancellationToken cancellationToken)
-    {
-        if (!httpContext.Request.HasJsonContentType())
-        {
-            return null;
-        }
-
-        try
-        {
-            return await httpContext.Request.ReadFromJsonAsync<OwnSecretRequest>(cancellationToken);
-        }
-        catch (JsonException)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>The name in upper case, or <see langword="null"/> when it does not match the pattern.</summary>
-    private static string? ReadName(string? name) => name is not null && NamePattern().IsMatch(name) ? name.ToUpperInvariant() : null;
-
     /// <summary>
     /// The decoded value, or <see langword="null"/> when it is not base64url without padding, is not 82 to 8192 bytes long or does not
     /// start with <c>0x04</c>. The server cannot open the value, so this shape check is the only check it makes.
@@ -311,42 +287,14 @@ internal static partial class OwnSecretEndpoints
         return bytes.Length is >= MinSealedLength and <= MaxSealedLength && bytes[0] == UncompressedPoint ? bytes : null;
     }
 
-    [GeneratedRegex("^[A-Za-z][A-Za-z0-9_]*$", RegexOptions.CultureInvariant)]
-    private static partial Regex NamePattern();
-
     private static IResult BadName() =>
         ProblemAnswer.Of(ProblemTypes.InvalidRequest, "A secret's name starts with a letter and has only letters, digits and underscores.");
 
     private static IResult BadSealedValue() =>
         ProblemAnswer.Of(ProblemTypes.InvalidRequest, "The request needs a sealed value in base64url without padding, 82 to 8192 bytes long.");
 
-    private static IResult NoTenant() =>
-        ProblemAnswer.Of(ProblemTypes.NotFound, "This tenant keeps no secrets.");
-
     private static IResult NoSecret() =>
         ProblemAnswer.Of(ProblemTypes.NotFound, "The person has no secret with this name.");
-
-    // A signed-in user from the session only, because a service account's bearer token has no right here (401), and a tenant that is
-    // not a preview tenant (404). The directory row is checked over the platform database by each route.
-    private static async Task<(Opening? Opening, IResult? Refusal)> OpenAsync(HttpContext httpContext)
-    {
-        var services = httpContext.RequestServices;
-        var authenticated = await httpContext.AuthenticateAsync(Session.Scheme);
-        if (!authenticated.Succeeded || Session.Read(authenticated.Principal) is not { } caller)
-        {
-            return (null, Grants.SignInRequired());
-        }
-
-        if (services.GetRequiredService<ITenantContextAccessor>().Current is not { } tenant
-            || services.GetRequiredService<ITenantCatalog>().Find(tenant.TenantId) is not { PreviewOf: null })
-        {
-            return (null, NoTenant());
-        }
-
-        return (new Opening(tenant.TenantId, caller.Id), null);
-    }
-
-    private sealed record Opening(string TenantId, string UserId);
 }
 
 /// <summary>The body of <c>POST /api/me/secrets</c> and, with the name left out, of <c>PUT /api/me/secrets/{name}</c>.</summary>

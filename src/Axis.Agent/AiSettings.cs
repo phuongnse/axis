@@ -1,5 +1,6 @@
 using System.Globalization;
 using Axis.Data.Engine;
+using Axis.Tenancy.Platform;
 
 namespace Axis.Agent;
 
@@ -122,8 +123,8 @@ public sealed class AiSettings
 
         var kind = configuration[$"{prefix}:Kind"] switch
         {
-            "anthropic" => ModelBindingKind.Anthropic,
-            "openai-compatible" => ModelBindingKind.OpenAiCompatible,
+            AiProviders.Anthropic => ModelBindingKind.Anthropic,
+            AiProviders.OpenAiCompatible => ModelBindingKind.OpenAiCompatible,
             _ => throw new InvalidOperationException($"'{prefix}:Kind' must be 'anthropic' or 'openai-compatible'."),
         };
 

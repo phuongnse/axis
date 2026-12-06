@@ -102,6 +102,9 @@ function stubServer(
     if (input === '/api/me/secrets') {
       return json({ secrets: [] })
     }
+    if (input === '/api/me/ai-connections') {
+      return json({ connections: [] })
+    }
     if (input === '/api/me/sessions' && (init?.method ?? 'GET') === 'GET') {
       return list()
     }
@@ -154,16 +157,21 @@ describe('AccountPage', () => {
       expect(await screen.findByRole('button', { name: text('shell.account.secrets.add') })).toBeInTheDocument()
     })
 
-    it.each(['bogus', 'ai', ''])(
-      'opens Security for the unknown tab "%s" and leaves the address as it is',
-      async (tab) => {
-        stubServer(() => json(sessions(true)))
-        renderPage(`/account?tab=${tab}`)
+    it('opens AI for tab=ai', async () => {
+      stubServer(() => json(sessions(true)))
+      renderPage('/account?tab=ai')
 
-        expect(await selectedTab()).toEqual([text('shell.account.tabs.security')])
-        expect(screen.getByTestId('address')).toHaveTextContent(`/account?tab=${tab}`)
-      },
-    )
+      expect(await selectedTab()).toEqual([text('shell.account.tabs.ai')])
+      expect(await screen.findByRole('button', { name: text('shell.account.ai.add') })).toBeInTheDocument()
+    })
+
+    it.each(['bogus', ''])('opens Security for the unknown tab "%s" and leaves the address as it is', async (tab) => {
+      stubServer(() => json(sessions(true)))
+      renderPage(`/account?tab=${tab}`)
+
+      expect(await selectedTab()).toEqual([text('shell.account.tabs.security')])
+      expect(screen.getByTestId('address')).toHaveTextContent(`/account?tab=${tab}`)
+    })
 
     it('puts the tab in the address on a switch and leaves it out for Security', async () => {
       stubServer(() => json(sessions(true)))
