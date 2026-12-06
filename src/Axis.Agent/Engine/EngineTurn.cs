@@ -11,7 +11,9 @@ namespace Axis.Agent.Engine;
 /// <c>docs/reference/authoring-request-engine.md#actions</c>. It lists the tenant's open requests that have a document and no live claim, and keeps those whose next
 /// action it carries out now. It asks the engine's <c>sweep</c>, with <c>maxParallel</c> of the fair share, which one starts, and claims that one with a lease. It
 /// sends <c>tick</c> for a <c>wait</c> whose time has come and <c>actionStarted</c>, carries out the action under the lease renewal, sends <c>actionFinished</c> and frees
-/// the claim. A <c>runAgent</c> action runs a model session through <see cref="EngineRunner"/>, see <c>docs/reference/model-bindings.md#the-runner</c>. Its tokens are
+/// the claim. A <c>runAgent</c> action runs a model session through <see cref="EngineRunner"/>, see <c>docs/reference/model-bindings.md#the-runner</c>. Before <c>actionStarted</c> the turn calls the
+/// engine's <c>prompt</c> with <see cref="EnginePrompts.Request"/> and gives the runner the text it answers as the action's <c>prompt</c>, which the runner sends as the session's
+/// first message. A failed <c>prompt</c> call starts nothing and writes nothing: the lease lapses and a later turn tries again, and none of the engine's <c>lostWaits</c> is used. Its tokens are
 /// not added to the request as the session runs, because the commit derives <c>tokens</c> from the document. Every other action is carried out by
 /// <see cref="EngineActions"/>. Each answer of the engine is committed with its step row, see <see cref="AuthoringRequestStore.CommitEngineAnswerAsync"/>, and the
 /// <c>actionFinished</c> of a plan session also commits the request's plan and title. A commit that finds the revision moved on stops the turn and frees the claim,
@@ -204,6 +206,9 @@ public sealed partial class EngineTurn
                 return;
             }
 
+            // The engine writes the session's opening text before the action starts. A failed call throws here, so no action is marked started and the next turn carries
+            // the action out afresh, which spends none of the engine's lostWaits.
+            var prompt = TextOf(action, "kind") == "runAgent" ? await PromptAsync(state, action, request, cancellationToken) : null;
             var id = action["id"]!.GetValue<string>();
             if (!await SendAsync(EngineEvents.ActionStarted(request.Id, id, _time.GetUtcNow())))
             {
@@ -215,7 +220,7 @@ public sealed partial class EngineTurn
             Carried outcome;
             try
             {
-                outcome = await RunActionAsync(tenantId, request, claimedBy, started, cancellationToken);
+                outcome = await RunActionAsync(tenantId, request, claimedBy, started, prompt, cancellationToken);
             }
             catch (AuthoringTokenEndedException)
             {
@@ -261,7 +266,7 @@ public sealed partial class EngineTurn
     }
 
     // The renewal runs beside the action and cancels the action's token when the claim is gone, as the old loop's step does.
-    private async Task<Carried> RunActionAsync(string tenantId, AuthoringRequestToWork request, string claimedBy, JsonObject action, CancellationToken cancellationToken)
+    private async Task<Carried> RunActionAsync(string tenantId, AuthoringRequestToWork request, string claimedBy, JsonObject action, string? prompt, CancellationToken cancellationToken)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var renewal = _lease.KeepAsync(tenantId, request.Id, claimedBy, linked);
@@ -275,7 +280,10 @@ public sealed partial class EngineTurn
 
             // The commit derives tokens from the document, see docs/reference/authoring-request-engine.md#the-state-document, so the context adds none to the request.
             var context = _contexts.Create(tenantId, request, claimedBy, (_, _) => Task.CompletedTask);
-            var answer = await _runner.RunAsync(action, context, linked.Token);
+            // The runner reads the prompt from a copy of the action: the action is a node of the document that the turn commits, which must not hold the prompt's text.
+            var run = (JsonObject)action.DeepClone();
+            run["prompt"] = prompt;
+            var answer = await _runner.RunAsync(run, context, linked.Token);
             var stage = TextOf(action, "stage")!;
             var plan = RunAgentSteps.PlanOf(stage, answer);
             return new Carried(EngineEvents.ActionFinished(request.Id, action, answer.Result, _time.GetUtcNow()), RunAgentSteps.StepOf(stage, answer), plan?.Plan, plan?.Title);
@@ -285,6 +293,15 @@ public sealed partial class EngineTurn
             await linked.CancelAsync();
             await renewal;
         }
+    }
+
+    // The text that the engine's prompt call writes for the action's stage, from the request as the claim read it, see EnginePrompts.
+    private async Task<string> PromptAsync(JsonObject state, JsonObject action, AuthoringRequestToWork request, CancellationToken cancellationToken)
+    {
+        var answer = await _engine.PromptAsync(EnginePrompts.Request(state, action, request, _settings.Engine), cancellationToken);
+        return TextOf(answer, "text") is { Length: > 0 } text
+            ? text
+            : throw new EngineCallException("prompt", "The engine's 'prompt' call failed: the answer holds no text.");
     }
 
     // What a carried-out action gives the turn: the actionFinished event, its step row, and the plan and title of a plan session.

@@ -153,6 +153,8 @@ A policy that this list does not name, such as `conflictRounds`, is left out, so
 - **`fixRounds`** is `Ai:FixRounds`, and **`budgets`** are the budgets of [budgets](authoring-requests.md#budgets).
   `Ai:RequestTimeout` and `Ai:RequestTokenBudget` are in [model bindings](model-bindings.md#bindings).
 - **`whenRoundsRunOut`** is `failed`, with the draft kept for the author.
+- **`noChange`** is the reasons that make a plan find no change, which `prompt` gives the model. Axis sets one: the request's
+  resources already hold what it asks for. The protocol requires the policy in a `prompt` request.
 - **`conflicts`** is `redo` for the agent's accept, which makes the change again on a new draft, and `person` for the
   author's accept, who decides with the retry route, see [retrying a conflict](authoring-requests.md#accepting).
 - **`splits`** is on, and **`parentEnd`** is `whenPartAccepted`, see [splits](authoring-requests.md#states).
