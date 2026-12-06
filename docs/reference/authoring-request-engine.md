@@ -142,7 +142,8 @@ The refusals of `accept` map to the outcomes of [the accept step](authoring-requ
 
 _(planned for M35)_
 
-Each policy of protocol 1.1 has Axis's value here, or a link to the page that holds the rule and its numbers.
+Each policy of protocol 1.1 that Axis sets has its value here, or a link to the page that holds the rule and its numbers.
+A policy that this list does not name, such as `conflictRounds`, is left out, so the engine's default applies.
 
 - **`planApproval`** is `person`: the author approves every plan, see [plans need approval](authoring-requests.md#states).
 - **`answers`** is `never`: the engine never answers a question for the author.
@@ -157,7 +158,8 @@ Each policy of protocol 1.1 has Axis's value here, or a link to the page that ho
 - **`afterFailure`** is `person`: a failed request waits for the author, who sends it again.
 
 The agent host gives the calls their own inputs. `sweep`'s `maxParallel` and `priority` are the turns' fair share,
-see [fair use](authoring-requests.md#durable-requests). `prompt`'s `checklist` is [Axis's checklist](authoring-requests.md#states),
+see [fair use](authoring-requests.md#durable-requests): `maxParallel` is 1, the one step of a turn, and `priority` is
+empty, because every tenant has the same share. `prompt`'s `checklist` is [Axis's checklist](authoring-requests.md#states),
 and its `words` and `workspace` are what [reaches the model](authoring-requests.md#what-reaches-the-model).
 
 ## What the engine adds
