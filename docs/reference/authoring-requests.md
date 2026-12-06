@@ -286,10 +286,11 @@ the checks, an independent review and fix rounds.
   approved plan and the latest check results. It is offered `read_reference`, `list_resources`, `read_resource`,
   `read_module_resource`, `read_names` and `diff_draft`, and only for the request's application and its draft. A
   call without a draft gets the request's draft. Any other call gets a tool error from the agent host and never
-  reaches the MCP server. The verdict is the text of the model's last answer. When its first line is exactly
-  `PASSED`, the request moves to `ready` with the outcome `passed`. Any other text moves it to `fixing` with the
-  outcome `findings`, and the text is the findings. The step stores `{ review: { outcome, findings } }` in `checks`
-  on its `review` step, with `findings` null when the review passed.
+  reaches the MCP server. The model also sees the plan's checks and Axis's checklist. Its last answer must fit
+  [the review's shape](#states). A blocking finding moves the request to `fixing` with the outcome `findings`.
+  Otherwise the request moves to `ready` with the outcome `passed`. An answer that does not fit the shape stops the
+  request as `failed` with the outcome `unfinished`, and the step stores no `checks`. The step stores the review in
+  `checks` on its `review` step as `{ review }`.
 - **The review's model** _(planned for M35)_. The review runs on the request's binding, with its author's key. It
   has no review binding of its own.
 - **Fixing works on the failures.** The step uses the tools and the draft rules of working, on the draft that the
@@ -351,18 +352,24 @@ the checks, an independent review and fix rounds.
   2. A change that a built-in module covers uses it, with a customization layer.
   3. Each behaviour that the draft adds or changes has a scenario.
   4. Every text the draft adds has each locale the application offers.
-- **The review checks the checklist** _(planned for M35)_. The review checks the draft against each item of Axis's checklist.
-- **The review's shape** _(planned for M35)_. The review model's last answer is
-  `{ outcome, summary, findings: [{ severity, text, file, path }], criteria: [{ check, outcome, note }], checklist: [{ item, outcome, note }], open }`,
-  and the review step stores it as `checks.review`. `summary` is a sentence or two. `severity` is `blocking` or
-  `suggestion`. `path` is the place in `file` that the finding is about. `criteria` has one entry for each entry of the
-  plan's `checks`. A criterion's or a checklist item's `outcome` is `met`, `notMet` or `skipped`, where `skipped` means
+- **The review checks the checklist**. The review checks the draft against each item of Axis's checklist.
+- **The review's shape**. The review model's last answer is
+  `{ outcome, summary, findings: [{ severity, text, file, path }], criteria: [{ check, outcome, note }], checklist: [{ item, outcome, note }] }`,
+  bare JSON or in one fenced `json` block and nothing else. The review step adds `open` and stores the review as
+  `checks.review`. `summary` is a sentence or two. `severity` is `blocking` or
+  `suggestion`. `path` is the place in `file` that the finding is about, and `file` and `path` are null for a finding
+  about no place in particular. `criteria` has one entry for each entry of the
+  plan's `checks`, in order, with `check` word for word. `checklist` has one entry for each item of Axis's checklist, in
+  order, with `item` word for word. A criterion's or a checklist item's `outcome` is `met`, `notMet` or `skipped`, where `skipped` means
   the review could not check it. `note` is the reviewer's short reason for an outcome that is `notMet` or `skipped`, and
-  null otherwise. The review's `outcome` is `passed` when no finding is blocking, and a suggestion never causes a fix round. `open`
-  holds the findings still open at `ready`: the suggestions, and the blocking findings when the fix rounds ran out,
-  which moves the request to `ready` instead of `failed`. An answer that does not fit the shape is `unfinished`.
-  The review runs with Axis's instructions and checklist, on the read-only tools of
+  null otherwise. The review's `outcome` is `passed` when no finding is blocking, and `findings` otherwise. An answer
+  whose `outcome` says otherwise is outside the shape. A suggestion never causes a fix round. `open`
+  holds the findings still open at `ready`: the suggestions of a review that passed, and none when the review goes to `fixing`.
+  An answer that does not fit the shape, such as an unknown property, a wrong severity or the wrong number of criteria or
+  checklist entries, is `unfinished`. The review runs with Axis's instructions and checklist, on the read-only tools of
   [reviewing reads only](#states), for every request.
+- **Open findings when rounds run out** _(planned for M35)_. When the fix rounds run out, the blocking findings stay in
+  `open`, and the request moves to `ready` instead of `failed`.
 - **Outside apps** _(planned for M35)_. A request that an outside MCP client proposes follows the frame, and the
   app makes the change, as [D150](../decisions/d150-each-authors-own-ai-with-axis-counting-no-requests.md) gives the
   app's own subscription as the reason.
@@ -428,7 +435,7 @@ Each request has limits on its rounds, tokens and time, so the cost of one reque
   accept runs a validate and the application's test scenarios under the same publisher limit. An accept that has not
   ended by then stops the request as `failed` with the outcome `notAccepted`.
 - **Review calls.** At most 25 model calls in one review step. A step whose model has not ended its turn by
-  then, whose answer stops at the output limit or has no text, stops the request as `failed` with the outcome
+  then, whose answer stops at the output limit, has no text or does not fit [the review's shape](#states), stops the request as `failed` with the outcome
   `unfinished`, and so does a request without a draft or whose application the author can no longer list.
 - **Fix rounds.** At most `Ai:FixRounds` rounds, 3 by default. Each move to `fixing` adds 1 to the request's
   `round`. A move to `fixing` when `round` already equals `Ai:FixRounds` stops the request as `failed` instead,

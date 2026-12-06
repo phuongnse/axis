@@ -46,7 +46,7 @@ public sealed class AgentAcceptingTests(KeycloakFixture keycloak, PostgreSqlFixt
         var (id, first) = await SeedReadyAsync(client, ReadAndWrite());
         // The draft read the supplier, so a change to its file on main is a conflict when the publisher accepts it.
         File.AppendAllText(Path.Combine(_folder, SupplierFile), "\n");
-        var script = new ScriptedModelAdapter([.. ReadAndWrite(), Answer("PASSED\nThe draft does the request.")]);
+        var script = new ScriptedModelAdapter([.. ReadAndWrite(), ReviewAnswer()]);
         await using var publisher = RunPublisher();
         await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
         await host.StartAsync(CancellationToken);

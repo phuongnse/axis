@@ -108,6 +108,27 @@ export const planAnswer = (application, summary, usage) => ({
   usage,
 })
 
+/**
+ * The Messages API answer of a scripted model that ends a review: a text answer in the review's shape, see docs/reference/authoring-requests.md#states.
+ * The review passes with no finding. It has no criteria, because the plan of `planAnswer` has no checks, and each item of Axis's checklist is met.
+ */
+export const reviewAnswer = (usage) => ({
+  content: [
+    {
+      type: 'text',
+      text: JSON.stringify({
+        outcome: 'passed',
+        summary: 'The draft does the request.',
+        findings: [],
+        criteria: [],
+        checklist: planChecklist.map((item) => ({ item, outcome: 'met', note: null })),
+      }),
+    },
+  ],
+  stop_reason: 'end_turn',
+  usage,
+})
+
 /** The domain of the tenants' hosts. The stack's one certificate is made for `*.eval.localhost`, because OpenSSL refuses a wildcard with one label after it, such as `*.localhost`. */
 export const tenantDomain = 'eval.localhost'
 

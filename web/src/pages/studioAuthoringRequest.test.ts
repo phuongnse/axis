@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type {
   AuthoringRequest,
   AuthoringRequestChecks,
+  AuthoringRequestReviewChecks,
   AuthoringRequestStep,
   StudioDiagnostic,
   StudioScenarioResult,
@@ -70,8 +71,17 @@ function check(checks: AuthoringRequestChecks, outcome = 'passed'): AuthoringReq
   return step({ kind: 'check', outcome, checks })
 }
 
-function review(outcome: 'passed' | 'findings', findings: string | null = null): AuthoringRequestStep {
-  return step({ kind: 'review', outcome, checks: { review: { outcome, findings } } })
+/** A `review` step with the review's shape: a `findings` review has one blocking finding, and `summary` is its summary. */
+function review(outcome: 'passed' | 'findings', summary = 'The draft does the request.'): AuthoringRequestStep {
+  const findings =
+    outcome === 'findings'
+      ? [{ severity: 'blocking' as const, text: 'The scenario is missing.', file: null, path: null }]
+      : []
+  return step({
+    kind: 'review',
+    outcome,
+    checks: { review: { outcome, summary, findings, criteria: [], checklist: [], open: [] } },
+  })
 }
 
 function requestOf(overrides: Partial<AuthoringRequest>): AuthoringRequest {
@@ -129,7 +139,7 @@ describe('requestResult', () => {
       verdict: 'notReviewed',
       tone: 'muted',
       summaryKey: 'shell.studio.aiRequest.review.notReviewedAuthor',
-      findings: null,
+      summary: null,
     })
     expect(result.failureKey).toBeNull()
   })
@@ -140,10 +150,10 @@ describe('requestResult', () => {
     expect(result.review?.summaryKey).toBe('shell.studio.aiRequest.review.notReviewedOther')
   })
 
-  it('shows a passed review with no summary text, since the agent stores none', () => {
+  it('shows a passed review with no summary', () => {
     const result = requestResult(requestOf({ steps: [check(checksWith()), review('passed')] }), true)
 
-    expect(result.review).toEqual({ verdict: 'passed', tone: 'success', summaryKey: null, findings: null })
+    expect(result.review).toEqual({ verdict: 'passed', tone: 'success', summaryKey: null, summary: null })
   })
 
   it('counts the scenarios that pass, leaving the skipped ones out', () => {
@@ -220,11 +230,11 @@ describe('requestResult', () => {
       verdict: 'notReviewed',
       tone: 'muted',
       summaryKey: 'shell.studio.aiRequest.review.notReviewedAuthor',
-      findings: null,
+      summary: null,
     })
   })
 
-  it('shows a review with findings as changes requested, with its own text as the summary', () => {
+  it('shows a review with findings as changes requested, with the summary of the review', () => {
     const steps = [check(checksWith()), review('findings', 'The draft leaves out the cost centre.')]
     const result = requestResult(requestOf({ state: 'failed', steps: [...steps] }), true)
 
@@ -232,8 +242,20 @@ describe('requestResult', () => {
       verdict: 'findings',
       tone: 'attention',
       summaryKey: null,
-      findings: 'The draft leaves out the cost centre.',
+      summary: 'The draft leaves out the cost centre.',
     })
+  })
+
+  it('shows no summary for a review with findings that an older agent stored as text', () => {
+    const old = step({
+      kind: 'review',
+      outcome: 'findings',
+      // The shape an older agent stored, which the type no longer has.
+      checks: { review: { outcome: 'findings', findings: 'Fix it.' } } as unknown as AuthoringRequestReviewChecks,
+    })
+    const result = requestResult(requestOf({ state: 'failed', steps: [check(checksWith()), old] }), true)
+
+    expect(result.review).toEqual({ verdict: 'findings', tone: 'attention', summaryKey: null, summary: null })
   })
 
   it('gives a failed request whose last check did not run no review', () => {

@@ -77,14 +77,14 @@ export interface ChecksResult {
 }
 
 /**
- * The Review line of a request. `summaryKey` names the text of a review that stored no text, `notReviewed` only, and
- * `findings` is the text a review with findings stored.
+ * The Review line of a request. `summaryKey` names the text of a review that was not run, `notReviewed` only, and
+ * `summary` is the summary of a review that asked for changes.
  */
 export interface ReviewResult {
   verdict: 'passed' | 'findings' | 'notReviewed'
   tone: StatusTone
   summaryKey: string | null
-  findings: string | null
+  summary: string | null
 }
 
 /** What the Result item of a request shows, see docs/reference/ai-authoring-in-studio.md#checks-and-review. */
@@ -154,12 +154,12 @@ function reviewResult(
   )
   if (verdict !== undefined) {
     return verdict.outcome === 'passed'
-      ? { verdict: 'passed', tone: 'success', summaryKey: null, findings: null }
+      ? { verdict: 'passed', tone: 'success', summaryKey: null, summary: null }
       : {
           verdict: 'findings',
           tone: 'attention',
           summaryKey: null,
-          findings: (verdict.checks as AuthoringRequestReviewChecks | null)?.review.findings ?? null,
+          summary: (verdict.checks as AuthoringRequestReviewChecks | null)?.review.summary ?? null,
         }
   }
   if (request.state !== 'ready' && request.state !== 'accepted') {
@@ -171,7 +171,7 @@ function reviewResult(
     summaryKey: isAuthor
       ? 'shell.studio.aiRequest.review.notReviewedAuthor'
       : 'shell.studio.aiRequest.review.notReviewedOther',
-    findings: null,
+    summary: null,
   }
 }
 

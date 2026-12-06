@@ -1137,7 +1137,16 @@ const draftSteps = [
     tokens: 2400,
     startedAt: '2026-11-23T09:06:00Z',
     finishedAt: '2026-11-23T09:07:00Z',
-    checks: { review: { outcome: 'passed', findings: null } },
+    checks: {
+      review: {
+        outcome: 'passed',
+        summary: 'The draft does the request.',
+        findings: [],
+        criteria: [],
+        checklist: [],
+        open: [],
+      },
+    },
     resource: null,
   },
 ] satisfies AuthoringRequestStep[]
