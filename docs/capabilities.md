@@ -197,7 +197,7 @@ change. What each milestone holds is in [the roadmap](roadmap.md#milestones).
 | The operator exports all of a tenant's data | [Exporting a tenant](reference/tenant-lifecycle.md#exporting-a-tenant) |
 | A tenant administrator exports the tenant's data | [Exports by a tenant administrator](reference/tenant-lifecycle.md#exports-by-a-tenant-administrator) |
 | Daily encrypted backups and restore of a tenant | [Tenant backup](reference/tenant-backup-and-restore.md#tenant-backup) |
-| Restore a tenant under a new tenant id | _(planned for M30)_ |
+| Restore a tenant that holds sensitive values under a new tenant id | [Encrypted backups](reference/data-encryption.md#encrypted-backups) _(planned for M30)_ |
 | Keep a tenant's data in one region | [Regions and cells](reference/cells.md#regions-and-cells) |
 | Choose the region at sign-up | [The page](reference/sign-up.md#the-page) |
 
