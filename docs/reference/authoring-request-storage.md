@@ -22,7 +22,11 @@ when the author approves, changes the plan or drops it. The publisher moves a `r
   request. No route answers it, and a drop, an accept or a failure sets it to null. Indexes on
   `(application_id, sent_at, id)` and `(sent_at)` serve the list and the monthly count. The planning step
   sets `title`, at most 80 characters, and `plan` together. A plan stored as text before `plan` became `jsonb`
-  is `{ summary }` with its text as the summary and every other group `[]`.
+  is `{ summary }` with its text as the summary and every other group `[]`. `engine_state` (`jsonb`, null) is the
+  engine state document, at most 48,000 bytes as sorted, compact UTF-8 JSON, see
+  [the state document](authoring-request-engine.md#the-state-document), and `engine_revision` (`bigint`) is its
+  revision, 0 at first. The agent host's store writes a new document only when `engine_revision` is still the one it
+  read, and raises it by one, so a stale write changes nothing.
 - **`axis.authoring_request_steps`.** One row per step: `id` (`uuid`), `request_id` (`uuid`, deleted
   with its request), `ordinal` (`integer`, unique per request), `kind`, `input_summary` and `outcome`
   (`text`, null), `tokens` (`bigint`), `messages` (`jsonb`, null), `checks` (`jsonb`, null), `resource` (`jsonb`, null), `started_at` (`timestamptz`) and

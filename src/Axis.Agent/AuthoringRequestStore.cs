@@ -1,4 +1,7 @@
 using System.Collections.Concurrent;
+using System.Text;
+using System.Text.Json;
+using Axis.Configuration.Releases;
 using Axis.Configuration.Storage;
 using Axis.Data.Records;
 using Axis.Data.Storage;
@@ -33,13 +36,23 @@ public sealed record AuthoringRequestToWork(
     IReadOnlyList<string>? ChangeRequests = null);
 
 /// <summary>
+/// A request's engine state document, as JSON text, or <see langword="null"/> when none is stored, with the revision it was read at. The revision is 0
+/// until a document is stored, see <c>docs/reference/authoring-request-engine.md#the-state-document</c>.
+/// </summary>
+public sealed record AuthoringRequestEngineState(string? Document, long Revision);
+
+/// <summary>
 /// The agent host's reads and writes of <c>axis.authoring_requests</c> and <c>axis.authoring_request_steps</c> in a tenant database, see
 /// <c>docs/reference/authoring-requests.md#durable-requests</c> and <c>docs/reference/authoring-requests.md#states</c>. It opens a tenant database with the tenant's runtime role only:
 /// the first use of a tenant runs the <see cref="RuntimeRoleCheck"/> over the connection, and a role that fails it reads and writes nothing.
-/// Every write after the claim is fenced by <c>claimed_by</c>, so a host that lost its claim, or whose request was dropped, changes nothing.
+/// Every write after the claim is fenced by <c>claimed_by</c>, so a host that lost its claim, or whose request was dropped, changes nothing. The engine state
+/// document is the exception: its revision fences it, see <see cref="WriteEngineStateAsync"/>.
 /// </summary>
 public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
 {
+    /// <summary>The most bytes of an engine state document, as sorted, compact UTF-8 JSON, see <c>docs/reference/authoring-request-engine.md#the-state-document</c>.</summary>
+    public const int MaxEngineStateBytes = 48_000;
+
     /// <summary>The states of a request that need work, see <c>docs/reference/authoring-requests.md#states</c>.</summary>
     public static readonly IReadOnlyList<string> StatesNeedingWork = ["planning", "working", "checking", "reviewing", "fixing", "ready"];
 
@@ -366,6 +379,71 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
 
         await transaction.CommitAsync(cancellationToken);
         return true;
+    }
+
+    /// <summary>Reads the request's engine state document with its revision, and answers <c>null</c> when there is no such request.</summary>
+    /// <exception cref="InvalidOperationException">The tenant is not configured, or its role fails the runtime role check.</exception>
+    public async Task<AuthoringRequestEngineState?> ReadEngineStateAsync(string tenantId, Guid requestId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(tenantId, cancellationToken);
+        await using var command = new NpgsqlCommand(
+            "SELECT engine_state::text, engine_revision FROM axis.authoring_requests WHERE id = @id",
+            connection);
+        command.Parameters.AddWithValue("id", requestId);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            return null;
+        }
+
+        return new AuthoringRequestEngineState(reader.IsDBNull(0) ? null : reader.GetString(0), reader.GetInt64(1));
+    }
+
+    /// <summary>
+    /// Stores the engine state document as sorted, compact JSON and raises the request's revision by one, only when the revision is still <paramref name="expectedRevision"/>,
+    /// the one the caller read, see <c>docs/reference/authoring-request-engine.md#the-state-document</c>. It answers <c>false</c> and writes nothing when the revision moved on or
+    /// there is no such request, so of two writes from one revision exactly one wins. The revision fences the write, not <c>claimed_by</c>.
+    /// </summary>
+    /// <exception cref="ArgumentException">The document is not valid JSON, or is over <see cref="MaxEngineStateBytes"/> bytes. The database is not touched.</exception>
+    /// <exception cref="InvalidOperationException">The tenant is not configured, or its role fails the runtime role check.</exception>
+    public async Task<bool> WriteEngineStateAsync(string tenantId, Guid requestId, long expectedRevision, string document, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedRevision);
+        var canonical = CanonicalEngineState(document);
+
+        await using var connection = await OpenAsync(tenantId, cancellationToken);
+        await using var command = new NpgsqlCommand(
+            "UPDATE axis.authoring_requests SET engine_state = @doc, engine_revision = engine_revision + 1 WHERE id = @id AND engine_revision = @expected",
+            connection);
+        command.Parameters.Add(new NpgsqlParameter("doc", NpgsqlDbType.Jsonb) { Value = canonical });
+        command.Parameters.AddWithValue("id", requestId);
+        command.Parameters.AddWithValue("expected", expectedRevision);
+        return await command.ExecuteNonQueryAsync(cancellationToken) > 0;
+    }
+
+    // The document's size counts as RFC 8785 text in UTF-8, whatever its formatting, see docs/reference/authoring-request-engine.md#the-state-document.
+    internal static string CanonicalEngineState(string document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        string canonical;
+        try
+        {
+            using var parsed = JsonDocument.Parse(document);
+            canonical = JsonCanonicalizer.Canonicalize(parsed.RootElement);
+        }
+        catch (JsonException exception)
+        {
+            throw new ArgumentException("The engine state document is not valid JSON.", nameof(document), exception);
+        }
+
+        var bytes = Encoding.UTF8.GetByteCount(canonical);
+        if (bytes > MaxEngineStateBytes)
+        {
+            throw new ArgumentException($"The engine state document is {bytes} bytes as sorted, compact UTF-8 JSON, over the limit of {MaxEngineStateBytes} bytes.", nameof(document));
+        }
+
+        return canonical;
     }
 
     /// <summary>Drops the passed role check of the tenant, so the next use checks the role again over its new settings.</summary>

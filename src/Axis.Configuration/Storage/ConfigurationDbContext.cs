@@ -277,6 +277,8 @@ public sealed class ConfigurationDbContext(DbContextOptions<ConfigurationDbConte
             request.Property(r => r.ClaimedBy).HasColumnName("claimed_by");
             request.Property(r => r.ClaimedUntil).HasColumnName("claimed_until");
             request.Property(r => r.RefreshToken).HasColumnName("refresh_token");
+            request.Property(r => r.EngineState).HasColumnName("engine_state").HasColumnType("jsonb");
+            request.Property(r => r.EngineRevision).HasColumnName("engine_revision").HasDefaultValue(0L);
             // Serves the list of an application's newest requests.
             request.HasIndex(r => new { r.ApplicationId, r.SentAt, r.Id })
                 .HasDatabaseName("ix_authoring_requests_application_id_sent_at_id");
