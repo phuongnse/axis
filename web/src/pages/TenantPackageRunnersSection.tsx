@@ -1,14 +1,30 @@
-import { Flex, Typography } from 'antd'
+import { Flex, Form, Input, Modal, Typography } from 'antd'
 import { useEffect, useState } from 'react'
+import { reauthenticateUrl } from '../platform/api'
+import { AxisAlert } from '../platform/AxisAlert'
 import { AxisButton } from '../platform/AxisButton'
+import { AxisField } from '../platform/AxisField'
+import { AxisForm } from '../platform/AxisForm'
 import { AxisTable, type AxisColumn } from '../platform/AxisTable'
+import { CopyableValue } from '../platform/CopyableValue'
+import { DialogFooter } from '../platform/DialogFooter'
 import { EventTime } from '../platform/EventTime'
+import { assignLocation } from '../platform/navigation'
 import { SectionPart } from '../platform/SectionParts'
-import { fetchTenantPackageRunners, type TenantPackageRunner } from '../platform/tenantPackageRunners'
+import {
+  createTenantPackageRunner,
+  fetchTenantPackageRunners,
+  type CreatedPackageRunner,
+  type TenantPackageRunner,
+} from '../platform/tenantPackageRunners'
 import { useText } from '../platform/texts'
+import { useDesignTokens } from '../platform/themeMode'
+
+/** The longest name `POST /api/tenant/package-runners` accepts, see `src/Axis.Server/Cell/TenantPackageRunnersEndpoints.cs`. */
+const maxRunnerNameLength = 100
 
 /**
- * Proposed: The "Package runners" section of the users page, below Application packages, see #3979 and
+ * The "Package runners" section of the users page, below Application packages, see #3979 and
  * docs/reference/platform-pages.md#package-runners. It renders nothing unless `GET /api/tenant/package-runners`
  * answers `200`, so it stays hidden from a non-administrator and for a tenant with no directory row, no users client
  * or a preview tenant.
@@ -16,6 +32,8 @@ import { useText } from '../platform/texts'
 export function TenantPackageRunnersSection() {
   const t = useText()
   const [runners, setRunners] = useState<TenantPackageRunner[] | null>(null)
+  const [reload, setReload] = useState(0)
+  const [adding, setAdding] = useState(false)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -32,14 +50,12 @@ export function TenantPackageRunnersSection() {
       },
     )
     return () => controller.abort()
-  }, [])
+  }, [reload])
 
   if (!runners) {
     return null
   }
 
-  // Proposed: Name, Packages (plain package id with muted version, one per line, or EmptyDash when none) and
-  // Last call (EventTime, or EmptyDash when null), with Revoke as the one icon row action.
   const columns: AxisColumn<TenantPackageRunner>[] = [
     {
       key: 'name',
@@ -78,7 +94,6 @@ export function TenantPackageRunnersSection() {
         line: t('shell.users.packageRunners.line'),
       }}
     >
-      {/* Proposed: small table with no view controls, Add runner… as the table toolbar's main action. */}
       <AxisTable<TenantPackageRunner>
         testId="tenant-package-runners-list"
         rowKey={(runner) => runner.id}
@@ -86,7 +101,7 @@ export function TenantPackageRunnersSection() {
         emptyText={t('shell.users.packageRunners.empty')}
         toolbar={{
           main: (
-            <AxisButton role="main" onClick={() => {}}>
+            <AxisButton role="main" data-testid="tenant-package-runners-add" onClick={() => setAdding(true)}>
               {t('shell.users.packageRunners.add')}
             </AxisButton>
           ),
@@ -104,6 +119,143 @@ export function TenantPackageRunnersSection() {
           ],
         }}
       />
+      {adding && (
+        <AddPackageRunnerDialog onAdded={() => setReload((count) => count + 1)} onClose={() => setAdding(false)} />
+      )}
     </SectionPart>
+  )
+}
+
+/**
+ * Proposed: The Add runner dialog, see #3979. Step 1 asks for the runner's name in a medium form dialog; only Create
+ * sends `POST /api/tenant/package-runners`. On `201`, it switches in place to show the client ID and the one-time
+ * client secret with copy buttons and a warning that the secret is not shown again, and `maskClosable` is off so an
+ * outside click cannot discard the secret. Closing unmounts the dialog and drops the secret from state.
+ */
+function AddPackageRunnerDialog({ onAdded, onClose }: { onAdded: () => void; onClose: () => void }) {
+  const t = useText()
+  const { size, spacing } = useDesignTokens()
+  const [form] = Form.useForm<{ name: string }>()
+  const [sending, setSending] = useState(false)
+  const [problem, setProblem] = useState<'invalid' | 'recentSignIn' | 'failed' | null>(null)
+  const [created, setCreated] = useState<CreatedPackageRunner | null>(null)
+
+  async function create(name: string) {
+    setSending(true)
+    setProblem(null)
+    try {
+      const result = await createTenantPackageRunner(name.trim())
+      if (result.kind === 'ok') {
+        setCreated(result.runner)
+        onAdded()
+      } else {
+        setProblem(result.kind)
+      }
+    } catch (error: unknown) {
+      console.warn('Creating the package runner failed', error)
+      setProblem('failed')
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return (
+    <Modal
+      open
+      data-testid="package-runner-add-dialog"
+      width={size.dialog.medium}
+      title={t(created ? 'shell.users.packageRunners.createdTitle' : 'shell.users.packageRunners.addTitle')}
+      maskClosable={created === null}
+      onCancel={onClose}
+      footer={
+        created ? (
+          <AxisButton role="secondary" data-testid="package-runner-close" onClick={onClose}>
+            {t('shell.users.packageRunners.close')}
+          </AxisButton>
+        ) : (
+          <DialogFooter
+            finishText={t('shell.users.packageRunners.create')}
+            cancelText={t('shell.users.roles.cancel')}
+            finishing={sending}
+            finishTestId="package-runner-create"
+            onFinish={() => form.submit()}
+            onCancel={onClose}
+          />
+        )
+      }
+    >
+      {created ? (
+        <Flex vertical gap={spacing.md}>
+          <AxisAlert
+            data-testid="package-runner-secret-once"
+            kind="warning"
+            message={t('shell.users.packageRunners.secretOnce')}
+          />
+          <Flex vertical gap={spacing.xs}>
+            <Typography.Text strong>{t('shell.users.packageRunners.clientId')}</Typography.Text>
+            <CopyableValue
+              label={t('shell.users.packageRunners.clientId')}
+              value={created.clientId}
+              testId="package-runner-client-id"
+            />
+          </Flex>
+          <Flex vertical gap={spacing.xs}>
+            <Typography.Text strong>{t('shell.users.packageRunners.clientSecret')}</Typography.Text>
+            <CopyableValue
+              label={t('shell.users.packageRunners.clientSecret')}
+              value={created.clientSecret}
+              testId="package-runner-client-secret"
+            />
+          </Flex>
+        </Flex>
+      ) : (
+        <AxisForm
+          form={form}
+          initialValues={{ name: '' }}
+          onFinish={({ name }) => void create(name)}
+          message={
+            problem === 'recentSignIn' ? (
+              <AxisAlert
+                data-testid="package-runner-reauthenticate"
+                kind="error"
+                message={t('shell.users.packageRunners.reauthenticate')}
+                action={
+                  <AxisButton role="secondary" size="small" onClick={() => assignLocation(reauthenticateUrl('/users'))}>
+                    {t('shell.account.sessions.signInAgain')}
+                  </AxisButton>
+                }
+              />
+            ) : problem !== null ? (
+              <AxisAlert
+                data-testid="package-runner-add-error"
+                kind="error"
+                message={t(
+                  problem === 'invalid'
+                    ? 'shell.users.packageRunners.nameRequired'
+                    : 'shell.users.packageRunners.createFailed',
+                )}
+              />
+            ) : undefined
+          }
+        >
+          <AxisField
+            name="name"
+            label={t('shell.users.packageRunners.name')}
+            help={t('shell.users.packageRunners.nameHelp')}
+            requiredMessage={t('shell.users.packageRunners.nameRequired')}
+            rules={[{ max: maxRunnerNameLength, message: t('shell.users.packageRunners.nameTooLong') }]}
+          >
+            <Input
+              maxLength={maxRunnerNameLength}
+              autoComplete="off"
+              onPressEnter={(event) => {
+                event.preventDefault()
+                form.submit()
+              }}
+            />
+          </AxisField>
+        </AxisForm>
+      )}
+    </Modal>
   )
 }

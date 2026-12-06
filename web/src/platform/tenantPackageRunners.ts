@@ -16,6 +16,16 @@ export interface TenantPackageRunner {
   createdAt: string
 }
 
+/** The credentials returned once by `POST /api/tenant/package-runners`. Axis never serves `clientSecret` again. */
+export interface CreatedPackageRunner {
+  id: string
+  clientId: string
+  clientSecret: string
+}
+
+export type CreatePackageRunnerResult =
+  { kind: 'ok'; runner: CreatedPackageRunner } | { kind: 'invalid' } | { kind: 'recentSignIn' } | { kind: 'failed' }
+
 /** Reads the tenant's active package runners. Any status but `200` gives `null`, and a status other than `404` or `403` is logged. */
 export async function fetchTenantPackageRunners(signal?: AbortSignal): Promise<TenantPackageRunner[] | null> {
   const response = await apiFetch('/api/tenant/package-runners', { signal }, { promptSignInOnUnauthorized: false })
@@ -27,4 +37,23 @@ export async function fetchTenantPackageRunners(signal?: AbortSignal): Promise<T
   }
   const body = (await response.json()) as { items: TenantPackageRunner[] }
   return body.items
+}
+
+/** Creates a customer-hosted package runner. Only `201` carries the one-time secret; `403` means a recent sign-in is required. */
+export async function createTenantPackageRunner(name: string): Promise<CreatePackageRunnerResult> {
+  const response = await apiFetch('/api/tenant/package-runners', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name }),
+  })
+  if (response.status === 201) {
+    return { kind: 'ok', runner: (await response.json()) as CreatedPackageRunner }
+  }
+  if (response.status === 400) {
+    return { kind: 'invalid' }
+  }
+  if (response.status === 403) {
+    return { kind: 'recentSignIn' }
+  }
+  return { kind: 'failed' }
 }

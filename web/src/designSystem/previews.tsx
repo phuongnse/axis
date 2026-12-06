@@ -85,6 +85,7 @@ import {
   taskId,
   taskInboxWidget,
   readOnlyUsageUser,
+  createdPackageRunner,
   tenantPackageRunners,
   tenantUsageByState,
   tenantUsageWithoutPlan,
@@ -233,14 +234,43 @@ function usageState(caption: string, usage: TenantUsage, user: CurrentUser = usa
 }
 
 /**
- * Proposed: A `shell` state of the users page's Package runners section, showing the list of customer-hosted runners
- * or its empty state, see #3979.
+ * Proposed: A `shell` state of the users page's Package runners section, showing the list of customer-hosted runners,
+ * its empty state, or its dialogs, see #3979. `POST /api/tenant/package-runners` returns the fixture one-time secret
+ * and appends the new runner to the list so the dialog works live in the preview.
  */
-function packageRunnersState(caption: string, items: TenantPackageRunner[]): PreviewState {
+function packageRunnersState(
+  caption: string,
+  initial: TenantPackageRunner[],
+  draw: () => ReactNode = () => <ShellPreview />,
+): PreviewState {
+  let items = [...initial]
   return {
     caption,
-    draw: () => <ShellPreview />,
-    fixtures: { '/api/tenant/package-runners': () => ({ items }) },
+    draw,
+    fixtures: {
+      '/api/tenant/package-runners': (init) => {
+        if (init?.method === 'POST') {
+          const parsed = typeof init.body === 'string' ? (JSON.parse(init.body) as { name?: string }) : {}
+          const name = parsed.name?.trim() || 'New runner'
+          items = [
+            ...items,
+            {
+              id: createdPackageRunner.id,
+              name,
+              clientId: createdPackageRunner.clientId,
+              packages: [],
+              lastCallAt: null,
+              createdAt: '2026-12-06T00:00:00+00:00',
+            },
+          ]
+          return new Response(JSON.stringify(createdPackageRunner), {
+            status: 201,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        }
+        return { items }
+      },
+    },
     entry: '/users',
     frameHeight: shellFrameHeight,
   }
@@ -490,6 +520,20 @@ export const previews: Record<string, readonly PreviewState[]> = {
     usageState('Usage without a plan', tenantUsageWithoutPlan),
     packageRunnersState('Package runners', tenantPackageRunners),
     packageRunnersState('Package runners empty', []),
+    packageRunnersState('Add package runner', tenantPackageRunners, () => (
+      <ClickOnMount selector='[data-testid="tenant-package-runners-add"]'>
+        <ShellPreview />
+      </ClickOnMount>
+    )),
+    packageRunnersState('Package runner created', tenantPackageRunners, () => (
+      <ClickOnMount selector='[data-testid="package-runner-create"]'>
+        <TypedOnMount selector='[data-testid="package-runner-add-dialog"] input' text="ERP bridge runner">
+          <ClickOnMount selector='[data-testid="tenant-package-runners-add"]'>
+            <ShellPreview />
+          </ClickOnMount>
+        </TypedOnMount>
+      </ClickOnMount>
+    )),
     {
       caption: 'New terms',
       draw: () => <ShellPreview />,

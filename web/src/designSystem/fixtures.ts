@@ -23,7 +23,7 @@ import type {
   WidgetMetadata,
 } from '../platform/site'
 import type { TaskItem, TaskPage } from '../platform/tasks'
-import type { TenantPackageRunner } from '../platform/tenantPackageRunners'
+import type { CreatedPackageRunner, TenantPackageRunner } from '../platform/tenantPackageRunners'
 import type { SubscriptionState, TenantSubscription, TenantUsage } from '../platform/tenantUsage'
 import type {
   AddAuthenticatorContext,
@@ -1864,6 +1864,16 @@ export const tenantPackageRunners: TenantPackageRunner[] = [
     createdAt: '2026-12-04T08:00:00+00:00',
   },
 ]
+
+/**
+ * The `201` answer of `POST /api/tenant/package-runners` in `src/Axis.Server/Cell/TenantPackageRunnersEndpoints.cs`,
+ * whose `clientId` matches `RealmPackageRunnerClient.ClientId` and `clientSecret` is 64 lower-case hex characters.
+ */
+export const createdPackageRunner: CreatedPackageRunner = {
+  id: '0196a1b2-c3d4-7e5f-8a90-b1c2d3e4f503',
+  clientId: 'runner-0196a1b2c3d47e5f8a90b1c2d3e4f503',
+  clientSecret: 'a4f8c92e71b30d56e2894f1a0c7d3b659e2041f8a3c6d9e1b7420f5c8a1d3e69',
+}
 
 /**
  * The answers of the fixture application's APIs, by path or by path and query. The page's own
