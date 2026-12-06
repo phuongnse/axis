@@ -53,20 +53,24 @@ public sealed class EngineActions
         ArgumentNullException.ThrowIfNull(action);
 
         var kind = TextOf(action, "kind");
-        var id = TextOf(action, "id") ?? throw new ArgumentException("The action has no id.", nameof(action));
+        if (TextOf(action, "id") is null)
+        {
+            throw new ArgumentException("The action has no id.", nameof(action));
+        }
+
         switch (kind)
         {
             case "close":
-                return Done(request, action, id, new JsonObject());
+                return Done(request, action, new JsonObject());
             case "cancel":
                 // Axis runs one action at a time, so a cancelled action has used nothing yet.
-                return Done(request, action, id, new JsonObject
+                return Done(request, action, new JsonObject
                 {
                     ["seconds"] = 0,
                     ["tokens"] = new JsonObject { ["cached"] = 0, ["input"] = 0, ["output"] = 0 },
                 });
             case "wait":
-                return Wait(request, action, id);
+                return Wait(request, action);
             case "publish" or "updateChange" or "replaceChange" or "runChecks" or "accept":
                 break;
             default:
@@ -76,9 +80,9 @@ public sealed class EngineActions
         var context = _contexts(tenantId, request, claimedBy);
         return kind switch
         {
-            "runChecks" => await RunChecksAsync(request, action, id, context, cancellationToken),
-            "accept" => await AcceptAsync(request, action, id, context, cancellationToken),
-            _ => await DraftActionAsync(request, action, id, kind, context, cancellationToken),
+            "runChecks" => await RunChecksAsync(request, action, context, cancellationToken),
+            "accept" => await AcceptAsync(request, action, context, cancellationToken),
+            _ => await DraftActionAsync(request, action, kind, context, cancellationToken),
         };
     }
 
@@ -92,18 +96,18 @@ public sealed class EngineActions
         _ => throw new ArgumentOutOfRangeException(nameof(outcome)),
     };
 
-    private EngineActionOutcome Wait(AuthoringRequestToWork request, JsonObject action, string id)
+    private EngineActionOutcome Wait(AuthoringRequestToWork request, JsonObject action)
     {
         var until = TextOf(action, "until") is { } text && DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed)
             ? parsed
             : throw new ArgumentException("A wait has no time in 'until'.", nameof(action));
         return _time.GetUtcNow() >= until
-            ? Done(request, action, id, new JsonObject())
+            ? Done(request, action, new JsonObject())
             : new EngineActionOutcome(null, null, null, until);
     }
 
     private async Task<EngineActionOutcome> DraftActionAsync(
-        AuthoringRequestToWork request, JsonObject action, string id, string kind, AuthoringStepContext context, CancellationToken cancellationToken)
+        AuthoringRequestToWork request, JsonObject action, string kind, AuthoringStepContext context, CancellationToken cancellationToken)
     {
         var application = await ModelLoop.FindApplicationNameAsync(context, cancellationToken);
         var draft = application is null
@@ -113,7 +117,7 @@ public sealed class EngineActions
                 : await RequestDraft.FindOrCreateAsync(context, application, cancellationToken);
         if (draft is not { } held)
         {
-            return Done(request, action, id, new JsonObject { ["change"] = null, ["observed"] = null, ["refused"] = "The draft could not be made." });
+            return Done(request, action, new JsonObject { ["change"] = null, ["observed"] = null, ["refused"] = "The draft could not be made." });
         }
 
         var version = EngineStateDocument.DraftVersion;
@@ -134,17 +138,17 @@ public sealed class EngineActions
             result["refused"] = null;
         }
 
-        return Done(request, action, id, result) with { DraftId = held };
+        return Done(request, action, result) with { DraftId = held };
     }
 
     private async Task<EngineActionOutcome> RunChecksAsync(
-        AuthoringRequestToWork request, JsonObject action, string id, AuthoringStepContext context, CancellationToken cancellationToken)
+        AuthoringRequestToWork request, JsonObject action, AuthoringStepContext context, CancellationToken cancellationToken)
     {
         var checks = await _checks.RunAsync(context, cancellationToken);
         if (checks is null)
         {
             var unfinished = new JsonObject { ["checks"] = new JsonArray(Check("checks", false, false, "unfinished")) };
-            return Done(request, action, id, unfinished) with { Step = new EngineStepRow(ChecksStep, "unfinished") };
+            return Done(request, action, unfinished) with { Step = new EngineStepRow(ChecksStep, "unfinished") };
         }
 
         var passed = DraftChecks.Passed(checks);
@@ -155,18 +159,18 @@ public sealed class EngineActions
                 CheckOf(checks, "packages", "items"),
                 CheckOf(checks, "scenarios", "items")),
         };
-        return Done(request, action, id, result) with { Step = new EngineStepRow(ChecksStep, passed ? "passed" : "failed", Checks: checks.ToJsonString()) };
+        return Done(request, action, result) with { Step = new EngineStepRow(ChecksStep, passed ? "passed" : "failed", Checks: checks.ToJsonString()) };
     }
 
     private async Task<EngineActionOutcome> AcceptAsync(
-        AuthoringRequestToWork request, JsonObject action, string id, AuthoringStepContext context, CancellationToken cancellationToken)
+        AuthoringRequestToWork request, JsonObject action, AuthoringStepContext context, CancellationToken cancellationToken)
     {
         var outcome = await _accept.RunAsync(context, cancellationToken);
         var refusal = RefusalOf(outcome);
         var result = refusal is null
             ? new JsonObject { ["accepted"] = true, ["refusal"] = null, ["text"] = "The change was accepted." }
             : new JsonObject { ["accepted"] = false, ["refusal"] = refusal, ["text"] = RefusalText(outcome) };
-        return Done(request, action, id, result) with { Step = new EngineStepRow(AcceptStep, refusal is null ? "accepted" : EngineAcceptRefusals.StepOutcomeOf(refusal)) };
+        return Done(request, action, result) with { Step = new EngineStepRow(AcceptStep, refusal is null ? "accepted" : EngineAcceptRefusals.StepOutcomeOf(refusal)) };
     }
 
     private static string RefusalText(DraftAcceptOutcome outcome) => outcome switch
@@ -201,24 +205,9 @@ public sealed class EngineActions
     private static JsonObject Check(string name, bool passed, bool skipped, string? signature) =>
         new() { ["knownBaseFailure"] = false, ["name"] = name, ["passed"] = passed, ["signature"] = signature, ["skipped"] = skipped };
 
-    // The actionFinished event of protocol 1.1 for the action, see docs/reference/authoring-request-engine.md#actions. Its id comes from the action's, so
-    // an event that is sent twice is the same event.
-    private EngineActionOutcome Done(AuthoringRequestToWork request, JsonObject action, string id, JsonObject result) =>
-        new(
-            new JsonObject
-            {
-                ["protocol"] = 1,
-                ["kind"] = "actionFinished",
-                ["id"] = "finished-" + id,
-                ["item"] = request.Id.ToString("D"),
-                ["at"] = _time.GetUtcNow().UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
-                ["action"] = id,
-                ["changeVersion"] = TextOf(action, "changeVersion"),
-                ["result"] = result,
-            },
-            null,
-            null,
-            null);
+    // The actionFinished event of protocol 1.1 for the action, see docs/reference/authoring-request-engine.md#actions. The turn's events share one builder.
+    private EngineActionOutcome Done(AuthoringRequestToWork request, JsonObject action, JsonObject result) =>
+        new(EngineEvents.ActionFinished(request.Id, action, result, _time.GetUtcNow()), null, null, null);
 
     private static string? TextOf(JsonObject action, string name) => action[name] is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
 }

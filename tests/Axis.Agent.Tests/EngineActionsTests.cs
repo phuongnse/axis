@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json.Nodes;
 using Axis.Agent.Engine;
 using Axis.Configuration.Diagnostics;
+using Axis.Configuration.Tests;
 using Axis.Data.Engine;
 using Axis.Data.Storage;
 using Axis.Tenancy.Realms;
@@ -113,7 +114,8 @@ public sealed class EngineActionsTests
         var actions = NewActions(handler, new Stored());
         var request = NewRequest();
 
-        var closed = await RunAsync(actions, request, """{"id":"a4.2","kind":"close","next":null,"outcome":"completed","finding":null}""");
+        const string CloseAction = """{"id":"a4.2","kind":"close","next":null,"outcome":"completed","finding":null}""";
+        var closed = await RunAsync(actions, request, CloseAction);
         var cancelled = await RunAsync(actions, request, """{"id":"a4.1","kind":"cancel","action":"a3.1","next":null}""");
 
         var finished = closed.Finished!;
@@ -123,6 +125,10 @@ public sealed class EngineActionsTests
         Assert.Equal(request.Id.ToString("D"), finished["item"]!.GetValue<string>());
         Assert.Equal("2026-12-06T08:00:00Z", finished["at"]!.GetValue<string>());
         Assert.Empty(finished["result"]!.AsObject());
+        // The event is the shared builder's, see docs/reference/authoring-request-engine.md#actions.
+        JsonAssert.Equal(EngineEvents.ActionFinished(request.Id, JsonNode.Parse(CloseAction)!.AsObject(), new JsonObject(), _now), finished);
+        Assert.Equal("finished-a4.2", finished["id"]!.GetValue<string>());
+        Assert.Null(finished["changeVersion"]);
         Assert.Equal("a4.1", cancelled.Finished!["action"]!.GetValue<string>());
         Assert.Equal(0, cancelled.Finished!["result"]!["tokens"]!["input"]!.GetValue<int>());
         Assert.NotEqual(closed.Finished!["id"]!.GetValue<string>(), cancelled.Finished["id"]!.GetValue<string>());
@@ -251,8 +257,16 @@ public sealed class EngineActionsTests
             $$"""{"request":"{{RunId}}","status":"queued","diagnostics":[],"scenarios":[]}""",
             $$"""{"request":"{{RunId}}","status":"succeeded","diagnostics":[],"scenarios":[{"name":"A","outcome":"passed"}]}""");
 
-        var outcome = await RunAsync(NewActions(handler, new Stored()), NewRequest(_draftId), """{"id":"a4.1","kind":"runChecks","changeVersion":"v1","next":null}""");
+        const string ChecksAction = """{"id":"a4.1","kind":"runChecks","changeVersion":"v1","next":null}""";
+        var request = NewRequest(_draftId);
+        var outcome = await RunAsync(NewActions(handler, new Stored()), request, ChecksAction);
 
+        // The event is the shared builder's, with the action's id, its changeVersion and the result.
+        var finished = outcome.Finished!;
+        JsonAssert.Equal(EngineEvents.ActionFinished(request.Id, JsonNode.Parse(ChecksAction)!.AsObject(), (JsonObject)finished["result"]!.DeepClone(), _now), finished);
+        Assert.Equal("finished-a4.1", finished["id"]!.GetValue<string>());
+        Assert.Equal("a4.1", finished["action"]!.GetValue<string>());
+        Assert.Equal("v1", finished["changeVersion"]!.GetValue<string>());
         var step = outcome.Step!;
         Assert.Equal("check", step.Kind);
         Assert.Equal("passed", step.Outcome);

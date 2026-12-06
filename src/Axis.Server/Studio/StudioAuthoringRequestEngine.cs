@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Text.Json.Nodes;
 using Axis.Data.Engine;
 
@@ -72,16 +71,8 @@ internal static class StudioAuthoringRequestEngine
     {
         JsonObject Make(string name, Action<JsonObject> fill)
         {
-            var id = Guid.CreateVersion7().ToString("D");
-            var @event = new JsonObject
-            {
-                ["protocol"] = EngineClient.ProtocolMajor,
-                ["kind"] = name,
-                ["id"] = id,
-                ["item"] = requestId.ToString("D"),
-                ["at"] = time.GetUtcNow().UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture),
-                ["by"] = by.DeepClone(),
-            };
+            var @event = EngineEvents.Envelope(name, Guid.CreateVersion7().ToString("D"), requestId, time.GetUtcNow());
+            @event["by"] = by.DeepClone();
             fill(@event);
             return @event;
         }
