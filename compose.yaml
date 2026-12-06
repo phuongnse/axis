@@ -8,6 +8,8 @@
 # The Node.js package host holds the sample extension packages and runs the runners of the `node` packages that the worker
 # sends it. It sits on the internal network runners, which only the worker shares, and publishes no port. The purchase request
 # approval calls `payment-terms` in its `assignPaymentDueDate` step.
+# NexKit's engine runs beside the agent host, from NexKit's pinned image. It sits on the internal network engine, which only
+# the agent host shares, and publishes no port.
 # Mailpit, a local mail server, keeps every email the worker sends. Its web page is at http://localhost:8025.
 # All six ports are published on 127.0.0.1 only. AXIS_SERVER_PORT (default 5206),
 # AXIS_POSTGRES_PORT (default 5432), AXIS_KEYCLOAK_PORT (default 8080), AXIS_PURCHASING_PORT
@@ -190,10 +192,14 @@ services:
 
   # The agent host. It does no database work while AI authoring is off, which is how it starts here. The health
   # address http://127.0.0.1:5209 stays inside the container, so no port is published. The image has bash but no curl.
+  # It shares the internal network engine with NexKit's engine, which it does not call yet.
   agent:
     build:
       context: .
       target: agent
+    networks:
+      - default
+      - engine
     environment:
       DOTNET_ENVIRONMENT: Development
     healthcheck:
@@ -256,6 +262,20 @@ services:
       # the postgres maintenance database because the role owns no database of its own.
       Scenarios__ServerConnectionString: Host=postgres;Port=5432;Database=postgres;Username=axis_scenario;Password=axis
 
+  # NexKit's engine, from NexKit's pinned image, which is not an image Axis builds. The image starts `nexkit-engine serve` on
+  # port 8080 of its container, as the user 65534, and the engine needs no setting. It sits only on the internal network
+  # engine that the agent host shares, and publishes no port, see
+  # docs/reference/installation-on-premises.md#on-premises and D171. The image has no curl, so it has no health check.
+  engine:
+    image: ghcr.io/phuongnse/nexkit-engine:7.1.0
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    networks:
+      - engine
+
   # The purchasing system stub from tests/Axis.PurchasingStub. It keeps its orders in memory.
   purchasing:
     build:
@@ -284,9 +304,12 @@ services:
       retries: 30
       start_period: 5s
 
-# Internal, so the package host has no route out and nothing outside the stack reaches it.
+# Internal, so the package host has no route out and nothing outside the stack reaches it. The same holds for the network
+# engine, which only the agent host and NexKit's engine share.
 networks:
   runners:
+    internal: true
+  engine:
     internal: true
 
 volumes:

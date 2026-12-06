@@ -171,8 +171,10 @@ test.describe("roles of a user", () => {
       .getByRole("searchbox", { name: text("shell.table.search"), exact: true })
       .fill("auditor@axis.local");
     await page.keyboard.press("Enter");
-    // The list is replaced by the search result, so wait for the header and the one row.
-    await expect(main.getByRole("row")).toHaveCount(2);
+    // The list is replaced by the search result, so wait for the header and the one row of the people table.
+    await expect(page.getByTestId("users-people").getByRole("row")).toHaveCount(
+      2,
+    );
     await main.getByRole("link", { name: "Auditor User", exact: true }).click();
     await expect(page).toHaveURL(/\/users\/auditor$/);
 
@@ -276,7 +278,9 @@ test.describe("invitations", () => {
       .fill(email);
     await page.keyboard.press("Enter");
     // The unfiltered rows still hold the person until the search answers, so wait for the header and one row alone.
-    await expect(main.getByRole("row")).toHaveCount(2);
+    await expect(page.getByTestId("users-people").getByRole("row")).toHaveCount(
+      2,
+    );
     const row = main.getByRole("row").filter({ hasText: email });
     await expect(row).toHaveCount(1);
     return row;

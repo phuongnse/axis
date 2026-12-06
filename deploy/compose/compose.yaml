@@ -8,7 +8,7 @@
 # See docs/reference/installation-on-premises.md#on-premises for the steps.
 # compose.scenarios.yaml is an optional second file that turns on test scenarios.
 #
-# AXIS_VERSION          Required. The tag of the eight images.
+# AXIS_VERSION          Required. The tag of the eight images. NexKit's engine image is not one of them.
 # AXIS_IMAGE_PREFIX     Optional. A registry prefix for the image names, such as registry.example.com/axis/.
 # AXIS_SECRETS_DIR      The folder with the secret files. Default ./secrets.
 # AXIS_EXTENSIONS_DIR   The extension packages, mounted at /extensions. Default ./extensions.
@@ -279,12 +279,16 @@ services:
   # It gets no extension or module folder, and never the schema connection string. It gets no host key file: an operator who turns AI
   # authoring on wraps the PEM with `platform key wrap --purpose agent-host-key` and mounts it in their own override, see
   # docs/reference/installation-on-premises.md#on-premises.
+  # It shares the internal network `engine` with NexKit's engine, which it does not call yet.
   agent:
     image: ${AXIS_IMAGE_PREFIX:-}axis-agent:${AXIS_VERSION:?Set AXIS_VERSION}
     restart: unless-stopped
     read_only: true
     tmpfs:
       - /tmp
+    networks:
+      - default
+      - engine
     environment:
       Tenancy__Source: directory
       KeyService__Kind: file
@@ -300,6 +304,22 @@ services:
       - Platform__SecretKey
       - source: KeyService__KeyFile
         target: /run/key-service/key
+
+  # NexKit's engine, the container that D171 runs authoring requests on, beside the agent host. It runs NexKit's pinned image,
+  # which AXIS_IMAGE_PREFIX and AXIS_VERSION do not change, because Axis does not build it. The image starts
+  # `nexkit-engine serve` on port 8080 of its container, as the user 65534. It gets no environment, secret, volume or port,
+  # and sits only on the internal network `engine`, which only the agent host shares. It has no health check, because the image has no curl.
+  # See docs/reference/installation-on-premises.md#on-premises.
+  engine:
+    image: ghcr.io/phuongnse/nexkit-engine:7.1.0
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    networks:
+      - engine
 
   # Runs the publish requests that Studio stores. It publishes no port. It builds the packages of an application on
   # the application package host, and its egress proxy for a run from Studio listens on the internal network `runners`.
@@ -371,6 +391,9 @@ networks:
           ip_range: ${AXIS_NETWORK_IP_RANGE:-172.31.250.128/25}
   # No route out and no other service: only the worker, the publisher and the four package hosts are on it.
   runners:
+    internal: true
+  # No route out and no other service: only the agent host and NexKit's engine are on it.
+  engine:
     internal: true
 
 # One file per setting, named like the setting. Compose mounts each at /run/secrets/<name>, except KeyService__KeyFile, which holds the

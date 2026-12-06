@@ -261,6 +261,7 @@ export function UsersPage() {
               children: (
                 <SectionParts>
                   <AxisTable<UserListItem>
+                    testId="users-people"
                     rowKey={(row) => row.id}
                     dataSource={list.items}
                     emptyText={t('shell.users.empty')}

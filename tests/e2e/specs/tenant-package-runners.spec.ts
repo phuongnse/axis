@@ -28,8 +28,8 @@ test("an administrator adds a package runner, copies its secret and revokes it",
   ]);
   expect(created.status, `${created.stdout}\n${created.stderr}`).toBe(0);
 
-  // Offset 17, because offsets 0 to 6 and 8 to 16 are taken, and offset 7 is the port of the control plane. The main
-  // E2E server's tenant has no directory row, so the Package runners section would be hidden there.
+  // Offset 17, because offsets 0 to 6 and 8 to 16 are taken, and offset 7 is the port of the control plane. The tenant
+  // has its own realm, so the spec's sign-in and runner clients never touch the main E2E tenant's realm.
   const server = await startDirectoryServer(17);
   const browser = await chromium.launch({
     args: [
