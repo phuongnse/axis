@@ -92,9 +92,11 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
 
     // The condition under which a request of one of the states needs work. A ready request needs it only when it asked for auto-accept, has a draft and no
     // accept step has finished since its newest review: an accept that was interrupted does not count. The application's auto-accept is left to accept_draft.
+    // A request that has an engine state document is left to the engine's turn, see docs/reference/authoring-requests.md#durable-requests.
     private static string NeedsWork(string alias) =>
         $"""
         {alias}.state = ANY(@states)
+          AND {alias}.engine_state IS NULL
           AND ({alias}.state <> 'ready'
                OR ({alias}.auto_accept AND {alias}.draft_id IS NOT NULL
                    AND NOT EXISTS (SELECT 1 FROM axis.authoring_request_steps s
@@ -106,7 +108,10 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
 
     private readonly ConcurrentDictionary<string, bool> _checked = new(StringComparer.Ordinal);
 
-    /// <summary>Lists the requests of the tenant that need work, oldest first. A <c>ready</c> request needs work only under the rule of <see cref="ClaimAsync"/>.</summary>
+    /// <summary>
+    /// Lists the requests of the tenant that need work, oldest first. A <c>ready</c> request needs work only under the rule of <see cref="ClaimAsync"/>. A request that has
+    /// an engine state document is never listed, in any state.
+    /// </summary>
     /// <exception cref="InvalidOperationException">The tenant is not configured, or its role fails the runtime role check. The message names the tenant and the role.</exception>
     public async Task<IReadOnlyList<AuthoringRequestToWork>> ListNeedingWorkAsync(string tenantId, CancellationToken cancellationToken = default)
     {
@@ -133,7 +138,8 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
     /// <summary>
     /// Claims the oldest request of the tenant that is in one of the states and has no claim or a lapsed one. A <c>ready</c> request qualifies only when it asked for
     /// auto-accept, has a draft and no <c>accept</c> step has finished since its newest <c>review</c> step, see <c>docs/reference/authoring-requests.md#durable-requests</c>. An <c>accept</c> step
-    /// that was interrupted does not count. It sets <c>claimed_by</c> and <c>claimed_until</c>, and answers <c>null</c> when no request qualifies.
+    /// that was interrupted does not count. A request that has an engine state document is never claimed, in any state. It sets <c>claimed_by</c> and <c>claimed_until</c>,
+    /// and answers <c>null</c> when no request qualifies.
     /// </summary>
     /// <exception cref="InvalidOperationException">The tenant is not configured, or its role fails the runtime role check.</exception>
     public async Task<AuthoringRequestToWork?> ClaimAsync(string tenantId, IReadOnlyCollection<string> states, string claimedBy, TimeSpan lease, CancellationToken cancellationToken = default)
