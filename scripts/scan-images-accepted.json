@@ -27,6 +27,7 @@
     { "advisory": "CVE-2026-140252", "package": "tar", "found": "2026-12-02", "reason": "node-tar bundled in npm 11.21.2 of the axis-package-host image, which the package host needs for npm ci; the fix is in node-tar 8, and no npm release bundles node-tar 8 yet" },
     { "advisory": "CVE-2026-140230", "package": "tar", "found": "2026-12-03", "reason": "node-tar bundled in npm 11.21.2 of the axis-package-host image, which the package host needs for npm ci; the fix is in node-tar 8, and no npm release bundles node-tar 8 yet" },
     { "advisory": "CVE-2026-140231", "package": "tar", "found": "2026-12-03", "reason": "node-tar bundled in npm 11.21.2 of the axis-package-host image, which the package host needs for npm ci; the fix is in node-tar 8, and no npm release bundles node-tar 8 yet" },
+    { "advisory": "CVE-2026-140229", "package": "tar", "found": "2026-12-06", "reason": "node-tar bundled in npm 11.21.2 of the axis-package-host image, which the package host needs for npm ci; the fix is in node-tar 8, and no npm release bundles node-tar 8 yet" },
     { "advisory": "CVE-2026-97054", "package": "stdlib", "found": "2026-11-19", "reason": "Go standard library in the Trivy binary of the axis-package-host image; no Trivy release built with a fixed Go yet" }
   ]
 }
