@@ -32,6 +32,7 @@ import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import { useFollowJob } from '../platform/useFollowJob'
 import { WarningLine } from '../platform/WarningLine'
+import { scrollArea } from '../platform/scrollArea'
 import { workspaceTabRow } from '../platform/workspaceTabRow'
 import { PlatformContext } from './context'
 import type { PackageOperation, PackageOperationField } from './useStudioPackages'
@@ -371,7 +372,7 @@ export function StudioPackageRun({
   }
 
   const rule = `1px solid ${colour.borderSubtle}`
-  const scroll = { flex: 1, overflowY: 'auto', overscrollBehavior: 'contain', padding: spacing.md } as const
+  const scroll = { ...scrollArea, flex: 1, padding: spacing.md } as const
   const pane = { display: 'flex', flexDirection: 'column', minWidth: 0, height } as const
 
   const ended = request !== null && request.status !== 'queued' && request.status !== 'running'

@@ -4,6 +4,7 @@ import { useRef, type ReactNode } from 'react'
 import { AxisButton } from './AxisButton'
 import { ResizeHandle } from './ResizeHandle'
 import { ShellAside } from './shellAside'
+import { scrollArea } from './scrollArea'
 import { useSidePanelWidth } from './sidePanelWidth'
 import { useDesignTokens } from './themeMode'
 import { useNarrowWidth } from './useNarrowWidth'
@@ -99,8 +100,7 @@ export function SidePanel({
           style={{
             flex: 1,
             minHeight: 0,
-            overflowY: 'auto',
-            overscrollBehavior: 'contain',
+            ...scrollArea,
             scrollbarGutter: 'stable',
           }}
         >

@@ -757,7 +757,7 @@ export function useRecordForm(
   )
 
   // Each refusal sets a new list of errors, so a repeated refusal scrolls and focuses again. The error is
-  // centred, because the shell's sticky header would cover it at the top of the window.
+  // centred, because a band held at the top of the page's frame would cover it at the top.
   useEffect(() => {
     if (formErrors.length === 0) {
       return

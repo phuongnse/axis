@@ -496,17 +496,17 @@ These rules hold for every dialog, through the shared `ConfigProvider`.
 ## Scroll areas
 
 A scroll area is a part of a screen that scrolls on its own, such as a dialog's body, the shell's
-navigation or a code editor. The page keeps the browser's own scroll, and each scroll area shares the
-wheel with the page under two rules.
+navigation or a code editor. The window does not scroll, and each scroll area shares the
+wheel with the others under two rules. One style draws every scroll area, `scrollArea`.
 
 - **It stops at its end.** A scroll area passes no scroll on to the page. Otherwise the browser moves the
   page as soon as the area reaches its end, so a person who only meant to scroll a list loses their place.
 - **One scroll area in each direction.** A scroll area never sits inside another that scrolls the same
   way, because two areas would share one wheel. So a list in a dialog grows, and the dialog's body scrolls
   it. A wide table may still scroll sideways inside a page or dialog that scrolls down.
-- **The shell's regions are scroll areas** _(planned, #5065)_. The window does not scroll. The sidebar's menu, the page's frame
+- **The shell's regions are scroll areas.** The window does not scroll. The sidebar's menu, the page's frame
   and a side panel each scroll on their own and stop at their end, see [layout](shell.md#layout).
-- **One scroll per pane** _(planned, #5065)_. A pane scrolls as one from top to bottom, however many blocks it holds. A code
+- **One scroll per pane.** A pane scrolls as one from top to bottom, however many blocks it holds. A code
   editor in it is as tall as its text with no scroll of its own. One a person types in keeps a least height and reaches
   the pane's foot when its text is shorter. An action bar at the pane's foot stays in place.
 
