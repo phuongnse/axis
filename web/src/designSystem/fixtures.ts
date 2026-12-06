@@ -801,6 +801,18 @@ export const platformSite: SiteMetadata = {
   navigation: [{ key: 'home', path: '/', labelKey: 'shell.nav.home', icon: 'home' }],
 }
 
+/**
+ * The cell console's host, as `GET /api/site` answers it there, see `src/Axis.Server/Cell/CellEndpoints.cs` and
+ * `src/Axis.Server/Presentation/PresentationEndpoints.cs`: the platform site with `cellConsole` set and no legal links.
+ */
+export const cellConsoleSite: SiteMetadata = { ...platformSite, cellConsole: true, legal: null }
+
+/** The signed-in operator, as `GET /api/cell/session` answers it in `src/Axis.Server/Cell/CellEndpoints.cs`. */
+export const cellSession = { displayName: 'Ada Operator' }
+
+/** The cell, as `GET /api/cell` answers it in `src/Axis.Server/Cell/CellEndpoints.cs`, with no restore check run yet. */
+export const cellOverview = { id: 'vn-1', region: 'vn', tenants: 12, cap: 50, restoreCheck: null }
+
 /** The application site, with two navigation pages, so its shell has a sidebar that collapses. */
 export const applicationSite: ApplicationSite = {
   path: sitePath,
@@ -1794,6 +1806,7 @@ export const fixtureScopes = [
   '/api/users',
   '/api/tenant/',
   '/api/agent-host/',
+  '/api/cell',
 ] as const
 
 /** A person's table choices when nothing is kept. */

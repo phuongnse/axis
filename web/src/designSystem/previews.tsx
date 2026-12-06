@@ -37,6 +37,9 @@ import {
   application,
   blankDetailWidget,
   categoryId,
+  cellConsoleSite,
+  cellOverview,
+  cellSession,
   chartWidget,
   columnsFormRoutes,
   columnsRequestForm,
@@ -269,6 +272,25 @@ function aiAuthoringState(caption: string, on: boolean): PreviewState {
   }
 }
 
+/**
+ * A `shell` state of the cell console. Its fixtures follow `src/Axis.Server/Cell/CellEndpoints.cs`: the session, the cell, and
+ * a sign-out that answers `204` with `Clear-Site-Data`. `draw` wraps the shell to act on it.
+ */
+function cellConsoleState(caption: string, draw: (shell: ReactNode) => ReactNode = (shell) => shell): PreviewState {
+  return {
+    caption,
+    draw: () => draw(<ShellPreview site={cellConsoleSite} />),
+    fixtures: {
+      '/api/cell/session': () => cellSession,
+      '/api/cell': () => cellOverview,
+      '/api/cell/auth/sign-out': () =>
+        new Response(null, { status: 204, headers: { 'Clear-Site-Data': '"cache", "storage"' } }),
+    },
+    entry: '/',
+    frameHeight: shellFrameHeight,
+  }
+}
+
 /** What a preview draws: its states, each the shared widget component over fixture metadata. */
 export const previews: Record<string, readonly PreviewState[]> = {
   table: [
@@ -427,6 +449,20 @@ export const previews: Record<string, readonly PreviewState[]> = {
       entry: '/sample/requests',
       frameHeight: shellFrameHeight,
     },
+    {
+      caption: 'Account menu',
+      draw: () => (
+        <ClickOnMount selector='[data-testid="account-menu"]'>
+          <ShellPreview />
+        </ClickOnMount>
+      ),
+      entry: '/',
+      frameHeight: shellFrameHeight,
+    },
+    cellConsoleState('Cell console'),
+    cellConsoleState('Cell console operator menu', (shell) => (
+      <ClickOnMount selector='[data-testid="account-menu"]'>{shell}</ClickOnMount>
+    )),
     { caption: 'Account page', draw: () => <ShellPreview />, entry: '/account', frameHeight: shellFrameHeight },
     {
       caption: 'Account notifications',

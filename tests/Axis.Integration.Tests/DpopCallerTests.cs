@@ -172,7 +172,7 @@ public sealed class DpopCallerTests(KeycloakFixture keycloak) : IAsyncLifetime
         // before any sign-in work, so no tenant token reaches them. CellProvisioningApiTests covers their authorization.
         var bearerRoutes = ApiRoutes.From(Factory.Services)
             .Where(route => route.Endpoint.Metadata.GetMetadata<CellOperatorRoute>() is null)
-            .Where(route => selector(RouteContext(route)) != Session.Scheme)
+            .Where(route => selector(RouteContext(route, Factory.Services)) != Session.Scheme)
             .ToList();
 
         Assert.Contains(bearerRoutes, route => EndpointCaller.IsEndpointPath(new PathString(route.Path)));
@@ -347,9 +347,9 @@ public sealed class DpopCallerTests(KeycloakFixture keycloak) : IAsyncLifetime
             },
             CancellationToken);
 
-    private static DefaultHttpContext RouteContext(ApiRoute route)
+    private static DefaultHttpContext RouteContext(ApiRoute route, IServiceProvider services)
     {
-        var context = new DefaultHttpContext();
+        var context = new DefaultHttpContext { RequestServices = services };
         context.Request.Method = route.Method;
         context.Request.Path = route.Path;
         context.Request.Headers.Authorization = "Bearer token";

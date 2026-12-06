@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { accountActionUrl, apiFetch, startSignIn } from './api'
+import { accountActionUrl, apiFetch, signInCardState, startSignIn } from './api'
 import { setApiGuard } from './apiGuard'
 import { fetchCurrentUser } from './currentUser'
 import { assignLocation } from './navigation'
@@ -44,6 +44,27 @@ describe('startSignIn', () => {
     startSignIn()
 
     expect(assignLocation).toHaveBeenCalledWith('/api/auth/sign-in?returnUrl=%2Fe2e%2Fnotes%3FsignIn%3Dfailed')
+  })
+})
+
+describe('signInCardState', () => {
+  it.each([
+    ['/', '?signIn=failed', 'refused'],
+    ['/', '?signIn=declined', 'declined'],
+    ['/', '?signedOut', 'signedOut'],
+    ['/', '?signedOut=1', 'signedOut'],
+    ['/', '?signIn=failed&other=1', 'refused'],
+  ])('gives the card of %s%s', (pathname, search, state) => {
+    expect(signInCardState(pathname, search)).toBe(state)
+  })
+
+  it.each([
+    ['/', ''],
+    ['/', '?signIn=other'],
+    ['/licences', '?signedOut'],
+    ['/tenants', '?signIn=failed'],
+  ])('gives no card for %s%s', (pathname, search) => {
+    expect(signInCardState(pathname, search)).toBeNull()
   })
 })
 

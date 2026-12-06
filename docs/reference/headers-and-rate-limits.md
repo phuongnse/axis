@@ -18,7 +18,7 @@ and behind any proxy.
 | `Permissions-Policy`         | `camera=(), microphone=(), geolocation=(), payment=(), usb=()`                                                                                                                                                       | Every response                                                 |
 | `Cache-Control`              | `no-store`                                                                                                                                                                                                           | Every response under `/api`                                    |
 | `Clear-Site-Data`            | `"cache", "storage"`                                                                                                                                                                                                 | A successful `POST /api/auth/sign-out`                         |
-| `Clear-Site-Data`            | `"cache", "storage"`                                                                                                                                                                                                 | A successful `POST /api/cell/auth/sign-out` _(planned, #5854)_ |
+| `Clear-Site-Data`            | `"cache", "storage"`                                                                                                                                                                                                 | A successful `POST /api/cell/auth/sign-out`                                 |
 
 - **Scripts stay strict.** The SPA has no inline script and calls no `eval`, and scripts come only from the server's
   own origin.

@@ -76,6 +76,28 @@ describe('menuOf', () => {
     expect(items!.find((item) => item?.key === 'group.language')).toMatchObject({ label: 'text:group.language' })
   })
 
+  it('parts a group from an ungrouped choice before it with a divider, and keeps adjacent groups with none', () => {
+    const { items } = menuOf(
+      [
+        action('account', { selected: false }),
+        action('privacy', { selected: false, groupKey: 'group.legal' }),
+        action('licences', { selected: false, groupKey: 'group.legal' }),
+        action('en', { selected: true, groupKey: 'group.language' }),
+        action('signOut'),
+      ],
+      text,
+    )
+
+    expect(shapeOf(items!)).toEqual([
+      'account',
+      '---',
+      { group: 'group.legal', children: ['privacy', 'licences'] },
+      { group: 'group.language', children: ['en'] },
+      '---',
+      'signOut',
+    ])
+  })
+
   it('puts actions after the choices behind one divider, and a destructive action last behind another', () => {
     const { items } = menuOf(
       [

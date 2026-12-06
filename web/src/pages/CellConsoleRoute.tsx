@@ -1,12 +1,12 @@
-import { Result, Typography } from 'antd'
+import { Result } from 'antd'
 import { AxisAlert } from '../platform/AxisAlert'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Outlet, useLocation } from 'react-router'
-import { cellSignInUrl, isSignInCardAddress, startSignIn } from '../platform/api'
-import { fetchCellSession, type CellSession } from '../platform/cell'
+import { cellSignInUrl, signInCardState, startSignIn, type SignInCardState } from '../platform/api'
+import { fetchCellSession, signOutOperator, type CellSession } from '../platform/cell'
 import { assignLocation } from '../platform/navigation'
+import { isLicencesPath } from '../platform/shellLegalLinks'
 import { useText } from '../platform/texts'
-import { useDesignTokens } from '../platform/themeMode'
 import { SignInCard } from './HomePage'
 import { PlatformShellRoute } from './PlatformShellRoute'
 import type { CellConsoleContext } from './cellConsoleContext'
@@ -14,16 +14,7 @@ import type { CellConsoleContext } from './cellConsoleContext'
 /** What the session read, or a refusal that a page reported later. `null` is a failed read. */
 type Access = { kind: 'ok'; session: CellSession } | { kind: 'unauthorized' } | { kind: 'forbidden' } | null
 
-function OperatorName({ session }: { session: CellSession }) {
-  const { colour } = useDesignTokens()
-  return (
-    <Typography.Text data-testid="cell-account" style={{ color: colour.textMuted }}>
-      {session.displayName}
-    </Typography.Text>
-  )
-}
-
-function Refused({ kind }: { kind: 'unauthorized' | 'forbidden' | 'failed' }) {
+function Refused({ kind, card }: { kind: 'unauthorized' | 'forbidden' | 'failed'; card: SignInCardState | null }) {
   const t = useText()
   if (kind === 'forbidden') {
     return (
@@ -35,20 +26,24 @@ function Refused({ kind }: { kind: 'unauthorized' | 'forbidden' | 'failed' }) {
   if (kind === 'failed') {
     return <AxisAlert data-testid="cell-error" kind="error" message={t('shell.cell.loadFailed')} />
   }
-  return <SignInCard state="refused" onSignIn={() => startSignIn(cellSignInUrl)} />
+  return <SignInCard state={card ?? 'refused'} onSignIn={() => startSignIn(cellSignInUrl)} />
 }
 
 /**
  * The layout route of the cell console's pages. It reads the operator's session once. Without a session the browser goes
- * to the console's sign-in, except on the sign-in card's address, where the card shows instead so that a refused sign-in
- * does not loop. A person without the operator role sees the forbidden page. A signed-in operator sees the pages in the
- * shell, with their display name in the header. A page reports a refusal of its own call through the outlet context.
+ * to the console's sign-in, except on a sign-in card's address, where that card shows instead, so that a refused sign-in
+ * does not loop and `/?signedOut` shows the signed-out card, and except on `/licences`, which stays open to everyone
+ * and never goes to sign-in. A person without the operator role sees the forbidden page. A signed-in operator sees the
+ * pages in the shell, with the account button of their display name in the header. Its menu holds Licences and Sign
+ * out, which ends the console session. A page reports a refusal of its own call through the outlet context. See
+ * docs/reference/cell-console.md#views.
  */
 export function CellConsoleRoute() {
   const { pathname, search } = useLocation()
   const [access, setAccess] = useState<Access | undefined>()
-  const onCard = isSignInCardAddress(pathname, search)
-  const redirecting = access?.kind === 'unauthorized' && !onCard
+  const card = signInCardState(pathname, search)
+  const licences = isLicencesPath(pathname)
+  const redirecting = access?.kind === 'unauthorized' && card === null && !licences
 
   useEffect(() => {
     const controller = new AbortController()
@@ -78,14 +73,22 @@ export function CellConsoleRoute() {
   }
   if (access?.kind === 'ok') {
     return (
-      <PlatformShellRoute account={<OperatorName session={access.session} />}>
+      <PlatformShellRoute account={{ displayName: access.session.displayName, signOut: signOutOperator }}>
+        <Outlet context={context} />
+      </PlatformShellRoute>
+    )
+  }
+  if (licences) {
+    // Licences is open without a session, so no account button shows.
+    return (
+      <PlatformShellRoute>
         <Outlet context={context} />
       </PlatformShellRoute>
     )
   }
   return (
     <PlatformShellRoute>
-      <Refused kind={access === null ? 'failed' : access.kind} />
+      <Refused kind={access === null ? 'failed' : access.kind} card={card} />
     </PlatformShellRoute>
   )
 }

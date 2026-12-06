@@ -193,6 +193,19 @@ const stateKeys: Record<string, Record<string, (state: Locator) => Locator>> = {
         name: text("shell.theme.system"),
         exact: true,
       }),
+    "Account menu": (state) =>
+      state
+        .getByRole("menu", { name: text("shell.account.label"), exact: true })
+        .getByRole("menuitem", { name: text("shell.account.title"), exact: true }),
+    "Cell console": (state) =>
+      state.getByRole("button", { name: "Ada Operator", exact: true }),
+    "Cell console operator menu": (state) =>
+      state
+        .getByRole("menu", { name: text("shell.account.label"), exact: true })
+        .getByRole("menuitem", {
+          name: text("shell.account.signOut"),
+          exact: true,
+        }),
     "Account page": (state) =>
       state.getByRole("button", {
         name: text("shell.account.sessions.endOthers"),

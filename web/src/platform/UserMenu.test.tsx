@@ -10,7 +10,7 @@ import { avatarOf } from '../test/antd'
 import { expectNothingHappened } from '../test/nothingHappened'
 import { text } from '../test/texts'
 import { TextProvider } from './TextProvider'
-import { UserMenu } from './UserMenu'
+import { UserMenu, type AccountMenuIdentity } from './UserMenu'
 
 vi.mock('./navigation')
 
@@ -81,11 +81,15 @@ function stubServer(current: CurrentUser | null) {
   return fetchMock
 }
 
-function renderMenu(texts: Record<string, string> = platformEnglish, path = '/e2e/notes') {
+function renderMenu(
+  texts: Record<string, string> = platformEnglish,
+  path = '/e2e/notes',
+  props: { account?: AccountMenuIdentity | null } = {},
+) {
   render(
     <TextProvider catalogs={[{ texts, fallbackTexts: texts }]} development={false}>
       <MemoryRouter initialEntries={[path]}>
-        <UserMenu />
+        <UserMenu {...props} />
       </MemoryRouter>
     </TextProvider>,
   )
@@ -163,6 +167,57 @@ describe('UserMenu', () => {
       expect(link).toHaveAttribute('href', '/account')
     },
   )
+
+  it('lists the Legal group with Licences between Account and Sign out', async () => {
+    stubServer(requester)
+    renderMenu()
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Requester User' }))
+
+    const menu = await screen.findByRole('menu', { name: text('shell.account.label') })
+    expect(within(menu).getByText(text('shell.legal.label'))).toBeInTheDocument()
+    const entries = [...menu.querySelectorAll('[role="menuitem"], [role="separator"]')].map((entry) =>
+      entry.getAttribute('role') === 'separator' ? 'divider' : entry.textContent,
+    )
+    expect(entries).toEqual([
+      text('shell.account.title'),
+      'divider',
+      text('shell.legal.licences'),
+      'divider',
+      text('shell.account.signOut'),
+    ])
+  })
+
+  describe('given an account of its own', () => {
+    it('shows the account without asking who is signed in, and its menu has Legal and Sign out but no Account', async () => {
+      const fetchMock = stubServer(requester)
+      const signOutOperator = vi.fn()
+      renderMenu(platformEnglish, '/', { account: { displayName: 'Ada Operator', signOut: signOutOperator } })
+
+      const button = await screen.findByRole('button', { name: 'Ada Operator' })
+      expect(within(button).getByText('AO')).toBeInTheDocument()
+      await userEvent.click(button)
+
+      const menu = await screen.findByRole('menu', { name: text('shell.account.label') })
+      expect(within(menu).queryByRole('link', { name: text('shell.account.title') })).not.toBeInTheDocument()
+      const entries = [...menu.querySelectorAll('[role="menuitem"], [role="separator"]')].map((entry) =>
+        entry.getAttribute('role') === 'separator' ? 'divider' : entry.textContent,
+      )
+      expect(entries).toEqual([text('shell.legal.licences'), 'divider', text('shell.account.signOut')])
+      await userEvent.click(within(menu).getByRole('menuitem', { name: text('shell.account.signOut') }))
+      expect(signOutOperator).toHaveBeenCalledOnce()
+      expect(fetchMock).not.toHaveBeenCalledWith('/api/me', expect.anything())
+    })
+
+    it('renders nothing when the account is null', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      const fetchMock = stubServer(requester)
+      renderMenu(platformEnglish, '/e2e/notes', { account: null })
+
+      await expectNothingHappened(() => expect(screen.queryByRole('button')).not.toBeInTheDocument())
+      expect(fetchMock).not.toHaveBeenCalled()
+    })
+  })
 
   it('has its texts in every platform locale', () => {
     for (const { texts } of locales) {

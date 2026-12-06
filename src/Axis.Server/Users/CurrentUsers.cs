@@ -1,5 +1,8 @@
 using Axis.Server.Authentication;
+using Axis.Server.CellApi;
+using Axis.Tenancy;
 using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authorization;
 
 namespace Axis.Server.Users;
 
@@ -24,5 +27,22 @@ internal static class CurrentUsers
 
         var session = await httpContext.AuthenticateAsync(Session.Scheme);
         return session.Succeeded ? Session.Read(session.Principal) : null;
+    }
+
+    /// <summary>
+    /// Whether the request has a signed-in caller who may read the shell's version lists: on the console host an operator with the
+    /// operator role, under <see cref="CellOperator.Policy"/>, and everywhere else a service account or session user, see
+    /// <see cref="FindAsync"/>. <c>GET /api/licences</c> and <c>GET /api/about</c> share it.
+    /// </summary>
+    public static async Task<bool> IsSignedInAsync(HttpContext httpContext)
+    {
+        var cell = httpContext.RequestServices.GetRequiredService<CellOptions>();
+        if (cell.IsCell && CellOperatorSession.IsConsoleHost(httpContext, cell.ConsoleHost))
+        {
+            var authorization = httpContext.RequestServices.GetRequiredService<IAuthorizationService>();
+            return (await authorization.AuthorizeAsync(httpContext.User, CellOperator.Policy)).Succeeded;
+        }
+
+        return await FindAsync(httpContext) is not null;
     }
 }

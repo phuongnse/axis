@@ -6,6 +6,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { assignLocation, reloadLocation } from './navigation'
 import type { CurrentUser, OperatorTerms } from './currentUser'
 import { Shell } from './Shell'
+import type { AccountMenuIdentity } from './UserMenu'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
 import { expectNothingHappened } from '../test/nothingHappened'
@@ -71,7 +72,7 @@ function meCalls(fetchMock: ReturnType<typeof stubServer>) {
   return fetchMock.mock.calls.filter(([input]) => String(input) === '/api/me')
 }
 
-function renderShell(options: { account?: React.ReactNode; initialEntries?: InitialEntry[] } = {}) {
+function renderShell(options: { account?: AccountMenuIdentity; initialEntries?: InitialEntry[] } = {}) {
   return render(
     <MemoryRouter initialEntries={options.initialEntries ?? ['/']}>
       <ThemeModeProvider>
@@ -261,7 +262,7 @@ describe('The operator terms in the shell', () => {
 
   it('never asks for the user and draws the frame in a shell given an account', async () => {
     const fetchMock = stubServer(waiting({ terms: termsDocument }))
-    renderShell({ account: <span>Ada Operator</span> })
+    renderShell({ account: { displayName: 'Ada Operator', signOut: () => {} } })
 
     expect(await screen.findByText('the page')).toBeInTheDocument()
     expect(screen.getByText('Ada Operator')).toBeInTheDocument()
