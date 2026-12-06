@@ -25,6 +25,30 @@ public sealed class RunAgentStepsTests
         Assert.Null(step.Messages);
     }
 
+    [Theory]
+    [InlineData("runAgent", "plan", "plan")]
+    [InlineData("runAgent", "implement", "work")]
+    [InlineData("runAgent", "review", "review")]
+    [InlineData("runAgent", "fix", "fix")]
+    [InlineData("runChecks", null, "check")]
+    [InlineData("accept", null, "accept")]
+    [InlineData("publish", null, "work")]
+    [InlineData("updateChange", null, "work")]
+    [InlineData("replaceChange", null, "work")]
+    [InlineData("close", null, null)]
+    [InlineData("cancel", null, null)]
+    [InlineData("wait", null, null)]
+    public void An_action_has_the_kind_of_the_step_it_belongs_to_or_none(string kind, string? stage, string? expected)
+    {
+        var action = new JsonObject { ["id"] = "a1.1", ["kind"] = kind };
+        if (stage is not null)
+        {
+            action["stage"] = stage;
+        }
+
+        Assert.Equal(expected, RunAgentSteps.StepKindOf(action));
+    }
+
     [Fact]
     public void A_stage_the_agent_host_does_not_run_has_no_step_row()
     {

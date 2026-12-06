@@ -26,8 +26,8 @@ public sealed record EngineActionOutcome(JsonObject? Finished, EngineStepRow? St
 /// </summary>
 public sealed class EngineActions
 {
-    private const string ChecksStep = "check";
-    private const string AcceptStep = "accept";
+    internal const string ChecksStep = "check";
+    internal const string AcceptStep = "accept";
 
     private readonly Func<string, AuthoringRequestToWork, string, AuthoringStepContext> _contexts;
     private readonly DraftChecks _checks;

@@ -367,15 +367,18 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
         return Guid.Parse(sent.RootElement.GetProperty("id").GetString()!);
     }
 
-    // The client reaches the server of the factory through a handler that records the tools it calls. A test that stops a request in fixing and asserts
+    // The client reaches the server of the factory through a handler that records the tools it calls. Without a script, the host calls the model of its binding, which a
+    // test reaches through `configure`. A test may give the host its own lease. A test that stops a request in fixing and asserts
     // its exact steps leaves out the fix step, so the host does not claim the request again. A test may leave out other steps by the name of their class.
     internal static WebApplication BuildAgent(
         AuthoringRealm realm,
-        ScriptedModelAdapter script,
+        ScriptedModelAdapter? script,
         RecordingHandler server,
         IReadOnlyDictionary<string, string?>? settings = null,
         bool fixing = true,
-        IReadOnlyCollection<string>? without = null)
+        IReadOnlyCollection<string>? without = null,
+        AuthoringLoopOptions? options = null,
+        Action<IServiceCollection>? configure = null)
     {
         List<string> left = [.. without ?? []];
         if (!fixing)
@@ -395,13 +398,19 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
             new LogCollector(),
             services =>
             {
-                services.AddSingleton(_options);
-                services.AddSingleton(script);
+                services.AddSingleton(options ?? _options);
+                if (script is not null)
+                {
+                    services.AddSingleton(script);
+                }
+
                 services.AddHttpClient(AuthorMcpClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => server);
                 foreach (var step in left)
                 {
                     services.Remove(services.Single(service => service.ServiceType == typeof(IAuthoringStep) && service.ImplementationType?.Name == step));
                 }
+
+                configure?.Invoke(services);
             });
     }
 
