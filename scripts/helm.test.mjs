@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { describe, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { listedImage } from './lib/docker-images.mjs'
 
 // Renders deploy/helm/axis with `helm template`. scripts/test.sh sets HELM to the pinned binary
 // that scripts/setup.sh installs. No YAML parser is available, so the tests split the output
@@ -77,6 +78,25 @@ describe('the Axis Helm chart', () => {
     assert.deepEqual(items, ['ConnectionStrings__Platform', 'Platform__SecretKey'])
     assert.match(agent, /mountPath: \/run\/secrets\n\s+readOnly: true\n/)
     assert.doesNotMatch(agent, /PlatformSchema|Admin__|Cell__|Extensions__|Modules__|serviceAccountName/)
+  })
+
+  test("the agent host's pod runs NexKit's pinned engine as a second container that listens on loopback and mounts no secret", () => {
+    const agent = find(renderOk(), 'Deployment', 'axis-agent')
+    const engine = agent.slice(agent.indexOf('- name: engine\n')).split(/^      volumes:$/m)[0]
+    assert.ok(engine.startsWith('- name: engine'), 'no engine container')
+
+    const pinned = listedImage(fileURLToPath(new URL('..', import.meta.url)), 'ghcr.io/phuongnse/nexkit-engine')
+    assert.ok(engine.includes(`image: "${pinned}"`), engine)
+    assert.match(engine, /- serve\n\s+- --host\n\s+- 127\.0\.0\.1\n/)
+    assert.doesNotMatch(engine, /0\.0\.0\.0|containerPort|env:|secretKeyRef|\/run\/secrets|probe/i)
+    assert.match(engine, /readOnlyRootFilesystem: true/)
+    assert.match(engine, /allowPrivilegeEscalation: false/)
+    assert.match(engine, /mountPath: \/tmp\n/)
+    assert.equal([...engine.matchAll(/mountPath:/g)].length, 1)
+
+    // The whole image reference is a value, which image.registry and image.tag do not change.
+    const named = renderOk('--set', 'agent.engine.image=registry.example.com/nexkit/engine:9.9.9', '--set', 'image.registry=ignored.example.com', '--set', 'image.tag=1.2.3')
+    assert.match(find(named, 'Deployment', 'axis-agent'), /image: "registry\.example\.com\/nexkit\/engine:9\.9\.9"/)
   })
 
   test("the cloud install doc's agent host row of 'Which pod gets which secret' lists the secrets the chart gives the agent host", () => {

@@ -35,6 +35,11 @@ agent:
   repository: axis-agent
   replicas: 1
   resources: {}
+  engine:
+    # The whole image reference of NexKit's engine, the second container of the agent host's pod. It is not the image.registry
+    # and image.tag of Axis's images. It listens on the pod's loopback only. See
+    # docs/reference/installation-in-the-cloud.md#in-the-cloud.
+    image: ghcr.io/phuongnse/nexkit-engine:7.1.0
 
 # The package hosts run the extension packages for the worker, one host for each runtime, see
 # docs/reference/package-runners.md#package-runners. They get no env entry and no Secret. Both limits are

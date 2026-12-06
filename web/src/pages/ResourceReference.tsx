@@ -6,7 +6,7 @@ import { kindSingular } from '../platform/studioKinds'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import { PlatformContext } from './context'
-import { DraftResourcesContext } from './draftResourcesContext'
+import { type DraftResources, DraftResourcesContext } from './draftResourcesContext'
 import { FileAtLine } from './FileAtLine'
 
 /**
@@ -37,7 +37,6 @@ export function ResourceReference({
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const { colour } = useDesignTokens()
   const drafts = useContext(DraftResourcesContext)
-  const location = useLocation()
   const added = id ? drafts?.added.find((entry) => entry.id === id) : undefined
   const named =
     added === undefined
@@ -51,19 +50,7 @@ export function ResourceReference({
   const title = resourceTitle(named, locale, t)
   let link: ReactNode = <Typography.Text>{title}</Typography.Text>
   if (added !== undefined && drafts !== null) {
-    link = (
-      <Link
-        to={{ pathname: location.pathname, search: location.search, hash: `#${drafts.anchorOf(added.file)}` }}
-        onClick={(event) => {
-          if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
-            event.preventDefault()
-            drafts.open(added.file)
-          }
-        }}
-      >
-        {title}
-      </Link>
-    )
+    link = <DraftLink drafts={drafts} file={added.file} title={title} />
   } else if (href) {
     link = <Link to={href}>{title}</Link>
   }
@@ -71,5 +58,23 @@ export function ResourceReference({
     <span>
       {link} <Typography.Text style={{ color: colour.textMuted }}>{kindSingular(named.kind, t)}</Typography.Text>
     </span>
+  )
+}
+
+/** The link to a draft entry's block. It reads the address, which needs a router, so only a pointer the context holds draws it. */
+function DraftLink({ drafts, file, title }: { drafts: DraftResources; file: string; title: string }) {
+  const location = useLocation()
+  return (
+    <Link
+      to={{ pathname: location.pathname, search: location.search, hash: `#${drafts.anchorOf(file)}` }}
+      onClick={(event) => {
+        if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+          event.preventDefault()
+          drafts.open(file)
+        }
+      }}
+    >
+      {title}
+    </Link>
   )
 }
