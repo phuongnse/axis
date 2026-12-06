@@ -54,7 +54,8 @@ the frontend React, TypeScript and Ant Design, and the storage PostgreSQL.
 - On GitHub, follow [writing on GitHub](docs/delivery.md#writing-on-github). Name the role that acts,
   never a development user.
 - All work goes through NexKit, see [delivery](docs/delivery.md). Only changes in paths NexKit may
-  not change are [hand-made pull requests](docs/delivery.md#hand-made-pull-requests).
+  not change, and an upgrade of NexKit, are
+  [hand-made pull requests](docs/delivery.md#hand-made-pull-requests).
 
 ## Commands
 
