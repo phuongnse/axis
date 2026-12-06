@@ -12,6 +12,7 @@ using Axis.Server.Tests;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using static Axis.Integration.Tests.AgentPlanningTests;
 using static Axis.Integration.Tests.AgentWorkingTests;
 using static Axis.Integration.Tests.AuthoringRealm;
@@ -294,6 +295,160 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     }
 
     [Fact]
+    public async Task The_first_model_message_of_a_plan_session_is_the_text_that_the_engines_prompt_writes_and_holds_the_requests_words_and_the_document_never_holds_it()
+    {
+        using var http = new HttpClient();
+        var engineClient = EngineTestDocuments.Client(http, _engineAddress);
+        using var client = await _realm.SignInAsync();
+        var script = new ScriptedModelAdapter([Plan(Summary, inputTokens: 100, outputTokens: 20, title: Title)]);
+        await using var host = BuildAgent(
+            _realm,
+            script,
+            new RecordingHandler(_realm.Factory.Server.CreateHandler()),
+            new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() });
+        var store = host.Services.GetRequiredService<AuthoringRequestStore>();
+        var id = await SendAsync(client);
+        var created = await EngineTestDocuments.CreatedAsync(engineClient, id, DateTimeOffset.UtcNow, CancellationToken);
+        var started = await EngineTestDocuments.StartedForPlanAsync(engineClient, created, id, DateTimeOffset.UtcNow, CancellationToken);
+        Assert.True(await store.CommitEngineAnswerAsync(Tenant, id, 0, started.ToJsonString(), [], cancellationToken: CancellationToken));
+
+        Assert.Equal([true], await RunTurnsAsync(host.Services.GetRequiredService<EngineTurn>()));
+
+        var message = Assert.Single(Assert.Single(script.Calls).Messages);
+        var first = Assert.IsType<ModelText>(Assert.Single(message.Content)).Text;
+        Assert.StartsWith("You are Axis's planning agent", first, StringComparison.Ordinal);
+        Assert.Contains("Add a cost centre to every purchase request.", first, StringComparison.Ordinal);
+        Assert.DoesNotContain("The request:\n", first, StringComparison.Ordinal);
+        var stored = (await store.ReadEngineStateAsync(Tenant, id, CancellationToken))!.Document!;
+        Assert.DoesNotContain("planning agent", stored, StringComparison.Ordinal);
+        Assert.Equal("awaitingApproval", await ScalarAsync($"SELECT state FROM axis.authoring_requests WHERE id = '{id}'"));
+    }
+
+    [Fact]
+    public async Task A_fix_round_that_diagnoses_starts_with_the_diagnose_checks_and_what_failed_in_them_before_the_text_that_the_engines_prompt_writes()
+    {
+        using var http = new HttpClient();
+        var engineClient = EngineTestDocuments.Client(http, _engineAddress);
+        using var client = await _realm.SignInAsync();
+        var script = new ScriptedModelAdapter(
+        [
+            Plan(Summary, inputTokens: 100, outputTokens: 20, title: Title),
+            // The layer adds a step that nothing reaches, which does not compile.
+            ToolUse("layer-1", "write_layer", LayerInput(), 100, 20),
+            Answer("Done.", 30, 10),
+            Answer("Found no cause.", 30, 10),
+        ]);
+        await using var host = BuildAgent(
+            _realm,
+            script,
+            new RecordingHandler(_realm.Factory.Server.CreateHandler()),
+            new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() });
+        var store = host.Services.GetRequiredService<AuthoringRequestStore>();
+        var turn = host.Services.GetRequiredService<EngineTurn>();
+        var id = await SendAsync(client);
+        var created = await EngineTestDocuments.CreatedAsync(engineClient, id, DateTimeOffset.UtcNow, CancellationToken);
+        var started = await EngineTestDocuments.StartedForPlanAsync(engineClient, created, id, DateTimeOffset.UtcNow, CancellationToken);
+        Assert.True(await store.CommitEngineAnswerAsync(Tenant, id, 0, started.ToJsonString(), [], cancellationToken: CancellationToken));
+        await RunTurnsAsync(turn);
+        using var approved = await StudioPublishTests.SendAsync(client, HttpMethod.Post, $"{Url}/{id}/approve", Host);
+        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+
+        // The turns work, publish and check the draft, whose compile fails, and stop when the engine asks for the first fix round, which has nothing to diagnose.
+        var document = await DocumentAsync(store, id);
+        for (var turns = 0; !IsFix(NextAction(document)); turns++)
+        {
+            Assert.True(turns < MostTurns, "The engine did not ask for a fix round.");
+            Assert.True(await turn.RunTurnAsync(Tenant, CancellationToken));
+            document = await DocumentAsync(store, id);
+        }
+
+        var firstFix = NextAction(document)!;
+        Assert.Empty(firstFix["diagnose"]!.AsArray());
+        var signature = document["rounds"]!["signatures"]![0]!.GetValue<string>();
+
+        // Axis's draft keeps one version, so the engine never sees a fix round that changed it. The first fix round is played on the engine as a round that did, and that
+        // the same check fails after, which makes the next fix round diagnose it.
+        var at = DateTimeOffset.UtcNow;
+        var revision = (await store.ReadEngineStateAsync(Tenant, id, CancellationToken))!.Revision;
+        document = await StepAsync(engineClient, document, EngineEvents.ActionStarted(id, firstFix["id"]!.GetValue<string>(), at));
+        document = await StepAsync(engineClient, document, EngineEvents.ActionFinished(id, firstFix, FixResult, at));
+        document = await StepAsync(engineClient, document, EngineEvents.ActionFinished(id, NextAction(document)!, PublishResult(document, "v2"), at));
+        var checks = NextAction(document)!;
+        Assert.Equal("runChecks", checks["kind"]!.GetValue<string>());
+        document = await StepAsync(engineClient, document, EngineEvents.ActionFinished(id, checks, FailedChecks(signature), at));
+        var diagnosing = NextAction(document)!;
+        Assert.True(IsFix(diagnosing));
+        Assert.Equal(["compile"], diagnosing["diagnose"]!.AsArray().Select(check => check!.GetValue<string>()));
+        Assert.True(await store.CommitEngineAnswerAsync(Tenant, id, revision, document.ToJsonString(), [], cancellationToken: CancellationToken));
+
+        Assert.True(await turn.RunTurnAsync(Tenant, CancellationToken));
+
+        // A session's first call has one message: the plan, the work, then the fix round.
+        var sessions = script.Calls.Where(call => call.Messages.Count == 1).Select(call => Assert.IsType<ModelText>(Assert.Single(call.Messages[0].Content)).Text).ToList();
+        Assert.Equal(3, sessions.Count);
+        Assert.StartsWith("You are Axis's planning agent", sessions[0], StringComparison.Ordinal);
+        Assert.StartsWith("You are Axis's implementation agent", sessions[1], StringComparison.Ordinal);
+        var diagnosed = sessions[2];
+        var heading = diagnosed.IndexOf("Diagnose these failed checks before you change the draft:\n- compile", StringComparison.Ordinal);
+        var failed = diagnosed.IndexOf("What failed in them:", StringComparison.Ordinal);
+        var compile = diagnosed.IndexOf("Compile diagnostics:", StringComparison.Ordinal);
+        var prompt = diagnosed.IndexOf("You are Axis's implementation agent", StringComparison.Ordinal);
+        Assert.Equal(0, heading);
+        Assert.True(failed > heading, "What failed comes after the checks.");
+        Assert.True(compile > failed, "The failed compile is listed.");
+        Assert.True(prompt > compile, "The engine's prompt follows what failed.");
+        Assert.Contains("Add a cost centre to every purchase request.", diagnosed[prompt..], StringComparison.Ordinal);
+        Assert.Contains("Diagnosis round", diagnosed[prompt..], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_prompt_call_that_fails_starts_no_action_changes_no_revision_calls_no_model_and_a_later_turn_runs_the_plan_after_the_lease_lapses()
+    {
+        using var http = new HttpClient();
+        var engineClient = EngineTestDocuments.Client(http, _engineAddress);
+        using var client = await _realm.SignInAsync();
+        var lease = new AuthoringLoopOptions(TimeSpan.FromSeconds(3), TimeSpan.FromMilliseconds(100));
+        var script = new ScriptedModelAdapter([Plan(Summary, inputTokens: 100, outputTokens: 20, title: Title)]);
+        var failing = new FailingPromptTransport(new EngineHttpTransport(http, _engineAddress));
+        await using var host = BuildAgent(
+            _realm,
+            script,
+            new RecordingHandler(_realm.Factory.Server.CreateHandler()),
+            new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() },
+            options: lease,
+            configure: services => services.Replace(ServiceDescriptor.Singleton<IEngineTransport>(failing)));
+        var store = host.Services.GetRequiredService<AuthoringRequestStore>();
+        var turn = host.Services.GetRequiredService<EngineTurn>();
+        var id = await SendAsync(client);
+        var created = await EngineTestDocuments.CreatedAsync(engineClient, id, DateTimeOffset.UtcNow, CancellationToken);
+        var started = await EngineTestDocuments.StartedForPlanAsync(engineClient, created, id, DateTimeOffset.UtcNow, CancellationToken);
+        Assert.True(await store.CommitEngineAnswerAsync(Tenant, id, 0, started.ToJsonString(), [], cancellationToken: CancellationToken));
+        var revision = await ScalarAsync($"SELECT engine_revision FROM axis.authoring_requests WHERE id = '{id}'");
+
+        Assert.True(await turn.RunTurnAsync(Tenant, CancellationToken));
+
+        Assert.Equal(1, failing.Prompts);
+        Assert.Equal(revision, await ScalarAsync($"SELECT engine_revision FROM axis.authoring_requests WHERE id = '{id}'"));
+        var pending = (await DocumentAsync(store, id))["pending"]!.AsArray().OfType<JsonObject>().Single(action => action["kind"]!.GetValue<string>() == "runAgent");
+        Assert.Null(pending["started"]);
+        Assert.Empty(script.Calls);
+        Assert.Equal("", await ScalarAsync($"SELECT coalesce(string_agg(kind, ','), '') FROM axis.authoring_request_steps WHERE request_id = '{id}'"));
+        Assert.Equal("true", await ScalarAsync($"SELECT (claimed_by IS NOT NULL AND claimed_until > now())::text FROM axis.authoring_requests WHERE id = '{id}'"));
+
+        // The claim lapses and a later turn asks again, which the engine answers: the plan runs, and the failed call used none of the engine's retries.
+        await Polling.WaitForAsync(
+            () => ScalarAsync($"SELECT (claimed_until < now())::text FROM axis.authoring_requests WHERE id = '{id}'"),
+            lapsed => lapsed == "true",
+            "The lease did not lapse.",
+            TimeSpan.FromSeconds(30));
+        Assert.Equal([true], await RunTurnsAsync(turn));
+        Assert.Equal(2, failing.Prompts);
+        Assert.Single(script.Calls);
+        Assert.Equal("awaitingApproval", await ScalarAsync($"SELECT state FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("plan:-:120", await StepsAsync(id));
+    }
+
+    [Fact]
     public async Task A_request_whose_author_token_ended_stops_failed_with_a_tokenEnded_step_finished_at_and_no_token_and_the_model_is_never_called()
     {
         using var http = new HttpClient();
@@ -356,11 +511,46 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         builder.UseSetting("Ai:EngineUrl", _engineAddress.ToString());
     }
 
+    private static JsonObject? NextAction(JsonObject document) =>
+        document["pending"]!.AsArray().OfType<JsonObject>().FirstOrDefault(action => action["kind"]!.GetValue<string>() is not ("show" or "needPerson"));
+
+    private static bool IsFix(JsonObject? action) => action?["kind"]?.GetValue<string>() == "runAgent" && action["stage"]!.GetValue<string>() == "fix";
+
+    private static Task<JsonObject> StepAsync(EngineClient engineClient, JsonObject document, JsonObject @event) =>
+        EngineTestDocuments.StepAsync(engineClient, document, @event, CancellationToken);
+
+    private static JsonObject PublishResult(JsonObject document, string version)
+    {
+        var change = document["change"]!["id"]!.GetValue<string>();
+        return new JsonObject
+        {
+            ["change"] = new JsonObject { ["id"] = change, ["version"] = version },
+            ["refused"] = null,
+            ["observed"] = new JsonObject { ["changeId"] = change, ["version"] = version, ["conflicts"] = false, ["merged"] = false, ["empty"] = false },
+        };
+    }
+
+    private static JsonObject FailedChecks(string signature) => new()
+    {
+        ["checks"] = new JsonArray(new JsonObject { ["name"] = "compile", ["passed"] = false, ["skipped"] = false, ["signature"] = signature, ["knownBaseFailure"] = false }),
+    };
+
+    private static JsonObject FixResult => JsonNode.Parse(
+        """
+        {
+          "changeVersion": "v2", "error": null, "limit": null, "noResult": false, "seconds": null, "session": null, "timedOut": false, "tokens": null, "transient": false,
+          "output": {
+            "status": "done", "summary": "Tried a scenario.", "blocker": "", "questions": [], "checks_run": [], "protected": [], "cause": "", "cause_outside": false,
+            "open_conflicts": []
+          }
+        }
+        """)!.AsObject();
+
     // Runs turns until one claims nothing, and answers what each turn answered. A request that no turn leaves would fail the test by the cap.
-    private static async Task<List<bool>> RunTurnsAsync(EngineTurn turn)
+    private static async Task<List<bool>> RunTurnsAsync(EngineTurn turn, int most = MostTurns)
     {
         var claimed = new List<bool>();
-        while (claimed.Count < MostTurns)
+        while (claimed.Count < most)
         {
             var did = await turn.RunTurnAsync(Tenant, CancellationToken);
             if (!did)
@@ -371,7 +561,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
             claimed.Add(true);
         }
 
-        Assert.True(claimed.Count < MostTurns, "The turns did not end.");
+        Assert.True(claimed.Count < most, "The turns did not end.");
         return claimed;
     }
 
@@ -422,6 +612,24 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
             var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
             response.Headers.TryAddWithoutValidation("Retry-After", retryAfter[Math.Min(call, retryAfter.Length) - 1]);
             return Task.FromResult(response);
+        }
+    }
+
+    // The engine over HTTP, except that its first prompt call fails as an engine that cannot be reached does. The later calls go through.
+    private sealed class FailingPromptTransport(IEngineTransport inner) : IEngineTransport
+    {
+        private int _prompts;
+
+        public int Prompts => _prompts;
+
+        public async Task<string> SendAsync(string callName, string requestJson, CancellationToken cancellationToken)
+        {
+            if (callName == "prompt" && Interlocked.Increment(ref _prompts) == 1)
+            {
+                throw new EngineCallException("prompt", "The engine could not be reached.");
+            }
+
+            return await inner.SendAsync(callName, requestJson, cancellationToken);
         }
     }
 
