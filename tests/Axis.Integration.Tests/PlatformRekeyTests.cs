@@ -1,4 +1,5 @@
 using System.Net;
+using System.Security.Cryptography;
 using Axis.Server.Authentication;
 using Axis.Server.Tenancy;
 using Axis.Server.Tests;
@@ -77,7 +78,7 @@ public sealed class PlatformRekeyTests(PostgreSqlFixture database) : IClassFixtu
         }
 
         Assert.Equal(versionBefore + 1, await VersionAsync(scenario.Platform, id));
-        Assert.Equal(["platform rekey ok: 15 tenant secrets, 2 data protection keys"], result.Output);
+        Assert.Equal(["platform rekey ok: 16 tenant secrets, 2 data protection keys"], result.Output);
         await scenario.AssertNoSecretsAsync(CipherFor(_newKey, TestPlatform.SecretKey));
     }
 
@@ -201,7 +202,7 @@ public sealed class PlatformRekeyTests(PostgreSqlFixture database) : IClassFixtu
         Assert.True(reader.IsDBNull(1));
         Assert.Equal(Environment.UserName, reader.GetString(2));
         Assert.Equal(Environment.MachineName, reader.GetString(3));
-        Assert.Equal(["tenant secrets: 15", "data protection keys: 2"], (string[])reader[4]);
+        Assert.Equal(["tenant secrets: 16", "data protection keys: 2"], (string[])reader[4]);
         Assert.False(await reader.ReadAsync(CancellationToken));
     }
 
@@ -303,6 +304,21 @@ public sealed class PlatformRekeyTests(PostgreSqlFixture database) : IClassFixtu
         });
         context.TenantBindings.Add(new TenantBindingRow { TenantId = id, Name = "PurchasingSystemUrl", Kind = "url", Url = "https://purchasing.example.test" });
         context.TenantBindings.AddRange(CompanyBindings.Rows(id));
+        var personKey = Guid.NewGuid();
+        context.PersonSecretKeys.Add(new PersonSecretKeyRow
+        {
+            Id = personKey,
+            Key = cipher.Encrypt(id, TenantSecretFields.PersonSecretKey(personKey), Convert.ToBase64String(RandomNumberGenerator.GetBytes(TenantSecretCipher.KeySize))),
+        });
+        context.PersonSecrets.Add(new PersonSecretRow
+        {
+            TenantId = id,
+            UserId = "ana",
+            Name = "API_KEY",
+            SealedValue = [0x04, 1, 2, 3],
+            DataKeyId = personKey,
+            UpdatedAt = DateTimeOffset.UtcNow,
+        });
         for (var i = 0; i < 2; i++)
         {
             var key = Guid.NewGuid();
@@ -336,12 +352,14 @@ public sealed class PlatformRekeyTests(PostgreSqlFixture database) : IClassFixtu
     /// <c>tenant_backup_keys</c> is left out: the cell's backup key wraps it, so the rekey does not move it.
     /// <c>operator_sessions</c> is left out too: its <c>bytea</c> column is the hash of a session id, which no key encrypts.
     /// <c>host_keys</c> is left out as well: its <c>bytea</c> column is the agent host's public key, which the rekey correctly leaves alone.
+    /// <c>person_secrets</c> is left out too: its own data key wraps <c>sealed_value</c>, not the installation key, and its key is
+    /// checked in <c>person_secret_keys</c>.
     /// </summary>
     private static List<(string Table, string Column)> EncryptedColumns()
     {
         using var context = new PlatformDbContext(new DbContextOptionsBuilder<PlatformDbContext>().UseNpgsql("Host=localhost").Options);
         var columns = context.Model.GetEntityTypes()
-            .Where(entity => entity.GetTableName() is not ("tenant_backup_keys" or "operator_sessions" or "host_keys"))
+            .Where(entity => entity.GetTableName() is not ("tenant_backup_keys" or "operator_sessions" or "host_keys" or "person_secrets"))
             .SelectMany(entity => entity.GetProperties().Where(property => property.GetColumnType() == "bytea")
                 .Select(property => (entity.GetTableName()!, property.GetColumnName())))
             .Order()
@@ -363,6 +381,7 @@ public sealed class PlatformRekeyTests(PostgreSqlFixture database) : IClassFixtu
                 "tenants" => "id",
                 "tenant_bindings" => "tenant_id || '|' || name",
                 "tenant_data_keys" => "tenant_id || '|' || kind || '|' || number",
+                "person_secret_keys" => "(SELECT s.tenant_id FROM platform.person_secrets s WHERE s.data_key_id = person_secret_keys.id) || '|' || id::text",
                 "data_protection_keys" => "id::text",
                 _ => throw new InvalidOperationException($"The table '{table}' has an encrypted column and this test does not know its row."),
             };
@@ -396,6 +415,7 @@ public sealed class PlatformRekeyTests(PostgreSqlFixture database) : IClassFixtu
             "tenants.oidc_client_key" or "tenants.oidc_previous_client_key" => cipher.Decrypt(row, TenantSecretFields.OidcClientKey, stored).Reveal(),
             "tenant_bindings.secret_value" => cipher.Decrypt(row.Split('|')[0], TenantSecretFields.Binding(row.Split('|')[1]), stored).Reveal(),
             "tenant_data_keys.key" => DecryptTenantKey(cipher, row, stored),
+            "person_secret_keys.key" => cipher.Decrypt(row.Split('|')[0], TenantSecretFields.PersonSecretKey(Guid.Parse(row.Split('|')[1])), stored).Reveal(),
             "data_protection_keys.xml" => cipher.DecryptDataProtectionKey(Guid.Parse(row), stored).Reveal(),
             _ => throw new InvalidOperationException($"The column '{column}' is encrypted and this test does not know how to decrypt it."),
         };

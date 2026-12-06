@@ -28,6 +28,10 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
 
     public DbSet<TenantBackupKeyRow> TenantBackupKeys => Set<TenantBackupKeyRow>();
 
+    public DbSet<PersonSecretRow> PersonSecrets => Set<PersonSecretRow>();
+
+    public DbSet<PersonSecretKeyRow> PersonSecretKeys => Set<PersonSecretKeyRow>();
+
     public DbSet<TenantBackupRow> TenantBackups => Set<TenantBackupRow>();
 
     public DbSet<TenantQuotaRow> TenantQuotas => Set<TenantQuotaRow>();
@@ -171,6 +175,11 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
                 .HasForeignKey(key => key.TenantId)
                 .HasConstraintName("fk_tenant_backup_keys_tenants_tenant_id")
                 .OnDelete(DeleteBehavior.Cascade);
+            tenant.HasMany<PersonSecretRow>()
+                .WithOne()
+                .HasForeignKey(secret => secret.TenantId)
+                .HasConstraintName("fk_person_secrets_tenants_tenant_id")
+                .OnDelete(DeleteBehavior.Cascade);
             tenant.HasMany<TenantBackupRow>()
                 .WithOne()
                 .HasForeignKey(backup => backup.TenantId)
@@ -309,6 +318,33 @@ public sealed class PlatformDbContext(DbContextOptions<PlatformDbContext> option
             key.HasKey(k => k.TenantId).HasName("pk_tenant_backup_keys");
             key.Property(k => k.TenantId).HasColumnName("tenant_id");
             key.Property(k => k.Key).HasColumnName("key").HasColumnType("bytea");
+        });
+
+        modelBuilder.Entity<PersonSecretKeyRow>(key =>
+        {
+            key.ToTable("person_secret_keys");
+            key.HasKey(k => k.Id).HasName("pk_person_secret_keys");
+            key.Property(k => k.Id).HasColumnName("id").ValueGeneratedNever();
+            key.Property(k => k.Key).HasColumnName("key").HasColumnType("bytea");
+        });
+
+        modelBuilder.Entity<PersonSecretRow>(secret =>
+        {
+            secret.ToTable("person_secrets");
+            secret.HasKey(s => new { s.TenantId, s.UserId, s.Name }).HasName("pk_person_secrets");
+            secret.Property(s => s.TenantId).HasColumnName("tenant_id");
+            secret.Property(s => s.UserId).HasColumnName("user_id");
+            secret.Property(s => s.Name).HasColumnName("name");
+            secret.Property(s => s.SealedValue).HasColumnName("sealed_value").HasColumnType("bytea");
+            secret.Property(s => s.DataKeyId).HasColumnName("data_key_id");
+            secret.Property(s => s.UpdatedAt).HasColumnName("updated_at").HasColumnType("timestamp with time zone");
+            secret.Property(s => s.LastUsedAt).HasColumnName("last_used_at").HasColumnType("timestamp with time zone");
+            secret.HasOne<PersonSecretKeyRow>()
+                .WithOne()
+                .HasForeignKey<PersonSecretRow>(s => s.DataKeyId)
+                .HasConstraintName("fk_person_secrets_person_secret_keys_data_key_id")
+                .OnDelete(DeleteBehavior.Restrict);
+            secret.HasIndex(s => s.DataKeyId).IsUnique().HasDatabaseName("ix_person_secrets_data_key_id");
         });
 
         modelBuilder.Entity<TenantBackupRow>(backup =>

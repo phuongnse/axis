@@ -167,6 +167,7 @@ describe('meaningLooks', () => {
     'retry',
     'undo',
     'activate',
+    'change',
   ] as const satisfies readonly ActionMeaning[]
 
   it('gives every meaning an icon, and nothing else', () => {

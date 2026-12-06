@@ -1,3 +1,4 @@
+import { webcrypto } from 'node:crypto'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -9,7 +10,7 @@ import { categoryId, fixtureScopes, requestId, routes } from './fixtures'
 import { Preview, stateControlLabel } from './Preview'
 import { ShellPreview } from './ShellPreview'
 import { siteTexts } from './siteTexts'
-import { chosenRoutes, previews, stateRoutes } from './previews'
+import { chooseFixtures, chosenRoutes, previews, stateRoutes } from './previews'
 
 // The chart library cannot draw in jsdom. The mock stands in for the drawing, and the real `Chart` and its data table render.
 vi.mock('../platform/ChartDrawing', () => ({
@@ -108,6 +109,76 @@ describe('the design-system shell states', () => {
     },
     30000,
   )
+
+  describe('Account secrets states', () => {
+    const noMissingFixture = (error: { mock: { calls: unknown[][] } }) =>
+      error.mock.calls.filter(([message]) => String(message).startsWith('No design-system fixture'))
+
+    beforeEach(() => {
+      // jsdom has no Web Crypto, and the states seal a value in the browser as the app does.
+      vi.stubGlobal('crypto', webcrypto)
+      // A preview of one state chooses no fixtures, so the answers that Account secrets none chose would stay.
+      chooseFixtures({ caption: 'No fixtures', draw: () => null })
+    })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    it('shows the rows of Account secrets, and the empty text of Account secrets none', async () => {
+      const error = vi.spyOn(console, 'error')
+
+      const { unmount } = render(<Preview states={[state('Account secrets')]} />)
+      expect(await screen.findByText('OPENAI_KEY', {}, { timeout: 15000 })).toBeVisible()
+      expect(screen.getByText('GITHUB_TOKEN')).toBeVisible()
+      unmount()
+
+      render(<Preview states={[state('Account secrets none')]} />)
+      expect(await screen.findByText(text('shell.account.secrets.empty'), {}, { timeout: 15000 })).toBeVisible()
+      expect(noMissingFixture(error)).toEqual([])
+    }, 30000)
+
+    it('opens the Add dialog in Account secrets add', async () => {
+      const error = vi.spyOn(console, 'error')
+
+      render(<Preview states={[state('Account secrets add')]} />)
+
+      const dialog = await screen.findByRole('dialog', {}, { timeout: 15000 })
+      expect(within(dialog).getByText(text('shell.account.secrets.addTitle'))).toBeVisible()
+      expect(noMissingFixture(error)).toEqual([])
+    }, 30000)
+
+    it('opens the Change and Remove dialogs of the first secret', async () => {
+      const error = vi.spyOn(console, 'error')
+
+      const { unmount } = render(<Preview states={[state('Account secrets change')]} />)
+      const change = await screen.findByRole('dialog', {}, { timeout: 15000 })
+      expect(
+        within(change).getByText(text('shell.account.secrets.changeTitle', { name: 'GITHUB_TOKEN' })),
+      ).toBeVisible()
+      unmount()
+
+      render(<Preview states={[state('Account secrets remove')]} />)
+      const remove = await screen.findByRole('dialog', {}, { timeout: 15000 })
+      expect(
+        within(remove).getByText(text('shell.account.secrets.removeTitle', { name: 'GITHUB_TOKEN' })),
+      ).toBeVisible()
+      expect(noMissingFixture(error)).toEqual([])
+    }, 30000)
+
+    it('draws Account secrets name taken with the refusal under Name inside the dialog', async () => {
+      const error = vi.spyOn(console, 'error')
+
+      render(<Preview states={[state('Account secrets name taken')]} />)
+
+      const dialog = await screen.findByRole('dialog', {}, { timeout: 15000 })
+      expect(
+        await within(dialog).findByText(text('shell.account.secrets.nameTaken'), {}, { timeout: 15000 }),
+      ).toBeVisible()
+      expect(within(dialog).queryByTestId('secret-error')).toBeNull()
+      expect(noMissingFixture(error)).toEqual([])
+    }, 30000)
+  })
 
   it('shows the users page with the quota table at every level and 30 days in each chart', async () => {
     const error = vi.spyOn(console, 'error')

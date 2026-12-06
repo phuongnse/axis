@@ -18,7 +18,7 @@ key rests, and how a person's own secret is kept.
 
 - **Write-only.** A secret that a person gives, such as their AI key, is sealed in the browser with the
   public key of the host that uses it, by HPKE (RFC 9180), before it is sent. The server stores the
-  sealed value and cannot open it. No route answers it, and a person sees its last four characters only.
+  sealed value and cannot open it. No route answers any part of it.
 - **Opened only where it is used.** Only that host holds the private key, the agent host for an AI key,
   and it opens the value in memory for the call that needs it. The server, the worker and the admin tool
   cannot.
@@ -31,7 +31,7 @@ key rests, and how a person's own secret is kept.
   key, so no copy, backup included, opens again.
 - **One purpose.** An AI key goes only to its provider's API host, and never into a prompt, a log, a
   trace, problem details or a backup in clear.
-- **The person sees its use.** The account page shows when the key was last used and by which request,
+- **The person sees its use.** The account page shows when each secret was last used,
   and adding, changing and removing it write audit records. Axis advises a key made for Axis alone, with
   a spending limit at the provider, which the person can revoke there at any time.
 - **Said in public.** The docs say which hosts can open which secret and which cannot, and the threat

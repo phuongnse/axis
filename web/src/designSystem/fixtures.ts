@@ -4,6 +4,7 @@ import type { LegalLinks } from '../platform/LegalLine'
 import type { NotificationPage } from '../platform/notifications'
 import type { OwnAuthenticators } from '../platform/ownAuthenticators'
 import type { OwnNotificationPreferences } from '../platform/ownNotificationPreferences'
+import type { OwnSecret } from '../platform/ownSecrets'
 import type { OwnSessions } from '../platform/ownSessions'
 import type { HistoryPage, RecordItem, RecordPage } from '../platform/records'
 import type { DeadLetterPage, InstanceDetail, InstancePage } from '../platform/inspection'
@@ -1236,6 +1237,30 @@ const ownAuthenticators: OwnAuthenticators = {
   ],
 }
 
+/** The secrets of the account page's Secrets tab: one used and one never used. Names are in upper case, as the server keeps them. */
+const ownSecrets: OwnSecret[] = [
+  { name: 'GITHUB_TOKEN', updatedAt: '2026-11-12T09:30:00Z', lastUsedAt: null },
+  { name: 'OPENAI_KEY', updatedAt: '2026-11-18T14:05:00Z', lastUsedAt: '2026-11-19T08:00:00Z' },
+]
+
+/**
+ * The agent host's public key, as `GET /api/agent-host/key` answers it, so the Secrets states can seal a value in the
+ * browser. It is the recipient key of RFC 9180 appendix A.3.1, and its `keyId` is its RFC 7638 thumbprint, which the
+ * browser checks, see docs/reference/keys-and-data-protection.md#the-agent-hosts-public-key.
+ */
+const agentHostKey = {
+  keyId: '3B8Nu0n5neDpB7gjxP1Fvpm5vlSVA3dMW8JP5H_eLTE',
+  kem: 16,
+  kdf: 1,
+  aead: 2,
+  publicKey: {
+    kty: 'EC',
+    crv: 'P-256',
+    x: '_owZzgkFGR68KYqSRXklMfJvDOziRgY56Lw5y39waoI',
+    y: 'anebTPlpuKDlOcf2L7PTCtaqj4DjDx0Siq_WiiznLqA',
+  },
+}
+
 const ownSessions: OwnSessions = {
   endAllowed: true,
   sessions: [
@@ -1739,6 +1764,7 @@ export const fixtureScopes = [
   '/api/notifications',
   '/api/users',
   '/api/tenant/',
+  '/api/agent-host/',
 ] as const
 
 /** A person's table choices when nothing is kept. */
@@ -1896,6 +1922,9 @@ export const routes: Record<string, FixtureRoute> = {
   // A save is a PUT, which the page answers with its status alone, so 204 is enough.
   '/api/me/notification-preferences': (init) =>
     init?.method === 'PUT' ? new Response(null, { status: 204 }) : ownNotificationPreferences,
+  '/api/me/secrets': (init) =>
+    init?.method === 'POST' ? new Response(null, { status: 201 }) : { secrets: ownSecrets },
+  '/api/agent-host/key': () => agentHostKey,
   '/api/me/tables/users': () => noTableChoices,
   '/api/users': () => shellUsers,
   [`/api/users/${shellUserId}/roles`]: () => shellUserRoles,

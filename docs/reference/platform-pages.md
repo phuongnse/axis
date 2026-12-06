@@ -14,11 +14,18 @@ Keycloak's account console client and removes `manage-account` from the realm's 
 ### Tabs
 
 The page is titled "Account" ("Tài khoản"), from `shell.account.title`, and the account
-menu's entry that opens it reads the same. It has two tabs:
+menu's entry that opens it reads the same. It has four tabs:
 
 - **Security** (`shell.account.tabs.security`). Holds Change password, Authenticators and Sessions, as the
   sections below describe.
 - **Notifications** (`shell.account.tabs.notifications`). Holds [Notifications](#notifications).
+- **Secrets** (`shell.account.tabs.secrets`, "Secrets" and "Biến bí mật"). Holds [Secrets](#secrets).
+- **AI** _(planned, #5821)_ (`shell.account.tabs.ai`, "AI" in both locales). Holds [AI](#ai). Its key in the address is
+  `ai`.
+- **The tab in the address.** The open tab is kept in the address as `tab` through
+  `useAddressTab`, with the keys `security`, `notifications` and `secrets`, so `/account?tab=secrets` opens
+  Secrets. Security, the first tab, leaves `tab` out, and an unknown `tab` opens Security. Each switch adds
+  a history entry, so Back returns to the tab before.
 
 ### Password and authenticators
 
@@ -110,6 +117,93 @@ from `GET /api/me/notification-preferences`, and saves each change as the person
   [controls that know what they hold](studio-resource-form.md#controls-that-know-what-they-hold).
 
 Its texts are `shell.account.notifications.*`.
+
+### Secrets
+
+The Secrets tab holds one part, drawn by `SectionParts` and `SectionPart`: the heading "Secrets", with the line
+"Values used on your behalf. A setting reads each one by its name, and a saved value is never shown again." No text
+on the tab names the product. A secret is a named value that is write-only: it is sealed in the browser for the agent
+host, see [a person's own key](model-bindings.md#a-persons-own-key) and
+[key policy](keys-and-data-protection.md#key-policy). The routes are in
+[a person's secrets and AI connections](user-administration.md#a-persons-secrets-and-ai-connections).
+
+- **One table.** An `AxisTable` fills the width of the tab. The page passes `loading` and `failure` to it, so the
+  toolbar stays and every platform table loads and fails alike, and it does not unmount the table with
+  `SectionPart`'s `message`. Its `emptyText` is "No secrets yet." A failed load shows "Your secrets could not be
+  loaded." in place of the rows.
+- **Toolbar.** "Add secret…" is the main action. Filter is kept through `useTableView` with the prefix `secrets.`
+  and no paging, see [tables](tables.md#tables).
+- **Columns.** Name is plain text and never a link, because a secret is write-only and cannot be opened to view
+  its value. Last used shows `EventTime` when the secret was used, so a person can spot unused or unexpected use, and
+  `EmptyDash` when it never was. It does not say by which request. Updated is formatted through `formatValue` as
+  `date-time` and sits last before the row actions, see [tables](tables.md#tables). Only the signed-in person
+  edits their own rows, so there is no Updated by.
+- **No part of the value shows.** No column, tooltip or dialog shows any part of a saved value, not even its last
+  characters.
+- **Row actions.** Two icon buttons: "Change value…" with the `change` meaning, and "Remove" with `remove`, see
+  [row actions](tables.md#tables).
+- **Add secret and Change dialogs.** Both are a `Modal` at `size.dialog.medium` with `AxisForm`, `AxisField` and
+  `DialogFooter`, rendered only while open, so closing one clears what was typed. "Add secret" has Name, a required
+  `Input` that follows the pattern `/^[A-Za-z][A-Za-z0-9_]*$/` with the help "Letters, digits and underscores, starting
+  with a letter. A setting finds the value by this name.", and Value, a required three-row `Input.TextArea` with the
+  help "The value is kept sealed and never shown again." Its finish button is "Add". Both inputs turn off autocomplete
+  and spell check. A `409` shows under Name as `refused`, "You already have a secret with this name. Change its
+  value instead.", and clears when the person edits the name. "Change {name}", built with `fillText`, asks for
+  Value alone and keeps the name fixed. Its finish button is "Save". Any other failure shows an error `AxisAlert`, "The secret was not saved.", first in
+  the form's `message` and keeps the dialog open. A missing agent host key is such a failure, as the browser seals before
+  it sends anything. A save that succeeds closes the dialog and loads the list again. An empty Name shows "Enter a
+  name.", a name that breaks the pattern shows "Use letters, digits and underscores, starting with a letter.", and an
+  empty Value shows "Enter a value.", each under its field. The value is never trimmed.
+- **Remove confirmation.** "Remove" opens a `Modal` at `size.dialog.small`, titled "Remove {name}?" and built with
+  `fillText`, with a destructive `DialogFooter`. Its body reads "The saved value is destroyed, and whatever reads this
+  secret stops until you add it again. If the value is a key you no longer use, revoke it where you made it as well."
+  Removing a secret is never blocked by an [AI connection](#ai) that names it. A failed remove keeps the confirmation
+  open and shows an error `AxisAlert`, "The secret was not removed.", above the body. A remove that succeeds closes it
+  and loads the list again.
+
+Its texts are `shell.account.secrets.*`.
+
+### AI
+
+_(planned, #5821)_
+
+The AI tab holds one part, drawn by `SectionParts` and `SectionPart`: the heading "AI connections", with the line
+"Connections used when you ask AI for changes. Each connection reads its API key from one of your secrets, and your
+account with its provider pays for them." One list serves authoring requests on Axis's engine and any later feature
+that talks to a person's AI, so there is one connection system. A connection names no model. The routes are in
+[a person's secrets and AI connections](user-administration.md#a-persons-secrets-and-ai-connections).
+
+- **One table.** An `AxisTable` fills the width of the tab. It takes `loading` and `failure` as the Secrets table
+  does, and its `emptyText` is "No AI connections yet."
+- **Toolbar.** "Add connection…" is the main action. Filter is kept through `useTableView` with the prefix `ai.` and
+  no paging.
+- **Columns.** Name is a real link to `/account?tab=ai&connection=<id>`, which keeps the active `ai.*` parameters. A
+  plain click opens Edit in place and Ctrl+click opens a new tab, see [tables](tables.md#tables) ("Opening a row").
+  Provider shows "Anthropic" or "OpenAI-compatible". Endpoint shows the base URL, or `EmptyDash` when it is empty and the
+  provider's own API is used. Secret shows the name of the secret, or `EmptyDash` when the endpoint needs no key. When
+  the secret no longer exists in [Secrets](#secrets), a "Missing" `StatusTag` in `attention` sits beside its name.
+  Last used and Updated read as they do in Secrets, with Updated last before the row actions.
+- **Row action.** "Remove" with the `remove` meaning is the only one. There is no Edit icon, because the Name link opens
+  Edit.
+- **Add and Edit dialogs.** Both are a `Modal` at `size.dialog.medium` with `AxisForm`, `AxisField` and `DialogFooter`,
+  rendered only while open. "Add AI connection" has the finish button "Add", and "Edit {name}", built with `fillText`,
+  has "Save". Closing or saving Edit clears `connection` from the address with `replace`. The fields are:
+  - **Name.** Required. Its help is "A name to tell your connections apart." A `409` shows under it as `refused`,
+    "You already have a connection with this name.", and clears when the person edits the name.
+  - **Provider.** A required `Select` of "Anthropic" and "OpenAI-compatible", with `anthropic` chosen on Add. Its help is
+    "The API format this connection speaks."
+  - **Endpoint.** An optional `Input` of `type="url"`, which must be `http://` or `https://` when filled. Its help is
+    "Base URL of the API. Leave it empty to use the provider's own API."
+  - **Secret.** An optional `Select` with `allowClear`, filled from `GET /api/me/secrets`. Its help is "The secret that
+    holds your API key. Leave it empty if the endpoint needs no key." It ends with `ChoiceActions`, which offer "Manage
+    secrets…" as a link to `/account?tab=secrets` and close the dialog on click.
+  - Any other failure shows an error `AxisAlert` first in the form's `message` and keeps the dialog open. A save that
+    succeeds closes the dialog and loads the list again.
+- **Remove confirmation.** "Remove" opens a `Modal` at `size.dialog.small`, titled "Remove {name}?" and built with
+  `fillText`, with a destructive `DialogFooter`. Its body reads "This removes the connection only. Your saved secret stays
+  in Secrets."
+
+Its texts are `shell.account.ai.*`.
 
 ## Users page
 
@@ -293,8 +387,8 @@ failure shows "The model key could not be loaded." and is logged. Its texts are 
 - **After a change.** The section reads `GET /api/tenant/model-key` again, so it shows what the server stored.
 - **The switch** _(planned for M35)_. The section is the AI authoring switch, see
   [AI authoring](user-administration.md#ai-authoring). It shows to an administrator without `Ai:AllowTenantKeys`,
-  and it does not depend on `GET /api/tenant/model-key`. Each person sets their own key on the
-  [account page](#account-page), not here.
+  and it does not depend on `GET /api/tenant/model-key`. Each person keeps their own key as a
+  [secret](#secrets) and names it in an [AI connection](#ai) on the account page, not here.
 
 ### Application packages
 

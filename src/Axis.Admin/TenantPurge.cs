@@ -190,6 +190,11 @@ internal sealed class TenantPurge(
         await using var platform = NewPlatform();
         await platform.TenantDataKeys.Where(key => key.TenantId == id).ExecuteDeleteAsync(cancellationToken);
         await platform.TenantBackupKeys.Where(key => key.TenantId == id).ExecuteDeleteAsync(cancellationToken);
+
+        // The people's secrets go with their data keys, in one statement. The directory row's cascade would leave the key rows behind.
+        await platform.Database.ExecuteSqlInterpolatedAsync(
+            $"WITH gone AS (DELETE FROM platform.person_secrets WHERE tenant_id = {id} RETURNING data_key_id) DELETE FROM platform.person_secret_keys WHERE id IN (SELECT data_key_id FROM gone)",
+            cancellationToken);
     }
 
     private async Task RowsAsync(string id, CancellationToken cancellationToken)

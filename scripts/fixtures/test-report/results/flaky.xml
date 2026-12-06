@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!-- The records that Playwright writes for two browser tests that failed once and passed on their second try. __ROOT__ is replaced with the fixture tree before the report reads this file. -->
+<testsuites name="e2e" tests="2" failures="0" time="4">
+    <testsuite name="specs/sample.spec.ts" tests="2" failures="0" errors="0" skipped="0" time="4">
+        <testcase name="shows the page" classname="specs/sample.spec.ts" file="specs/sample.spec.ts" line="3" time="1.5">
+            <system-out>[[ATTACHMENT|results/sample/trace.zip]]</system-out>
+            <flakyFailure message="expect(locator).toBeVisible() failed" type="expect.toBeVisible" time="1.2"><stackTrace>Error: expect(locator).toBeVisible() failed
+
+Locator: getByRole('heading', { name: 'Requests' })
+Expected: visible
+Received: &lt;element(s) not found&gt;
+Timeout: 5000ms
+
+    3 |   await page.goto('/requests')
+  &gt; 4 |   await expect(page.getByRole('heading', { name: 'Requests' })).toBeVisible()
+        |                                                                ^
+
+    at __ROOT__/tests/e2e/specs/sample.spec.ts:3:5</stackTrace><system-out>[[ATTACHMENT|results/sample/error-context.md]]</system-out></flakyFailure>
+        </testcase>
+        <testcase name="loads the list" classname="specs/sample.spec.ts" file="specs/sample.spec.ts" line="7" time="2.5">
+            <flakyError message="page.goto: net::ERR_CONNECTION_RESET" type="Error" time="0.8"><stackTrace>Error: page.goto: net::ERR_CONNECTION_RESET
+
+Call log:
+  - navigating to &quot;http://127.0.0.1/requests&quot;
+
+    at __ROOT__/tests/e2e/specs/sample.spec.ts:7:9</stackTrace></flakyError>
+        </testcase>
+    </testsuite>
+</testsuites>

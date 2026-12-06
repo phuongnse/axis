@@ -251,8 +251,8 @@ startup activation, and there is no fallback to one connection string. The worke
 [database roles](reference/storage.md#database-roles), and the reasons in
 [D31](decisions/d31-separate-database-roles.md). Under `Tenancy:Source=directory` there is no
 `SchemaConnectionString`: the server and the worker hold only runtime roles for tenant databases.
-The server's `ConnectionStrings:PlatformSchema` serves the platform migrations and the quotas write of
-the provisioning API, see [tenancy settings](reference/host-settings.md#tenancy-settings).
+The server's `ConnectionStrings:PlatformSchema` serves the platform migrations, the quotas write of
+the provisioning API and the writes of a person's secrets, see [tenancy settings](reference/host-settings.md#tenancy-settings).
 
 The development settings, Docker Compose, `scripts/dev.sh` and the E2E server give the main tenant
 `default` `axis_schema` in `SchemaConnectionString` and `ConnectionStrings:PlatformSchema`, and

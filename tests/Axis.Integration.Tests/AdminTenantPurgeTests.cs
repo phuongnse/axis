@@ -112,12 +112,18 @@ public sealed class AdminTenantPurgeTests(KeycloakFixture keycloak, PostgreSqlFi
         Assert.DoesNotContain("jobs", tables);
         Assert.DoesNotContain("restore_checks", tables);
         Assert.DoesNotContain("audit_records", tables);
+        Assert.Contains("person_secrets", tables);
         foreach (var table in tables)
         {
             Assert.True(await CountRowsAsync(scenario, table, id) > 0, table);
         }
 
+        Assert.Equal(1L, await PostgreSqlServer.AdminScalarAsync(scenario.Platform, "SELECT count(*) FROM platform.person_secret_keys", CancellationToken));
+
         await RunAsync(PurgeFor(scenario, studio), id, _stepNames);
+
+        // The data keys of the secrets go with them. A key row has no tenant id, so it is counted as a whole.
+        Assert.Equal(0L, await PostgreSqlServer.AdminScalarAsync(scenario.Platform, "SELECT count(*) FROM platform.person_secret_keys", CancellationToken));
 
         foreach (var table in tables)
         {
@@ -329,6 +335,8 @@ public sealed class AdminTenantPurgeTests(KeycloakFixture keycloak, PostgreSqlFi
             $"INSERT INTO platform.tenant_site_legal_links (tenant_id, site_path, privacy_url) VALUES ('{id}', 'sales', 'https://example.test/privacy')",
             $"INSERT INTO platform.tenant_platform_providers (tenant_id, name, type, role_values) VALUES ('{id}', 'corp', 'oidc', '[]')",
             $"INSERT INTO platform.tenant_bindings (tenant_id, name, kind, url) VALUES ('{id}', 'ReportsUrl', 'url', 'https://reports.example.test')",
+            "INSERT INTO platform.person_secret_keys (id, key) VALUES ('0192b0a0-0000-7000-8000-000000000001', '\\x01'::bytea)",
+            $"INSERT INTO platform.person_secrets (tenant_id, user_id, name, sealed_value, data_key_id, updated_at) VALUES ('{id}', 'ana', 'API_KEY', '\\x04'::bytea, '0192b0a0-0000-7000-8000-000000000001', now())",
             $"INSERT INTO platform.jobs (id, kind, tenant_id, state, steps, actor) VALUES (gen_random_uuid(), 'suspend', '{id}', 'succeeded', '[]', 'operator-1')",
             $"INSERT INTO platform.restore_checks (id, ran_at, tenant_id, passed) VALUES (gen_random_uuid(), now(), '{id}', true)",
         ];

@@ -36,6 +36,11 @@ before(() => {
     path.join(resultsDir, 'playwright.xml'),
     playwright.replaceAll('__ERROR_CONTEXT__', errorContext),
   )
+  // A flaky test passed on its second try, and a test that failed on both tries has a rerun record too.
+  for (const name of ['flaky', 'rerun']) {
+    const xml = readFileSync(path.join(fixtures, `results/${name}.xml`), 'utf8')
+    writeFileSync(path.join(resultsDir, `${name}.xml`), xml.replaceAll('__ROOT__', root))
+  }
   // The same failure without its attachment line, so the snapshot is found from the error text alone.
   writeFileSync(
     path.join(resultsDir, 'playwright-no-attachment.xml'),
@@ -77,6 +82,33 @@ describe('parseJunit', () => {
     assert.match(tests[3].details, /SampleTests\.cs:line 12/)
   })
 
+  test('reads a flaky test as passed, with the error of its first try and no output of that try', () => {
+    const { tests } = parseJunit(readFileSync(path.join(fixtures, 'results/flaky.xml'), 'utf8'))
+
+    assert.deepEqual(
+      tests.map((t) => [t.name, t.status]),
+      [
+        ['shows the page', 'passed'],
+        ['loads the list', 'passed'],
+      ],
+    )
+    assert.equal(tests[0].flaky.message, 'expect(locator).toBeVisible() failed')
+    assert.match(tests[0].flaky.details, /Received: <element\(s\) not found>/)
+    assert.equal(tests[1].flaky.message, 'page.goto: net::ERR_CONNECTION_RESET')
+    assert.match(tests[0].output, /trace\.zip/)
+    assert.doesNotMatch(tests[0].output, /error-context/)
+  })
+
+  test('reads a test that failed on every try as one failure, and leaves out its rerun records', () => {
+    const { tests } = parseJunit(readFileSync(path.join(fixtures, 'results/rerun.xml'), 'utf8'))
+
+    assert.equal(tests.length, 1)
+    assert.equal(tests[0].status, 'failed')
+    assert.equal(tests[0].flaky, undefined)
+    assert.match(tests[0].details, /Received: <element\(s\) not found>/)
+    assert.doesNotMatch(tests[0].details, /RERUN-ONLY-LINE/)
+  })
+
   test('sums the outermost suites when the root has no time', () => {
     const xml = '<testsuite time="1"><testsuite time="0.5"><testcase name="a" time="0.5"/></testsuite></testsuite>'
     assert.equal(parseJunit(xml).time, 1)
@@ -96,6 +128,7 @@ describe('buildReport', () => {
       skipped: 0,
       duration: 1.5,
       failures: [],
+      flaky: [],
     })
     assert.match(formatSummary(report), /^\| passing \| 2 \| 0 \| 0 \| 1\.5s \|$/m)
     assert.deepEqual(formatAnnotations(report), [])
@@ -136,6 +169,41 @@ describe('buildReport', () => {
       '::error file=tests/Sample.Tests/SampleTests.cs,line=12,title=Sample.Tests.SampleTests.Compares_text::' +
         'Assert.Equal() Failure: Strings differ%0AExpected: "a<b&c"%0AActual:   "x"',
       '::error title=Sample.Tests.SampleTests.Throws::Boom, 100%25 broken',
+    ])
+  })
+
+  test('counts a flaky test as passed and lists it with its first error and location, not as a failure', () => {
+    const report = buildReport({ suites: ['flaky:tests/e2e'], resultsDir, root })
+
+    assert.equal(report.ok, true)
+    const [suite] = report.suites
+    assert.deepEqual([suite.passed, suite.failed, suite.skipped], [2, 0, 0])
+    assert.deepEqual(suite.failures, [])
+    assert.deepEqual(
+      suite.flaky.map((f) => [f.name, f.file, f.line]),
+      [
+        ['shows the page', 'tests/e2e/specs/sample.spec.ts', 3],
+        ['loads the list', 'tests/e2e/specs/sample.spec.ts', 7],
+      ],
+    )
+    assert.equal(suite.flaky[0].message, 'expect(locator).toBeVisible() failed')
+    assert.ok(suite.flaky[0].error.includes('Received: <element(s) not found>'))
+    assert.ok(suite.flaky[0].error.every((line) => !/^\s*at /.test(line)))
+    assert.equal('snapshot' in suite.flaky[0], false)
+  })
+
+  test('counts a test that failed on every try as one failure, with no flaky test', () => {
+    const report = buildReport({ suites: ['rerun:tests/e2e'], resultsDir, root })
+
+    assert.equal(report.ok, false)
+    const [suite] = report.suites
+    assert.deepEqual([suite.passed, suite.failed, suite.flaky], [0, 1, []])
+    assert.deepEqual(
+      suite.failures.map((f) => [f.name, f.file, f.line]),
+      [['saves the request', 'tests/e2e/specs/sample.spec.ts', 11]],
+    )
+    assert.deepEqual(formatAnnotations(report), [
+      '::error file=tests/e2e/specs/sample.spec.ts,line=11,title=saves the request::expect(locator).toBeVisible() failed',
     ])
   })
 
@@ -183,6 +251,34 @@ describe('buildReport', () => {
 
     assert.equal(summary.split('\n')[2], '✓ 2 tests passed in 1.5s, 1 suite skipped as not affected by this change')
     assert.match(summary, /<details><summary>Suites<\/summary>\n\n\| Suite \|[\s\S]*?\n\n<\/details>/)
+  })
+
+  test('counts the flaky tests in the one line of a passing run, and lists them after it', () => {
+    const summary = formatSummary(
+      buildReport({ suites: ['passing:tests/Sample.Tests', 'flaky:tests/e2e'], resultsDir, root }),
+    )
+    const lines = summary.split('\n')
+
+    assert.equal(lines[2], '✓ 4 tests passed (2 flaky) in 5.5s')
+    assert.equal(lines[4], '### Flaky tests')
+    assert.match(summary, /^- \*\*flaky\*\*: `shows the page` \(`tests\/e2e\/specs\/sample\.spec\.ts:3`\)$/m)
+    assert.match(summary, /^ {2}expect\(locator\)\.toBeVisible\(\) failed$/m)
+    assert.ok(summary.indexOf('### Flaky tests') < summary.indexOf('<details><summary>Suites</summary>'))
+  })
+
+  test('lists the flaky tests after the failed tests of a failing run', () => {
+    const summary = formatSummary(buildReport({ suites: ['failing:web', 'flaky:tests/e2e'], resultsDir, root }))
+
+    assert.ok(summary.indexOf('### Failed tests') < summary.indexOf('### Flaky tests'))
+    assert.ok(summary.indexOf('### Flaky tests') < summary.indexOf('| Suite |'))
+    assert.match(summary, /^\| flaky \| 2 \| 0 \| 0 \| 4\.0s \|$/m)
+  })
+
+  test('emits one warning per flaky test, beside the errors of failed tests', () => {
+    assert.deepEqual(formatAnnotations(buildReport({ suites: ['flaky:tests/e2e'], resultsDir, root })), [
+      '::warning file=tests/e2e/specs/sample.spec.ts,line=3,title=shows the page::expect(locator).toBeVisible() failed',
+      '::warning file=tests/e2e/specs/sample.spec.ts,line=7,title=loads the list::page.goto: net::ERR_CONNECTION_RESET',
+    ])
   })
 
   test('totals the measured times, or the file times when no suite has one', () => {
@@ -434,6 +530,37 @@ describe('command line', () => {
     const result = runCli(['playwright-no-attachment:tests/e2e'])
 
     assert.ok(result.stdout.includes('    Page snapshot (tests/e2e/results/sample/error-context.md):'), result.stdout)
+  })
+
+  test('exits 0 for a flaky test and prints its warning and first error before the failure block', () => {
+    const summaryFile = path.join(resultsDir, 'flaky-summary.md')
+
+    const result = runCli(['flaky:tests/e2e'], { GITHUB_ACTIONS: 'true', GITHUB_STEP_SUMMARY: summaryFile })
+
+    assert.equal(result.status, 0, result.stderr)
+    assert.match(readFileSync(summaryFile, 'utf8'), /^### Flaky tests$/m)
+    const lines = result.stdout.trimEnd().split('\n')
+    assert.deepEqual(lines.slice(0, 3), [
+      '::warning file=tests/e2e/specs/sample.spec.ts,line=3,title=shows the page::expect(locator).toBeVisible() failed',
+      '::warning file=tests/e2e/specs/sample.spec.ts,line=7,title=loads the list::page.goto: net::ERR_CONNECTION_RESET',
+      'Flaky tests, which passed on their second run:',
+    ])
+    assert.deepEqual(lines.slice(3, 5), [
+      '- flaky: shows the page (tests/e2e/specs/sample.spec.ts:3)',
+      '    Error: expect(locator).toBeVisible() failed',
+    ])
+    assert.ok(lines.every((line) => !/^\s*at |Failed tests|Page snapshot/.test(line)), result.stdout)
+  })
+
+  test('exits 1 for a test that failed on both tries and prints no flaky list', () => {
+    const summaryFile = path.join(resultsDir, 'rerun-summary.md')
+
+    const result = runCli(['rerun:tests/e2e'], { GITHUB_ACTIONS: 'true', GITHUB_STEP_SUMMARY: summaryFile })
+
+    assert.equal(result.status, 1, result.stderr)
+    assert.doesNotMatch(result.stdout, /::warning|Flaky tests/)
+    assert.ok(result.stdout.includes('Failed tests, with their causes:'), result.stdout)
+    assert.ok(!result.stdout.includes('RERUN-ONLY-LINE'), result.stdout)
   })
 
   test('prints no failed tests list when every test passed on GitHub Actions', () => {

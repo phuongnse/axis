@@ -214,7 +214,7 @@ the users page.
 
 - **Off.** Sending an [authoring request](authoring-requests.md#routes) is refused with `403`, and `studioAi` is
   false for every person, so Studio hides the request panel. Requests already sent go on until they end.
-- **On.** An author who has added their own key can send requests, see
+- **On.** An author who has a usable AI connection can send requests, see
   [a person's own key](model-bindings.md#a-persons-own-key).
 - **Outside clients.** The setting does not change outside MCP clients. They keep their own switch, see
   [outside MCP clients](#outside-mcp-clients).
@@ -455,6 +455,65 @@ nothing else in the realm but its groups.
   settings. Its secret is stored encrypted in the tenant directory, see
   [keeping the realm in step](identity-provider.md#keeping-the-realm-in-step).
 
+## A person's secrets and AI connections
+
+A person keeps secrets and AI connections of their own, and the account page's [Secrets](platform-pages.md#secrets) and
+[AI](platform-pages.md#ai) tabs use these routes. A secret is a named, write-only value, and an AI connection names the
+provider, the endpoint and the secret that a person's AI requests run on, see
+[a person's own key](model-bindings.md#a-persons-own-key).
+
+| Route | What it does |
+| ----- | ------------ |
+| `GET /api/me/secrets` | Lists the signed-in person's secrets, with no part of any value |
+| `POST /api/me/secrets` | Adds a secret from a value sealed in the browser |
+| `PUT /api/me/secrets/{name}` | Replaces a secret's value |
+| `DELETE /api/me/secrets/{name}` | Removes a secret and its value |
+| `GET /api/me/ai-connections` _(planned, #5821)_ | Lists the signed-in person's AI connections |
+| `POST /api/me/ai-connections` _(planned, #5821)_ | Adds an AI connection |
+| `PUT /api/me/ai-connections/{id}` _(planned, #5821)_ | Replaces an AI connection's settings |
+| `DELETE /api/me/ai-connections/{id}` _(planned, #5821)_ | Removes an AI connection and leaves its secret |
+
+- **Own rows only.** Each route answers to a browser session only and acts on the signed-in person's rows alone, as
+  `GET /api/me/authenticators` does. A request with no session, or with a bearer token, answers `401`. No route names
+  another person.
+- **Own connections only.** _(planned, #5821)_ A connection id that is not the person's own answers `404`, like an
+  unknown one.
+- **Tenants.** The secret routes answer `404` on a preview tenant and on a tenant with no directory row, because the
+  secrets are stored against the directory row and a preview tenant is a short-lived copy that keeps none.
+- **List secrets.** `GET /api/me/secrets` answers `{ "secrets": [{ "name", "updatedAt", "lastUsedAt" }] }`, sorted by
+  `name`. `lastUsedAt` is `null` when the secret was never used. No route answers any part of a value, see
+  [key policy](keys-and-data-protection.md#key-policy).
+- **Names.** A name matches `/^[A-Za-z][A-Za-z0-9_]*$/` and is kept in upper case, so names are unique without regard
+  to case. A name that does not match answers `400`.
+- **Add a secret.** `POST /api/me/secrets` takes `{ "name", "sealedValue" }`. The browser seals the value with HPKE,
+  RFC 9180, to the agent host's public key from `GET /api/agent-host/key`, as
+  [D149](../decisions/d149-a-persons-secrets-are-sealed-for-the-host-that-uses-them-and-every-secret-rests-on-a-key-service.md)
+  agrees, so the server cannot open it. The browser seals the UTF-8 value as it was typed, with the info
+  `axis person secret v1` and the associated data `<person id>`, a zero byte, then the name in upper case as UTF-8. The
+  person id is the `id` of `GET /api/me`. The agent host opens the value with the same info and associated data. It
+  answers `201` with a `Location` of `/api/me/secrets/{name}` and no body, or `409` when the person already has a
+  secret of that name.
+- **The sealed value.** `sealedValue` is the sealed bytes as base64url without padding. Decoded, it is 82 to
+  8192 bytes and starts with `0x04`, the first byte of the encapsulated key, and anything else answers `400`. The
+  server cannot open the value, so it checks only this shape. A message never repeats the value.
+- **Replace and remove a secret.** `PUT /api/me/secrets/{name}` takes `{ "sealedValue" }`, sealed as
+  for an added secret, and answers `204`. It makes a new data key and destroys the old value's data key, as D149
+  agrees. `DELETE /api/me/secrets/{name}` removes the
+  sealed value, destroys its data key and answers `204`. Both answer `404` when the person has no secret of that name,
+  and so for another person's name. A secret that an AI connection names can be removed.
+- **Audit of secrets.** Adding, replacing and removing a secret each write an audit record, see [audit](#audit), which
+  holds the name and no value.
+- **List connections.** _(planned, #5821)_ `GET /api/me/ai-connections` answers `{ "connections": [{ "id", "name",
+  "provider", "endpoint", "secretName", "updatedAt", "lastUsedAt" }] }`, sorted by `name`. `endpoint`, `secretName` and
+  `lastUsedAt` are `null` when unset or never used.
+- **Add and replace a connection.** _(planned, #5821)_ `POST /api/me/ai-connections` and
+  `PUT /api/me/ai-connections/{id}` take `{ "name", "provider", "endpoint", "secretName" }`. `provider` is `anthropic` or
+  `openai-compatible`, the kinds of a [binding](model-bindings.md#bindings), and `endpoint` is `http` or `https` when it is
+  not `null`. A bad `provider` or `endpoint` answers `400`. `POST` answers `201`. `PUT` answers `204`, or `404` when the
+  connection is unknown. Both answer `409` when the person already has another connection of that name.
+- **Remove a connection.** _(planned, #5821)_ `DELETE /api/me/ai-connections/{id}` answers `204`, or `404` when the
+  connection is unknown. It leaves the secret the connection named.
+
 ## Absences
 
 _(planned for M43)_
@@ -492,7 +551,7 @@ application in the tenant, and every process, so no process needs a step for it.
 
 ## Audit
 
-Each command writes one audit record in the tenant database, with the administrator as actor. A user command also names the user it acts on.
+Each command writes one audit record in the tenant database, with the administrator as actor, except a person's own secret actions, which have the person as actor. A user command also names the user it acts on.
 
 | Action                    | Command                                                                          |
 | ------------------------- | -------------------------------------------------------------------------------- |
@@ -506,6 +565,9 @@ Each command writes one audit record in the tenant database, with the administra
 | `mcp.consentRevoked`      | Revoke an outside MCP client's consent, see [outside MCP clients](#outside-mcp-clients) |
 | `packageRunner.created` | Create a package runner, see [package runners](#package-runners) |
 | `packageRunner.revoked` | Revoke a package runner |
+| `secret.added` | A person adds a secret, see [a person's secrets](#a-persons-secrets-and-ai-connections) |
+| `secret.changed` | A person replaces a secret's value |
+| `secret.removed` | A person removes a secret |
 
 - **Details.** `details` holds `userId` and, for an invitation, `email`. A resend writes the new user id in `userId`
   and the old one in `previousUserId`, because the id changes.
@@ -513,6 +575,9 @@ Each command writes one audit record in the tenant database, with the administra
   identity provider listed just before the revoke, in ordinal order. The list is empty when nobody consented.
 - **Package runner records.** `details` of `packageRunner.created` and `packageRunner.revoked` holds the runner's id
   and client id, and never the secret.
+- **Secret records.** `details` of `secret.added`, `secret.changed` and `secret.removed` holds `{ name }`, the name in
+  upper case, and never any part of the value. The person is the actor. The record commits before the secret's rows
+  do, so a failure can leave a record without a change but never a change without a record.
 - **Role records.** A role record names the application in its application id, or, for a platform role, has no
   application and says `platform: true` in its details. Its details hold the role, the kind for a platform role.
 - **Not a change.** Giving a role the person holds, or removing one they do not hold, writes no record.

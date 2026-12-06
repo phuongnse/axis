@@ -32,7 +32,7 @@ public sealed class PlatformMigrationTests(PostgreSqlFixture database) : IClassF
             platform,
             "SELECT table_name FROM information_schema.tables WHERE table_schema = 'platform' ORDER BY table_name");
 
-        Assert.Equal(["__platform_migrations", "audit_records", "data_protection_keys", "deleted_tenants", "host_keys", "jobs", "operator_sessions", "restore_checks", "tenant_backup_keys", "tenant_backups", "tenant_bindings", "tenant_daily_counters", "tenant_data_keys", "tenant_host_requests", "tenant_hosts", "tenant_leases", "tenant_operator_terms", "tenant_operator_terms_acceptances", "tenant_platform_providers", "tenant_quotas", "tenant_site_legal_links", "tenant_subscriptions", "tenant_token_usage", "tenant_usage", "tenant_usage_latest", "tenants"], tables);
+        Assert.Equal(["__platform_migrations", "audit_records", "data_protection_keys", "deleted_tenants", "host_keys", "jobs", "operator_sessions", "person_secret_keys", "person_secrets", "restore_checks", "tenant_backup_keys", "tenant_backups", "tenant_bindings", "tenant_daily_counters", "tenant_data_keys", "tenant_host_requests", "tenant_hosts", "tenant_leases", "tenant_operator_terms", "tenant_operator_terms_acceptances", "tenant_platform_providers", "tenant_quotas", "tenant_site_legal_links", "tenant_subscriptions", "tenant_token_usage", "tenant_usage", "tenant_usage_latest", "tenants"], tables);
     }
 
     [Theory]
@@ -126,6 +126,20 @@ public sealed class PlatformMigrationTests(PostgreSqlFixture database) : IClassF
                 (bool)(await ScalarAsync(platform, $"SELECT has_table_privilege('{readerRole}', 'platform.tenant_operator_terms', 'UPDATE')"))!,
                 (bool)(await ScalarAsync(platform, $"SELECT has_table_privilege('{readerRole}', 'platform.tenant_operator_terms', 'DELETE')"))!,
                 (bool)(await ScalarAsync(platform, $"SELECT has_table_privilege('{readerRole}', 'platform.tenant_operator_terms', 'TRUNCATE')"))!));
+
+        // A person's secrets are written over the schema role only, so the reader role reads both tables and writes neither.
+        foreach (var table in new[] { "person_secrets", "person_secret_keys" })
+        {
+            Assert.Equal(
+                (true, false, false, false, false),
+                (
+                    (bool)(await ScalarAsync(platform, $"SELECT has_table_privilege('{readerRole}', 'platform.{table}', 'SELECT')"))!,
+                    (bool)(await ScalarAsync(platform, $"SELECT has_table_privilege('{readerRole}', 'platform.{table}', 'INSERT')"))!,
+                    (bool)(await ScalarAsync(platform, $"SELECT has_table_privilege('{readerRole}', 'platform.{table}', 'UPDATE')"))!,
+                    (bool)(await ScalarAsync(platform, $"SELECT has_table_privilege('{readerRole}', 'platform.{table}', 'DELETE')"))!,
+                    (bool)(await ScalarAsync(platform, $"SELECT has_table_privilege('{readerRole}', 'platform.{table}', 'TRUNCATE')"))!));
+        }
+
         Assert.Equal(
             0L,
             await ScalarAsync(
@@ -316,7 +330,7 @@ public sealed class PlatformMigrationTests(PostgreSqlFixture database) : IClassF
             }));
         using var client = factory.CreateClient();
 
-        Assert.Equal(["__platform_migrations", "audit_records", "data_protection_keys", "deleted_tenants", "host_keys", "jobs", "operator_sessions", "restore_checks", "tenant_backup_keys", "tenant_backups", "tenant_bindings", "tenant_daily_counters", "tenant_data_keys", "tenant_host_requests", "tenant_hosts", "tenant_leases", "tenant_operator_terms", "tenant_operator_terms_acceptances", "tenant_platform_providers", "tenant_quotas", "tenant_site_legal_links", "tenant_subscriptions", "tenant_token_usage", "tenant_usage", "tenant_usage_latest", "tenants"], probe.Tables);
+        Assert.Equal(["__platform_migrations", "audit_records", "data_protection_keys", "deleted_tenants", "host_keys", "jobs", "operator_sessions", "person_secret_keys", "person_secrets", "restore_checks", "tenant_backup_keys", "tenant_backups", "tenant_bindings", "tenant_daily_counters", "tenant_data_keys", "tenant_host_requests", "tenant_hosts", "tenant_leases", "tenant_operator_terms", "tenant_operator_terms_acceptances", "tenant_platform_providers", "tenant_quotas", "tenant_site_legal_links", "tenant_subscriptions", "tenant_token_usage", "tenant_usage", "tenant_usage_latest", "tenants"], probe.Tables);
     }
 
     private async Task<string> StartServerAsync(bool directory)
