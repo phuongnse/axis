@@ -113,9 +113,10 @@ Four routes read users, their roles and the tenant's usage. When the identity pr
     account, a preview tenant and a tenant without a users client.
   - The route takes a session only, so a signed-out caller and a service account's bearer token get `401`. It needs no
     administrator role and no recent login at the identity provider, because it only reads.
-- **The usage route.** `GET /api/tenant/usage` answers the tenant's quotas with their use and its usage of the last 30
-  days to an administrator, see [usage](tenant-quotas.md#usage). The route checks in the order of the list route (`401`,
-  `403`, `404`), and also answers `404` on a host outside a cell. It only reads, so it accepts any signed-in caller who
+- **The usage route.** `GET /api/tenant/usage` answers the tenant's quotas with their use and its daily usage, the last 30
+  days unless `from` and `to` choose a range, to an administrator, see [usage](tenant-quotas.md#usage). The route checks in
+  the order of the list route (`401`, `403`, `404`), and also answers `404` on a host outside a cell. After these checks it
+  answers `400` for a bad range. It only reads, so it accepts any signed-in caller who
   holds `Users:AdministratorRole`, not only a browser session. It answers `503`, not `502`, when the platform database
   cannot be read.
 

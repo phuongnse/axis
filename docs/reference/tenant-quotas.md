@@ -345,7 +345,7 @@ user name.
   `platform.tenant_usage` and nothing else. The route checks in the order of the
   [read routes](user-administration.md#read-routes) and answers `503` when the platform database
   cannot be read.
-- **A range of days** _(planned, #5885)_. `GET /api/tenant/usage` takes optional `from` and `to` query parameters,
+- **A range of days**. `GET /api/tenant/usage` takes optional `from` and `to` query parameters,
   inclusive UTC calendar dates written `YYYY-MM-DD`. When both are given, `days` holds the tenant's own rows from `from`
   to `to`, newest first. When both are left out, `days` keeps today and the 29 days before it. Giving only one of them
   answers `400` problem details. So does a value that is not a date, a `from` after `to`, a `from` earlier than 13
