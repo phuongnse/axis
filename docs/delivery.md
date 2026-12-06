@@ -251,11 +251,12 @@ that holds it.
 
 ### Hand-made pull requests
 
-- **Everything goes through NexKit, except changes in paths NexKit may not change.** NexKit's
+- **Everything goes through NexKit, except changes in paths NexKit may not change and upgrades of
+  NexKit.** NexKit's
   `protected_paths` setting names those paths. Such changes are hand-made pull requests on any branch
   name. Hand-made pull requests are only for those paths, with one exception: an upgrade of NexKit is
-  one hand-made pull request that moves every pin of NexKit together, the workflow's and the engine
-  image's with its conformance suite, so Axis never runs two NexKit releases at once. A design
+  one hand-made pull request that moves every pin of NexKit together, the workflow's, its cache action's,
+  and the engine image's with its conformance suite, so Axis never runs two NexKit releases at once. A design
   change and the docs change that ends a design review are NexKit issues, see
   [design changes](#design-changes). Work that waits for one follows [follow-ups](#the-life-of-an-issue).
   The owner or the local agent session opens them, and the owner merges them.
