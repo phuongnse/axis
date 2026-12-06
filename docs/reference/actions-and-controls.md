@@ -124,6 +124,9 @@ choices.
 - **Actions come after the choices.** In a menu that holds both, such as the
   application menu, the choices come first and an action, such as New application…, follows them behind one
   divider.
+- **A divider before a group** _(planned, #5854)_. An entry outside any group, such as Account before Legal in the account
+  menu, is parted from the group that follows it by a divider. Groups side by side, such as the languages and the themes,
+  keep no divider between them. `menuOf` builds it.
 - **A select's own actions end its list**. Creating or managing a select's choices, such as New
   application… or Manage saved inputs…, comes after the choices and a divider, in the look of the list's own items,
   as actions come after the choices in a menu. `ChoiceActions` draws them.

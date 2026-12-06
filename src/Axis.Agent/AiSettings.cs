@@ -12,6 +12,7 @@ public sealed class AiSettings
     private const string FixRoundsSetting = "Ai:FixRounds";
     private const string RequestTokenBudgetSetting = "Ai:RequestTokenBudget";
     private const string RequestTimeoutSetting = "Ai:RequestTimeout";
+    private const string EngineUrlSetting = "Ai:EngineUrl";
 
     /// <summary>The setting that names a file of scripted answers, see <c>docs/reference/model-bindings.md#bindings</c>.</summary>
     internal const string ScriptedAnswersFileSetting = "Ai:ScriptedAnswersFile";
@@ -28,6 +29,9 @@ public sealed class AiSettings
     /// <summary>The time limit of a request when <c>Ai:RequestTimeout</c> is not set.</summary>
     public static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromMinutes(30);
 
+    /// <summary>The address of NexKit's engine when <c>Ai:EngineUrl</c> is not set: the <c>engine</c> service of the Compose files, see <c>docs/reference/model-bindings.md#bindings</c>.</summary>
+    public static readonly Uri DefaultEngineUrl = new("http://engine:8080");
+
     /// <summary>The settings this class reads, as the model-bindings page names them.</summary>
     public static IReadOnlyList<string> SettingNames { get; } =
     [
@@ -41,6 +45,7 @@ public sealed class AiSettings
         FixRoundsSetting,
         RequestTokenBudgetSetting,
         RequestTimeoutSetting,
+        EngineUrlSetting,
         ScriptedAnswersFileSetting,
         HostKeyFileSetting,
     ];
@@ -62,6 +67,9 @@ public sealed class AiSettings
     /// <summary>How long a request may run after its plan is approved, see <c>docs/reference/authoring-requests.md#budgets</c>.</summary>
     public TimeSpan RequestTimeout { get; init; } = DefaultRequestTimeout;
 
+    /// <summary>The address of NexKit's engine, which <c>nexkit-engine serve</c> listens on, see <c>docs/reference/authoring-request-engine.md#the-calls</c>.</summary>
+    public Uri EngineUrl { get; init; } = DefaultEngineUrl;
+
     /// <summary>The file of recorded answers that every binding replays, or <see langword="null"/> to call the providers. Only Development and Testing accept it.</summary>
     public string? ScriptedAnswersFile { get; init; }
 
@@ -79,7 +87,8 @@ public sealed class AiSettings
     /// <exception cref="InvalidOperationException">
     /// A binding has an unknown kind, no model, a key file that cannot be read or a <c>MaxOutputTokens</c> that is not a whole number of at least 1,
     /// the default or review binding names no binding, <c>Ai:FixRounds</c> is not a whole number of at least 0,
-    /// <c>Ai:RequestTokenBudget</c> is not a whole number of at least 1, or <c>Ai:RequestTimeout</c> is not a positive time span.
+    /// <c>Ai:RequestTokenBudget</c> is not a whole number of at least 1, <c>Ai:RequestTimeout</c> is not a positive time span,
+    /// or <c>Ai:EngineUrl</c> is not an absolute http or https URL.
     /// </exception>
     public static AiSettings Load(IConfiguration configuration)
     {
@@ -101,6 +110,7 @@ public sealed class AiSettings
             FixRounds = ReadFixRounds(configuration[FixRoundsSetting]),
             RequestTokenBudget = ParseTokenBudget(configuration[RequestTokenBudgetSetting]),
             RequestTimeout = ParseTimeout(configuration[RequestTimeoutSetting]),
+            EngineUrl = ParseEngineUrl(configuration[EngineUrlSetting]),
             ScriptedAnswersFile = Text(configuration[ScriptedAnswersFileSetting]),
         };
     }
@@ -196,6 +206,18 @@ public sealed class AiSettings
         return TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out var timeout) && timeout > TimeSpan.Zero
             ? timeout
             : throw new InvalidOperationException($"'{RequestTimeoutSetting}' must be a positive time span, such as 00:30:00.");
+    }
+
+    private static Uri ParseEngineUrl(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return DefaultEngineUrl;
+        }
+
+        return Uri.TryCreate(text.Trim(), UriKind.Absolute, out var url) && url.Scheme is "http" or "https"
+            ? url
+            : throw new InvalidOperationException($"'{EngineUrlSetting}' must be an absolute http or https URL.");
     }
 
     private static string? NamedBinding(IConfiguration configuration, string setting, Dictionary<string, ModelBinding> bindings)

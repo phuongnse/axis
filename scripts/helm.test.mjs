@@ -88,6 +88,8 @@ describe('the Axis Helm chart', () => {
     const pinned = listedImage(fileURLToPath(new URL('..', import.meta.url)), 'ghcr.io/phuongnse/nexkit-engine')
     assert.ok(engine.includes(`image: "${pinned}"`), engine)
     assert.match(engine, /- serve\n\s+- --host\n\s+- 127\.0\.0\.1\n/)
+    // The agent container, not the engine, names the engine's address.
+    assert.match(agent.slice(0, agent.indexOf('- name: engine\n')), /- name: Ai__EngineUrl\n\s+value: http:\/\/127\.0\.0\.1:8080\n/)
     assert.doesNotMatch(engine, /0\.0\.0\.0|containerPort|env:|secretKeyRef|\/run\/secrets|probe/i)
     assert.match(engine, /readOnlyRootFilesystem: true/)
     assert.match(engine, /allowPrivilegeEscalation: false/)

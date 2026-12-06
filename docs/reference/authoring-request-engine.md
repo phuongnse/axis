@@ -24,6 +24,7 @@ The engine has four calls: `step`, `prompt`, `sweep` and `describe`. `step` take
 new state and actions. `prompt` writes the text of a stage. `sweep` picks which requests start and which wait. The
 agent host runs them as `nexkit-engine <call>`, or over HTTP with `nexkit-engine serve`, see
 [the engine's image](installation.md#images).
+The agent host reaches `serve` at `Ai:EngineUrl`, see [bindings](model-bindings.md#bindings).
 
 - **The agent host is the engine's host.** It sends each event, keeps the state that the engine answers, and carries
   out each action. The engine runs no model, reads no tenant and never sees a key.
@@ -141,7 +142,8 @@ The refusals of `accept` map to the outcomes of [the accept step](authoring-requ
 
 _(planned for M35)_
 
-Each policy of protocol 1.1 has Axis's value here, or a link to the page that holds the rule and its numbers.
+Each policy of protocol 1.1 that Axis sets has its value here, or a link to the page that holds the rule and its numbers.
+A policy that this list does not name, such as `conflictRounds`, is left out, so the engine's default applies.
 
 - **`planApproval`** is `person`: the author approves every plan, see [plans need approval](authoring-requests.md#states).
 - **`answers`** is `never`: the engine never answers a question for the author.
@@ -156,7 +158,8 @@ Each policy of protocol 1.1 has Axis's value here, or a link to the page that ho
 - **`afterFailure`** is `person`: a failed request waits for the author, who sends it again.
 
 The agent host gives the calls their own inputs. `sweep`'s `maxParallel` and `priority` are the turns' fair share,
-see [fair use](authoring-requests.md#durable-requests). `prompt`'s `checklist` is [Axis's checklist](authoring-requests.md#states),
+see [fair use](authoring-requests.md#durable-requests): `maxParallel` is 1, the one step of a turn, and `priority` is
+empty, because every tenant has the same share. `prompt`'s `checklist` is [Axis's checklist](authoring-requests.md#states),
 and its `words` and `workspace` are what [reaches the model](authoring-requests.md#what-reaches-the-model).
 
 ## What the engine adds
@@ -184,3 +187,5 @@ _(planned for M35)_
 When the agent host moves to the engine, each request that is not `accepted`, `dropped` or `failed` gets a state
 document built from its row and its steps, in one transaction for each request. It keeps its state, round, tokens and
 draft, so no author loses a request or restarts it.
+A request that already has a document is skipped, so a second run changes nothing. A request whose document cannot be
+built, for example because it would pass the size limit, keeps none and stays as it was, and the other requests still move.

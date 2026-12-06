@@ -54,4 +54,10 @@ public sealed class AuthoringRequest
 
     /// <summary>The agent host's refresh token for the author, encrypted with the tenant data key, or null when none is stored.</summary>
     public byte[]? RefreshToken { get; init; }
+
+    /// <summary>The engine state document as JSON, or null until one is stored, see <c>docs/reference/authoring-request-engine.md#the-state-document</c>.</summary>
+    public string? EngineState { get; init; }
+
+    /// <summary>The revision of <see cref="EngineState"/>: 0 until a document is stored, then raised by one with each write.</summary>
+    public long EngineRevision { get; init; }
 }

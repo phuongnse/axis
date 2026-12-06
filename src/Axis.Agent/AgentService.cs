@@ -29,8 +29,8 @@ internal sealed partial class AgentService(
     AgentHostKey? hostKey = null,
     HostKeyStore? hostKeys = null) : BackgroundService
 {
-    // Every tenant gets one step per turn, with the same share.
-    private readonly TenantRounds _rounds = new(1, _ => 1);
+    // Every tenant gets one step per turn, with the same share, see AgentFairShare.
+    private readonly TenantRounds _rounds = new(AgentFairShare.StepsPerTurn, _ => AgentFairShare.TenantWeight);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

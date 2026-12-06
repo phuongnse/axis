@@ -1,4 +1,7 @@
 using System.Collections.Concurrent;
+using System.Text;
+using System.Text.Json;
+using Axis.Configuration.Releases;
 using Axis.Configuration.Storage;
 using Axis.Data.Records;
 using Axis.Data.Storage;
@@ -33,15 +36,35 @@ public sealed record AuthoringRequestToWork(
     IReadOnlyList<string>? ChangeRequests = null);
 
 /// <summary>
+/// A request's engine state document, as JSON text, or <see langword="null"/> when none is stored, with the revision it was read at. The revision is 0
+/// until a document is stored, see <c>docs/reference/authoring-request-engine.md#the-state-document</c>.
+/// </summary>
+public sealed record AuthoringRequestEngineState(string? Document, long Revision);
+
+/// <summary>
+/// An open request that has no engine state document yet, with what the document is built from: its state, its draft, its plan as JSON, its <c>round</c>, its
+/// <c>tokens</c>, whether it asked for auto-accept, and how many of its <c>accept</c> steps ended in <c>conflict</c>, see
+/// <c>docs/reference/authoring-request-engine.md#moving-open-requests</c>.
+/// </summary>
+public sealed record AuthoringRequestToMove(Guid Id, string State, Guid? DraftId, string? Plan, int Round, long Tokens, bool AutoAccept, int AcceptConflicts);
+
+/// <summary>
 /// The agent host's reads and writes of <c>axis.authoring_requests</c> and <c>axis.authoring_request_steps</c> in a tenant database, see
 /// <c>docs/reference/authoring-requests.md#durable-requests</c> and <c>docs/reference/authoring-requests.md#states</c>. It opens a tenant database with the tenant's runtime role only:
 /// the first use of a tenant runs the <see cref="RuntimeRoleCheck"/> over the connection, and a role that fails it reads and writes nothing.
-/// Every write after the claim is fenced by <c>claimed_by</c>, so a host that lost its claim, or whose request was dropped, changes nothing.
+/// Every write after the claim is fenced by <c>claimed_by</c>, so a host that lost its claim, or whose request was dropped, changes nothing. The engine state
+/// document is the exception: its revision fences it, see <see cref="WriteEngineStateAsync"/>.
 /// </summary>
 public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
 {
+    /// <summary>The most bytes of an engine state document, as sorted, compact UTF-8 JSON, see <c>docs/reference/authoring-request-engine.md#the-state-document</c>.</summary>
+    public const int MaxEngineStateBytes = 48_000;
+
     /// <summary>The states of a request that need work, see <c>docs/reference/authoring-requests.md#states</c>.</summary>
     public static readonly IReadOnlyList<string> StatesNeedingWork = ["planning", "working", "checking", "reviewing", "fixing", "ready"];
+
+    // The states of a request that has ended, see docs/reference/authoring-requests.md#states.
+    private static readonly string[] _closedStates = ["accepted", "dropped", "failed"];
 
     /// <summary>Every state of a request, see <c>docs/reference/authoring-requests.md#states</c>.</summary>
     public static readonly IReadOnlyList<string> States = AuthoringRequest.States;
@@ -366,6 +389,156 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
 
         await transaction.CommitAsync(cancellationToken);
         return true;
+    }
+
+    /// <summary>Reads the request's engine state document with its revision, and answers <c>null</c> when there is no such request.</summary>
+    /// <exception cref="InvalidOperationException">The tenant is not configured, or its role fails the runtime role check.</exception>
+    public async Task<AuthoringRequestEngineState?> ReadEngineStateAsync(string tenantId, Guid requestId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(tenantId, cancellationToken);
+        await using var command = new NpgsqlCommand(
+            "SELECT engine_state::text, engine_revision FROM axis.authoring_requests WHERE id = @id",
+            connection);
+        command.Parameters.AddWithValue("id", requestId);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            return null;
+        }
+
+        return new AuthoringRequestEngineState(reader.IsDBNull(0) ? null : reader.GetString(0), reader.GetInt64(1));
+    }
+
+    /// <summary>
+    /// Lists the ids of the tenant's requests that are not <c>accepted</c>, <c>dropped</c> or <c>failed</c> and have no engine state document, oldest first,
+    /// see <c>docs/reference/authoring-request-engine.md#moving-open-requests</c>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The tenant is not configured, or its role fails the runtime role check.</exception>
+    public async Task<IReadOnlyList<Guid>> ListUnmovedOpenRequestsAsync(string tenantId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(tenantId, cancellationToken);
+        await using var command = new NpgsqlCommand(
+            "SELECT id FROM axis.authoring_requests WHERE state <> ALL(@closed) AND engine_state IS NULL ORDER BY sent_at, id",
+            connection);
+        command.Parameters.AddWithValue("closed", _closedStates);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var ids = new List<Guid>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            ids.Add(reader.GetGuid(0));
+        }
+
+        return ids;
+    }
+
+    /// <summary>
+    /// Moves one open request onto the engine in one transaction, see <c>docs/reference/authoring-request-engine.md#moving-open-requests</c>: it locks the row, reads
+    /// the request and the number of its <c>accept</c> steps that ended in <c>conflict</c>, has <paramref name="build"/> make the document, and stores it from
+    /// revision 0 like <see cref="WriteEngineStateAsync"/>. It answers <c>false</c> and changes nothing when the request is closed, has a document already or is
+    /// gone. The request's state, round, tokens and draft are not written.
+    /// </summary>
+    /// <param name="build">Builds the document as JSON text from the request.</param>
+    /// <exception cref="ArgumentException">The document is not valid JSON, or is over <see cref="MaxEngineStateBytes"/> bytes. The transaction rolls back.</exception>
+    /// <exception cref="InvalidOperationException">The tenant is not configured, or its role fails the runtime role check. <paramref name="build"/> may also throw it.</exception>
+    public async Task<bool> MoveToEngineAsync(string tenantId, Guid requestId, Func<AuthoringRequestToMove, string> build, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(build);
+
+        await using var connection = await OpenAsync(tenantId, cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        AuthoringRequestToMove request;
+        long revision;
+        await using (var read = new NpgsqlCommand(
+            """
+            SELECT a.state, a.draft_id, a.plan::text, a.round, a.tokens, a.auto_accept, a.engine_revision,
+                   (SELECT count(*) FROM axis.authoring_request_steps s WHERE s.request_id = a.id AND s.kind = 'accept' AND s.outcome = 'conflict')
+            FROM axis.authoring_requests a
+            WHERE a.id = @id AND a.engine_state IS NULL AND a.state <> ALL(@closed)
+            FOR UPDATE OF a
+            """,
+            connection,
+            transaction))
+        {
+            read.Parameters.AddWithValue("id", requestId);
+            read.Parameters.AddWithValue("closed", _closedStates);
+            await using var reader = await read.ExecuteReaderAsync(cancellationToken);
+            if (!await reader.ReadAsync(cancellationToken))
+            {
+                await reader.DisposeAsync();
+                await transaction.RollbackAsync(cancellationToken);
+                return false;
+            }
+
+            revision = reader.GetInt64(6);
+            request = new AuthoringRequestToMove(
+                requestId,
+                reader.GetString(0),
+                reader.IsDBNull(1) ? null : reader.GetGuid(1),
+                reader.IsDBNull(2) ? null : reader.GetString(2),
+                reader.GetInt32(3),
+                reader.GetInt64(4),
+                reader.GetBoolean(5),
+                (int)reader.GetInt64(7));
+        }
+
+        // An exception, the size check's too, leaves the transaction without a commit, so the request stays as it was.
+        var written = await WriteEngineStateAsync(connection, transaction, requestId, revision, CanonicalEngineState(build(request)), cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return written;
+    }
+
+    /// <summary>
+    /// Stores the engine state document as sorted, compact JSON and raises the request's revision by one, only when the revision is still <paramref name="expectedRevision"/>,
+    /// the one the caller read, see <c>docs/reference/authoring-request-engine.md#the-state-document</c>. It answers <c>false</c> and writes nothing when the revision moved on or
+    /// there is no such request, so of two writes from one revision exactly one wins. The revision fences the write, not <c>claimed_by</c>.
+    /// </summary>
+    /// <exception cref="ArgumentException">The document is not valid JSON, or is over <see cref="MaxEngineStateBytes"/> bytes. The database is not touched.</exception>
+    /// <exception cref="InvalidOperationException">The tenant is not configured, or its role fails the runtime role check.</exception>
+    public async Task<bool> WriteEngineStateAsync(string tenantId, Guid requestId, long expectedRevision, string document, CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(expectedRevision);
+        var canonical = CanonicalEngineState(document);
+
+        await using var connection = await OpenAsync(tenantId, cancellationToken);
+        return await WriteEngineStateAsync(connection, null, requestId, expectedRevision, canonical, cancellationToken);
+    }
+
+    // The one write of a document, which the store's write and the move of an open request share.
+    private static async Task<bool> WriteEngineStateAsync(NpgsqlConnection connection, NpgsqlTransaction? transaction, Guid requestId, long expectedRevision, string canonical, CancellationToken cancellationToken)
+    {
+        await using var command = new NpgsqlCommand(
+            "UPDATE axis.authoring_requests SET engine_state = @doc, engine_revision = engine_revision + 1 WHERE id = @id AND engine_revision = @expected",
+            connection,
+            transaction);
+        command.Parameters.Add(new NpgsqlParameter("doc", NpgsqlDbType.Jsonb) { Value = canonical });
+        command.Parameters.AddWithValue("id", requestId);
+        command.Parameters.AddWithValue("expected", expectedRevision);
+        return await command.ExecuteNonQueryAsync(cancellationToken) > 0;
+    }
+
+    // The document's size counts as RFC 8785 text in UTF-8, whatever its formatting, see docs/reference/authoring-request-engine.md#the-state-document.
+    internal static string CanonicalEngineState(string document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        string canonical;
+        try
+        {
+            using var parsed = JsonDocument.Parse(document);
+            canonical = JsonCanonicalizer.Canonicalize(parsed.RootElement);
+        }
+        catch (JsonException exception)
+        {
+            throw new ArgumentException("The engine state document is not valid JSON.", nameof(document), exception);
+        }
+
+        var bytes = Encoding.UTF8.GetByteCount(canonical);
+        if (bytes > MaxEngineStateBytes)
+        {
+            throw new ArgumentException($"The engine state document is {bytes} bytes as sorted, compact UTF-8 JSON, over the limit of {MaxEngineStateBytes} bytes.", nameof(document));
+        }
+
+        return canonical;
     }
 
     /// <summary>Drops the passed role check of the tenant, so the next use checks the role again over its new settings.</summary>
