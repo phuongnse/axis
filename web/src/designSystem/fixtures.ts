@@ -1851,12 +1851,18 @@ export const tenantUsageByState: Record<SubscriptionState, TenantUsage> = {
 /** The usage of a tenant with no subscription, such as one created in the cell console: quotas and days, no plan. */
 export const tenantUsageWithoutPlan: TenantUsage = { ...tenantUsage, subscription: null }
 
+/** The usage of a tenant with no recorded days for the selected span, so the Usage charts show their empty state. */
+export const tenantUsageEmpty: TenantUsage = { ...tenantUsage, days: [] }
+
 /**
  * Proposed (#5407): Answers `GET /api/tenant/usage?from=&to=` with deterministic daily usage rows for the requested
  * inclusive range, newest first, so changing presets or Custom in the Usage previews redraws both charts with realistic
- * data over up to 13 months.
+ * data over up to 13 months. Preserves an empty fixture (`days: []`).
  */
 export function tenantUsageFor(base: TenantUsage, url?: URL): TenantUsage {
+  if (base.days.length === 0) {
+    return base
+  }
   const from = url?.searchParams.get('from')
   const to = url?.searchParams.get('to')
   if (!from || !to || !isIsoDay(from) || !isIsoDay(to) || from > to) {
