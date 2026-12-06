@@ -23,6 +23,7 @@ import type {
   WidgetMetadata,
 } from '../platform/site'
 import type { TaskItem, TaskPage } from '../platform/tasks'
+import type { CreatedPackageRunner, PackageRunner } from '../platform/tenantPackageRunners'
 import type { SubscriptionState, TenantSubscription, TenantUsage } from '../platform/tenantUsage'
 import type {
   AddAuthenticatorContext,
@@ -1838,6 +1839,39 @@ export const usageUser: CurrentUser = { ...currentUser, billingUrl: 'https://bil
 export const readOnlyUsageUser: CurrentUser = { ...usageUser, tenantStatus: 'readOnly' }
 
 /**
+ * The tenant's package runners, as the Package runners states list them: one that has called with two packages, and one
+ * that has not connected yet.
+ */
+export const packageRunners: PackageRunner[] = [
+  {
+    id: 'a3c1f0d2-7b46-4e0a-9c55-1d7e2b8f6a10',
+    name: 'Edge in Hanoi',
+    clientId: 'axis-runner-a3c1f0d27b464e0a9c551d7e2b8f6a10',
+    packages: [
+      { id: 'acme.invoices', version: '1.2.0' },
+      { id: 'acme.ledger', version: '0.4.1' },
+    ],
+    lastCallAt: new Date(Date.now() - 5 * 60_000).toISOString(),
+    createdAt: '2026-11-20T09:00:00Z',
+  },
+  {
+    id: 'b81e44a7-0c2d-4f93-8a16-5e3d9c7f2b21',
+    name: 'Warehouse network',
+    clientId: 'axis-runner-b81e44a70c2d4f938a165e3d9c7f2b21',
+    packages: [],
+    lastCallAt: null,
+    createdAt: '2026-12-01T14:30:00Z',
+  },
+]
+
+/** What adding a runner answers once. Its `id` is the first runner's, so the list behind the dialog does not grow. */
+export const createdPackageRunner: CreatedPackageRunner = {
+  id: packageRunners[0].id,
+  clientId: packageRunners[0].clientId,
+  clientSecret: 'wQ7mN2xK9vR4tB8cL1pZ6hD3sF5gJ0yA',
+}
+
+/**
  * The answers of the fixture application's APIs, by path or by path and query. The page's own
  * queries (paging, sorting) are answered by the path alone.
  */
@@ -1906,6 +1940,7 @@ export const routes: Record<string, FixtureRoute> = {
   '/api/tenant/hosts': () => new Response(null, { status: 404 }),
   '/api/tenant/model-key': () => new Response(null, { status: 404 }),
   '/api/tenant/application-packages': () => new Response(null, { status: 404 }),
+  '/api/tenant/package-runners': () => new Response(null, { status: 404 }),
   '/api/about': () => ({ version: '0.1.0' }),
   '/api/notifications': () => tenantNoticePage,
 }

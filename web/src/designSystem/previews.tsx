@@ -83,6 +83,8 @@ import {
   tabsWidget,
   taskId,
   taskInboxWidget,
+  createdPackageRunner,
+  packageRunners,
   readOnlyUsageUser,
   tenantUsageByState,
   tenantUsageWithoutPlan,
@@ -225,6 +227,24 @@ function usageState(caption: string, usage: TenantUsage, user: CurrentUser = usa
     caption,
     draw: () => <ShellPreview />,
     fixtures: { '/api/tenant/usage': () => usage, '/api/me': () => user },
+    entry: '/users',
+    frameHeight: shellFrameHeight,
+  }
+}
+
+/**
+ * A `shell` state of the users page's Package runners section. Its `GET` answers `fixtures`, the two runners unless the
+ * state says otherwise, and `draw` wraps the shell to act on it, see docs/reference/shell.md#design-system-previews.
+ */
+function packageRunnersState(
+  caption: string,
+  draw: (shell: ReactNode) => ReactNode = (shell) => shell,
+  fixtures: Record<string, FixtureRoute> = { '/api/tenant/package-runners': () => ({ items: packageRunners }) },
+): PreviewState {
+  return {
+    caption,
+    draw: () => draw(<ShellPreview />),
+    fixtures,
     entry: '/users',
     frameHeight: shellFrameHeight,
   }
@@ -472,6 +492,34 @@ export const previews: Record<string, readonly PreviewState[]> = {
     usageState('Usage read-only', tenantUsageByState.readOnly, readOnlyUsageUser),
     usageState('Usage cancelled', tenantUsageByState.cancelled),
     usageState('Usage without a plan', tenantUsageWithoutPlan),
+    packageRunnersState('Package runners'),
+    packageRunnersState('Package runners empty', undefined, { '/api/tenant/package-runners': () => ({ items: [] }) }),
+    packageRunnersState('Add package runner', (shell) => (
+      <ClickOnMount selector='[data-testid="tenant-package-runners-add"]'>{shell}</ClickOnMount>
+    )),
+    packageRunnersState(
+      'Package runner created',
+      // Innermost first: the Add click opens the dialog, then a name is typed, then Create is clicked.
+      (shell) => (
+        <ClickOnMount selector='[data-testid="tenant-package-runners-create"]'>
+          <TypedOnMount selector="#packageRunner_name" text="Edge in Hanoi">
+            <ClickOnMount selector='[data-testid="tenant-package-runners-add"]'>{shell}</ClickOnMount>
+          </TypedOnMount>
+        </ClickOnMount>
+      ),
+      {
+        '/api/tenant/package-runners': (init) =>
+          init?.method === 'POST'
+            ? new Response(JSON.stringify(createdPackageRunner), {
+                status: 201,
+                headers: { 'Content-Type': 'application/json' },
+              })
+            : { items: packageRunners },
+      },
+    ),
+    packageRunnersState('Revoke package runner', (shell) => (
+      <ClickOnMount selector='[data-testid="tenant-package-runner-revoke"]'>{shell}</ClickOnMount>
+    )),
     {
       caption: 'New terms',
       draw: () => <ShellPreview />,

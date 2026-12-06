@@ -508,3 +508,8 @@ export const buttonAndChoiceClasses = /\.ant-(btn|checkbox|radio)/
 export function tagTexts(scope: ParentNode): string[] {
   return [...scope.querySelectorAll('.ant-tag')].map((tag) => tag.textContent ?? '')
 }
+
+/** Whether the element is Ant Design's secondary text, which draws a muted `Typography.Text type="secondary"`. */
+export function isSecondaryText(element: HTMLElement): boolean {
+  return element.classList.contains('ant-typography-secondary')
+}

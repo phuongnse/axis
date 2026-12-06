@@ -405,8 +405,6 @@ not an administrator and a preview tenant do not see it. Its texts are `shell.us
 
 ### Package runners
 
-_(planned for M37, #3996)_
-
 The People tab has a "Package runners" section below Application packages, where an administrator adds a
 [customer-hosted runner](package-runners.md#customer-hosted-runners), sees the tenant's runners and revokes one. The
 section is a `SectionPart` of its own, like Model key. Its title is "Package runners" ("Trình chạy gói mở rộng"), and
