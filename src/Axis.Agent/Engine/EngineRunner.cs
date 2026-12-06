@@ -10,7 +10,8 @@ namespace Axis.Agent.Engine;
 /// The agent host as the runner of NexKit's engine: it carries out one <c>runAgent</c> action and answers the result of protocol 1.1, see
 /// <c>docs/reference/model-bindings.md#the-runner</c>. It runs a model session through the request's binding with the tools of the action's stage and the
 /// draft rules of <see cref="DraftToolPolicy"/>, and checks what a plan or a review stage produced against the plan shape and the review shape. It reads the
-/// action's <c>stage</c>, <c>access</c>, <c>budget</c>, <c>session</c>, <c>changeVersion</c> and <c>diagnose</c>, and its <c>prompt</c> when the caller sets it.
+/// action's <c>stage</c>, <c>access</c>, <c>budget</c>, <c>session</c>, <c>changeVersion</c> and <c>diagnose</c>, and its <c>prompt</c>. The engine turn sets <c>prompt</c> from the engine's <c>prompt</c> call, see <see cref="EnginePrompts"/>, and a caller that sets none gets the
+/// stage's own first message.
 /// The answer's <see cref="EngineRunnerAnswer.Result"/> holds <c>output</c>, <c>tokens</c>, <c>seconds</c>, <c>changeVersion</c>, <c>session</c> and at most one of
 /// <c>limit</c>, <c>transient</c>, <c>timedOut</c>, <c>noResult</c> or <c>error</c>. It never holds <c>upToDate</c> or a key. Its <c>output</c> is in the result schema that
 /// the action names, built by <see cref="EngineResultShapes"/>, so the engine reads it. Axis's own plan, title and review come back beside it, for the request's plan

@@ -48,15 +48,22 @@ internal sealed class FixingStep(TenantModelAdapters adapters, AiSettings settin
     // The compile diagnostics when the compile failed, the package tests that did not pass and the scenario items that did not pass, as the check step stored them.
     internal static string Failures(string? checks)
     {
+        var failures = FailureTexts(checks);
+        return failures.Count == 0 ? "none" : string.Join("\n", failures.Select(failure => failure.Text));
+    }
+
+    // The same failures, each with the check it belongs to: compile, packages or scenarios.
+    internal static IReadOnlyList<(string Check, string Text)> FailureTexts(string? checks)
+    {
         if (checks is null || JsonNode.Parse(checks) is not JsonObject root)
         {
-            return "none";
+            return [];
         }
 
-        var failures = new List<string>();
+        var failures = new List<(string, string)>();
         if (root["compile"] is JsonObject compile && compile["outcome"]?.GetValue<string>() == "failed" && compile["diagnostics"] is JsonArray diagnostics)
         {
-            failures.Add("Compile diagnostics: " + diagnostics.ToJsonString());
+            failures.Add(("compile", "Compile diagnostics: " + diagnostics.ToJsonString()));
         }
 
         if (root["packages"] is JsonObject packages && packages["outcome"]?.GetValue<string>() == "failed" && packages["items"] is JsonArray tested)
@@ -73,7 +80,7 @@ internal sealed class FixingStep(TenantModelAdapters adapters, AiSettings settin
                 });
             }
 
-            failures.Add("Package tests that did not pass: " + failed.ToJsonString());
+            failures.Add(("packages", "Package tests that did not pass: " + failed.ToJsonString()));
         }
 
         if (root["scenarios"]?["items"] is JsonArray items)
@@ -81,10 +88,10 @@ internal sealed class FixingStep(TenantModelAdapters adapters, AiSettings settin
             var failed = items.Where(item => item?["outcome"]?.GetValue<string>() != "passed").ToArray();
             if (failed.Length > 0)
             {
-                failures.Add("Scenarios that did not pass: " + new JsonArray(failed.Select(item => item!.DeepClone()).ToArray()).ToJsonString());
+                failures.Add(("scenarios", "Scenarios that did not pass: " + new JsonArray(failed.Select(item => item!.DeepClone()).ToArray()).ToJsonString()));
             }
         }
 
-        return failures.Count == 0 ? "none" : string.Join("\n", failures);
+        return failures;
     }
 }
