@@ -1254,6 +1254,14 @@ internal static class StudioEndpoints
             ? "You do not hold the developer role."
             : applicationPackages ? null : "Application packages are off in this tenant.";
 
+    /// <summary>
+    /// Whether the tenant's AI authoring is on, see <c>docs/reference/user-administration.md#ai-authoring</c>. A tenant with no stored
+    /// switch counts as on, because the setting is on by default. <c>studioAi</c> on <c>GET /api/me</c> and the send of an authoring
+    /// request both call it.
+    /// </summary>
+    internal static bool AiAuthoringOn(ITenantCatalog catalog, ITenantContextAccessor tenants) =>
+        tenants.Current is not { } tenant || catalog.Find(tenant.TenantId) is not { AiAuthoring: false };
+
     // The checks the application routes share: the folder, or the problem that refused the request.
     internal static async Task<(string? Folder, IResult? Refusal)> FindFolderAsync(
         string application,

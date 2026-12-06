@@ -167,6 +167,8 @@ describe('design-system previews', () => {
         'Add package runner',
         'Package runner created',
         'Revoke package runner',
+        'AI authoring',
+        'AI authoring off',
         'New terms',
         'New data processing agreement',
         'Accepting the new terms failed',

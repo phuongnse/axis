@@ -250,6 +250,22 @@ function packageRunnersState(
   }
 }
 
+/**
+ * A `shell` state of the users page's AI authoring section. Its `GET` answers `{ on }` and its `PUT` answers `204`, so the
+ * switch toggles live, see docs/reference/shell.md#design-system-previews.
+ */
+function aiAuthoringState(caption: string, on: boolean): PreviewState {
+  return {
+    caption,
+    draw: () => <ShellPreview />,
+    fixtures: {
+      '/api/tenant/ai-authoring': (init) => (init?.method === 'PUT' ? new Response(null, { status: 204 }) : { on }),
+    },
+    entry: '/users',
+    frameHeight: shellFrameHeight,
+  }
+}
+
 /** What a preview draws: its states, each the shared widget component over fixture metadata. */
 export const previews: Record<string, readonly PreviewState[]> = {
   table: [
@@ -520,6 +536,8 @@ export const previews: Record<string, readonly PreviewState[]> = {
     packageRunnersState('Revoke package runner', (shell) => (
       <ClickOnMount selector='[data-testid="tenant-package-runner-revoke"]'>{shell}</ClickOnMount>
     )),
+    aiAuthoringState('AI authoring', true),
+    aiAuthoringState('AI authoring off', false),
     {
       caption: 'New terms',
       draw: () => <ShellPreview />,

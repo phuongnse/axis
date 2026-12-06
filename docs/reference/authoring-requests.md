@@ -115,7 +115,8 @@ an accept, which [accepting](#accepting) describes.
 | `POST /api/studio/apps/{application}/authoring-requests/{id}/answer` _(planned for M35)_          | Keeps the author's answer to a question of the engine as an `answer` step                                  |
 | `POST /api/studio/apps/{application}/drafts/{draft}/preview`                                      | Tries the draft on the preview tenant, see [the draft preview](#routes)                                    |
 
-- **Order of checks.** A send checks the session (`401`), the author role (`403`), in a cell the
+- **Order of checks.** A send checks the session (`401`), the author role (`403`), the tenant's
+  [AI authoring](user-administration.md#ai-authoring) setting (`403` when it is off), in a cell the
   tenant's [`authoringRequests` quota](tenant-quotas.md#refusals) (`403`), the application (`404`),
   its manifest `id` (`409`), the content type (`415`) and the body (`400`). It then gets the agent
   host's [token](#acting-for-the-author): `409` for a `fapi2` tenant or a tenant that has no agent

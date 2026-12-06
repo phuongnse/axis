@@ -410,6 +410,7 @@ sessions.MapTenantUsageEndpoints();
 sessions.MapTenantModelKeyEndpoints();
 sessions.MapTenantOutsideClientsEndpoints();
 sessions.MapTenantApplicationPackagesEndpoints();
+sessions.MapTenantAiAuthoringEndpoints();
 sessions.MapTenantPackageRunnersEndpoints();
 sessions.MapTenantHostsEndpoints();
 sessions.MapOperatorTermsEndpoints();

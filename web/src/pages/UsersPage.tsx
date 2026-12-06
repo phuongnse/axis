@@ -31,6 +31,7 @@ import { TenantPackageRunnersSection } from './TenantPackageRunnersSection'
 import { TenantExportSection } from './TenantExportSection'
 import { TenantHostsSection } from './TenantHostsSection'
 import { TenantModelKeySection } from './TenantModelKeySection'
+import { TenantAiAuthoringSection } from './TenantAiAuthoringSection'
 import { TenantUsageSection } from './TenantUsageSection'
 import { DialogFooter } from '../platform/DialogFooter'
 
@@ -304,6 +305,7 @@ export function UsersPage() {
                   <TenantUsageSection />
                   <TenantHostsSection />
                   <TenantModelKeySection />
+                  <TenantAiAuthoringSection />
                   <TenantApplicationPackagesSection />
                   <TenantPackageRunnersSection />
                 </SectionParts>
