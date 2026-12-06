@@ -2,12 +2,12 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 
-namespace Axis.Agent.Engine;
+namespace Axis.Data.Engine;
 
 /// <summary>
 /// Runs each call as <c>nexkit-engine &lt;call&gt;</c>, with the request on standard input and the answer on standard output, see
 /// <c>docs/reference/authoring-request-engine.md#the-calls</c>. A cancelled call kills the whole process tree. The command
-/// takes no setting yet: the agent host calls the engine over HTTP, and the tests point this form at the engine's container.
+/// takes no setting yet: Axis's hosts call the engine over HTTP, and the tests point this form at the engine's container.
 /// </summary>
 /// <param name="fileName">The program to run.</param>
 /// <param name="leadingArguments">The arguments before the call name, such as those of <c>docker exec</c> into a container that holds the engine.</param>

@@ -29,9 +29,9 @@ Every service that reads `Platform__SecretKey` also mounts the key file `KeyServ
   `KeyService__KeyFile` files and no folder, and it publishes only its health port on `127.0.0.1`. The example gives it no
   `Ai:DefaultBinding`, so AI authoring is off. To turn it on, see [the installation key](#the-secret-files) for the host key file.
 - **The engine** is the `engine` service. It runs NexKit's image `ghcr.io/phuongnse/nexkit-engine`, at the version Axis pins, as
-  `nexkit-engine serve`, see [the images](installation.md#images). It sits on the internal network `engine` that only the agent host joins, so only the agent host
-  reaches it, and it publishes no port. It has a read-only root file system apart from a `/tmp` tmpfs, no capability, no environment, secret or volume, and it runs as the
-  user 65534. `AXIS_VERSION` and `AXIS_IMAGE_PREFIX` do not apply to its image. The agent host does not call it yet, so it has no `depends_on` on it.
+  `nexkit-engine serve`, see [the images](installation.md#images). It sits on the internal network `engine` that the servers and the agent host join, so only they
+  reach it, and it publishes no port. It has a read-only root file system apart from a `/tmp` tmpfs, no capability, no environment, secret or volume, and it runs as the
+  user 65534. `AXIS_VERSION` and `AXIS_IMAGE_PREFIX` do not apply to its image. The agent host and the servers do not call it yet, so they have no `depends_on` on it.
 - **The package hosts** are `package-host-dotnet`, `package-host-python` and `package-host-node`. They run the `axis-package-host-dotnet`, `axis-package-host-python` and `axis-package-host-node`
   images with the command `host`, and run the C#, the `python` and the `node` package operations of the worker, see [package runners](package-runners.md#package-runners).
   Each has a read-only root file system apart from a `/tmp` tmpfs, no environment, secret or published port, and `/extensions` read-only and
@@ -87,6 +87,8 @@ flowchart LR
     agent -->|"tenant runtime connections"| tenantdb
     worker -->|"runner protocol, 5310"| packagehost
     agent -->|"engine network, 8080"| engine
+    server -->|"engine network, 8080"| engine
+    server2 -->|"engine network, 8080"| engine
     publisher -->|"schema connection"| platformdb
     publisher -->|"schema role"| tenantdb
     identity -->|"KC_DB_URL"| identitydb
@@ -350,7 +352,7 @@ configured like `server`.
   `https://<tenant host>/api/auth/callback` and the session cookie is `Secure`.
 - **The runners network.** The `runners` network is `internal`: it has no route out. Only the worker, the publisher and the four package hosts
   join it, and the worker and the publisher also stay on the default network. It has no fixed subnet.
-- **The engine network.** The `engine` network is `internal`: it has no route out. Only the agent host and the engine join it, and the agent host also stays on the default
+- **The engine network.** The `engine` network is `internal`: it has no route out. Only the servers, the agent host and the engine join it, and the servers and the agent host also stay on the default
   network. It has no fixed subnet.
 - **The address range.** Docker hands out addresses without a fixed one only from
   `AXIS_NETWORK_IP_RANGE`, 172.31.250.128/25 by default, so a short-lived `admin` container cannot take
@@ -396,5 +398,5 @@ Two kinds of test keep the example as this section describes it.
   `secrets:` files, that each service mounts only the secrets, certificates and folders listed here,
   that the scenario secret and `Studio__Tests` appear only with `compose.scenarios.yaml`, that every
   published port of both servers is on `127.0.0.1`, that each package host has a read-only root, its limits, no environment,
-  secret or port, and only the packages, read-only, and sits only on the internal `runners` network with the worker, the publisher and the other package hosts, that the worker mounts the same packages folder read-only, that the engine runs the pinned image from `scripts/docker-images.json` on a read-only root with no environment, secret, port or volume and sits only on the internal `engine` network with the agent host, and that the Caddyfile and the Kestrel settings
+  secret or port, and only the packages, read-only, and sits only on the internal `runners` network with the worker, the publisher and the other package hosts, that the worker mounts the same packages folder read-only, that the engine runs the pinned image from `scripts/docker-images.json` on a read-only root with no environment, secret, port or volume and sits only on the internal `engine` network with the servers and the agent host, and that the Caddyfile and the Kestrel settings
   match [what the Compose example sets](installation.md#tls).

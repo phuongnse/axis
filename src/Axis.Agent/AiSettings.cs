@@ -1,4 +1,5 @@
 using System.Globalization;
+using Axis.Data.Engine;
 
 namespace Axis.Agent;
 
@@ -8,10 +9,6 @@ public sealed class AiSettings
     private const string BindingsSection = "Ai:Bindings";
     private const string DefaultBindingSetting = "Ai:DefaultBinding";
     private const string ReviewBindingSetting = "Ai:ReviewBinding";
-    private const string FixRoundsSetting = "Ai:FixRounds";
-    private const string RequestTokenBudgetSetting = "Ai:RequestTokenBudget";
-    private const string RequestTimeoutSetting = "Ai:RequestTimeout";
-    private const string EngineUrlSetting = "Ai:EngineUrl";
 
     /// <summary>The setting that names a file of scripted answers, see <c>docs/reference/model-bindings.md#bindings</c>.</summary>
     internal const string ScriptedAnswersFileSetting = "Ai:ScriptedAnswersFile";
@@ -20,16 +17,16 @@ public sealed class AiSettings
     internal const string HostKeyFileSetting = "Ai:HostKeyFile";
 
     /// <summary>The fix rounds of a request when <c>Ai:FixRounds</c> is not set.</summary>
-    public const int DefaultFixRounds = 3;
+    public const int DefaultFixRounds = EngineSettings.DefaultFixRounds;
 
     /// <summary>The token budget of a request when <c>Ai:RequestTokenBudget</c> is not set.</summary>
-    public const long DefaultRequestTokenBudget = 2_000_000;
+    public const long DefaultRequestTokenBudget = EngineSettings.DefaultRequestTokenBudget;
 
     /// <summary>The time limit of a request when <c>Ai:RequestTimeout</c> is not set.</summary>
-    public static readonly TimeSpan DefaultRequestTimeout = TimeSpan.FromMinutes(30);
+    public static TimeSpan DefaultRequestTimeout => EngineSettings.DefaultRequestTimeout;
 
     /// <summary>The address of NexKit's engine when <c>Ai:EngineUrl</c> is not set: the <c>engine</c> service of the Compose files, see <c>docs/reference/model-bindings.md#bindings</c>.</summary>
-    public static readonly Uri DefaultEngineUrl = new("http://engine:8080");
+    public static Uri DefaultEngineUrl => EngineSettings.DefaultEngineUrl;
 
     /// <summary>The settings this class reads, as the model-bindings page names them.</summary>
     public static IReadOnlyList<string> SettingNames { get; } =
@@ -41,10 +38,10 @@ public sealed class AiSettings
         $"{BindingsSection}:<name>:MaxOutputTokens",
         DefaultBindingSetting,
         ReviewBindingSetting,
-        FixRoundsSetting,
-        RequestTokenBudgetSetting,
-        RequestTimeoutSetting,
-        EngineUrlSetting,
+        EngineSettings.FixRoundsSetting,
+        EngineSettings.RequestTokenBudgetSetting,
+        EngineSettings.RequestTimeoutSetting,
+        EngineSettings.EngineUrlSetting,
         ScriptedAnswersFileSetting,
         HostKeyFileSetting,
     ];
@@ -68,6 +65,9 @@ public sealed class AiSettings
 
     /// <summary>The address of NexKit's engine, which <c>nexkit-engine serve</c> listens on, see <c>docs/reference/authoring-request-engine.md#the-calls</c>.</summary>
     public Uri EngineUrl { get; init; } = DefaultEngineUrl;
+
+    /// <summary>The four settings of the engine calls, as <see cref="EngineSettings"/> holds them.</summary>
+    public EngineSettings Engine => new(EngineUrl, FixRounds, RequestTokenBudget, RequestTimeout);
 
     /// <summary>The file of recorded answers that every binding replays, or <see langword="null"/> to call the providers. Only Development and Testing accept it.</summary>
     public string? ScriptedAnswersFile { get; init; }
@@ -100,16 +100,18 @@ public sealed class AiSettings
         }
 
         var defaultBinding = NamedBinding(configuration, DefaultBindingSetting, bindings);
+        var reviewBinding = NamedBinding(configuration, ReviewBindingSetting, bindings);
+        var engine = EngineSettings.Load(configuration);
         return new AiSettings
         {
             Bindings = bindings,
             DefaultBinding = defaultBinding,
             HostKeyFile = defaultBinding is null ? null : Text(configuration[HostKeyFileSetting]),
-            ReviewBinding = NamedBinding(configuration, ReviewBindingSetting, bindings),
-            FixRounds = ReadFixRounds(configuration[FixRoundsSetting]),
-            RequestTokenBudget = ParseTokenBudget(configuration[RequestTokenBudgetSetting]),
-            RequestTimeout = ParseTimeout(configuration[RequestTimeoutSetting]),
-            EngineUrl = ParseEngineUrl(configuration[EngineUrlSetting]),
+            ReviewBinding = reviewBinding,
+            FixRounds = engine.FixRounds,
+            RequestTokenBudget = engine.RequestTokenBudget,
+            RequestTimeout = engine.RequestTimeout,
+            EngineUrl = engine.EngineUrl,
             ScriptedAnswersFile = Text(configuration[ScriptedAnswersFileSetting]),
         };
     }
@@ -169,54 +171,6 @@ public sealed class AiSettings
         return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var tokens) && tokens >= 1
             ? tokens
             : throw new InvalidOperationException($"'{setting}' must be a whole number of at least 1.");
-    }
-
-    private static int ReadFixRounds(string? text)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            return DefaultFixRounds;
-        }
-
-        return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var rounds)
-            ? rounds
-            : throw new InvalidOperationException($"'{FixRoundsSetting}' must be a whole number of at least 0.");
-    }
-
-    private static long ParseTokenBudget(string? text)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            return DefaultRequestTokenBudget;
-        }
-
-        return long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var tokens) && tokens >= 1
-            ? tokens
-            : throw new InvalidOperationException($"'{RequestTokenBudgetSetting}' must be a whole number of at least 1.");
-    }
-
-    private static TimeSpan ParseTimeout(string? text)
-    {
-        if (string.IsNullOrEmpty(text))
-        {
-            return DefaultRequestTimeout;
-        }
-
-        return TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out var timeout) && timeout > TimeSpan.Zero
-            ? timeout
-            : throw new InvalidOperationException($"'{RequestTimeoutSetting}' must be a positive time span, such as 00:30:00.");
-    }
-
-    private static Uri ParseEngineUrl(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return DefaultEngineUrl;
-        }
-
-        return Uri.TryCreate(text.Trim(), UriKind.Absolute, out var url) && url.Scheme is "http" or "https"
-            ? url
-            : throw new InvalidOperationException($"'{EngineUrlSetting}' must be an absolute http or https URL.");
     }
 
     private static string? NamedBinding(IConfiguration configuration, string setting, Dictionary<string, ModelBinding> bindings)

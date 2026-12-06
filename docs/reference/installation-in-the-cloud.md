@@ -25,6 +25,10 @@ The chart has these objects:
     at the version `agent.engine.image` names, as `nexkit-engine serve`, see [the images](installation.md#images). It listens on `127.0.0.1:8080`, the pod's loopback,
     so only the agent host reaches it, and the chart gives it no container port, Service, probe, env entry or secret. It runs non-root on a read-only
     root with its own `/tmp` volume, so it shares nothing with the agent host but the loopback. The chart sets the agent host's `Ai__EngineUrl` to `http://127.0.0.1:8080`, because the Compose default `http://engine:8080` points nowhere in a pod. The agent host does not call it yet.
+  - **The server's engine.** Each server pod runs its own `engine` container, rendered from the same template as the agent host's and from the same `agent.engine.image`, so
+    both pods run one engine version. It listens on `127.0.0.1:8080` in the server pod's loopback, which the server's HTTPS port 8443 does not use, and the chart sets the
+    server's `Ai__EngineUrl` to `http://127.0.0.1:8080`. The engine holds no state, so each replica has its own. It mounts no secret and has its own `/tmp` volume.
+    No route calls it yet.
 - **The publisher.** A Deployment with one replica that runs the `axis-admin` image with the command
   `publisher`. It uses the `Recreate` strategy, so a rollout never runs two publishers. It has no
   Service, no container port, no probe and no Ingress, because the publisher has no HTTP endpoint. Its
@@ -227,7 +231,7 @@ values schema rejects any field in a reference other than `name` and `key`.
 
 | Pod | Secrets |
 | --- | --- |
-| Server | `platformConnection`, `platformSchemaConnection` and `platformSecretKey`, and `serverCertificate` read-only at `/server-tls`, which no other pod mounts |
+| Server | `platformConnection`, `platformSchemaConnection` and `platformSecretKey`, and `serverCertificate` read-only at `/server-tls`, which no other pod mounts. Its `engine` container mounts none |
 | Worker | `platformConnection` and `platformSecretKey` |
 | Agent host | `platformConnection` and `platformSecretKey`, and no other secret. Its `engine` container mounts none |
 | C#, Node.js, Python and application package hosts | None, and no env entry |
@@ -272,7 +276,7 @@ The values of the chart, with their defaults:
 | `server.replicas` | 1 | Server replicas. The key ring is shared, so sessions work on every replica. With Studio on, the replicas also share the `studio.persistence` volume, see [several server replicas](several-server-replicas.md). |
 | `worker.replicas` | 1 | Worker replicas. |
 | `agent.replicas` | 1 | Agent host replicas. |
-| `agent.engine.image` | `ghcr.io/phuongnse/nexkit-engine:7.1.0` | The whole image reference of NexKit's engine, the second container of the agent host's pod. `image.registry` and `image.tag` do not apply to it. |
+| `agent.engine.image` | `ghcr.io/phuongnse/nexkit-engine:7.1.0` | The whole image reference of NexKit's engine, the second container of the agent host's pod and of the server's pod. `image.registry` and `image.tag` do not apply to it. |
 | `packageHost.dotnet.replicas`, `packageHost.dotnet.resources`, `packageHost.node.replicas`, `packageHost.node.resources`, `packageHost.python.replicas`, `packageHost.python.resources`, `applicationPackageHost.replicas`, `applicationPackageHost.resources` | 1, limits of 1 CPU and `1Gi` | Replicas and resources of the C#, the Node.js, the Python and, when it is on, the application package host. Rendering fails, naming the value, without `limits.cpu` or `limits.memory`. |
 | `applicationPackageHost.enabled`, `applicationPackageHost.runtimeClassName` | `false`, `gvisor` | Runs the application package host and gives the worker and the publisher `Extensions__Runners__Application`, see [an application's packages](package-runners.md#an-applications-packages). The RuntimeClass of gVisor that its pod runs under must exist in the cluster. With the host on, an empty `runtimeClassName` fails rendering and names the value. |
 | `alerts.enabled`, `alerts.labels` | `false`, none | Renders a PrometheusRule with the alert rules of `alerts/axis-alerts.yaml`, and gives it `labels` for a Prometheus Operator that selects rules by a label such as `release`. It needs the Prometheus Operator's CRDs, so it fails on a cluster without them. An install without the chart loads the same file in Prometheus, see [the stale backup alert](tenant-backup-and-restore.md#daily-backup). |
@@ -382,7 +386,7 @@ restore check. It has no Job for tenants and releases.
 `scripts/lint.sh` runs `helm lint --strict` and validates the rendered manifests against the Kubernetes schemas and the pinned cert-manager
 and PrometheusRule schemas with kubeconform. It renders the Axis chart with the application package host and the alerts off and on. `scripts/helm.test.mjs` renders the chart
 and checks the rules of this section: the probes and HTTPS endpoints, the objects that render and that do not render inside and outside a
-cell, that the PrometheusRule renders only with `alerts.enabled` and holds the rule file, which pod gets which secret and setting, that the agent host's `engine` container runs the pinned image from `scripts/docker-images.json` on `127.0.0.1` with a read-only root and no container port, env entry or secret, that the key service settings render on every pod that mounts the installation key and nowhere else, that secrets are files and never env entries, that a secret value in a reference is rejected,
+cell, that the PrometheusRule renders only with `alerts.enabled` and holds the rule file, which pod gets which secret and setting, that the `engine` container of the agent host's pod and of the server's pod runs the pinned image from `scripts/docker-images.json` on `127.0.0.1` with a read-only root and no container port, env entry or secret, that the key service settings render on every pod that mounts the installation key and nowhere else, that secrets are files and never env entries, that a secret value in a reference is rejected,
 and that rendering fails, naming the value, without each required value. `scripts/test.sh` runs the alert rules through `promtool test rules`. `scripts/setup.sh` installs the pinned Helm, kubeconform, promtool,
 Kubernetes schemas and cert-manager and PrometheusRule schemas into `~/.cache/axis-tools`, and downloads any schema file that a cached folder lacks. Axis has
 no test against a live cluster, so no test runs PgBouncer, the identity provider or a package host, or checks that a cluster enforces its

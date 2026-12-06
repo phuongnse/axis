@@ -1,4 +1,4 @@
-namespace Axis.Agent.Engine;
+namespace Axis.Data.Engine;
 
 /// <summary>
 /// Carries one call to NexKit's engine: the request as JSON text out, the answer as JSON text back. Over HTTP it is

@@ -1,0 +1,143 @@
+using System.Text.Json;
+using Axis.Data.Storage;
+using Npgsql;
+
+namespace Axis.Integration.Tests;
+
+/// <summary>
+/// The commit of an engine answer runs in the caller's transaction on PostgreSQL, so a route can commit it together with its audit record, see
+/// <c>docs/reference/authoring-request-engine.md#the-state-document</c>.
+/// </summary>
+public sealed class AuthoringRequestEngineCommitTests(PostgreSqlFixture database) : IClassFixture<PostgreSqlFixture>
+{
+    private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
+
+    [Fact]
+    public async Task A_commit_in_the_callers_transaction_that_is_rolled_back_writes_no_document_column_or_step_row()
+    {
+        var connectionString = await MigratedDatabaseAsync();
+        var id = await InsertRequestAsync(connectionString);
+        var before = await RowAsync(connectionString, id);
+        await using var connection = new NpgsqlConnection(PostgreSqlServer.RuntimeConnectionString(connectionString));
+        await connection.OpenAsync(CancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(CancellationToken);
+
+        var committed = await AuthoringRequestEngineCommits.CommitAsync(
+            connection,
+            transaction,
+            id,
+            0,
+            Document("fixing", rounds: 2, input: 100, cached: 5, output: 20),
+            [new EngineStepRow("check", Outcome: "failed", Tokens: 7)],
+            CancellationToken);
+
+        Assert.True(committed);
+        // The caller's own transaction sees what the commit wrote.
+        await using (var inside = new NpgsqlCommand(
+            $"SELECT engine_revision || '|' || state || '|' || round || '|' || tokens || '|' || (SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}') FROM axis.authoring_requests WHERE id = '{id}'",
+            connection,
+            transaction))
+        {
+            Assert.Equal("1|fixing|2|125|1", (string?)await inside.ExecuteScalarAsync(CancellationToken));
+        }
+
+        await transaction.RollbackAsync(CancellationToken);
+
+        Assert.Equal(before, await RowAsync(connectionString, id));
+        Assert.Equal("working|0|0|0|true|0", before);
+    }
+
+    [Fact]
+    public async Task A_commit_the_caller_commits_writes_the_document_the_columns_and_the_step_row_together()
+    {
+        var connectionString = await MigratedDatabaseAsync();
+        var id = await InsertRequestAsync(connectionString);
+        await using var connection = new NpgsqlConnection(PostgreSqlServer.RuntimeConnectionString(connectionString));
+        await connection.OpenAsync(CancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(CancellationToken);
+
+        Assert.True(await AuthoringRequestEngineCommits.CommitAsync(
+            connection, transaction, id, 0, Document("checking", rounds: 1, input: 10), [new EngineStepRow("work", Outcome: "passed")], CancellationToken));
+        await transaction.CommitAsync(CancellationToken);
+
+        Assert.Equal("checking|1|1|10|false|1", await RowAsync(connectionString, id));
+    }
+
+    [Fact]
+    public async Task A_commit_from_a_stale_revision_in_the_callers_transaction_answers_false_and_writes_no_step_row()
+    {
+        var connectionString = await MigratedDatabaseAsync();
+        var id = await InsertRequestAsync(connectionString);
+        var before = await RowAsync(connectionString, id);
+        await using var connection = new NpgsqlConnection(PostgreSqlServer.RuntimeConnectionString(connectionString));
+        await connection.OpenAsync(CancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(CancellationToken);
+
+        var stale = await AuthoringRequestEngineCommits.CommitAsync(
+            connection, transaction, id, 5, Document("failed", rounds: 3, input: 999), [new EngineStepRow("check")], CancellationToken);
+        var unknown = await AuthoringRequestEngineCommits.CommitAsync(
+            connection, transaction, Guid.NewGuid(), 0, Document("working"), [new EngineStepRow("work")], CancellationToken);
+        await transaction.CommitAsync(CancellationToken);
+
+        Assert.False(stale);
+        Assert.False(unknown);
+        Assert.Equal(before, await RowAsync(connectionString, id));
+    }
+
+    [Fact]
+    public async Task A_document_the_columns_cannot_come_from_throws_before_any_write_and_the_transaction_stays_usable()
+    {
+        var connectionString = await MigratedDatabaseAsync();
+        var id = await InsertRequestAsync(connectionString);
+        var before = await RowAsync(connectionString, id);
+        await using var connection = new NpgsqlConnection(PostgreSqlServer.RuntimeConnectionString(connectionString));
+        await connection.OpenAsync(CancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(CancellationToken);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => AuthoringRequestEngineCommits.CommitAsync(
+            connection, transaction, id, 0, Document("unknown"), [new EngineStepRow("work")], CancellationToken));
+        await Assert.ThrowsAsync<ArgumentException>(() => AuthoringRequestEngineCommits.CommitAsync(
+            connection, transaction, id, 0, "{", [new EngineStepRow("work")], CancellationToken));
+        await transaction.CommitAsync(CancellationToken);
+
+        Assert.Equal(before, await RowAsync(connectionString, id));
+    }
+
+    // An engine state document with the parts that a commit reads.
+    private static string Document(string state, int rounds = 0, long input = 0, long cached = 0, long output = 0) =>
+        JsonSerializer.Serialize(new
+        {
+            state,
+            rounds = new { started = rounds },
+            used = new { tokens = new { input, cached, output } },
+        });
+
+    // What a commit writes, as admin SQL reads it: the state, the revision, the round, the tokens, whether there is no document, and the number of step rows.
+    private static async Task<string> RowAsync(string connectionString, Guid id) =>
+        (string)(await PostgreSqlServer.AdminScalarAsync(
+            connectionString,
+            $"""
+             SELECT state || '|' || engine_revision || '|' || round || '|' || tokens || '|' || (engine_state IS NULL)
+                    || '|' || (SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = a.id)
+             FROM axis.authoring_requests a WHERE a.id = '{id}'
+             """,
+            CancellationToken))!;
+
+    private async Task<string> MigratedDatabaseAsync()
+    {
+        var connectionString = await database.CreateDatabaseAsync("engine_commit", CancellationToken);
+        await DataDatabaseFixture.MigrateTenantAsync(connectionString, CancellationToken);
+        return connectionString;
+    }
+
+    // The row goes in as the superuser of the container, which names the database through the connection string.
+    private static async Task<Guid> InsertRequestAsync(string connectionString)
+    {
+        var id = Guid.NewGuid();
+        await PostgreSqlServer.AdminScalarAsync(
+            connectionString,
+            $"INSERT INTO axis.authoring_requests (id, application_id, author, text, state) VALUES ('{id}', '{Guid.NewGuid()}', 'author-1', 'Add a field.', 'working')",
+            CancellationToken);
+        return id;
+    }
+}

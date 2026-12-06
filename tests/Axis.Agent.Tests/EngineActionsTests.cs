@@ -2,6 +2,8 @@ using System.Net;
 using System.Text.Json.Nodes;
 using Axis.Agent.Engine;
 using Axis.Configuration.Diagnostics;
+using Axis.Data.Engine;
+using Axis.Data.Storage;
 using Axis.Tenancy.Realms;
 
 namespace Axis.Agent.Tests;

@@ -117,10 +117,13 @@ x-server: &server
     Ai__AllowTenantKeys:
     # No value: this passes through from the shell, and only the servers read it.
     Ai__DefaultBinding:
+  # The servers share the internal network `engine` with NexKit's engine, which Studio's routes call through Ai__EngineUrl, the default
+  # http://engine:8080. No route calls it yet.
   networks:
     default:
       aliases:
         - servers
+    engine: {}
   volumes:
     - ${AXIS_EXTENSIONS_DIR:-./extensions}:/extensions:ro
     - ${AXIS_MODULES_DIR:-./modules}:/modules:ro
@@ -308,7 +311,7 @@ services:
   # NexKit's engine, the container that D171 runs authoring requests on, beside the agent host. It runs NexKit's pinned image,
   # which AXIS_IMAGE_PREFIX and AXIS_VERSION do not change, because Axis does not build it. The image starts
   # `nexkit-engine serve` on port 8080 of its container, as the user 65534. It gets no environment, secret, volume or port,
-  # and sits only on the internal network `engine`, which only the agent host shares. It has no health check, because the image has no curl.
+  # and sits only on the internal network `engine`, which only the servers and the agent host share. It has no health check, because the image has no curl.
   # See docs/reference/installation-on-premises.md#on-premises.
   engine:
     image: ghcr.io/phuongnse/nexkit-engine:7.1.0
@@ -392,7 +395,7 @@ networks:
   # No route out and no other service: only the worker, the publisher and the four package hosts are on it.
   runners:
     internal: true
-  # No route out and no other service: only the agent host and NexKit's engine are on it.
+  # No route out and no other service: only the servers, the agent host and NexKit's engine are on it.
   engine:
     internal: true
 

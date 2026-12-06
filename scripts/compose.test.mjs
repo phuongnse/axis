@@ -406,7 +406,7 @@ test('the agent host checks /health/ready and publishes no port', () => {
 })
 
 // See docs/reference/installation-on-premises.md#on-premises and D171.
-test("NexKit's engine runs the listed pinned image and is only on the internal network engine that the agent host shares", () => {
+test("NexKit's engine runs the listed pinned image and is only on the internal network engine that the agent host and the server share", () => {
   const config = compose(['config', '--format', 'json'])
   assert.equal(config.status, 0, config.stderr)
   const { services, networks } = JSON.parse(config.stdout)
@@ -421,8 +421,10 @@ test("NexKit's engine runs the listed pinned image and is only on the internal n
   assert.deepEqual(Object.keys(engine.networks), ['engine'])
   assert.equal(networks.engine.internal, true)
   const members = Object.keys(services).filter((name) => Object.hasOwn(services[name].networks ?? {}, 'engine'))
-  assert.deepEqual(members.sort(), ['agent', 'engine'])
+  assert.deepEqual(members.sort(), ['agent', 'engine', 'server'])
   assert.deepEqual(Object.keys(services.agent.networks).sort(), ['default', 'engine'])
+  // The server keeps the default network for PostgreSQL and the identity provider.
+  assert.deepEqual(Object.keys(services.server.networks).sort(), ['default', 'engine'])
 })
 
 test("NexKit's engine is running after docker compose up --wait", () => {
