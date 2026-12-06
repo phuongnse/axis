@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -21,7 +22,9 @@ namespace Axis.Integration.Tests;
 /// The agent host's engine turn runs the engine's model sessions through the runner on the real <c>nexkit-engine serve</c>, with a scripted model, and takes a request from its
 /// <c>created</c> document to <c>awaitingApproval</c> and, after the approve route, through work, check and review to <c>ready</c>, see
 /// <c>docs/reference/authoring-request-engine.md#actions</c> and <c>docs/reference/model-bindings.md#the-runner</c>. The plan session's plan and title are stored with the
-/// engine's next document, so Studio and the review read the plan as before. The host is built and not started, so only the test's turns run.
+/// engine's next document, so Studio and the review read the plan as before. A session that the provider's usage limit stops ends its step <c>limited</c>, and the engine holds
+/// the request with a <c>wait</c> until the reset, which no turn claims before it is due, see <c>docs/reference/authoring-request-engine.md#what-the-engine-adds</c>. The host
+/// is built and not started, so only the test's turns run.
 /// </summary>
 public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSqlFixture database, NexKitEngineFixture engine) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
 {
@@ -178,6 +181,83 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     }
 
     [Fact]
+    public async Task A_usage_limit_ends_the_step_limited_and_the_request_is_not_claimed_before_the_reset_and_the_first_turn_after_it_carries_on()
+    {
+        using var http = new HttpClient();
+        var engineClient = EngineTestDocuments.Client(http, _engineAddress);
+        using var client = await _realm.SignInAsync();
+        var keyFile = Path.Combine(_revisions, "key");
+        await File.WriteAllTextAsync(keyFile, "sk-installation-9901234567890\n", CancellationToken);
+        var clock = new ShiftedClock();
+        var id = await SendAsync(client);
+        var created = await EngineTestDocuments.CreatedAsync(engineClient, id, clock.GetUtcNow(), CancellationToken);
+        var started = await EngineTestDocuments.StartedForPlanAsync(engineClient, created, id, clock.GetUtcNow(), CancellationToken);
+
+        // The provider answers a rate limit to every try of the plan session. The last answer asks to wait ten minutes, which is the reset.
+        var limited = new RateLimitedHandler("0", "0", "0", "600");
+        await using (var first = BuildAgent(
+            _realm,
+            script: null,
+            new RecordingHandler(_realm.Factory.Server.CreateHandler()),
+            BindingSettings(keyFile),
+            configure: services =>
+            {
+                services.AddSingleton<TimeProvider>(clock);
+                services.AddHttpClient(ModelAdapters.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => limited);
+            }))
+        {
+            var store = first.Services.GetRequiredService<AuthoringRequestStore>();
+            Assert.True(await store.CommitEngineAnswerAsync(Tenant, id, 0, started.ToJsonString(), [], cancellationToken: CancellationToken));
+            var turn = first.Services.GetRequiredService<EngineTurn>();
+
+            // The first turn runs the session and stops at the limit. The engine asks for a wait, which is not due, so no further turn claims the request.
+            Assert.Equal([true], await RunTurnsAsync(turn));
+
+            Assert.Equal(4, limited.Calls);
+            var held = await DocumentAsync(store, id);
+            var wait = Assert.IsType<JsonObject>(Assert.Single(held["waits"]!.AsArray()));
+            Assert.Equal("usageLimit", wait["for"]!.GetValue<string>());
+            Assert.True(DateTimeOffset.Parse(wait["until"]!.GetValue<string>(), CultureInfo.InvariantCulture) > clock.GetUtcNow());
+            Assert.Equal(["wait"], held["pending"]!.AsArray().Select(action => action!["kind"]!.GetValue<string>()));
+            Assert.Equal("plan:limited:0", await StepsAsync(id));
+            Assert.Equal("planning", await ScalarAsync($"SELECT state FROM axis.authoring_requests WHERE id = '{id}'"));
+            Assert.Equal("true", await ScalarAsync($"SELECT (claimed_by IS NULL)::text FROM axis.authoring_requests WHERE id = '{id}'"));
+            await AssertColumnsMatchDocumentAsync(store, id);
+
+            // Before the reset a turn claims nothing and writes nothing, and the provider's key is not used again.
+            var before = await HeldStateAsync(id);
+            Assert.False(await turn.RunTurnAsync(Tenant, CancellationToken));
+            Assert.Equal(before, await HeldStateAsync(id));
+            Assert.Equal(4, limited.Calls);
+        }
+
+        clock.Shift(TimeSpan.FromMinutes(30));
+        var script = new ScriptedModelAdapter([Plan(Summary, inputTokens: 100, outputTokens: 20, title: Title)]);
+        await using var second = BuildAgent(
+            _realm,
+            script,
+            new RecordingHandler(_realm.Factory.Server.CreateHandler()),
+            new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() },
+            configure: services => services.AddSingleton<TimeProvider>(clock));
+        var secondStore = second.Services.GetRequiredService<AuthoringRequestStore>();
+        var waitId = (await DocumentAsync(secondStore, id))["waits"]!.AsArray()[0]!["id"]!.GetValue<string>();
+
+        // The first turn after the reset ends the wait. The next turn runs the session again, which gives the plan.
+        Assert.Equal([true, true], await RunTurnsAsync(second.Services.GetRequiredService<EngineTurn>()));
+
+        var document = await DocumentAsync(secondStore, id);
+        Assert.Contains("tick-" + waitId, document["recentEvents"]!.AsArray().Select(recorded => recorded!.GetValue<string>()));
+        Assert.Empty(document["waits"]!.AsArray());
+        Assert.Equal("plan:limited:0,plan:-:120", await StepsAsync(id));
+        Assert.Equal("awaitingApproval", await ScalarAsync($"SELECT state FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("awaitingApproval", document["state"]!.GetValue<string>());
+        Assert.Equal(Summary, await ScalarAsync($"SELECT plan->>'summary' FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("true", await ScalarAsync($"SELECT (claimed_by IS NULL)::text FROM axis.authoring_requests WHERE id = '{id}'"));
+        await AssertColumnsMatchDocumentAsync(secondStore, id);
+        Assert.Single(script.Calls);
+    }
+
+    [Fact]
     public async Task A_request_whose_author_token_ended_stops_failed_with_a_tokenEnded_step_finished_at_and_no_token_and_the_model_is_never_called()
     {
         using var http = new HttpClient();
@@ -272,11 +352,42 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
             await ScalarAsync($"SELECT state || '|' || round || '|' || tokens FROM axis.authoring_requests WHERE id = '{id}'"));
     }
 
+    // A real anthropic binding whose key is in a file, so the turn's session calls the provider through the model client of the test.
+    private Dictionary<string, string?> BindingSettings(string keyFile) => new()
+    {
+        ["Ai:EngineUrl"] = _engineAddress.ToString(),
+        ["Ai:Bindings:main:Kind"] = "anthropic",
+        ["Ai:Bindings:main:Endpoint"] = "http://models.example",
+        ["Ai:Bindings:main:Model"] = "model-1",
+        ["Ai:Bindings:main:KeyFile"] = keyFile,
+        ["Ai:DefaultBinding"] = "main",
+    };
+
+    // The revision, whether the claim is free and the number of step rows, as one text.
+    private Task<string> HeldStateAsync(Guid id) =>
+        ScalarAsync($"SELECT engine_revision || '|' || (claimed_by IS NULL) || '|' || (SELECT count(*) FROM axis.authoring_request_steps WHERE request_id = '{id}') FROM axis.authoring_requests WHERE id = '{id}'");
+
     private Task<string> StepsAsync(Guid id) =>
         ScalarAsync($"SELECT string_agg(kind || ':' || coalesce(outcome, '-') || ':' || tokens, ',' ORDER BY ordinal) FROM axis.authoring_request_steps WHERE request_id = '{id}'");
 
     private async Task<string> ScalarAsync(string sql) =>
         Convert.ToString(await PostgreSqlServer.AdminScalarAsync(_realm.SchemaConnection, sql, CancellationToken), System.Globalization.CultureInfo.InvariantCulture) ?? "";
+
+    // A model endpoint that answers 429 to every call, with the Retry-After seconds given for each call in turn and the last one for any later call.
+    private sealed class RateLimitedHandler(params string[] retryAfter) : HttpMessageHandler
+    {
+        private int _calls;
+
+        public int Calls => Volatile.Read(ref _calls);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var call = Interlocked.Increment(ref _calls);
+            var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+            response.Headers.TryAddWithoutValidation("Retry-After", retryAfter[Math.Min(call, retryAfter.Length) - 1]);
+            return Task.FromResult(response);
+        }
+    }
 
     // A model endpoint that takes the call and never answers, so a host that sends it stops in the middle of its action.
     private sealed class BlockingHandler : HttpMessageHandler

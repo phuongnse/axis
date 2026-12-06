@@ -96,6 +96,37 @@ public sealed class RunAgentStepsTests
     }
 
     [Theory]
+    [InlineData("plan")]
+    [InlineData("implement")]
+    [InlineData("review")]
+    [InlineData("fix")]
+    public void A_session_that_the_usage_limit_stopped_is_limited_with_its_tokens_whether_or_not_it_gave_output(string stage)
+    {
+        var limited = new JsonObject { ["message"] = "The account's usage limit.", ["reset"] = "2026-11-24T04:40:00Z" };
+
+        var without = RunAgentSteps.StepOf(stage, Answer(output: null, limit: limited));
+        var with = RunAgentSteps.StepOf(stage, Answer(output: new JsonObject(), limit: limited.DeepClone().AsObject(), review: stage == "review" ? Review("passed") : null));
+
+        Assert.Equal("limited", without.Outcome);
+        Assert.Equal(120, without.Tokens);
+        Assert.Equal("limited", with.Outcome);
+        Assert.Equal(120, with.Tokens);
+    }
+
+    [Fact]
+    public void A_session_that_timed_out_and_hit_the_limit_is_limited()
+    {
+        Assert.Equal("limited", RunAgentSteps.StepOf("plan", Answer(output: null, timedOut: true, limit: new JsonObject { ["reset"] = "2026-11-24T04:40:00Z" })).Outcome);
+    }
+
+    [Fact]
+    public void A_null_limit_is_no_limit()
+    {
+        Assert.Equal("noPlan", RunAgentSteps.StepOf("plan", Answer(output: null)).Outcome);
+        Assert.Null(RunAgentSteps.StepOf("implement", Answer(output: new JsonObject())).Outcome);
+    }
+
+    [Theory]
     [InlineData("passed")]
     [InlineData("findings")]
     public void A_review_takes_its_outcome_from_the_review_and_stores_the_whole_review_as_its_checks(string outcome)
@@ -127,13 +158,14 @@ public sealed class RunAgentStepsTests
 
     private static JsonObject Review(string outcome) => new() { ["outcome"] = outcome, ["summary"] = "Reviewed.", ["open"] = new JsonArray() };
 
-    private static EngineRunnerAnswer Answer(JsonObject? output, bool timedOut = false, JsonObject? plan = null, string? title = null, JsonObject? review = null) =>
+    private static EngineRunnerAnswer Answer(JsonObject? output, bool timedOut = false, JsonObject? plan = null, string? title = null, JsonObject? review = null, JsonObject? limit = null) =>
         new(
             new JsonObject
             {
                 ["output"] = output,
                 ["tokens"] = new JsonObject { ["input"] = 60, ["cached"] = 40, ["output"] = 20 },
                 ["timedOut"] = timedOut,
+                ["limit"] = limit,
             },
             plan,
             title,

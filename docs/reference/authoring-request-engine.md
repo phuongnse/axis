@@ -92,12 +92,13 @@ Each event of protocol 1.1 is sent by one route, tool or turn, or by none. The r
 | `requested` `go`                                         | The approve route, on the plan of an outside app's request from `propose_plan`                            |
 | `actionStarted`, `actionFinished`, `actionLost`          | The agent host's turns. A lease that lapses is `actionLost`                                               |
 | `stopped`                                                | The agent host's turn that meets `keyRefused`, `noKey`, `tokenEnded` or `authorDisabled`                  |
-| `held`, `released`                                       | The turn that meets the runner's `limit`, and the turn at its reset                                       |
 | `partEnded`, `blockerClosed`                             | The turn that ends a part of a split request, see [splits](authoring-requests.md#states)                  |
 | `tick`                                                   | Each turn of the agent host                                                                              |
 
 Axis sends none of these, each for one reason:
 
+- **`held`, `released`.** They put a whole request on hold and take it off, which Axis has no route for. A usage limit needs no hold:
+  the engine asks for a `wait` until the reset, see [what the engine adds](#what-the-engine-adds).
 - **`textChanged`.** A request's words never change after the send, and the author asks for another plan with a comment.
 - **`changeApproved`.** The author's accept is the route that stores an `accept` publish request, which the
   publisher answers, so no separate approval of the change exists.
@@ -179,8 +180,9 @@ The engine does what Axis's own loop never did. Each is shown to the author by [
 - **Diagnosis rounds.** A fix round diagnoses the checks that failed before it changes the draft.
 - **Findings followed from round to round.** A finding of one review is checked again by the next.
 - **Criteria the review could not verify.** They are `skipped` in [the review's shape](authoring-requests.md#states).
-- **A pause at the author's usage limit.** The runner answers `limit` with its reset, the engine holds the request
-  with `held` and starts it again with `released`. The step's outcome is `limited`.
+- **A pause at the author's usage limit.** The runner answers `limit` with its reset in `actionFinished`. The engine asks
+  for a `wait` until the reset, which no turn claims before it is due, and then for the session again. The step's outcome
+  is `limited`.
 - **A stop by the host.** The agent host sends `stopped` for `keyRefused`, `noKey` and `authorDisabled`, and the
   request ends `failed` with that outcome, see [key failures](authoring-requests.md#states).
 
