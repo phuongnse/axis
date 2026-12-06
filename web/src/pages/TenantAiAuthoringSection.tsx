@@ -42,18 +42,6 @@ export function TenantAiAuthoringSection() {
     return null
   }
 
-  if (setting === 'failed') {
-    return (
-      <SectionPart testName="tenant-ai-authoring" heading={{ title: t('shell.users.aiAuthoring.title') }}>
-        <AxisAlert
-          data-testid="tenant-ai-authoring-load-failed"
-          kind="error"
-          message={t('shell.users.aiAuthoring.loadFailed')}
-        />
-      </SectionPart>
-    )
-  }
-
   async function toggle(next: boolean) {
     const previous = setting
     if (previous === undefined || previous === null || previous === 'failed') {
@@ -82,7 +70,7 @@ export function TenantAiAuthoringSection() {
   return (
     <SectionPart
       testName="tenant-ai-authoring"
-      heading={{ title: t('shell.users.aiAuthoring.title') }}
+      heading={{ title: t('shell.users.aiAuthoring.title'), line: t('shell.users.aiAuthoring.line') }}
       message={
         saveFailed && (
           <AxisAlert
@@ -93,15 +81,25 @@ export function TenantAiAuthoringSection() {
         )
       }
     >
-      <Announcement>{saved}</Announcement>
-      <AxisCheckboxField
-        kind="switch"
-        label={t('shell.users.aiAuthoring.switch')}
-        help={t('shell.users.aiAuthoring.help')}
-        checked={setting.on}
-        loading={saving}
-        onChange={(next) => void toggle(next)}
-      />
+      {setting === 'failed' ? (
+        <AxisAlert
+          data-testid="tenant-ai-authoring-load-failed"
+          kind="error"
+          message={t('shell.users.aiAuthoring.loadFailed')}
+        />
+      ) : (
+        <>
+          <Announcement>{saved}</Announcement>
+          <AxisCheckboxField
+            kind="switch"
+            label={t('shell.users.aiAuthoring.switch')}
+            help={t('shell.users.aiAuthoring.help')}
+            checked={setting.on}
+            loading={saving}
+            onChange={(next) => void toggle(next)}
+          />
+        </>
+      )}
     </SectionPart>
   )
 }
