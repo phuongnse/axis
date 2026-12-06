@@ -27,7 +27,8 @@ when the author approves, changes the plan or drops it. The publisher moves a `r
   [the state document](authoring-request-engine.md#the-state-document), and `engine_revision` (`bigint`) is its
   revision, 0 at first. A write of a new document takes effect only when `engine_revision` is still the one the writer
   read, and raises it by one, so a stale write changes nothing. One commit writes the document, the derived `state`, `round` and `tokens`
-  columns and the step rows, inside a transaction that its caller opens and ends. The agent host's store calls it, and so can a route of the server
+  columns and the step rows, inside a transaction that its caller opens and ends. The commit of a plan session's answer also writes `plan` and `title`,
+  in the same statement, and every other commit leaves them as they are. The agent host's store calls it, and so can a route of the server
   together with its audit record.
 - **`axis.authoring_request_steps`.** One row per step: `id` (`uuid`), `request_id` (`uuid`, deleted
   with its request), `ordinal` (`integer`, unique per request), `kind`, `input_summary` and `outcome`

@@ -115,7 +115,7 @@ public sealed class AuthoringRequestEngineStateTests(PostgreSqlFixture database)
             new EngineStepRow("check", Finished: false),
         };
 
-        var committed = await host.Store.CommitEngineAnswerAsync("a", id, 0, Document("fixing", rounds: 2, input: 100, cached: 5, output: 20), steps, CancellationToken);
+        var committed = await host.Store.CommitEngineAnswerAsync("a", id, 0, Document("fixing", rounds: 2, input: 100, cached: 5, output: 20), steps, cancellationToken: CancellationToken);
 
         Assert.True(committed);
         var stored = await host.Store.ReadEngineStateAsync("a", id, CancellationToken);
@@ -136,18 +136,18 @@ public sealed class AuthoringRequestEngineStateTests(PostgreSqlFixture database)
     {
         await using var host = await StartAsync();
         var id = await InsertRequestAsync(host.ConnectionString);
-        Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, 0, Document("working", rounds: 0, input: 10), [new EngineStepRow("work")], CancellationToken));
+        Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, 0, Document("working", rounds: 0, input: 10), [new EngineStepRow("work")], cancellationToken: CancellationToken));
         var before = await host.Store.ReadEngineStateAsync("a", id, CancellationToken);
         var columns = await ColumnsAsync(host.ConnectionString, id);
         var steps = await StepsAsync(host.ConnectionString, id);
 
-        var stale = await host.Store.CommitEngineAnswerAsync("a", id, 0, Document("failed", rounds: 3, input: 999), [new EngineStepRow("check")], CancellationToken);
+        var stale = await host.Store.CommitEngineAnswerAsync("a", id, 0, Document("failed", rounds: 3, input: 999), [new EngineStepRow("check")], cancellationToken: CancellationToken);
 
         Assert.False(stale);
         Assert.Equal(before, await host.Store.ReadEngineStateAsync("a", id, CancellationToken));
         Assert.Equal(columns, await ColumnsAsync(host.ConnectionString, id));
         Assert.Equal(steps, await StepsAsync(host.ConnectionString, id));
-        Assert.False(await host.Store.CommitEngineAnswerAsync("a", Guid.NewGuid(), 0, Document("working"), [new EngineStepRow("work")], CancellationToken));
+        Assert.False(await host.Store.CommitEngineAnswerAsync("a", Guid.NewGuid(), 0, Document("working"), [new EngineStepRow("work")], cancellationToken: CancellationToken));
     }
 
     [Fact]
@@ -159,10 +159,10 @@ public sealed class AuthoringRequestEngineStateTests(PostgreSqlFixture database)
         Assert.Equal("planning|true|false", await EndColumnsAsync(host.ConnectionString, id));
 
         // A commit that does not end the request keeps the token.
-        Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, 0, Document("working"), [], CancellationToken));
+        Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, 0, Document("working"), [], cancellationToken: CancellationToken));
         Assert.Equal("working|true|false", await EndColumnsAsync(host.ConnectionString, id));
 
-        Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, 1, Document("noChange"), [new EngineStepRow("plan", Outcome: "noChange")], CancellationToken));
+        Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, 1, Document("noChange"), [new EngineStepRow("plan", Outcome: "noChange")], cancellationToken: CancellationToken));
 
         Assert.Equal("noChange|false|true", await EndColumnsAsync(host.ConnectionString, id));
     }
@@ -183,7 +183,7 @@ public sealed class AuthoringRequestEngineStateTests(PostgreSqlFixture database)
             """{"state":"working","rounds":{"started":0},"used":{"tokens":{"input":0,"cached":0}}}""",
         })
         {
-            await Assert.ThrowsAsync<ArgumentException>(() => host.Store.CommitEngineAnswerAsync("a", id, 0, document, step, CancellationToken));
+            await Assert.ThrowsAsync<ArgumentException>(() => host.Store.CommitEngineAnswerAsync("a", id, 0, document, step, cancellationToken: CancellationToken));
         }
 
         Assert.Equal(new AuthoringRequestEngineState(null, 0), await host.Store.ReadEngineStateAsync("a", id, CancellationToken));

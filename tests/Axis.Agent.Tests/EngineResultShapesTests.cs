@@ -1,0 +1,69 @@
+using System.Text.Json.Nodes;
+using Axis.Agent.Engine;
+using Axis.Configuration.Tests;
+
+namespace Axis.Agent.Tests;
+
+/// <summary>The runner's result of each stage follows the schema that its action names, see <c>docs/reference/model-bindings.md#the-runner</c>.</summary>
+public sealed class EngineResultShapesTests
+{
+    [Fact]
+    public void A_review_with_a_blocking_finding_requests_changes_and_maps_its_criteria_findings_and_checklist()
+    {
+        var review = new JsonObject
+        {
+            ["outcome"] = "findings",
+            ["summary"] = "One thing is wrong.",
+            ["findings"] = new JsonArray(
+                new JsonObject { ["severity"] = "blocking", ["text"] = "Wrong.", ["file"] = "a.json", ["path"] = "fields/0" },
+                new JsonObject { ["severity"] = "suggestion", ["text"] = "Rename it.", ["file"] = null, ["path"] = null }),
+            ["criteria"] = new JsonArray(
+                new JsonObject { ["check"] = "A scenario covers it.", ["outcome"] = "met", ["note"] = null },
+                new JsonObject { ["check"] = "The text has both locales.", ["outcome"] = "notMet", ["note"] = "No German text." },
+                new JsonObject { ["check"] = "It is fast.", ["outcome"] = "skipped", ["note"] = "Not measurable." }),
+            ["checklist"] = new JsonArray(
+                new JsonObject { ["item"] = "One.", ["outcome"] = "met", ["note"] = null },
+                new JsonObject { ["item"] = "Two.", ["outcome"] = "notMet", ["note"] = "It is not." },
+                new JsonObject { ["item"] = "Three.", ["outcome"] = "skipped", ["note"] = "Not needed." }),
+            ["open"] = new JsonArray(),
+        };
+
+        var result = EngineResultShapes.Review(review);
+
+        Assert.Equal("request_changes", (string?)result["verdict"]);
+        Assert.Equal(["met", "unmet", "unverifiable"], result["criteria"]!.AsArray().Select(entry => (string?)entry!["status"]));
+        Assert.Equal("The text has both locales.", (string?)result["criteria"]![1]!["criterion"]);
+        Assert.Equal("No German text.", (string?)result["criteria"]![1]!["evidence"]);
+        Assert.Equal("", (string?)result["criteria"]![0]!["evidence"]);
+        Assert.Equal(["a.json:fields/0", ""], result["findings"]!.AsArray().Select(entry => (string?)entry!["location"]));
+        Assert.Equal("Wrong.", (string?)result["findings"]![0]!["body"]);
+        Assert.Equal(["met", "not_met", "not_applicable"], result["checklist"]!.AsArray().Select(entry => (string?)entry!["answer"]));
+        Assert.Equal([1, 2, 3], result["checklist"]!.AsArray().Select(entry => (int)entry!["number"]!));
+    }
+
+    [Fact]
+    public void A_plan_maps_its_checks_and_details_and_its_questions_get_a_closes_of_zero()
+    {
+        var plan = new JsonObject
+        {
+            ["summary"] = "A plan.",
+            ["questions"] = new JsonArray(new JsonObject { ["question"] = "Which?", ["options"] = new JsonArray("A", "B"), ["recommended"] = 1 }),
+            ["changes"] = new JsonArray("Change it."),
+            ["decisions"] = new JsonArray(),
+            ["risks"] = new JsonArray("Risky."),
+            ["checks"] = new JsonArray("A scenario."),
+            ["checklist"] = new JsonArray(new JsonObject { ["item"] = "One.", ["how"] = "It does." }),
+            ["details"] = new JsonArray("Note."),
+        };
+
+        var result = EngineResultShapes.Plan(plan);
+
+        Assert.Equal(["A scenario."], result["acceptance_criteria"]!.AsArray().Select(entry => (string?)entry));
+        Assert.Equal(["Note."], result["implementation_notes"]!.AsArray().Select(entry => (string?)entry));
+        Assert.Equal(0, (int)result["questions"]![0]!["closes"]!);
+        Assert.Equal("Which?", (string?)result["questions"]![0]!["question"]);
+        Assert.Equal("It does.", (string?)result["checklist"]![0]!["how"]);
+        JsonAssert.Equal(plan["changes"]!, result["changes"]!);
+        Assert.NotSame(plan["changes"], result["changes"]);
+    }
+}

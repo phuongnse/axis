@@ -57,8 +57,11 @@ internal static class EngineTestDocuments
         return (JsonObject)answer["state"]!;
     }
 
-    // A request that was sent and approved: the engine asks for the implement session, a2.1.
-    private static async Task<JsonObject> StartedAsync(EngineClient client, Guid id, DateTimeOffset at, CancellationToken cancellationToken)
+    /// <summary>
+    /// The document of a request that was just sent: the engine's answer to <c>created</c>, in <c>new</c> with a wait to start. Nothing is pending, so no turn has an
+    /// action to carry out until the request starts, see <see cref="StartedForPlanAsync"/>.
+    /// </summary>
+    public static async Task<JsonObject> CreatedAsync(EngineClient client, Guid id, DateTimeOffset at, CancellationToken cancellationToken)
     {
         var created = EngineEvents.Envelope("created", "created-" + id.ToString("D"), id, at);
         created["actors"] = new JsonObject { ["plan"] = "engine", ["change"] = "engine", ["review"] = "engine" };
@@ -67,7 +70,27 @@ internal static class EngineTestDocuments
         created["plan"] = null;
         created["text"] = new JsonObject { ["name"] = "body", ["ref"] = id.ToString("D") };
         created["title"] = "A work item";
-        var sent = await StepAsync(client, null, created, cancellationToken);
+        return await StepAsync(client, null, created, cancellationToken);
+    }
+
+    /// <summary>
+    /// The document of a sent request after the engine's own <c>start</c>, as NexKit's sweep starts an item that waits to start, with no person: the engine asks for the
+    /// plan session.
+    /// </summary>
+    public static async Task<JsonObject> StartedForPlanAsync(EngineClient client, JsonObject created, Guid id, DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        var start = EngineEvents.Envelope("requested", "start-" + id.ToString("D"), id, at);
+        start["what"] = "start";
+        start["by"] = null;
+        start["note"] = "";
+        start["plan"] = null;
+        return await StepAsync(client, created, start, cancellationToken);
+    }
+
+    // A request that was sent and approved: the engine asks for the implement session, a2.1.
+    private static async Task<JsonObject> StartedAsync(EngineClient client, Guid id, DateTimeOffset at, CancellationToken cancellationToken)
+    {
+        var sent = await CreatedAsync(client, id, at, cancellationToken);
 
         var go = EngineEvents.Envelope("requested", "go-" + id.ToString("D"), id, at);
         go["what"] = "go";

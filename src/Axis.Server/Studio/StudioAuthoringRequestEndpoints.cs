@@ -747,7 +747,7 @@ internal static class StudioAuthoringRequestEndpoints
         bool committed;
         try
         {
-            committed = await AuthoringRequestEngineCommits.CommitAsync(connection, commit, requestId, revision, next, steps, cancellationToken);
+            committed = await AuthoringRequestEngineCommits.CommitAsync(connection, commit, requestId, revision, next, steps, cancellationToken: cancellationToken);
         }
         catch (ArgumentException)
         {

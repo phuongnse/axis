@@ -88,7 +88,8 @@ loses no work.
   starts. The commit frees the request, and a later turn claims it again. After a restart the next host resumes at the last finished step. It closes the step
   that never finished with the outcome `interrupted`, which keeps its tokens, and runs that step
   again as a new step. A step's tokens are written to its row and to the request as soon as its
-  call ends. A model call that was in flight is made again, and its tokens count again.
+  call ends. For a request that has an engine state document, a session's tokens are written with its step row when its action finishes, and the request's
+  `tokens` come only from the document. A model call that was in flight is made again, and its tokens count again.
 - **Fair use.** The agent host takes the tenants that have claimable requests in turn, as the worker shares its time,
   see [fair share](worker-scheduling.md#fair-share). Each turn claims one request of the tenant and runs one step of it. Every
   tenant has the same share, one step per turn, so one tenant's long request does not hold back another's. A tenant joins

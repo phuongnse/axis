@@ -51,19 +51,18 @@ public sealed class EngineRunnerTests : IDisposable
     [InlineData("fix")]
     public async Task Each_stage_is_offered_only_its_tools_and_answers_output_and_tokens(string stage)
     {
-        var (answer, expectedTools, expectedOutput) = stage switch
+        var (scripted, expectedTools, expectedSummary) = stage switch
         {
-            "plan" => (Used("propose_plan", PlanInput()), _planTools, null),
-            "review" => (End(Review()), _reviewTools, null),
+            "plan" => (Used("propose_plan", PlanInput()), _planTools, "Purchases get a cost centre."),
+            "review" => (End(Review()), _reviewTools, "The draft does what was asked."),
             _ => (End("The draft holds the change."), _draftTools, "The draft holds the change."),
         };
-        var (runner, script, mcp) = Rig([answer]);
+        var (runner, script, mcp) = Rig([scripted]);
 
-        var result = await runner.RunAsync(Recorded(stage), Context(mcp.Client(), stage == "implement" ? null : _draftId), CancellationToken);
+        var result = (await runner.RunAsync(Recorded(stage), Context(mcp.Client(), stage == "implement" ? null : _draftId), CancellationToken)).Result;
 
         Assert.Equal(expectedTools.Order(), script.Calls[0].Tools.Select(tool => tool.Name).Order());
-        Assert.Equal(expectedOutput, (string?)(result["output"] is JsonValue value ? value : null));
-        Assert.NotNull(result["output"]);
+        Assert.Equal(expectedSummary, (string?)Assert.IsType<JsonObject>(result["output"])["summary"]);
         var tokens = Assert.IsType<JsonObject>(result["tokens"]);
         Assert.Equal(60, (long)tokens["input"]!);
         Assert.Equal(40, (long)tokens["cached"]!);
@@ -79,28 +78,61 @@ public sealed class EngineRunnerTests : IDisposable
     }
 
     [Fact]
-    public async Task The_plan_stage_answers_the_title_and_the_plan_as_propose_plan_checks_them()
+    public async Task The_plan_stage_answers_the_plan_schemas_shape_and_gives_back_axiss_plan_and_title()
     {
         var (runner, _, mcp) = Rig([Used("propose_plan", PlanInput())]);
 
-        var result = await runner.RunAsync(Recorded("plan"), Context(mcp.Client(), null), CancellationToken);
+        var answer = await runner.RunAsync(Recorded("plan"), Context(mcp.Client(), null), CancellationToken);
 
-        var output = Assert.IsType<JsonObject>(result["output"]);
-        Assert.Equal("Add a cost centre", (string?)output["title"]);
-        Assert.Equal("Purchases get a cost centre.", (string?)output["plan"]!["summary"]);
-        Assert.Equal(8, output["plan"]!.AsObject().Count);
+        var output = Assert.IsType<JsonObject>(answer.Result["output"]);
+        Assert.Equal("Purchases get a cost centre.", (string?)output["summary"]);
+        Assert.Equal(["Add a Cost centre field to the purchase form."], output["changes"]!.AsArray().Select(change => (string?)change));
+        Assert.Equal(
+            ["summary", "changes", "decisions", "risks", "acceptance_criteria", "implementation_notes", "questions", "checklist", "too_large", "split", "revision", "protected", "no_change"],
+            output.Select(pair => pair.Key));
+        Assert.Equal(PlanShape.ChecklistItems.Count, output["checklist"]!.AsArray().Count);
+        Assert.Equal(1, (int)output["checklist"]![0]!["number"]!);
+        Assert.False((bool)output["too_large"]!);
+        Assert.Equal("Add a cost centre", answer.Title);
+        Assert.Equal("Purchases get a cost centre.", (string?)answer.Plan!["summary"]);
+        Assert.Equal(8, answer.Plan.Count);
+        Assert.Null(answer.Review);
     }
 
     [Fact]
-    public async Task The_review_stage_answers_the_review_with_open()
+    public async Task The_review_stage_answers_the_review_schemas_shape_and_gives_back_axiss_review()
     {
         var (runner, _, mcp) = Rig([End(Review())]);
 
-        var result = await runner.RunAsync(Recorded("review"), Context(mcp.Client(), _draftId), CancellationToken);
+        var answer = await runner.RunAsync(Recorded("review"), Context(mcp.Client(), _draftId), CancellationToken);
 
-        var output = Assert.IsType<JsonObject>(result["output"]);
-        Assert.Equal("passed", (string?)output["outcome"]);
-        Assert.Empty(output["open"]!.AsArray());
+        var output = Assert.IsType<JsonObject>(answer.Result["output"]);
+        Assert.Equal("approve", (string?)output["verdict"]);
+        Assert.Empty(output["findings"]!.AsArray());
+        Assert.Empty(output["previous_findings"]!.AsArray());
+        Assert.Equal(PlanShape.ChecklistItems.Count, output["checklist"]!.AsArray().Count);
+        Assert.Equal("met", (string?)output["checklist"]![0]!["answer"]);
+        Assert.Equal("passed", (string?)answer.Review!["outcome"]);
+        Assert.Empty(answer.Review["open"]!.AsArray());
+        Assert.Null(answer.Plan);
+        Assert.Null(answer.Title);
+    }
+
+    [Theory]
+    [InlineData("implement", new[] { "status", "summary", "checks_run", "changes", "testing" })]
+    [InlineData("fix", new[] { "status", "summary", "checks_run" })]
+    public async Task A_write_stage_answers_done_with_its_text_as_the_summary_and_every_field_its_schema_requires(string stage, string[] required)
+    {
+        var (runner, _, mcp) = Rig([End("The draft holds the change.")]);
+
+        var answer = await runner.RunAsync(Recorded(stage), Context(mcp.Client(), stage == "implement" ? null : _draftId), CancellationToken);
+
+        var output = Assert.IsType<JsonObject>(answer.Result["output"]);
+        Assert.All(required, name => Assert.True(output.ContainsKey(name), name));
+        Assert.Equal("done", (string?)output["status"]);
+        Assert.Equal("The draft holds the change.", (string?)output["summary"]);
+        Assert.Null(answer.Plan);
+        Assert.Null(answer.Review);
     }
 
     [Fact]
@@ -108,9 +140,9 @@ public sealed class EngineRunnerTests : IDisposable
     {
         var (runner, script, mcp) = Rig([Used("write_resource", """{"path":"forms/a.json","content":"{}"}"""), End("done")]);
 
-        var result = await runner.RunAsync(Recorded("implement"), Context(mcp.Client(), null), CancellationToken);
+        var result = (await runner.RunAsync(Recorded("implement"), Context(mcp.Client(), null), CancellationToken)).Result;
 
-        Assert.Equal("done", (string?)result["output"]);
+        Assert.Equal("done", (string?)result["output"]!["summary"]);
         Assert.Equal(["list_applications", "create_draft", "write_resource", "diff_draft"], mcp.Tools());
         var written = mcp.Calls.Single(call => call.Name == "write_resource");
         Assert.Equal(_draftId.ToString("D"), (string?)written.Arguments!["draft"]);
@@ -122,13 +154,13 @@ public sealed class EngineRunnerTests : IDisposable
     {
         var (runner, script, mcp) = Rig([Used("write_resource", """{"path":"forms/a.json","content":"{}"}"""), End(Review())]);
 
-        var result = await runner.RunAsync(Recorded("review"), Context(mcp.Client(), _draftId), CancellationToken);
+        var result = (await runner.RunAsync(Recorded("review"), Context(mcp.Client(), _draftId), CancellationToken)).Result;
 
         var reply = Assert.IsType<ModelToolResult>(Assert.Single(script.Calls[1].Messages[^1].Content));
         Assert.True(reply.IsError);
         Assert.Equal("The tool is not offered in reviewing.", reply.Content);
         Assert.DoesNotContain(mcp.Calls, call => _writeTools.Contains(call.Name));
-        Assert.Equal("passed", (string?)result["output"]!["outcome"]);
+        Assert.Equal("approve", (string?)result["output"]!["verdict"]);
     }
 
     [Fact]
@@ -139,7 +171,7 @@ public sealed class EngineRunnerTests : IDisposable
         action["prompt"] = "Fix the draft now.";
         var checks = """{"compile":{"outcome":"failed","diagnostics":[{"code":"AX1","message":"broken"}]}}""";
 
-        var result = await runner.RunAsync(action, Context(mcp.Client(), _draftId, checks), CancellationToken);
+        var result = (await runner.RunAsync(action, Context(mcp.Client(), _draftId, checks), CancellationToken)).Result;
 
         var first = Assert.IsType<ModelText>(Assert.Single(script.Calls[0].Messages[0].Content)).Text;
         Assert.StartsWith("Diagnose these failed checks before you change the draft:", first, StringComparison.Ordinal);
@@ -148,7 +180,7 @@ public sealed class EngineRunnerTests : IDisposable
         var failure = first.IndexOf("Compile diagnostics", StringComparison.Ordinal);
         var prompt = first.IndexOf("Fix the draft now.", StringComparison.Ordinal);
         Assert.True(compile > 0 && test > compile && failure > test && prompt > failure, first);
-        Assert.Equal("The draft is fixed.", (string?)result["output"]);
+        Assert.Equal("The draft is fixed.", (string?)result["output"]!["summary"]);
         Assert.DoesNotContain(mcp.Calls, call => _writeTools.Contains(call.Name));
         Assert.DoesNotContain(mcp.Calls, call => call.ModelCalls == 0 && call.Name != "list_applications");
     }
@@ -174,7 +206,7 @@ public sealed class EngineRunnerTests : IDisposable
     {
         var (runner, _, mcp) = Rig([End(text)]);
 
-        var result = await runner.RunAsync(Recorded(stage), Context(mcp.Client(), _draftId), CancellationToken);
+        var result = (await runner.RunAsync(Recorded(stage), Context(mcp.Client(), _draftId), CancellationToken)).Result;
 
         Assert.True((bool)result["noResult"]!);
         Assert.Null(result["output"]);
@@ -187,7 +219,7 @@ public sealed class EngineRunnerTests : IDisposable
     {
         var (runner, script, mcp) = Rig([Used("propose_plan", """{"title":"Only a title"}"""), End("I give up.")]);
 
-        var result = await runner.RunAsync(Recorded("plan"), Context(mcp.Client(), null), CancellationToken);
+        var result = (await runner.RunAsync(Recorded("plan"), Context(mcp.Client(), null), CancellationToken)).Result;
 
         Assert.True((bool)result["noResult"]!);
         Assert.True(Assert.IsType<ModelToolResult>(Assert.Single(script.Calls[1].Messages[^1].Content)).IsError);
@@ -205,7 +237,7 @@ public sealed class EngineRunnerTests : IDisposable
         var action = Recorded(stage);
         action["access"] = access;
 
-        var result = await runner.RunAsync(action, Context(mcp.Client(), _draftId), CancellationToken);
+        var result = (await runner.RunAsync(action, Context(mcp.Client(), _draftId), CancellationToken)).Result;
 
         Assert.NotNull(result["error"]);
         Assert.False((bool)result["noResult"]!);
@@ -221,7 +253,7 @@ public sealed class EngineRunnerTests : IDisposable
     {
         var (runner, script, mcp) = Rig([End("never")]);
 
-        var result = await runner.RunAsync(Recorded(stage), Context(mcp.Client(), null), CancellationToken);
+        var result = (await runner.RunAsync(Recorded(stage), Context(mcp.Client(), null), CancellationToken)).Result;
 
         Assert.True((bool)result["noResult"]!);
         Assert.Empty(script.Calls);
@@ -234,7 +266,7 @@ public sealed class EngineRunnerTests : IDisposable
         var action = Recorded("implement");
         action["budget"] = new JsonObject { ["tokens"] = 10, ["seconds"] = null, ["modelCalls"] = null };
 
-        var result = await runner.RunAsync(action, Context(mcp.Client(), null), CancellationToken);
+        var result = (await runner.RunAsync(action, Context(mcp.Client(), null), CancellationToken)).Result;
 
         Assert.True((bool)result["noResult"]!);
         Assert.Empty(script.Calls);
@@ -247,7 +279,7 @@ public sealed class EngineRunnerTests : IDisposable
         var action = Recorded("implement");
         action["budget"] = new JsonObject { ["tokens"] = null, ["seconds"] = null, ["modelCalls"] = 2 };
 
-        var result = await runner.RunAsync(action, Context(mcp.Client(), null), CancellationToken);
+        var result = (await runner.RunAsync(action, Context(mcp.Client(), null), CancellationToken)).Result;
 
         Assert.True((bool)result["noResult"]!);
         Assert.Equal(2, script.Calls.Count);
@@ -268,7 +300,7 @@ public sealed class EngineRunnerTests : IDisposable
         var runner = provider.GetRequiredService<EngineRunner>();
 
         var before = DateTimeOffset.UtcNow;
-        var result = await runner.RunAsync(Recorded("plan"), Context(new FakeMcp().Client(), null), CancellationToken);
+        var result = (await runner.RunAsync(Recorded("plan"), Context(new FakeMcp().Client(), null), CancellationToken)).Result;
         var after = DateTimeOffset.UtcNow;
 
         Assert.Equal(4, handler.Requests.Count);
@@ -294,7 +326,7 @@ public sealed class EngineRunnerTests : IDisposable
         await using var provider = Provider(handler);
 
         var before = DateTimeOffset.UtcNow;
-        var result = await provider.GetRequiredService<EngineRunner>().RunAsync(Recorded("plan"), Context(new FakeMcp().Client(), null), CancellationToken);
+        var result = (await provider.GetRequiredService<EngineRunner>().RunAsync(Recorded("plan"), Context(new FakeMcp().Client(), null), CancellationToken)).Result;
         var after = DateTimeOffset.UtcNow;
 
         var reset = DateTimeOffset.Parse((string)result["limit"]!["reset"]!, System.Globalization.CultureInfo.InvariantCulture);
@@ -306,7 +338,7 @@ public sealed class EngineRunnerTests : IDisposable
     {
         await using var provider = Provider(new RecordingHandler().Answer(HttpStatusCode.ServiceUnavailable, "{}"));
 
-        var result = await provider.GetRequiredService<EngineRunner>().RunAsync(Recorded("plan"), Context(new FakeMcp().Client(), null), CancellationToken);
+        var result = (await provider.GetRequiredService<EngineRunner>().RunAsync(Recorded("plan"), Context(new FakeMcp().Client(), null), CancellationToken)).Result;
 
         Assert.True((bool)result["transient"]!);
         Assert.Null(result["limit"]);
@@ -318,7 +350,7 @@ public sealed class EngineRunnerTests : IDisposable
     {
         await using var provider = Provider(new RecordingHandler().Answer(HttpStatusCode.Unauthorized, "{}"));
 
-        var result = await provider.GetRequiredService<EngineRunner>().RunAsync(Recorded("plan"), Context(new FakeMcp().Client(), null), CancellationToken);
+        var result = (await provider.GetRequiredService<EngineRunner>().RunAsync(Recorded("plan"), Context(new FakeMcp().Client(), null), CancellationToken)).Result;
 
         Assert.Contains("401", (string)result["error"]!, StringComparison.Ordinal);
         Assert.False((bool)result["transient"]!);
@@ -332,7 +364,7 @@ public sealed class EngineRunnerTests : IDisposable
         var action = Recorded("plan");
         action["budget"] = new JsonObject { ["tokens"] = null, ["seconds"] = 1, ["modelCalls"] = null };
 
-        var result = await provider.GetRequiredService<EngineRunner>().RunAsync(action, Context(new FakeMcp().Client(), null), CancellationToken);
+        var result = (await provider.GetRequiredService<EngineRunner>().RunAsync(action, Context(new FakeMcp().Client(), null), CancellationToken)).Result;
 
         Assert.True((bool)result["timedOut"]!);
         Assert.False((bool)result["transient"]!);
@@ -356,7 +388,7 @@ public sealed class EngineRunnerTests : IDisposable
         var (runner, _, _) = Rig([End("never")]);
         var broken = new AuthorMcpClient(new HttpClient(new FixedHandler(HttpStatusCode.BadGateway)), "a.example.test", _ => Task.FromResult("t"));
 
-        var result = await runner.RunAsync(Recorded("plan"), Context(broken, null), CancellationToken);
+        var result = (await runner.RunAsync(Recorded("plan"), Context(broken, null), CancellationToken)).Result;
 
         Assert.True((bool)result["transient"]!);
     }

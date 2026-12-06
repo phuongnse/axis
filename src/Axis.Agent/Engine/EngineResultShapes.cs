@@ -1,0 +1,103 @@
+using System.Text.Json.Nodes;
+
+namespace Axis.Agent.Engine;
+
+/// <summary>
+/// The result of each stage in the schema its <c>runAgent</c> action names, <c>results/&lt;stage&gt;.schema.json</c> of NexKit's protocol, see
+/// <c>docs/reference/model-bindings.md#the-runner</c>. The engine checks a result against that schema, so the runner builds each one here from Axis's own plan,
+/// review or last text, which <see cref="PlanShape"/> and <see cref="ReviewShape"/> have checked already. A field that Axis has no value for is answered empty.
+/// </summary>
+internal static class EngineResultShapes
+{
+    /// <summary>The plan stage's result: the plan's groups under the names of the schema, and a plan that is not too large, has no split and no revision.</summary>
+    public static JsonObject Plan(JsonObject plan) => new()
+    {
+        ["summary"] = Copy(plan["summary"]),
+        ["changes"] = Copy(plan["changes"]),
+        ["decisions"] = Copy(plan["decisions"]),
+        ["risks"] = Copy(plan["risks"]),
+        ["acceptance_criteria"] = Copy(plan["checks"]),
+        ["implementation_notes"] = Copy(plan["details"]),
+        ["questions"] = new JsonArray([.. Entries(plan["questions"]).Select(question => (JsonNode)new JsonObject
+        {
+            ["question"] = Copy(question["question"]),
+            ["options"] = Copy(question["options"]),
+            ["recommended"] = Copy(question["recommended"]),
+            ["closes"] = 0,
+        })]),
+        ["checklist"] = new JsonArray([.. Entries(plan["checklist"]).Select((entry, index) => (JsonNode)new JsonObject { ["number"] = index + 1, ["how"] = Copy(entry["how"]) })]),
+        ["too_large"] = false,
+        ["split"] = new JsonArray(),
+        ["revision"] = new JsonObject { ["started_over"] = false, ["changes"] = new JsonArray() },
+        ["protected"] = new JsonArray(),
+        ["no_change"] = "",
+    };
+
+    /// <summary>The review stage's result: <c>approve</c> for a review that passed and <c>request_changes</c> for one with a blocking finding. Axis follows no findings across rounds.</summary>
+    public static JsonObject Review(JsonObject review) => new()
+    {
+        ["verdict"] = (string?)review["outcome"] == ReviewShape.Passed ? "approve" : "request_changes",
+        ["summary"] = Copy(review["summary"]),
+        ["criteria"] = new JsonArray([.. Entries(review["criteria"]).Select(entry => (JsonNode)new JsonObject
+        {
+            ["criterion"] = Copy(entry["check"]),
+            ["status"] = (string?)entry["outcome"] switch { "met" => "met", "notMet" => "unmet", _ => "unverifiable" },
+            ["test"] = "",
+            ["evidence"] = (string?)entry["note"] ?? "",
+        })]),
+        ["findings"] = new JsonArray([.. Entries(review["findings"]).Select(finding => (JsonNode)new JsonObject
+        {
+            ["severity"] = Copy(finding["severity"]),
+            ["location"] = string.Join(':', new[] { (string?)finding["file"], (string?)finding["path"] }.Where(part => !string.IsNullOrEmpty(part))),
+            ["body"] = Copy(finding["text"]),
+        })]),
+        ["previous_findings"] = new JsonArray(),
+        ["checklist"] = new JsonArray([.. Entries(review["checklist"]).Select((entry, index) => (JsonNode)new JsonObject
+        {
+            ["number"] = index + 1,
+            ["answer"] = (string?)entry["outcome"] switch { "met" => "met", "notMet" => "not_met", _ => "not_applicable" },
+            ["evidence"] = (string?)entry["note"] ?? "",
+        })]),
+    };
+
+    /// <summary>The implement stage's result for a session that ended with a text: done, with the text as its summary.</summary>
+    public static JsonObject Implement(string summary) => new()
+    {
+        ["status"] = "done",
+        ["summary"] = summary,
+        ["blocker"] = "",
+        ["questions"] = new JsonArray(),
+        ["checks_run"] = new JsonArray(),
+        ["protected"] = new JsonArray(),
+        ["changes"] = new JsonArray(),
+        ["testing"] = "",
+        ["outside_plan"] = new JsonArray(),
+        ["reviewer_notes"] = new JsonArray(),
+        ["no_change"] = "",
+    };
+
+    /// <summary>The fix stage's result for a session that ended with a text: done, with the text as its summary.</summary>
+    public static JsonObject Fix(string summary) => new()
+    {
+        ["status"] = "done",
+        ["summary"] = summary,
+        ["blocker"] = "",
+        ["questions"] = new JsonArray(),
+        ["checks_run"] = new JsonArray(),
+        ["protected"] = new JsonArray(),
+        ["cause"] = "",
+        ["cause_outside"] = false,
+        ["open_conflicts"] = new JsonArray(),
+    };
+
+    private static JsonNode? Copy(JsonNode? node) => node?.DeepClone();
+
+    private static IEnumerable<JsonObject> Entries(JsonNode? node) => node is JsonArray array ? array.OfType<JsonObject>() : [];
+}
+
+/// <summary>
+/// What <see cref="EngineRunner.RunAsync"/> gives back: the <paramref name="Result"/> of protocol 1.1 for the engine, and Axis's own <paramref name="Plan"/> and
+/// <paramref name="Title"/> of a plan session and <paramref name="Review"/> of a review session, as the request's <c>plan</c> column and <c>checks.review</c> hold them.
+/// They are <see langword="null"/> when the session gave no such output.
+/// </summary>
+internal sealed record EngineRunnerAnswer(JsonObject Result, JsonObject? Plan, string? Title, JsonObject? Review);
