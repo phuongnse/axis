@@ -44,6 +44,35 @@ public sealed class ModelAdapterRetryTests
     }
 
     [Fact]
+    public async Task The_failure_after_the_last_rate_limit_carries_the_reset_from_retry_after_and_is_not_transient()
+    {
+        var handler = new RecordingHandler();
+        for (var attempt = 0; attempt < 3; attempt++)
+        {
+            handler.Answer((HttpStatusCode)429, "{}", response => response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.Zero));
+        }
+
+        handler.Answer((HttpStatusCode)429, "{}", response => response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(3600)));
+
+        var before = DateTimeOffset.UtcNow;
+        var exception = await Assert.ThrowsAsync<ModelCallException>(() => Adapter(handler).CallAsync(Call(), CancellationToken));
+        var after = DateTimeOffset.UtcNow;
+
+        Assert.InRange(exception.RateLimitReset!.Value, before.AddHours(1), after.AddHours(1));
+        Assert.False(exception.Transient);
+    }
+
+    [Fact]
+    public async Task A_server_error_is_transient_and_has_no_reset()
+    {
+        var exception = await Assert.ThrowsAsync<ModelCallException>(
+            () => Adapter(new RecordingHandler().Answer(HttpStatusCode.BadGateway, "{}")).CallAsync(Call(), CancellationToken));
+
+        Assert.True(exception.Transient);
+        Assert.Null(exception.RateLimitReset);
+    }
+
+    [Fact]
     public async Task A_rate_limit_with_no_retry_after_waits_one_second_and_then_tries_again()
     {
         using var time = new ManualTimeProvider();

@@ -37,7 +37,7 @@ internal sealed class WorkingStep(TenantModelAdapters adapters, AiSettings setti
     }
 
     // The request's draft is made once. The id is stored before the model's first call, so a step that runs again after an interruption reuses it.
-    private static async Task<Guid?> FindDraftAsync(AuthoringStepContext context, string application, CancellationToken cancellationToken)
+    internal static async Task<Guid?> FindDraftAsync(AuthoringStepContext context, string application, CancellationToken cancellationToken)
     {
         if (context.Request.DraftId is { } stored)
         {

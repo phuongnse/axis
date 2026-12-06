@@ -25,8 +25,9 @@ installation chooses either.
   529, the call waits as `Retry-After` asks, at most 60 seconds, or 1, 2 and 4 seconds, and tries
   again. After four attempts, or on any other error, it fails with a message that names the binding
   and the status code, never the response body or a header.
-- **Tokens.** Each call reports its input and output tokens and writes one log line with the binding,
-  the model and the tokens.
+- **Tokens.** Each call reports its input, cached and output tokens and writes one log line with the binding,
+  the model and the input and output tokens. The input counts its cached tokens too. Only `anthropic` reports
+  cached tokens, as its cache reads, and `openai-compatible` reports 0.
 - **Tests.** A scripted adapter replays recorded answers for every binding, for the request loop's
   tests and the journey. The host refuses to register it outside Development and Testing. A started
   agent host uses it when `Ai:ScriptedAnswersFile` names a file of answers.
@@ -76,9 +77,31 @@ the engine's runner contract, so the engine never sees a key.
 - **How it runs.** It runs the session through [the request's binding](#bindings), on [the author's own key](#a-persons-own-key),
   with each stage's tools as [the states](authoring-requests.md#states) give them. The budget of the action is the
   [budgets](authoring-requests.md#budgets) of the request.
-- **What it answers.** It answers `output`, `tokens` (input, cached and output), `seconds`, `limit` with its reset,
-  `transient`, `timedOut`, `noResult`, `error`, `session`, `untrusted` and `changeVersion`. A rate limit the
-  [retries](#bindings) cannot wait out is `limit`, which pauses the request until its reset.
+- **What it answers.** It answers `output`, `tokens` (input, cached and output), `seconds`, `session` and
+  `changeVersion`, and at most one of `limit` with its reset, `transient`, `timedOut`, `noResult` or `error`. The
+  `tokens` input leaves out the cached tokens. It answers `session` as the action gave it, and never `untrusted`
+  or `upToDate`, because the draft has no base. The author's token is the agent host's identity.
+- **Which tools.** The plan stage gets the seven read tools and `propose_plan`. The change and the fix stages get
+  the draft tools. The review stage gets the five read tools and `diff_draft`. A call to any other tool gets a tool
+  error and never reaches the MCP server.
+- **What each stage answers.** The plan stage answers the title and the plan as `propose_plan` checks them. The
+  review stage answers the review in [its shape](authoring-requests.md#states), with `open`. The change and the fix
+  stages answer the model's last text. Any other answer from the plan or the review stage is `noResult`. Every
+  action starts a new conversation.
+- **The version.** The change and the fix stages answer the draft's tip, read once with `diff_draft` after the
+  session. The plan and the review stages answer the version they were given. The change stage makes or reuses the
+  request's draft. The fix stage needs a draft that is already stored, and has `noResult` without one.
+- **The first message.** It is the engine's prompt. In a fix round it starts with the checks in `diagnose` and what
+  failed in them, and the prompt follows. The model has written nothing at that point.
+- **How a session ends.** The budget's time used up is `timedOut`. The budget's model calls or tokens used up, an
+  answer cut off at the output limit, no valid output, a missing draft and an application the author can no longer
+  list are `noResult`. A provider that cannot be reached, a status of 500 or more and an MCP server that did not
+  answer as expected are `transient`. A 429 or a 529 after the [retries](#bindings) is `limit`. Any other failure of
+  the provider or the binding, an unknown stage and an access that does not match the stage are `error`, and the
+  last two call no model.
+- **The reset.** The reset of `limit` is the time of the last answer plus its `Retry-After`, in seconds or as a
+  date, with no cap. Without `Retry-After` it is 60 seconds after that answer, the longest the retries ever wait.
+  The answer holds no key.
 - **No key leaves the host.** The key is read for the call only, as [secrets](#bindings) say, and the engine's state,
   its prompts and its answers hold none.
 

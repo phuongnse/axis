@@ -42,10 +42,21 @@ public enum ModelStopReason
     MaxTokens,
 }
 
-/// <summary>The tokens of one call, as the provider counts them.</summary>
-public sealed record ModelTokens(int Input, int Output);
+/// <summary>The tokens of one call, as the provider counts them. <paramref name="Input"/> is the whole input, the <paramref name="Cached"/> tokens included.</summary>
+public sealed record ModelTokens(int Input, int Output, int Cached = 0);
 
 public sealed record ModelAnswer(IReadOnlyList<ModelContent> Content, ModelStopReason StopReason, ModelTokens Tokens);
 
-/// <summary>A model call failed. The message names the binding and, for a provider's error, the status code, and never a key, a body or a header.</summary>
-public sealed class ModelCallException(string message) : Exception(message);
+/// <summary>
+/// A model call failed. The message names the binding and, for a provider's error, the status code, and never a key, a body or a header.
+/// <see cref="RateLimitReset"/> is set when the provider still answered a rate limit after the last try, and <see cref="Transient"/> when a later turn could get past
+/// the failure, see <c>docs/reference/model-bindings.md#the-runner</c>.
+/// </summary>
+public sealed class ModelCallException(string message, DateTimeOffset? rateLimitReset = null, bool transient = false) : Exception(message)
+{
+    /// <summary>When the provider's rate limit ends, or <see langword="null"/> when the failure was no rate limit.</summary>
+    public DateTimeOffset? RateLimitReset { get; } = rateLimitReset;
+
+    /// <summary>Whether the provider could not be reached or answered a server error, so that a later try could work.</summary>
+    public bool Transient { get; } = transient;
+}

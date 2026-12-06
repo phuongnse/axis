@@ -18,7 +18,7 @@ internal sealed class ReviewingStep(TenantModelAdapters adapters, AiSettings set
     /// <summary>The most model calls one review step makes.</summary>
     internal const int MaxModelCalls = 25;
 
-    private static readonly HashSet<string> _tools = new(StringComparer.Ordinal)
+    internal static IReadOnlySet<string> Tools { get; } = new HashSet<string>(StringComparer.Ordinal)
     {
         "read_reference",
         "list_resources",
@@ -46,7 +46,7 @@ internal sealed class ReviewingStep(TenantModelAdapters adapters, AiSettings set
         }
 
         var checks = ReviewShape.PlanChecks(request.Plan);
-        var tools = await ModelLoop.ListToolsAsync(context, _tools, cancellationToken);
+        var tools = await ModelLoop.ListToolsAsync(context, Tools, cancellationToken);
         var binding = BindingFor(settings, request);
         var model = await adapters.ForAsync(context.TenantId, binding, cancellationToken);
         var loop = await ModelLoop.RunAsync(
@@ -57,7 +57,7 @@ internal sealed class ReviewingStep(TenantModelAdapters adapters, AiSettings set
             tools,
             MaxModelCalls,
             settings.MaxOutputTokensOf(binding),
-            (call, token) => DraftToolPolicy.AnswerAsync(context, State, _tools, application, draft, call, token),
+            (call, token) => DraftToolPolicy.AnswerAsync(context, State, Tools, application, draft, call, token),
             cancellationToken);
 
         // An answer cut off at the output limit, with no text or outside the review's shape is no verdict.
@@ -75,7 +75,7 @@ internal sealed class ReviewingStep(TenantModelAdapters adapters, AiSettings set
             : new AuthoringStepResult("fixing", "findings", Checks: stored, Messages: loop.Messages);
     }
 
-    private static string SystemText(string application, Guid draft, IReadOnlyList<string> checks) =>
+    internal static string SystemText(string application, Guid draft, IReadOnlyList<string> checks) =>
         $$"""
         You review a change to the application '{{application}}' that was made for the person who asked for it. The change is in the draft '{{draft:D}}'. You compare the draft with the request and the approved plan, and you change nothing.
 
@@ -105,6 +105,6 @@ internal sealed class ReviewingStep(TenantModelAdapters adapters, AiSettings set
             : "one entry { check, outcome, note } for each check of the plan, in order, with the check word for word. The checks are:\n"
                 + string.Join("\n", checks.Select((check, index) => $"  {index + 1}. {check}"));
 
-    private static string FirstMessage(AuthoringRequestToWork request) =>
+    internal static string FirstMessage(AuthoringRequestToWork request) =>
         "The request:\n" + request.Text + "\n\nThe approved plan:\n" + (request.Plan ?? "") + "\n\nThe latest check results:\n" + (request.LatestChecks ?? "none");
 }
