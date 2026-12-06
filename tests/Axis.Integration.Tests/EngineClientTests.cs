@@ -67,7 +67,7 @@ public sealed class EngineClientTests(NexKitEngineFixture engine) : IDisposable
     }
 
     // A new item that a person's request starts: the engine answers the working state and a runAgent action.
-    private static JsonObject StepRequest() => Parse("""
+    internal static JsonObject StepRequest() => Parse("""
         {
           "state": {
             "schemaVersion": 1, "revision": 1, "item": "42", "itemKind": "change", "state": "new", "change": null, "observed": null,
@@ -159,7 +159,7 @@ public sealed class EngineClientTests(NexKitEngineFixture engine) : IDisposable
         }
         """);
 
-    private static JsonObject SweepRequest() => Parse("""
+    internal static JsonObject SweepRequest() => Parse("""
         {
           "policies": { "maxParallel": 2, "priority": ["bug"] },
           "running": 2,

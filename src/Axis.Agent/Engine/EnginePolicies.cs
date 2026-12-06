@@ -1,0 +1,58 @@
+using System.Text.Json.Nodes;
+
+namespace Axis.Agent.Engine;
+
+/// <summary>
+/// Axis's policies as protocol 1.1 of NexKit's engine reads them, see <c>docs/reference/authoring-request-engine.md#axiss-policies</c>.
+/// A policy that the page does not name, such as <c>conflictRounds</c>, is left out and keeps the engine's default.
+/// </summary>
+public static class EnginePolicies
+{
+    /// <summary>
+    /// The policies that go with each <c>step</c> of a request, see <c>docs/reference/authoring-requests.md#accepting</c>. <c>accept</c> is
+    /// <c>autoWhenPassed</c> only when the application allows auto-accept and the request asked for it. The agent accepts only then, so
+    /// <c>conflicts</c> is <c>redo</c>, which makes the change again on a new draft. Otherwise the author accepts, and <c>conflicts</c> is
+    /// <c>person</c>. The budgets are those of <c>docs/reference/authoring-requests.md#budgets</c>, for the whole request.
+    /// </summary>
+    /// <param name="settings">The <c>Ai</c> settings, which give the fix rounds, the token budget and the time limit.</param>
+    /// <param name="applicationAllowsAutoAccept">Whether the application's auto-accept setting is on.</param>
+    /// <param name="requestAsksAutoAccept">Whether the request asked for auto-accept when it was sent.</param>
+    public static JsonObject Step(AiSettings settings, bool applicationAllowsAutoAccept, bool requestAsksAutoAccept)
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+
+        var agentAccepts = applicationAllowsAutoAccept && requestAsksAutoAccept;
+        return new JsonObject
+        {
+            ["planApproval"] = "person",
+            ["answers"] = "never",
+            ["reviewAfterFailingChecks"] = "onlyAfterPassing",
+            ["accept"] = agentAccepts ? "autoWhenPassed" : "person",
+            ["fixRounds"] = settings.FixRounds,
+            ["budgets"] = new JsonObject
+            {
+                // `item` limits one request across all its stages and rounds, in whole seconds, at least 1.
+                ["item"] = new JsonObject
+                {
+                    ["tokens"] = settings.RequestTokenBudget,
+                    ["seconds"] = Math.Max(1L, (long)Math.Ceiling(settings.RequestTimeout.TotalSeconds)),
+                },
+            },
+            ["whenRoundsRunOut"] = "failed",
+            ["conflicts"] = agentAccepts ? "redo" : "person",
+            ["splits"] = true,
+            ["parentEnd"] = "whenPartAccepted",
+            ["afterFailure"] = "person",
+        };
+    }
+
+    /// <summary>
+    /// The policies of a <c>sweep</c>: <c>maxParallel</c> is the steps of one turn, and <c>priority</c> is empty, because every tenant has
+    /// the same share, see <see cref="AgentFairShare"/>.
+    /// </summary>
+    public static JsonObject Sweep() => new()
+    {
+        ["maxParallel"] = AgentFairShare.StepsPerTurn,
+        ["priority"] = new JsonArray(),
+    };
+}
