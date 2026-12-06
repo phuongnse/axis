@@ -88,7 +88,8 @@ What each kind does:
   the snapshot shows what the author sent.
 - **`validate`.** The publisher first runs the contract scenarios of the pinned modules. It then runs
   every activation check against the tenant inside a transaction that it rolls back, and returns the
-  codes of [startup activation](host-settings.md#startup-activation), including the checks that the
+  codes of [startup activation](host-settings.md#startup-activation) and the `AXC0397` warning for a field
+  with no label, including the checks that the
   in-memory diagnostics skip: bindings, name and site path conflicts, and storage changes. It stores no
   release and changes nothing, and ends `succeeded` when there is no error.
 - **`publish`.** The publisher first runs the contract scenarios, as for `validate`. A failing one ends

@@ -40,9 +40,10 @@ depend on its kind. An entity looks like this:
   release on, each resource kind has a format version, and Axis ships converters that rewrite older
   module, application and layer files, so the engines hold no compatibility code.
 - **Labels** always come from text resources.
-- **A field with no label** _(planned, #5049)_. Validate warns at the field, "This field has no label, so people see its name",
-  because a form shows the name in place of a label. It is a warning and not an error, so an application that runs today
-  keeps running. The designer asks for a label on a field it adds or opens.
+- **A field with no label.** Studio's diagnostics and a validate request warn at the field (`AXC0397`), "This field has no
+  label, so people see its name", because a form shows the name in place of a label. It is a warning and not an error, so
+  an application that runs today keeps running. Publish and startup activation do not report it, and neither does a field
+  of a pinned module, which an author cannot edit. The designer asks for a label on a field it adds or opens.
 - **A process's `title`.** A `process` has a required `title`, a text resource like a site's
   and a page's, which names the process to people everywhere. Its key joins the `AXC0028` check, and a
   missing `title` is `AXC0004`.

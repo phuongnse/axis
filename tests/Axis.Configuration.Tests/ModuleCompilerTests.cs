@@ -1294,6 +1294,18 @@ public sealed class ModuleCompilerTests
     }
 
     [Fact]
+    public void A_field_of_a_pinned_module_has_no_label_warning_even_when_warnings_are_asked_for()
+    {
+        var (modules, folder) = ModuleValidationApplication("IsPositive(value)");
+        using var _ = modules;
+        using var __ = folder;
+
+        var result = ApplicationCompiler.Compile(folder.Path, null, ModuleCatalog.Load(modules.Path).Modules, authoringWarnings: true);
+
+        Assert.Empty(result.Diagnostics);
+    }
+
+    [Fact]
     public void A_module_validation_that_calls_an_application_rule_is_reported_in_the_module_file()
     {
         var (modules, folder) = ModuleValidationApplication(

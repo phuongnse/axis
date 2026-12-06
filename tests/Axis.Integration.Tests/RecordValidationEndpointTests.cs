@@ -8,7 +8,7 @@ namespace Axis.Integration.Tests;
 /// <summary>
 /// The validations of the RecordsApp fixture: an item's quantity is positive, its price is not
 /// negative, a closed item is not active, and a part name does not start with a space. A
-/// ticket's due time is in the future.
+/// ticket's due time is in the future and its code differs from its title, a validation with no field.
 /// </summary>
 public sealed class RecordValidationEndpointTests(RecordApiFixture fixture) : IClassFixture<RecordApiFixture>
 {
@@ -127,6 +127,19 @@ public sealed class RecordValidationEndpointTests(RecordApiFixture fixture) : IC
         using var acceptedResponse = await fixture.Client.SendAsync(accepted, CancellationToken);
         Assert.Equal(HttpStatusCode.Created, acceptedResponse.StatusCode);
         Assert.Equal(1, (await fixture.TableShapeAsync(TenantA, "Ticket")).RowCount);
+    }
+
+    [Fact]
+    public async Task Validation_with_no_field_refuses_the_record_at_values_and_writes_nothing()
+    {
+        await fixture.ResetAsync();
+
+        using var request = Request(HttpMethod.Post, Tickets, HostA, """{ "values": { "title": "Same", "code": "Same" } }""");
+        using var response = await fixture.Client.SendAsync(request, CancellationToken);
+
+        using var problem = await ReadProblemAsync(response, HttpStatusCode.BadRequest);
+        Assert.Equal([("/values", "ticket.codeNotTitle")], Errors(problem));
+        Assert.Equal(0, (await fixture.TableShapeAsync(TenantA, "Ticket")).RowCount);
     }
 
     private async Task<string> CreateItemAsync(string values)

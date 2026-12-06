@@ -590,7 +590,8 @@ references is saved, and the diagnostics list the broken references.
   [extension packages](declaring-packages.md#declaring-packages-in-an-application) and
   [modules](modules-and-templates.md#modules). No database is touched.
 - **Shape.** The codes, severities and fields are those of
-  [startup activation](host-settings.md#startup-activation). Each diagnostic is
+  [startup activation](host-settings.md#startup-activation), and the diagnostics also give the `AXC0397`
+  warning for a field with no label, which startup activation does not report. Each diagnostic is
   `{ code, severity, message, file, path, resourceId }`. `severity` is `error` or `warning`.
   `resourceId` is the lower-case id of the resource, or `null` when the problem concerns a whole file
   or the whole folder. The diagnostic of a refused package `build` also has `line` and `column`, counted from 1,

@@ -529,7 +529,7 @@ internal sealed class Publisher(
             builtFiles = built.Files;
         }
 
-        return await ReleaseCompiler.CompileAsync(files, configuration, settings.Packages.Versions, settings.Modules.Modules, ApplicationCompiler.DefaultMaxFileSize, settings.ApplicationPackages, builtFiles, CancellationToken.None);
+        return await ReleaseCompiler.CompileAsync(files, configuration, settings.Packages.Versions, settings.Modules.Modules, ApplicationCompiler.DefaultMaxFileSize, settings.ApplicationPackages, builtFiles, cancellationToken: CancellationToken.None);
     }
 
     private async Task RunRequestCoreAsync(
@@ -609,7 +609,7 @@ internal sealed class Publisher(
                 tenant.Bindings,
                 files is null
                     ? null
-                    : configuration => ReleaseCompiler.CompileAsync(files, configuration, settings.Packages.Versions, settings.Modules.Modules, ApplicationCompiler.DefaultMaxFileSize, settings.ApplicationPackages, CancellationToken.None),
+                    : configuration => ReleaseCompiler.CompileAsync(files, configuration, settings.Packages.Versions, settings.Modules.Modules, ApplicationCompiler.DefaultMaxFileSize, settings.ApplicationPackages, authoringWarnings: true, cancellationToken: CancellationToken.None),
                 diagnostics,
                 contracts: () => activation.ContractsAsync(tenant.Id, scenarioServer, files, settings.Packages, settings.Modules, diagnostics, scenarioResults, testLimit, settings.ApplicationPackages));
             await StopRenewalAsync(renewing, renewal);
@@ -941,7 +941,7 @@ internal sealed class Publisher(
             tenant.SchemaVersion,
             connections,
             tenant.Bindings,
-            configuration => ReleaseCompiler.CompileAsync(files, configuration, settings.Packages.Versions, settings.Modules.Modules, ApplicationCompiler.DefaultMaxFileSize, settings.ApplicationPackages, CancellationToken.None),
+            configuration => ReleaseCompiler.CompileAsync(files, configuration, settings.Packages.Versions, settings.Modules.Modules, ApplicationCompiler.DefaultMaxFileSize, settings.ApplicationPackages, cancellationToken: CancellationToken.None),
             diagnostics,
             contracts: () => activation.ContractsAsync(tenant.Id, scenarioServer, files, settings.Packages, settings.Modules, diagnostics, scenarioResults, testLimit, settings.ApplicationPackages));
         if (!valid)

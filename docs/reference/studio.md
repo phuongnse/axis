@@ -89,7 +89,7 @@ diagnostics as its kind allows. Where the dialogs open, and which kinds they off
   pointers of its empty references. A Vitest test checks each against its bundled schema, so a schema
   with no starter fails, the manifest, the contract and the layer aside, and every error must be at a
   listed pointer. A server test sends each starter through the create route and checks that its
-  diagnostics are at the listed pointers only.
+  diagnostics are at the listed pointers only, apart from the `AXC0397` warning for a field with no label.
 - **A new text resource** copies every key and text of the default locale of the first site in file
   order, or of `en` when there is no site, so every label still resolves while the author translates.
   Its name is `Texts` and the locale, such as `TextsVi` for `vi` and `TextsPtBr` for `pt-BR`.

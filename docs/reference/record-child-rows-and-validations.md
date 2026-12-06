@@ -107,8 +107,10 @@ other key is reported in the same response. The message is the validation's
 text key, and the client shows the text in the user's locale. The client gets
 validation as the user types from the [form state endpoint](record-form-state.md#form-state).
 
-- **A validation of the whole record** _(planned, #5049)_. A validation with no `field` holds for the record. Its failure is
-  keyed `/values`, and the form shows its message at the top of the form, above its fields.
+- **A validation of the whole record.** A validation with no `field` holds for the record. Its failure is
+  keyed `/values`, and the form shows its message at the top of the form, above its fields. On a child entity, it holds
+  for one row and is keyed at the row's pointer, such as `/values/lines/1`, so the message says which row broke the rule.
+  The form shows that key at the top of the form too, as it shows any message that is not tied to a field.
 
 A run-time error in an expression, or a computed value that does not fit its
 field, such as one with more fraction digits than `scale`, rejects the write

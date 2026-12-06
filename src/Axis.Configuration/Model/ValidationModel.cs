@@ -7,7 +7,7 @@ namespace Axis.Configuration.Model;
 
 /// <summary>
 /// A compiled validation rule: its boolean expression parsed and checked against the entity's
-/// fields, the text whose key is the message of a failure, and the field a failure is reported on.
+/// fields, the text whose key is the message of a failure, and the field a failure is reported on, if it has one.
 /// </summary>
 public sealed record ValidationModel
 {
@@ -21,19 +21,18 @@ public sealed record ValidationModel
 
     public required TextReference Message { get; init; }
 
-    /// <summary>The declared name of the field a failure is reported on.</summary>
-    public required string Field { get; init; }
+    /// <summary>The declared name of the field a failure is reported on, null for a validation of the whole record.</summary>
+    public string? Field { get; init; }
 
     /// <summary>
     /// Parses <paramref name="expression"/> and checks it as a boolean over <paramref name="scope"/>.
     /// The compiler reports every problem first, so a problem here throws <see cref="ArgumentException"/>.
     /// </summary>
-    public static ValidationModel Compile(string expression, ExpressionScope scope, TextReference message, string field)
+    public static ValidationModel Compile(string expression, ExpressionScope scope, TextReference message, string? field)
     {
         ArgumentNullException.ThrowIfNull(expression);
         ArgumentNullException.ThrowIfNull(scope);
         ArgumentNullException.ThrowIfNull(message);
-        ArgumentNullException.ThrowIfNull(field);
 
         var parsed = ExpressionParser.Parse(expression);
         if (!parsed.Succeeded)

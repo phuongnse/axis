@@ -79,11 +79,12 @@ compile, given that rule. A module entity's validation calls the rules of its ow
   - `expression`, which must be boolean.
   - `message`, a label that is checked like other labels (`AXC0028`). Its text key is the message of
     a failure.
-  - `field`, which names a field of the same entity, ignoring letter case. A name that matches no
-    field is `AXC0052` at `/validations/{i}/field`. A failure shows the message at that field, and
-    is reported at `/values/<field>`.
-  - **A validation of the whole record** _(planned, #5049)_. `field` is optional. With none, the
-    validation holds for the whole record, and its failure is reported at `/values`.
+  - `field`, which is optional and names a field of the same entity, ignoring letter case. A name
+    that matches no field is `AXC0052` at `/validations/{i}/field`. A failure shows the message at
+    that field, and is reported at `/values/<field>`.
+  - **A validation of the whole record.** With no `field`, the validation holds for the whole
+    record, `AXC0052` is not reported, and its failure is reported at `/values`. On a child entity,
+    the key is the row's pointer, such as `/values/lines/1`.
 
   The expression reads the entity's own fields by name, and can call named rules. It can also
   aggregate over the entity's child collections, such as `count(lineItems) >= 1`. An aggregate reads
