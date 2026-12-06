@@ -129,7 +129,7 @@ export function TenantPackageRunnersSection() {
 /**
  * Proposed: The Add runner dialog, see #3979. Step 1 asks for the runner's name in a medium form dialog; only Create
  * sends `POST /api/tenant/package-runners`. On `201`, it switches in place to show the client ID and the one-time
- * client secret with copy buttons and a warning that the secret is not shown again, and `maskClosable` is off so an
+ * client secret with copy buttons and a warning that the secret is not shown again, and `mask.closable` is off so an
  * outside click cannot discard the secret. Closing unmounts the dialog and drops the secret from state.
  */
 function AddPackageRunnerDialog({ onAdded, onClose }: { onAdded: () => void; onClose: () => void }) {
@@ -165,7 +165,7 @@ function AddPackageRunnerDialog({ onAdded, onClose }: { onAdded: () => void; onC
       data-testid="package-runner-add-dialog"
       width={size.dialog.medium}
       title={t(created ? 'shell.users.packageRunners.createdTitle' : 'shell.users.packageRunners.addTitle')}
-      maskClosable={created === null}
+      mask={{ closable: created === null }}
       onCancel={onClose}
       footer={
         created ? (
