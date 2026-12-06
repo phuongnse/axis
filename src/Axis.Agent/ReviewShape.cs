@@ -298,7 +298,7 @@ public static class ReviewShape
 
         for (var index = 0; index < array.Count; index++)
         {
-            if (array[index] is not JsonObject entry || entry.Count != 3
+            if (array[index] is not JsonObject entry || entry.Count != 3 || entry.Any(pair => pair.Key != key && pair.Key != "outcome" && pair.Key != "note")
                 || entry[key] is not JsonValue given || !given.TryGetValue<string>(out var text) || !string.Equals(text, expected[index], StringComparison.Ordinal))
             {
                 error = $"Entry {index + 1} of the {name} must be {{ {key}, outcome, note }} with the {key} \"{expected[index]}\" word for word.";

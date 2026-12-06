@@ -195,6 +195,24 @@ public sealed class ReviewShapeTests
         Assert.Contains("outcome", error);
     }
 
+    [Theory]
+    [InlineData("criteria", "check")]
+    [InlineData("checklist", "item")]
+    public void A_met_entry_with_an_unknown_property_instead_of_a_note_is_refused(string name, string key)
+    {
+        Assert.False(
+            Read(
+                Answer(answer =>
+                {
+                    var entry = (JsonObject)answer[name]![0]!;
+                    var text = (string)entry[key]!;
+                    answer[name]![0] = new JsonObject { [key] = text, ["outcome"] = "met", ["notes"] = "x" };
+                }),
+                out _,
+                out var error));
+        Assert.Contains(name, error);
+    }
+
     [Fact]
     public void A_met_entry_with_a_note_is_refused()
     {
