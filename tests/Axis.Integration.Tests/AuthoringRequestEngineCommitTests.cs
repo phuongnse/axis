@@ -29,7 +29,7 @@ public sealed class AuthoringRequestEngineCommitTests(PostgreSqlFixture database
             0,
             Document("fixing", rounds: 2, input: 100, cached: 5, output: 20),
             [new EngineStepRow("check", Outcome: "failed", Tokens: 7)],
-            CancellationToken);
+            cancellationToken: CancellationToken);
 
         Assert.True(committed);
         // The caller's own transaction sees what the commit wrote.
@@ -57,7 +57,7 @@ public sealed class AuthoringRequestEngineCommitTests(PostgreSqlFixture database
         await using var transaction = await connection.BeginTransactionAsync(CancellationToken);
 
         Assert.True(await AuthoringRequestEngineCommits.CommitAsync(
-            connection, transaction, id, 0, Document("checking", rounds: 1, input: 10), [new EngineStepRow("work", Outcome: "passed")], CancellationToken));
+            connection, transaction, id, 0, Document("checking", rounds: 1, input: 10), [new EngineStepRow("work", Outcome: "passed")], cancellationToken: CancellationToken));
         await transaction.CommitAsync(CancellationToken);
 
         Assert.Equal("checking|1|1|10|false|1", await RowAsync(connectionString, id));
@@ -74,9 +74,9 @@ public sealed class AuthoringRequestEngineCommitTests(PostgreSqlFixture database
         await using var transaction = await connection.BeginTransactionAsync(CancellationToken);
 
         var stale = await AuthoringRequestEngineCommits.CommitAsync(
-            connection, transaction, id, 5, Document("failed", rounds: 3, input: 999), [new EngineStepRow("check")], CancellationToken);
+            connection, transaction, id, 5, Document("failed", rounds: 3, input: 999), [new EngineStepRow("check")], cancellationToken: CancellationToken);
         var unknown = await AuthoringRequestEngineCommits.CommitAsync(
-            connection, transaction, Guid.NewGuid(), 0, Document("working"), [new EngineStepRow("work")], CancellationToken);
+            connection, transaction, Guid.NewGuid(), 0, Document("working"), [new EngineStepRow("work")], cancellationToken: CancellationToken);
         await transaction.CommitAsync(CancellationToken);
 
         Assert.False(stale);
@@ -95,13 +95,44 @@ public sealed class AuthoringRequestEngineCommitTests(PostgreSqlFixture database
         await using var transaction = await connection.BeginTransactionAsync(CancellationToken);
 
         await Assert.ThrowsAsync<ArgumentException>(() => AuthoringRequestEngineCommits.CommitAsync(
-            connection, transaction, id, 0, Document("unknown"), [new EngineStepRow("work")], CancellationToken));
+            connection, transaction, id, 0, Document("unknown"), [new EngineStepRow("work")], cancellationToken: CancellationToken));
         await Assert.ThrowsAsync<ArgumentException>(() => AuthoringRequestEngineCommits.CommitAsync(
-            connection, transaction, id, 0, "{", [new EngineStepRow("work")], CancellationToken));
+            connection, transaction, id, 0, "{", [new EngineStepRow("work")], cancellationToken: CancellationToken));
         await transaction.CommitAsync(CancellationToken);
 
         Assert.Equal(before, await RowAsync(connectionString, id));
     }
+
+    [Fact]
+    public async Task A_commit_with_a_plan_and_a_title_writes_both_and_a_stale_commit_or_one_without_them_leaves_them_as_they_were()
+    {
+        var connectionString = await MigratedDatabaseAsync();
+        var id = await InsertRequestAsync(connectionString);
+        await using var connection = new NpgsqlConnection(PostgreSqlServer.RuntimeConnectionString(connectionString));
+        await connection.OpenAsync(CancellationToken);
+
+        Assert.True(await CommitAsync(connection, id, 0, "awaitingApproval", """{"summary":"One plan."}""", "A title"));
+        Assert.Equal("""A title|{"summary": "One plan."}""", await PlanAsync(connectionString, id));
+
+        Assert.False(await CommitAsync(connection, id, 0, "awaitingApproval", """{"summary":"Another plan."}""", "Another title"));
+        Assert.Equal("""A title|{"summary": "One plan."}""", await PlanAsync(connectionString, id));
+
+        Assert.True(await CommitAsync(connection, id, 1, "working", plan: null, title: null));
+        Assert.Equal("""A title|{"summary": "One plan."}""", await PlanAsync(connectionString, id));
+    }
+
+    private static async Task<bool> CommitAsync(NpgsqlConnection connection, Guid id, long revision, string state, string? plan, string? title)
+    {
+        await using var transaction = await connection.BeginTransactionAsync(CancellationToken);
+        var committed = await AuthoringRequestEngineCommits.CommitAsync(
+            connection, transaction, id, revision, Document(state), [], plan, title, CancellationToken);
+        await transaction.CommitAsync(CancellationToken);
+        return committed;
+    }
+
+    private static async Task<string> PlanAsync(string connectionString, Guid id) =>
+        (string)(await PostgreSqlServer.AdminScalarAsync(
+            connectionString, $"SELECT title || '|' || plan::text FROM axis.authoring_requests WHERE id = '{id}'", CancellationToken))!;
 
     // An engine state document with the parts that a commit reads.
     private static string Document(string state, int rounds = 0, long input = 0, long cached = 0, long output = 0) =>

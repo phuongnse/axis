@@ -39,10 +39,13 @@ public static class AuthoringRequestEngineCommits
     /// <c>docs/reference/authoring-request-engine.md#states</c> maps it, the <c>round</c> its <c>rounds.started</c> and the <c>tokens</c> the sum of its
     /// <c>used.tokens</c> <c>input</c>, <c>cached</c> and <c>output</c>. A commit that leaves the request in <c>accepted</c>, <c>noChange</c>, <c>dropped</c> or
     /// <c>failed</c> also sets <c>finished_at</c>, when it has none, and erases the refresh token. The revision fences the commit, not <c>claimed_by</c>, so the claim
-    /// stays as it is. It answers <c>false</c> and writes no step row when the revision moved on or there is no such request. The transaction is neither committed nor
-    /// rolled back, so the caller commits on <c>true</c> and rolls back on <c>false</c>.
+    /// stays as it is. A commit that gives a <paramref name="plan"/> and a <paramref name="title"/>, the answer of a plan session, writes them in the same statement, and
+    /// any other commit leaves the stored ones as they are. It answers <c>false</c> and writes no step row, plan or title when the revision moved on or there is no such
+    /// request. The transaction is neither committed nor rolled back, so the caller commits on <c>true</c> and rolls back on <c>false</c>.
     /// </summary>
     /// <param name="steps">The step rows to insert after the existing ones, in this order.</param>
+    /// <param name="plan">The request's plan as JSON text, stored as <c>jsonb</c>, or <see langword="null"/> to leave the plan as it is.</param>
+    /// <param name="title">The request's title, or <see langword="null"/> to leave the title as it is.</param>
     /// <exception cref="ArgumentException">The document is not valid JSON, is over <see cref="MaxStateBytes"/> bytes, or has no <c>state</c> that the engine knows, no
     /// <c>rounds.started</c> or no <c>used.tokens</c> number. The database is not touched.</exception>
     public static async Task<bool> CommitAsync(
@@ -52,6 +55,8 @@ public static class AuthoringRequestEngineCommits
         long expectedRevision,
         string document,
         IReadOnlyList<EngineStepRow> steps,
+        string? plan = null,
+        string? title = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(connection);
@@ -62,7 +67,7 @@ public static class AuthoringRequestEngineCommits
         var canonical = Canonical(document);
         var derived = DeriveColumns(canonical);
 
-        if (!await WriteAsync(connection, transaction, requestId, expectedRevision, canonical, derived, cancellationToken))
+        if (!await WriteAsync(connection, transaction, requestId, expectedRevision, canonical, derived, plan, title, cancellationToken))
         {
             return false;
         }
@@ -116,7 +121,7 @@ public static class AuthoringRequestEngineCommits
         long expectedRevision,
         string canonical,
         CancellationToken cancellationToken)
-        => await WriteAsync(connection, transaction, requestId, expectedRevision, canonical, derived: null, cancellationToken);
+        => await WriteAsync(connection, transaction, requestId, expectedRevision, canonical, derived: null, plan: null, title: null, cancellationToken);
 
     /// <summary>The one insert of a step row, which the start of a step and <see cref="CommitAsync"/> share. The ordinal follows the request's last one.</summary>
     /// <returns>The id of the new step.</returns>
@@ -202,6 +207,8 @@ public static class AuthoringRequestEngineCommits
         long expectedRevision,
         string canonical,
         DerivedColumns? derived,
+        string? plan,
+        string? title,
         CancellationToken cancellationToken)
     {
         await using var command = new NpgsqlCommand(
@@ -215,7 +222,9 @@ public static class AuthoringRequestEngineCommits
                       round = @round,
                       tokens = @tokens,
                       finished_at = CASE WHEN @ends THEN coalesce(finished_at, now()) ELSE finished_at END,
-                      refresh_token = CASE WHEN @ends THEN NULL ELSE refresh_token END
+                      refresh_token = CASE WHEN @ends THEN NULL ELSE refresh_token END,
+                      plan = coalesce(@plan, plan),
+                      title = coalesce(@title, title)
                   WHERE id = @id AND engine_revision = @expected
                   """,
             connection,
@@ -229,6 +238,8 @@ public static class AuthoringRequestEngineCommits
             command.Parameters.AddWithValue("round", columns.Round);
             command.Parameters.AddWithValue("tokens", columns.Tokens);
             command.Parameters.AddWithValue("ends", columns.Ends);
+            command.Parameters.Add(new NpgsqlParameter("plan", NpgsqlDbType.Jsonb) { Value = (object?)plan ?? DBNull.Value });
+            command.Parameters.Add(new NpgsqlParameter("title", NpgsqlDbType.Text) { Value = (object?)title ?? DBNull.Value });
         }
 
         return await command.ExecuteNonQueryAsync(cancellationToken) > 0;

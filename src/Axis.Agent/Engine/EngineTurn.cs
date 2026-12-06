@@ -10,17 +10,21 @@ namespace Axis.Agent.Engine;
 /// The agent host's turn for a request that has an engine state document, see <c>docs/reference/authoring-request-engine.md#events</c> and
 /// <c>docs/reference/authoring-request-engine.md#actions</c>. It lists the tenant's open requests that have a document and no live claim, and keeps those whose next
 /// action it carries out now. It asks the engine's <c>sweep</c>, with <c>maxParallel</c> of the fair share, which one starts, and claims that one with a lease. It
-/// sends <c>tick</c> for a <c>wait</c> whose time has come and <c>actionStarted</c>, carries out the action with <see cref="EngineActions"/> under the lease
-/// renewal, sends <c>actionFinished</c> and frees the claim. Each answer of the engine is committed with its step row, see
-/// <see cref="AuthoringRequestStore.CommitEngineAnswerAsync"/>. A commit that finds the revision moved on stops the turn and frees the claim, with no retry, because the
-/// revision and not the claim fences the document. Any other failure after the claim leaves it to lapse, as the old loop does. A <c>runAgent</c> action is not carried out
-/// here, so such a request is not claimed, and nor is one whose action started already or whose <c>wait</c> has not come due.
+/// sends <c>tick</c> for a <c>wait</c> whose time has come and <c>actionStarted</c>, carries out the action under the lease renewal, sends <c>actionFinished</c> and frees
+/// the claim. A <c>runAgent</c> action runs a model session through <see cref="EngineRunner"/>, see <c>docs/reference/model-bindings.md#the-runner</c>. Its tokens are
+/// not added to the request as the session runs, because the commit derives <c>tokens</c> from the document. Every other action is carried out by
+/// <see cref="EngineActions"/>. Each answer of the engine is committed with its step row, see <see cref="AuthoringRequestStore.CommitEngineAnswerAsync"/>, and the
+/// <c>actionFinished</c> of a plan session also commits the request's plan and title. A commit that finds the revision moved on stops the turn and frees the claim,
+/// with no retry, because the revision and not the claim fences the document. Any other failure after the claim leaves it to lapse, as the old loop does. A request is
+/// not claimed when its action started already or its <c>wait</c> has not come due.
 /// </summary>
 public sealed partial class EngineTurn
 {
     private readonly AuthoringRequestStore _store;
     private readonly EngineClient _engine;
     private readonly EngineActions _actions;
+    private readonly EngineRunner _runner;
+    private readonly AuthoringStepContexts _contexts;
     private readonly AuthoringLease _lease;
     private readonly AuthoringLoopOptions _options;
     private readonly AiSettings _settings;
@@ -31,6 +35,8 @@ public sealed partial class EngineTurn
         AuthoringRequestStore store,
         EngineClient engine,
         EngineActions actions,
+        EngineRunner runner,
+        AuthoringStepContexts contexts,
         AuthoringLease lease,
         AuthoringLoopOptions options,
         AiSettings settings,
@@ -40,6 +46,8 @@ public sealed partial class EngineTurn
         _store = store;
         _engine = engine;
         _actions = actions;
+        _runner = runner;
+        _contexts = contexts;
         _lease = lease;
         _options = options;
         _settings = settings;
@@ -47,8 +55,8 @@ public sealed partial class EngineTurn
         _logger = logger;
     }
 
-    // The actions that need no model, which EngineActions carries out. The others are the runner's, or notices for a person, or are never asked for.
-    private static readonly string[] _carried = ["publish", "updateChange", "replaceChange", "runChecks", "accept", "close", "cancel", "wait"];
+    // The actions the turn carries out: runAgent through the runner, and the others through EngineActions. The rest are notices for a person, or are never asked for.
+    private static readonly string[] _carried = ["runAgent", "publish", "updateChange", "replaceChange", "runChecks", "accept", "close", "cancel", "wait"];
 
     // Actions that show a person something and stay pending beside the action that moves the request on.
     private static readonly string[] _notices = ["show", "needPerson"];
@@ -138,19 +146,21 @@ public sealed partial class EngineTurn
         var policies = EnginePolicies.Step(_settings.Engine, claimed.ApplicationAllowsAutoAccept, claimed.RequestAsksAutoAccept);
         try
         {
-            // Sends the event, and commits the engine's next document with the step rows. It answers false, and changes nothing, when the revision moved on.
-            async Task<bool> SendAsync(JsonObject @event, params EngineStepRow[] steps)
+            // Sends the event, and commits the engine's next document with the step rows, and with the plan and title of a plan session. It answers false, and changes
+            // nothing, when the revision moved on.
+            async Task<bool> SendAsync(JsonObject @event, IReadOnlyList<EngineStepRow>? steps = null, string? plan = null, string? title = null)
             {
+                steps ??= [];
                 var answer = await _engine.StepAsync(
                     new JsonObject { ["state"] = state.DeepClone(), ["event"] = @event, ["policies"] = policies.DeepClone() },
                     cancellationToken);
                 var next = answer["state"] as JsonObject ?? throw new EngineCallException("step", "The engine's 'step' call failed: the answer holds no state.");
-                if (steps.Length == 0 && JsonNode.DeepEquals(next, state))
+                if (steps.Count == 0 && plan is null && JsonNode.DeepEquals(next, state))
                 {
                     return true;
                 }
 
-                if (!await _store.CommitEngineAnswerAsync(tenantId, request.Id, revision, next.ToJsonString(), steps, cancellationToken))
+                if (!await _store.CommitEngineAnswerAsync(tenantId, request.Id, revision, next.ToJsonString(), steps, plan, title, cancellationToken))
                 {
                     return false;
                 }
@@ -172,7 +182,7 @@ public sealed partial class EngineTurn
                 action = NextAction(state, _time.GetUtcNow());
             }
 
-            // The claim was taken for an action, and the tick may have changed which one is next. A runAgent action is the next part's.
+            // The claim was taken for an action, and the tick may have changed which one is next.
             if (action is null)
             {
                 await ReleaseAsync(tenantId, request.Id, claimedBy, cancellationToken);
@@ -191,7 +201,7 @@ public sealed partial class EngineTurn
             if (outcome.Finished is not null)
             {
                 var steps = outcome.Step is { } step ? new[] { step } : [];
-                if (!await SendAsync(outcome.Finished, steps))
+                if (!await SendAsync(outcome.Finished, steps, outcome.Plan, outcome.Title))
                 {
                     await StopAsync(tenantId, request.Id, claimedBy, cancellationToken);
                     return;
@@ -217,13 +227,24 @@ public sealed partial class EngineTurn
     }
 
     // The renewal runs beside the action and cancels the action's token when the claim is gone, as the old loop's step does.
-    private async Task<EngineActionOutcome> RunActionAsync(string tenantId, AuthoringRequestToWork request, string claimedBy, JsonObject action, CancellationToken cancellationToken)
+    private async Task<Carried> RunActionAsync(string tenantId, AuthoringRequestToWork request, string claimedBy, JsonObject action, CancellationToken cancellationToken)
     {
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var renewal = _lease.KeepAsync(tenantId, request.Id, claimedBy, linked);
         try
         {
-            return await _actions.RunAsync(tenantId, request, claimedBy, action, linked.Token);
+            if (TextOf(action, "kind") != "runAgent")
+            {
+                var outcome = await _actions.RunAsync(tenantId, request, claimedBy, action, linked.Token);
+                return new Carried(outcome.Finished, outcome.Step, null, null);
+            }
+
+            // The commit derives tokens from the document, see docs/reference/authoring-request-engine.md#the-state-document, so the context adds none to the request.
+            var context = _contexts.Create(tenantId, request, claimedBy, (_, _) => Task.CompletedTask);
+            var answer = await _runner.RunAsync(action, context, linked.Token);
+            var stage = TextOf(action, "stage")!;
+            var plan = RunAgentSteps.PlanOf(stage, answer);
+            return new Carried(EngineEvents.ActionFinished(request.Id, action, answer.Result, _time.GetUtcNow()), RunAgentSteps.StepOf(stage, answer), plan?.Plan, plan?.Title);
         }
         finally
         {
@@ -231,6 +252,9 @@ public sealed partial class EngineTurn
             await renewal;
         }
     }
+
+    // What a carried-out action gives the turn: the actionFinished event, its step row, and the plan and title of a plan session.
+    private sealed record Carried(JsonObject? Finished, EngineStepRow? Step, string? Plan, string? Title);
 
     private async Task StopAsync(string tenantId, Guid requestId, string claimedBy, CancellationToken cancellationToken)
     {
@@ -248,7 +272,7 @@ public sealed partial class EngineTurn
 
     /// <summary>
     /// The action that the turn carries out next in the document, or null when there is none. It is the first pending action that is not a notice for a person. It must be one
-    /// that <see cref="EngineActions"/> carries out, must not have started already, which only a lapsed lease leaves behind, and a <c>wait</c> must have come due.
+    /// that the turn carries out, must not have started already, which only a lapsed lease leaves behind, and a <c>wait</c> must have come due.
     /// </summary>
     internal static JsonObject? NextAction(JsonObject document, DateTimeOffset now)
     {

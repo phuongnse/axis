@@ -12,7 +12,8 @@ namespace Axis.Integration.Tests;
 
 /// <summary>
 /// The agent host's engine turn against NexKit's real engine, see <c>docs/reference/authoring-request-engine.md#events</c>: a request whose <c>wait</c> has not come due
-/// is not claimed and nothing is written, and the first turn after its time ends the wait, with no old step registered.
+/// is not claimed and nothing is written, and the first turn after its time ends the wait, with no old step registered. The host has no MCP server to reach, so the turn that
+/// follows runs the implement session to a transient answer, and the engine asks for a wait before it runs again, see <c>docs/reference/model-bindings.md#the-runner</c>.
 /// </summary>
 public sealed class EngineTurnTests(PostgreSqlFixture database, NexKitEngineFixture engine) : IClassFixture<PostgreSqlFixture>, IDisposable
 {
@@ -71,17 +72,25 @@ public sealed class EngineTurnTests(PostgreSqlFixture database, NexKitEngineFixt
         await host.StartAsync(CancellationToken);
         var after = await WaitForAsync(
             () => StateOfAsync(connectionString, id),
-            // The turn commits the tick, actionStarted and actionFinished, and frees the claim last, so a free claim above revision 1 is the end of the turn.
-            state => !state.StartsWith("1|", StringComparison.Ordinal) && state.Contains("|true|", StringComparison.Ordinal),
-            "The host did not finish the wait.");
+            // The first turn commits the tick, actionStarted and actionFinished of the wait. The next turn runs the implement session, which writes its step row and ends
+            // transient, so the engine asks for a wait. That is the state in which nothing more runs until the wait is due.
+            state => state.Split('|')[2] == "1" && state.Contains("|true|", StringComparison.Ordinal),
+            "The host did not finish the wait and run the session after it.");
 
-        // The tick ended the wait and the wait action's actionFinished took it out of the pending list. The engine's next action is the model's, which the turn leaves.
+        // The tick ended the wait and the wait action's actionFinished took it out of the pending list. The engine's next action was the model's, which the turn ran.
+        // Its transient answer made the engine ask for a new wait and then the session again, so one wait is pending and the clock has not reached it.
         var stored = JsonNode.Parse((await store.ReadEngineStateAsync("a", id, CancellationToken))!.Document!)!;
-        Assert.Equal(["runAgent"], stored["pending"]!.AsArray().Select(action => action!["kind"]!.GetValue<string>()));
-        Assert.Empty(stored["waits"]!.AsArray());
+        Assert.Equal(["wait"], stored["pending"]!.AsArray().Select(action => action!["kind"]!.GetValue<string>()));
+        Assert.Single(stored["waits"]!.AsArray());
         var parts = after.Split('|');
-        Assert.True(long.Parse(parts[0], CultureInfo.InvariantCulture) >= 3, after);
-        Assert.Equal(["true", "0"], parts[1..3]);
+        Assert.True(long.Parse(parts[0], CultureInfo.InvariantCulture) >= 5, after);
+        Assert.Equal(["true", "1"], parts[1..3]);
+        Assert.Equal(
+            "work:unfinished",
+            await PostgreSqlServer.AdminScalarAsync(
+                connectionString,
+                $"SELECT string_agg(kind || ':' || coalesce(outcome, '-'), ',' ORDER BY ordinal) FROM axis.authoring_request_steps WHERE request_id = '{id}'",
+                CancellationToken));
         // The request that another host holds is left alone, whatever the clock says.
         Assert.Equal(heldBefore, await StateOfAsync(connectionString, held));
         await host.StopAsync(CancellationToken);

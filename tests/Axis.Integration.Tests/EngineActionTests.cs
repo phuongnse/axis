@@ -146,18 +146,18 @@ public sealed class EngineActionTests(KeycloakFixture keycloak, PostgreSqlFixtur
         var stepped = await EngineTestDocuments.ImplementedAsync(engineClient, id, DateTimeOffset.UtcNow, CancellationToken);
         Assert.Equal(["publish"], PendingKinds(stepped));
         var current = await store.ReadEngineStateAsync(Tenant, id, CancellationToken);
-        Assert.True(await store.CommitEngineAnswerAsync(Tenant, id, current!.Revision, stepped.ToJsonString(), [], CancellationToken));
+        Assert.True(await store.CommitEngineAnswerAsync(Tenant, id, current!.Revision, stepped.ToJsonString(), [], cancellationToken: CancellationToken));
 
-        // One action per turn: the publish, then runChecks. The third turn finds only the model's action, which it leaves, and claims nothing.
+        // One action per turn: the publish, then runChecks. The review session that follows is not run: the model is scripted with no answer, and the test stops here.
         var turns = new List<bool>();
-        for (var turnCount = 0; turnCount < 3; turnCount++)
+        for (var turnCount = 0; turnCount < 2; turnCount++)
         {
             turns.Add(await turn.RunTurnAsync(Tenant, CancellationToken));
         }
 
-        Assert.Equal([true, true, false], turns);
+        Assert.Equal([true, true], turns);
         var stored = JsonNode.Parse((await store.ReadEngineStateAsync(Tenant, id, CancellationToken))!.Document!)!.AsObject();
-        // The carried-out actions are gone from the pending list, and the engine asks for the review next.
+        // The carried-out actions are gone from the pending list, and the engine asks for the review next, which no turn has run.
         Assert.Equal(["runAgent"], PendingKinds(stored));
         Assert.Equal("reviewing", stored["state"]!.GetValue<string>());
         Assert.Equal(draft.ToString("D"), stored["change"]!["id"]!.GetValue<string>());
@@ -256,7 +256,7 @@ public sealed class EngineActionTests(KeycloakFixture keycloak, PostgreSqlFixtur
         var document = JsonNode.Parse(current!.Document!)!.AsObject();
         document["state"] = state;
         document["change"] = new JsonObject { ["id"] = draft.ToString("D"), ["version"] = "v1" };
-        Assert.True(await store.CommitEngineAnswerAsync(Tenant, id, current.Revision, document.ToJsonString(), steps, CancellationToken));
+        Assert.True(await store.CommitEngineAnswerAsync(Tenant, id, current.Revision, document.ToJsonString(), steps, cancellationToken: CancellationToken));
     }
 
     private static ModelAnswer[] ReadAndWrite() =>
