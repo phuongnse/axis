@@ -155,12 +155,12 @@ an accept, which [accepting](#accepting) describes.
   [paging and sorting](record-api.md#paging-and-sorting) defines them. The columns are `title` and `text`, which are text
   and which `search` looks in, `author`, which is text, and `sentAt`, which is a date. `state` is an enum column whose values
   are the state names, and it sorts in the order a request goes through its states. A filter on `state` reads `fixing` as
-  `working`, so its values are the other nine states. `author` is the author's display name from their profile, or their
+  `working`, so its values are the other states. `author` is the author's display name from their profile, or their
   user id when the profile has none. The order is newest first unless `sort` says otherwise. `search` keeps the requests
   whose `title` or `text` contains the text. The route answers `{ items, page, pageSize, totalCount }` through the
   [shared list query](shared-widgets.md#which-widget), and a parameter that is invalid is `400`, as
   [the revision list](authoring-revisions.md#list) answers.
-- **Filtering by the engine's states** _(planned for M35)_. The values of a filter on `state` also include `split`
+- **Filtering by the engine's states.** The values of a filter on `state` also include `split`
   and `noChange`, which sort after `accepted`, see [authoring requests on NexKit's engine](authoring-request-engine.md#states).
 - **Requesting changes.** Only the author of the request (`403` to anyone else) takes `{ comment }`
   of 1 to 2,000 characters. The route answers `409` unless the request is `ready`, and while the draft has an

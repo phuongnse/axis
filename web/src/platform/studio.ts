@@ -2075,6 +2075,8 @@ export type AuthoringRequestState =
   | 'fixing'
   | 'ready'
   | 'accepted'
+  | 'split'
+  | 'noChange'
   | 'dropped'
   | 'failed'
 

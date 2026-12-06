@@ -28,6 +28,8 @@ export const authoringRequestStates: Record<AuthoringRequestState, { word: strin
   reviewing: { word: 'shell.studio.aiRequest.state.reviewing', tone: 'neutral' },
   ready: { word: 'shell.studio.aiRequest.state.ready', tone: 'attention' },
   accepted: { word: 'shell.studio.aiRequest.state.accepted', tone: 'success' },
+  split: { word: 'shell.studio.aiRequest.state.split', tone: 'neutral' },
+  noChange: { word: 'shell.studio.aiRequest.state.noChange', tone: 'muted' },
   dropped: { word: 'shell.studio.aiRequest.state.dropped', tone: 'muted' },
   failed: { word: 'shell.studio.aiRequest.state.failed', tone: 'danger' },
 }
@@ -37,6 +39,7 @@ export const endedAuthoringRequestStates: ReadonlySet<AuthoringRequestState> = n
   'awaitingApproval',
   'ready',
   'accepted',
+  'noChange',
   'dropped',
   'failed',
 ])

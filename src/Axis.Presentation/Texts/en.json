@@ -2711,6 +2711,8 @@
   "shell.studio.aiRequest.state.reviewing": "Reviewing",
   "shell.studio.aiRequest.state.ready": "Ready",
   "shell.studio.aiRequest.state.accepted": "Accepted",
+  "shell.studio.aiRequest.state.split": "Split",
+  "shell.studio.aiRequest.state.noChange": "No change needed",
   "shell.studio.aiRequest.state.dropped": "Dropped",
   "shell.studio.aiRequest.state.failed": "Failed",
   "shell.studio.aiRequests.title": "AI requests",

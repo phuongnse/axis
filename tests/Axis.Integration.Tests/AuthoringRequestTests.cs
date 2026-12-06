@@ -575,6 +575,44 @@ public sealed class AuthoringRequestTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task The_list_filters_by_split_and_noChange_sorts_them_after_accepted_and_answers_400_for_an_unknown_state()
+    {
+        using var folder = StudioPublishTests.NewFolder();
+        var connectionString = await _database.CreateDatabaseAsync("authoring_requests_states", CancellationToken);
+        await using var factory = NewFactory(folder.Path, connectionString);
+        using var author = factory.CreateClient().SignedInAs("author");
+
+        var dropped = await SendRequestAsync(author);
+        var noChange = await SendRequestAsync(author);
+        var split = await SendRequestAsync(author);
+        var accepted = await SendRequestAsync(author);
+        await SetStateAsync(connectionString, dropped, "dropped");
+        await SetStateAsync(connectionString, noChange, "noChange");
+        await SetStateAsync(connectionString, split, "split");
+        await SetStateAsync(connectionString, accepted, "accepted");
+
+        static string[] Ids(JsonDocument document) =>
+            document.RootElement.GetProperty("items").EnumerateArray().Select(item => item.GetProperty("id").GetString()!).ToArray();
+
+        foreach (var (state, id) in new[] { ("split", split), ("noChange", noChange) })
+        {
+            var filter = Uri.EscapeDataString($$"""{"all":[{"field":"state","op":"eq","value":"{{state}}"}]}""");
+            using var filtered = await StudioPublishTests.GetJsonAsync(author, $"{Url}?filter={filter}", Host);
+            Assert.Equal(new[] { id }, Ids(filtered));
+        }
+
+        // The states sort in the order a request goes through them: accepted, split, noChange, dropped.
+        using (var ascending = await StudioPublishTests.GetJsonAsync(author, $"{Url}?sort=state", Host))
+        {
+            Assert.Equal(new[] { accepted, split, noChange, dropped }, Ids(ascending));
+        }
+
+        var unknown = Uri.EscapeDataString("""{"all":[{"field":"state","op":"eq","value":"nope"}]}""");
+        using var refused = await StudioPublishTests.SendAsync(author, HttpMethod.Get, $"{Url}?filter={unknown}", Host);
+        Assert.Equal(HttpStatusCode.BadRequest, refused.StatusCode);
+    }
+
+    [Fact]
     public async Task A_stored_refresh_token_is_encrypted_never_answered_and_erased_by_a_drop()
     {
         const string token = "refresh-token-of-the-author-7f3a9c";
