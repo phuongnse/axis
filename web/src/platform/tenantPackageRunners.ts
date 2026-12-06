@@ -57,3 +57,15 @@ export async function createTenantPackageRunner(name: string): Promise<CreatePac
   }
   return { kind: 'failed' }
 }
+
+/**
+ * Revokes a customer-hosted package runner. `204` means revoked and its realm client deleted; `502` means the revoke
+ * is stored but deleting the realm client failed, so repeating the call finishes it.
+ */
+export async function revokeTenantPackageRunner(id: string): Promise<'ok' | 'notFinished' | 'failed'> {
+  const response = await apiFetch(`/api/tenant/package-runners/${encodeURIComponent(id)}/revoke`, { method: 'POST' })
+  if (response.status === 204) {
+    return 'ok'
+  }
+  return response.status === 502 ? 'notFinished' : 'failed'
+}

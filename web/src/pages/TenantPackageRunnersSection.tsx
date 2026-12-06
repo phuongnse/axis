@@ -9,11 +9,13 @@ import { AxisTable, type AxisColumn } from '../platform/AxisTable'
 import { CopyableValue } from '../platform/CopyableValue'
 import { DialogFooter } from '../platform/DialogFooter'
 import { EventTime } from '../platform/EventTime'
+import { FilledText } from '../platform/FilledText'
 import { assignLocation } from '../platform/navigation'
 import { SectionPart } from '../platform/SectionParts'
 import {
   createTenantPackageRunner,
   fetchTenantPackageRunners,
+  revokeTenantPackageRunner,
   type CreatedPackageRunner,
   type TenantPackageRunner,
 } from '../platform/tenantPackageRunners'
@@ -35,6 +37,7 @@ export function TenantPackageRunnersSection() {
   const [runners, setRunners] = useState<TenantPackageRunner[] | null>(null)
   const [reload, setReload] = useState(0)
   const [adding, setAdding] = useState(false)
+  const [revoking, setRevoking] = useState<TenantPackageRunner | null>(null)
 
   useEffect(() => {
     const controller = new AbortController()
@@ -110,18 +113,29 @@ export function TenantPackageRunnersSection() {
         columns={columns}
         rowActions={{
           configured: 1,
-          actions: () => [
+          actions: (runner) => [
             {
               key: 'revoke',
               labelKey: 'shell.users.packageRunners.revoke',
               meaning: 'revoke',
-              onClick: () => {},
+              attributes: { 'data-testid': 'package-runner-revoke' },
+              onClick: () => setRevoking(runner),
             },
           ],
         }}
       />
       {adding && (
         <AddPackageRunnerDialog onAdded={() => setReload((count) => count + 1)} onClose={() => setAdding(false)} />
+      )}
+      {revoking && (
+        <RevokePackageRunnerDialog
+          runner={revoking}
+          onRevoked={() => {
+            setRevoking(null)
+            setReload((count) => count + 1)
+          }}
+          onClose={() => setRevoking(null)}
+        />
       )}
     </SectionPart>
   )
@@ -268,6 +282,83 @@ function AddPackageRunnerDialog({ onAdded, onClose }: { onAdded: () => void; onC
           </AxisField>
         </AxisForm>
       )}
+    </Modal>
+  )
+}
+
+/**
+ * Proposed: The Revoke confirmation dialog, see #3979 and docs/reference/platform-pages.md#package-runners. Only the
+ * confirmation's destructive Revoke button sends `POST /api/tenant/package-runners/{id}/revoke`. On `502` or failure,
+ * the dialog stays open with an error alert first in its body so repeating Revoke finishes deleting the realm client.
+ */
+function RevokePackageRunnerDialog({
+  runner,
+  onRevoked,
+  onClose,
+}: {
+  runner: TenantPackageRunner
+  onRevoked: () => void
+  onClose: () => void
+}) {
+  const t = useText()
+  const { size, spacing } = useDesignTokens()
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState<'notFinished' | 'failed' | null>(null)
+
+  async function revoke() {
+    setBusy(true)
+    setProblem(null)
+    try {
+      const result = await revokeTenantPackageRunner(runner.id)
+      if (result === 'ok') {
+        onRevoked()
+      } else {
+        setProblem(result)
+      }
+    } catch (error: unknown) {
+      console.warn('Revoking the package runner failed', error)
+      setProblem('failed')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Modal
+      open
+      data-testid="package-runner-revoke-dialog"
+      width={size.dialog.small}
+      title={t('shell.users.packageRunners.revokeConfirm')}
+      footer={
+        <DialogFooter
+          destructive
+          finishText={t('shell.users.packageRunners.revokeOk')}
+          cancelText={t('shell.users.roles.cancel')}
+          finishing={busy}
+          finishTestId="package-runner-revoke-finish"
+          onFinish={() => void revoke()}
+          onCancel={onClose}
+        />
+      }
+      onCancel={onClose}
+    >
+      {problem !== null && (
+        <div style={{ marginBottom: spacing.md }}>
+          <AxisAlert
+            data-testid="package-runner-revoke-error"
+            kind="error"
+            message={t(
+              problem === 'notFinished'
+                ? 'shell.users.packageRunners.revokeNotFinished'
+                : 'shell.users.packageRunners.revokeFailed',
+            )}
+          />
+        </div>
+      )}
+      <FilledText
+        text={t('shell.users.packageRunners.revokeEffect')}
+        parts={{ name: <strong>{runner.name}</strong> }}
+      />
     </Modal>
   )
 }

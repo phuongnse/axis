@@ -244,10 +244,20 @@ function packageRunnersState(
   draw: () => ReactNode = () => <ShellPreview />,
 ): PreviewState {
   let items = [...initial]
+  const revokeRoutes: Record<string, FixtureRoute> = Object.fromEntries(
+    [...initial, { id: createdPackageRunner.id }].map((runner) => [
+      `/api/tenant/package-runners/${runner.id}/revoke`,
+      () => {
+        items = items.filter((entry) => entry.id !== runner.id)
+        return new Response(null, { status: 204 })
+      },
+    ]),
+  )
   return {
     caption,
     draw,
     fixtures: {
+      ...revokeRoutes,
       '/api/tenant/package-runners': (init) => {
         if (init?.method === 'POST') {
           const parsed = typeof init.body === 'string' ? (JSON.parse(init.body) as { name?: string }) : {}
@@ -532,6 +542,11 @@ export const previews: Record<string, readonly PreviewState[]> = {
             <ShellPreview />
           </ClickOnMount>
         </TypedOnMount>
+      </ClickOnMount>
+    )),
+    packageRunnersState('Revoke package runner', tenantPackageRunners, () => (
+      <ClickOnMount selector='[data-testid="package-runner-revoke"]'>
+        <ShellPreview />
       </ClickOnMount>
     )),
     {
