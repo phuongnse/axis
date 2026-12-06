@@ -194,6 +194,70 @@ public sealed class AuthoringRequestEngineRouteTests(PostgreSqlFixture database,
         Assert.Equal("awaitingApproval", await StringAsync(connectionString, $"SELECT state FROM axis.authoring_requests WHERE id = '{id}'"));
     }
 
+    [Fact]
+    public async Task A_request_without_a_document_moves_as_before_and_its_engine_state_stays_null()
+    {
+        using var folder = StudioPublishTests.NewFolder();
+        var connectionString = await database.CreateDatabaseAsync("engine_routes_no_document", CancellationToken);
+        await using var factory = await NewFactoryAsync(folder.Path, connectionString);
+        using var author = factory.CreateClient().SignedInAs("author");
+        var approved = await StoreAsync(author, connectionString, "awaitingApproval", document: false);
+        var changed = await StoreAsync(author, connectionString, "awaitingApproval", document: false);
+
+        using var approve = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{approved}/approve", Host);
+        using var changePlan = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{changed}/change-plan", Host, Comment);
+
+        Assert.Equal(HttpStatusCode.OK, approve.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, changePlan.StatusCode);
+        Assert.Equal("working", await StateAsync(connectionString, approved));
+        Assert.Equal(1L, await ScalarAsync(connectionString, $"SELECT count(*) FROM axis.authoring_requests WHERE id = '{approved}' AND approved_at IS NOT NULL"));
+        Assert.Equal("planning", await StateAsync(connectionString, changed));
+        Assert.Equal("planChange:Also add it to the form.", await StepsAsync(connectionString, changed));
+
+        using var dropApproved = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{approved}/drop", Host);
+        using var dropChanged = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{changed}/drop", Host);
+
+        Assert.Equal(HttpStatusCode.OK, dropApproved.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, dropChanged.StatusCode);
+        foreach (var id in new[] { approved, changed })
+        {
+            Assert.Equal("dropped", await StateAsync(connectionString, id));
+            Assert.Equal(1L, await ScalarAsync(connectionString, $"SELECT count(*) FROM axis.authoring_requests WHERE id = '{id}' AND finished_at IS NOT NULL AND refresh_token IS NULL"));
+            Assert.Null(await DocumentAsync(connectionString, id));
+            Assert.Equal(0L, await RevisionAsync(connectionString, id));
+        }
+
+        Assert.Equal(1L, await CountAuditAsync(connectionString, AuditActions.AuthoringRequestApproved));
+        Assert.Equal(2L, await CountAuditAsync(connectionString, AuditActions.AuthoringRequestDropped));
+    }
+
+    [Fact]
+    public async Task An_engine_that_cannot_be_reached_gets_503_and_the_row_the_document_and_the_steps_stay_as_they_were()
+    {
+        using var folder = StudioPublishTests.NewFolder();
+        var connectionString = await database.CreateDatabaseAsync("engine_routes_unreachable", CancellationToken);
+        await using var factory = await NewFactoryAsync(folder.Path, connectionString, new Uri("http://127.0.0.1:1"));
+        using var author = factory.CreateClient().SignedInAs("author");
+        var id = await StoreAsync(author, connectionString, "awaitingApproval");
+        var before = await DocumentAsync(connectionString, id);
+
+        foreach (var route in new[] { "approve", "change-plan", "drop" })
+        {
+            using var response = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{id}/{route}", Host, Comment);
+
+            Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+            using var problem = await ProblemAssert.HasTypeAsync(response, ProblemTypes.TemporarilyUnavailable, CancellationToken);
+        }
+
+        Assert.Equal(before, await DocumentAsync(connectionString, id));
+        Assert.Equal(1L, await RevisionAsync(connectionString, id));
+        Assert.Equal("", await StepsAsync(connectionString, id));
+        Assert.Equal("awaitingApproval", await StateAsync(connectionString, id));
+        Assert.Equal(1L, await ScalarAsync(connectionString, $"SELECT count(*) FROM axis.authoring_requests WHERE id = '{id}' AND approved_at IS NULL AND finished_at IS NULL AND refresh_token IS NOT NULL"));
+        Assert.Equal(0L, await CountAuditAsync(connectionString, AuditActions.AuthoringRequestApproved));
+        Assert.Equal(0L, await CountAuditAsync(connectionString, AuditActions.AuthoringRequestDropped));
+    }
+
     // The engine retries only an item that failed, and the document of a failed item holds the person's need, as its conformance cases show. The request's
     // column stays ready with its draft, which is what the route checks, so the test reaches the engine's retry without the agent host's turns.
     private static void Stopped(JsonObject document)
@@ -261,6 +325,9 @@ public sealed class AuthoringRequestEngineRouteTests(PostgreSqlFixture database,
 
     private static Task<string?> DocumentAsync(string connectionString, string id) =>
         StringAsync(connectionString, $"SELECT engine_state::text FROM axis.authoring_requests WHERE id = '{id}'");
+
+    private static Task<string?> StateAsync(string connectionString, string id) =>
+        StringAsync(connectionString, $"SELECT state FROM axis.authoring_requests WHERE id = '{id}'");
 
     private static Task<long> RevisionAsync(string connectionString, string id) =>
         ScalarAsync(connectionString, $"SELECT engine_revision FROM axis.authoring_requests WHERE id = '{id}'");
