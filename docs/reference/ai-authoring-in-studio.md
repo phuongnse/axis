@@ -27,7 +27,7 @@ request opens its own page.
 - **The bell and the sidebar** _(planned for M35)_. The [bell](notifications.md#the-bell) tells an author when a
   request of theirs waits for them or ends, and the sidebar's AI requests entry, below, leads to every request.
 - **Notification preferences** _(planned for M43)_. The author's [notification preferences](notifications.md#notification-preferences) decide whether these notices show in the bell and come by email.
-- **Without an AI connection** _(planned, #5180)_. While `connected` is `false` in the [AI status](authoring-requests.md#routes)
+- **Without an AI connection.** While `connected` is `false` in the [AI status](authoring-requests.md#routes)
   route's answer, two `SectionPart`s in `SectionParts` replace the request form, and Axis counts no requests:
   - **AI connection.** Its line reads "Add an AI connection in Account, and requests you send here run on it. Your account
     with its provider pays for them." Its body is the main `AxisButton` "Set up AI…", a link to `/account?tab=ai`
@@ -529,8 +529,8 @@ A tenant administrator manages outside MCP clients, see
 [client registration](mcp-server.md#client-registration). The request panel ends, under a rule, with
 **External AI app**. Under it, in `textMuted`, comes the sentence "An AI app that supports MCP can work
 on your applications once your administrator allows it. Give it this address:". The address, in code style,
-`https://<tenant host>/mcp`, with a copy button, ends that line, right after "Give it this address:".
+`https://<tenant host>/mcp`, with a copy button, comes on a row of its own under that line.
 
-- **Without an AI connection** _(planned, #5180)_. While the author has none, the panel shows this address
+- **Without an AI connection.** While the author has none, the panel shows this address
   once, in its External AI app part, see [the request panel](#the-request-panel). The address comes only from `mcp` of
   the AI status route. When that read fails, no address shows.

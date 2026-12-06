@@ -265,7 +265,7 @@ describe('design-system previews', () => {
     }
   })
 
-  test('the studio preview has its nineteen states, each with a slug of its own and a frame', () => {
+  test('the studio preview has its twenty-one states, each with a slug of its own and a frame', () => {
     const states = previews.studio
 
     expect(states.map(({ caption }) => caption)).toEqual([
@@ -287,6 +287,8 @@ describe('design-system previews', () => {
       'Release page',
       'Package file revision',
       'Authoring request',
+      'Ask AI without a connection',
+      'Ask AI',
       'Publish page',
     ])
     expect(states.map(({ caption }) => stateSlug(caption))).toEqual([
@@ -308,6 +310,8 @@ describe('design-system previews', () => {
       'release-page',
       'package-file-revision',
       'authoring-request',
+      'ask-ai-without-a-connection',
+      'ask-ai',
       'publish-page',
     ])
     for (const { frameHeight, fixtures } of states) {

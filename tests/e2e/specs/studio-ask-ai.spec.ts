@@ -64,7 +64,8 @@ test.describe('Ask AI in Studio', () => {
     try {
       await openAskAi(page, server.url)
       await expect(page.getByRole('checkbox', { name: checkBoxName, exact: true })).toBeVisible()
-      await expect(page.getByTestId('studio-mcp-address')).toContainText(`${server.url}/mcp`)
+      // The server builds the address with McpProtocol.Url, which is always https.
+      await expect(page.getByTestId('studio-mcp-address')).toContainText(`${server.url.replace(/^http:/, 'https:')}/mcp`)
 
       await setAutoAccept(page, server.url, false)
       await page.reload()

@@ -39,6 +39,22 @@ public sealed class StudioOptionsTests : IDisposable
         Assert.Same(options, options.ForTenant("a"));
     }
 
+    [Theory]
+    [InlineData("main", "/run/secrets/main", true)]
+    [InlineData("main", null, false)]
+    [InlineData("main", " ", false)]
+    [InlineData(null, "/run/secrets/main", false)]
+    public void The_default_binding_needs_a_key_only_when_its_KeyFile_has_a_value(string? binding, string? keyFile, bool needsKey)
+    {
+        var settings = new Dictionary<string, string?> { ["Ai:DefaultBinding"] = binding, ["Ai:Bindings:main:KeyFile"] = keyFile };
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+
+        var options = StudioOptions.Load(configuration, _root, new CellOptions());
+
+        Assert.Equal(binding is not null, options.Ai);
+        Assert.Equal(needsKey, options.AiNeedsKey);
+    }
+
     [Fact]
     public void In_a_cell_a_tenant_gets_its_own_folder_under_the_applications_path_created_on_first_use()
     {

@@ -14,9 +14,17 @@ function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
 }
 
-/** Stubs `fetch` with the application's settings and the send route, which answers `sendStatus`. */
-function stubServer(autoAccept: boolean, sendStatus = 202) {
+const mcp = 'https://contoso.example.com/mcp'
+
+/**
+ * Stubs `fetch` with the AI status (`connected`, or a failed read when it is `'failed'`), the application's settings and
+ * the send route, which answers `sendStatus`.
+ */
+function stubServer(autoAccept: boolean, sendStatus = 202, connected: boolean | 'failed' = true) {
   const fetchMock = vi.fn(async (input: string, init?: RequestInit): Promise<Response> => {
+    if (input === '/api/studio/ai') {
+      return connected === 'failed' ? json({ title: 'No.' }, 500) : json({ connected, mcp })
+    }
     if (input === '/api/studio/apps/PurchaseRequests/settings') {
       return json({ autoAccept })
     }
@@ -70,7 +78,7 @@ describe('StudioAskAi', () => {
     const fetchMock = stubServer(true)
     renderPanel()
 
-    const field = screen.getByRole('textbox', { name: text('shell.studio.askAi.text') })
+    const field = await screen.findByRole('textbox', { name: text('shell.studio.askAi.text') })
     await userEvent.type(field, '  Add a due date field  ')
     await userEvent.click(await screen.findByRole('checkbox', { name: /Accept when checks and review pass/ }))
     await userEvent.click(screen.getByTestId('studio-ask-ai-send'))
@@ -87,7 +95,7 @@ describe('StudioAskAi', () => {
     const fetchMock = stubServer(false)
     renderPanel()
 
-    await userEvent.type(screen.getByRole('textbox', { name: text('shell.studio.askAi.text') }), 'Add a field')
+    await userEvent.type(await screen.findByRole('textbox', { name: text('shell.studio.askAi.text') }), 'Add a field')
     await userEvent.click(screen.getByTestId('studio-ask-ai-send'))
 
     await waitFor(() => expect(posted(fetchMock)).toEqual({ text: 'Add a field', autoAccept: false }))
@@ -99,7 +107,7 @@ describe('StudioAskAi', () => {
     const fetchMock = stubServer(false)
     renderPanel()
 
-    await userEvent.type(screen.getByRole('textbox', { name: text('shell.studio.askAi.text') }), '   ')
+    await userEvent.type(await screen.findByRole('textbox', { name: text('shell.studio.askAi.text') }), '   ')
     await userEvent.click(screen.getByTestId('studio-ask-ai-send'))
 
     expect(await screen.findByText(text('shell.studio.askAi.text.required'))).toBeInTheDocument()
@@ -112,20 +120,77 @@ describe('StudioAskAi', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     renderPanel()
 
-    await userEvent.type(screen.getByRole('textbox', { name: text('shell.studio.askAi.text') }), 'Add a field')
+    await userEvent.type(await screen.findByRole('textbox', { name: text('shell.studio.askAi.text') }), 'Add a field')
     await userEvent.click(screen.getByTestId('studio-ask-ai-send'))
 
     expect(await screen.findByTestId('studio-ask-ai-error')).toHaveTextContent(text('shell.studio.askAi.sendFailed'))
     expect(screen.getByTestId('location')).toHaveTextContent('/studio?app=PurchaseRequests')
   })
 
-  it("ends with the MCP address of the page's host and a copy button", () => {
+  it('shows the request form and then the server-built MCP address with a copy button when connected', async () => {
     stubServer(false)
     renderPanel()
 
-    expect(screen.getByText(text('shell.studio.askAi.ownApp'))).toBeInTheDocument()
-    const address = screen.getByTestId('studio-mcp-address')
-    expect(address).toHaveTextContent(`${window.location.origin}/mcp`)
-    expect(within(address).getByRole('button', { name: /copy/i })).toBeInTheDocument()
+    const form = await screen.findByTestId('studio-ask-ai-form')
+    const ownApp = screen.getByTestId('studio-ask-ai-own-app')
+    expect(within(form).getByTestId('studio-ask-ai-send')).toBeInTheDocument()
+    expect(form.compareDocumentPosition(ownApp) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(ownApp).getByText(text('shell.studio.askAi.ownApp'))).toBeInTheDocument()
+    expect(screen.getByTestId('studio-mcp-address')).toHaveTextContent(mcp)
+    expect(within(ownApp).getByRole('button', { name: /copy/i })).toBeInTheDocument()
+    expect(screen.queryByTestId('studio-ask-ai-connection')).not.toBeInTheDocument()
+  })
+
+  it('shows AI connection and External AI app, and no request form, when not connected', async () => {
+    stubServer(false, 202, false)
+    const writeText = vi.fn(async () => {})
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+    renderPanel()
+
+    const connection = await screen.findByTestId('studio-ask-ai-connection')
+    expect(within(connection).getByText(text('shell.studio.askAi.connection'))).toBeInTheDocument()
+    expect(within(connection).getByRole('link', { name: text('shell.studio.askAi.setUp') })).toHaveAttribute(
+      'href',
+      '/account?tab=ai',
+    )
+    const ownApp = screen.getByTestId('studio-ask-ai-own-app')
+    expect(screen.getByTestId('studio-mcp-address')).toHaveTextContent(mcp)
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('studio-ask-ai-send')).not.toBeInTheDocument()
+
+    await userEvent.click(within(ownApp).getByRole('button', { name: /copy/i }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(mcp))
+  })
+
+  it('opens the AI tab of Account from Set up AI…', async () => {
+    stubServer(false, 202, false)
+    renderPanel()
+
+    await userEvent.click(await screen.findByTestId('studio-ask-ai-set-up'))
+
+    expect(screen.getByTestId('location')).toHaveTextContent('/account?tab=ai')
+  })
+
+  it('shows the request form and no MCP address when the AI status cannot be read', async () => {
+    stubServer(false, 202, 'failed')
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    renderPanel()
+
+    expect(await screen.findByTestId('studio-ask-ai-send')).toBeInTheDocument()
+    expect(screen.getByTestId('studio-ask-ai-own-app')).toBeInTheDocument()
+    expect(screen.queryByTestId('studio-mcp-address')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('studio-ask-ai-connection')).not.toBeInTheDocument()
+  })
+
+  it('shows neither the form nor the setup parts while the AI status loads', () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(() => new Promise<Response>(() => {})),
+    )
+    renderPanel()
+
+    expect(screen.getByTestId('studio-ask-ai-panel')).toBeInTheDocument()
+    expect(screen.queryByTestId('studio-ask-ai-send')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('studio-ask-ai-connection')).not.toBeInTheDocument()
   })
 })

@@ -1207,6 +1207,20 @@ const authoringRequestRoutes: Record<string, FixtureRoute> = {
   '/api/me': () => ({ ...currentUser, studioAi: true }),
 }
 
+/** The address of the MCP server that the preview's server builds for its host, see docs/reference/authoring-requests.md#routes. */
+const previewMcp = 'https://contoso.example.com/mcp'
+
+/**
+ * The routes of the Ask AI states: Typical's, with an author who may use Ask AI and the AI status, connected or not.
+ */
+function askAiRoutes(connected: boolean): Record<string, FixtureRoute> {
+  return {
+    ...workspaceRoutes(typicalFolder),
+    '/api/me': () => ({ ...currentUser, studioAi: true }),
+    '/api/studio/ai': () => ({ connected, mcp: previewMcp }),
+  }
+}
+
 /**
  * The routes of the Publish page: Typical's, with a person who may publish and the files that differ from the live
  * release.
@@ -1221,6 +1235,8 @@ const publishPageRoutes: Record<string, FixtureRoute> = {
 export const studioFixtures = {
   typical: workspaceRoutes(typicalFolder),
   authoringRequest: authoringRequestRoutes,
+  askAi: askAiRoutes(true),
+  askAiWithoutConnection: askAiRoutes(false),
   publishPage: publishPageRoutes,
   withExpressions,
   empty: { [appsPath]: () => ({ items: [] }) satisfies { items: StudioApplication[] } },

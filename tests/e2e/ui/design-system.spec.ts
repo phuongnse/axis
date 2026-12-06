@@ -998,6 +998,8 @@ const framedPreviews: Record<
       "Release page",
       "Package file revision",
       "Authoring request",
+      "Ask AI without a connection",
+      "Ask AI",
       "Publish page",
     ],
     pickedInState: true,

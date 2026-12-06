@@ -699,11 +699,34 @@ export const previews: Record<string, readonly PreviewState[]> = {
       entry: studioRequestAddress(application, authoringRequestId),
     },
     {
+      caption: 'Ask AI without a connection',
+      fixtures: studioFixtures.askAiWithoutConnection,
+      entry: `/studio?app=${application}`,
+      click: '[data-testid="studio-ask-ai"]',
+    },
+    {
+      caption: 'Ask AI',
+      fixtures: studioFixtures.askAi,
+      entry: `/studio?app=${application}`,
+      click: '[data-testid="studio-ask-ai"]',
+    },
+    {
       caption: 'Publish page',
       fixtures: studioFixtures.publishPage,
       entry: `/studio?app=${application}&view=publish`,
     },
-  ].map((state) => ({ ...state, draw: () => <ShellPreview />, frameHeight: 640 })),
+  ].map(({ click, ...state }) => ({
+    ...state,
+    draw: () =>
+      click === undefined ? (
+        <ShellPreview />
+      ) : (
+        <ClickOnMount selector={click}>
+          <ShellPreview />
+        </ClickOnMount>
+      ),
+    frameHeight: 640,
+  })),
   studioPageDesign: studioDesignerStates(typicalPageId),
   studioFormDesign: studioDesignerStates(typicalFormId),
   studioProcessDesign: studioDesignerStates(typicalProcessId),
