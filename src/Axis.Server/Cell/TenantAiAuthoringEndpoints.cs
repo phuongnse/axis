@@ -16,7 +16,7 @@ namespace Axis.Server.CellApi;
 /// <para>
 /// <c>PUT</c> stores the switch and raises the tenant's version, so every host reads it at its next refresh, with a platform audit
 /// record in the same transaction that names <c>aiAuthoring</c>. <c>GET</c> answers the stored switch, on by default. While it is
-/// off, <c>studioAi</c> is false and a new authoring request is refused, see <c>StudioEndpoints.AiAuthoringOn</c>.
+/// off, <c>studioAi</c> is false and a new authoring request is refused, see <c>AiReadiness.AiAuthoringOn</c>.
 /// </para>
 /// </summary>
 internal static class TenantAiAuthoringEndpoints

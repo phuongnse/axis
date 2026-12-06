@@ -39,9 +39,9 @@ The agent host reads these settings:
 | `Ai:Bindings:<name>:Kind`            | `anthropic` or `openai-compatible`                                                                     |
 | `Ai:Bindings:<name>:Endpoint`        | The API's base URL. Empty for the provider's own API, which is Anthropic's or OpenAI's by the kind       |
 | `Ai:Bindings:<name>:Model`           | The model id, such as `claude-opus-5-5`                                                                |
-| `Ai:Bindings:<name>:KeyFile`         | A file that holds the API key, as other secrets are files. Empty for a self-served model with no key   |
+| `Ai:Bindings:<name>:KeyFile`         | A file that holds the API key, as other secrets are files. Empty for a self-served model with no key. The server reads only whether the default binding's `KeyFile` has a value, for [AI status](authoring-requests.md#routes), and never the file |
 | `Ai:Bindings:<name>:MaxOutputTokens` | The largest output of one call, 16,000 by default                                                      |
-| `Ai:DefaultBinding`                  | The binding requests use. With no value, AI authoring is off and Studio shows no request panel. The server reads only whether it has a value, for `studioAi` |
+| `Ai:DefaultBinding`                  | The binding requests use. With no value, AI authoring is off and Studio shows no request panel. The server reads only whether it has a value, for `studioAi`, and whether `Ai:Bindings:<default>:KeyFile` has a value, for [AI status](authoring-requests.md#routes) |
 | `Ai:ReviewBinding`                   | The binding of the review session. Empty uses the request's binding, or else the default binding       |
 | `Ai:AllowTenantKeys`                 | Whether a tenant may bring its own key, `false` by default. The server and the agent host read it      |
 | `Ai:FixRounds`                       | Fix rounds per request, 3 by default, see [budgets](authoring-requests.md#budgets). The server reads it too, for the policies it sends the engine |

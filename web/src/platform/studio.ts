@@ -1903,6 +1903,19 @@ export async function fetchStudioSettings(application: string, signal?: AbortSig
   return (await response.json()) as { autoAccept: boolean }
 }
 
+/** What `GET /api/studio/ai` answers: whether the author is connected to AI, and the address of the MCP server the server builds. */
+export type StudioAi = { connected: boolean; mcp: string }
+
+/** Loads the AI status of the signed-in author, see docs/reference/authoring-requests.md#routes. A 401 shows the sign-in prompt and throws, as any other failure does. */
+export async function fetchStudioAi(signal?: AbortSignal): Promise<StudioAi> {
+  const path = '/api/studio/ai'
+  const response = await studioFetch(path, { signal })
+  if (!response.ok) {
+    throw new Error(`Loading '${path}' failed with status ${response.status}.`)
+  }
+  return (await response.json()) as StudioAi
+}
+
 /** Sends an authoring request for an application and answers it. A 401 shows the sign-in prompt and throws, as any other failure does. */
 export async function sendAuthoringRequest(
   application: string,

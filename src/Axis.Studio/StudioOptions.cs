@@ -13,7 +13,9 @@ namespace Axis.Studio;
 /// <c>Studio:DeveloperRole</c> is the roles claim value that a developer holds. With no value, the developer role gives nothing.
 /// <c>Studio:Tests</c> shows the test controls to the users of Studio. It is off by default and grants no right.
 /// <c>Ai:DefaultBinding</c> is read only to know whether it has a value, which turns on Ask AI for the users of Studio,
-/// see <c>docs/reference/security.md#roles-and-the-current-user</c>.
+/// see <c>docs/reference/security.md#roles-and-the-current-user</c>. The server also reads only whether
+/// <c>Ai:Bindings:&lt;default&gt;:KeyFile</c> has a value, to know whether the default binding needs a key for AI status, see
+/// <c>docs/reference/authoring-requests.md#routes</c>. It never reads the file.
 /// <c>Studio:RevisionsPath</c> is the folder that holds the git repository of each application folder, outside the folder.
 /// It defaults to <c>.revisions</c> under <c>Studio:ApplicationsPath</c>, and with neither path no revisions are kept.
 /// In a cell, <c>Studio:Folders</c> and <c>Studio:RevisionsPath</c> must be empty and <see cref="PerTenant"/> is on, so a
@@ -28,7 +30,8 @@ internal sealed record StudioOptions(
     bool PerTenant = false,
     string? RevisionsPath = null,
     string? DeveloperRole = null,
-    bool Ai = false)
+    bool Ai = false,
+    bool AiNeedsKey = false)
 {
     public const string SectionName = "Studio";
 
@@ -78,6 +81,7 @@ internal sealed record StudioOptions(
             revisions = Path.Combine(applications, ".revisions");
         }
 
+        var ai = !string.IsNullOrWhiteSpace(configuration["Ai:DefaultBinding"]);
         return new StudioOptions(
             [.. folders.Where(folder => !string.IsNullOrWhiteSpace(folder)).Select(folder => Path.GetFullPath(folder, contentRoot))],
             string.IsNullOrWhiteSpace(role) ? null : role,
@@ -87,7 +91,8 @@ internal sealed record StudioOptions(
             cell.IsCell,
             revisions,
             string.IsNullOrWhiteSpace(developerRole) ? null : developerRole,
-            Ai: !string.IsNullOrWhiteSpace(configuration["Ai:DefaultBinding"]));
+            Ai: ai,
+            AiNeedsKey: ai && !string.IsNullOrWhiteSpace(configuration[$"Ai:Bindings:{configuration["Ai:DefaultBinding"]!.Trim()}:KeyFile"]));
     }
 
     /// <summary>

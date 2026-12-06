@@ -111,15 +111,16 @@ an accept, which [accepting](#accepting) describes.
 | `POST /api/studio/apps/{application}/authoring-requests/{id}/retry`                               | Moves a `ready` request whose accept met a conflict back to `working` with no draft                        |
 | `POST /api/studio/apps/{application}/authoring-requests/{id}/request-changes`                     | Moves a request from `ready` back to `working` and keeps the comment as a `changeRequest` step             |
 | `GET /api/studio/apps/{application}/authoring-requests/{id}/diff`                                 | Reads the changes of the request, as the [draft diff](authoring-revisions.md#draft-diff) shows them        |
-| `GET /api/studio/ai` _(planned for M35)_                                                          | Tells the session's author whether their AI is connected, and the address of the MCP server                |
+| `GET /api/studio/ai`                                                                              | Tells the session's author whether their AI is connected, and the address of the MCP server                |
 | `POST /api/studio/apps/{application}/authoring-requests/{id}/answer` _(planned for M35)_          | Keeps the author's answer to a question of the engine as an `answer` step                                  |
 | `POST /api/studio/apps/{application}/drafts/{draft}/preview`                                      | Tries the draft on the preview tenant, see [the draft preview](#routes)                                    |
 
 - **Order of checks.** A send checks the session (`401`), the author role (`403`), the tenant's
   [AI authoring](user-administration.md#ai-authoring) setting (`403` when it is off), in a cell the
   tenant's [`authoringRequests` quota](tenant-quotas.md#refusals) (`403`), the application (`404`),
-  its manifest `id` (`409`), the content type (`415`) and the body (`400`). It then gets the agent
-  host's [token](#acting-for-the-author): `409` for a `fapi2` tenant or a tenant that has no agent
+  its manifest `id` (`409`), the content type (`415`) and the body (`400`). It then checks that the author is
+  connected, by the rule of [AI status](#routes) (`409` "You have no usable AI connection."), and stores nothing when
+  they are not. Then it gets the agent host's [token](#acting-for-the-author): `409` for a `fapi2` tenant or a tenant that has no agent
   client, `401` for a grant the realm refuses or a session that keeps no platform token, `503` for a
   realm that does not answer, and `403` for an exchanged token without the author role. None of these
   writes a row or an audit record, and a bad body never calls the realm. Just before the insert it
@@ -196,9 +197,10 @@ an accept, which [accepting](#accepting) describes.
   `before` and `after` are the module resource's JSON text with the layer applied at `start` and at `tip`. Either is
   null where the target names no module resource. `marks` and `removed` are those of `after`, as the
   [module resource read](customization-layers.md#in-studio) answers them. An entry that is not a layer file has no `module`.
-- **AI status** _(planned, #5180)_. `GET /api/studio/ai` takes the session and the author role and answers
+- **AI status.** `GET /api/studio/ai` takes the session and the author role and answers
   `{ connected, mcp }`. `connected` is true when the tenant's AI authoring setting is on and the author has at least
-  one usable AI connection, or when `Ai:DefaultBinding` needs no key. A connection is usable when its secret, if it
+  one usable AI connection, or when the default binding needs no key: the server reads whether
+  `Ai:Bindings:<default>:KeyFile` has a value, and never reads the file. A connection is usable when its secret, if it
   names one, still exists, see [a person's own key](model-bindings.md#a-persons-own-key). `mcp` is the address of the
   [MCP server](mcp-server.md) on the request's host, `https://<host>/mcp`, the same address that is the token audience.
   The send route refuses a request by this same rule, so the two never disagree.

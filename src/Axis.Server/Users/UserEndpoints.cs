@@ -239,7 +239,7 @@ internal static partial class UserEndpoints
             studio.AllowsPublish(user.Roles),
             studio.AllowsTests(user.Roles),
             studio.AllowsCreate(user.Roles),
-            studio.AllowsAi(user.Roles) && StudioEndpoints.AiAuthoringOn(catalog, tenants),
+            studio.AllowsAi(user.Roles) && AiReadiness.AiAuthoringOn(catalog, tenants),
             StudioEndpoints.DeveloperRefusal(studio, user.Roles, ApplicationPackages(catalog, tenants)) is null,
             PreviewHost(studio.Allows(user.Roles), catalog, tenants),
             console.Allows(user.Roles),

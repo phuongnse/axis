@@ -141,6 +141,7 @@ internal static class StudioAuthoringRequestEndpoints
         HttpContext httpContext,
         StudioOptions options,
         TenantDatabase database,
+        NpgsqlDataSource dataSource,
         TenantQuotas quotas,
         ITenantContextAccessor tenants,
         ITenantCatalog catalog,
@@ -154,7 +155,7 @@ internal static class StudioAuthoringRequestEndpoints
         }
 
         // The tenant's AI authoring switch comes before the quota and the application, so a send that is off reads neither.
-        if (!StudioEndpoints.AiAuthoringOn(catalog, tenants))
+        if (!AiReadiness.AiAuthoringOn(catalog, tenants))
         {
             return StudioEndpoints.Problem(ProblemTypes.NoGrant, "AI authoring is off in this tenant.");
         }
@@ -195,13 +196,19 @@ internal static class StudioAuthoringRequestEndpoints
             return StudioEndpoints.Problem(ProblemTypes.InvalidRequest, "The body is not a valid authoring request.");
         }
 
+        // The author must be connected by the rule of AI status, so a send with no usable AI connection stores nothing and counts nothing.
+        var user = (await CurrentUsers.FindAsync(httpContext))!;
+        if (!await AiReadiness.HasKeyAsync(options, dataSource, tenantId, user.Id, cancellationToken))
+        {
+            return StudioEndpoints.Problem(ProblemTypes.StateConflict, "You have no usable AI connection.");
+        }
+
         var token = await exchange.ExchangeAsync(httpContext, cancellationToken);
         if (token.Outcome != AuthorTokenOutcome.Exchanged)
         {
             return TokenRefusal(token.Outcome);
         }
 
-        var user = (await CurrentUsers.FindAsync(httpContext))!;
         var id = Guid.CreateVersion7();
         var connection = await database.GetConnectionAsync(cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
