@@ -3,10 +3,10 @@ import { useSearchParams } from 'react-router'
 
 /**
  * Proposed: The named spans that `TimeRangePicker` offers, see #5407. A screen passes only the presets that match its
- * data's granularity and retention, such as `7d`, `30d`, `3m` and `12m` for daily usage kept for 13 months, or `1d`
- * and `3d` where hourly data exists.
+ * data's granularity and retention, such as `7d`, `30d` and `3m` for daily usage kept for 13 months, or `1d` and `3d`
+ * where hourly data exists.
  */
-export type TimeRangePreset = '1d' | '3d' | '7d' | '30d' | '3m' | '12m'
+export type TimeRangePreset = '1d' | '3d' | '7d' | '30d' | '3m'
 
 /** Proposed: A chosen time range: either one of the screen's presets or an explicit inclusive calendar-day span. */
 export type TimeRangeValue = { kind: 'preset'; preset: TimeRangePreset } | { kind: 'custom'; from: string; to: string }
@@ -90,8 +90,6 @@ export function presetBounds(preset: TimeRangePreset, anchor: string = utcToday(
       return { from: addDays(anchor, -29), to: anchor }
     case '3m':
       return { from: monthsAgo(anchor, 3), to: anchor }
-    case '12m':
-      return { from: monthsAgo(anchor, 12), to: anchor }
   }
 }
 

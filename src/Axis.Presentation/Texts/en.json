@@ -645,7 +645,6 @@
   "shell.timeRange.preset.7d": "7 days",
   "shell.timeRange.preset.30d": "30 days",
   "shell.timeRange.preset.3m": "3 months",
-  "shell.timeRange.preset.12m": "12 months",
   "shell.table.no": "No",
   "shell.table.empty": "No records yet.",
   "shell.table.loadFailed": "The records could not be loaded.",

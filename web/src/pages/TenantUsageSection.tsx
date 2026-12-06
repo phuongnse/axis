@@ -40,7 +40,7 @@ const megabyte = 1024 ** 2
  * Proposed (#5407): Presets for the tenant's daily usage charts, whose rows are kept one per day for 13 months.
  * Hourly presets such as 1 day and 3 days are left out because daily rows cannot draw them.
  */
-const usagePresets: readonly TimeRangePreset[] = ['7d', '30d', '3m', '12m']
+const usagePresets: readonly TimeRangePreset[] = ['7d', '30d', '3m']
 const defaultUsagePreset: TimeRangePreset = '30d'
 const usageRetentionMonths = 13
 
