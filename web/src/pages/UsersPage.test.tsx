@@ -89,6 +89,7 @@ function json(body: unknown, status = 200) {
 const outsideClientsPath = '/api/tenant/outside-clients'
 const applicationPackagesPath = '/api/tenant/application-packages'
 const hostsPath = '/api/tenant/hosts'
+const packageRunnersPath = '/api/tenant/package-runners'
 
 /** Stubs `fetch`. `/api/me` answers `me`, the administrator unless a test says otherwise. */
 function stubServer(answer: (input: string, init?: RequestInit) => Response, me: object = administrator) {
@@ -96,7 +97,8 @@ function stubServer(answer: (input: string, init?: RequestInit) => Response, me:
     input === '/api/tenant/usage' ||
     input === hostsPath ||
     input === outsideClientsPath ||
-    input === applicationPackagesPath
+    input === applicationPackagesPath ||
+    input === packageRunnersPath
       ? new Response(null, { status: 404 })
       : input === '/api/me'
         ? json(me)
@@ -259,7 +261,9 @@ describe('UsersPage', () => {
         if (input === '/api/tenant/connected-apps') {
           return json({ items: [] })
         }
-        return input === '/api/tenant/usage' || input === hostsPath ? new Response(null, { status: 404 }) : json(users)
+        return input === '/api/tenant/usage' || input === hostsPath || input === packageRunnersPath
+          ? new Response(null, { status: 404 })
+          : json(users)
       }),
     )
     renderPage()
@@ -280,7 +284,7 @@ describe('UsersPage', () => {
       vi.fn(async (input: string) =>
         input === outsideClientsPath
           ? new Response(null, { status: 403 })
-          : input === '/api/tenant/usage' || input === hostsPath
+          : input === '/api/tenant/usage' || input === hostsPath || input === packageRunnersPath
             ? new Response(null, { status: 404 })
             : json(users),
       ),
@@ -292,7 +296,7 @@ describe('UsersPage', () => {
     expect(screen.queryByRole('tab', { name: text('shell.users.connectedApps.title') })).toBeNull()
   })
 
-  it('shows Export data, Usage, Hosts, Model key and Application packages as parts under the table, each with a rule above', async () => {
+  it('shows Export data, Usage, Hosts, Model key, Application packages and Package runners as parts under the table, each with a rule above', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async (input: string) => {
@@ -307,6 +311,8 @@ describe('UsersPage', () => {
             return json({ set: false })
           case applicationPackagesPath:
             return json({ on: false })
+          case packageRunnersPath:
+            return json({ items: [] })
           case outsideClientsPath:
             return new Response(null, { status: 404 })
           default:
@@ -323,14 +329,15 @@ describe('UsersPage', () => {
       text('shell.users.hosts.title'),
       text('shell.users.modelKey.title'),
       text('shell.users.applicationPackages.title'),
+      text('shell.users.packageRunners.title'),
     ]) {
       const region = await screen.findByRole('region', { name })
       expect(within(region).getByRole('heading', { level: 2, name })).toBeVisible()
     }
-    expect(screen.getAllByRole('separator')).toHaveLength(5)
+    expect(screen.getAllByRole('separator')).toHaveLength(6)
   })
 
-  it('shows none of the five parts and no rule when their routes refuse', async () => {
+  it('shows none of the six parts and no rule when their routes refuse', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
     const fetchMock = vi.fn(async (input: string) => {
       switch (input) {
@@ -340,6 +347,7 @@ describe('UsersPage', () => {
         case hostsPath:
         case '/api/tenant/model-key':
         case applicationPackagesPath:
+        case packageRunnersPath:
           return new Response(null, { status: 403 })
         case outsideClientsPath:
           return new Response(null, { status: 404 })
@@ -358,6 +366,7 @@ describe('UsersPage', () => {
         hostsPath,
         '/api/tenant/model-key',
         applicationPackagesPath,
+        packageRunnersPath,
       ]) {
         expect(fetchMock).toHaveBeenCalledWith(path, expect.anything())
       }

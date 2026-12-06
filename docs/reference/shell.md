@@ -513,7 +513,7 @@ to the frame shows in every state. How previews work is in
 
   | Preview          | States                                                                                                                                                                                                                                                                                                                                                                                        |
   | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `shell`          | Application site, Navigation collapsed, Form page, Default record page, Saved record, Saved record with a change, Record not found, Task, Task not found, Dashboard, Process instance, Platform site, App switcher, Language and theme, Account page, Account notifications, Account secrets none, Account secrets, Account secrets add, Account secrets name taken, Account secrets change, Account secrets remove, Users page, User page, Usage, Usage active, Usage payment overdue, Usage read-only, Usage cancelled, Usage without a plan, New terms, New data processing agreement, and Accepting the new terms failed                                                               |
+  | `shell`          | Application site, Navigation collapsed, Form page, Default record page, Saved record, Saved record with a change, Record not found, Task, Task not found, Dashboard, Process instance, Platform site, App switcher, Language and theme, Account page, Account notifications, Account secrets none, Account secrets, Account secrets add, Account secrets name taken, Account secrets change, Account secrets remove, Users page, User page, Usage, Usage active, Usage payment overdue, Usage read-only, Usage cancelled, Usage without a plan, Package runners, Package runners empty, Add package runner, Package runner created, Revoke package runner, New terms, New data processing agreement, and Accepting the new terms failed                                                               |
   | `signIn`         | Sign-in refused, Signed out and Session ended, with the organization's heading over the cards                                                                                                                                                                                                                                                                                                 |
   | `identitySignIn` | The sign-in page of [Axis's identity provider](identity-provider.md#theme) in Sign in, Wrong password, Fields left empty, Organization sign-in only, Two-step verification, Wrong code, Forgot password, Set password, Add an authenticator, Choose how to sign in, Update your profile, Terms and privacy, Terms not accepted, Sign out, Notice, Error, and Language and theme with the gear's menu open |
 
@@ -535,8 +535,8 @@ to the frame shows in every state. How previews work is in
   check accepts, so the value is sealed as in the app.
 - **Users states.** The `shell` preview gains Users page, the platform's `/users`, and User page, `/users/{id}` of the
   first person listed. Both use fixtures of `GET /api/users`, `GET /api/users/{id}/roles` and
-  `GET /api/me/tables/users`. The five tenant sections of the users page, `GET /api/tenant/outside-clients`, `usage`,
-  `hosts`, `model-key` and `application-packages`, answer `404`, so the page shows only its people.
+  `GET /api/me/tables/users`. The six tenant sections of the users page, `GET /api/tenant/outside-clients`, `usage`,
+  `hosts`, `model-key`, `application-packages` and `package-runners`, answer `404`, so the page shows only its people.
 - **Usage states.** The `shell` preview gains Usage, the platform's `/users` with its Usage section, and five more
   states of it: Usage active, Usage payment overdue, Usage read-only, Usage cancelled and Usage without a plan. Each
   state's `GET /api/tenant/usage` answers a fixture of `usageState`: every quota, and 30 days from 2026-11-01 to
@@ -551,6 +551,17 @@ to the frame shows in every state. How previews work is in
     as a read-only tenant's does. The Usage section adds nothing to the banner.
   - **Usage without a plan** answers `tenantUsageWithoutPlan`, whose `subscription` is `null`: the heading reads
     "Usage", with no plan strip and no billing link.
+- **Package runners states.** The `shell` preview gains five states of the platform's `/users` with its Package runners
+  section. Each state's `GET /api/tenant/package-runners` answers `packageRunners`, two runners: one with two packages
+  and a last call, and one with no packages and no call, so its cells show `—`. The other tenant sections still answer
+  `404`.
+  - **Package runners** shows the two runners. **Package runners empty** answers no runner, so the table shows its
+    empty text under its column headers.
+  - **Add package runner** and **Revoke package runner** click the toolbar's Add runner… and the first row's Revoke
+    action, so the dialog shows.
+  - **Package runner created** types a name into the Add dialog and clicks Create. Its `POST` answers `201` with
+    `createdPackageRunner`, whose `id` is the first runner's so the list behind the dialog does not grow, so the dialog
+    shows the client ID and the secret.
 - **New terms states.** The `shell` preview gains New terms, New data processing agreement and Accepting the new
   terms failed, each at `/` for a tenant administrator whose `GET /api/me` fixture has `operatorTerms` waiting: only
   `terms`, only `dpa`, and both. The State control forgets the loaded user when it changes state, so the shell reads
