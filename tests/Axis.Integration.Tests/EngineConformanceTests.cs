@@ -15,7 +15,7 @@ namespace Axis.Integration.Tests;
 /// </summary>
 public sealed class EngineConformanceTests(NexKitEngineFixture engine) : IDisposable
 {
-    private const string SuiteVersion = "7.1.0";
+    private const string SuiteVersion = "7.1.1";
     private readonly HttpClient _http = new();
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;

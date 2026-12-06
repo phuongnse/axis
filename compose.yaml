@@ -272,7 +272,7 @@ services:
   # engine that the agent host and the server share, and publishes no port, see
   # docs/reference/installation-on-premises.md#on-premises and D171. The image has no curl, so it has no health check.
   engine:
-    image: ghcr.io/phuongnse/nexkit-engine:7.1.0
+    image: ghcr.io/phuongnse/nexkit-engine:7.1.1
     read_only: true
     tmpfs:
       - /tmp
