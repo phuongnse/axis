@@ -73,14 +73,15 @@ their own controls where they expect them.
   what the page edits opens in the panel, and a short task that stands alone is a dialog, as
   [opening things](actions-and-controls.md#opening-things) says. Its handle is the one [handle on a rule](#layout). It takes the
   arrow keys, Home and End, sets its width from `sidePanel` to half the shell, and the browser keeps that width, so
-  every side panel opens at the width last chosen. The handle is there above narrow width only, see [narrow width](frontend.md#narrow-width). Its title can carry a `status`, such as a `StatusTag`, and a line under it. Its head
-  stays in place and its body scrolls on its own, keeping room for its scrollbar, so its content keeps its width when
-  a scrollbar comes. A panel with no close button, such as the process designer's step panel, gives way while a panel
+  every side panel opens at the width last chosen. The handle is there above narrow width only, see [narrow width](frontend.md#narrow-width). Its title can carry a `status`, such as a `StatusTag`, and a line under it. The panel
+  scrolls from its top with its head held at the top, as the rule on a side panel's scroll below says, and it keeps
+  room for its scrollbar, so its content keeps its width when a scrollbar comes. A panel with no close button, such as the process designer's step panel, gives way while a panel
   the person opened is open, and comes back when that one closes.
-- **A side panel's scroll** _(planned, #5065)_. The panel is as tall as the column under the header and scrolls from its top,
+- **A side panel's scroll.** The panel is as tall as the column under the header and scrolls from its top,
   with its scrollbar at its edge. Its head, the name and the close button, stays at the top of that scroll on
   `surface`, as the band stays at the top of the page's frame. A `borderSubtle` rule runs under the head, from the
-  panel's start edge to its scrollbar, so the body that scrolls under it is parted from it.
+  panel's start edge to its scrollbar, so the body that scrolls under it is parted from it. At narrow width the panel
+  is as tall as its content and has no scroll of its own, so the page's frame scrolls it, see [narrow width](frontend.md#narrow-width).
 - **A side panel's head names what it shows** _(planned, #5049)_. The head names what the panel shows, such as the field's
   name or New field, though the field's Name box repeats it. Once the body scrolls, the head tells which item is open,
   and the panel's name is its accessible name.
@@ -104,7 +105,7 @@ their own controls where they expect them.
   (`shell.navigation.menu`) with `aria-expanded`, which opens and closes the panel. The panel holds the
   navigation and the language and theme menu. Escape or following a link closes it, and Escape returns
   focus to the button. The breakpoint is in [narrow width](frontend.md#narrow-width). The right column stacks under the
-  page, and a side panel takes the window's width.
+  page, and a side panel takes the window's width and is as tall as its content, so the page's frame scrolls it.
 - **Window.** The shell fills the browser window: the page has no margin round it, and the document
   behind it is `canvas` in both modes, so no white shows at its edges or when the page scrolls past its
   end. Text that draws no colour of its own takes `text` of the mode, as the controls' text does.
@@ -582,10 +583,11 @@ to the frame shows in every state. How previews work is in
 - **Process instance.** The `shell` preview gains Process instance, which opens a waiting instance from the fixture
   site's Approvals page, on its Diagram. It uses fixtures of the instance detail and of the instance's release texts.
 - **The Studio group** is the eighth group of cards, after Shell. Its `studio` preview draws Studio
-  through the shell over fixtures of the purchase request sample, in twenty-one states: Typical, Empty,
+  through the shell over fixtures of the purchase request sample, in twenty-two states: Typical, Empty,
   Loading, Failed, Many rows, Long names, Access denied, Overview with errors and changes not live,
   Overview of a new application, Entity, Entity with expressions, Policy matrix, Releases, History,
-  Revision, Release page, Package file revision, Authoring request, Ask AI without a connection, Ask AI and Publish page. Clicks in the
+  Revision, Release page, Package file revision, Authoring request, Ask AI without a connection, Ask AI, Publish page and
+  Problems panel with many problems. Clicks in the
   sidebar move between Overview, Settings, the kind lists and Releases, all answered from fixtures.
   Entity opens an entity in the entity designer and Policy matrix the policy matrix, both over the
   fixtures of Typical. Entity with expressions opens an entity whose computed field and validation
@@ -597,6 +599,9 @@ to the frame shows in every state. How previews work is in
   draft changes the same files. Ask AI without a connection opens Ask AI for an author whose AI status says `connected` is
   false, so the panel shows AI connection and External AI app in place of the request form. Ask AI opens it for a connected
   author, so the panel shows the request form and then External AI app. Publish page opens the publish page for a person who may publish.
+  Problems panel with many problems opens the entity list of a folder with forty entities, with the Problems panel open over
+  twenty-four problems, each with a code that [diagnostic codes](diagnostic-codes-resources.md) lists, so the panel and
+  the page's frame both scroll.
 - **Studio's designers** are three previews that follow `studio`: `studioPageDesign`, `studioFormDesign`
   and `studioProcessDesign`. Each draws Studio through the shell with a page, a form or a process open in
   its designer. Each has one state, Typical, over the fixtures of the `studio` preview's Typical state.

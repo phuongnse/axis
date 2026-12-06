@@ -60,7 +60,11 @@ describe('StudioProblems', () => {
 
     const panel = screen.getByRole('complementary', { name: text('shell.studio.problems.title') })
     expect(aside).toContainElement(panel)
-    expect(within(panel).getByRole('separator', { name: text('shell.sidePanel.resize') })).toBeInTheDocument()
+    // The handle sits on the panel's edge beside it, outside the scroll area, see docs/reference/shell.md#layout.
+    expect(panel.parentElement).toContainElement(
+      within(panel.parentElement!).getByRole('separator', { name: text('shell.sidePanel.resize') }),
+    )
+    expect(panel).not.toContainElement(screen.getByRole('separator', { name: text('shell.sidePanel.resize') }))
   })
 
   it('says there are no problems when there is no diagnostic', () => {
@@ -111,8 +115,10 @@ describe('StudioProblems', () => {
   it('stops the panel at its end, so the page does not scroll', () => {
     renderProblems([error])
 
-    const body = screen.getByTestId('studio-problem-group').parentElement!.parentElement!
-    expect(body).toHaveStyle({ overflowY: 'auto', overscrollBehavior: 'contain' })
+    expect(screen.getByTestId('studio-diagnostics')).toHaveStyle({
+      overflowY: 'auto',
+      overscrollBehavior: 'contain',
+    })
   })
 })
 

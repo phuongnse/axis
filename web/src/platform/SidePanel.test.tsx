@@ -44,6 +44,14 @@ function renderPanel({ onClose, status, line }: { onClose?: () => void; status?:
   )
 }
 
+/** The element that holds `element` and is sticky, which is the panel's head. */
+function stickyAncestor(element: HTMLElement): HTMLElement {
+  let node: HTMLElement | null = element
+  while (node && window.getComputedStyle(node).position !== 'sticky') node = node.parentElement
+  if (!node) throw new Error('No sticky ancestor')
+  return node
+}
+
 beforeEach(() => {
   localStorage.clear()
   window.innerWidth = 1280
@@ -62,13 +70,32 @@ describe('SidePanel', () => {
     expect(screen.getByTestId('panel-test')).toHaveAttribute('id', 'panel')
   })
 
-  it('draws its title and close button outside the body, which scrolls on its own and keeps room for a scrollbar', () => {
+  it('is the scroll area of the panel, as tall as the column, with its scrollbar at its edge', () => {
     renderPanel({ onClose: vi.fn() })
 
-    const body = screen.getByText('Body text').parentElement!
-    expect(body).toHaveStyle({ overflowY: 'auto', overscrollBehavior: 'contain', scrollbarGutter: 'stable' })
-    expect(body).not.toContainElement(screen.getByRole('heading', { name: 'Issues' }))
-    expect(body).not.toContainElement(screen.getByTestId('panel-close'))
+    expect(screen.getByTestId('panel-test')).toHaveStyle({
+      height: '100%',
+      overflowY: 'auto',
+      overscrollBehavior: 'contain',
+      scrollbarGutter: 'stable',
+    })
+  })
+
+  it('holds its head at the top of the scroll on surface, with a borderSubtle rule under it, and the body scrolls under it', () => {
+    renderPanel({ onClose: vi.fn() })
+
+    const heading = screen.getByRole('heading', { name: 'Issues' })
+    const head = stickyAncestor(heading)
+    const colour = designTokensFor('light').colour
+    expect(head).toHaveStyle({
+      position: 'sticky',
+      top: '0px',
+      background: colour.surface,
+      borderBottom: `1px solid ${colour.borderSubtle}`,
+    })
+    expect(head).toContainElement(heading)
+    expect(head).toContainElement(screen.getByTestId('panel-close'))
+    expect(head).not.toContainElement(screen.getByText('Body text'))
   })
 
   it('runs onClose from the close button', async () => {
@@ -118,6 +145,16 @@ describe('SidePanel at narrow width', () => {
 
     expect(screen.getByTestId('panel-test')).toHaveStyle({ width: '100%' })
     expect(screen.queryByRole('separator')).toBeNull()
+  })
+
+  it('is as tall as its content and has no scroll of its own at 360 px, so the page scrolls it', () => {
+    stubWindowWidth(360)
+    window.innerWidth = 360
+
+    renderPanel({ onClose: vi.fn() })
+
+    expect(screen.getByTestId('panel-test')).not.toHaveStyle({ overflowY: 'auto' })
+    expect(screen.getByTestId('panel-test')).not.toHaveStyle({ height: '100%' })
   })
 
   it('keeps the sidePanel width and its handle at 992 px', () => {

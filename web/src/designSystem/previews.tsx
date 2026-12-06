@@ -715,6 +715,12 @@ export const previews: Record<string, readonly PreviewState[]> = {
       fixtures: studioFixtures.publishPage,
       entry: `/studio?app=${application}&view=publish`,
     },
+    {
+      caption: 'Problems panel with many problems',
+      fixtures: studioFixtures.manyProblems,
+      entry: `/studio?app=${application}&kind=entity`,
+      click: '[data-testid="studio-problems"]',
+    },
   ].map(({ click, ...state }) => ({
     ...state,
     draw: () =>
