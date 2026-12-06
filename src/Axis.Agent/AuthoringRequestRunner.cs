@@ -1,5 +1,4 @@
 using System.Collections.Concurrent;
-using Axis.Tenancy;
 
 namespace Axis.Agent;
 
@@ -17,9 +16,7 @@ namespace Axis.Agent;
 internal sealed partial class AuthoringRequestRunner(
     AuthoringRequestStore store,
     AuthoringSteps steps,
-    AuthoringRequestTokenRefresher refresher,
-    ITenantCatalog catalog,
-    IHttpClientFactory httpClients,
+    AuthoringStepContexts contexts,
     AuthoringLoopOptions options,
     AiSettings settings,
     TimeProvider time,
@@ -152,16 +149,7 @@ internal sealed partial class AuthoringRequestRunner(
         var renewal = RenewAsync(tenantId, request.Id, claimedBy, linked);
         try
         {
-            Func<CancellationToken, Task<string>> accessToken = token => refresher.AccessTokenAsync(tenantId, request.Id, claimedBy, token);
-            var mcp = new AuthorMcpClient(httpClients.CreateClient(AuthorMcpClient.HttpClientName), catalog.Find(tenantId)?.Hosts is [var host, ..] ? host : null, accessToken);
-            var context = new AuthoringStepContext(
-                tenantId,
-                request,
-                (tokens, token) => store.AddTokensAsync(tenantId, request.Id, stepId, claimedBy, tokens, token),
-                accessToken,
-                (draft, token) => store.SetDraftAsync(tenantId, request.Id, claimedBy, draft, token),
-                mcp,
-                settings.RequestTokenBudget);
+            var context = contexts.Create(tenantId, request, claimedBy, (tokens, token) => store.AddTokensAsync(tenantId, request.Id, stepId, claimedBy, tokens, token));
             return await step.RunAsync(context, linked.Token);
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
