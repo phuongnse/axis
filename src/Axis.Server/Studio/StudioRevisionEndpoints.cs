@@ -213,9 +213,20 @@ internal static class StudioRevisionEndpoints
         }
 
         var outcome = await drafts.DiffAsync(draft, cursor, httpContext.RequestAborted);
+        if (outcome.Refusal is null)
+        {
+            // The page's commits come from the draft itself, so a refusal while titling is never the cursor's.
+            var titled = await StudioDraftDiffs.TitleAsync(drafts, draft, outcome.Value!, httpContext.RequestAborted);
+            return titled.Refusal switch
+            {
+                null => Results.Ok(titled.Value),
+                StudioWriteRefusal.Unavailable => StudioEndpoints.Problem(ProblemTypes.WriteLockUnavailable, StudioEndpoints.WriteLockUnavailable),
+                _ => StudioEndpoints.NotFound(NoDraft),
+            };
+        }
+
         return outcome.Refusal switch
         {
-            null => Results.Ok(outcome.Value),
             StudioWriteRefusal.Unavailable => StudioEndpoints.Problem(ProblemTypes.WriteLockUnavailable, StudioEndpoints.WriteLockUnavailable),
             StudioWriteRefusal.DoesNotApply => StudioEndpoints.Problem(ProblemTypes.InvalidRequest, ForeignCursor),
             _ => StudioEndpoints.NotFound(NoDraft),

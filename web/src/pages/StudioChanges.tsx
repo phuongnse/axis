@@ -1,5 +1,5 @@
 import { Flex, Typography } from 'antd'
-import { lazy, Suspense, useContext, useId, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { changeLook } from '../platform/changeTint'
 import { EmptyDash } from '../platform/EmptyValue'
@@ -24,6 +24,7 @@ import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import { visuallyHidden } from '../platform/visuallyHidden'
 import { PlatformContext } from './context'
+import { DraftResourcesContext } from './draftResourcesContext'
 import { fileLanguage } from './fileLanguage'
 import { LayerMarkLabel } from './LayerMarkViews'
 import { lineCounts } from './lineDiff'
@@ -165,22 +166,42 @@ function LineCounts({ added, removed }: { added: number; removed: number }) {
  * layer file, then the file's line diff of `CodeEditor`. The diff is drawn while the file is folded, so the counts stay
  * true, and it is hidden. The block is open at first unless `folded`. A layer file is named by the module resource it
  * changes, and a resource shows its indented JSON as a package file shows its text. `changedBy` is the line of who
- * changed the file, or null. Shared widgets are in docs/reference/shared-widgets.md#which-widget.
+ * changed the file, or null. `anchor` is the block's `id`, which a pointer to the file links to, and `openCount` counts the
+ * asks of such a pointer to open the block: each new ask opens it if the reader folded it, and scrolls to it. Shared widgets
+ * are in docs/reference/shared-widgets.md#which-widget.
  */
 function ChangeFile({
   row,
   file,
   folded,
   changedBy,
+  anchor,
+  openCount,
 }: {
   row: StudioChangeRow
   file: StudioChangedFile | undefined
   folded: boolean
   changedBy: ReactNode
+  anchor: string | undefined
+  openCount: number
 }) {
   const t = useText()
   const { colour, radius, spacing } = useDesignTokens()
   const [open, setOpen] = useState(!folded)
+  // A new ask to open the block opens it. The state is adjusted while rendering, so no effect sets it.
+  const [seenCount, setSeenCount] = useState(openCount)
+  if (openCount !== seenCount) {
+    setSeenCount(openCount)
+    if (openCount > 0) {
+      setOpen(true)
+    }
+  }
+  const block = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (openCount > 0) {
+      block.current?.scrollIntoView?.({ block: 'start' })
+    }
+  }, [openCount])
   const bodyId = useId()
   const module = file?.module
   const packageText = row.packageFile && module === undefined
@@ -191,6 +212,8 @@ function ChangeFile({
   const { added, removed } = lineCounts(original, value)
   return (
     <section
+      ref={block}
+      id={anchor}
       data-testid="studio-changes-file"
       data-file={file?.file}
       data-diff-file
@@ -237,7 +260,8 @@ function ChangeFile({
  * `folded`, as the publish page folds them. `resources` are the application's resources, which name a file's kind and
  * title. A layer file is named by its module resource, with the layer's marks under its header. With `changedBy`, the
  * publish page's files also show "Changed by" under their header, from `authors` of each file. A block draws one focus
- * ring while its diff has focus. See docs/reference/shared-widgets.md#which-widget,
+ * ring while its diff has focus. Under a `DraftResourcesContext` each block has the anchor of its file as its `id`, and opens
+ * and scrolls into view when a pointer asks for it. See docs/reference/shared-widgets.md#which-widget,
  * docs/reference/ai-authoring-in-studio.md#revisions and docs/reference/studio.md#publishing.
  */
 export function StudioChanges<File extends StudioChangedFile>({
@@ -253,6 +277,7 @@ export function StudioChanges<File extends StudioChangedFile>({
 }) {
   const t = useText()
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
+  const drafts = useContext(DraftResourcesContext)
   const changes = files.map((file): StudioReleaseChange => ({
     path: file.file,
     change: file.change,
@@ -270,7 +295,17 @@ export function StudioChanges<File extends StudioChangedFile>({
         const authors = file && changedBy ? changedBy.authors(file) : []
         const by =
           changedBy && authors.length > 0 ? <ChangedBy application={changedBy.application} authors={authors} /> : null
-        return <ChangeFile key={row.key} row={row} file={file} folded={folded} changedBy={by} />
+        return (
+          <ChangeFile
+            key={row.key}
+            row={row}
+            file={file}
+            folded={folded}
+            changedBy={by}
+            anchor={file && drafts ? drafts.anchorOf(file.file) : undefined}
+            openCount={file && drafts?.opened?.file === file.file ? drafts.opened.count : 0}
+          />
+        )
       })}
     </Flex>
   )

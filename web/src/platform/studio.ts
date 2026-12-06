@@ -2217,8 +2217,7 @@ export interface AuthoringRequestLayerChange {
 
 /**
  * A file the request changes. `target` is the module resource a layer file changes, null for any other file. `module` is
- * that resource with the layer applied, on a layer file only. `titles` is the resource's label by locale, which only an
- * accepted request's diff gives.
+ * that resource with the layer applied, on a layer file only. `titles` is the resource's label by locale, or null without one.
  */
 export interface AuthoringRequestDiffEntry extends StudioRevisionChange {
   target: string | null

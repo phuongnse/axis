@@ -368,9 +368,19 @@ internal static class McpWriteTools
         }
 
         var outcome = await drafts.DiffAsync(draft, cursor, ct);
+        if (outcome.Refusal is null)
+        {
+            var titled = await StudioDraftDiffs.TitleAsync(drafts, draft, outcome.Value!, ct);
+            return titled.Refusal switch
+            {
+                null => (titled.Value, null),
+                StudioWriteRefusal.Unavailable => (null, StudioEndpoints.WriteLockUnavailable),
+                _ => (null, StudioRevisionEndpoints.NoDraft),
+            };
+        }
+
         return outcome.Refusal switch
         {
-            null => (outcome.Value, null),
             StudioWriteRefusal.Unavailable => (null, StudioEndpoints.WriteLockUnavailable),
             StudioWriteRefusal.DoesNotApply => (null, StudioRevisionEndpoints.ForeignCursor),
             _ => (null, StudioRevisionEndpoints.NoDraft),

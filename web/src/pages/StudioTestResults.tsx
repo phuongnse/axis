@@ -22,7 +22,9 @@ import { ResourceReference } from './ResourceReference'
  * the text colour, from its step and message, such as "Failed at step 6: …". The rows share one grid, so the tags line
  * up, see docs/reference/ai-authoring-in-studio.md#scenario-results. A scenario's name is its only link, with "Test
  * scenario" muted after it. The link goes to the scenario at the path of its failing step, built by `scenarioAddressOf`
- * from the scenario's resource, or to its top for a pass, see docs/reference/actions-and-controls.md#opening-things.
+ * from the scenario's resource, or to its top for a pass, see docs/reference/actions-and-controls.md#opening-things. Under
+ * a `DraftResourcesContext` that holds a scenario only the request's draft adds, the name links to its block in the
+ * request's diff instead, see `ResourceReference`.
  * Without `scenarioAddressOf` the name is plain text. A skipped contract scenario shows the relaxed point it covers and
  * opens nothing. While the request is queued or running it shows a note instead of rows, so an empty list never reads as
  * a pass. An ended request with no scenario results says that no scenario ran.
@@ -154,6 +156,7 @@ function ScenarioRow({
           <ResourceReference
             resource={{ kind: 'scenario', name: scenario.name }}
             file={scenario.file}
+            id={scenario.resourceId}
             href={scenarioAddressOf?.(scenario.resourceId, scenario.path ?? '')}
           />
           <Typography.Text style={{ color: colour.textMuted }}>
