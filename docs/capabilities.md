@@ -506,7 +506,6 @@ change. What each milestone holds is in [the roadmap](roadmap.md#milestones).
 | Describe a change in words in Studio and review its plan and diff | [The request panel](reference/ai-authoring-in-studio.md#the-request-panel) |
 | An agent builds a whole application or module | _(planned for M36)_ |
 | Choose the model the agent uses | [Bindings](reference/model-bindings.md#bindings) |
-| Use models through Amazon Bedrock or Google Vertex AI | _(planned for M35)_ |
 | Each author pays for their requests with their own key | _(planned for M35)_ |
 | Keep records, files and secrets away from the model | [What reaches the model](reference/authoring-requests.md#what-reaches-the-model) |
 | Bound each request's tokens and fix rounds | [Budgets](reference/authoring-requests.md#budgets) |
