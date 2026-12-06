@@ -529,7 +529,7 @@ A tenant administrator manages outside MCP clients, see
 [client registration](mcp-server.md#client-registration). The request panel ends, under a rule, with
 **External AI app**. Under it, in `textMuted`, comes the sentence "An AI app that supports MCP can work
 on your applications once your administrator allows it. Give it this address:". The address, in code style,
-`https://<tenant host>/mcp`, with a copy button, ends that line, right after "Give it this address:".
+`https://<tenant host>/mcp`, with a copy button, comes on a row of its own under that line.
 
 - **Without an AI connection.** While the author has none, the panel shows this address
   once, in its External AI app part, see [the request panel](#the-request-panel). The address comes only from `mcp` of
