@@ -212,10 +212,10 @@ An administrator turns AI authoring on or off for the tenant with the switch "Al
 [AI authoring section](platform-pages.md#ai-authoring) of the users page. It is on by default. The routes answer to an
 administrator with a browser session only, as the command routes do.
 
-| Route                                | Body              | Answer                       |
-| ------------------------------------ | ----------------- | ---------------------------- |
-| `GET /api/tenant/ai-authoring`       | None              | `200` with `{ "on": true }`  |
-| `PUT /api/tenant/ai-authoring`       | `{ "on": false }` | `204`                        |
+| Route                                              | Body              | Answer                       |
+| -------------------------------------------------- | ----------------- | ---------------------------- |
+| `GET /api/tenant/ai-authoring` _(planned for M35)_ | None              | `200` with `{ "on": true }`  |
+| `PUT /api/tenant/ai-authoring` _(planned for M35)_ | `{ "on": false }` | `204`                        |
 
 - **The order of the checks.** A request is checked in this order: a signed-in user (`401`, which also covers a service
   account's bearer token), `Users:AdministratorRole` (`403`), a tenant with a row in the tenant directory that is not a
