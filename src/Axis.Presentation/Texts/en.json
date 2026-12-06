@@ -302,6 +302,7 @@
   "shell.users.packageRunners.createFailed": "The package runner could not be created.",
   "shell.users.packageRunners.reauthenticate": "Sign in again to add a package runner.",
   "shell.users.packageRunners.secretOnce": "Copy the secret now. It is not shown again.",
+  "shell.users.packageRunners.createdIntro": "Use these credentials to start the runner in the organization's network. Its packages appear in the list once it connects.",
   "shell.users.packageRunners.clientId": "Client ID",
   "shell.users.packageRunners.clientSecret": "Client secret",
   "shell.users.packageRunners.close": "Close",

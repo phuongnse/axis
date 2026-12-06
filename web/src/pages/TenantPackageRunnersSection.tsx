@@ -191,6 +191,7 @@ function AddPackageRunnerDialog({ onAdded, onClose }: { onAdded: () => void; onC
             kind="warning"
             message={t('shell.users.packageRunners.secretOnce')}
           />
+          <Typography.Text>{t('shell.users.packageRunners.createdIntro')}</Typography.Text>
           <Flex vertical gap={spacing.xs}>
             <Typography.Text strong>{t('shell.users.packageRunners.clientId')}</Typography.Text>
             <CopyableValue

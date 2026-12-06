@@ -302,6 +302,7 @@
   "shell.users.packageRunners.createFailed": "Không tạo được trình chạy gói mở rộng.",
   "shell.users.packageRunners.reauthenticate": "Đăng nhập lại để thêm trình chạy gói mở rộng.",
   "shell.users.packageRunners.secretOnce": "Hãy sao chép khóa bí mật ngay bây giờ. Khóa này sẽ không hiển thị lại.",
+  "shell.users.packageRunners.createdIntro": "Dùng thông tin này để khởi chạy trình chạy trong mạng của tổ chức. Các gói mở rộng sẽ hiện trong danh sách sau khi trình chạy kết nối.",
   "shell.users.packageRunners.clientId": "ID ứng dụng khách",
   "shell.users.packageRunners.clientSecret": "Khóa bí mật",
   "shell.users.packageRunners.close": "Đóng",
