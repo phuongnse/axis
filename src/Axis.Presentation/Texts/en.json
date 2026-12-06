@@ -146,7 +146,7 @@
   "shell.licences.package": "Package",
   "shell.licences.licence": "Licence",
   "shell.licences.version": "Version",
-  "shell.licences.serverVersion": "Axis version {version}",
+  "shell.licences.serverVersion": "Version {version}",
   "shell.licences.loadFailed": "The licences could not be loaded.",
   "shell.licences.empty": "No package matches.",
   "shell.users.title": "Users",
