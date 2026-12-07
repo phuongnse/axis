@@ -385,7 +385,9 @@ const noParameters: string[] = []
  * hides rows, the handles are off. A drop puts the new order into the draft's `fields`, and the origins and the open
  * panel follow their fields, the held copy with them. Add field opens the new field's panel. Move up and Move down keep
  * the open panel on its field at the field's new index, and Remove closes the panel, and drops its copy, only when it
- * removes that field, see docs/reference/entity-designer.md#field-drawer. A read-only designer shows no Add field, no
+ * removes that field, see docs/reference/entity-designer.md#field-drawer. The texts typed in its Label and Help text are
+ * held with the copy: Done writes them after the field, and Cancel, Close or opening another field drops them, see
+ * docs/reference/studio.md#label-texts. A read-only designer shows no Add field, no
  * handle and no row buttons, see docs/reference/entity-designer.md#fields.
  *
  * The open panel's field is in the address as `field=<name>`, see docs/reference/studio.md#route-and-address. Opening
@@ -440,6 +442,11 @@ const Fields = memo(function Fields({
   // What the handlers below read when they are pressed, so they stay the same between draws.
   // The held copy of the open field: its edits stay in it until Done puts the whole field into the draft in one change.
   // Done puts it at the field's row now, so a field that moved while its panel was open lands where it is.
+  // The label texts typed in the panel are held with the copy: Done writes them to the draft after the field, and Cancel
+  // drops them, see docs/reference/studio.md#label-texts.
+  const labels = useContext(LabelTextsContext)
+  const heldTexts = useHeldTexts(labels)
+  const dropHeldTexts = heldTexts.drop
   const edit = useItemEditing<Content>({
     items: (fields ?? []) as Content[],
     newItem: () => ({ name: '', type: 'text' }),
@@ -448,6 +455,8 @@ const Fields = memo(function Fields({
       const { onChange, shown } = latest.current
       if (shown !== null) onChange(`/fields/${shown}`, copy)
     },
+    onPut: heldTexts.put,
+    onDrop: heldTexts.drop,
   })
   const latest = useRef({ fields, origins, onOriginsChange, onChange, searchParams, setSearchParams, shown, edit })
   useLayoutEffect(() => {
@@ -615,11 +624,13 @@ const Fields = memo(function Fields({
   useEffect(() => {
     const { edit, shown } = latest.current
     if (panelOpen && shown !== null) {
+      // The texts that the field left open held are not the next field's.
+      dropHeldTexts()
       edit.openEdit(shown)
     } else if (edit.editing !== null) {
       edit.cancel()
     }
-  }, [opening, panelOpen])
+  }, [opening, panelOpen, dropHeldTexts])
   useEffect(() => {
     if (drawerOpen || returnFocus.current === null) {
       return
@@ -871,6 +882,7 @@ const Fields = memo(function Fields({
           warning={warnings?.get(shown)}
           validations={validations}
           layer={layer}
+          heldTexts={heldTexts.context}
           onChange={heldChange}
           onCancel={cancelField}
           onDone={doneField}
@@ -997,10 +1009,12 @@ function focusInDrawer(root: HTMLElement, path: string) {
 /**
  * The side panel of a field, in the shell's right column beside the table, see
  * docs/reference/entity-designer.md#field-drawer. It is titled by the field's name in the draft, `savedName`, or Unnamed
- * field. From the top it holds the migration warning, then the groups General (the field's name, label, type and help)
- * and those of its settings, see docs/reference/entity-designer.md#the-drawer-and-its-groups. They draw `field`, the
- * copy that the panel holds, and `onChange` writes into it, except for the validations at the field, which write
- * straight to the draft. Cancel and Close call `onCancel`, and Done calls `onDone`. A read-only designer draws a plain
+ * field. From the top it holds the migration warning, then the groups General (the field's label, name, type and help
+ * text, so the focus opens on Label) and those of its settings, see
+ * docs/reference/entity-designer.md#the-drawer-and-its-groups. They draw `field`, the copy that the panel holds, and
+ * `onChange` writes into it, except for the validations at the field, which write straight to the draft. Label and Help
+ * text are label texts typed in words, and the texts typed in them stay in `heldTexts` until Done writes them,
+ * see docs/reference/entity-designer.md#settings and docs/reference/studio.md#label-texts. Cancel and Close call `onCancel`, and Done calls `onDone`. A read-only designer draws a plain
  * `SidePanel` with Close alone and every input off.
  *
  * Opening it moves the focus to its first box, as `ItemPanel` does. A `focusPath` inside the field moves it to that
@@ -1020,6 +1034,7 @@ const FieldDrawer = memo(function FieldDrawer({
   warning,
   validations,
   layer,
+  heldTexts,
   onChange,
   onCancel,
   onDone,
@@ -1036,6 +1051,8 @@ const FieldDrawer = memo(function FieldDrawer({
   warning: FieldWarning | undefined
   validations: unknown
   layer: DesignerLayer | undefined
+  /** The label texts typed in the panel, held until Done, or `null` outside Studio's editor. */
+  heldTexts: ContextType<typeof LabelTextsContext>
   onChange: ChangeHandler
   onCancel: () => void
   onDone: () => boolean
@@ -1078,43 +1095,41 @@ const FieldDrawer = memo(function FieldDrawer({
             )}
           />
         )}
-        <AxisFieldGroup {...groupTexts(t, 'fields.group.general')}>
-          <Flex vertical gap="middle">
-            <div data-testid={`studio-field-${pointer}/name`}>
-              <AxisField {...fieldTexts(t, 'fields.name')} required>
-                <Input value={name} onChange={(event) => onChange(`${pointer}/name`, event.target.value)} />
-              </AxisField>
-            </div>
-            <AxisField {...fieldTexts(t, 'fields.label')}>
-              <FieldLabel
-                name={fieldTexts(t, 'fields.label').label}
-                pointer={`${pointer}/label`}
-                value={field.label}
-                onChange={onChange}
-              />
-            </AxisField>
-            <div data-testid={`studio-field-${pointer}/type`}>
-              <AxisField {...fieldTexts(t, 'fields.type')} required>
-                <Select
-                  showSearch
-                  optionFilterProp="label"
-                  virtual={false}
-                  value={type === '' ? undefined : type}
-                  options={fieldTypes.map((option) => ({ value: option, label: option }))}
-                  onChange={(next: string) => onChange(pointer, changeFieldType(field, next))}
-                />
-              </AxisField>
-            </div>
-            <AxisField {...fieldTexts(t, 'fields.helpText')}>
-              <FieldLabel
-                name={fieldTexts(t, 'fields.helpText').label}
-                pointer={`${pointer}/help`}
-                value={field.help}
-                onChange={onChange}
-              />
-            </AxisField>
-          </Flex>
-        </AxisFieldGroup>
+        {/* Label and Help text hold their typed texts in the panel, as the copy holds the field, so only General is in the
+            held context. The Validation group's messages write straight to the draft. */}
+        <LabelTextsContext.Provider value={heldTexts}>
+          <AxisFieldGroup {...groupTexts(t, 'fields.group.general')}>
+            <Flex vertical gap="middle">
+              <div data-testid={`studio-field-${pointer}/label`}>
+                <AxisFieldGroup {...groupTexts(t, 'fields.label')}>
+                  <LabelTexts pointer={`${pointer}/label`} value={field.label} onChange={onChange} />
+                </AxisFieldGroup>
+              </div>
+              <div data-testid={`studio-field-${pointer}/name`}>
+                <AxisField {...fieldTexts(t, 'fields.name')} required>
+                  <Input value={name} onChange={(event) => onChange(`${pointer}/name`, event.target.value)} />
+                </AxisField>
+              </div>
+              <div data-testid={`studio-field-${pointer}/type`}>
+                <AxisField {...fieldTexts(t, 'fields.type')} required>
+                  <Select
+                    showSearch
+                    optionFilterProp="label"
+                    virtual={false}
+                    value={type === '' ? undefined : type}
+                    options={fieldTypes.map((option) => ({ value: option, label: option }))}
+                    onChange={(next: string) => onChange(pointer, changeFieldType(field, next))}
+                  />
+                </AxisField>
+              </div>
+              <div data-testid={`studio-field-${pointer}/help`}>
+                <AxisFieldGroup {...groupTexts(t, 'fields.helpText')}>
+                  <LabelTexts pointer={`${pointer}/help`} value={field.help} onChange={onChange} />
+                </AxisFieldGroup>
+              </div>
+            </Flex>
+          </AxisFieldGroup>
+        </LabelTextsContext.Provider>
         <Settings
           index={index}
           field={field}
@@ -1144,56 +1159,6 @@ const FieldDrawer = memo(function FieldDrawer({
     <ItemPanel id="studio-field-panel" testId="studio-field-panel" title={title} onCancel={onCancel} onDone={onDone}>
       {body}
     </ItemPanel>
-  )
-})
-
-/** The text key picker of a field's label or help, named `name`. Clearing it removes the text. */
-const FieldLabel = memo(function FieldLabel({
-  name,
-  id,
-  'aria-describedby': describedBy,
-  pointer,
-  value,
-  onChange,
-}: {
-  name: string
-  id?: string
-  'aria-describedby'?: string
-  pointer: string
-  value: unknown
-  onChange: ChangeHandler
-}) {
-  const names = useContext(StudioNamesContext)
-  const key = isContent(value) && typeof value.textKey === 'string' ? value.textKey : undefined
-
-  return (
-    <div data-testid={`studio-field-${pointer}`}>
-      {names === undefined ? (
-        <Input
-          aria-label={name}
-          id={id}
-          aria-describedby={describedBy}
-          value={text(key)}
-          onChange={(event) =>
-            event.target.value === ''
-              ? onChange(pointer, undefined)
-              : onChange(`${pointer}/textKey`, event.target.value)
-          }
-        />
-      ) : (
-        <ReferencePicker
-          name={name}
-          id={id}
-          aria-describedby={describedBy}
-          value={key}
-          required={false}
-          options={referenceOptions(names, 'text', undefined, pointer)}
-          onChange={(next) =>
-            next === undefined ? onChange(pointer, undefined) : onChange(`${pointer}/textKey`, next)
-          }
-        />
-      )}
-    </div>
   )
 })
 

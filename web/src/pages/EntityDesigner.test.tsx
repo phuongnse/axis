@@ -1150,7 +1150,8 @@ describe('EntityDesigner', () => {
       expect(drawer).toBe(screen.getByRole('complementary', { name: 'code' }))
       expect(router.state.location.search).toBe('?app=Shop&field=code')
       expect(router.state.historyAction).toBe('PUSH')
-      expect(within(drawer).getByRole('textbox', { name: text('shell.studio.field.entity.fields.name') })).toHaveFocus()
+      // The panel opens on Label, the first box of General.
+      expect(within(within(drawer).getByTestId('studio-field-/fields/1/label')).getByRole('textbox')).toHaveFocus()
 
       await act(() => router.navigate(-1))
       await waitFor(() => expect(screen.queryByTestId('studio-field-drawer')).toBeNull())
@@ -1622,35 +1623,145 @@ describe('EntityDesigner', () => {
     })
   })
 
-  it('removes a field label with undefined and writes a picked key under textKey', async () => {
+  it('types a field label in words and writes its key under textKey on Done', async () => {
+    vi.mocked(labelContext.onTextsChange).mockClear()
     const onChange = renderDesigner(entity())
-    const label = within(await openEntityField(0)).getByTestId('studio-field-/fields/0/label')
 
-    await clearSelect(label)
+    const label = within(await openEntityField(1)).getByTestId('studio-field-/fields/1/label')
+    await userEvent.type(within(label).getByRole('textbox'), 'Code')
     await doneEntityField()
-    expect(onChange).toHaveBeenLastCalledWith('/fields/0', expect.not.objectContaining({ label: expect.anything() }))
 
-    await chooseOption('field.total', within(await openEntityField(1)).getByTestId('studio-field-/fields/1/label'))
-    await doneEntityField()
     expect(onChange).toHaveBeenLastCalledWith(
       '/fields/1',
-      expect.objectContaining({ label: { textKey: 'field.total' } }),
+      expect.objectContaining({ label: { textKey: 'entities.invoice.fields.1.label' } }),
     )
+    expect(labelContext.onTextsChange).toHaveBeenCalledWith('/fields/1/label', 'entities.invoice.fields.1.label', {
+      en: 'Code',
+      vi: '',
+    })
   })
 
-  it('removes a field help with undefined and writes a picked key under textKey', async () => {
+  it('types a field help in words and writes its key under textKey on Done', async () => {
+    vi.mocked(labelContext.onTextsChange).mockClear()
     const onChange = renderDesigner(entity())
 
-    await chooseOption('field.total', within(await openEntityField(1)).getByTestId('studio-field-/fields/1/help'))
+    const help = within(await openEntityField(1)).getByTestId('studio-field-/fields/1/help')
+    await userEvent.type(within(help).getByRole('textbox'), 'The code')
     await doneEntityField()
+
     expect(onChange).toHaveBeenLastCalledWith(
       '/fields/1',
-      expect.objectContaining({ help: { textKey: 'field.total' } }),
+      expect.objectContaining({ help: { textKey: 'entities.invoice.fields.1.help' } }),
     )
+    expect(labelContext.onTextsChange).toHaveBeenCalledWith('/fields/1/help', 'entities.invoice.fields.1.help', {
+      en: 'The code',
+      vi: '',
+    })
+  })
 
-    await clearSelect(within(await openEntityField(2)).getByTestId('studio-field-/fields/2/help'))
-    await doneEntityField()
-    expect(onChange).toHaveBeenLastCalledWith('/fields/2', expect.not.objectContaining({ help: expect.anything() }))
+  describe('label texts typed in the field panel', () => {
+    /** The designer over an entity whose label texts are kept in state, as the editor keeps them, and a spy on writes. */
+    function renderHeld(initial: Record<string, unknown>) {
+      const onTextsChange = vi.fn()
+      function Harness() {
+        const [value, setValue] = useState(initial)
+        const [texts, setTexts] = useState<LabelTextsValue['texts']>({})
+        return (
+          <LabelTextsContext.Provider
+            value={{
+              ...labelContext,
+              texts,
+              onTextsChange: (pointer, key, next) => {
+                onTextsChange(pointer, key, next)
+                setTexts((current) => ({ ...current, [key]: next }))
+              },
+            }}
+          >
+            <EntityDesigner
+              value={value}
+              application="Shop"
+              onChange={(pointer, next) =>
+                setValue((current) => setAt(current, pointer, next) as Record<string, unknown>)
+              }
+            />
+            <output data-testid="entity-content">{JSON.stringify(value)}</output>
+          </LabelTextsContext.Provider>
+        )
+      }
+      renderRouted(<Harness />)
+      const content = () => JSON.parse(screen.getByTestId('entity-content').textContent ?? '') as Record<string, any>
+      return { content, onTextsChange }
+    }
+
+    const labelBox = (panel: HTMLElement) =>
+      within(within(panel).getByTestId('studio-field-/fields/1/label')).getByRole('textbox')
+
+    it('holds the texts until Done, then puts the field and its texts into the draft', async () => {
+      const { content, onTextsChange } = renderHeld(entity())
+
+      await userEvent.type(labelBox(await openEntityField(1)), 'Code')
+
+      expect(onTextsChange).not.toHaveBeenCalled()
+      expect(fieldCells(1)[1]).toBe('—')
+      expect(content().fields[1].label).toBeUndefined()
+
+      await doneEntityField()
+
+      expect(content().fields[1].label).toEqual({ textKey: 'entities.invoice.fields.1.label' })
+      expect(onTextsChange).toHaveBeenCalledTimes(1)
+      expect(onTextsChange).toHaveBeenCalledWith('/fields/1/label', 'entities.invoice.fields.1.label', {
+        en: 'Code',
+        vi: '',
+      })
+      expect(fieldCells(1)[1]).toBe('Code')
+    })
+
+    it('drops the texts on Cancel, so the field opens again with an empty Label', async () => {
+      const { content, onTextsChange } = renderHeld(entity())
+
+      await userEvent.type(labelBox(await openEntityField(1)), 'Code')
+      await cancelEntityField()
+
+      expect(onTextsChange).not.toHaveBeenCalled()
+      expect(content().fields[1].label).toBeUndefined()
+      expect(labelBox(await openEntityField(1))).toHaveValue('')
+      expect(fieldCells(1)[1]).toBe('—')
+    })
+
+    it('drops the texts when another field opens, so the next panel starts clean', async () => {
+      const { onTextsChange } = renderHeld(entity())
+
+      await userEvent.type(labelBox(await openEntityField(1)), 'Code')
+      await userEvent.click(entityFieldLinkOf(2))
+      await waitFor(() => expect(screen.getByRole('complementary', { name: 'note' })).toBeInTheDocument())
+      await cancelEntityField()
+
+      expect(onTextsChange).not.toHaveBeenCalled()
+      expect(labelBox(await openEntityField(1))).toHaveValue('')
+    })
+
+    it('opens a field with the focus on its Label box', async () => {
+      renderHeld(entity())
+
+      const panel = await openEntityField(0)
+
+      expect(within(within(panel).getByTestId('studio-field-/fields/0/label')).getByRole('textbox')).toHaveFocus()
+    })
+
+    it('draws General in the order Label, Name, Type and Help text', async () => {
+      renderHeld(entity())
+
+      const panel = await openEntityField(0)
+
+      const ids = ['label', 'name', 'type', 'help'].map((setting) =>
+        within(panel).getByTestId(`studio-field-/fields/0/${setting}`),
+      )
+      for (const [position, element] of ids.entries()) {
+        if (position > 0) {
+          expect(ids[position - 1].compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        }
+      }
+    })
   })
 
   it('keeps the help of a field when its type changes', async () => {
@@ -2857,7 +2968,7 @@ describe('EntityDesigner', () => {
     expect(drawer).toBe(screen.getByRole('complementary', { name: text('shell.studio.entity.unnamedField') }))
   })
 
-  it('shows a disabled label box and plain boxes for the rest until the names have loaded', async () => {
+  it('shows disabled label boxes and plain boxes for the rest until the names have loaded', async () => {
     renderDesigner(
       entity({
         validations: [{ name: 'totalPositive', expression: 'total > 0', message: { textKey: 'v' }, field: 'total' }],
@@ -2870,7 +2981,7 @@ describe('EntityDesigner', () => {
     expect(screen.queryByRole('textbox', { name: text('shell.studio.labelKey') })).toBeNull()
     expect(
       within(within(await openEntityField(0)).getByTestId('studio-field-/fields/0/label')).getByRole('textbox'),
-    ).toHaveValue('field.total')
+    ).toBeDisabled()
     // A message reads as the dash until the texts load, and its box in the panel is off, as the entity's label is.
     expect(validationCells(0)[1]).toBe('—')
     await userEvent.click(
@@ -3609,7 +3720,7 @@ describe('typing in the entity designer', () => {
       )
     }
     render(
-      <Providers loaded={null}>
+      <Providers loaded={names}>
         <Harness />
       </Providers>,
     )
@@ -3637,7 +3748,7 @@ describe('typing in the entity designer', () => {
     draws.length = 0
   })
 
-  it('draws no other field row and no validation when a key goes into a field label in the drawer', async () => {
+  it('draws no other field row and no validation when words go into a field label in the drawer', async () => {
     renderStable()
     const drawer = await openEntityField(1)
     await settled(1)
@@ -3648,7 +3759,7 @@ describe('typing in the entity designer', () => {
     expect(saved().fields[1].label).toBeUndefined()
     expect(draws.filter((pointer) => !pointer.startsWith('/fields/1/'))).toEqual([])
     await doneEntityField()
-    expect(saved().fields[1].label).toEqual({ textKey: 'x' })
+    expect(saved().fields[1].label).toEqual({ textKey: 'entities.invoice.fields.1.label' })
     expect(draws.filter((pointer) => !pointer.startsWith('/fields/1/'))).toEqual([])
   })
 

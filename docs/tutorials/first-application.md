@@ -42,11 +42,10 @@ page says what a template holds.
 ## 2. Add the texts
 
 Every label stores a text key, so the words on screen can be changed without touching the resources
-that use them. When you type a label's text into the label, Studio makes the key for it. A field and a
-task pick their text from a list instead, so their keys are added here first. Open the **Text** kind
+that use them. When you type a label's text into the label, Studio makes the key for it. A task picks
+its text from a list instead, so its keys are added here first. Open the **Text** kind
 and choose the English file. In the text editor, add each key with its English text:
 
-- `expense.name`, `expense.amount` and `expense.status`, the labels of the fields
 - `task.review`, `task.approve` and `task.reject`, the label and outcomes of the review task
 
 Type the key in **New key**, its English text in **en**, and choose **Add key**. The **New key** box
@@ -64,11 +63,11 @@ A role only gives a name to a group of people. What each role may do is set late
 
 Create an entity named `Expense` and give it the label **Expense**. Then set its fields:
 
-1. The first field is `name`, which Studio adds with the entity. Tick **Required**, and give it the label
-   `expense.name`. The display field must be required, or Validate reports an error.
-2. Add a field `amount` of type `decimal`, with the label `expense.amount`.
+1. The first field is `name`, which Studio adds with the entity. Tick **Required**, and type the label
+   **Name**. The display field must be required, or Validate reports an error.
+2. Add a field `amount` of type `decimal`, with the label **Amount**.
 3. Add a field `status` of type `enum`. Its values are `draft`, `submitted`, `approved` and `rejected`.
-   Set its default to `'draft'`, so a new expense starts as a draft. Give it the label `expense.status`.
+   Set its default to `'draft'`, so a new expense starts as a draft. Type the label **Status**.
 
 Set the display field to `name`, so a row in a list shows the expense's name. Choose **Save**. Studio asks
 what to do with the empty values of `name`, because it is now required. The expense has no records yet,

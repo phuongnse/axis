@@ -371,7 +371,7 @@ resource, and Undo steps through it.
   resource's title does, so a table and a picker never name one resource two ways. The label editor's own
   rule, a box in the author's language or else the application's first, is about which language is
   edited, and stays.
-- **Texts held by a side panel** _(planned, #5049)_. Texts typed in a side panel are written into the draft only by the
+- **Texts held by a side panel**. Texts typed in a side panel are written into the draft only by the
   panel's main action, such as Done or Add field. Cancel drops them, so a cancelled new item leaves no text behind.
 
 ## Expression editor

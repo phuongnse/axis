@@ -313,9 +313,9 @@ test("one sample key used at two places may pair with a new key at each place", 
 
 test("a text editor key is one that a journey picks or that no label uses", () => {
   const keys = textEditorKeys(sample);
-  assert.ok(keys.has("ticket.title"));
   assert.ok(keys.has("task.assign"));
-  for (const key of ["role.agent", "site.title", "pages.myTickets.title"]) {
+  // A field's label is typed in words, so its key is made by the label and not added in the text editor.
+  for (const key of ["ticket.title", "role.agent", "site.title", "pages.myTickets.title"]) {
     assert.ok(!keys.has(key), key);
   }
 });
