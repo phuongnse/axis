@@ -1,14 +1,14 @@
 import { Flex, Modal } from 'antd'
-import { useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { AxisButton } from '../platform/AxisButton'
 import { AxisTable, type AxisColumn, type ColumnKind } from '../platform/AxisTable'
 import { useFocusFirstError } from '../platform/focusFirstError'
-import { setAt } from '../platform/jsonPatch'
 import { PartBoundary } from '../platform/SectionParts'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import type { ChangeHandler } from './SchemaForm'
 import { DialogFooter } from '../platform/DialogFooter'
+import { useItemEditing } from './useItemEditing'
 
 /** A column of the list: one property of the item, named by its field text. */
 export interface ObjectListColumn {
@@ -27,14 +27,6 @@ interface Row {
   key: string
   index: number
   item: Item
-}
-
-/** The item being added (`index` null) or edited, as a copy that nothing reads until Done. */
-interface Editing {
-  index: number | null
-  copy: Item
-  /** Whether a click on Done has shown the messages of the empty required fields. */
-  checked: boolean
 }
 
 function isEmpty(value: unknown): boolean {
@@ -105,14 +97,23 @@ export function ObjectListTable({
 }) {
   const t = useText()
   const { size } = useDesignTokens()
-  const [editing, setEditing] = useState<Editing | null>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   const named = (text: string) => text.replace('{name}', itemName)
-  const emptyRequired = (copy: Item) => required.filter((name) => !hasValue(copy[name]))
-  const missing = editing?.checked ? emptyRequired(editing.copy) : []
+  const { editing, shownProblems, failedDone, openAdd, openEdit, change, done, cancel } = useItemEditing<Item>({
+    items,
+    newItem,
+    problems: (copy) => required.filter((name) => !hasValue(copy[name])),
+    put: (index, copy) =>
+      onChange(index === null ? pointer : `${pointer}/${index}`, index === null ? [...items, copy] : copy),
+    onPut: onDone,
+    onDrop: onCancel,
+  })
 
   // A click on Done that finds a required field empty asks for the focus on the first box in error.
   const focusError = useFocusFirstError(bodyRef)
+  useEffect(() => {
+    if (failedDone > 0) focusError()
+  }, [failedDone, focusError])
 
   const rows: Row[] = items.map((item, index) => ({ key: String(index), index, item }))
   const cellOf = (column: ObjectListColumn, item: Item) => (column.render ? column.render(item) : item[column.key])
@@ -123,32 +124,6 @@ export function ObjectListTable({
   const shown = columns.filter(
     (column, at) => at === 0 || rows.length === 0 || rows.some((row) => present(column, row.item)),
   )
-
-  const openAdd = () => {
-    setEditing({ index: null, copy: newItem(), checked: false })
-  }
-  const openEdit = (index: number) => {
-    setEditing({ index, copy: structuredClone(items[index]), checked: false })
-  }
-  const done = () => {
-    if (editing === null) return
-    if (emptyRequired(editing.copy).length > 0) {
-      focusError()
-      setEditing({ ...editing, checked: true })
-      return
-    }
-    if (editing.index === null) {
-      onChange(pointer, [...items, editing.copy])
-    } else {
-      onChange(`${pointer}/${editing.index}`, editing.copy)
-    }
-    setEditing(null)
-    onDone?.()
-  }
-  const cancel = () => {
-    setEditing(null)
-    onCancel?.()
-  }
 
   const addButton = (
     <AxisButton role="main" onClick={openAdd}>
@@ -224,12 +199,8 @@ export function ObjectListTable({
         <PartBoundary>
           <div ref={bodyRef}>
             {editing &&
-              fields(
-                editing.copy,
-                (relative, next) =>
-                  setEditing((current) => current && { ...current, copy: setAt(current.copy, relative, next) as Item }),
-                editing.index ?? items.length,
-                (name) => (missing.includes(name) ? t('shell.studio.list.required') : null),
+              fields(editing.copy, change, editing.index ?? items.length, (name) =>
+                shownProblems.includes(name) ? t('shell.studio.list.required') : null,
               )}
           </div>
         </PartBoundary>
