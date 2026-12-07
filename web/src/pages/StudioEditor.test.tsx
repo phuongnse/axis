@@ -2305,7 +2305,7 @@ describe('StudioEditor for an entity', () => {
     expect(within(usedBy).getByRole('searchbox', { name: text('shell.table.search') })).toHaveValue('')
   })
 
-  it('draws no other validation when a key goes into one validation expression, and turns Save on', async () => {
+  it('holds a key typed into a validation expression in its panel, and turns Save on only with Done', async () => {
     const validation = (name: string) => ({
       name,
       expression: "code = 'a'",
@@ -2331,9 +2331,10 @@ describe('StudioEditor for an entity', () => {
     )
     renderResource(resources[1])
 
-    // The two validations: the field's default and expression are in its drawer, which is closed.
+    // The validation's expression is in its side panel, and the field's default and expression are in its drawer, closed.
+    await userEvent.click(await screen.findByRole('link', { name: 'first' }))
     await waitFor(() => {
-      expect(screen.getAllByTestId('studio-expression-type')).toHaveLength(2)
+      expect(screen.getAllByTestId('studio-expression-type')).toHaveLength(1)
       for (const editor of document.querySelectorAll('.cm-editor')) {
         expect(editor.closest('[aria-busy]')).toHaveAttribute('aria-busy', 'false')
       }
@@ -2345,8 +2346,17 @@ describe('StudioEditor for an entity', () => {
     const view = EditorView.findFromDOM(editor as HTMLElement)!
     act(() => view.dispatch({ changes: { from: view.state.doc.length, insert: 'x' } }))
 
-    expect(await screen.findByRole('button', { name: text('shell.studio.save') })).toBeEnabled()
+    // The panel holds the key, so the draft has no change until Done.
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('studio-field-/validations/0/expression').querySelector('.cm-content'),
+      ).toHaveTextContent("code = 'a'x"),
+    )
+    expect(screen.queryByRole('button', { name: text('shell.studio.save') })).toBeNull()
     expect(draws).not.toContain('/validations/1/expression')
+    await userEvent.click(screen.getByRole('button', { name: text('shell.sidePanel.done') }))
+
+    expect(await screen.findByRole('button', { name: text('shell.studio.save') })).toBeEnabled()
   })
 
   it('opens in the designer and keeps the JSON tab with the draft', async () => {

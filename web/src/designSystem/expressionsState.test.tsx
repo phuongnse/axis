@@ -24,19 +24,29 @@ describe('the design-system Entity with expressions state', () => {
 
     render(<Preview states={[state]} />)
 
-    // The computed field's expression is in its field drawer, which starts closed: open it from the field's name.
-    await userEvent.click(await screen.findByRole('link', { name: 'amountWithTax' }, { timeout: 15000 }))
-    // Each expression box checks on its own, so the second reading can arrive after the first. Wait for both.
-    await waitFor(() => expect(screen.getAllByTestId('studio-expression-reading')).toHaveLength(2), { timeout: 15000 })
-    const readings = screen.getAllByTestId('studio-expression-reading')
-    // The drawer is drawn in a portal after the page, so the validation's reading comes first in the document.
-    const [validation, computed] = readings
-    expect(computed).toHaveTextContent('In words: Amount × 1.1')
-    expect(validation).toHaveTextContent('In words: Amount is greater than 0 and Title has a value')
-    for (const reading of readings) {
-      // Each reading sits under its own expression box, and Expand is inside that box.
+    // Each reading sits under its own expression box, and Expand is inside that box.
+    const expectExpand = (reading: HTMLElement) => {
       const box = reading.parentElement!.querySelector<HTMLElement>('.cm-editor')!
       expect(within(box).getByRole('button', { name: text('shell.studio.expression.expand') })).toBeInTheDocument()
     }
+
+    // The computed field's expression is in its field drawer and the validation's in its side panel, both closed at
+    // first. Only one shows at a time, so each is opened in its turn.
+    await userEvent.click(await screen.findByRole('link', { name: 'amountWithTax' }, { timeout: 15000 }))
+    const computed = await screen.findByTestId('studio-expression-reading', undefined, { timeout: 15000 })
+    await waitFor(() => expect(computed).toHaveTextContent('In words: Amount × 1.1'), { timeout: 15000 })
+    expectExpand(computed)
+
+    await userEvent.click(
+      screen.getAllByRole('link').find((link) => link.getAttribute('href')?.includes('validation='))!,
+    )
+    await waitFor(
+      () =>
+        expect(screen.getByTestId('studio-expression-reading')).toHaveTextContent(
+          'In words: Amount is greater than 0 and Title has a value',
+        ),
+      { timeout: 15000 },
+    )
+    expectExpand(screen.getByTestId('studio-expression-reading'))
   }, 30000)
 })

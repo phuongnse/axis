@@ -108,6 +108,18 @@ describe('useItemEditing', () => {
     expect(result.current.editing.failedDone).toBe(0)
   })
 
+  it('follows an open item to the row it moved to, and leaves an item being added alone', () => {
+    const { result } = renderList(vi.fn<ChangeHandler>(), vi.fn<TextsChange>())
+
+    act(() => result.current.editing.openEdit(0))
+    act(() => result.current.editing.moveTo(3))
+    expect(result.current.editing.editing?.index).toBe(3)
+
+    act(() => result.current.editing.openAdd())
+    act(() => result.current.editing.moveTo(3))
+    expect(result.current.editing.editing?.index).toBeNull()
+  })
+
   it('writes each held label text once, right after the item, on done', () => {
     const calls: string[] = []
     const onChange = vi.fn<ChangeHandler>(() => calls.push('item'))

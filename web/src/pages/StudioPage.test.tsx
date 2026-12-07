@@ -24,7 +24,7 @@ import type {
 import { releasePage } from '../designSystem/studioFixtures'
 import { PlatformContext, type Platform } from './context'
 import { StudioPage } from './StudioPage'
-import { editJson, jsonText } from '../test/jsonView'
+import { editJson, jsonText, jsonView } from '../test/jsonView'
 import {
   chooseOption,
   dialogBox,
@@ -1408,6 +1408,45 @@ describe('StudioPage', () => {
       expect(screen.getByRole('tab', { name: text('shell.studio.json') })).toHaveAttribute('aria-selected', 'true'),
     )
     expect(await jsonText()).toBe(JSON.stringify(textContent, null, 2))
+    // The view's cursor goes to the line of the path, the line of the key `a.b`.
+    const view = await jsonView()
+    const line = view.state.doc.lineAt(view.state.selection.main.head)
+    expect(line.text).toBe('    "a.b": "x"')
+  })
+
+  it("opens the JSON view at the line of a validation's name that an earlier validation has too", async () => {
+    const validation = (name: string) => ({
+      name,
+      expression: 'totalAmount > 0',
+      message: { textKey: 'entity.purchaseRequest' },
+    })
+    const content = { ...entityContent(), validations: [validation('totalPositive'), validation('TOTALPOSITIVE')] }
+    stubServer(undefined, undefined, undefined, { content })
+    renderPage(`/studio?app=PurchaseRequests&resource=${entityId}&path=%2Fvalidations%2F1%2Fname`)
+
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: text('shell.studio.json') })).toHaveAttribute('aria-selected', 'true'),
+    )
+    const view = await jsonView()
+    await waitFor(() =>
+      expect(view.state.doc.lineAt(view.state.selection.main.head).text).toBe('      "name": "TOTALPOSITIVE",'),
+    )
+    // The designer opens no panel for it.
+    expect(screen.queryByTestId('studio-validation-panel')).toBeNull()
+  })
+
+  it("opens a validation's panel for a path inside it, with the form tab shown", async () => {
+    const content = {
+      ...entityContent(),
+      validations: [
+        { name: 'totalPositive', expression: 'totalAmount > 0', message: { textKey: 'entity.purchaseRequest' } },
+      ],
+    }
+    stubServer(undefined, undefined, undefined, { content })
+    renderPage(`/studio?app=PurchaseRequests&resource=${entityId}&path=%2Fvalidations%2F0%2Fexpression`)
+
+    expect(await screen.findByTestId('studio-validation-panel')).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: text('shell.studio.form') })).toHaveAttribute('aria-selected', 'true')
   })
 
   it('keeps the last expression result and Save enabled when a check gets no answer', async () => {
@@ -1418,7 +1457,7 @@ describe('StudioPage', () => {
           {
             name: 'totalPositive',
             expression: 'totalAmount > 0',
-            message: { textKey: 'validation.total' },
+            message: { textKey: 'entity.purchaseRequest' },
             field: 'title',
           },
         ],
@@ -1432,6 +1471,7 @@ describe('StudioPage', () => {
     })
     renderPage(`/studio?app=PurchaseRequests&resource=${entityId}`)
 
+    await userEvent.click(await screen.findByRole('link', { name: 'totalPositive' }))
     const field = await screen.findByTestId('studio-field-/validations/0/expression')
     await waitFor(() =>
       expect(within(field).getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no'),
@@ -1444,7 +1484,9 @@ describe('StudioPage', () => {
     )
 
     expect(within(field).getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no')
-    expect(screen.getByRole('button', { name: text('shell.studio.save') })).toBeEnabled()
+    // The panel holds the edit until Done, which puts it into the draft and turns Save on.
+    await userEvent.click(screen.getByRole('button', { name: text('shell.sidePanel.done') }))
+    expect(await screen.findByRole('button', { name: text('shell.studio.save') })).toBeEnabled()
     expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument()
   })
 

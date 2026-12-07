@@ -504,6 +504,7 @@ export function StudioModuleEditor({
           application={application}
           origins={entityOrigins}
           layer={designerLayer()}
+          schema={schema}
         />
       )}
       {conflict && (

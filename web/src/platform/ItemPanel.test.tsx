@@ -22,12 +22,14 @@ function Panel({
   mainText,
   invalid = false,
   readOnlyFirst = false,
+  readOnly = false,
 }: {
   onDone: () => boolean
   onCancel?: () => void
   mainText?: string
   invalid?: boolean
   readOnlyFirst?: boolean
+  readOnly?: boolean
 }) {
   const [shown, setShown] = useState(true)
   return shown ? (
@@ -36,6 +38,7 @@ function Panel({
       title="Amount"
       testId="item-panel"
       mainText={mainText}
+      readOnly={readOnly}
       onCancel={() => {
         onCancel()
         setShown(false)
@@ -83,6 +86,16 @@ describe('ItemPanel', () => {
     const done = screen.getByRole('button', { name: text('shell.sidePanel.done') })
     expect(bar).toContainElement(cancel)
     expect(cancel.compareDocumentPosition(done) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('draws no bar when it is read-only, and its close button still closes it', async () => {
+    const onCancel = vi.fn()
+    renderPanel({ onDone: () => true, onCancel, readOnly: true })
+
+    expect(screen.queryByTestId('item-panel-actions')).toBeNull()
+    expect(screen.queryByRole('button', { name: text('shell.sidePanel.done') })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: text('shell.sidePanel.close') }))
+    expect(onCancel).toHaveBeenCalledTimes(1)
   })
 
   it('shows the words of a new item in place of Done', () => {
