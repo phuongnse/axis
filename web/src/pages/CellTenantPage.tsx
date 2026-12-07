@@ -379,6 +379,7 @@ export function CellTenantPage() {
         {tenant && (
           <SectionPart testId="cell-tenant">
             <TermList
+              row
               terms={[
                 ...(tenant.status === 'deleting' && tenant.deleteAfter
                   ? [
@@ -411,6 +412,7 @@ export function CellTenantPage() {
         {deleted && (
           <SectionPart testId="cell-tenant-deleted">
             <TermList
+              row
               terms={[
                 { key: 'purgedAt', term: t('shell.cell.tenant.purgedAt'), value: when(deleted.deletedAt) },
                 { key: 'completeAt', term: t('shell.cell.tenant.completeAt'), value: when(deleted.completeAt) },

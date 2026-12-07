@@ -1362,6 +1362,10 @@ describe('StudioPage', () => {
     const facts = within(screen.getByTestId('studio-section-facts'))
     expect(facts.getByText(text('shell.studio.module'), { selector: 'dt' })).toBeInTheDocument()
     expect(facts.getByText('organization', { selector: 'dd' })).toBeVisible()
+    expect(facts.getByText(text('shell.studio.module'), { selector: 'dt' }).closest('dl')).toHaveStyle({
+      display: 'flex',
+      flexWrap: 'wrap',
+    })
     expect(facts.queryByText(text('shell.studio.id'), { selector: 'dt' })).not.toBeInTheDocument()
     expect(facts.queryByText(text('shell.table.importFileField'), { selector: 'dt' })).not.toBeInTheDocument()
   })

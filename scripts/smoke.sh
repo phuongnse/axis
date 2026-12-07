@@ -31,7 +31,9 @@
 #   PostgreSQL, Keycloak and NexKit's engine in Docker, as the authoring eval's stack, see docs/reference/model-bindings.md#the-authoring-eval.
 #   The agent host replays scripted answers. It creates a tenant from the built-in approvals application, reads the
 #   application's authoring requests as the tenant's author, and without the session, and carries an authoring request
-#   through the agent host and the MCP server, over https, to its plan. scripts/ai-eval-run.test.mjs then runs
+#   through the agent host and the MCP server, over https, to its plan. The stack test also calls the engine's describe at
+#   the address that the server and the agent host get, and a second case starts an engine that never answers describe,
+#   which must fail the start and leave no container. scripts/ai-eval-run.test.mjs then runs
 #   scripts/ai-eval.sh --binding against a stand-in Messages API server that the test runs, with a model that passes every
 #   case. Both files start the stack, so they run one at a time.
 # - ai-eval-refusal: scripts/ai-eval-refusal.test.mjs runs scripts/ai-eval.sh --binding against the same kind of stand-in,

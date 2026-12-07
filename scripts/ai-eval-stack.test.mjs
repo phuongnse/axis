@@ -6,8 +6,11 @@
 // MCP server at `https://<host>/mcp`. It also sees the MCP server answer 401 over https to a call without a token.
 // Keycloak loads Axis's Keycloak provider, which serverinfo lists as the client policy executor axis-redirect-addresses, and runs with its Client ID Metadata Document feature on.
 // The stack builds the hosts, the Keycloak theme, Axis's Keycloak provider, the modules and the templates it runs.
+// The stack test calls NexKit's engine's describe at the address that the server and the agent host get, and checks that both hosts
+// hold that address. A second case shows that an engine that never answers describe stops the start and leaves no container.
 // Requires Docker. Run from scripts/smoke.sh.
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -60,6 +63,23 @@ describe('the authoring eval stack', () => {
     try {
       const response = await fetch(`${stack.agentHealthUrl}/health/ready`)
       assert.equal(response.status, 200)
+    } catch (error) {
+      console.error(stack?.logs())
+      throw error
+    }
+  })
+
+  test("NexKit's engine answers describe at the address the server and the agent host get", { timeout }, async () => {
+    try {
+      const response = await fetch(`${stack.engineUrl}/describe`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ protocol: 1 }),
+      })
+      assert.equal(response.status, 200)
+      assert.equal((await response.json()).protocol.major, 1)
+      assert.equal(stack.settings.server.Ai__EngineUrl, stack.engineUrl)
+      assert.equal(stack.settings.agent.Ai__EngineUrl, stack.engineUrl)
     } catch (error) {
       console.error(stack?.logs())
       throw error
@@ -136,5 +156,29 @@ describe('the authoring eval stack', () => {
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} }),
     })
     assert.equal(response.status, 401, response.body)
+  })
+})
+
+describe('an engine that never answers describe', () => {
+  let folder
+
+  before(() => {
+    folder = mkdtempSync(join(tmpdir(), 'axis-ai-eval-silent-'))
+  })
+
+  after(() => {
+    if (folder) rmSync(folder, { recursive: true, force: true })
+  })
+
+  test('the start throws and leaves no engine container', { timeout }, async () => {
+    const answersFile = join(folder, 'answers.json')
+    writeFileSync(answersFile, JSON.stringify(answers))
+    // The engine runs but listens only inside its container, so the published port never answers describe.
+    const engineCommand = ['python', '/opt/nexkit/cli/nexkit-engine', 'serve', '--host', '127.0.0.1', '--port', '8080']
+    await assert.rejects(startStack({ answersFile, engineCommand }), /NexKit's engine did not answer describe/)
+    const left = spawnSync('docker', ['ps', '-a', '--filter', `name=axis-ai-eval-engine-${process.pid}-`, '--format', '{{.Names}}'], {
+      encoding: 'utf8',
+    }).stdout.trim()
+    assert.equal(left, '')
   })
 })

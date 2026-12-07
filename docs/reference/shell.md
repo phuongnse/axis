@@ -596,7 +596,7 @@ to the frame shows in every state. How previews work is in
   read their expressions back in words, over the fixtures of Typical. Releases opens the release list
   and History the revision list, over the same fixtures. Revision opens one revision's page, with its
   three changed files, over the fixtures of Typical. Release page opens release 2 over the fixtures of
-  Typical. Package file revision opens revision r4 of Typical, an outside change to the files of the
+  Typical, which carries a note of prose. Package file revision opens revision r4 of Typical, an outside change to the files of the
   `approval-rules` package. Authoring request opens a ready AI request of the signed-in author, whose
   draft changes the same files. Ask AI without a connection opens Ask AI for an author whose AI status says `connected` is
   false, so the panel shows AI connection and External AI app in place of the request form. Ask AI opens it for a connected

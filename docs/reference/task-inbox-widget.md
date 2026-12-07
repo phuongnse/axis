@@ -97,7 +97,7 @@ form of its step over the subject record and a button for each outcome.
   record, read through the record API. The task page has no history panel.
 - **Heading.** The heading is the step's label, with the Overdue tag beside it when the task is overdue.
   Its line is "Task" ("Công việc", `shell.task.kind`), as [a page that shows one thing](shell.md#page-header) says.
-- **Facts.** The first part of the page is two facts, one to a row: Record ("Bản ghi", the inbox's column
+- **Facts.** The first part of the page is two facts in a strip: Record ("Bản ghi", the inbox's column
   name), which is the subject record as a link, see [opening things](actions-and-controls.md#opening-things), and Due,
   when the step has a `dueIn`. Neither is a read-only field of the form below, because the form belongs to the step.
 - **Actions on the heading.** The outcomes come first, as one group named Decision ("Quyết định",

@@ -301,7 +301,7 @@ function TaskBody({
   return (
     <SectionParts>
       <SectionPart testId="task-facts">
-        <TermList terms={terms} />
+        <TermList row terms={terms} />
       </SectionPart>
       <SectionPart testId="task-form">
         {task.state === 'expired' ? (

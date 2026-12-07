@@ -304,6 +304,7 @@ function ReleaseContent({
         <SectionParts>
           <SectionPart testName="facts">
             <TermList
+              row
               terms={[
                 { key: 'label', term: t('shell.studio.releases.label'), value: first.label || <EmptyDash /> },
                 { key: 'status', term: t('shell.studio.release.status'), value: status ?? <EmptyDash /> },
@@ -313,7 +314,12 @@ function ReleaseContent({
                   term: t('shell.studio.releases.publishedBy'),
                   value: <ReleasePublisher row={first} />,
                 },
-                { key: 'note', term: t('shell.studio.releases.note'), value: first.note || <EmptyDash /> },
+                {
+                  key: 'note',
+                  term: t('shell.studio.releases.note'),
+                  value: first.note || <EmptyDash />,
+                  full: true,
+                },
               ]}
             />
           </SectionPart>

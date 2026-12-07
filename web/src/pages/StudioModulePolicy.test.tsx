@@ -92,5 +92,9 @@ describe('StudioModulePolicy', () => {
     renderPolicy({ ...policy, roles: ['reviewer', 'approver'] })
 
     expect(screen.getByText('reviewer and approver')).toBeVisible()
+    expect(screen.getByText(text('shell.studio.moduleRoles'), { selector: 'dt' }).closest('dl')).toHaveStyle({
+      display: 'flex',
+      flexWrap: 'wrap',
+    })
   })
 })

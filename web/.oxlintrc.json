@@ -61,7 +61,12 @@
     "axis/field-label-through-axis-field": "error",
     "no-restricted-imports": [
       "error",
-      { "paths": [{ "name": "antd", "importNames": ["Table"], "message": "Use AxisTable." }] }
+      {
+        "paths": [
+          { "name": "antd", "importNames": ["Table"], "message": "Use AxisTable." },
+          { "name": "antd", "importNames": ["Descriptions"], "message": "Use TermList." }
+        ]
+      }
     ],
 
     // Failure messages print their values (D176), see docs/testing.md#rules-for-tests.
