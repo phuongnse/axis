@@ -111,8 +111,8 @@ an accept, which [accepting](#accepting) describes.
 | `POST /api/studio/apps/{application}/authoring-requests/{id}/change-plan`                         | Moves a request from `awaitingApproval` back to `planning` and keeps the comment as a `planChange` step    |
 | `POST /api/studio/apps/{application}/authoring-requests/{id}/drop`                                | Moves a request to `dropped` from any state but `accepted` and `dropped`                                   |
 | `POST /api/studio/apps/{application}/authoring-requests/{id}/accept`                              | Stores an `accept` publish request for the draft of a `ready` request and answers `202` with it            |
-| `POST /api/studio/apps/{application}/authoring-requests/{id}/retry`                               | Moves a `ready` request whose accept met a conflict back to `working` with no draft                        |
-| `POST /api/studio/apps/{application}/authoring-requests/{id}/request-changes`                     | Moves a request from `ready` back to `working` and keeps the comment as a `changeRequest` step             |
+| `POST /api/studio/apps/{application}/authoring-requests/{id}/retry`                               | Sends a `ready` request whose accept met a conflict into another round, whose new draft the engine asks for |
+| `POST /api/studio/apps/{application}/authoring-requests/{id}/request-changes`                     | Sends a `ready` request into another round on its draft and keeps the comment as a `changeRequest` step    |
 | `GET /api/studio/apps/{application}/authoring-requests/{id}/diff`                                 | Reads the changes of the request, as the [draft diff](authoring-revisions.md#draft-diff) shows them        |
 | `GET /api/studio/ai`                                                                              | Tells the session's author whether their AI is connected, and the address of the MCP server                |
 | `POST /api/studio/apps/{application}/authoring-requests/{id}/answer` _(planned for M35)_          | Keeps the author's answer to a question of the engine as an `answer` step                                  |
@@ -135,21 +135,21 @@ an accept, which [accepting](#accepting) describes.
   routes check the session, the author role and the application, then answer `404` for an `id` that is
   not a UUID of this application. Approve, change plan, request changes, retry, drop and accept then answer `403` to anyone but
   the author of the request. Change plan and request changes then check their body: `415` for a content type other than JSON,
-  and `400` for a bad body. Last, the routes answer `409` for a request in a state the action does not accept.
+  and `400` for a bad body. Then the routes answer `409` for a request in a state the action does not accept.
   Accept answers `409` for a request that is not `ready` or has no draft, and for a draft that already
   has an accept queued or running. A refused accept stores nothing. Request changes answers `409` for a
   request that is not `ready` and for a draft that has an accept queued or running, and it stores nothing then. Retry answers `409` for a request
   that is not `ready`, has no draft, or whose latest accept did not fail with `AXC0377`, and it stores nothing then. In a cell, an accept over the
   [`storage` quota](tenant-quotas.md#refusals) is refused with the quota's `403` before these checks,
   as a save is, because it writes the draft as a revision. A drop is not, so the author can still end
-  the request.
-- **A request with a state document.** After the same checks, approve, change plan, request changes, retry and
+  the request. Last, the five change routes answer `409` for a request that has no
+  [state document](authoring-request-engine.md#moving-open-requests), with a fixed title, and write nothing.
+- **The engine path.** After the same checks, approve, change plan, request changes, retry and
   drop send their [events](authoring-request-engine.md#events) to the engine, and accept still does not. The route
   stores the engine's next document, the `state`, `round` and `tokens` columns, its step row and its audit record in one
   transaction, and carries out none of the engine's actions. Approve also sets `approved_at`. It answers `409` when
   another write moved the request's document while the engine answered, and `503` (`temporarily-unavailable`) when the
-  engine cannot be reached or refuses the event. Neither writes anything. A request without a document moves as the
-  table says.
+  engine cannot be reached or refuses the event. Neither writes anything. These routes have no other path.
 - **Order of checks with an own key** _(planned for M35)_. A send checks the session (`401`), the author role
   (`403`), the tenant's AI authoring setting (`403` when it is off), the application (`404`), its manifest `id`
   (`409`), the content type (`415`) and the body (`400`). It then checks that the author is connected, by the rule of [AI status](#routes) (`409`),

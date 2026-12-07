@@ -50,8 +50,7 @@ public sealed class AgentCheckingTests(KeycloakFixture keycloak, PostgreSqlFixtu
         await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
         await host.StartAsync(CancellationToken);
         await WaitForAsync(() => StateAsync(id), state => state == "awaitingApproval", "The host did not write the plan.");
-        using var approved = await StudioPublishTests.SendAsync(client, HttpMethod.Post, $"{Url}/{id}/approve", Host);
-        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+        await AuthoringRealm.PlayChangeWithoutDocumentAsync(_realm.SchemaConnection, id, "approve");
         await using var publisher = StudioPublishTests.RunPublisher(Tenant, Host, _realm.SchemaConnection);
         await CheckFinishedAsync(id);
         await ReviewFinishedAsync(id);

@@ -40,13 +40,11 @@ namespace Axis.Server.Studio;
 /// reads one with its steps. The session and role checks and the application come first, and then an <c>id</c> that is not a UUID of this
 /// application answers 404. <c>POST .../{id}/approve</c>, <c>.../change-plan</c>, <c>.../request-changes</c>, <c>.../retry</c> and <c>.../drop</c> run those checks, then answer 403
 /// to anyone but the request's author, for <c>change-plan</c> and <c>request-changes</c> check its body <c>{ comment }</c> of 1 to 2000 characters (415, 400), and
-/// last check the state under a row lock (409). <c>request-changes</c> also answers 409 for a draft that has an accept queued or running, and it
-/// keeps the comment as a <c>changeRequest</c> step, sets the round to 0, clears the agent host's claim and moves the request to <c>working</c>.
-/// <c>retry</c> takes no body and answers 409 unless the request is <c>ready</c> with a draft whose newest accept failed with <c>AXC0377</c>, a conflict. It
-/// clears the draft, sets the round to 0, clears the agent host's claim, stores a <c>retry</c> step with no comment and moves the request to <c>working</c>.
-/// They answer 200 with the request. For a request with an engine state document, the same five routes (never accept) send the events of
-/// <c>docs/reference/authoring-request-engine.md#events</c> after the same checks, and commit the engine's next document with the derived columns, the step row
-/// and the audit record in one transaction. They answer 409 when the document's revision moved while the engine answered, and 503
+/// last check the state under a row lock (409). <c>request-changes</c> also answers 409 for a draft that has an accept queued or running, and
+/// <c>retry</c> takes no body and answers 409 unless the request is <c>ready</c> with a draft whose newest accept failed with <c>AXC0377</c>, a conflict.
+/// A request with no engine state document then answers 409 with a fixed title and writes nothing. Otherwise the five routes (never accept) send the events of
+/// <c>docs/reference/authoring-request-engine.md#events</c>, and commit the engine's next document with the derived columns, the step row
+/// and the audit record in one transaction, and answer 200 with the request. They answer 409 when the document's revision moved while the engine answered, and 503
 /// (<c>temporarily-unavailable</c>) when the engine fails or refuses, and write nothing. Problem titles never contain text from the request. The drop erases the stored refresh
 /// token, and no answer carries it. <c>POST .../{id}/accept</c> takes no body and runs the same checks, then answers 409 for a request that is not
 /// <c>ready</c> or has no draft, and 409 for a draft that already has an accept queued or running. Otherwise it stores an <c>accept</c> publish request
@@ -70,6 +68,8 @@ internal static class StudioAuthoringRequestEndpoints
     private const long SendLockKey = 0x4158_4953_4155_5448; // "AXISAUTH" in ASCII.
 
     private const string NotTheAuthor = "Only the author of the request may do this.";
+
+    private const string NoEngineState = "The request cannot be changed, because it was never moved to the engine.";
 
     private const string NoChanges = "The request has no draft and no accept.";
 
@@ -687,52 +687,18 @@ internal static class StudioAuthoringRequestEndpoints
             return await AcceptAsync(application, applicationId, draftId!.Value, name: manifest.Name ?? application, user, connection, transaction, cancellationToken);
         }
 
-        if (document is not null)
+        if (document is null)
         {
-            // The document path reads under the lock above and releases it before the engine answers, so the row is free for the agent host meanwhile.
-            var applicationAllowsAutoAccept = await StudioSettingsEndpoints.ReadAutoAcceptAsync(connection, transaction, applicationId, cancellationToken);
             await transaction.RollbackAsync(cancellationToken);
-            return await ChangeWithEngineAsync(
-                action, application, applicationId, requestId, user, comment, document, revision, applicationAllowsAutoAccept, requestAsksAutoAccept,
-                connection, engine, engineSettings, time, cancellationToken);
+            return StudioEndpoints.Problem(ProblemTypes.StateConflict, NoEngineState);
         }
 
-        switch (action)
-        {
-            case Action.Approve:
-                await ExecuteAsync(
-                    "UPDATE axis.authoring_requests SET state = 'working', approved_at = now() WHERE id = @id",
-                    connection, transaction, requestId, cancellationToken);
-                await AppendAuditAsync(transaction, user.Id, AuditActions.AuthoringRequestApproved, applicationId, requestId, cancellationToken);
-                break;
-            case Action.ChangePlan:
-                await ExecuteAsync(
-                    "UPDATE axis.authoring_requests SET state = 'planning' WHERE id = @id",
-                    connection, transaction, requestId, cancellationToken);
-                await InsertCommentStepAsync("planChange", connection, transaction, requestId, comment!, cancellationToken);
-                break;
-            case Action.RequestChanges:
-                await ExecuteAsync(
-                    "UPDATE axis.authoring_requests SET state = 'working', round = 0, claimed_by = NULL, claimed_until = NULL WHERE id = @id",
-                    connection, transaction, requestId, cancellationToken);
-                await InsertCommentStepAsync("changeRequest", connection, transaction, requestId, comment!, cancellationToken);
-                break;
-            case Action.Retry:
-                await ExecuteAsync(
-                    "UPDATE axis.authoring_requests SET state = 'working', round = 0, draft_id = NULL, claimed_by = NULL, claimed_until = NULL WHERE id = @id",
-                    connection, transaction, requestId, cancellationToken);
-                await InsertCommentStepAsync("retry", connection, transaction, requestId, comment: null, cancellationToken);
-                break;
-            default:
-                await ExecuteAsync(
-                    "UPDATE axis.authoring_requests SET state = 'dropped', finished_at = now(), claimed_by = NULL, claimed_until = NULL, refresh_token = NULL WHERE id = @id",
-                    connection, transaction, requestId, cancellationToken);
-                await AppendAuditAsync(transaction, user.Id, AuditActions.AuthoringRequestDropped, applicationId, requestId, cancellationToken);
-                break;
-        }
-
-        await transaction.CommitAsync(cancellationToken);
-        return Results.Ok(await ReadAsync(connection, requestId, applicationId, application, steps: false, user.DisplayName, cancellationToken));
+        // The document path reads under the lock above and releases it before the engine answers, so the row is free for the agent host meanwhile.
+        var applicationAllowsAutoAccept = await StudioSettingsEndpoints.ReadAutoAcceptAsync(connection, transaction, applicationId, cancellationToken);
+        await transaction.RollbackAsync(cancellationToken);
+        return await ChangeWithEngineAsync(
+            action, application, applicationId, requestId, user, comment, document, revision, applicationAllowsAutoAccept, requestAsksAutoAccept,
+            connection, engine, engineSettings, time, cancellationToken);
     }
 
     // The change of a request that has an engine state document, see docs/reference/authoring-request-engine.md#events. The checks and the lock are
@@ -820,11 +786,6 @@ internal static class StudioAuthoringRequestEndpoints
     // The engine failed, refused the event or answered what cannot be stored. Nothing was written, and the title quotes nothing from the request.
     private static IResult EngineUnavailable() =>
         StudioEndpoints.Problem(ProblemTypes.TemporarilyUnavailable, "The request could not be changed now. Try again in a moment.");
-
-    // A finished step of the given kind that holds the author's comment, if any, after the request's last step.
-    private static async Task InsertCommentStepAsync(
-        string kind, NpgsqlConnection connection, NpgsqlTransaction transaction, Guid requestId, string? comment, CancellationToken cancellationToken) =>
-        await AuthoringRequestEngineCommits.InsertStepAsync(connection, transaction, requestId, new EngineStepRow(kind, InputSummary: comment), cancellationToken);
 
     // Queues the accept of the request's draft. It changes no authoring request: the publisher moves the request to accepted when the accept succeeds.
     private static async Task<IResult> AcceptAsync(

@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Axis.Data.Audit;
 using Axis.Data.Records;
 using Axis.Data.Storage;
@@ -23,8 +24,8 @@ namespace Axis.Integration.Tests;
 /// <summary>
 /// The authoring request routes store a request and its steps in the database of the host's tenant, count each send toward the
 /// <c>authoringRequests</c> quota, and let only the request's author approve, change, drop or accept it. Nothing here moves a
-/// request out of <c>planning</c> by itself, so the tests set the state in the database, as the agent host will, and clear the engine state document that the send stored, so the routes take the row path. The send steps the real
-/// engine of <see cref="NexKitEngineFixture"/>. A send gets the agent
+/// request out of <c>planning</c> by itself, so the tests set the state in the database, as the agent host will, and store the engine's state document for it, as
+/// <see cref="AuthoringRequestEngineRouteTests.StoreDocumentAsync"/> does, so the change routes run on the real engine of <see cref="NexKitEngineFixture"/>, which the send steps too. A send gets the agent
 /// host's token from <see cref="IAuthorTokenExchange"/>. These tests replace it with a stub that gives a fixed token, which the send
 /// stores encrypted on the new row, and the realm's answers are tested with Keycloak in <see cref="AuthoringRequestExchangeTests"/>. A
 /// <c>fapi2</c> tenant has no exchange, so its send answers 409 and writes nothing.
@@ -268,7 +269,7 @@ public sealed class AuthoringRequestTests(NexKitEngineFixture engine) : IAsyncLi
     }
 
     [Fact]
-    public async Task The_authors_request_for_changes_keeps_the_comment_and_the_draft_and_sends_a_ready_request_back_to_work_with_round_0()
+    public async Task The_authors_request_for_changes_keeps_the_comment_and_the_draft_and_sends_a_ready_request_into_another_round()
     {
         using var folder = StudioPublishTests.NewFolder();
         var connectionString = await _database.CreateDatabaseAsync("authoring_requests_changes", CancellationToken);
@@ -277,9 +278,10 @@ public sealed class AuthoringRequestTests(NexKitEngineFixture engine) : IAsyncLi
         using var employee = factory.CreateClient().SignedInAs("employee");
         var id = await SendRequestAsync(author);
         var draft = Guid.NewGuid();
+        await SetStateAsync(connectionString, id, "ready", draft, round: 3);
         await PostgreSqlServer.AdminScalarAsync(
             connectionString,
-            $"UPDATE axis.authoring_requests SET state = 'ready', draft_id = '{draft}', round = 3, claimed_by = 'host', claimed_until = now() + interval '1 hour' WHERE id = '{id}'",
+            $"UPDATE axis.authoring_requests SET claimed_by = 'host', claimed_until = now() + interval '1 hour' WHERE id = '{id}' RETURNING 1",
             CancellationToken);
         const string Comment = """{ "comment": "Also add it to the form." }""";
 
@@ -296,14 +298,14 @@ public sealed class AuthoringRequestTests(NexKitEngineFixture engine) : IAsyncLi
         await SetStateAsync(connectionString, id, "awaitingApproval");
         using var notReady = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{id}/request-changes", Host, Comment);
         Assert.Equal(HttpStatusCode.Conflict, notReady.StatusCode);
-        await SetStateAsync(connectionString, id, "ready");
+        await SetStateAsync(connectionString, id, "ready", draft, round: 3);
 
         // A draft with an accept queued is a 409 too, so an accept cannot commit a draft that AI is changing.
         using var accepted = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{id}/accept", Host);
         Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
         using var pending = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{id}/request-changes", Host, Comment);
         using var pendingProblem = await ProblemAssert.HasTypeAsync(pending, ProblemTypes.StateConflict, CancellationToken);
-        Assert.Equal("ready|3", await StringAsync(connectionString, $"SELECT state || '|' || round FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("ready|3|1", await StringAsync(connectionString, $"SELECT state || '|' || round || '|' || engine_revision FROM axis.authoring_requests WHERE id = '{id}'"));
         Assert.Equal(0L, await ScalarAsync(connectionString, "SELECT count(*) FROM axis.authoring_request_steps"));
         await PostgreSqlServer.AdminScalarAsync(connectionString, "DELETE FROM axis.publish_requests", CancellationToken);
 
@@ -311,13 +313,13 @@ public sealed class AuthoringRequestTests(NexKitEngineFixture engine) : IAsyncLi
 
         Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
         using var changedBody = await StudioPublishTests.ReadAsync(changed);
-        Assert.Equal("working", changedBody.RootElement.GetProperty("state").GetString());
-        Assert.Equal(0, changedBody.RootElement.GetProperty("round").GetInt32());
+        // The engine starts a round on the author's note, which the request's state calls fixing. The draft and the claim are the agent host's, not the route's.
+        Assert.Equal("fixing", changedBody.RootElement.GetProperty("state").GetString());
         Assert.Equal(
-            $"working|0|{draft}|true",
+            $"fixing|{draft}|false|2",
             await StringAsync(
                 connectionString,
-                $"SELECT state || '|' || round || '|' || draft_id || '|' || (claimed_by IS NULL AND claimed_until IS NULL) FROM axis.authoring_requests WHERE id = '{id}'"));
+                $"SELECT state || '|' || draft_id || '|' || (claimed_by IS NULL AND claimed_until IS NULL) || '|' || engine_revision FROM axis.authoring_requests WHERE id = '{id}'"));
         using var read = await StudioPublishTests.GetJsonAsync(author, $"{Url}/{id}", Host);
         var steps = read.RootElement.GetProperty("steps");
         Assert.Equal(1, steps.GetArrayLength());
@@ -326,7 +328,7 @@ public sealed class AuthoringRequestTests(NexKitEngineFixture engine) : IAsyncLi
     }
 
     [Fact]
-    public async Task The_authors_retry_of_an_accept_conflict_clears_the_draft_and_the_claim_and_sends_the_request_back_to_work_with_round_0()
+    public async Task The_authors_retry_of_an_accept_conflict_keeps_the_draft_and_sends_the_request_into_another_round()
     {
         using var folder = StudioPublishTests.NewFolder();
         var connectionString = await _database.CreateDatabaseAsync("authoring_requests_retry", CancellationToken);
@@ -335,12 +337,10 @@ public sealed class AuthoringRequestTests(NexKitEngineFixture engine) : IAsyncLi
         using var employee = factory.CreateClient().SignedInAs("employee");
         var id = await SendRequestAsync(author);
         var draft = Guid.NewGuid();
-        await PostgreSqlServer.AdminScalarAsync(
-            connectionString,
-            $"UPDATE axis.authoring_requests SET state = 'ready', draft_id = '{draft}', round = 3, claimed_by = 'host', claimed_until = now() + interval '1 hour' WHERE id = '{id}'",
-            CancellationToken);
-        var unchanged = $"ready|3|{draft}|false";
-        const string Row = "SELECT state || '|' || round || '|' || coalesce(draft_id::text, '') || '|' || (claimed_by IS NULL AND claimed_until IS NULL) FROM axis.authoring_requests WHERE id = '{0}'";
+        // The engine retries only an item that stopped, so the document has the shape of a stopped request after one conflict.
+        await SetStateAsync(connectionString, id, "ready", draft, round: 3, AuthoringRequestEngineRouteTests.Stopped, acceptConflicts: 1);
+        var unchanged = $"ready|3|{draft}|1";
+        const string Row = "SELECT state || '|' || round || '|' || coalesce(draft_id::text, '') || '|' || engine_revision FROM axis.authoring_requests WHERE id = '{0}'";
 
         // Another author is refused, and nothing is stored.
         using var other = await StudioPublishTests.SendAsync(employee, HttpMethod.Post, $"{Url}/{id}/retry", Host);
@@ -352,7 +352,7 @@ public sealed class AuthoringRequestTests(NexKitEngineFixture engine) : IAsyncLi
         await SetStateAsync(connectionString, id, "awaitingApproval");
         using var notReady = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{id}/retry", Host);
         Assert.Equal(HttpStatusCode.Conflict, notReady.StatusCode);
-        await SetStateAsync(connectionString, id, "ready");
+        await SetStateAsync(connectionString, id, "ready", draft, round: 3, AuthoringRequestEngineRouteTests.Stopped, acceptConflicts: 1);
 
         // An accept that has not finished is a 409.
         using var first = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{id}/accept", Host);
@@ -384,16 +384,15 @@ public sealed class AuthoringRequestTests(NexKitEngineFixture engine) : IAsyncLi
 
         Assert.Equal(HttpStatusCode.OK, retried.StatusCode);
         using var retriedBody = await StudioPublishTests.ReadAsync(retried);
-        Assert.Equal("working", retriedBody.RootElement.GetProperty("state").GetString());
-        Assert.Equal(0, retriedBody.RootElement.GetProperty("round").GetInt32());
-        Assert.Equal("working|0||true", await StringAsync(connectionString, string.Format(Row, id)));
+        Assert.Equal("fixing", retriedBody.RootElement.GetProperty("state").GetString());
+        Assert.Equal($"fixing|{draft}|2", await StringAsync(connectionString, $"SELECT state || '|' || draft_id || '|' || engine_revision FROM axis.authoring_requests WHERE id = '{id}'"));
         using var read = await StudioPublishTests.GetJsonAsync(author, $"{Url}/{id}", Host);
         var steps = read.RootElement.GetProperty("steps");
         Assert.Equal(1, steps.GetArrayLength());
         Assert.Equal("retry", steps[0].GetProperty("kind").GetString());
         Assert.Equal(JsonValueKind.Null, steps[0].GetProperty("summary").ValueKind);
 
-        // The request is working now, so a second retry is a 409.
+        // The request is no longer ready, so a second retry is a 409.
         using var again = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{id}/retry", Host);
         Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
     }
@@ -759,11 +758,18 @@ public sealed class AuthoringRequestTests(NexKitEngineFixture engine) : IAsyncLi
         Assert.Equal(used, problem.RootElement.GetProperty("used").GetInt64());
     }
 
-    // Plays the agent host, which nothing else moves out of planning yet. The request loses the document that its send stored, so it has the row path.
-    private static async Task SetStateAsync(string connectionString, string id, string state)
+    // Plays the agent host, which nothing else moves out of planning yet. An open request gets the engine's document, as the move of an open request writes it, so the
+    // change routes run on the engine. A request that ended has no open document, and only the list tests read it, so they get the state and nothing else.
+    private static async Task SetStateAsync(
+        string connectionString, string id, string state, Guid? draft = null, int round = 0, Action<JsonObject>? shape = null, int acceptConflicts = 0)
     {
-        await PostgreSqlServer.AdminScalarAsync(connectionString, $"UPDATE axis.authoring_requests SET state = '{state}' WHERE id = '{id}'", CancellationToken);
-        await AuthoringRealm.ClearEngineStateAsync(connectionString, id);
+        if (state is not ("accepted" or "dropped" or "failed" or "noChange" or "split"))
+        {
+            await AuthoringRequestEngineRouteTests.StoreDocumentAsync(connectionString, id, state, draft, round, acceptConflicts, shape);
+            return;
+        }
+
+        await PostgreSqlServer.AdminScalarAsync(connectionString, $"UPDATE axis.authoring_requests SET state = '{state}' WHERE id = '{id}' RETURNING 1", CancellationToken);
     }
 
     private static async Task<string?> StateAsync(string connectionString, string id) =>

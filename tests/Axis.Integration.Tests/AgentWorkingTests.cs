@@ -51,8 +51,7 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
         await using var host = BuildAgent(_realm, script, server, fixing: false);
         await host.StartAsync(CancellationToken);
         await WaitForAsync(() => StateAsync(id), state => state == "awaitingApproval", "The host did not write the plan.");
-        using var approved = await StudioPublishTests.SendAsync(client, HttpMethod.Post, $"{Url}/{id}/approve", Host);
-        Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
+        await AuthoringRealm.PlayChangeWithoutDocumentAsync(_realm.SchemaConnection, id, "approve");
         await WorkFinishedAsync(id);
         await CheckStartedAsync(id);
         await host.StopAsync(CancellationToken);
@@ -169,9 +168,7 @@ public sealed class AgentWorkingTests(KeycloakFixture keycloak, PostgreSqlFixtur
         var id = await SendForOldLoopAsync(client, _realm);
         var stored = Guid.NewGuid();
         await ScalarAsync($"UPDATE axis.authoring_requests SET state = 'ready', plan = '{PlanJson}', draft_id = '{stored}', round = 2 WHERE id = '{id}' RETURNING 1");
-        using var requested = await StudioPublishTests.SendAsync(
-            client, HttpMethod.Post, $"{Url}/{id}/request-changes", Host, """{ "comment": "Rename the field to Cost centre." }""");
-        Assert.Equal(HttpStatusCode.OK, requested.StatusCode);
+        await AuthoringRealm.PlayChangeWithoutDocumentAsync(_realm.SchemaConnection, id, "request-changes", "Rename the field to Cost centre.");
         var script = new ScriptedModelAdapter([new ModelAnswer([new ModelText("Done.")], ModelStopReason.EndTurn, new ModelTokens(1, 1))]);
         var server = new RecordingHandler(_realm.Factory.Server.CreateHandler());
         await using var host = BuildAgent(_realm, script, server);
