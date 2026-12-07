@@ -39,7 +39,9 @@ public static class AuthoringRequestEngineCommits
     /// <c>docs/reference/authoring-request-engine.md#states</c> maps it, the <c>round</c> its <c>rounds.started</c> and the <c>tokens</c> the sum of its
     /// <c>used.tokens</c> <c>input</c>, <c>cached</c> and <c>output</c>. A commit that leaves the request in <c>accepted</c>, <c>noChange</c>, <c>dropped</c> or
     /// <c>failed</c> also sets <c>finished_at</c>, when it has none, and erases the refresh token. The revision fences the commit, not <c>claimed_by</c>, so the claim
-    /// stays as it is. A commit that gives a <paramref name="plan"/> and a <paramref name="title"/>, the answer of a plan session, writes them in the same statement, and
+    /// stays as it is. A request that is <c>accepted</c> stays so, whatever the document says: the publisher moved it, and no step moves an <c>accepted</c> request, see
+    /// <c>docs/reference/authoring-requests.md#accepting</c>. Its document still changes, which is how the turn settles it, and its <c>finished_at</c> and erased refresh token
+    /// stay. A commit that gives a <paramref name="plan"/> and a <paramref name="title"/>, the answer of a plan session, writes them in the same statement, and
     /// any other commit leaves the stored ones as they are. It answers <c>false</c> and writes no step row, plan or title when the revision moved on or there is no such
     /// request. The transaction is neither committed nor rolled back, so the caller commits on <c>true</c> and rolls back on <c>false</c>.
     /// </summary>
@@ -218,7 +220,7 @@ public static class AuthoringRequestEngineCommits
                   UPDATE axis.authoring_requests
                   SET engine_state = @doc,
                       engine_revision = engine_revision + 1,
-                      state = @state,
+                      state = CASE WHEN state = 'accepted' THEN state ELSE @state END,
                       round = @round,
                       tokens = @tokens,
                       finished_at = CASE WHEN @ends THEN coalesce(finished_at, now()) ELSE finished_at END,

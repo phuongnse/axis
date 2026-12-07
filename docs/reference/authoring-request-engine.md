@@ -44,7 +44,9 @@ with the request, and passes to each `step` call, see [authoring request storage
 - **A size.** The document is at most 48,000 bytes as sorted, compact UTF-8 JSON.
 - **Columns and steps from it.** The request's `state`, `round` and `tokens` columns and its
   [step rows](authoring-requests.md#durable-requests) are written from the document, in the same transaction that
-  stores it. The document is the source and the columns are what Studio's routes read.
+  stores it. The document is the source and the columns are what Studio's routes read. One exception: a request that is `accepted` stays `accepted` whatever the
+  document says, because the publisher moves it and no step moves an `accepted` request, see [accepting](authoring-requests.md#accepting). Its document still changes,
+  as the agent host's turn settles it, and its `finished_at` and erased refresh token stay.
 - **Commits.** Each finished step is committed with the request's next document, as
   [resuming](authoring-requests.md#durable-requests) says, and a lease that lapses is what the engine calls a lost action.
 
@@ -91,6 +93,7 @@ Each event of protocol 1.1 is sent by one route, tool or turn, or by none. The r
 | `dropRequested`                                          | The drop route                                                                                           |
 | `requested` `go`                                         | The approve route, on the plan of an outside app's request from `propose_plan`                            |
 | `actionStarted`, `actionFinished`, `actionLost`          | The agent host's turns. A lease that lapses is `actionLost`                                               |
+| `changeApproved`                                         | The agent host's turn, after the publisher accepted the author's accept, see [actions](#actions)         |
 | `stopped`                                                | The agent host's turn that meets `keyRefused`, `noKey`, `tokenEnded` or `authorDisabled`                  |
 | `partEnded`, `blockerClosed`                             | The turn that ends a part of a split request, see [splits](authoring-requests.md#states)                  |
 | `tick`                                                   | Each turn of the agent host                                                                              |
@@ -100,8 +103,6 @@ Axis sends none of these, each for one reason:
 - **`held`, `released`.** They put a whole request on hold and take it off, which Axis has no route for. A usage limit needs no hold:
   the engine asks for a `wait` until the reset, see [what the engine adds](#what-the-engine-adds).
 - **`textChanged`.** A request's words never change after the send, and the author asks for another plan with a comment.
-- **`changeApproved`.** The author's accept is the route that stores an `accept` publish request, which the
-  publisher answers, so no separate approval of the change exists.
 - **`changeObserved`.** The draft is Axis's own, and no other change reaches it.
 - **`reopened`.** An `accepted`, `dropped` or `failed` request never reopens. The author sends it again.
 - **The other roles of `commented`.** Only the author decides, and Axis has no writer, reader or outside role.
@@ -122,12 +123,20 @@ host answers each action with its own `actionFinished`, because each action's `n
 | `publish`, `updateChange`       | The write tools on the request's draft                                                                                              |
 | `replaceChange`                 | A new draft made from the folder as it is, as a [conflict](authoring-requests.md#accepting) does                                    |
 | `runChecks`                     | `validate_draft` and `run_scenarios`, the checks step                                                                                |
-| `accept`                        | `accept_draft`, through the publisher's `accept` publish request                                                                    |
+| `accept`                        | `accept_draft`, through the publisher's `accept` publish request. After the publisher accepted the draft, the turn finishes it as accepted and never calls `accept_draft` again, see below |
 | `createParts`                   | New requests stored in the same commit as the split request's move                                                                  |
 | `close`, `cancel`               | The commit that moves the request to `accepted`, `dropped` or `failed`                                                              |
 | `needPerson`, `show`            | The request's page and a notice, see [tenant notices](notifications.md#tenant-notices). `show` gives the plan, the review or the answers |
 | `wait`                          | The next turn after its time                                                                                                        |
 | `withdrawChange`                | Axis never asks for it, because a dropped request deletes its draft                                                                 |
+
+The publisher can accept a draft before the engine's document knows it: the author's accept route stores only an `accept` publish request, and the publisher moves the
+request's row to `accepted`. The agent host's next turn then settles the document, before its `sweep` and as that turn's one claim, because it runs no model session. For the
+author's accept, the document is `ready` and holds a `needPerson` for the accept. The turn sends `changeApproved` by the request's author with the role `decides`, for the
+change that the document holds, and the engine asks for the `accept` action. It then finishes `accept` as accepted and carries out the `close` that follows. For the agent's
+own accept, whose lease lapsed after the publisher succeeded, the document already holds the `accept`, and the turn finishes it the same way and writes the `accept` step as
+`accepted`. The turn never calls `accept_draft`, so the publisher makes no second accept. An author's accept that fails, such as with the conflict `AXC0377`, changes
+nothing: the request and its document stay `ready`, and no turn picks the request up.
 
 The refusals of `accept` map to the outcomes of [the accept step](authoring-requests.md#states):
 
@@ -151,6 +160,8 @@ A policy that this list does not name, such as `conflictRounds`, is left out, so
 - **`answers`** is `never`: the engine never answers a question for the author.
 - **`reviewAfterFailingChecks`** is `onlyAfterPassing`: the review runs only after the checks pass.
 - **`accept`** is `person`, or `autoWhenPassed` where the application and the request allow it, see [accepting](authoring-requests.md#accepting).
+  The turn that settles an accepted request sends `autoWhenPassed`, because the author already accepted and the publisher succeeded: under `person` the engine
+  asks for no `accept` after `changeApproved`.
 - **`fixRounds`** is `Ai:FixRounds`, and **`budgets`** are the budgets of [budgets](authoring-requests.md#budgets).
   `Ai:RequestTimeout` and `Ai:RequestTokenBudget` are in [model bindings](model-bindings.md#bindings).
 - **`whenRoundsRunOut`** is `failed`, with the draft kept for the author.
