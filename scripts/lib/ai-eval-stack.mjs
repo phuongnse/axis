@@ -187,14 +187,17 @@ function send(url, { method = 'GET', headers = {}, body, tls } = {}) {
   })
 }
 
-/** Polls until `check` gives a value that is not undefined, for `seconds`, and throws `message` when it never does. */
+/**
+ * Polls until `check` gives a value that is not undefined, for `seconds`, and throws `message` when it never does. A `message`
+ * that is a function is called at that point, so its text can hold what the hosts printed by then.
+ */
 async function waitUntil(check, seconds, message) {
   for (let i = 0; i < seconds; i++) {
     if (i > 0) await sleep(1000)
     const value = await check()
     if (value !== undefined) return value
   }
-  throw new Error(message)
+  throw new Error(typeof message === 'function' ? message() : message)
 }
 
 // The names of the settings that the hosts read, which the caller's environment must not leak into the stack.
@@ -372,13 +375,20 @@ export async function addAuthoringAccount({ admin, realm, roles, username }) {
 }
 
 /**
- * Starts the stack and returns `{ serverPort, httpsPort, keycloakUrl, agentHealthUrl, request, secureRequest, logs, stop }`. `request(host, path, { method, headers, body })`
+ * Starts the stack and returns `{ serverPort, httpsPort, keycloakUrl, engineUrl, agentHealthUrl, request, secureRequest, logs, stop, settings }`.
+ * `engineUrl` is the address of NexKit's engine on 127.0.0.1, which the server and the agent host get as `Ai__EngineUrl`. `settings` is
+ * `{ server, agent }`, the environment that each host is started with, so a test can check the address that each one holds.
+ * `request(host, path, { method, headers, body })`
  * sends an http request to the server with the Host header `host:serverPort`, and answers `{ status, headers, setCookie, body }`.
  * `secureRequest(host, path, { method, headers, body })` does the same over https on `httpsPort`, with the Host header `host` and the run's authority as the only root.
  * `logs()` is the output of the hosts, and `stop()` ends everything and removes the folder, and may be called twice.
  * Give `binding` or `answersFile` for the agent host, see agentEnvironment. The tests of the stack take what createTenant needs from the other fields.
+ * `engineCommand` is for the stack's own test only. It is an array that replaces the engine container's command, as the
+ * arguments of the image's entry point. The stack test uses it to start an engine that runs but never answers `describe`, which
+ * makes the start fail and leaves no container. Nothing else passes it.
+ * The engine starts first and must answer `describe` before PostgreSQL starts, so a broken engine fails the start within seconds.
  */
-export async function startStack({ binding, answersFile } = {}) {
+export async function startStack({ binding, answersFile, engineCommand } = {}) {
   // Checks the agent host's model settings before anything starts.
   agentEnvironment({ binding, answersFile })
   buildStack()
@@ -446,7 +456,38 @@ export async function startStack({ binding, answersFile } = {}) {
     const secretKey = randomBytes(32).toString('base64')
     const suffix = `${process.pid}-${randomBytes(3).toString('hex')}`
 
-    // 1. PostgreSQL. The init SQL makes the roles of docs/reference/installation-on-premises.md#database-roles and the platform database.
+    // 1. NexKit's engine, which the agent host calls for every authoring request, see docs/reference/authoring-request-engine.md#the-calls.
+    // It runs from the listed image with the limits of the Compose service engine. It starts first and needs nothing else, so a broken
+    // engine fails the start within seconds, not after Keycloak's start. It must answer describe before the other hosts start.
+    const engine = `axis-ai-eval-engine-${suffix}`
+    const engineImage = listedImage(root, 'ghcr.io/phuongnse/nexkit-engine')
+    containers.push(engine)
+    run('docker', [
+      'run', '-d', '--name', engine, '--read-only', '--tmpfs', '/tmp', '--cap-drop', 'ALL', '-p', '127.0.0.1::8080',
+      ...(engineCommand ? ['--entrypoint', engineCommand[0], engineImage, ...engineCommand.slice(1)] : [engineImage]),
+    ])
+    const engineLog = () => {
+      const log = spawnSync('docker', ['logs', engine], { encoding: 'utf8' })
+      return `${log.stdout}${log.stderr}`
+    }
+    const engineStopped = () => new Error(`NexKit's engine stopped before it answered describe\n${engineLog()}`)
+    // Docker publishes no port for a container that has stopped, so a failed lookup means the engine stopped at once.
+    const published = spawnSync('docker', ['port', engine, '8080/tcp'], { encoding: 'utf8' })
+    if (published.status !== 0 || published.stdout.trim() === '') throw engineStopped()
+    const engineUrl = `http://127.0.0.1:${published.stdout.split('\n')[0].split(':').pop().trim()}`
+    await waitUntil(
+      async () => {
+        const answer = await send(`${engineUrl}/describe`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"protocol":1}' })
+        if (answer.status === 200) return true
+        const running = spawnSync('docker', ['inspect', '-f', '{{.State.Running}}', engine], { encoding: 'utf8' }).stdout.trim() === 'true'
+        if (!running) throw engineStopped()
+        return undefined
+      },
+      60,
+      () => `NexKit's engine did not answer describe after 60 seconds\n${engineLog()}`,
+    )
+
+    // 2. PostgreSQL. The init SQL makes the roles of docs/reference/installation-on-premises.md#database-roles and the platform database.
     const initSql = join(folder, 'init-roles.sql')
     writeFileSync(
       initSql,
@@ -472,7 +513,7 @@ export async function startStack({ binding, answersFile } = {}) {
     const postgresPort = run('docker', ['port', postgres, '5432/tcp']).split('\n')[0].split(':').pop().trim()
     const connection = (database, user, password) => `Host=127.0.0.1;Port=${postgresPort};Database=${database};Username=${user};Password=${password}`
 
-    // 2. Keycloak, which starts while PostgreSQL gets ready. It starts with an admin client, which `tenant create` signs in as.
+    // 3. Keycloak, which starts while PostgreSQL gets ready. It starts with an admin client, which `tenant create` signs in as.
     const keycloakPort = await freePort()
     const keycloakUrl = `http://127.0.0.1:${keycloakPort}`
     const keycloak = `axis-ai-eval-keycloak-${suffix}`
@@ -504,20 +545,7 @@ export async function startStack({ binding, answersFile } = {}) {
       `Keycloak did not answer after 240 seconds\n${spawnSync('docker', ['logs', keycloak], { encoding: 'utf8' }).stdout}`,
     )
 
-    // 2b. NexKit's engine, which the agent host calls for every authoring request, see docs/reference/authoring-request-engine.md#the-calls.
-    // It runs from the listed image with the limits of the Compose service engine, and answers describe once it is up.
-    const engine = `axis-ai-eval-engine-${suffix}`
-    containers.push(engine)
-    run('docker', ['run', '-d', '--name', engine, '--read-only', '--tmpfs', '/tmp', '--cap-drop', 'ALL', '-p', '127.0.0.1::8080', listedImage(root, 'ghcr.io/phuongnse/nexkit-engine')])
-    const engineUrl = `http://127.0.0.1:${run('docker', ['port', engine, '8080/tcp']).split('\n')[0].split(':').pop().trim()}`
-    await waitUntil(
-      async () =>
-        (await send(`${engineUrl}/describe`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"protocol":1}' })).status === 200 ? true : undefined,
-      60,
-      `NexKit's engine did not answer describe after 60 seconds\n${spawnSync('docker', ['logs', engine], { encoding: 'utf8' }).stderr}`,
-    )
-
-    // 3. The server, which reads tenants from the tenant directory and serves a new tenant after its next refresh.
+    // 4. The server, which reads tenants from the tenant directory and serves a new tenant after its next refresh.
     // It also serves https with a certificate for every tenant host, signed by an authority that only this run trusts.
     const tls = issueTenantCertificate(folder)
     const serverPort = await freePort()
@@ -539,17 +567,15 @@ export async function startStack({ binding, answersFile } = {}) {
       Studio__PublisherRole: 'publisher',
       Studio__Tests: 'true',
     }
-    const server = start('server', 'dotnet', [dll('Axis.Server')], {
-      cwd: join(root, 'src/Axis.Server'),
-      settings: {
-        ...hostSettings,
-        ASPNETCORE_ENVIRONMENT: 'Testing',
-        Ai__EngineUrl: engineUrl,
-        ASPNETCORE_URLS: `http://127.0.0.1:${serverPort};https://127.0.0.1:${httpsPort}`,
-        Kestrel__Certificates__Default__Path: join(tls.serverDir, 'server.crt'),
-        Kestrel__Certificates__Default__KeyPath: join(tls.serverDir, 'server.key'),
-      },
-    })
+    const serverSettings = {
+      ...hostSettings,
+      ASPNETCORE_ENVIRONMENT: 'Testing',
+      Ai__EngineUrl: engineUrl,
+      ASPNETCORE_URLS: `http://127.0.0.1:${serverPort};https://127.0.0.1:${httpsPort}`,
+      Kestrel__Certificates__Default__Path: join(tls.serverDir, 'server.crt'),
+      Kestrel__Certificates__Default__KeyPath: join(tls.serverDir, 'server.key'),
+    }
+    const server = start('server', 'dotnet', [dll('Axis.Server')], { cwd: join(root, 'src/Axis.Server'), settings: serverSettings })
     const request = (host, path, { method = 'GET', headers = {}, body } = {}) =>
       send(`http://127.0.0.1:${serverPort}${path}`, { method, headers: { host: `${host}:${serverPort}`, ...headers }, body })
     const authority = readFileSync(join(tls.trustDir, 'ca.crt'))
@@ -564,7 +590,7 @@ export async function startStack({ binding, answersFile } = {}) {
       'The server never answered /health/ready with 200.',
     )
 
-    // 4. The publisher. It exits until the server has created the platform tables, so it starts now, and it prints no ready line.
+    // 5. The publisher. It exits until the server has created the platform tables, so it starts now, and it prints no ready line.
     const publisher = start('publisher', 'dotnet', [dll('Axis.Admin'), 'publisher'], {
       cwd: join(root, 'src/Axis.Admin'),
       settings: {
@@ -576,24 +602,22 @@ export async function startStack({ binding, answersFile } = {}) {
     await sleep(2000)
     exitedBefore(publisher, 'The publisher')
 
-    // 5. The agent host. It calls `https://<tenant host>/mcp` through a CONNECT proxy, which opens the tunnel to the
+    // 6. The agent host. It calls `https://<tenant host>/mcp` through a CONNECT proxy, which opens the tunnel to the
     // server's https port, and trusts the run's authority next to the system's roots. Plain http, such as Keycloak's, goes direct.
     proxy = await startTunnelProxy(httpsPort)
     const agentPort = await freePort()
     const agentHealthUrl = `http://127.0.0.1:${agentPort}`
-    const agentHost = start('agent', 'dotnet', [dll('Axis.Agent')], {
-      cwd: join(root, 'src/Axis.Agent'),
-      settings: agentHostSettings({
-        healthUrl: agentHealthUrl,
-        platform,
-        secretKey,
-        proxyUrl: proxy.url,
-        trustDir: tls.trustDir,
-        engineUrl,
-        binding,
-        answersFile,
-      }),
+    const agentSettings = agentHostSettings({
+      healthUrl: agentHealthUrl,
+      platform,
+      secretKey,
+      proxyUrl: proxy.url,
+      trustDir: tls.trustDir,
+      engineUrl,
+      binding,
+      answersFile,
     })
+    const agentHost = start('agent', 'dotnet', [dll('Axis.Agent')], { cwd: join(root, 'src/Axis.Agent'), settings: agentSettings })
     await waitUntil(
       async () => {
         exitedBefore(agentHost, 'The agent host')
@@ -614,7 +638,20 @@ export async function startStack({ binding, answersFile } = {}) {
       IdentityProvider__AdminClientId: 'axis-admin',
       IdentityProvider__AdminClientSecret: adminSecret,
     }
-    return { serverPort, httpsPort, keycloakUrl, agentHealthUrl, request, secureRequest, logs, stop, adminSecret, adminSettings }
+    return {
+      serverPort,
+      httpsPort,
+      keycloakUrl,
+      engineUrl,
+      agentHealthUrl,
+      request,
+      secureRequest,
+      logs,
+      stop,
+      adminSecret,
+      adminSettings,
+      settings: { server: serverSettings, agent: agentSettings },
+    }
   } catch (error) {
     const output = logs()
     await stop()

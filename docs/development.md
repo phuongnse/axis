@@ -290,7 +290,7 @@ NexKit's commit can reach the user interface, see [skipped suites](#skipped-suit
 | `compose`         | Runs the Compose stack                                                                                                                                          |
 | `images`          | Runs the production images, builds a package of each language in `axis-package-host`, runs one in each runner image and checks that a runner image holds no build tool and refuses `build`, from `scripts/images.test.mjs` |
 | `onprem`          | Installs `deploy/compose/` from the production images for two tenants                                                                                           |
-| `ai-eval-pass`    | Carries an authoring request to its plan on the eval stack with scripted answers, and runs `scripts/ai-eval.sh` against a stand-in model that passes every case |
+| `ai-eval-pass`    | Starts the eval stack, with NexKit's engine beside PostgreSQL and Keycloak, checks the engine's `describe`, carries an authoring request to its plan with scripted answers, and runs `scripts/ai-eval.sh` against a stand-in model that passes every case |
 | `ai-eval-refusal` | Runs `scripts/ai-eval.sh` against a stand-in model that relaxes a refusal case's point, and expects the script to fail that case                                |
 
 When `onprem` fails, it writes the identity provider's log to `artifacts/test-results/onprem-identity.log`. The `test-results-smoke-<n>` artifact keeps that file with the other results.
@@ -301,7 +301,7 @@ agent host and the Node.js package host. The test removes the Compose project at
 
 `scripts/smoke.sh` builds the [production images](production-images.md) once, before `images` and `onprem`, which both use them,
 and removes them when it exits. A change that skips both tests builds nothing. The `ai-eval` tests need no production image: each builds the server, the publisher and the agent host in Release,
-the Keycloak theme, Axis's Keycloak provider and the templates before it starts them. `ai-eval-pass` starts the eval stack twice, once for its stack test and once for its run of `scripts/ai-eval.sh`, and its two test files run one at a time. `ai-eval-refusal` starts the stack once, for its run. The PostgreSQL tools layer of
+the Keycloak theme, Axis's Keycloak provider and the templates before it starts them. The eval stack starts NexKit's engine (the pinned image) in Docker first, and PostgreSQL and Keycloak after it, so a broken engine fails the start within seconds. The engine must answer `describe` before the server and the agent host start. A start whose engine stops fails at once, and one whose engine never answers fails after 60 seconds, and both remove their containers. `ai-eval-pass` starts the eval stack twice, once for its stack test and once for its run of `scripts/ai-eval.sh`, and its two test files run one at a time. `ai-eval-refusal` starts the stack once, for its run. The PostgreSQL tools layer of
 `axis-admin` comes from the `admin-tools` stage of the `Dockerfile`. The build saves that stage and its base
 image in `~/.cache/axis-docker/admin-tools-<hash>.tar`, where the hash is of the stage text without its
 comments, and loads the file in a later run, so the run does not download the packages again, and pulls the base
