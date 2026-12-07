@@ -331,8 +331,9 @@ async function waitForFieldPanel(page: Page, name: string) {
 
 /**
  * Finishes the field panel of the open entity, when one is open, and waits until it is gone. Done puts the field's held
- * edits into the draft, so every step that reads the draft, saves or opens another field comes after it. A read-only
- * panel has no Done, so it is closed by Close, see docs/reference/entity-designer.md#field-drawer.
+ * edits into the draft, so every step that reads the draft, saves or opens another field comes after it. A new field's
+ * panel has Add field in place of Done, and it refuses a field with no label or a bad name, so a journey types both
+ * first. A read-only panel has no Done, so it is closed by Close, see docs/reference/entity-designer.md#field-drawer.
  */
 export async function doneEntityField(page: Page) {
   const drawer = page.getByTestId("studio-field-drawer");
@@ -342,11 +343,16 @@ export async function doneEntityField(page: Page) {
         name: text("shell.sidePanel.done"),
         exact: true,
       });
+      const add = fieldDrawer(page).getByRole("button", {
+        name: text("shell.studio.entity.addField"),
+        exact: true,
+      });
       const close = fieldDrawer(page).getByRole("button", {
         name: text("shell.sidePanel.close"),
         exact: true,
       });
-      await ((await done.count()) > 0 ? done : close).click({ timeout: 2_000 });
+      const button = (await done.count()) > 0 ? done : (await add.count()) > 0 ? add : close;
+      await button.click({ timeout: 2_000 });
     }
     await expect(drawer).toBeHidden({ timeout: 2_000 });
   }).toPass({ timeout: 10_000 });
@@ -412,9 +418,10 @@ export async function answerLeave(
 }
 
 /**
- * Clicks Add field in the open entity, waits until the new row, at `index`, shows, then waits for the new field's drawer,
- * which Add field opens, named "Unnamed field" until the field has a name. It closes an open field first, because a
- * drawer could cover the button.
+ * Clicks Add field on the Fields table's toolbar of the open entity, never the one in a new field's panel, and waits for
+ * the New field panel, which has no row yet. The field reaches the table when the journey types its label and name and
+ * `doneEntityField` clicks the panel's Add field, and its inputs have the test ids of row `index`, the row it will take.
+ * It finishes an open field first, because a panel could cover the button.
  */
 export async function addEntityField(
   page: Page,
@@ -422,13 +429,16 @@ export async function addEntityField(
 ): Promise<Locator> {
   await doneEntityField(page);
   await page
+    .getByTestId("studio-field-/fields")
     .getByRole("button", {
       name: text("shell.studio.entity.addField"),
       exact: true,
     })
     .click();
-  await expect(page.getByTestId(`studio-field-/fields/${index}`)).toBeVisible();
-  await waitForFieldPanel(page, text("shell.studio.entity.unnamedField"));
+  await waitForFieldPanel(page, text("shell.studio.entity.newField"));
+  await expect(
+    page.getByTestId(`studio-field-/fields/${index}/label`),
+  ).toBeVisible();
   return fieldDrawer(page);
 }
 

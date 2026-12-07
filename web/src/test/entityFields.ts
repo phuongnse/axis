@@ -37,12 +37,18 @@ export async function openEntityField(index: number): Promise<HTMLElement> {
 }
 
 /**
- * Clicks `action`, a button of the open field panel's bar, and waits until the panel is gone. Cancel asks first when the
- * panel holds typed changes, so when its confirm dialog shows, this clicks Discard in it.
+ * Clicks `action`, a button of the open field panel's bar, and waits until the panel is gone. A new field's panel has Add
+ * field in place of Done. Cancel asks first when the panel holds typed changes, so when its confirm dialog shows, this
+ * clicks Discard in it.
  */
 async function finishEntityField(action: 'shell.sidePanel.done' | 'shell.sidePanel.cancel'): Promise<void> {
   const panel = (await screen.findByTestId('studio-field-drawer')).closest('aside') as HTMLElement
-  await userEvent.click(within(panel).getByRole('button', { name: text(action) }))
+  const main =
+    action === 'shell.sidePanel.done'
+      ? (within(panel).queryByRole('button', { name: text(action) }) ??
+        within(panel).getByRole('button', { name: text('shell.studio.entity.addField') }))
+      : within(panel).getByRole('button', { name: text(action) })
+  await userEvent.click(main)
   const dialog = screen.queryByRole('dialog')
   if (dialog !== null) {
     expect(dialog).toHaveTextContent(text('shell.sidePanel.discardTitle'))
@@ -51,7 +57,10 @@ async function finishEntityField(action: 'shell.sidePanel.done' | 'shell.sidePan
   await waitFor(() => expect(screen.queryByTestId('studio-field-drawer')).toBeNull())
 }
 
-/** Clicks Done in the open field panel, which puts the held edits into the draft, and waits until the panel closes. */
+/**
+ * Clicks Done in the open field panel, or Add field in a new field's, which puts the held edits into the draft, and waits
+ * until the panel closes.
+ */
 export const doneEntityField = () => finishEntityField('shell.sidePanel.done')
 
 /**
@@ -75,7 +84,12 @@ export async function entityFieldAction(index: number, action: string): Promise<
   await userEvent.click(await entityFieldButton(index, action))
 }
 
-/** Clicks Add field. */
-export async function addEntityField(): Promise<void> {
-  await userEvent.click(await screen.findByRole('button', { name: text('shell.studio.entity.addField') }))
+/**
+ * Clicks Add field on the Fields table's toolbar, never the one in a new field's panel, and returns the New field panel,
+ * which has no row yet.
+ */
+export async function addEntityField(): Promise<HTMLElement> {
+  const toolbar = await screen.findByTestId('studio-field-/fields')
+  await userEvent.click(within(toolbar).getByRole('button', { name: text('shell.studio.entity.addField') }))
+  return screen.findByRole('complementary', { name: text('shell.studio.entity.newField') })
 }

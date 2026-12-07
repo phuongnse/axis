@@ -427,6 +427,11 @@ function renderEditing(initial: Record<string, unknown>) {
   return () => content().fields as Record<string, unknown>[]
 }
 
+/** The box of the label in the New field panel, in the author's language, for the row `index` the field will take. */
+function newFieldLabelBox(panel: HTMLElement, index: number): HTMLElement {
+  return within(within(panel).getByTestId(`studio-field-/fields/${index}/label`)).getByRole('textbox')
+}
+
 /**
  * Clicks Done, which puts the held field into the draft and closes its panel, and opens field `index` again. It returns
  * the queries of the new panel, which shows what the draft now holds.
@@ -963,7 +968,7 @@ describe('EntityDesigner', () => {
     }
   })
 
-  it("puts Add field in the Fields table's toolbar, not in the section's heading, and a click appends an empty text field", async () => {
+  it("puts Add field in the Fields table's toolbar, not in the section's heading, and a click opens New field and adds no row", async () => {
     const fields = renderEditing(entity({ fields: [{ name: 'a', type: 'text' }] }))
     const section = screen.getByTestId('studio-section-fields')
     const heading = within(section).getByRole('heading', { name: sectionOf('fields') })
@@ -977,10 +982,9 @@ describe('EntityDesigner', () => {
     expect(buttonVariant(add)).toBe('outlined')
     expect(screen.getAllByRole('button', { name: text('shell.studio.entity.addField') })).toHaveLength(1)
     await userEvent.click(add)
-    expect(fields()).toEqual([
-      { name: 'a', type: 'text' },
-      { name: '', type: 'text' },
-    ])
+    expect(await screen.findByRole('complementary', { name: text('shell.studio.entity.newField') })).toBeVisible()
+    expect(fields()).toEqual([{ name: 'a', type: 'text' }])
+    expect(entityFieldNames()).toEqual(['a'])
   })
 
   describe('label from the draft', () => {
@@ -1355,13 +1359,25 @@ describe('EntityDesigner', () => {
       expect(content()).toEqual(before)
     })
 
-    it('opens the drawer of an added field, which has no name, with no field in the address', async () => {
+    it('opens New field, which has no name, with no field in the address', async () => {
       const { router } = renderAddressed(entity(), ['/studio?app=Shop'])
 
       await addEntityField()
 
-      expect(await screen.findByRole('complementary', { name: text('shell.studio.entity.unnamedField') })).toBeVisible()
+      expect(await screen.findByRole('complementary', { name: text('shell.studio.entity.newField') })).toBeVisible()
       expect(router.state.location.search).toBe('?app=Shop')
+    })
+
+    it('drops a new field when another field opens, and adds nothing', async () => {
+      const { content, router } = renderAddressed(entity(), ['/studio?app=Shop'])
+
+      await userEvent.type(newFieldLabelBox(await addEntityField(), 3), 'Extra')
+      await userEvent.click(entityFieldLinkOf(2))
+
+      expect(await screen.findByRole('complementary', { name: 'note' })).toBeVisible()
+      expect(screen.queryByRole('complementary', { name: text('shell.studio.entity.newField') })).toBeNull()
+      expect(router.state.location.search).toBe('?app=Shop&field=note')
+      expect((content().fields as unknown[]).length).toBe(3)
     })
 
     it('opens the drawer of a diagnostic inside a field, with focus at that setting', async () => {
@@ -1725,6 +1741,174 @@ describe('EntityDesigner', () => {
 
     const labelBox = (panel: HTMLElement) =>
       within(within(panel).getByTestId('studio-field-/fields/1/label')).getByRole('textbox')
+
+    const nameBox = (panel: HTMLElement, index: number) =>
+      within(within(panel).getByTestId(`studio-field-/fields/${index}/name`)).getByRole('textbox')
+
+    it('opens New field on Label with no row, makes the name from the label, and adds the field on Add field', async () => {
+      const { content, onTextsChange } = renderHeld(entity())
+
+      const panel = await addEntityField()
+
+      expect(newFieldLabelBox(panel, 3)).toHaveFocus()
+      expect(entityFieldNames()).toEqual(['total', 'code', 'note'])
+      expect(within(panel).queryByRole('button', { name: text('shell.sidePanel.done') })).toBeNull()
+      await userEvent.type(newFieldLabelBox(panel, 3), 'Ngày giao hàng')
+      expect(nameBox(panel, 3)).toHaveValue('ngayGiaoHang')
+      expect(onTextsChange).not.toHaveBeenCalled()
+      expect(content().fields).toHaveLength(3)
+
+      await doneEntityField()
+
+      expect(content().fields[3]).toEqual({
+        name: 'ngayGiaoHang',
+        type: 'text',
+        label: { textKey: 'entities.invoice.fields.3.label' },
+      })
+      expect(onTextsChange).toHaveBeenCalledWith('/fields/3/label', 'entities.invoice.fields.3.label', {
+        en: 'Ngày giao hàng',
+        vi: '',
+      })
+      await waitFor(() => expect(entityFieldLink(screen.getByTestId('studio-field-/fields/3'))).toHaveFocus())
+      expect(entityFieldNames()).toEqual(['total', 'code', 'note', 'ngayGiaoHang'])
+    })
+
+    it('refuses Add field with no label, shows the errors under their boxes and focuses Label, then Cancel focuses Add field', async () => {
+      const { content } = renderHeld(entity())
+      const panel = await addEntityField()
+
+      await userEvent.click(within(panel).getByRole('button', { name: text('shell.studio.entity.addField') }))
+
+      expect(
+        within(within(panel).getByTestId('studio-field-/fields/3/label')).getByText(
+          text('shell.studio.entity.labelNeeded'),
+        ),
+      ).toBeVisible()
+      expect(
+        within(within(panel).getByTestId('studio-field-/fields/3/name')).getByText(
+          text('shell.studio.entity.nameNeeded'),
+        ),
+      ).toBeVisible()
+      await waitFor(() => expect(newFieldLabelBox(panel, 3)).toHaveFocus())
+      expect(content().fields).toHaveLength(3)
+      expect(entityFieldNames()).toEqual(['total', 'code', 'note'])
+
+      await cancelEntityField()
+
+      expect(entityFieldNames()).toEqual(['total', 'code', 'note'])
+      const toolbar = screen.getByTestId('studio-field-/fields')
+      await waitFor(() =>
+        expect(within(toolbar).getByRole('button', { name: text('shell.studio.entity.addField') })).toHaveFocus(),
+      )
+    })
+
+    it('stops following the label once the name is typed by hand', async () => {
+      const { content } = renderHeld(entity())
+      const panel = await addEntityField()
+
+      await userEvent.type(newFieldLabelBox(panel, 3), 'Amount')
+      expect(nameBox(panel, 3)).toHaveValue('amount')
+      await userEvent.type(nameBox(panel, 3), 'X')
+      await userEvent.type(newFieldLabelBox(panel, 3), ' due')
+
+      expect(nameBox(panel, 3)).toHaveValue('amountX')
+      await doneEntityField()
+      expect(content().fields[3].name).toBe('amountX')
+    })
+
+    it('refuses a name that another field has, ignoring letter case', async () => {
+      const { content } = renderHeld(entity())
+      const panel = await addEntityField()
+
+      await userEvent.type(newFieldLabelBox(panel, 3), 'Code')
+      await userEvent.clear(nameBox(panel, 3))
+      await userEvent.type(nameBox(panel, 3), 'TOTAL')
+      await userEvent.click(within(panel).getByRole('button', { name: text('shell.studio.entity.addField') }))
+
+      expect(
+        within(within(panel).getByTestId('studio-field-/fields/3/name')).getByText(
+          text('shell.studio.entity.fieldNameTaken'),
+        ),
+      ).toBeVisible()
+      await waitFor(() => expect(nameBox(panel, 3)).toHaveFocus())
+      expect(content().fields).toHaveLength(3)
+      // The label has words, so only the name is in error.
+      expect(within(panel).queryByText(text('shell.studio.entity.labelNeeded'))).toBeNull()
+    })
+
+    it('refuses a name that breaks the pattern of the entity schema', async () => {
+      const { content } = renderAddressed(entity(), ['/'], { schema: await loadKindSchema('entity') })
+      const panel = await addEntityField()
+
+      // A label that starts with a digit gives a name the pattern refuses.
+      await userEvent.type(newFieldLabelBox(panel, 3), '1st payment')
+      await userEvent.click(within(panel).getByRole('button', { name: text('shell.studio.entity.addField') }))
+
+      expect(
+        within(within(panel).getByTestId('studio-field-/fields/3/name')).getByText(
+          text('shell.studio.entity.namePattern'),
+        ),
+      ).toBeVisible()
+      await waitFor(() => expect(nameBox(panel, 3)).toHaveFocus())
+      expect(content().fields).toHaveLength(3)
+    })
+
+    it('takes a label key alone where no label texts are kept, as in the module editor, and makes no name from it', async () => {
+      function Harness() {
+        const [value, setValue] = useState<Record<string, unknown>>(entity())
+        return (
+          <LabelTextsContext.Provider value={null}>
+            <EntityDesigner
+              value={value}
+              application="Shop"
+              onChange={(pointer, next) =>
+                setValue((current) => setAt(current, pointer, next) as Record<string, unknown>)
+              }
+            />
+            <output data-testid="entity-content">{JSON.stringify(value)}</output>
+          </LabelTextsContext.Provider>
+        )
+      }
+      renderRouted(<Harness />)
+      const content = () => JSON.parse(screen.getByTestId('entity-content').textContent ?? '') as Record<string, any>
+      const panel = await addEntityField()
+      const key = newFieldLabelBox(panel, 3)
+
+      await userEvent.click(within(panel).getByRole('button', { name: text('shell.studio.entity.addField') }))
+      expect(within(panel).getByText(text('shell.studio.entity.labelNeeded'))).toBeVisible()
+
+      await userEvent.type(key, 'organization.department.name')
+      expect(nameBox(panel, 3)).toHaveValue('')
+      await userEvent.type(nameBox(panel, 3), 'department')
+      await doneEntityField()
+
+      expect(content().fields[3]).toEqual({
+        name: 'department',
+        type: 'text',
+        label: { textKey: 'organization.department.name' },
+      })
+    })
+
+    it('keeps an existing field name when its label changes', async () => {
+      renderHeld(entity())
+      const panel = await openEntityField(1)
+
+      await userEvent.type(labelBox(panel), 'Product code')
+
+      expect(nameBox(panel, 1)).toHaveValue('code')
+    })
+
+    it('asks before Cancel drops a new field with typed text, and Discard leaves no row and no text', async () => {
+      const { content, onTextsChange } = renderHeld(entity())
+
+      await userEvent.type(newFieldLabelBox(await addEntityField(), 3), 'Discarded words')
+      await cancelEntityField()
+
+      expect(entityFieldNames()).toEqual(['total', 'code', 'note'])
+      expect(content().fields).toHaveLength(3)
+      expect(onTextsChange).not.toHaveBeenCalled()
+      expect(newFieldLabelBox(await addEntityField(), 3)).toHaveValue('')
+    })
 
     it('holds the texts until Done, then puts the field and its texts into the draft', async () => {
       const { content, onTextsChange } = renderHeld(entity())
@@ -2331,16 +2515,24 @@ describe('EntityDesigner', () => {
     await entityFieldAction(0, 'Delete')
     expect(onChange).toHaveBeenLastCalledWith('/fields', [fields[1], fields[2]])
     expect(onOriginsChange).toHaveBeenLastCalledWith(['code', 'note'], 'total')
-    await addEntityField()
-    expect(onChange).toHaveBeenLastCalledWith('/fields', [...fields, { name: '', type: 'text' }])
+    // A new field is put at the end of the fields the draft has, and its origin is null.
+    await userEvent.type(newFieldLabelBox(await addEntityField(), 3), 'Extra')
+    await doneEntityField()
+    expect(onChange).toHaveBeenLastCalledWith('/fields', [
+      ...fields,
+      { name: 'extra', type: 'text', label: { textKey: 'entities.invoice.fields.3.label' } },
+    ])
+    expect(onOriginsChange).toHaveBeenLastCalledWith(['total', 'code', 'note', null])
   })
 
-  it('opens a new field in its drawer, and the drawer follows its field on a move and closes on its own removal', async () => {
+  it('adds a field through the New field panel, and the drawer follows its field on a move and closes on its own removal', async () => {
     renderContent(entity())
 
-    await addEntityField()
-    const added = await screen.findByRole('complementary', { name: text('shell.studio.entity.unnamedField') })
+    const added = await addEntityField()
     expect(within(within(added).getByTestId('studio-field-/fields/3/name')).getByRole('textbox')).toHaveValue('')
+    await userEvent.type(newFieldLabelBox(added, 3), 'Extra')
+    await doneEntityField()
+    expect(entityFieldNames()).toEqual(['total', 'code', 'note', 'extra'])
 
     await openEntityField(1)
     await entityFieldAction(1, 'Move up')
@@ -2350,19 +2542,19 @@ describe('EntityDesigner', () => {
     await entityFieldAction(0, 'Move down')
     drawer = screen.getByRole('complementary', { name: 'code' })
     expect(within(within(drawer).getByTestId('studio-field-/fields/1/name')).getByRole('textbox')).toHaveValue('code')
-    expect(entityFieldNames()).toEqual(['total', 'code', 'note', 'Unnamed field'])
+    expect(entityFieldNames()).toEqual(['total', 'code', 'note', 'extra'])
 
     // Removing another field before the drawer's field moves the drawer up an index.
     await entityFieldAction(0, 'Delete')
     drawer = screen.getByRole('complementary', { name: 'code' })
     expect(within(within(drawer).getByTestId('studio-field-/fields/0/name')).getByRole('textbox')).toHaveValue('code')
-    expect(entityFieldNames()).toEqual(['code', 'note', 'Unnamed field'])
+    expect(entityFieldNames()).toEqual(['code', 'note', 'extra'])
 
     // Removing the drawer's own field closes the drawer.
     await entityFieldAction(0, 'Delete')
     await waitFor(() => expect(screen.queryByTestId('studio-field-drawer')).toBeNull())
     expect(screen.queryByRole('complementary')).toBeNull()
-    expect(entityFieldNames()).toEqual(['note', 'Unnamed field'])
+    expect(entityFieldNames()).toEqual(['note', 'extra'])
   })
 
   it('shows a validation as a row of Name, Message and Field, and removes it from its row', async () => {

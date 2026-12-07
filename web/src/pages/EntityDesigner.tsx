@@ -43,6 +43,7 @@ import { escapePointerSegment } from '../platform/jsonPatch'
 import { PartBoundary, SectionPart, SectionParts } from '../platform/SectionParts'
 import { SidePanel } from '../platform/SidePanel'
 import { textIn, withoutModulePrefix } from '../platform/studio'
+import { nameFromLabel } from '../platform/labelKeys'
 import { studioResourceAddress, withStudioItem } from '../platform/studioAddress'
 import { namePatternOf, type JsonSchema } from '../platform/studioSchemas'
 import { labelText, referenceOptions, StudioNamesContext, textsOf, type ReferenceOption } from '../platform/studioNames'
@@ -238,6 +239,7 @@ export function EntityDesigner({
   schema?: JsonSchema
 }) {
   const t = useText()
+  const fieldNamePattern = useMemo(() => (schema === undefined ? undefined : namePatternOf(schema, 'fields')), [schema])
   const namePattern = useMemo(() => (schema === undefined ? undefined : namePatternOf(schema, 'validations')), [schema])
   const indexNamePattern = useMemo(
     () => (schema === undefined ? undefined : namePatternOf(schema, 'indexes')),
@@ -291,6 +293,7 @@ export function EntityDesigner({
           onOriginsChange={onOriginsChange}
           layer={layer}
           validations={value.validations}
+          namePattern={fieldNamePattern}
           onChange={onChange}
         />
         <Validations
@@ -327,6 +330,9 @@ interface FieldRow {
 function fieldName(field: unknown): string | null {
   return text(isContent(field) ? field.name : undefined) || null
 }
+
+/** What a field's panel refuses on Done or Add field, named by the text under the box, see docs/reference/entity-designer.md#field-drawer. */
+type FieldProblem = 'labelNeeded' | 'nameNeeded' | 'namePattern' | 'nameTaken'
 
 /** The origin of each row, `null` for a row that has none. */
 function rowOrigins(fields: unknown[], origins: FieldOrigin[] | undefined): FieldOrigin[] {
@@ -425,6 +431,7 @@ const Fields = memo(function Fields({
   onOriginsChange,
   layer,
   validations,
+  namePattern,
   onChange,
 }: {
   fields: unknown[] | undefined
@@ -436,16 +443,24 @@ const Fields = memo(function Fields({
   onOriginsChange: ((next: FieldOrigin[], touched?: string) => void) | undefined
   layer: DesignerLayer | undefined
   validations: unknown
+  namePattern: RegExp | undefined
   onChange: ChangeHandler
 }) {
   const t = useText()
+  const names = useContext(StudioNamesContext)
+  const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const [searchParams, setSearchParams] = useSearchParams()
   const addressed = searchParams.get('field')
   // The row of the field whose panel is open or leaving. The panel keeps its field while it closes, and shows as
   // closed when its row is gone, as after an Undo. `opening` counts the times a field was opened, so each opening
   // draws a panel of its own, with a fresh copy and the focus on its first box.
-  const [drawer, setDrawer] = useState<{ index: number; open: boolean; opening: number } | null>(null)
-  const shown = drawer !== null && fields !== undefined && drawer.index < fields.length ? drawer.index : null
+  // `index` is null for a new field, which has no row until Add field in the panel puts it.
+  const [drawer, setDrawer] = useState<{ index: number | null; open: boolean; opening: number } | null>(null)
+  const shown =
+    drawer !== null && drawer.index !== null && fields !== undefined && drawer.index < fields.length
+      ? drawer.index
+      : null
+  const adding = drawer?.open === true && drawer.index === null
   // The name of the open drawer's field, or `null` while the drawer is closed or its field has no name.
   const drawerName = shown !== null && drawer?.open === true && fields !== undefined ? fieldName(fields[shown]) : null
   // The address and the path that the drawer last followed. A change of either is followed while drawing, as the editor
@@ -456,8 +471,12 @@ const Fields = memo(function Fields({
   const [focusPath, setFocusPath] = useState<string | null>(null)
   // The name of the open field that the address holds, as this component last wrote it or followed it.
   const written = useRef<string | null | undefined>(undefined)
-  // The row whose name takes focus once its drawer has closed, set by Close and not by a removal or by Back.
-  const returnFocus = useRef<number | null>(null)
+  // The row whose name takes focus once its drawer has closed, set by Close and not by a removal or by Back. A cancelled
+  // new field has no row, so its focus goes back to the toolbar's Add field, `'add'`.
+  const returnFocus = useRef<number | 'add' | null>(null)
+  const addButton = useRef<HTMLButtonElement | null>(null)
+  // Whether the author has typed in the new field's Name, so the name stops following its label.
+  const nameTyped = useRef(false)
   // What the handlers below read when they are pressed, so they stay the same between draws.
   // The held copy of the open field: its edits stay in it until Done puts the whole field into the draft in one change.
   // Done puts it at the field's row now, so a field that moved while its panel was open lands where it is.
@@ -466,20 +485,64 @@ const Fields = memo(function Fields({
   const labels = useContext(LabelTextsContext)
   const heldTexts = useHeldTexts(labels)
   const dropHeldTexts = heldTexts.drop
+  const entries = useMemo(() => (fields ?? []).map((field) => (isContent(field) ? field : {})), [fields])
+  /**
+   * Whether a new field's label has words in some language, the held texts over the draft's. Where no label texts are kept,
+   * as in the module editor, or while the names load, a key stands for its words.
+   */
+  const labelHasWords = (copy: Content) => {
+    const key = isContent(copy.label) ? text(copy.label.textKey) : ''
+    if (labels === null || names === undefined) {
+      return key !== ''
+    }
+    const texts = heldTexts.context?.texts[key] ?? textsOf(names, key)
+    return key !== '' && Object.values(texts).some((words) => words.trim() !== '')
+  }
   const edit = useItemEditing<Content>({
-    items: (fields ?? []) as Content[],
+    items: entries,
     newItem: () => ({ name: '', type: 'text' }),
-    problems: () => [],
-    put: (_, copy) => {
-      const { onChange, shown } = latest.current
-      if (shown !== null) onChange(`/fields/${shown}`, copy)
+    // Only a new field is checked here: Done on an open field puts its copy as it is.
+    problems: (copy, index): FieldProblem[] => {
+      if (index !== null) return []
+      const found: FieldProblem[] = labelHasWords(copy) ? [] : ['labelNeeded']
+      const problem = nameProblem(text(copy.name), otherNames(entries, null), namePattern)
+      return problem === null ? found : [...found, problem]
+    },
+    put: (index, copy) => {
+      const { onChange, shown, fields, origins, onOriginsChange } = latest.current
+      if (index === null) {
+        onChange('/fields', [...(fields ?? []), copy])
+        onOriginsChange?.([...rowOrigins(fields ?? [], origins), null])
+      } else if (shown !== null) {
+        onChange(`/fields/${shown}`, copy)
+      }
     },
     onPut: heldTexts.put,
     onDrop: heldTexts.drop,
   })
-  const latest = useRef({ fields, origins, onOriginsChange, onChange, searchParams, setSearchParams, shown, edit })
+  const latest = useRef({
+    fields,
+    origins,
+    onOriginsChange,
+    onChange,
+    searchParams,
+    setSearchParams,
+    shown,
+    adding,
+    edit,
+  })
   useLayoutEffect(() => {
-    latest.current = { fields, origins, onOriginsChange, onChange, searchParams, setSearchParams, shown, edit }
+    latest.current = {
+      fields,
+      origins,
+      onOriginsChange,
+      onChange,
+      searchParams,
+      setSearchParams,
+      shown,
+      adding,
+      edit,
+    }
   })
   // The name `useItemEditing`'s Done has put and whose address entry replaces the old name before the panel closes.
   const closeAfterRename = useRef<{ name: string | null } | null>(null)
@@ -525,10 +588,15 @@ const Fields = memo(function Fields({
     writeField(null, false)
   }, [writeField])
 
-  /** Cancel and Close: drops the held edits and closes the panel, and the focus returns to the field's name. */
+  /**
+   * Cancel and Close: drops the held edits and closes the panel, and the focus returns to the field's name, or to Add
+   * field for a new field, which has no row.
+   */
   const cancelField = useCallback(() => {
-    latest.current.edit.cancel()
+    const { edit, adding } = latest.current
+    edit.cancel()
     closeDrawer()
+    if (adding) returnFocus.current = 'add'
   }, [closeDrawer])
 
   /**
@@ -538,7 +606,20 @@ const Fields = memo(function Fields({
    */
   const doneField = useCallback((): boolean => {
     const { edit, fields, shown } = latest.current
-    if (edit.editing === null || shown === null) {
+    if (edit.editing === null) {
+      return false
+    }
+    if (edit.editing.index === null) {
+      // A new field takes the last row, and the focus goes to its name.
+      const at = fields?.length ?? 0
+      if (!edit.done()) {
+        return false
+      }
+      closeDrawer()
+      returnFocus.current = at
+      return true
+    }
+    if (shown === null) {
       return false
     }
     const name = fieldName(edit.editing.copy)
@@ -567,9 +648,12 @@ const Fields = memo(function Fields({
    * under it goes to the held copy, and any other, such as a validation at the field, goes straight to the draft.
    */
   const heldChange = useCallback<ChangeHandler>((pointer, value) => {
-    const { edit, shown, onChange } = latest.current
-    const prefix = `/fields/${shown}`
-    if (shown !== null && (pointer === prefix || pointer.startsWith(`${prefix}/`))) {
+    const { edit, shown, adding, fields, onChange } = latest.current
+    // A new field's inputs use the row it will take, the last one.
+    const at = adding ? (fields?.length ?? 0) : shown
+    const prefix = `/fields/${at}`
+    if (at !== null && (pointer === prefix || pointer.startsWith(`${prefix}/`))) {
+      if (adding && pointer === `${prefix}/name`) nameTyped.current = true
       edit.change(pointer.slice(prefix.length), value)
     } else {
       onChange(pointer, value)
@@ -577,6 +661,26 @@ const Fields = memo(function Fields({
   }, [])
 
   const clearFocusPath = useCallback(() => setFocusPath(null), [])
+
+  // The label texts of the panel. While a new field's name has not been typed by hand, each change of its label's texts
+  // sets the name from the words, in the author's language, else English, see docs/reference/entity-designer.md#field-drawer.
+  const heldContext = heldTexts.context
+  const panelTexts = useMemo(
+    () =>
+      heldContext === null
+        ? null
+        : {
+            ...heldContext,
+            onTextsChange: (at: string, key: string, texts: Record<string, string>) => {
+              heldContext.onTextsChange(at, key, texts)
+              const { adding, fields, edit } = latest.current
+              if (adding && !nameTyped.current && at === `/fields/${fields?.length ?? 0}/label`) {
+                edit.change('/name', nameFromLabel(textIn(texts, locale) ?? ''))
+              }
+            },
+          },
+    [heldContext, locale],
+  )
 
   // The drawer follows an address that changed from outside, such as Back, a link or a reload. An address that names
   // the drawer's field already, or that is no name while the drawer's field has none, leaves the drawer as it is.
@@ -637,15 +741,17 @@ const Fields = memo(function Fields({
   // Focus returns to the row's name once its panel has closed, see docs/reference/entity-designer.md#field-drawer.
   const drawerOpen = drawer?.open === true
   const opening = drawer?.opening ?? 0
-  const panelOpen = drawerOpen && shown !== null
+  const panelOpen = drawerOpen && (shown !== null || adding)
   // The copy is taken when a field opens and dropped when its panel closes in any way, such as Back, a removal of its
   // field or an Undo that takes its row away. `latest` holds the hook's functions, so the effect runs only on those two.
   useEffect(() => {
     const { edit, shown } = latest.current
-    if (panelOpen && shown !== null) {
+    if (panelOpen) {
       // The texts that the field left open held are not the next field's.
       dropHeldTexts()
-      edit.openEdit(shown)
+      nameTyped.current = false
+      if (shown !== null) edit.openEdit(shown)
+      else edit.openAdd()
     } else if (edit.editing !== null) {
       edit.cancel()
     }
@@ -654,11 +760,13 @@ const Fields = memo(function Fields({
     if (drawerOpen || returnFocus.current === null) {
       return
     }
-    document
-      .querySelector<HTMLElement>(
-        `[data-testid="studio-field-/fields/${returnFocus.current}"] [data-field-name] :is(a, button)`,
-      )
-      ?.focus()
+    const target =
+      returnFocus.current === 'add'
+        ? addButton.current
+        : document.querySelector<HTMLElement>(
+            `[data-testid="studio-field-/fields/${returnFocus.current}"] [data-field-name] :is(a, button)`,
+          )
+    target?.focus()
     returnFocus.current = null
   }, [drawerOpen])
 
@@ -731,7 +839,7 @@ const Fields = memo(function Fields({
         ? null
         : current.index === index
           ? { ...current, open: false }
-          : current.index > index
+          : current.index !== null && current.index > index
             ? { ...current, index: current.index - 1 }
             : current,
     )
@@ -753,7 +861,13 @@ const Fields = memo(function Fields({
       rows.map((row) => row.field),
     )
     onOriginsChange?.(rows.map((row) => origins?.[row.index] ?? null))
-    setDrawer((current) => current && { ...current, index: rows.findIndex((row) => row.index === current.index) })
+    setDrawer(
+      (current) =>
+        current &&
+        (current.index === null
+          ? current
+          : { ...current, index: rows.findIndex((row) => row.index === current.index) }),
+    )
   }, [])
 
   const unnamed = t('shell.studio.entity.unnamedField')
@@ -762,10 +876,10 @@ const Fields = memo(function Fields({
     [readOnly, onReorder, unnamed],
   )
 
+  /** Opens a new field in the panel. It has no row until Add field in the panel puts it, and the address names none. */
   function addField() {
-    onChange('/fields', [...fields!, { name: '', type: 'text' }])
-    onOriginsChange?.([...rowOrigins(fields!, origins), null])
-    openDrawer(fields!.length)
+    setDrawer((current) => ({ index: null, open: true, opening: (current?.opening ?? 0) + 1 }))
+    writeField(null, false)
   }
 
   if (fields === undefined) {
@@ -853,7 +967,7 @@ const Fields = memo(function Fields({
                 ? undefined
                 : {
                     main: (
-                      <AxisButton role="main" onClick={addField}>
+                      <AxisButton role="main" ref={addButton} onClick={addField}>
                         {t('shell.studio.entity.addField')}
                       </AxisButton>
                     ),
@@ -898,21 +1012,23 @@ const Fields = memo(function Fields({
         </Flex>
       </div>
       {/* The panel asks before Cancel or Close drops what it holds, see docs/reference/entity-designer.md#field-drawer. */}
-      {drawerOpen && shown !== null && edit.editing !== null && (
+      {panelOpen && edit.editing !== null && (
         <FieldDrawer
           key={opening}
-          index={shown}
+          index={shown ?? fields.length}
+          adding={adding}
+          problems={edit.shownProblems as FieldProblem[]}
           focusPath={focusPath}
           onFocused={clearFocusPath}
           field={edit.editing.copy}
-          savedName={fieldName(fields[shown]) ?? ''}
+          savedName={shown === null ? '' : (fieldName(fields[shown]) ?? '')}
           currencyNames={editableSettings(edit.editing.copy).includes('currency') ? currencyNames : undefined}
           matchSources={editableSettings(edit.editing.copy).includes('match') ? matchSources : undefined}
           readOnly={readOnly}
-          warning={warnings?.get(shown)}
+          warning={shown === null ? undefined : warnings?.get(shown)}
           validations={validations}
           layer={layer}
-          heldTexts={heldTexts.context}
+          heldTexts={panelTexts}
           edited={edit.editing.changed || heldTexts.holding}
           onChange={heldChange}
           onCancel={cancelField}
@@ -1013,6 +1129,8 @@ function focusInDrawer(root: HTMLElement, path: string) {
  */
 const FieldDrawer = memo(function FieldDrawer({
   index,
+  adding,
+  problems,
   focusPath,
   onFocused,
   field,
@@ -1031,6 +1149,10 @@ const FieldDrawer = memo(function FieldDrawer({
   onClose,
 }: {
   index: number
+  /** Whether the field is new, so the panel is titled New field and its main action is Add field. */
+  adding: boolean
+  /** What the last refused Add field found, shown under the boxes. */
+  problems: FieldProblem[]
   focusPath: string | null
   onFocused: () => void
   field: Content
@@ -1072,7 +1194,9 @@ const FieldDrawer = memo(function FieldDrawer({
     }
   }, [root, focusPath, readOnly, onFocused])
 
-  const title = savedName || t('shell.studio.entity.unnamedField')
+  const title = adding ? t('shell.studio.entity.newField') : savedName || t('shell.studio.entity.unnamedField')
+  const labelNeeded = problems.includes('labelNeeded')
+  const nameError = problems.find((problem) => problem !== 'labelNeeded')
   const body = (
     <PartBoundary>
       <Flex vertical gap="middle" data-testid="studio-field-drawer" ref={setRoot} tabIndex={-1}>
@@ -1093,12 +1217,28 @@ const FieldDrawer = memo(function FieldDrawer({
           <AxisFieldGroup {...groupTexts(t, 'fields.group.general')}>
             <Flex vertical gap="middle">
               <div data-testid={`studio-field-${pointer}/label`}>
-                <AxisFieldGroup {...groupTexts(t, 'fields.label')}>
-                  <LabelTexts pointer={`${pointer}/label`} value={field.label} onChange={onChange} />
+                <AxisFieldGroup
+                  {...groupTexts(t, 'fields.label')}
+                  error={labelNeeded ? t('shell.studio.entity.labelNeeded') : undefined}
+                >
+                  <LabelTexts
+                    pointer={`${pointer}/label`}
+                    value={field.label}
+                    onChange={onChange}
+                    invalid={labelNeeded}
+                  />
                 </AxisFieldGroup>
               </div>
               <div data-testid={`studio-field-${pointer}/name`}>
-                <AxisField {...fieldTexts(t, 'fields.name')} required>
+                <AxisField
+                  {...fieldTexts(t, 'fields.name')}
+                  required
+                  error={
+                    nameError === undefined
+                      ? undefined
+                      : t(`shell.studio.entity.${nameError === 'nameTaken' ? 'fieldNameTaken' : nameError}`)
+                  }
+                >
                   <Input value={name} onChange={(event) => onChange(`${pointer}/name`, event.target.value)} />
                 </AxisField>
               </div>
@@ -1152,6 +1292,7 @@ const FieldDrawer = memo(function FieldDrawer({
       id="studio-field-panel"
       testId="studio-field-panel"
       title={title}
+      mainText={adding ? t('shell.studio.entity.addField') : undefined}
       edited={edited}
       onCancel={onCancel}
       onDone={onDone}

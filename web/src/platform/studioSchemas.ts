@@ -88,11 +88,11 @@ export function resolveSchema(node: JsonSchema, root: JsonSchema): JsonSchema {
 }
 
 /**
- * The pattern that a name of an entity's validation or index must match, read from the schema Studio loaded so the
- * pattern is never copied into code, see docs/reference/entity-designer.md#validations. It is `undefined` when the
+ * The pattern that a name of an entity's field, validation or index must match, read from the schema Studio loaded so the
+ * pattern is never copied into code, see docs/reference/entity-designer.md#field-drawer and #validations. It is `undefined` when the
  * schema has none.
  */
-export function namePatternOf(schema: JsonSchema, list: 'validations' | 'indexes'): RegExp | undefined {
+export function namePatternOf(schema: JsonSchema, list: 'fields' | 'validations' | 'indexes'): RegExp | undefined {
   const items = schema.properties?.[list]?.items
   const name = items === undefined ? undefined : resolveSchema(items, schema).properties?.name
   const pattern = name === undefined ? undefined : resolveSchema(name, schema).pattern
