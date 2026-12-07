@@ -47,7 +47,7 @@ import {
   openEntityField,
 } from '../test/entityFields'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
-import { expectNoViewControls } from '../test/smallTable'
+import { expectSmallTable } from '../test/smallTable'
 import { text, type TextKey } from '../test/texts'
 import { EntityDesigner } from './EntityDesigner'
 import { ExpressionCheckContext } from './expressionCheckContext'
@@ -1548,7 +1548,7 @@ describe('EntityDesigner', () => {
     expect(follows(screen.getByTestId('studio-field-/validations/0'), addValidation)).toBe(false)
     expect(buttonVariant(addValidation)).toBe('outlined')
     expect(within(table).queryByTestId('axis-table-actions')).toBeNull()
-    expectNoViewControls(table)
+    expectSmallTable(table)
   })
 
   it('gives each section validation Move up, Move down and a trash Remove as icon buttons, with no Actions menu', () => {
@@ -4058,7 +4058,7 @@ describe('the Indexes table and its panel', () => {
     const table = screen.getByTestId('studio-field-/indexes')
     expect(table).not.toContainElement(add)
     expect(within(table).queryByTestId('axis-table-actions')).toBeNull()
-    expectNoViewControls(table)
+    expectSmallTable(table)
     for (const pointer of ['/indexes/0', '/indexes/1']) {
       const row = within(await screen.findByTestId(`studio-field-${pointer}`))
       expect(

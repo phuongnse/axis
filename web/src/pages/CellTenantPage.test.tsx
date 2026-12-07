@@ -17,7 +17,7 @@ import { CellTenantPage } from './CellTenantPage'
 import { PlatformContext, type Platform } from './context'
 import { cards, dialogBox, formItem, hasFieldError, isRequiredLabel, shownMenu } from '../test/antd'
 import { escapeRegExp } from '../test/textPattern'
-import { expectNoViewControls } from '../test/smallTable'
+import { expectSmallTable } from '../test/smallTable'
 import { text, textPattern, type TextKey } from '../test/texts'
 
 const platform: Platform = {
@@ -354,7 +354,7 @@ describe('CellTenantPage', () => {
     const quotas = await screen.findByTestId('cell-tenant-quotas')
     const jobs = await screen.findByTestId('cell-jobs')
     for (const table of [hosts, quotas, jobs]) {
-      expectNoViewControls(table)
+      expectSmallTable(table)
     }
     expect(within(hosts).getAllByRole('row')).toHaveLength(3)
     expect(within(quotas).getAllByRole('row')).toHaveLength(4)

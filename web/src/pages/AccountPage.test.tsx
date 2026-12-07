@@ -1,6 +1,5 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import dayjs from 'dayjs'
 import { MemoryRouter, useLocation } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
@@ -11,6 +10,7 @@ import { designTokensFor } from '../platform/designTokens'
 import { assignLocation } from '../platform/navigation'
 import { buttonColor, buttonVariant, chooseOption, isStartAlignedFlex, selectRoot } from '../test/antd'
 import { expectTitleAloneInBand } from '../test/pageBand'
+import { expectSmallTable, headingRowOf } from '../test/smallTable'
 import { text } from '../test/texts'
 import { TextProvider } from '../platform/TextProvider'
 import { AccountPage } from './AccountPage'
@@ -80,7 +80,7 @@ interface NotificationsStub {
  * authenticators, which answer `ownAuthenticators()`. `notifications` sets the preferences and `GET /api/me`.
  */
 function stubServer(
-  list: () => Response,
+  list: () => Response | Promise<Response>,
   end: () => Response = () => new Response(null, { status: 204 }),
   ownAuthenticators: () => Response = () => json(authenticatorsOf('totp-1')),
   notifications: NotificationsStub = {},
@@ -433,12 +433,12 @@ describe('AccountPage', () => {
     expect(screen.getAllByRole('separator')).toHaveLength(2)
   })
 
-  it('puts Add on the Authenticators toolbar and End all other sessions on the Sessions toolbar, and fills each part', async () => {
+  it('puts Add on the Authenticators heading row and End all other sessions on the Sessions heading row, and fills each part', async () => {
     stubServer(() => json(sessions(true)))
     renderPage()
 
     const authenticators = await screen.findByRole('region', { name: text('shell.account.authenticators.title') })
-    const add = within(within(authenticators).getByTestId('axis-table-actions')).getByRole('button', {
+    const add = within(headingRowOf(authenticators)).getByRole('button', {
       name: text('shell.account.authenticators.add'),
     })
     expect(buttonColor(add)).toBe('primary')
@@ -446,14 +446,16 @@ describe('AccountPage', () => {
     expect(
       within(authenticators).getAllByRole('button', { name: text('shell.account.authenticators.add') }),
     ).toHaveLength(1)
+    expectSmallTable(authenticators)
 
     const active = screen.getByRole('region', { name: text('shell.account.sessions.heading') })
-    const end = within(within(active).getByTestId('axis-table-actions')).getByRole('button', {
+    const end = within(headingRowOf(active)).getByRole('button', {
       name: text('shell.account.sessions.endOthers'),
     })
     expect(buttonVariant(end)).toBe('outlined')
     expect(end).toHaveStyle({ color: designTokensFor('light').colour.dangerText })
     expect(within(active).getAllByRole('button', { name: text('shell.account.sessions.endOthers') })).toHaveLength(1)
+    expectSmallTable(active)
 
     // No wrapper between a table and its part sizes the table to its content.
     for (const part of [authenticators, active]) {
@@ -464,6 +466,16 @@ describe('AccountPage', () => {
       }
       expect(wrappers.filter(isStartAlignedFlex)).toEqual([])
     }
+  })
+
+  it('shows End all other sessions on the heading only once the sessions have loaded', async () => {
+    stubServer(() => new Promise<Response>(() => {}))
+    renderPage()
+
+    const active = await screen.findByRole('region', { name: text('shell.account.sessions.heading') })
+    expect(
+      within(headingRowOf(active)).queryByRole('button', { name: text('shell.account.sessions.endOthers') }),
+    ).not.toBeInTheDocument()
   })
 
   it('shows only Active sessions, with no rule, to a user who is not an account', async () => {
@@ -478,19 +490,6 @@ describe('AccountPage', () => {
     expect(within(region).getByRole('heading', { level: 2 })).toBeVisible()
     await waitFor(() => expect(screen.getAllByRole('region')).toHaveLength(1))
     expect(screen.queryByRole('separator')).not.toBeInTheDocument()
-  })
-
-  it('narrows the sessions by a filter in the address, with no new request for the list', async () => {
-    const day = dayjs('2026-10-27T08:00:00Z').format('YYYY-MM-DD')
-    const filter = encodeURIComponent(JSON.stringify({ all: [{ field: 'signedInAt', op: 'eq', value: day }] }))
-    const fetchMock = stubServer(() => json(sessions(true)))
-    renderPage(`/account?sessions.filter=${filter}`)
-
-    expect(await screen.findAllByRole('button', { name: text('shell.account.sessions.end') })).toHaveLength(1)
-    expect(screen.queryByText(text('shell.account.sessions.current'))).not.toBeInTheDocument()
-    expect(
-      fetchMock.mock.calls.filter(([input, init]) => input === '/api/me/sessions' && (init?.method ?? 'GET') === 'GET'),
-    ).toHaveLength(1)
   })
 
   describe('Notifications tab', () => {

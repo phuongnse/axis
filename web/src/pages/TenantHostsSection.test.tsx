@@ -5,7 +5,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import type { CellHostRequest, CellHostRequestState } from '../platform/cell'
 import { TextProvider } from '../platform/TextProvider'
 import { expectNothingHappened } from '../test/nothingHappened'
-import { expectNoViewControls } from '../test/smallTable'
+import { expectSmallTable } from '../test/smallTable'
 import { text, textPattern } from '../test/texts'
 import { PlatformContext, type Platform } from './context'
 import { TenantHostsSection } from './TenantHostsSection'
@@ -102,7 +102,7 @@ describe('TenantHostsSection', () => {
     expect(row).toContainElement(add)
     const table = screen.getByTestId('tenant-hosts')
     expect(table).not.toContainElement(add)
-    expectNoViewControls(table)
+    expectSmallTable(table)
     expect(within(table).queryByTestId('axis-table-actions')).toBeNull()
     expect(within(table).queryByTestId('axis-table-title')).toBeNull()
   })

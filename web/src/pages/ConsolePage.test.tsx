@@ -14,7 +14,7 @@ import type {
 import { TextProvider } from '../platform/TextProvider'
 import { cards, optionTexts, tagOf } from '../test/antd'
 import { expectTitleAloneInBand } from '../test/pageBand'
-import { expectNoViewControls } from '../test/smallTable'
+import { expectSmallTable } from '../test/smallTable'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { PlatformContext, type Platform } from './context'
 import { ConsolePage } from './ConsolePage'
@@ -328,7 +328,7 @@ describe('ConsolePage', () => {
     const applications = await screen.findByTestId('console-tenant-applications')
     expect(await within(applications).findByText('Travel')).toBeVisible()
     expect(within(applications).getByText('Purchasing')).toBeVisible()
-    expectNoViewControls(applications)
+    expectSmallTable(applications)
   })
 
   it('labels a read-only tenant', async () => {

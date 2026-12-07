@@ -8,7 +8,7 @@ import { packageStarter } from '../platform/packageStarters'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
 import { chooseOption, formItem, hasFieldError } from '../test/antd'
-import { expectNoViewControls } from '../test/smallTable'
+import { expectSmallTable } from '../test/smallTable'
 import { StudioNewPackage } from './StudioNewPackage'
 import { StudioPackages } from './StudioPackages'
 import { text } from '../test/texts'
@@ -102,7 +102,7 @@ describe('StudioPackages', () => {
 
     const table = await screen.findByTestId('studio-packages')
     await within(table).findByTestId('studio-package-tools')
-    expectNoViewControls(table)
+    expectSmallTable(table)
   })
 
   it('shows the empty text for an application with no package', async () => {

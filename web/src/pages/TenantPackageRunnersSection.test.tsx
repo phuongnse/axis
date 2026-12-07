@@ -7,6 +7,7 @@ import { assignLocation } from '../platform/navigation'
 import { TextProvider } from '../platform/TextProvider'
 import { isSecondaryText } from '../test/antd'
 import { expectNothingHappened } from '../test/nothingHappened'
+import { expectSmallTable, headingRowOf } from '../test/smallTable'
 import { text } from '../test/texts'
 import { PlatformContext, type Platform } from './context'
 import { TenantPackageRunnersSection } from './TenantPackageRunnersSection'
@@ -138,6 +139,18 @@ describe('TenantPackageRunnersSection', () => {
 
     expect(await screen.findByText(text('shell.users.packageRunners.empty'))).toBeVisible()
     expect(screen.getByRole('columnheader', { name: text('shell.users.packageRunners.name') })).toBeVisible()
+  })
+
+  it('puts Add runner… on the Package runners heading row, and the table is small', async () => {
+    stubServer([json({ items: [edge, idle] })])
+    renderSection()
+
+    const section = await screen.findByRole('region', { name: text('shell.users.packageRunners.title') })
+    expect(
+      within(headingRowOf(section)).getByRole('button', { name: text('shell.users.packageRunners.add') }),
+    ).toBeVisible()
+    expect(within(section).getAllByRole('button', { name: text('shell.users.packageRunners.add') })).toHaveLength(1)
+    expectSmallTable(section)
   })
 
   describe('adding a runner', () => {

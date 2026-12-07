@@ -10,7 +10,7 @@ import { StudioConnectionContext } from '../platform/studioConnection'
 import { ThemeModeProvider } from '../platform/theme'
 import { buttonColor, buttonVariant, chooseOption, dialogBox, formItem } from '../test/antd'
 import { followLink, renderGuarded } from '../test/leaveGuard'
-import { expectNoViewControls } from '../test/smallTable'
+import { expectSmallTable } from '../test/smallTable'
 import { text } from '../test/texts'
 import type { StudioDiagnostic, StudioResource } from '../platform/studio'
 import { PlatformContext, type Platform } from './context'
@@ -154,10 +154,10 @@ describe('StudioModuleContract', () => {
       expect(buttonColor(add)).toBe('primary')
       expect(buttonVariant(add)).toBe('outlined')
       expect(within(region).queryByTestId('axis-table-actions')).toBeNull()
-      expectNoViewControls(region)
+      expectSmallTable(region)
     }
     for (const testId of ['studio-contract-validations', 'studio-contract-effects', 'studio-contract-ceiling']) {
-      expectNoViewControls(screen.getByTestId(testId))
+      expectSmallTable(screen.getByTestId(testId))
     }
   })
 

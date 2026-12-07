@@ -1,5 +1,4 @@
 import { Form, Input, Modal, Typography } from 'antd'
-import dayjs from 'dayjs'
 import { useEffect, useState } from 'react'
 import { AxisAlert } from '../platform/AxisAlert'
 import { AxisButton } from '../platform/AxisButton'
@@ -14,33 +13,19 @@ import { fillText } from '../platform/fillText'
 import { formatValue } from '../platform/formatValue'
 import { addOwnSecret, changeOwnSecret, fetchOwnSecrets, removeOwnSecret, type OwnSecret } from '../platform/ownSecrets'
 import { MessageBlock, SectionPart, SectionParts } from '../platform/SectionParts'
-import { recordPageSize } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
-import { useTableView } from '../platform/useTableView'
 import { usePlatform } from './context'
-
-const noParameters: string[] = []
-
-const secretFields = [
-  { name: 'name', type: 'text' },
-  { name: 'lastUsedAt', type: 'date' },
-  { name: 'updatedAt', type: 'date' },
-] as const
 
 /** The open dialog: Add, or Change and Remove of the secret `name`. */
 type Dialog = { kind: 'add' } | { kind: 'change' | 'remove'; name: string }
 
 const namePattern = /^[A-Za-z][A-Za-z0-9_]*$/
 
-function dateOf(value: string | null): string | null {
-  return value ? dayjs(value).format('YYYY-MM-DD') : null
-}
-
 /**
- * The account page's Secrets tab: one table of the person's secrets with Name, Last used and Updated, and never any part
- * of a value. The table loads and fails inside itself, so the toolbar stays. Add secret… opens a dialog that asks for a
- * name and a value, and a name the person already has shows under Name. Each row has Change value…, which asks for a new
+ * The account page's Secrets tab: one small table of the person's secrets with Name, Last used and Updated, and never any
+ * part of a value. The table loads and fails inside itself, so Add secret… stays on the heading row. Add secret… opens
+ * a dialog that asks for a name and a value, and a name the person already has shows under Name. Each row has Change value…, which asks for a new
  * value, and Remove, which asks first. The browser seals every value before it is sent, so a missing agent host key
  * fails the save, and any failed save or remove keeps its dialog open with an error. A save or remove that succeeds
  * closes the dialog and loads the list again. See docs/reference/platform-pages.md#secrets and
@@ -52,7 +37,6 @@ export function AccountSecrets() {
   const [secrets, setSecrets] = useState<OwnSecret[] | 'failed'>()
   const [reload, setReload] = useState(0)
   const [dialog, setDialog] = useState<Dialog>()
-  const view = useTableView(secretFields, recordPageSize, noParameters, false, true, false, 'secrets.')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -85,10 +69,14 @@ export function AccountSecrets() {
       <SectionPart
         testName="secrets"
         heading={{ title: t('shell.account.secrets.title'), line: t('shell.account.secrets.line') }}
+        action={
+          <AxisButton role="main" data-testid="secrets-add" onClick={() => setDialog({ kind: 'add' })}>
+            {t('shell.account.secrets.add')}
+          </AxisButton>
+        }
       >
         <AxisTable<OwnSecret>
           rowKey={(secret) => secret.name}
-          view={{ query: view.view, onChange: view.setView, paging: false }}
           loading={secrets === undefined}
           dataSource={Array.isArray(secrets) ? secrets : []}
           failure={
@@ -97,27 +85,18 @@ export function AccountSecrets() {
             ) : undefined
           }
           emptyText={t('shell.account.secrets.empty')}
-          toolbar={{
-            main: (
-              <AxisButton role="main" data-testid="secrets-add" onClick={() => setDialog({ kind: 'add' })}>
-                {t('shell.account.secrets.add')}
-              </AxisButton>
-            ),
-          }}
           columns={[
             {
               key: 'name',
               kind: 'freeText',
               title: t('shell.account.secrets.name'),
               render: (_value, secret) => secret.name,
-              filter: { kind: 'text', value: (secret) => secret.name },
             },
             {
               key: 'lastUsedAt',
               kind: 'fixed',
               title: t('shell.account.secrets.lastUsed'),
               render: (_value, secret) => (secret.lastUsedAt ? <EventTime value={secret.lastUsedAt} /> : <EmptyDash />),
-              filter: { kind: 'date', value: (secret) => dateOf(secret.lastUsedAt) },
             },
             {
               key: 'updatedAt',
@@ -125,7 +104,6 @@ export function AccountSecrets() {
               title: t('shell.account.secrets.updated'),
               render: (_value, secret) =>
                 formatValue({ name: 'updatedAt', type: 'date-time' }, secret.updatedAt, {}, { locale, text: t }),
-              filter: { kind: 'date', value: (secret) => dateOf(secret.updatedAt) },
             },
           ]}
           rowActions={{

@@ -14,7 +14,7 @@ import type {
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
 import { emptyDescription } from '../test/antd'
-import { expectNoViewControls } from '../test/smallTable'
+import { expectSmallTable } from '../test/smallTable'
 import { StudioReleasePage } from './StudioReleasePage'
 import { text } from '../test/texts'
 
@@ -255,7 +255,7 @@ describe('StudioReleasePage', () => {
 
     for (const name of ['Modules and packages', 'Activations']) {
       const region = screen.getByRole('region', { name })
-      expectNoViewControls(region)
+      expectSmallTable(region)
       expect(within(region).queryByTestId('axis-table-actions')).toBeNull()
     }
     expect(section('Modules and packages').getByText('Department budgets')).toBeInTheDocument()

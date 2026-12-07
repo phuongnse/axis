@@ -6,7 +6,7 @@ import type { ConsoleApplication, ConsolePublishing as Publishing } from './cons
 import { ConsolePublishing } from './ConsolePublishing'
 import { TextProvider } from './TextProvider'
 import { platformCatalog, text } from '../test/texts'
-import { expectNoViewControls } from '../test/smallTable'
+import { expectSmallTable } from '../test/smallTable'
 
 const applications: ConsoleApplication[] = [
   {
@@ -295,7 +295,7 @@ describe('ConsolePublishing', () => {
     const releases = await screen.findByTestId('console-publishing-releases')
     expect(await within(releases).findByText('#1')).toBeVisible()
     expect(within(releases).getAllByRole('row').slice(1)).toHaveLength(3)
-    expectNoViewControls(releases)
+    expectSmallTable(releases)
     expect(
       within(screen.getByTestId('console-publishing-requests')).getByRole('button', {
         name: text('shell.table.filter'),
