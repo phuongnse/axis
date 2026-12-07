@@ -62,8 +62,10 @@ test.describe('Studio creates a resource from a starter', () => {
     )
     await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
     await expect(page.getByTestId('studio-saved')).toBeVisible()
-    const { diagnostics } = (await (await answer).json()) as { diagnostics: { file: string }[] }
-    return diagnostics
+    const { diagnostics } = (await (await answer).json()) as { diagnostics: { code: string; file: string }[] }
+    // Studio warns about every field with no label (AXC0397), and these journeys build fields with names only. The
+    // checks below look for any other diagnostic, as StudioStarterTests does.
+    return diagnostics.filter((diagnostic) => diagnostic.code !== 'AXC0397')
   }
 
   async function addField(page: Page, index: number, name: string, type: string) {

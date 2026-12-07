@@ -113,6 +113,34 @@ public sealed class RecordValidatorTests
     }
 
     [Fact]
+    public void Validation_with_no_field_fails_at_values_for_a_record()
+    {
+        var order = Validated(_plainOrder, ("price is null or quantity is null or price != quantity", "order.priceNotQuantity", null));
+
+        var failures = RecordValidator.ValidateCreate(_application, order, Values(order, ("quantity", 5L), ("price", "5")), []);
+
+        Assert.NotNull(failures);
+        var failure = Assert.Single(failures);
+        Assert.Equal(("/values", "order.priceNotQuantity"), (failure.Key, Assert.Single(failure.Value)));
+    }
+
+    [Fact]
+    public void Validation_with_no_field_fails_at_the_row_pointer_for_a_child_row()
+    {
+        var line = Validated(
+            Models.Entity(Guid.Parse("22222222-2222-4222-8222-222222222222"), "Line", "entities/line.json", Models.Field("qty", FieldType.Integer)),
+            ("qty is null or qty != 13", "line.notThirteen", null));
+        var lines = _plainOrder.Fields.Single(field => field.Name == "lines");
+        var rows = new RecordRows(lines, line, [Row(("qty", 1L)), Row(("qty", 13L))]);
+
+        var failures = RecordValidator.ValidateCreate(_application, _plainOrder, Values(_plainOrder, ("quantity", 1L)), [rows]);
+
+        Assert.NotNull(failures);
+        var failure = Assert.Single(failures);
+        Assert.Equal(("/values/lines/1", "line.notThirteen"), (failure.Key, Assert.Single(failure.Value)));
+    }
+
+    [Fact]
     public void Update_of_an_owner_without_validations_still_validates_child_rows()
     {
         // The owner has no validations, so the update needs no stored record.
@@ -288,7 +316,7 @@ public sealed class RecordValidatorTests
         Assert.Null(other);
     }
 
-    private static EntityModel Validated(EntityModel entity, params (string Expression, string TextKey, string Field)[] rules) =>
+    private static EntityModel Validated(EntityModel entity, params (string Expression, string TextKey, string? Field)[] rules) =>
         entity with
         {
             Validations =

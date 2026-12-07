@@ -14,6 +14,7 @@
   ],
   "validations": [
     { "name": "priorityPositive", "expression": "priority is null or priority > 0", "message": { "textKey": "ticket.priorityPositive" }, "field": "priority" },
-    { "name": "dueInPast", "expression": "dueAt is null or dueAt > now()", "message": { "textKey": "ticket.dueInPast" }, "field": "dueAt" }
+    { "name": "dueInPast", "expression": "dueAt is null or dueAt > now()", "message": { "textKey": "ticket.dueInPast" }, "field": "dueAt" },
+    { "name": "codeNotTitle", "expression": "code is null or code != title", "message": { "textKey": "ticket.codeNotTitle" } }
   ]
 }

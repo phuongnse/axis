@@ -2,6 +2,7 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using Axis.Configuration.Diagnostics;
 using Axis.Configuration.Tests;
 using Axis.Server.Studio;
 using Axis.Studio;
@@ -119,7 +120,11 @@ public sealed class StudioStarterTests : IAsyncLifetime
         var file = answer.RootElement.GetProperty("file").GetString()!;
         Assert.True(File.Exists(Path.Combine(Folder, file)));
         var after = answer.RootElement.GetProperty("diagnostics").EnumerateArray().ToList();
-        var own = after.Where(item => item.GetProperty("resourceId").GetString() == id).ToList();
+        // A starter's field has no label, so Studio's diagnostics warn at it. The author writes the label's text, and a text key is no
+        // reference the starter can leave empty, see docs/reference/studio.md#new-resource.
+        var own = after
+            .Where(item => item.GetProperty("resourceId").GetString() == id && item.GetProperty("code").GetString() != DiagnosticCodes.FieldWithoutLabel)
+            .ToList();
         foreach (var diagnostic in own)
         {
             Assert.True(empty.Contains(diagnostic.GetProperty("path").GetString()!), diagnostic.ToString());
