@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { installFixtureFetch } from './fixtureFetch'
 import { fixtureScopes, routes } from './fixtures'
 import { Preview } from './Preview'
+import { entityFieldsReady } from '../test/entityFields'
 import { text } from '../test/texts'
 import { chosenRoutes, previews, stateRoutes } from './previews'
 
@@ -32,7 +33,9 @@ describe('the design-system Entity with expressions state', () => {
 
     // The computed field's expression is in its field drawer and the validation's in its side panel, both closed at
     // first. Only one shows at a time, so each is opened in its turn.
-    await userEvent.click(await screen.findByRole('link', { name: 'amountWithTax' }, { timeout: 15000 }))
+    await screen.findByRole('link', { name: 'amountWithTax' }, { timeout: 15000 })
+    await entityFieldsReady()
+    await userEvent.click(screen.getByRole('link', { name: 'amountWithTax' }))
     const computed = await screen.findByTestId('studio-expression-reading', undefined, { timeout: 15000 })
     await waitFor(() => expect(computed).toHaveTextContent('In words: Amount × 1.1'), { timeout: 15000 })
     expectExpand(computed)

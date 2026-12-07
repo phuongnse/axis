@@ -1,7 +1,6 @@
 import { ConfigProvider, Drawer, Flex, Input, InputNumber, Select, Typography, DatePicker } from 'antd'
 import { AxisAlert } from '../platform/AxisAlert'
 import { AxisButton } from '../platform/AxisButton'
-import { StatusTag } from '../platform/StatusTag'
 import dayjs from 'dayjs'
 import {
   memo,
@@ -42,7 +41,7 @@ import {
 import type { FieldOrigin, FieldWarning } from '../platform/entityMigrations'
 import { escapePointerSegment } from '../platform/jsonPatch'
 import { PartBoundary, SectionPart, SectionParts } from '../platform/SectionParts'
-import { textIn, withoutModulePrefix, type StudioNames } from '../platform/studio'
+import { textIn, withoutModulePrefix } from '../platform/studio'
 import { studioResourceAddress, withStudioItem } from '../platform/studioAddress'
 import { namePatternOf, type JsonSchema } from '../platform/studioSchemas'
 import { labelText, referenceOptions, StudioNamesContext, textsOf, type ReferenceOption } from '../platform/studioNames'
@@ -180,7 +179,7 @@ const Picker = memo(function Picker({
 /**
  * The designer of an entity, in the sections General, Fields, Validations and Indexes, see
  * docs/reference/entity-designer.md#sections. General shows the entity's name, label, description and display field.
- * Fields is a table of name, label, type, Required, Unique and properties, and a field's name opens the field drawer with
+ * Fields is a table of name, label, type, Required, Unique and source, reordered by dragging, with Add field on its toolbar, and a field's name opens the field drawer with
  * the field's inputs in groups, and the validations at the field, see docs/reference/entity-designer.md#field-drawer,
  * docs/reference/entity-designer.md#the-drawer-and-its-groups and docs/reference/entity-designer.md#fields.
  * Validations is a table of name, message and field, each validation edited in its own side panel until Done, see
@@ -200,7 +199,7 @@ const Picker = memo(function Picker({
  * docs/reference/entity-designer.md#fields. With `readOnly`, as for an entity of a module, every input is off, the label
  * is its plain text key, and there are no buttons that
  * add, remove or move a field or a validation. With `schema`, the entity's schema, a validation's name is checked against its pattern. With `origins`, the loaded name of each row of the fields table or
- * `null` for a row added in this session, Add field, Remove and Move report the origins that follow through
+ * `null` for a row added in this session, Add field, Remove, Move and a drag report the origins that follow through
  * `onOriginsChange`, and Remove also reports the origin of the removed row as touched. With `warnings`, the row
  * numbers of fields whose change no migration follows, a warning shows at the top of that field's drawer. With `layer`,
  * as for a module entity that has a customization layer, a field, an index or a validation that the layer added or
@@ -315,14 +314,23 @@ function rowOrigins(fields: unknown[], origins: FieldOrigin[] | undefined): Fiel
   return fields.map((_, index) => origins?.[index] ?? null)
 }
 
-/** The columns of the Fields table that have a filter, by the name their filter has in the address. Properties has none. */
+/** The columns of the Fields table that have a filter, by the name their filter has in the address. */
 const fieldTableFields = [
   { name: 'name', type: 'text' },
   { name: 'label', type: 'text' },
   { name: 'type', type: 'enum' },
   { name: 'required', type: 'enum' },
   { name: 'unique', type: 'enum' },
+  { name: 'source', type: 'enum' },
 ] as const
+
+/** The ways a value comes from, in the order the Source column's filter lists them, see docs/reference/entity-designer.md#fields. */
+const valueWays: ValueSource[] = ['entered', 'computed', 'sequence', 'creator', 'matched']
+
+/** Whether a field is a Person: a `text` field with `userId`, see docs/reference/entity-designer.md#fields. */
+function isPerson(field: unknown): boolean {
+  return isContent(field) && field.type === 'text' && field.userId === true
+}
 
 /** Whether a field's type takes a yes-or-no setting, with its value, or `null` where the type does not take it. */
 function yesNoSetting(field: unknown, setting: 'required' | 'unique'): boolean | null {
@@ -359,41 +367,24 @@ function yesNoColumn(setting: 'required' | 'unique', title: string, t: (key: str
   }
 }
 
-/**
- * The property names a field shows as tags: the way its value comes from, which for an entered value is User or Default
- * when it has one, then Searchable and Sensitive.
- */
-function fieldProperties(field: unknown): string[] {
-  if (!isContent(field)) {
-    return []
-  }
-  const source = valueSourceOf(field)
-  const way =
-    source !== 'entered'
-      ? source
-      : field.userId === true
-        ? 'user'
-        : typeof field.default === 'string'
-          ? 'default'
-          : null
-  return [...(way ? [way] : []), ...['searchable', 'sensitive'].filter((name) => field[name] === true)]
-}
-
 /** The Fields table keeps no data source parameter in the address, only its view. */
 const noParameters: string[] = []
 
 /**
- * The fields of the entity as a table, in the Fields section, with Add field on the right of its heading. A row reads the
- * field's name as a link with its layer mark, its label, its type in words, Required and Unique as Yes or No, and its
- * properties as tags, see docs/reference/entity-designer.md#fields. The name opens the field drawer, which holds the
- * field's inputs, see docs/reference/entity-designer.md#field-drawer. Every cell is a memo component of stable
- * props, so a key in one row draws that row's cells and no other. Only the row has an id in the table, and the drawer
- * has the ids of its inputs. The table has a search over Name and Label, as the Label cell shows it, kept in the
- * address as `fields.search`. It also has a Filter on Name, Label, Type, Required and Unique, kept as `fields.filter`.
- * A filter only hides rows: every row shows on one page, an edit to a hidden row stays in the draft, and
- * a field whose origin is `null`, one added since the last save, stays shown. Add field opens the new field's drawer.
- * Move up and Move down keep the open drawer on its field at the field's new index, and Remove closes the drawer only
- * when it removes that field, see docs/reference/entity-designer.md#field-drawer. A read-only designer shows no row
+ * The fields of the entity as a table, in the Fields section, with Add field on the right of the table's toolbar as its
+ * main action. A row starts with a handle that moves the field by dragging, by mouse or keyboard, and reads the field's
+ * name as a link with its layer mark, its label as the draft's texts give it, its type in words, Required and Unique as
+ * Yes or No, and Source, the way its value comes from, see docs/reference/entity-designer.md#fields. The name opens
+ * the field drawer, which holds the field's inputs, see docs/reference/entity-designer.md#field-drawer. Every cell is a
+ * memo component of stable props, so a key in one row draws that row's cells and no other. Only the row has an id in the
+ * table, and the drawer has the ids of its inputs. The table has a search over Name and Label, as the Label cell shows
+ * it, kept in the address as `fields.search`. It also has a Filter on Name, Label, Type, Required, Unique and Source,
+ * kept as `fields.filter`. A filter only hides rows: every row shows on one page, an edit to a hidden row stays in the
+ * draft, and a field whose origin is `null`, one added since the last save, stays shown. While a search or a filter
+ * hides rows, the handles are off. A drop puts the new order into the draft's `fields`, and the origins and the open
+ * drawer follow their fields. Add field opens the new field's drawer. Move up and Move down keep the open drawer on its
+ * field at the field's new index, and Remove closes the drawer only when it removes that field, see
+ * docs/reference/entity-designer.md#field-drawer. A read-only designer shows no Add field, no handle and no row
  * buttons, see docs/reference/entity-designer.md#fields.
  *
  * The open drawer's field is in the address as `field=<name>`, see docs/reference/studio.md#route-and-address. Opening
@@ -448,8 +439,7 @@ const Fields = memo(function Fields({
   useLayoutEffect(() => {
     latest.current = { fields, origins, onOriginsChange, onChange, searchParams, setSearchParams, shown }
   })
-  const names = useContext(StudioNamesContext)
-  const locale = useContext(PlatformContext)?.current.locale ?? 'en'
+  const labelWords = useLabelWords()
   const { view, setView } = useTableView(fieldTableFields, recordPageSize, noParameters, true, true, false, 'fields.')
 
   /**
@@ -543,7 +533,9 @@ const Fields = memo(function Fields({
       return
     }
     document
-      .querySelector<HTMLElement>(`[data-testid="studio-field-/fields/${returnFocus.current}"] :is(a, button)`)
+      .querySelector<HTMLElement>(
+        `[data-testid="studio-field-/fields/${returnFocus.current}"] [data-field-name] :is(a, button)`,
+      )
       ?.focus()
     returnFocus.current = null
   }, [drawerOpen])
@@ -631,6 +623,23 @@ const Fields = memo(function Fields({
     )
   }, [])
 
+  /** A drop puts every row in its new order into the draft, and the origins and the open drawer follow their fields. */
+  const onReorder = useCallback((rows: FieldRow[]) => {
+    const { origins, onOriginsChange, onChange } = latest.current
+    onChange(
+      '/fields',
+      rows.map((row) => row.field),
+    )
+    onOriginsChange?.(rows.map((row) => origins?.[row.index] ?? null))
+    setDrawer((current) => current && { ...current, index: rows.findIndex((row) => row.index === current.index) })
+  }, [])
+
+  const unnamed = t('shell.studio.entity.unnamedField')
+  const reorder = useMemo(
+    () => (readOnly ? undefined : { onReorder, nameOf: ({ field }: FieldRow) => fieldName(field) ?? unnamed }),
+    [readOnly, onReorder, unnamed],
+  )
+
   function addField() {
     onChange('/fields', [...fields!, { name: '', type: 'text' }])
     onOriginsChange?.([...rowOrigins(fields!, origins), null])
@@ -660,16 +669,9 @@ const Fields = memo(function Fields({
       key: 'label',
       kind: 'freeText',
       title: t('shell.studio.entity.fieldLabel'),
-      // The label's text key is what the file holds, so it is always there, unlike the text in the author's language.
-      filter: {
-        kind: 'text',
-        value: ({ field }) => {
-          const label = isContent(field) ? field.label : undefined
-          return (isContent(label) ? text(label.textKey) : '') || null
-        },
-      },
-      // The search reads the label as the Label cell shows it, so a person finds what they read in the row.
-      searchText: ({ field }) => fieldLabel(field, names, locale),
+      // The filter and the search read the label as the Label cell shows it, so a person finds what they read in the row.
+      filter: { kind: 'text', value: ({ field }) => labelOf(field, labelWords) || null },
+      searchText: ({ field }) => labelOf(field, labelWords),
       render: (_, { field }) => <LabelCell field={field} />,
     },
     {
@@ -678,33 +680,34 @@ const Fields = memo(function Fields({
       title: t('shell.studio.entity.fieldType'),
       filter: {
         kind: 'enum',
-        value: ({ field }) => text(isContent(field) ? field.type : undefined) || null,
-        options: fieldTypes.map((option) => ({ value: option, label: option })),
+        value: ({ field }) => (isPerson(field) ? 'person' : text(isContent(field) ? field.type : undefined)) || null,
+        options: [
+          ...fieldTypes.flatMap((option) => [
+            { value: option, label: option },
+            // Person is a choice of its own, right after Enum.
+            ...(option === 'enum' ? [{ value: 'person', label: t('shell.studio.entity.typeOf.person') }] : []),
+          ]),
+        ],
       },
       render: (_, { field }) => <TypeCell application={application} field={field} />,
     },
     yesNoColumn('required', t('shell.studio.entity.required'), t),
     yesNoColumn('unique', t('shell.studio.entity.unique'), t),
     {
-      key: 'properties',
+      key: 'source',
       kind: 'fixed',
-      title: t('shell.studio.entity.properties'),
-      render: (_, { field }) => <PropertiesCell field={field} />,
+      title: t('shell.studio.entity.fieldSource'),
+      filter: {
+        kind: 'enum',
+        value: ({ field }) => (isContent(field) ? valueSourceOf(field) : null),
+        options: valueWays.map((way) => ({ value: way, label: fieldTexts(t, `fields.valueSource.${way}`).label })),
+      },
+      render: (_, { field }) => <SourceCell field={field} />,
     },
   ]
 
   return (
-    <SectionPart
-      testName="fields"
-      heading={sectionHeading(t, 'fields')}
-      action={
-        readOnly ? undefined : (
-          <AxisButton role="secondary" onClick={addField}>
-            {t('shell.studio.entity.addField')}
-          </AxisButton>
-        )
-      }
-    >
+    <SectionPart testName="fields" heading={sectionHeading(t, 'fields')}>
       <div data-testid="studio-field-/fields">
         <Flex vertical gap="small">
           <AxisTable<FieldRow>
@@ -713,6 +716,18 @@ const Fields = memo(function Fields({
             keep={(row) => origins !== undefined && (origins[row.index] ?? null) === null}
             rowKey={(row) => String(row.index)}
             emptyText={t('shell.table.empty')}
+            toolbar={
+              readOnly
+                ? undefined
+                : {
+                    main: (
+                      <AxisButton role="main" onClick={addField}>
+                        {t('shell.studio.entity.addField')}
+                      </AxisButton>
+                    ),
+                  }
+            }
+            reorder={reorder}
             rowAttributes={(row) =>
               ({ 'data-testid': `studio-field-/fields/${row.index}` }) as React.HTMLAttributes<HTMLElement>
             }
@@ -797,7 +812,7 @@ const NameCell = memo(function NameCell({
   const t = useText()
   const name = text(isContent(field) ? field.name : undefined)
   return (
-    <Flex gap="small" align="center" wrap>
+    <Flex gap="small" align="center" wrap data-field-name>
       {name === '' ? (
         // `disabled={false}` keeps it on in a read-only designer, whose ConfigProvider turns off every other button.
         <AxisButton role="subtle" size="small" disabled={false} onClick={() => onOpen(index)}>
@@ -817,20 +832,18 @@ const NameCell = memo(function NameCell({
 })
 
 /**
- * A field's label as the Label cell shows it: the text in the author's language, else its text key. It is '' where the
- * field has no label.
+ * A field's label as the Label cell shows it: the draft's text in the author's language, else English. It is '' where
+ * the field has no label or no text, see docs/reference/entity-designer.md#fields.
  */
-function fieldLabel(field: unknown, names: StudioNames | undefined, locale: string): string {
+function labelOf(field: unknown, words: (key: string) => string): string {
   const label = isContent(field) ? field.label : undefined
-  const key = (isContent(label) ? text(label.textKey) : '') || undefined
-  return key === undefined ? '' : (names && labelText(names, key, locale)) || key
+  const key = isContent(label) ? text(label.textKey) : ''
+  return key === '' ? '' : words(key)
 }
 
-/** The label of a field's row in the author's language, else its text key, and the dash when it has none. */
+/** The label of a field's row in the author's language, else English, and the dash when it has none. */
 const LabelCell = memo(function LabelCell({ field }: { field: unknown }) {
-  const names = useContext(StudioNamesContext)
-  const locale = useContext(PlatformContext)?.current.locale ?? 'en'
-  const label = fieldLabel(field, names, locale)
+  const label = labelOf(field, useLabelWords())
   return label === '' ? <EmptyDash /> : label
 })
 
@@ -848,6 +861,9 @@ const TypeCell = memo(function TypeCell({ field, application }: { field: unknown
   const type = text(isContent(field) ? field.type : undefined)
   if (type === '') {
     return <EmptyDash />
+  }
+  if (isPerson(field)) {
+    return t('shell.studio.entity.typeOf.person')
   }
   if (!(fieldTypes as readonly string[]).includes(type)) {
     return type
@@ -869,22 +885,10 @@ const TypeCell = memo(function TypeCell({ field, application }: { field: unknown
   )
 })
 
-/** The properties of a field as tags, or the dash when it has none, see docs/reference/entity-designer.md#fields. */
-const PropertiesCell = memo(function PropertiesCell({ field }: { field: unknown }) {
+/** The way a field's value comes from in the drawer's words, or the dash for a field that is not an object, see docs/reference/entity-designer.md#fields. */
+const SourceCell = memo(function SourceCell({ field }: { field: unknown }) {
   const t = useText()
-  const properties = fieldProperties(field)
-  if (properties.length === 0) {
-    return <EmptyDash />
-  }
-  return (
-    <Flex gap="small" wrap>
-      {properties.map((name) => (
-        <StatusTag key={name} tone="neutral">
-          {t(`shell.studio.entity.property.${name}`)}
-        </StatusTag>
-      ))}
-    </Flex>
-  )
+  return isContent(field) ? t(`shell.studio.field.entity.fields.valueSource.${valueSourceOf(field)}`) : <EmptyDash />
 })
 
 /** The inputs that take focus in a drawer's field, in the order a path's element is searched for one. */
