@@ -382,7 +382,7 @@ export function TitleRowActions({ children, fold = [] }: { children?: ReactNode;
   const folded = count >= 3 && fold.length >= 2
   return (
     <ActionRowContext.Provider value={false}>
-      <Flex gap="small" align="center" wrap>
+      <Flex gap="small" align="center" wrap style={{ flexShrink: 0 }}>
         {children}
         {folded ? <ActionsMenu actions={fold} /> : fold.length > 0 && <FoldButtons actions={fold} />}
       </Flex>

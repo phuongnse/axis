@@ -468,7 +468,7 @@ the sidebar's Access group, and is kept in the address as `&view=policies`.
   sources, the processes and the endpoints. A cell shows the OR of the role's actions from all its
   policies, as in [combining grants](security.md#combining-grants). A data source cell that lacks the
   `read` of its root entity warns and names that entity.
-- **The table's controls.** _(planned, #5985)_ The matrix is a small table, with no view controls, no header sort and no
+- **The table's controls.** The matrix is a small table, with no view controls, no header sort and no
   paging, so it has no Filter. Every role shows on one page, see [tables](tables.md#tables).
 - **A cell's grants.** Selecting a cell opens its grants under the table, each with its actions, its filter in the
   [expression editor](#expression-editor) and its fields in a field picker. The selected cell is marked with the
