@@ -1,7 +1,9 @@
 import { CloseOutlined } from '@ant-design/icons'
 import { Flex, Typography } from 'antd'
 import { useRef, type ReactNode } from 'react'
+import { ActionBar } from './ActionBar'
 import { AxisButton } from './AxisButton'
+import { ContentInsetContext } from './contentInsetContext'
 import { PaneHeader } from './PaneHeader'
 import { ResizeHandle } from './ResizeHandle'
 import { ShellAside } from './shellAside'
@@ -27,7 +29,15 @@ type Closing =
  * rule under it, and `children` scroll under it. A `status`, such as a `StatusTag`, shows beside the title, and a `line`
  * shows under it in `textMuted`. `testId` marks the panel. With `onClose` the panel has a close button named by
  * `closeNameKey` and marked by `closeTestId`, and it counts as opened by the person, so it shows over a panel with no
- * close button.
+ * close button, and opening it closes the other panels that have one, through its `onClose`, see
+ * docs/reference/shell.md#layout.
+ *
+ * `children` read `spacing-sm` as their content inset, so a section's rules run to the panel's edges, see
+ * docs/reference/shell.md#layout, A side panel's parts. With `actions`, a bar of them is drawn after the body at the
+ * panel's foot, see docs/reference/shell.md#layout, A side panel's actions. It is sticky at the bottom of the panel's own
+ * scroll, so it stays in place while the body scrolls and stops before the scrollbar, as the head does, and its
+ * actions end where the body's content ends. At narrow width the panel has no scroll of its own, so the bar sits at
+ * the panel's end.
  */
 export function SidePanel({
   id,
@@ -35,6 +45,7 @@ export function SidePanel({
   status,
   line,
   testId,
+  actions,
   onClose,
   closeNameKey,
   closeTestId,
@@ -45,6 +56,8 @@ export function SidePanel({
   status?: ReactNode
   line?: ReactNode
   testId: string
+  /** Actions drawn in a bar at the panel's foot, the main action last. */
+  actions?: ReactNode
   children: ReactNode
 } & Closing) {
   const { colour, spacing } = useDesignTokens()
@@ -53,7 +66,7 @@ export function SidePanel({
   const panel = useRef<HTMLElement>(null)
 
   return (
-    <ShellAside closable={onClose !== undefined}>
+    <ShellAside closable={onClose !== undefined} onEnded={onClose}>
       <div style={{ position: 'relative', ...(narrow ? {} : { flex: 1, minHeight: 0 }) }}>
         {!narrow && (
           <ResizeHandle
@@ -108,7 +121,14 @@ export function SidePanel({
               )}
             </Flex>
           </PaneHeader>
-          <div style={{ padding: spacing.sm }}>{children}</div>
+          <div style={{ padding: spacing.sm }}>
+            <ContentInsetContext.Provider value={spacing.sm}>{children}</ContentInsetContext.Provider>
+          </div>
+          {actions !== undefined && (
+            <div style={narrow ? {} : { position: 'sticky', bottom: 0, marginTop: 'auto' }}>
+              <ActionBar pane inset={spacing.sm} end={actions} data-testid={`${testId}-actions`} />
+            </div>
+          )}
         </aside>
       </div>
     </ShellAside>

@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { stubWindowWidth } from '../test/windowWidth'
@@ -13,7 +14,12 @@ import { text } from '../test/texts'
 let aside: HTMLDivElement | undefined
 
 /** Renders a panel in the shell's right column, which is `aside`. */
-function renderPanel({ onClose, status, line }: { onClose?: () => void; status?: string; line?: string } = {}) {
+function renderPanel({
+  onClose,
+  status,
+  line,
+  actions,
+}: { onClose?: () => void; status?: string; line?: string; actions?: ReactNode } = {}) {
   aside = document.createElement('div')
   document.body.append(aside)
   return render(
@@ -29,12 +35,13 @@ function renderPanel({ onClose, status, line }: { onClose?: () => void; status?:
               closeNameKey="shell.studio.problems.close"
               onClose={onClose}
               testId="panel-test"
+              actions={actions}
               closeTestId="panel-close"
             >
               <p>Body text</p>
             </SidePanel>
           ) : (
-            <SidePanel id="panel" title="Issues" status={status} line={line} testId="panel-test">
+            <SidePanel id="panel" title="Issues" status={status} line={line} testId="panel-test" actions={actions}>
               <p>Body text</p>
             </SidePanel>
           )}
@@ -117,6 +124,50 @@ describe('SidePanel', () => {
     renderPanel({ status: 'Paused' })
 
     expect(screen.getByText('Paused').parentElement).toContainElement(screen.getByRole('heading', { name: 'Issues' }))
+  })
+})
+
+describe('SidePanel actions', () => {
+  const actions = (
+    <>
+      <button type="button">First action</button>
+      <button type="button">Main action</button>
+    </>
+  )
+
+  it('draws a bar at its foot after the body, sticky at the bottom, with Cancel before the main action', () => {
+    renderPanel({ onClose: vi.fn(), actions })
+
+    const bar = screen.getByTestId('panel-test-actions')
+    const panel = screen.getByTestId('panel-test')
+    expect(bar.parentElement).toHaveStyle({ position: 'sticky', bottom: '0px' })
+    expect(panel.lastElementChild).toBe(bar.parentElement)
+    expect(screen.getByText('Body text').compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const cancel = screen.getByRole('button', { name: 'First action' })
+    const main = screen.getByRole('button', { name: 'Main action' })
+    expect(bar).toContainElement(cancel)
+    expect(cancel.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it("ends its actions where the body's content ends", () => {
+    renderPanel({ onClose: vi.fn(), actions })
+
+    expect(screen.getByTestId('panel-test-actions')).toHaveStyle({ paddingInline: `${spacingTokens.sm}px` })
+  })
+
+  it('draws no bar without actions', () => {
+    renderPanel({ onClose: vi.fn() })
+
+    expect(screen.queryByTestId('panel-test-actions')).toBeNull()
+  })
+
+  it('is not sticky at 360 px, where the bar sits at the end of the panel', () => {
+    stubWindowWidth(360)
+    window.innerWidth = 360
+
+    renderPanel({ onClose: vi.fn(), actions })
+
+    expect(screen.getByTestId('panel-test-actions').parentElement).not.toHaveStyle({ position: 'sticky' })
   })
 })
 

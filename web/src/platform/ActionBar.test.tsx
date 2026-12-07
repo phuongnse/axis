@@ -100,6 +100,12 @@ describe('ActionBar with pane', () => {
     expect(barOf(button).getAttribute('style')).toContain('padding-inline: 16px')
   })
 
+  it('takes the sides of its inset in place of the pane or page padding', () => {
+    renderIn(<ActionBar pane inset={8} end={<AxisButton role="main">Try it</AxisButton>} />)
+
+    expect(barOf(screen.getByRole('button', { name: 'Try it' })).getAttribute('style')).toContain('padding-inline: 8px')
+  })
+
   it('draws a main action as an outlined button at the page inset too, as it keeps its border', () => {
     renderIn(<ActionBar end={<AxisButton role="main">Try it</AxisButton>} />)
 
