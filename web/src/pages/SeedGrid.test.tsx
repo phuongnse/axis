@@ -13,6 +13,7 @@ import { useThemeMode } from '../platform/themeMode'
 import { buttonColor, buttonVariant, chooseOption, optionTexts } from '../test/antd'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { text } from '../test/texts'
+import type { DesignerLayer } from './LayerMarkViews'
 import { SeedGrid } from './SeedGrid'
 
 const fields: SeedField[] = [
@@ -48,7 +49,7 @@ const columns = fields.filter(
 /** The ids of the records as last saved. */
 const savedIds = records.map((record) => record.id)
 
-function renderGrid(onChange = vi.fn(), data: unknown = records, readOnly = false) {
+function renderGrid(onChange = vi.fn(), data: unknown = records, readOnly = false, layer?: DesignerLayer) {
   render(
     <ConfigProvider componentDisabled={readOnly}>
       <MemoryRouter>
@@ -61,6 +62,7 @@ function renderGrid(onChange = vi.fn(), data: unknown = records, readOnly = fals
                 savedIds={savedIds}
                 problems={seedProblems(data, columns)}
                 onChange={onChange}
+                layer={layer}
               />
             </TextProvider>
           </ThemeRoot>
@@ -229,6 +231,25 @@ describe('SeedGrid', () => {
     renderGrid(vi.fn(), records, true)
 
     expect(screen.getByRole('button', { name: text('shell.studio.seed.addRecord') })).toBeDisabled()
+  })
+
+  it('puts the layer mark in the ID cell, and the Columns dialog lists only the named columns', async () => {
+    const layer: DesignerLayer = {
+      elements: [{ list: '/records', key: records[0].id, mark: 'added' }],
+      disabled: false,
+      onReset: vi.fn(),
+    }
+    renderGrid(vi.fn(), records, false, layer)
+
+    const [first] = screen.getAllByTestId('studio-seed-row')
+    const [idCell] = within(first).getAllByRole('cell')
+    expect(within(idCell).getByTestId(/^studio-layer-mark-\/records\//)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.columns') }))
+    const labels = within(dialog())
+      .getAllByRole('checkbox')
+      .map((box) => box.closest('label')?.textContent?.trim())
+    expect(labels).toEqual(['ID', 'code', 'size', 'price', 'cost', 'active', 'status', 'due', 'closedAt', 'manager'])
   })
 
   describe('filter', () => {

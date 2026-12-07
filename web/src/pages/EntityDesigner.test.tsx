@@ -645,6 +645,24 @@ describe('EntityDesigner', () => {
     expect(fieldCells(3)).toEqual(['scan', '—', 'File', 'No', '—', 'Input'])
   })
 
+  it('offers the Columns button on the Fields table, which lists each column in its dialog', async () => {
+    renderDesigner(
+      entity({
+        fields: [
+          { name: 'total', type: 'decimal' },
+          { name: 'code', type: 'text' },
+        ],
+      }),
+    )
+
+    const fields = within(screen.getByTestId('studio-field-/fields'))
+    await userEvent.click(fields.getByRole('button', { name: text('shell.table.columns') }))
+
+    for (const title of ['Field name', 'Field label', 'Field type', 'Required', 'Unique', 'Source']) {
+      expect(within(dialog()).getByRole('checkbox', { name: title })).toBeChecked()
+    }
+  })
+
   it('reads a reference as Reference to its target label, its name where the entity has no label, and a text as Text', () => {
     const withLabel = {
       ...names,

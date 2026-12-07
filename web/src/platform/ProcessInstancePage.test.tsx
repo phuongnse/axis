@@ -1595,6 +1595,24 @@ describe('ProcessInstancePage', () => {
     ])
   })
 
+  it('offers Columns on the History timeline, and hiding State keeps What happened shown', async () => {
+    stubApi()
+    renderHistory()
+    await screen.findByTestId('inspector-instance')
+
+    const table = within(screen.getByTestId('inspector-history'))
+    await userEvent.click(table.getByRole('button', { name: text('shell.table.columns') }))
+    await userEvent.click(within(dialog()).getByRole('checkbox', { name: text('shell.inspector.state') }))
+    await userEvent.click(within(dialog()).getByRole('button', { name: text('shell.table.columnsApply') }))
+
+    expect(table.getAllByRole('columnheader').map((header) => header.textContent)).toEqual([
+      text('shell.inspector.step'),
+      text('shell.inspector.whatHappened'),
+      text('shell.inspector.startedAt'),
+      text('shell.inspector.duration'),
+    ])
+  })
+
   it('keeps only the runs in the State that the filter in the address names', async () => {
     stubApi({ detail: { status: 200, body: detailRuns() } })
 

@@ -10,6 +10,7 @@ import { useThemeMode } from '../platform/themeMode'
 import { chooseOption, hasErrorStatus, optionTexts } from '../test/antd'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { text } from '../test/texts'
+import type { DesignerLayer } from './LayerMarkViews'
 import { TextTable, type TextColumn } from './TextTable'
 
 const columns: TextColumn[] = [
@@ -34,13 +35,14 @@ function renderTable(
   onChange = vi.fn(),
   onAdd = vi.fn<Add>(async () => 'added'),
   address = '/',
+  layer?: DesignerLayer,
 ) {
   render(
     <MemoryRouter initialEntries={[address]}>
       <ThemeModeProvider>
         <ThemeRoot>
           <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-            <TextTable tableKey="test.texts" columns={data} onChange={onChange} onAdd={onAdd} />
+            <TextTable tableKey="test.texts" columns={data} onChange={onChange} onAdd={onAdd} layer={layer} />
           </TextProvider>
         </ThemeRoot>
       </ThemeModeProvider>
@@ -76,6 +78,31 @@ describe.each(['light', 'dark'])('TextTable in %s mode', (mode) => {
 })
 
 describe('TextTable', () => {
+  it('puts the layer mark in the Key cell, and the Columns dialog lists only the named columns', async () => {
+    const layer: DesignerLayer = {
+      elements: [{ list: '/texts', key: 'farewell', mark: 'added' }],
+      disabled: false,
+      onReset: vi.fn(),
+    }
+    renderTable(
+      columns,
+      vi.fn(),
+      vi.fn<Add>(async () => 'added'),
+      '/',
+      layer,
+    )
+
+    const row = screen.getAllByTestId('studio-text-row').find((candidate) => candidate.dataset.key === 'farewell')!
+    const [keyCell] = within(row).getAllByRole('cell')
+    expect(within(keyCell).getByTestId(/^studio-layer-mark-\/texts\//)).toBeInTheDocument()
+
+    await userEvent.click(screen.getByRole('button', { name: text('shell.table.columns') }))
+    const labels = within(dialog())
+      .getAllByRole('checkbox')
+      .map((box) => box.closest('label')?.textContent?.trim())
+    expect(labels).toEqual([text('shell.studio.texts.key'), 'en', 'vi'])
+  })
+
   it('searches the text of any locale on Enter and keeps the search in the address', async () => {
     renderTable()
     const search = screen.getByRole('searchbox', { name: text('shell.table.search') })

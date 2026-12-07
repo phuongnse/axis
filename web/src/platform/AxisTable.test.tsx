@@ -1155,8 +1155,26 @@ describe('AxisTable', () => {
       expect(headers()).toEqual(['Headline', 'Amount'])
     })
 
-    it('has no Columns button unless the view turns it on', () => {
+    it('shows the Columns button by default for a table with a view and more than one column', () => {
       renderTable({ view: { query: first, onChange: () => {} } })
+
+      expect(screen.getByRole('button', { name: text('shell.table.columns') })).toBeInTheDocument()
+    })
+
+    it('hides the Columns button when the view says columns: false', () => {
+      renderTable({ view: { query: first, onChange: () => {}, columns: false } })
+
+      expect(screen.queryByRole('button', { name: text('shell.table.columns') })).not.toBeInTheDocument()
+    })
+
+    it('hides the Columns button for a table with one column', () => {
+      renderTable({ columns: [nameColumn], view: { query: first, onChange: () => {} } })
+
+      expect(screen.queryByRole('button', { name: text('shell.table.columns') })).not.toBeInTheDocument()
+    })
+
+    it('has no Columns button for a table with no view', () => {
+      renderTable({ view: undefined })
 
       expect(screen.queryByRole('button', { name: text('shell.table.columns') })).not.toBeInTheDocument()
     })
@@ -1194,7 +1212,7 @@ describe('AxisTable', () => {
       }
 
       function KeptHarness() {
-        const { view, setView } = useTableView(keptFields, 20, [], true, true, true, '', 'test.table')
+        const { view, setView } = useTableView(keptFields, { pageSize: 20, tableKey: 'test.table' })
         return (
           <TextProvider catalogs={catalogs} development={false}>
             <AxisTable<Row>
@@ -1331,7 +1349,11 @@ describe('AxisTable', () => {
       }
 
       function ViewsHarness() {
-        const { view, setView, saved } = useTableView(keptFields, 20, [], true, true, false, '', 'test.table')
+        const { view, setView, saved } = useTableView(keptFields, {
+          pageSize: 20,
+          columns: false,
+          tableKey: 'test.table',
+        })
         return (
           <TextProvider catalogs={catalogs} development={false}>
             <AxisTable<Row>

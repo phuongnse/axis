@@ -85,8 +85,8 @@ be kept right.
 - **A column of numbers.** `numberColumn` in `web/src/platform/numberColumn.ts` puts a column of numbers on the
   right in digits of equal width. The `table` widget, a child collection's table, the users page's quota table and the
   cell console's usage days spread it.
-- **Columns control.** A table whose view turns it on has Columns, an icon button after Search and Filter. It
-  opens a dialog that shows, hides and orders the columns, with Reset, Cancel and Apply. Reset sets the dialog
+- **Columns control.** A table with a view and more than one column has Columns, an icon button after Search and
+  Filter, unless its view turns it off. It opens a dialog that shows, hides and orders the columns, with Reset, Cancel and Apply. Reset sets the dialog
   back to every column in its first order, and nothing takes effect until Apply. The identifying column, the
   first, stays first and always shows. A hidden column is still searched and filtered on. The choice lives in
   the address as `columns`, the keys of the shown columns in order, and is left out when every column shows in

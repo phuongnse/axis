@@ -9,7 +9,7 @@ import {
   type ConsoleFailedWorkPage,
 } from '../platform/console'
 import { SectionPart } from '../platform/SectionParts'
-import { recordPageSize, recordQuery, tablePageSizes } from '../platform/tableQuery'
+import { recordQuery, tablePageSizes } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { useTableView } from '../platform/useTableView'
 
@@ -29,8 +29,6 @@ const failedWorkFields = [
   { name: 'failedAt', type: 'date' },
   { name: 'error', type: 'text' },
 ] as const
-// The view has no parameters of its own. A stable empty array keeps useTableView from recomputing on each render.
-const noParameters: readonly string[] = []
 
 /**
  * The Failed work view of the operator console: the failed instances and the calls with an unknown outcome, newest first
@@ -42,16 +40,10 @@ const noParameters: readonly string[] = []
  */
 export function ConsoleFailedWork({ applications, locale }: ConsoleFailedWorkProps) {
   const t = useText()
-  const { view, setView, saved } = useTableView(
-    failedWorkFields,
-    recordPageSize,
-    noParameters,
-    true,
-    true,
-    true,
-    'failedWork.',
-    'console.failedWork',
-  )
+  const { view, setView, saved } = useTableView(failedWorkFields, {
+    prefix: 'failedWork.',
+    tableKey: 'console.failedWork',
+  })
   const query = recordQuery(view)
   const [reload, setReload] = useState(0)
   const [failedWork, setFailedWork] = useState<ConsoleFailedWorkPage | 'failed'>()
@@ -145,7 +137,6 @@ export function ConsoleFailedWork({ applications, locale }: ConsoleFailedWorkPro
           pageSizes: tablePageSizes(),
           total: page?.totalCount ?? 0,
           search: true,
-          columns: true,
         }}
         toolbar={{ onRefresh: () => setReload((count) => count + 1) }}
         failure={

@@ -116,7 +116,7 @@ wrong form show the not-found page, and the instance is not requested.
   or Duration. Paging and Refresh complete the toolbar. The timeline holds its rows and does these itself. A click on
   a run's step opens that run in the side panel, as the step's run rule below says.
 
-- **The timeline's columns.** _(planned, #5986)_ The timeline has Columns, which hides and orders its columns, with Step
+- **The timeline's columns.** The timeline has Columns, which hides and orders its columns, with Step
   always first.
 
 - **A step's run**. A click on a step, or on a run's step in History, chooses the step and opens

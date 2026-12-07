@@ -6,7 +6,6 @@ import { AxisTable, type AxisColumn } from '../platform/AxisTable'
 import { SectionPart } from '../platform/SectionParts'
 import { parseNumberText, seedColumns, seedValuePointer, type SeedField } from '../platform/seedValues'
 import type { FieldMetadata } from '../platform/site'
-import { recordPageSize } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { useTableView } from '../platform/useTableView'
 import { newUuid } from '../platform/uuid'
@@ -80,7 +79,6 @@ function NumberCell({ field, value, problem, onChange, id, 'aria-describedby': d
 }
 
 /** The seed grid keeps no data source parameter in the address, only its view. */
-const noParameters: string[] = []
 
 /** Joins the columns of the view into one text that tells whether they changed. A name never holds these. */
 const nameSeparator = '\u0000'
@@ -247,7 +245,7 @@ export function SeedGrid({
     .map((field) => `${field.name}${typeSeparator}${field.type}`)
     .join(nameSeparator)
   const viewFields = useMemo(() => viewFieldsOf(signature), [signature])
-  const { view, setView } = useTableView(viewFields, recordPageSize, noParameters, false, true, false, 'records.')
+  const { view, setView } = useTableView(viewFields, { search: false, prefix: 'records.' })
   const list = Array.isArray(records) ? records : []
   const rows: Row[] = list.map((record, index) => ({
     index,
@@ -284,19 +282,14 @@ export function SeedGrid({
                 kind: 'fixed',
                 title: t('shell.studio.seed.recordId'),
                 filter: { kind: 'text', value: (row) => display(row.id) || null },
-                render: (_, row) => <Typography.Text code>{display(row.id)}</Typography.Text>,
+                // The layer mark sits beside the id, so the Columns dialog lists only the named columns.
+                render: (_, row) => (
+                  <Flex gap="small" align="center">
+                    <Typography.Text code>{display(row.id)}</Typography.Text>
+                    {layer && <LayerMarkTag layer={layer} list="/records" index={row.index} name={display(row.id)} />}
+                  </Flex>
+                ),
               },
-              ...(layer === undefined
-                ? []
-                : [
-                    {
-                      key: 'layer',
-                      kind: 'fixed' as const,
-                      render: (_: unknown, row: Row) => (
-                        <LayerMarkTag layer={layer} list="/records" index={row.index} name={display(row.id)} />
-                      ),
-                    },
-                  ]),
               ...seedColumns(fields).map((field): AxisColumn<Row> => ({
                 key: field.name,
                 kind: isTextLike(field) ? 'freeText' : 'fixed',
