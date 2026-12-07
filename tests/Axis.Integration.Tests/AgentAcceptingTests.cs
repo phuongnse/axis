@@ -24,7 +24,7 @@ namespace Axis.Integration.Tests;
 /// <c>notAccepted</c>. A request that waits for its author's approval is never claimed. The model is the scripted adapter and the publisher runs beside the host as it does in production. Each accept test first makes a real draft of
 /// the author with a host that has no checking step, and then moves the request to <c>ready</c> with a passed check and review.
 /// </summary>
-public sealed class AgentAcceptingTests(KeycloakFixture keycloak, PostgreSqlFixture database) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
+public sealed class AgentAcceptingTests(KeycloakFixture keycloak, PostgreSqlFixture database, NexKitEngineFixture engine) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
 {
     private const string SendWithAutoAccept = """{ "text": "Add a cost centre to every purchase request.", "autoAccept": true }""";
     private const string SupplierFile = "entities/supplier.json";
@@ -188,6 +188,7 @@ public sealed class AgentAcceptingTests(KeycloakFixture keycloak, PostgreSqlFixt
         Assert.Equal(HttpStatusCode.Accepted, sent.StatusCode);
         using var body = await StudioPublishTests.ReadAsync(sent);
         var id = Guid.Parse(body.RootElement.GetProperty("id").GetString()!);
+        await ClearEngineStateAsync(_realm.SchemaConnection, id);
         await ScalarAsync($"UPDATE axis.authoring_requests SET state = 'awaitingApproval', plan = '{PlanJson}' WHERE id = '{id}' RETURNING 1");
         await AllowAutoAcceptAsync(id);
         await using var host = BuildAgent(_realm, new ScriptedModelAdapter([]), new RecordingHandler(_realm.Factory.Server.CreateHandler()));
@@ -209,7 +210,7 @@ public sealed class AgentAcceptingTests(KeycloakFixture keycloak, PostgreSqlFixt
 
     public async ValueTask InitializeAsync()
     {
-        _realm = new AuthoringRealm(keycloak, database, configure: Configure);
+        _realm = new AuthoringRealm(keycloak, database, engine, configure: Configure);
         await _realm.InitializeAsync();
 
         // The publisher serves a tenant only when its database holds every migration, the processes module's too.
@@ -259,6 +260,7 @@ public sealed class AgentAcceptingTests(KeycloakFixture keycloak, PostgreSqlFixt
         Assert.Equal(HttpStatusCode.Accepted, sent.StatusCode);
         using var body = await StudioPublishTests.ReadAsync(sent);
         var id = Guid.Parse(body.RootElement.GetProperty("id").GetString()!);
+        await ClearEngineStateAsync(_realm.SchemaConnection, id);
         await ScalarAsync($"UPDATE axis.authoring_requests SET state = 'working', plan = '{PlanJson}' WHERE id = '{id}' RETURNING 1");
         await using (var host = BuildAgent(_realm, new ScriptedModelAdapter(work), new RecordingHandler(_realm.Factory.Server.CreateHandler()), without: ["CheckingStep"]))
         {

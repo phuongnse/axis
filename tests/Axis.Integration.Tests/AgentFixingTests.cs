@@ -19,7 +19,7 @@ namespace Axis.Integration.Tests;
 /// <c>Ai:FixRounds</c> are used up stops as <c>failed</c> with its draft kept, see <c>docs/reference/authoring-requests.md#budgets</c>.
 /// The model is the scripted adapter and the publisher runs beside the host as it does in production.
 /// </summary>
-public sealed class AgentFixingTests(KeycloakFixture keycloak, PostgreSqlFixture database) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
+public sealed class AgentFixingTests(KeycloakFixture keycloak, PostgreSqlFixture database, NexKitEngineFixture engine) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
 {
     private static readonly TimeSpan _runs = TimeSpan.FromMinutes(5);
 
@@ -32,7 +32,7 @@ public sealed class AgentFixingTests(KeycloakFixture keycloak, PostgreSqlFixture
     public async Task A_draft_that_fails_its_compile_check_is_fixed_then_checked_and_reviewed_and_the_request_is_ready_in_round_1_and_the_fix_step_is_not_offered_run_scenarios()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         await ScalarAsync($"UPDATE axis.authoring_requests SET state = 'working', plan = '{PlanJson}' WHERE id = '{id}' RETURNING 1");
         var script = new ScriptedModelAdapter(
         [
@@ -83,7 +83,7 @@ public sealed class AgentFixingTests(KeycloakFixture keycloak, PostgreSqlFixture
     public async Task With_one_fix_round_a_request_still_failing_after_it_is_failed_in_round_1_and_keeps_its_draft_which_the_author_can_still_read()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         await ScalarAsync($"UPDATE axis.authoring_requests SET state = 'working', plan = '{PlanJson}' WHERE id = '{id}' RETURNING 1");
         var script = new ScriptedModelAdapter(
         [
@@ -111,7 +111,7 @@ public sealed class AgentFixingTests(KeycloakFixture keycloak, PostgreSqlFixture
 
     public async ValueTask InitializeAsync()
     {
-        _realm = new AuthoringRealm(keycloak, database, configure: Configure);
+        _realm = new AuthoringRealm(keycloak, database, engine, configure: Configure);
         await _realm.InitializeAsync();
 
         // The publisher serves a tenant only when its database holds every migration, the processes module's too.

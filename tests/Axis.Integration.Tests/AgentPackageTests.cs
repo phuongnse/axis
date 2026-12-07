@@ -22,7 +22,7 @@ namespace Axis.Integration.Tests;
 /// </summary>
 [Collection(PackageBuilds.Name)]
 [UnsupportedOSPlatform("windows")]
-public sealed class AgentPackageTests(KeycloakFixture keycloak, PostgreSqlFixture database) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
+public sealed class AgentPackageTests(KeycloakFixture keycloak, PostgreSqlFixture database, NexKitEngineFixture engine) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
 {
     private static readonly TimeSpan _runs = TimeSpan.FromMinutes(5);
 
@@ -38,7 +38,7 @@ public sealed class AgentPackageTests(KeycloakFixture keycloak, PostgreSqlFixtur
     {
         await StartAsync(developerRole: "author");
         using var client = await Realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, Realm);
         await ScalarAsync($"UPDATE axis.authoring_requests SET state = 'working', plan = '{PlanJson}' WHERE id = '{id}' RETURNING 1");
         var script = new ScriptedModelAdapter(
         [
@@ -93,7 +93,7 @@ public sealed class AgentPackageTests(KeycloakFixture keycloak, PostgreSqlFixtur
     {
         await StartAsync(developerRole: "developer");
         using var client = await Realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, Realm);
         await ScalarAsync($"UPDATE axis.authoring_requests SET state = 'working', plan = '{PlanJson}' WHERE id = '{id}' RETURNING 1");
         var script = new ScriptedModelAdapter(
         [
@@ -131,7 +131,7 @@ public sealed class AgentPackageTests(KeycloakFixture keycloak, PostgreSqlFixtur
     // Builds the realm of the test: its server allows application packages for the tenant, and its developer role is the Keycloak role developerRole.
     private async Task StartAsync(string developerRole)
     {
-        _realm = new AuthoringRealm(keycloak, database, configure: (builder, _) => Configure(builder, developerRole));
+        _realm = new AuthoringRealm(keycloak, database, engine, configure: (builder, _) => Configure(builder, developerRole));
         await _realm.InitializeAsync();
 
         // The publisher serves a tenant only when its database holds every migration, the processes module's too.

@@ -16,11 +16,11 @@ namespace Axis.Integration.Tests;
 /// role, the server answers 403, and the request ends <c>failed</c> with the outcome <c>tokenEnded</c> and no token, see
 /// <c>docs/reference/authoring-requests.md#acting-for-the-author</c>.
 /// </summary>
-public sealed class AgentMcpClientTests(KeycloakFixture keycloak, PostgreSqlFixture database) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
+public sealed class AgentMcpClientTests(KeycloakFixture keycloak, PostgreSqlFixture database, NexKitEngineFixture engine) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
 {
     private static readonly AuthoringLoopOptions _options = new(TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(100));
 
-    private readonly AuthoringRealm _realm = new(keycloak, database);
+    private readonly AuthoringRealm _realm = new(keycloak, database, engine);
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
@@ -78,12 +78,14 @@ public sealed class AgentMcpClientTests(KeycloakFixture keycloak, PostgreSqlFixt
 
     public async ValueTask DisposeAsync() => await _realm.DisposeAsync();
 
-    private static async Task<Guid> SendAsync(HttpClient client)
+    private async Task<Guid> SendAsync(HttpClient client)
     {
         using var accepted = await StudioPublishTests.SendAsync(client, HttpMethod.Post, Url, Host, Text);
         Assert.Equal(HttpStatusCode.Accepted, accepted.StatusCode);
         using var sent = await StudioPublishTests.ReadAsync(accepted);
-        return Guid.Parse(sent.RootElement.GetProperty("id").GetString()!);
+        var id = Guid.Parse(sent.RootElement.GetProperty("id").GetString()!);
+        await ClearEngineStateAsync(_realm.SchemaConnection, id);
+        return id;
     }
 
     // The client reaches the server of the factory through its in-memory handler, as a host would reach it over the network.

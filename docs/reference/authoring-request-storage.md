@@ -25,7 +25,7 @@ when the author approves, changes the plan or drops it. The publisher moves a `r
   is `{ summary }` with its text as the summary and every other group `[]`. `engine_state` (`jsonb`, null) is the
   engine state document, at most 48,000 bytes as sorted, compact UTF-8 JSON, see
   [the state document](authoring-request-engine.md#the-state-document), and `engine_revision` (`bigint`) is its
-  revision, 0 at first. A write of a new document takes effect only when `engine_revision` is still the one the writer
+  revision, 0 at first. The send stores the first document, the engine's answer to `created` and `start`, at revision 1, in the insert of the request. A write of a new document takes effect only when `engine_revision` is still the one the writer
   read, and raises it by one, so a stale write changes nothing. One commit writes the document, the derived `state`, `round` and `tokens`
   columns and the step rows, inside a transaction that its caller opens and ends. The commit of a plan session's answer also writes `plan` and `title`,
   in the same statement, and every other commit leaves them as they are. The agent host's store calls it, and so can a route of the server

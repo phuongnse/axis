@@ -18,9 +18,9 @@ namespace Axis.Integration.Tests;
 /// When the realm user has lost the role, the send answers 403, and when an admin has logged the author out at the realm, it answers 401.
 /// Neither writes a request row or an audit record.
 /// </summary>
-public sealed class AuthoringRequestExchangeTests(KeycloakFixture keycloak, PostgreSqlFixture database) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
+public sealed class AuthoringRequestExchangeTests(KeycloakFixture keycloak, PostgreSqlFixture database, NexKitEngineFixture engine) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
 {
-    private readonly AuthoringRealm _realm = new(keycloak, database);
+    private readonly AuthoringRealm _realm = new(keycloak, database, engine);
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 

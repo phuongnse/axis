@@ -17,7 +17,7 @@ namespace Axis.Integration.Tests;
 /// <c>Ai:RequestTokenBudget</c> makes no further model call, and one past <c>Ai:RequestTimeout</c> from its approval or its newest change request, or still running at it, is cancelled.
 /// Either stops as <c>failed</c> with the outcome <c>overBudget</c> or <c>timedOut</c>, and keeps its draft. The model is the scripted adapter.
 /// </summary>
-public sealed class AgentRequestBudgetTests(KeycloakFixture keycloak, PostgreSqlFixture database) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
+public sealed class AgentRequestBudgetTests(KeycloakFixture keycloak, PostgreSqlFixture database, NexKitEngineFixture engine) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
 {
     private static readonly AuthoringLoopOptions _options = new(TimeSpan.FromSeconds(30), TimeSpan.FromMilliseconds(100));
 
@@ -30,7 +30,7 @@ public sealed class AgentRequestBudgetTests(KeycloakFixture keycloak, PostgreSql
     public async Task A_call_that_would_pass_the_token_budget_is_not_sent_and_the_request_stops_failed_with_the_outcome_overBudget_and_keeps_its_draft()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         await ApprovedAsync(id, "now()");
         // The default output limit is 16000. The first call fits, and its input of 3000 and the next output limit pass 20000.
         var script = new ScriptedModelAdapter(
@@ -54,7 +54,7 @@ public sealed class AgentRequestBudgetTests(KeycloakFixture keycloak, PostgreSql
     public async Task A_request_approved_longer_ago_than_the_time_limit_makes_no_call_and_stops_failed_with_the_outcome_timedOut()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         await ApprovedAsync(id, "now() - interval '31 minutes'");
         var script = new ScriptedModelAdapter([Plan("Never sent.")]);
         var server = new RecordingHandler(_realm.Factory.Server.CreateHandler());
@@ -75,7 +75,7 @@ public sealed class AgentRequestBudgetTests(KeycloakFixture keycloak, PostgreSql
     public async Task A_request_approved_longer_ago_than_the_time_limit_that_has_a_newer_change_request_or_retry_runs_its_step_and_does_not_stop_as_timedOut(string kind, string input)
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         await ApprovedAsync(id, "now() - interval '31 minutes'");
         await ScalarAsync(
             $"INSERT INTO axis.authoring_request_steps (id, request_id, ordinal, kind, input_summary, finished_at) VALUES (gen_random_uuid(), '{id}', 1, '{kind}', {input}, now()) RETURNING 1");
@@ -92,7 +92,7 @@ public sealed class AgentRequestBudgetTests(KeycloakFixture keycloak, PostgreSql
     public async Task A_step_still_running_at_the_time_limit_is_cancelled_and_the_request_stops_failed_with_the_outcome_timedOut()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         await ApprovedAsync(id, "now()");
         var running = new TestStep("working", "work", "checking", (_, token) => new TaskCompletionSource().Task.WaitAsync(token));
         var script = new ScriptedModelAdapter([]);
@@ -107,7 +107,7 @@ public sealed class AgentRequestBudgetTests(KeycloakFixture keycloak, PostgreSql
 
     public async ValueTask InitializeAsync()
     {
-        _realm = new AuthoringRealm(keycloak, database, configure: Configure);
+        _realm = new AuthoringRealm(keycloak, database, engine, configure: Configure);
         await _realm.InitializeAsync();
     }
 

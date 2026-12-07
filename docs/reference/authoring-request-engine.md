@@ -83,12 +83,17 @@ within a state, not states of their own.
 
 _(planned for M35)_
 
+The send route sends `created` and then `requested` `start`, and stores the engine's answer with the request, so a sent request is in `planning` with the plan session pending. A document
+that holds only `created` stays in `new` with nothing pending, and no turn would offer it. `created` carries the request's title, the first line of its text cut to 80 characters,
+and the engine's prompt uses the same title.
+
 Each event of protocol 1.1 is sent by one route, tool or turn, or by none. The routes are in
 [routes](authoring-requests.md#routes), and the tools in the [MCP server](mcp-server.md#tools).
 
 | Event                                                    | Sent by                                                                                                  |
 | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | `created`                                                | The send route, and `propose_plan` called without `authoringRequest`                                      |
+| `requested` `start`                                      | The send route, with no person, as NexKit's sweep starts an item that waits to start                      |
 | `planApproved`                                           | The approve route                                                                                        |
 | `commented` with the role `decides`, and `requested` `plan` | The change-plan route                                                                                 |
 | `changesRequested`                                       | The request-changes route and the `request_changes` tool                                                 |
@@ -113,9 +118,9 @@ Axis sends none of these, each for one reason:
 - **`changeObserved`.** The draft is Axis's own, and no other change reaches it.
 - **`reopened`.** An `accepted`, `dropped` or `failed` request never reopens. The author sends it again.
 - **The other roles of `commented`.** Only the author decides, and Axis has no writer, reader or outside role.
-- **The other kinds of `requested`.** They are `planFromScratch`, `fix`, `trust` and `start`, and `review` except the turn that
-  carries on a moved request that is `ready`. The plan, the fix and the review start from the state, the author's trust is
-  the author role of the token, and a request starts when it is stored.
+- **The other kinds of `requested`.** They are `planFromScratch`, `fix` and `trust`, and `review` except the turn that
+  carries on a moved request that is `ready`. The plan, the fix and the review start from the state, and the author's trust is
+  the author role of the token.
 
 ## Actions
 

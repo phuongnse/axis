@@ -4,13 +4,61 @@ using Axis.Data.Engine;
 namespace Axis.Agent.Tests;
 
 /// <summary>
-/// The events that the agent host's turn sends when a lease lapses, the author's sign-in ends or the publisher accepted the author's accept, in the shared envelope, see
+/// The events that the send route and the agent host's turn send: a request's start, and what the turn sends when a lease lapses, the author's sign-in ends or the publisher accepted the author's accept, in the shared envelope, see
 /// <c>docs/reference/authoring-request-engine.md#events</c>. The fields are those of the pinned conformance suite.
 /// </summary>
 public sealed class EngineEventsTests
 {
     private static readonly Guid _item = Guid.Parse("2deb5acd-dfd8-4c5a-b546-a1aa03df6964");
     private static readonly DateTimeOffset _at = new(2026, 12, 6, 10, 30, 15, 900, TimeSpan.FromHours(2));
+
+    [Fact]
+    public void A_created_takes_its_id_from_the_request_and_its_title_from_the_first_line_of_the_text()
+    {
+        var @event = EngineEvents.Created(_item, "  Add a due date\nso that orders show it.", _at);
+
+        Assert.Equal("created", (string?)@event["kind"]);
+        Assert.Equal("created-" + _item.ToString("D"), (string?)@event["id"]);
+        Assert.Equal(_item.ToString("D"), (string?)@event["item"]);
+        Assert.Equal("Add a due date", (string?)@event["title"]);
+        Assert.Equal("change", (string?)@event["itemKind"]);
+        Assert.Null(@event["change"]);
+        Assert.Null(@event["plan"]);
+        Assert.Equal("engine", (string?)@event["actors"]!["plan"]);
+        Assert.Equal("engine", (string?)@event["actors"]!["change"]);
+        Assert.Equal("engine", (string?)@event["actors"]!["review"]);
+        Assert.Equal("body", (string?)@event["text"]!["name"]);
+        Assert.Equal(_item.ToString("D"), (string?)@event["text"]!["ref"]);
+        Assert.Equal("2026-12-06T08:30:15Z", (string?)@event["at"]);
+    }
+
+    [Fact]
+    public void A_title_is_cut_to_80_characters_and_loses_the_space_the_cut_leaves_at_its_end()
+    {
+        var text = new string('a', 79) + " bbbbb";
+
+        var title = EngineEvents.Title(text);
+
+        Assert.Equal(new string('a', 79), title);
+        Assert.Equal(new string('a', 80), EngineEvents.Title(new string('a', 120)));
+        Assert.Equal(new string('a', 80), (string?)EngineEvents.Created(_item, new string('a', 120), _at)["title"]);
+        Assert.Equal(80, EngineEvents.TitleLength);
+    }
+
+    [Fact]
+    public void A_start_is_a_requested_of_the_kind_start_with_no_person_and_takes_its_id_from_the_request()
+    {
+        var @event = EngineEvents.Start(_item, _at);
+
+        Assert.Equal("requested", (string?)@event["kind"]);
+        Assert.Equal("start-" + _item.ToString("D"), (string?)@event["id"]);
+        Assert.Equal("start", (string?)@event["what"]);
+        Assert.Contains("by", @event.Select(property => property.Key));
+        Assert.Null(@event["by"]);
+        Assert.Equal("", (string?)@event["note"]);
+        Assert.Null(@event["plan"]);
+        Assert.Equal(_item.ToString("D"), (string?)@event["item"]);
+    }
 
     [Fact]
     public void An_actionLost_names_its_action_and_leaves_what_a_lapsed_lease_does_not_record_null()

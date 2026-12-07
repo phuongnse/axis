@@ -15,7 +15,7 @@ namespace Axis.Integration.Tests;
 /// scripted model calls every read tool and reads every resource that <c>list_resources</c> lists, so the test fails when anything of the four reaches
 /// the adapter in the system text, a message, a tool call, a tool result or a tool definition. The model is the scripted adapter, so no test calls a paid model.
 /// </summary>
-public sealed class AgentPlanningModelInputTests(KeycloakFixture keycloak, PostgreSqlFixture database) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
+public sealed class AgentPlanningModelInputTests(KeycloakFixture keycloak, PostgreSqlFixture database, NexKitEngineFixture engine) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
 {
     private const string BudgetApprovalId = "94f1cc25-6a68-435f-9383-36fc43aae860";
     private const string Application = """{"application":"PurchaseRequests"}""";
@@ -53,7 +53,7 @@ public sealed class AgentPlanningModelInputTests(KeycloakFixture keycloak, Postg
 
         Assert.Equal(1L, await PostgreSqlServer.AdminScalarAsync(_realm.SchemaConnection, $"SELECT count(*) FROM {table} WHERE f_code = '{_recordCode}'", CancellationToken));
 
-        var id = await AgentPlanningTests.SendAsync(client);
+        var id = await AgentPlanningTests.SendForOldLoopAsync(client, _realm);
         var ids = ResourceIds();
         var script = new ScriptedModelAdapter(
         [
@@ -102,7 +102,7 @@ public sealed class AgentPlanningModelInputTests(KeycloakFixture keycloak, Postg
 
     public async ValueTask InitializeAsync()
     {
-        _realm = new AuthoringRealm(keycloak, database, _firstName, _lastName, Configure);
+        _realm = new AuthoringRealm(keycloak, database, engine, _firstName, _lastName, Configure);
         await _realm.InitializeAsync();
     }
 

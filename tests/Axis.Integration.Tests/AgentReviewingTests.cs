@@ -17,7 +17,7 @@ namespace Axis.Integration.Tests;
 /// outside the shape stops the request as <c>failed</c> with the outcome <c>unfinished</c> and no <c>checks</c>. The review is offered only the five read tools and
 /// <c>diff_draft</c>, and a call to any other tool gets a tool error and never reaches the server.
 /// </summary>
-public sealed class AgentReviewingTests(KeycloakFixture keycloak, PostgreSqlFixture database) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
+public sealed class AgentReviewingTests(KeycloakFixture keycloak, PostgreSqlFixture database, NexKitEngineFixture engine) : IAsyncLifetime, IClassFixture<PostgreSqlFixture>
 {
     private const string Check = "A scenario sets a cost centre.";
     private const string Suggestion = "Name the scenario after the finance team.";
@@ -25,7 +25,7 @@ public sealed class AgentReviewingTests(KeycloakFixture keycloak, PostgreSqlFixt
 
     private static readonly string _plan = PlanJson.Replace("\"checks\":[]", $"\"checks\":[\"{Check}\"]", StringComparison.Ordinal);
 
-    private readonly AuthoringRealm _realm = new(keycloak, database);
+    private readonly AuthoringRealm _realm = new(keycloak, database, engine);
 
     private static CancellationToken CancellationToken => TestContext.Current.CancellationToken;
 
@@ -33,7 +33,7 @@ public sealed class AgentReviewingTests(KeycloakFixture keycloak, PostgreSqlFixt
     public async Task A_review_with_a_blocking_finding_moves_the_request_to_fixing_and_the_read_route_answers_the_whole_review_in_the_checks_of_the_review_step()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         await ReviewingAsync(id);
         var script = new ScriptedModelAdapter([ReviewAnswer(blocking: true, checks: [Check], inputTokens: 40, outputTokens: 10)]);
         var server = new RecordingHandler(_realm.Factory.Server.CreateHandler());
@@ -79,7 +79,7 @@ public sealed class AgentReviewingTests(KeycloakFixture keycloak, PostgreSqlFixt
     public async Task A_call_to_a_tool_that_writes_gets_a_tool_error_and_never_reaches_the_server_and_a_review_with_only_a_suggestion_makes_the_request_ready_with_it_open()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         await ReviewingAsync(id);
         var script = new ScriptedModelAdapter(
         [
@@ -109,7 +109,7 @@ public sealed class AgentReviewingTests(KeycloakFixture keycloak, PostgreSqlFixt
     public async Task An_answer_outside_the_review_shape_stops_the_request_as_failed_with_the_outcome_unfinished_and_no_checks()
     {
         using var client = await _realm.SignInAsync();
-        var id = await SendAsync(client);
+        var id = await SendForOldLoopAsync(client, _realm);
         await ReviewingAsync(id);
         var script = new ScriptedModelAdapter([ReviewAnswer(checks: [Check], inputTokens: 40, outputTokens: 10, change: answer => answer["verdict"] = "good")]);
         await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));

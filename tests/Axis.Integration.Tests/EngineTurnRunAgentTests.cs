@@ -21,8 +21,8 @@ using static Axis.Integration.Tests.AuthoringRealm;
 namespace Axis.Integration.Tests;
 
 /// <summary>
-/// The agent host's engine turn runs the engine's model sessions through the runner on the real <c>nexkit-engine serve</c>, with a scripted model, and takes a request from its
-/// <c>created</c> document to <c>awaitingApproval</c> and, after the approve route, through work, check and review to <c>ready</c>, see
+/// The agent host's engine turn runs the engine's model sessions through the runner on the real <c>nexkit-engine serve</c>, with a scripted model, and takes a request that the send
+/// route stored with its started document, which no test writes, to <c>awaitingApproval</c> and, after the approve route, through work, check and review to <c>ready</c>, see
 /// <c>docs/reference/authoring-request-engine.md#actions</c> and <c>docs/reference/model-bindings.md#the-runner</c>. The plan session's plan and title are stored with the
 /// engine's next document, so Studio and the review read the plan as before. A plan that finds no change waits for its author's approval as every plan does, with its reason, its
 /// refresh token and no claim, see <c>docs/reference/authoring-requests.md#states</c>. A session that the provider's usage limit stops ends its step <c>limited</c>, and the engine
@@ -52,8 +52,6 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     [Fact]
     public async Task A_created_request_goes_to_awaitingApproval_with_its_plan_and_title_and_after_approval_through_work_check_and_review_to_ready()
     {
-        using var http = new HttpClient();
-        var engineClient = EngineTestDocuments.Client(http, _engineAddress);
         using var client = await _realm.SignInAsync();
         await using var publisher = StudioPublishTests.RunPublisher(Tenant, Host, _realm.SchemaConnection, studio: (_folder, _revisions));
         var script = ReadyScript();
@@ -65,7 +63,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         var store = host.Services.GetRequiredService<AuthoringRequestStore>();
         var turn = host.Services.GetRequiredService<EngineTurn>();
 
-        var id = await SendAndPlanAsync(client, engineClient, store, turn);
+        var id = await SendAndPlanAsync(client, turn);
 
         Assert.Equal("awaitingApproval", await ScalarAsync($"SELECT state FROM axis.authoring_requests WHERE id = '{id}'"));
         Assert.Equal("awaitingApproval", (await DocumentAsync(store, id))["state"]!.GetValue<string>());
@@ -105,7 +103,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         var turn = host.Services.GetRequiredService<EngineTurn>();
         // A request that was sent before the switch to the engine has its refresh token and no document.
         var id = await SendAsync(client);
-        await ScalarAsync($"UPDATE axis.authoring_requests SET engine_state = NULL, engine_revision = 0 WHERE id = '{id}' RETURNING 1");
+        await ClearEngineStateAsync(_realm.SchemaConnection, id);
         Assert.Equal(new AuthoringRequestEngineState(null, 0), await store.ReadEngineStateAsync(Tenant, id, CancellationToken));
         Assert.Equal("planning", await ScalarAsync($"SELECT state FROM axis.authoring_requests WHERE id = '{id}'"));
 
@@ -122,8 +120,6 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     [Fact]
     public async Task A_plan_that_finds_no_change_waits_in_awaitingApproval_with_its_reason_its_refresh_token_and_no_claim()
     {
-        using var http = new HttpClient();
-        var engineClient = EngineTestDocuments.Client(http, _engineAddress);
         using var client = await _realm.SignInAsync();
         var input = PlanInput(Summary, Title);
         var plan = (JsonObject)input["plan"]!;
@@ -138,9 +134,6 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         var store = host.Services.GetRequiredService<AuthoringRequestStore>();
         var turn = host.Services.GetRequiredService<EngineTurn>();
         var id = await SendAsync(client);
-        var created = await EngineTestDocuments.CreatedAsync(engineClient, id, DateTimeOffset.UtcNow, CancellationToken);
-        var started = await EngineTestDocuments.StartedForPlanAsync(engineClient, created, id, DateTimeOffset.UtcNow, CancellationToken);
-        Assert.True(await store.CommitEngineAnswerAsync(Tenant, id, 0, started.ToJsonString(), [], cancellationToken: CancellationToken));
 
         await RunTurnsAsync(turn);
 
@@ -158,15 +151,12 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     public async Task A_host_that_stops_in_a_model_call_leaves_a_started_action_and_a_later_host_sends_actionLost_records_the_step_interrupted_and_runs_the_action_again()
     {
         using var http = new HttpClient();
-        var engineClient = EngineTestDocuments.Client(http, _engineAddress);
         using var client = await _realm.SignInAsync();
         var keyFile = Path.Combine(_revisions, "key");
         await File.WriteAllTextAsync(keyFile, "sk-installation-9901234567890\n", CancellationToken);
         var lease = new AuthoringLoopOptions(TimeSpan.FromSeconds(3), TimeSpan.FromMilliseconds(100));
         var blocking = new BlockingHandler();
         var id = await SendAsync(client);
-        var created = await EngineTestDocuments.CreatedAsync(engineClient, id, DateTimeOffset.UtcNow, CancellationToken);
-        var started = await EngineTestDocuments.StartedForPlanAsync(engineClient, created, id, DateTimeOffset.UtcNow, CancellationToken);
 
         // The first host calls the model of a real binding, which never answers. It stops while the call is out.
         string lostId;
@@ -187,7 +177,6 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
             configure: services => services.AddHttpClient(ModelAdapters.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => blocking)))
         {
             var store = first.Services.GetRequiredService<AuthoringRequestStore>();
-            Assert.True(await store.CommitEngineAnswerAsync(Tenant, id, 0, started.ToJsonString(), [], cancellationToken: CancellationToken));
             using var stop = CancellationTokenSource.CreateLinkedTokenSource(CancellationToken);
             var turn = first.Services.GetRequiredService<EngineTurn>().RunTurnAsync(Tenant, stop.Token);
             await blocking.Reached.Task.WaitAsync(TimeSpan.FromSeconds(60), CancellationToken);
@@ -234,15 +223,11 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     [Fact]
     public async Task A_usage_limit_ends_the_step_limited_and_the_request_is_not_claimed_before_the_reset_and_the_first_turn_after_it_carries_on()
     {
-        using var http = new HttpClient();
-        var engineClient = EngineTestDocuments.Client(http, _engineAddress);
         using var client = await _realm.SignInAsync();
         var keyFile = Path.Combine(_revisions, "key");
         await File.WriteAllTextAsync(keyFile, "sk-installation-9901234567890\n", CancellationToken);
         var clock = new ShiftedClock();
         var id = await SendAsync(client);
-        var created = await EngineTestDocuments.CreatedAsync(engineClient, id, clock.GetUtcNow(), CancellationToken);
-        var started = await EngineTestDocuments.StartedForPlanAsync(engineClient, created, id, clock.GetUtcNow(), CancellationToken);
 
         // The provider answers a rate limit to every try of the plan session. The last answer asks to wait ten minutes, which is the reset.
         var limited = new RateLimitedHandler("0", "0", "0", "600");
@@ -258,7 +243,6 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
             }))
         {
             var store = first.Services.GetRequiredService<AuthoringRequestStore>();
-            Assert.True(await store.CommitEngineAnswerAsync(Tenant, id, 0, started.ToJsonString(), [], cancellationToken: CancellationToken));
             var turn = first.Services.GetRequiredService<EngineTurn>();
 
             // The first turn runs the session and stops at the limit. The engine asks for a wait, which is not due, so no further turn claims the request.
@@ -311,8 +295,6 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     [Fact]
     public async Task The_first_model_message_of_a_plan_session_is_the_text_that_the_engines_prompt_writes_and_holds_the_requests_words_and_the_document_never_holds_it()
     {
-        using var http = new HttpClient();
-        var engineClient = EngineTestDocuments.Client(http, _engineAddress);
         using var client = await _realm.SignInAsync();
         var script = new ScriptedModelAdapter([Plan(Summary, inputTokens: 100, outputTokens: 20, title: Title)]);
         await using var host = BuildAgent(
@@ -322,9 +304,6 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
             new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() });
         var store = host.Services.GetRequiredService<AuthoringRequestStore>();
         var id = await SendAsync(client);
-        var created = await EngineTestDocuments.CreatedAsync(engineClient, id, DateTimeOffset.UtcNow, CancellationToken);
-        var started = await EngineTestDocuments.StartedForPlanAsync(engineClient, created, id, DateTimeOffset.UtcNow, CancellationToken);
-        Assert.True(await store.CommitEngineAnswerAsync(Tenant, id, 0, started.ToJsonString(), [], cancellationToken: CancellationToken));
 
         Assert.Equal([true], await RunTurnsAsync(host.Services.GetRequiredService<EngineTurn>()));
 
@@ -360,9 +339,6 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         var store = host.Services.GetRequiredService<AuthoringRequestStore>();
         var turn = host.Services.GetRequiredService<EngineTurn>();
         var id = await SendAsync(client);
-        var created = await EngineTestDocuments.CreatedAsync(engineClient, id, DateTimeOffset.UtcNow, CancellationToken);
-        var started = await EngineTestDocuments.StartedForPlanAsync(engineClient, created, id, DateTimeOffset.UtcNow, CancellationToken);
-        Assert.True(await store.CommitEngineAnswerAsync(Tenant, id, 0, started.ToJsonString(), [], cancellationToken: CancellationToken));
         await RunTurnsAsync(turn);
         using var approved = await StudioPublishTests.SendAsync(client, HttpMethod.Post, $"{Url}/{id}/approve", Host);
         Assert.Equal(HttpStatusCode.OK, approved.StatusCode);
@@ -419,7 +395,6 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     public async Task A_prompt_call_that_fails_starts_no_action_changes_no_revision_calls_no_model_and_a_later_turn_runs_the_plan_after_the_lease_lapses()
     {
         using var http = new HttpClient();
-        var engineClient = EngineTestDocuments.Client(http, _engineAddress);
         using var client = await _realm.SignInAsync();
         var lease = new AuthoringLoopOptions(TimeSpan.FromSeconds(3), TimeSpan.FromMilliseconds(100));
         var script = new ScriptedModelAdapter([Plan(Summary, inputTokens: 100, outputTokens: 20, title: Title)]);
@@ -434,9 +409,6 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         var store = host.Services.GetRequiredService<AuthoringRequestStore>();
         var turn = host.Services.GetRequiredService<EngineTurn>();
         var id = await SendAsync(client);
-        var created = await EngineTestDocuments.CreatedAsync(engineClient, id, DateTimeOffset.UtcNow, CancellationToken);
-        var started = await EngineTestDocuments.StartedForPlanAsync(engineClient, created, id, DateTimeOffset.UtcNow, CancellationToken);
-        Assert.True(await store.CommitEngineAnswerAsync(Tenant, id, 0, started.ToJsonString(), [], cancellationToken: CancellationToken));
         var revision = await ScalarAsync($"SELECT engine_revision FROM axis.authoring_requests WHERE id = '{id}'");
 
         Assert.True(await turn.RunTurnAsync(Tenant, CancellationToken));
@@ -465,8 +437,6 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     [Fact]
     public async Task A_request_whose_author_token_ended_stops_failed_with_a_tokenEnded_step_finished_at_and_no_token_and_the_model_is_never_called()
     {
-        using var http = new HttpClient();
-        var engineClient = EngineTestDocuments.Client(http, _engineAddress);
         using var client = await _realm.SignInAsync();
         var script = new ScriptedModelAdapter([]);
         await using var host = BuildAgent(
@@ -476,9 +446,6 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
             new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() });
         var store = host.Services.GetRequiredService<AuthoringRequestStore>();
         var id = await SendAsync(client);
-        var created = await EngineTestDocuments.CreatedAsync(engineClient, id, DateTimeOffset.UtcNow, CancellationToken);
-        var started = await EngineTestDocuments.StartedForPlanAsync(engineClient, created, id, DateTimeOffset.UtcNow, CancellationToken);
-        Assert.True(await store.CommitEngineAnswerAsync(Tenant, id, 0, started.ToJsonString(), [], cancellationToken: CancellationToken));
         await ScalarAsync($"UPDATE axis.authoring_requests SET refresh_token = NULL WHERE id = '{id}' RETURNING 1");
 
         Assert.Equal([true], await RunTurnsAsync(host.Services.GetRequiredService<EngineTurn>()));
@@ -496,8 +463,6 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     [Fact]
     public async Task The_authors_accept_is_settled_by_the_next_turn_which_sends_changeApproved_and_ends_document_and_row_accepted_with_the_first_finished_at_and_no_token()
     {
-        using var http = new HttpClient();
-        var engineClient = EngineTestDocuments.Client(http, _engineAddress);
         using var client = await _realm.SignInAsync();
         await using var publisher = StudioPublishTests.RunPublisher(Tenant, Host, _realm.SchemaConnection, studio: (_folder, _revisions));
         var script = ReadyScript();
@@ -508,7 +473,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
             new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() });
         var store = host.Services.GetRequiredService<AuthoringRequestStore>();
         var turn = host.Services.GetRequiredService<EngineTurn>();
-        var id = await SendAndPlanAsync(client, engineClient, store, turn);
+        var id = await SendAndPlanAsync(client, turn);
         await ApproveAndWorkAsync(client, turn, id);
         Assert.Equal("ready|ready", await RowAndDocumentAsync(id));
 
@@ -537,8 +502,6 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     [Fact]
     public async Task An_authors_accept_that_fails_with_a_conflict_leaves_row_and_document_ready_and_the_next_turn_claims_nothing_and_changes_no_revision_or_step()
     {
-        using var http = new HttpClient();
-        var engineClient = EngineTestDocuments.Client(http, _engineAddress);
         using var client = await _realm.SignInAsync();
         await using var publisher = StudioPublishTests.RunPublisher(Tenant, Host, _realm.SchemaConnection, studio: (_folder, _revisions));
         await using var host = BuildAgent(
@@ -548,7 +511,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
             new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() });
         var store = host.Services.GetRequiredService<AuthoringRequestStore>();
         var turn = host.Services.GetRequiredService<EngineTurn>();
-        var id = await SendAndPlanAsync(client, engineClient, store, turn);
+        var id = await SendAndPlanAsync(client, turn);
         await ApproveAndWorkAsync(client, turn, id);
         // The draft read the supplier, so a change to its file on main is a conflict when the publisher accepts it.
         File.AppendAllText(Path.Combine(_folder, SupplierFile), "\n");
@@ -582,7 +545,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
             new Dictionary<string, string?> { ["Ai:EngineUrl"] = _engineAddress.ToString() });
         var store = host.Services.GetRequiredService<AuthoringRequestStore>();
         var turn = host.Services.GetRequiredService<EngineTurn>();
-        var id = await SendAndPlanAsync(client, engineClient, store, turn, SendWithAutoAccept);
+        var id = await SendAndPlanAsync(client, turn, SendWithAutoAccept);
         // The application allows auto-accept, so after the review the engine asks the agent for the accept.
         await ScalarAsync(
             $"INSERT INTO axis.application_settings (application_id, auto_accept) SELECT application_id, true FROM axis.authoring_requests WHERE id = '{id}' "
@@ -617,7 +580,7 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
     public async ValueTask InitializeAsync()
     {
         _engineAddress = await engine.BaseAddressAsync();
-        _realm = new AuthoringRealm(keycloak, database, configure: Configure);
+        _realm = new AuthoringRealm(keycloak, database, engine, configure: Configure);
         await _realm.InitializeAsync();
 
         // The publisher serves a tenant only when its database holds every migration, the processes module's too.
@@ -734,8 +697,8 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
         ReviewAnswer(checks: [], inputTokens: 50, outputTokens: 7),
     ]);
 
-    // Sends a request as the send route does, which stores its started document, and runs the turn that plans it. It answers the request's id.
-    private static async Task<Guid> SendAndPlanAsync(HttpClient client, EngineClient engineClient, AuthoringRequestStore store, EngineTurn turn, string? body = null)
+    // Sends a request through the send route, which stores its started document, and runs the turn that plans it. The test writes no document. It answers the request's id.
+    private static async Task<Guid> SendAndPlanAsync(HttpClient client, EngineTurn turn, string? body = null)
     {
         Guid id;
         if (body is null)
@@ -750,11 +713,6 @@ public sealed class EngineTurnRunAgentTests(KeycloakFixture keycloak, PostgreSql
             id = Guid.Parse(sent.RootElement.GetProperty("id").GetString()!);
         }
 
-        // The request gets its document as the engine answers created and the start of an item that waits to start.
-        var created = await EngineTestDocuments.CreatedAsync(engineClient, id, DateTimeOffset.UtcNow, CancellationToken);
-        Assert.Equal("new", created["state"]!.GetValue<string>());
-        var started = await EngineTestDocuments.StartedForPlanAsync(engineClient, created, id, DateTimeOffset.UtcNow, CancellationToken);
-        Assert.True(await store.CommitEngineAnswerAsync(Tenant, id, 0, started.ToJsonString(), [], cancellationToken: CancellationToken));
 
         Assert.Equal([true], await RunTurnsAsync(turn));
         return id;

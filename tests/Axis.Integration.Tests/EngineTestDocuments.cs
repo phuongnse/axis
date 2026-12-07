@@ -63,13 +63,7 @@ internal static class EngineTestDocuments
     /// </summary>
     public static async Task<JsonObject> CreatedAsync(EngineClient client, Guid id, DateTimeOffset at, CancellationToken cancellationToken)
     {
-        var created = EngineEvents.Envelope("created", "created-" + id.ToString("D"), id, at);
-        created["actors"] = new JsonObject { ["plan"] = "engine", ["change"] = "engine", ["review"] = "engine" };
-        created["change"] = null;
-        created["itemKind"] = "change";
-        created["plan"] = null;
-        created["text"] = new JsonObject { ["name"] = "body", ["ref"] = id.ToString("D") };
-        created["title"] = "A work item";
+        var created = EngineEvents.Created(id, "A work item", at);
         return await StepAsync(client, null, created, cancellationToken);
     }
 
@@ -79,11 +73,7 @@ internal static class EngineTestDocuments
     /// </summary>
     public static async Task<JsonObject> StartedForPlanAsync(EngineClient client, JsonObject created, Guid id, DateTimeOffset at, CancellationToken cancellationToken)
     {
-        var start = EngineEvents.Envelope("requested", "start-" + id.ToString("D"), id, at);
-        start["what"] = "start";
-        start["by"] = null;
-        start["note"] = "";
-        start["plan"] = null;
+        var start = EngineEvents.Start(id, at);
         return await StepAsync(client, created, start, cancellationToken);
     }
 

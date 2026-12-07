@@ -19,13 +19,14 @@ namespace Axis.Integration.Tests;
 /// <summary>
 /// The setup of the tests that follow an authoring request through a real Keycloak, see <c>docs/reference/authoring-requests.md#acting-for-the-author</c>.
 /// <see cref="TenantRealm"/> makes the realm, the sync adds the MCP audience, and the author's realm user <c>pat</c> holds the realm role <c>author</c>, which the
-/// clients <c>axis</c> and <c>axis-agent</c> put into the <c>roles</c> claim. The server runs on a schema database as tenant <see cref="Tenant"/>, and the agent
+/// clients <c>axis</c> and <c>axis-agent</c> put into the <c>roles</c> claim. The server runs on a schema database as tenant <see cref="Tenant"/> and calls the real engine of <see cref="NexKitEngineFixture"/>, because a send steps it, and the agent
 /// host of a test uses <see cref="AgentSettings"/> to serve the same tenant. Call <see cref="InitializeAsync"/> before use. A test may name the author's
 /// first and last name, and add server settings with <c>configure</c>, which gets the host builder and the path of the studio folder.
 /// </summary>
 internal sealed class AuthoringRealm(
     KeycloakFixture keycloak,
     PostgreSqlFixture database,
+    NexKitEngineFixture engine,
     string firstName = "Pat",
     string lastName = "Example",
     Action<IWebHostBuilder, string>? configure = null) : IAsyncDisposable
@@ -71,6 +72,15 @@ internal sealed class AuthoringRealm(
     public Dictionary<string, string?> AgentSettings() =>
         AgentTestHost.TenantSettings(Tenant, Host, PostgreSqlServer.RuntimeConnectionString(SchemaConnection), Authority, PlatformSecret, AgentSecret, DataKey);
 
+    /// <summary>
+    /// Takes the engine state document away from a request that a send stored, and sets its revision to 0, so the request has the old row path that only the old loop and the
+    /// routes without a document use, as a request that the migration could not build a document for has. A test that plays the agent host through SQL calls it right after the
+    /// send, until those paths go.
+    /// </summary>
+    internal static async Task ClearEngineStateAsync(string schemaConnection, object id) =>
+        await PostgreSqlServer.AdminScalarAsync(
+            schemaConnection, $"UPDATE axis.authoring_requests SET engine_state = NULL, engine_revision = 0 WHERE id = '{id}' RETURNING 1", TestContext.Current.CancellationToken);
+
     public async Task InitializeAsync()
     {
         _baseAddress = await keycloak.BaseAddressAsync();
@@ -82,6 +92,7 @@ internal sealed class AuthoringRealm(
         await ConfigureRolesAsync();
         await CreateUserAsync();
 
+        var engineAddress = await engine.BaseAddressAsync();
         _folder = StudioPublishTests.NewFolder();
         _schemaConnection = await database.CreateDatabaseAsync("authoringexchange", CancellationToken);
         await DataDatabaseFixture.MigrateTenantAsync(_schemaConnection, CancellationToken);
@@ -100,6 +111,7 @@ internal sealed class AuthoringRealm(
             builder.UseSetting($"Tenants:{Tenant}:DataKeys:1", DataKey);
             builder.UseSetting("Studio:Folders:0", _folder.Path);
             builder.UseSetting("Studio:AuthorRole", AuthorRole);
+            builder.UseSetting("Ai:EngineUrl", engineAddress.ToString());
             configure?.Invoke(builder, _folder.Path);
         });
     }
