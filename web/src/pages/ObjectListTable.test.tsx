@@ -1,11 +1,13 @@
 import { render, screen, within } from '@testing-library/react'
-import { useContext, useDeferredValue, type ComponentProps } from 'react'
+import { useContext, useDeferredValue, type ComponentProps, type ReactNode } from 'react'
 import userEvent from '@testing-library/user-event'
 import { Input } from 'antd'
 import { describe, expect, it, vi } from 'vitest'
 import { AxisField } from '../platform/AxisField'
+import { AxisFieldGroup } from '../platform/AxisFieldGroup'
 import { ContentInsetContext } from '../platform/contentInsetContext'
 import { designTokensFor } from '../platform/designTokens'
+import { SectionPart, SectionParts } from '../platform/SectionParts'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
 import { buttonColor, buttonVariant, dialogBox } from '../test/antd'
@@ -28,34 +30,37 @@ function renderList(
   large = false,
   extra: Partial<ComponentProps<typeof ObjectListTable>> = {},
   inset = 0,
+  wrap: (list: ReactNode) => ReactNode = (list) => list,
 ) {
   render(
     <ContentInsetContext.Provider value={inset}>
       <ThemeModeProvider initialMode="light">
         <TextProvider catalogs={[platformCatalog]} development={false}>
-          <ObjectListTable
-            pointer="/modules"
-            items={items}
-            columns={columns}
-            itemName="module"
-            required={['name']}
-            large={large}
-            newItem={() => ({ name: '', version: '' })}
-            onChange={onChange}
-            fields={(copy, change, _index, problem) => (
-              <>
-                {columns.map((column) => (
-                  <AxisField key={column.key} label={column.title} help="" error={problem(column.key) ?? undefined}>
-                    <Input
-                      value={String(copy[column.key] ?? '')}
-                      onChange={(event) => change(`/${column.key}`, event.target.value)}
-                    />
-                  </AxisField>
-                ))}
-              </>
-            )}
-            {...extra}
-          />
+          {wrap(
+            <ObjectListTable
+              pointer="/modules"
+              items={items}
+              columns={columns}
+              itemName="module"
+              required={['name']}
+              large={large}
+              newItem={() => ({ name: '', version: '' })}
+              onChange={onChange}
+              fields={(copy, change, _index, problem) => (
+                <>
+                  {columns.map((column) => (
+                    <AxisField key={column.key} label={column.title} help="" error={problem(column.key) ?? undefined}>
+                      <Input
+                        value={String(copy[column.key] ?? '')}
+                        onChange={(event) => change(`/${column.key}`, event.target.value)}
+                      />
+                    </AxisField>
+                  ))}
+                </>
+              )}
+              {...extra}
+            />,
+          )}
         </TextProvider>
       </ThemeModeProvider>
     </ContentInsetContext.Provider>,
@@ -246,7 +251,7 @@ describe('the list of objects', () => {
     expect(calls).toEqual(['cancel', 'change', 'done'])
   })
 
-  it('draws Add… on the table toolbar in the main role, and opens the dialog with it', async () => {
+  it('draws Add… on the table toolbar in the main role outside any heading, and opens the dialog with it', async () => {
     const onChange = renderList(vi.fn())
 
     const add = within(screen.getByTestId('axis-table-actions')).getByRole('button', { name: 'Add module…' })
@@ -256,6 +261,57 @@ describe('the list of objects', () => {
     await userEvent.click(add)
     expect(await screen.findByRole('dialog', { name: 'Add module' })).toBeVisible()
     expect(onChange).not.toHaveBeenCalled()
+  })
+
+  it('draws Add… on the title row of a field group with no action, and no table toolbar', async () => {
+    renderList(vi.fn(), false, {}, 0, (list) => (
+      <AxisFieldGroup title={text('shell.studio.section.application.modules')} help="">
+        {list}
+      </AxisFieldGroup>
+    ))
+
+    const group = screen.getByRole('group', { name: text('shell.studio.section.application.modules') })
+    const add = await within(group.querySelector('legend')!).findByRole('button', { name: 'Add module…' })
+    expect(buttonColor(add)).toBe('primary')
+    expect(screen.queryByTestId('axis-table-actions')).toBeNull()
+  })
+
+  it('keeps the Add… of a list in the edit dialog inside the dialog, not on the heading behind it', async () => {
+    renderList(
+      vi.fn(),
+      false,
+      {
+        fields: () => (
+          <ObjectListTable
+            pointer="/connectors"
+            items={[]}
+            columns={[{ key: 'name', title: 'Name', kind: 'freeText' }]}
+            itemName="connector"
+            required={[]}
+            large={false}
+            newItem={() => ({})}
+            fields={() => null}
+            onChange={vi.fn()}
+          />
+        ),
+      },
+      0,
+      (list) => (
+        <SectionParts>
+          <SectionPart testName="modules" heading={{ title: text('shell.studio.section.application.modules') }}>
+            {list}
+          </SectionPart>
+        </SectionParts>
+      ),
+    )
+
+    const row = screen.getByTestId('studio-section-modules').firstElementChild as HTMLElement
+    await userEvent.click(await within(row).findByRole('button', { name: 'Add module…' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Add module' })
+
+    const dialogActions = within(dialog).getByTestId('axis-table-actions')
+    expect(within(dialogActions).getByRole('button', { name: 'Add connector…' })).toBeVisible()
+    expect(within(row).queryByRole('button', { name: 'Add connector…' })).toBeNull()
   })
 
   it('draws the mark of a row after the link in its first cell', () => {

@@ -1,7 +1,9 @@
 import { Flex, Modal } from 'antd'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, type ReactNode } from 'react'
 import { AxisButton } from '../platform/AxisButton'
 import { AxisTable, type AxisColumn, type ColumnKind } from '../platform/AxisTable'
+import { HeadingAction } from '../platform/HeadingAction'
+import { HeadingActionSlot } from '../platform/headingActionSlot'
 import { useFocusFirstError } from '../platform/focusFirstError'
 import { PartBoundary } from '../platform/SectionParts'
 import { useText } from '../platform/texts'
@@ -52,7 +54,10 @@ function hasValue(value: unknown): boolean {
  * Done stays on. A click on it with a required field empty shows the field's message, focuses the first such field and
  * keeps the dialog open, see docs/reference/actions-and-controls.md#fields. The focus goes to the first box marked in
  * error, so a box the dialog draws after Done's render is focused once it is marked.
- * Add… is the table's main action, on its toolbar, see docs/reference/tables.md#tables.
+ * Add… is the list's main action. It is drawn through `HeadingAction` on the heading row of the section or field group that
+ * holds the list, or on the table's toolbar where no heading row is its own, see
+ * docs/reference/studio-resource-form.md#lists-of-objects. The dialog's `PartBoundary` keeps a nested list's Add… inside
+ * the dialog.
  */
 export function ObjectListTable({
   pointer,
@@ -97,6 +102,8 @@ export function ObjectListTable({
 }) {
   const t = useText()
   const { size } = useDesignTokens()
+  // The heading row of the part or field group that holds the list, or null where no heading row is its own.
+  const headingSlot = useContext(HeadingActionSlot)
   const bodyRef = useRef<HTMLDivElement>(null)
   const named = (text: string) => text.replace('{name}', itemName)
   const { editing, shownProblems, failedDone, openAdd, openEdit, change, done, cancel } = useItemEditing<Item>({
@@ -165,7 +172,7 @@ export function ObjectListTable({
         columns={tableColumns}
         dataSource={rows}
         emptyText={t('shell.table.empty')}
-        toolbar={{ main: addButton }}
+        toolbar={headingSlot ? undefined : { main: addButton }}
         rowActions={{
           configured: 1,
           actions: (row) => [
@@ -179,6 +186,7 @@ export function ObjectListTable({
           ],
         }}
       />
+      {headingSlot && <HeadingAction>{addButton}</HeadingAction>}
       <Modal
         open={editing !== null}
         width={large ? size.dialog.large : size.dialog.medium}
