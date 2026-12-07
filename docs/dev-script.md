@@ -21,9 +21,11 @@ Docker, .NET and Node, and works on a fresh clone.
    `samples/keycloak/themes` beside the Axis theme. It restores the server, worker and publisher
    projects, because the list reads their restored packages, and writes the list of
    [open source licences](reference/legal.md#open-source-licences) that `/licences` shows.
-4. It starts PostgreSQL, Keycloak, Mailpit and the purchasing system stub with Docker Compose, and
+4. It starts PostgreSQL, Keycloak, Mailpit, the purchasing system stub and NexKit's engine with Docker Compose, and
    waits until PostgreSQL accepts connections and Keycloak's `axis` realm, Mailpit and the stub
-   answer. The first run builds the stub's image.
+   answer. The first run builds the stub's image. The engine is the Compose `engine` service, and the extra
+   file `compose.dev.yaml` publishes its port on `127.0.0.1:5210`, so that the server and the agent host
+   on the host reach it. It has no health check, so the wait ends once it runs.
 5. It adds the `axis first login` flow to the `axis` realm through Keycloak's admin API, by running
    `scripts/lib/development-realm.mjs`, and prints `[dev] Adding the axis first login flow to the axis realm`.
    The realm sync names that flow on every brokered provider, and the import of `axis-realm.json` cannot
@@ -43,7 +45,8 @@ Docker, .NET and Node, and works on a fresh clone.
    so Studio lists no template there. In a cell the chart sets it on the publisher for the create job,
    see [the publisher in a cell](reference/installation-in-the-cloud.md#the-publisher-in-a-cell).
 9. It builds the agent host, `src/Axis.Agent`, before the server starts, and runs the built `Axis.Agent.dll`
-   at once, not under `dotnet watch`. With no `Ai` settings it runs idle, and it serves its health
+   at once, not under `dotnet watch`. It gets the engine's address as `Ai__EngineUrl`, which alone does not turn AI
+   authoring on, so with no other `Ai` settings it runs idle. It serves its health
    endpoints at `http://127.0.0.1:5209`, see [health checks](reference/health-checks.md#agent-host).
 10. It builds the Node.js package host, `src/Axis.PackageHost`, and runs the built `Axis.PackageHost.dll host`
     at once, not under `dotnet watch`. The build output holds the Node.js runner beside the dll. The host
@@ -69,6 +72,10 @@ messages start with `[dev]`.
   see [legal settings](reference/legal.md#legal-settings). They reach the server and the publisher
   only, because the publisher's realm sync would otherwise remove them at the next Studio publish. E2E
   and the Compose stack set none, so their sign-in has no terms step.
+- **NexKit's engine.** `scripts/dev.sh` sets `Ai__EngineUrl` to `http://127.0.0.1:5210`, the engine's published
+  port, for the server and the agent host only, see [model bindings](reference/model-bindings.md#bindings).
+  Any process on the machine can call the engine on that loopback address without signing in. The engine keeps no
+  state and holds no secret.
 - **Studio's new applications.** `scripts/dev.sh` and the Compose server set `Studio:ApplicationsPath`
   to `artifacts/studio-apps`, which `artifacts/` keeps out of git. An exported
   `Studio__ApplicationsPath` replaces that folder. E2E's journey server sets it to a temporary folder.
@@ -92,8 +99,8 @@ messages start with `[dev]`.
   to those addresses.
 - **Ports.** `AXIS_POSTGRES_PORT`, `AXIS_KEYCLOAK_PORT`, `AXIS_PURCHASING_PORT`,
   `AXIS_MAILPIT_SMTP_PORT`, `AXIS_MAILPIT_WEB_PORT`, `AXIS_SERVER_PORT`, `AXIS_WEB_PORT`,
-  `AXIS_AGENT_HEALTH_PORT` and `AXIS_PACKAGE_HOST_NODE_PORT` move the nine ports, whose defaults are 5432,
-  8080, 5207, 1025, 8025, 5206, 5173, 5209 and 5310. When
+  `AXIS_AGENT_HEALTH_PORT`, `AXIS_PACKAGE_HOST_NODE_PORT` and `AXIS_ENGINE_PORT` move the ten ports, whose defaults are 5432,
+  8080, 5207, 1025, 8025, 5206, 5173, 5209, 5310 and 5210. When
   `AXIS_POSTGRES_PORT` is set, the script points the server's connection strings and the worker's
   `Tenants__default__ConnectionString` at that port. When `AXIS_KEYCLOAK_PORT` is set, it points the
   server's `Tenants__default__Oidc__Authority` at Keycloak on that port, and its
@@ -126,6 +133,6 @@ messages start with `[dev]`.
 ### Stopping
 
 Ctrl+C stops the server, the worker, the publisher, the agent host, the Node.js package host and the SPA. PostgreSQL keeps running with its
-data, and Keycloak, Mailpit and the purchasing system stub keep running: run `docker compose down` to
+data, and Keycloak, Mailpit, NexKit's engine and the purchasing system stub keep running: run `docker compose down` to
 stop them. If any of the six processes exits on its own, the others stop too and the script exits
 non-zero.

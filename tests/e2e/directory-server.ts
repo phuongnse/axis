@@ -1,6 +1,7 @@
 import path from 'node:path'
 import { runServer, sparePort } from './activate'
 import {
+  engineUrl,
   extensionsPath,
   modulesPath,
   platformSecretKey,
@@ -43,6 +44,7 @@ export async function startDirectoryServer(
   const { stop } = await runServer(httpUrl, {
     ASPNETCORE_URLS: `${httpUrl};https://127.0.0.1:${httpsPort}`,
     ASPNETCORE_ENVIRONMENT: 'Testing',
+    Ai__EngineUrl: engineUrl,
     Tenancy__Source: 'directory',
     Users__AdministratorRole: 'tenant-administrator',
     ConnectionStrings__Platform: required('AXIS_E2E_DATABASE', 'the PostgreSQL connection string of the runtime role'),

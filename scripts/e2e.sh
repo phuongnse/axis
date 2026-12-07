@@ -18,6 +18,10 @@
 # AXIS_E2E_EXPORT_STORAGE_URL, _BUCKET, _REGION, _ACCESS_KEY and _SECRET_KEY, and removes the container at the end. Only
 # the two cell specs (the cell console spec and the cell quota journey) give them to their server and publisher, and
 # export a tenant.
+# NexKit's engine, which the agent host and Studio's routes call, runs from NexKit's pinned image in a container with the limits of the
+# Compose service engine. It publishes its port on a free loopback port, and this script waits until its describe call answers.
+# Playwright gets the address as AXIS_E2E_ENGINE_URL, which tests/e2e/server-settings.ts gives every server and agent host as
+# Ai__EngineUrl. The container is removed at the end.
 # Keycloak also gets the axis-admin bootstrap client and the breached-password list, which Axis.Admin tenant create needs.
 # This script creates the PostgreSQL role axis_admin and gives Playwright AXIS_E2E_ADMIN_DATABASE and
 # AXIS_E2E_IDENTITY_ADMIN_SECRET. tests/e2e/admin-tool.ts runs Axis.Admin with them, and the realm emails go to
@@ -162,6 +166,9 @@ minio_container="axis-e2e-minio-$$"
 minio_bucket="axis-exports"
 minio_user="axis-e2e"
 minio_password="e2e-$RANDOM$RANDOM$RANDOM"
+# NexKit's engine, the image that scripts/docker-images.json lists and the Compose service engine runs.
+engine_image="ghcr.io/phuongnse/nexkit-engine:7.1.1"
+engine_container="axis-e2e-engine-$$"
 network="axis-e2e-$$"
 
 purchasing_pid=""
@@ -215,6 +222,7 @@ cleanup() {
   docker rm -f "$keycloak_container" >/dev/null 2>&1 || true
   docker rm -f "$mailpit_container" >/dev/null 2>&1 || true
   docker rm -f "$minio_container" >/dev/null 2>&1 || true
+  docker rm -f "$engine_container" >/dev/null 2>&1 || true
   docker network rm "$network" >/dev/null 2>&1 || true
 }
 trap cleanup EXIT
@@ -245,6 +253,11 @@ if affected playwright; then
     -p 127.0.0.1::9000 "$minio_image" >/dev/null
   minio_port="$(docker port "$minio_container" 9000/tcp | head -n1 | sed 's/.*://')"
   minio_url="http://127.0.0.1:$minio_port"
+  # The engine runs with the limits of the Compose service engine: read-only, /tmp as tmpfs and no capability.
+  docker run -d --name "$engine_container" --read-only --tmpfs /tmp --cap-drop ALL \
+    -p 127.0.0.1::8080 "$engine_image" >/dev/null
+  engine_port="$(docker port "$engine_container" 8080/tcp | head -n1 | sed 's/.*://')"
+  engine_url="http://127.0.0.1:$engine_port"
   # The breached-password list is a Bloom filter that refuses one random password in 10,000 by default. The specs make
   # many random passwords, so this run asks for one in ten million.
   docker run -d --name "$keycloak_container" --network "$network" \
@@ -467,6 +480,31 @@ if affected playwright; then
   export AXIS_E2E_EXPORT_STORAGE_URL="$minio_url" AXIS_E2E_EXPORT_STORAGE_BUCKET="$minio_bucket" \
     AXIS_E2E_EXPORT_STORAGE_REGION=us-east-1 AXIS_E2E_EXPORT_STORAGE_ACCESS_KEY="$minio_user" \
     AXIS_E2E_EXPORT_STORAGE_SECRET_KEY="$minio_password"
+
+  # The engine has no health check, because its image has no curl. It is ready when its describe call answers.
+  ready=0
+  reason="did not answer after 60 seconds"
+  for _ in $(seq 1 60); do
+    if curl -fs -o /dev/null -X POST -H 'Content-Type: application/json' -d '{"protocol":1}' "$engine_url/describe"; then
+      ready=1
+      break
+    fi
+    if [ "$(docker inspect -f '{{.State.Running}}' "$engine_container" 2>/dev/null)" != "true" ]; then
+      reason="stopped before it answered"
+      break
+    fi
+    sleep 1
+  done
+
+  if [ "$ready" -ne 1 ]; then
+    {
+      echo "NexKit's engine in $engine_container $reason."
+      echo "Container logs:"
+      docker logs "$engine_container" 2>&1 || true
+    } >&2
+    exit 1
+  fi
+  export AXIS_E2E_ENGINE_URL="$engine_url"
 
   # The realm sync names the axis first login flow on every brokered provider, and the import of axis-realm.json cannot
   # hold it. This adds it through the admin API before Playwright starts the server.
