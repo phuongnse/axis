@@ -17,6 +17,7 @@ internal sealed partial class AuthoringRequestRunner(
     AuthoringRequestStore store,
     AuthoringSteps steps,
     AuthoringStepContexts contexts,
+    AuthoringLease lease,
     AuthoringLoopOptions options,
     AiSettings settings,
     TimeProvider time,
@@ -30,8 +31,7 @@ internal sealed partial class AuthoringRequestRunner(
     {
         ArgumentException.ThrowIfNullOrEmpty(tenantId);
 
-        // A new value for each claim keeps the fence sound when the same host claims the request again, and where the process id is 1 and the machine name repeats.
-        var claimedBy = $"{Environment.MachineName}-{Environment.ProcessId}-{Guid.CreateVersion7():N}";
+        var claimedBy = AuthoringLease.NewClaim();
         AuthoringRequestToWork? request;
         try
         {
@@ -146,7 +146,7 @@ internal sealed partial class AuthoringRequestRunner(
     {
         using var timeout = new CancellationTokenSource(DelayUntil(deadline), time);
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
-        var renewal = RenewAsync(tenantId, request.Id, claimedBy, linked);
+        var renewal = lease.KeepAsync(tenantId, request.Id, claimedBy, linked);
         try
         {
             var context = contexts.Create(tenantId, request, claimedBy, (tokens, token) => store.AddTokensAsync(tenantId, request.Id, stepId, claimedBy, tokens, token));
@@ -176,36 +176,6 @@ internal sealed partial class AuthoringRequestRunner(
         return delay < TimeSpan.Zero ? TimeSpan.Zero : TimeSpan.FromMilliseconds(Math.Min(delay.TotalMilliseconds, uint.MaxValue - 1));
     }
 
-    private async Task RenewAsync(string tenantId, Guid requestId, string claimedBy, CancellationTokenSource linked)
-    {
-        var interval = options.Lease / 3;
-        try
-        {
-            while (true)
-            {
-                await Task.Delay(interval, time, linked.Token);
-                try
-                {
-                    if (!await store.RenewAsync(tenantId, requestId, claimedBy, options.Lease, linked.Token))
-                    {
-                        LogClaimLost(requestId);
-                        await linked.CancelAsync();
-                        return;
-                    }
-                }
-                catch (Exception exception) when (exception is not OperationCanceledException)
-                {
-                    // The next tick tries again. The claim is lost only when a renewal finds it gone.
-                    LogRenewFailed(requestId, exception.GetType().Name);
-                }
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // The step ended or the host stopped.
-        }
-    }
-
     [LoggerMessage(LogLevel.Error, "Claiming an authoring request of tenant {TenantId} failed. {Cause}")]
     private partial void LogTenantFailed(string tenantId, string cause);
 
@@ -226,7 +196,4 @@ internal sealed partial class AuthoringRequestRunner(
 
     [LoggerMessage(LogLevel.Error, "A step of authoring request {RequestId} failed ({Cause}). The lease lapses and the next claim runs the step again.")]
     private partial void LogStepFailed(Guid requestId, string cause);
-
-    [LoggerMessage(LogLevel.Warning, "Renewing the lease of authoring request {RequestId} failed ({Cause}). The host tries again.")]
-    private partial void LogRenewFailed(Guid requestId, string cause);
 }

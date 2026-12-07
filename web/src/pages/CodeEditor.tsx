@@ -22,6 +22,7 @@ import { codeEditorTheme, sharedTheme } from './codeEditorTheme'
 import { indentFolding, languageSupport, type FileLanguage } from './fileLanguage'
 import { findCount, findField, findNone, findPanel } from './jsonFindPanel'
 import { useFillHeight } from './jsonViewHeight'
+import { scrollArea } from '../platform/scrollArea'
 import { diffShape, diffText, lineDiff, type DiffShape } from './lineDiff'
 
 /** Marks a change that came from the value, not from the author, so it is not reported as an edit. */
@@ -50,7 +51,7 @@ export interface CodeEditorProps {
   original?: string
   /** Refuses the author's edits. The cursor, find and `goTo` still work. */
   readOnly?: boolean
-  /** Fills the window down to the shell footer, and stops its scroll at its end. Without it, the editor is as tall as its text. */
+  /** Fills the window down to its foot, and stops its scroll at its end. Without it, the editor is as tall as its text. */
   fill?: boolean
   /**
    * With `fill`, the element whose bottom edge ends the content that follows the editor, such as the resource editor's
@@ -77,7 +78,10 @@ export interface CodeEditorProps {
 
 /** What the owner of a code editor can ask it to do. */
 export interface CodeEditorHandle {
-  /** Puts the cursor at the start of a line, counted from 1 and held within the text, and focuses the editor. */
+  /**
+   * Puts the cursor at the start of a line, counted from 1 and held within the text, and focuses the editor. Asked before
+   * the editor has built its view, it goes there once the view is built.
+   */
   goTo(line: number): void
   /** Selects the next problem, and the first one after the last. */
   nextProblem: () => void
@@ -85,6 +89,13 @@ export interface CodeEditorHandle {
   openFind(): void
   /** Replaces the whole text as an author's edit, so `onChange` reports it. */
   replace(text: string): void
+}
+
+/** Puts the cursor at the start of `line`, counted from 1 and held within the text, scrolls to it and focuses the view. */
+function goToLine(view: EditorView, line: number) {
+  const target = view.state.doc.line(Math.min(Math.max(Math.trunc(line), 1), view.state.doc.lines))
+  view.dispatch({ selection: { anchor: target.from }, scrollIntoView: true })
+  view.focus()
 }
 
 /** How long the checks wait after the last keystroke. */
@@ -116,6 +127,8 @@ export default function CodeEditor({
   const hostRef = useRef<HTMLDivElement>(null)
   const foldIcons = useRef<HTMLSpanElement>(null)
   const viewRef = useRef<EditorView | null>(null)
+  // The line a `goTo` asked for before the view was built.
+  const waitingLine = useRef<number | null>(null)
   const [compartments] = useState(() => ({
     theme: new Compartment(),
     language: new Compartment(),
@@ -232,6 +245,11 @@ export default function CodeEditor({
     })
     viewRef.current = view
     initial.onCursor?.(cursorOf(view.state))
+    // A `goTo` that came before the view was built goes there now.
+    if (waitingLine.current !== null) {
+      goToLine(view, waitingLine.current)
+      waitingLine.current = null
+    }
     return () => {
       view.destroy()
       viewRef.current = null
@@ -307,9 +325,9 @@ export default function CodeEditor({
     goTo(line) {
       const view = viewRef.current
       if (view) {
-        const target = view.state.doc.line(Math.min(Math.max(Math.trunc(line), 1), view.state.doc.lines))
-        view.dispatch({ selection: { anchor: target.from }, scrollIntoView: true })
-        view.focus()
+        goToLine(view, line)
+      } else {
+        waitingLine.current = line
       }
     },
     nextProblem() {
@@ -416,7 +434,7 @@ const editorTheme = sharedTheme((tokens, mode, selectedTint: string, height: Edi
       // see docs/reference/actions-and-controls.md#scroll-areas. A growing editor has none, its pane scrolls.
       '.cm-scroller': grows
         ? { overflowX: 'auto', overflowY: 'hidden', overscrollBehavior: 'auto' }
-        : { overflow: 'auto', overscrollBehavior: 'contain' },
+        : { ...scrollArea, overflowX: 'auto' },
       ...(height === 'growEditable' ? { '.cm-content, .cm-gutter': { minHeight: `${growMinimumLines}lh` } } : {}),
       '.cm-content': { padding: `${spacing.sm}px 0` },
       '.cm-line': { paddingInline: `${spacing.sm}px` },

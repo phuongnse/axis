@@ -152,10 +152,8 @@ test('switching the locale changes the texts and survives a reload', async ({ pa
   await chooseLanguage(page, 'shell.locale.vi')
 
   await expect(page.getByRole('main').getByText('Bạn đã đăng xuất', { exact: true })).toBeVisible()
-  await expect(page.getByRole('contentinfo')).not.toContainText('Trạng thái máy chủ')
   await page.reload()
   await expect(page.getByRole('main').getByText('Bạn đã đăng xuất', { exact: true })).toBeVisible()
-  await expect(page.getByRole('contentinfo')).not.toContainText('Trạng thái máy chủ')
   await expectChosen(page, 'shell.locale.vi', 'Ngôn ngữ và giao diện')
 })
 
@@ -244,37 +242,50 @@ test('a site collapses its sidebar to icons and keeps it collapsed on the next p
   expect((await sidebar.boundingBox())?.width).toBe(64)
 })
 
-test('the page scrolls in the browser while the header and the sidebar navigation stay under it', async ({ page }) => {
+test("the page scrolls in its own frame while the window stays still, and the header and the sidebar navigation stay put", async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 992, height: 300 })
   await useSession(page, 'requester')
   await page.goto('/e2e/notes')
   await expect(page.getByRole('menuitem', { name: 'Notes', exact: true })).toBeVisible()
 
-  // The list loads after the menu, so keep scrolling until the page is taller than the viewport.
+  // The list loads after the menu, so keep scrolling until the frame holds more than it shows.
+  const frame = page.locator('[data-shell-scroll]')
   await expect
     .poll(async () => {
-      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-      return page.evaluate(() => window.scrollY)
+      await frame.evaluate((element) => {
+        element.scrollTop = element.scrollHeight
+      })
+      return frame.evaluate((element) => element.scrollTop)
     })
     .toBeGreaterThan(0)
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
   expect((await page.getByRole('banner').boundingBox())?.y).toBe(0)
   expect((await page.locator('#shell-sidebar nav').boundingBox())?.y).toBe(48)
 })
 
-test('the sidebar navigation stops at its end, so a wheel there does not scroll the page', async ({ page }) => {
+test('the sidebar navigation stops at its end, so a wheel there scrolls neither the page nor the window', async ({
+  page,
+}) => {
   // A short window makes the navigation hold more entries than it shows, so it has an end to reach.
   await page.setViewportSize({ width: 992, height: 160 })
   await useSession(page, 'requester')
   await page.goto('/e2e/notes')
   await expect(page.getByRole('menuitem', { name: 'Notes', exact: true })).toBeVisible()
 
+  const frame = page.locator('[data-shell-scroll]')
   await expect
     .poll(async () => {
-      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-      return page.evaluate(() => window.scrollY)
+      await frame.evaluate((element) => {
+        element.scrollTop = element.scrollHeight
+      })
+      return frame.evaluate((element) => element.scrollTop)
     })
     .toBeGreaterThan(0)
-  await page.evaluate(() => window.scrollTo(0, 0))
+  await frame.evaluate((element) => {
+    element.scrollTop = 0
+  })
 
   const nav = page.locator('#shell-sidebar nav')
   expect(await nav.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true)
@@ -285,9 +296,9 @@ test('the sidebar navigation stops at its end, so a wheel there does not scroll 
     .poll(() => nav.evaluate((element) => element.scrollTop + element.clientHeight >= element.scrollHeight - 1))
     .toBe(true)
 
-  // A passive listener counts the wheel events that reach the page. It does not change how the browser scrolls.
-  await page.evaluate(() => {
-    const target = window as Window & { wheels?: number }
+  // A passive listener counts the wheel events that reach the page's frame. It does not change how the browser scrolls.
+  await frame.evaluate((element) => {
+    const target = element as HTMLElement & { wheels?: number }
     target.addEventListener(
       'wheel',
       () => {
@@ -298,11 +309,13 @@ test('the sidebar navigation stops at its end, so a wheel there does not scroll 
   })
   await nav.hover()
   await page.mouse.wheel(0, 400)
-  await expect.poll(() => page.evaluate(() => (window as Window & { wheels?: number }).wheels)).toBe(1)
+  // The navigation sits beside the frame, not in it, so no wheel event reaches the frame.
   // A scroll that a wheel causes shows in the next frames, so wait for two frames before the page is read.
   await page.evaluate(
     () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
   )
+  expect(await frame.evaluate((element) => (element as HTMLElement & { wheels?: number }).wheels ?? 0)).toBe(0)
+  expect(await frame.evaluate((element) => element.scrollTop)).toBe(0)
   expect(await page.evaluate(() => window.scrollY)).toBe(0)
   const atEnd = await nav.evaluate((element) => element.scrollTop + element.clientHeight >= element.scrollHeight - 1)
   expect(atEnd).toBe(true)
@@ -316,27 +329,12 @@ test('the platform site has no sidebar and no collapse button', async ({ page })
   await expect(page.getByRole('button', { name: /navigation$/ })).toHaveCount(0)
 })
 
-test('the footer shows the version only to a signed-in person', async ({ page }) => {
-  const year = new Date().getFullYear()
-  await page.goto('/?signedOut')
-  const footer = page.getByRole('contentinfo')
-  await expect(footer).toContainText(`© ${year} Axis`)
-  await expect(footer).not.toContainText('Server status')
-  await expect(footer.getByText(/^v\S+$/)).toHaveCount(0)
-
-  await useSession(page, 'requester')
-  await page.goto('/')
-
-  await expect(footer).toContainText(`© ${year} Axis`)
-  await expect(footer.getByText(/^v\S+$/)).toHaveCount(1)
-})
-
-test('the footer ends with the Legal landmark that holds a Licences link', async ({ page }) => {
+test('the sign-in card ends with the Legal landmark that holds a Licences link', async ({ page }) => {
   await page.goto('/?signedOut')
 
-  const footer = page.getByRole('contentinfo')
-  await expect(footer).toContainText(`© ${new Date().getFullYear()} Axis`)
-  const legal = footer.getByRole('navigation', { name: text('shell.legal.label'), exact: true })
+  const legal = page
+    .getByTestId('card-page-legal')
+    .getByRole('navigation', { name: text('shell.legal.label'), exact: true })
   await expect(legal.getByRole('link', { name: text('shell.legal.licences'), exact: true })).toHaveAttribute(
     'href',
     '/licences',

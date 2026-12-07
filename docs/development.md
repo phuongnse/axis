@@ -108,7 +108,7 @@ The bundle budget keeps the SPA's first load small. The main bundle is the entry
 | `assets/StudioPageDesign-*.js`    | The page designer's canvas and palette, loaded when the Design tab opens                  |
 | `assets/StudioFormDesign-*.js`    | The form designer's Design tab, loaded when it first opens                                |
 | `assets/StudioProcessDesign-*.js` | The process designer's Design tab, loaded when it first opens                             |
-| `assets/DragAndDrop-*.js`         | The drag and drop library `@dnd-kit`, which the three designers share                     |
+| `assets/DragAndDrop-*.js`         | The drag and drop library `@dnd-kit`, which the designers and a table's reordering share  |
 | `assets/ProcessLayout-*.js`       | The graph layout library `elkjs`, loaded when a page first draws a process or a lifecycle |
 
 [`scripts/check-bundle.mjs`](../scripts/check-bundle.mjs) runs after the SPA build. It prints the
@@ -235,6 +235,10 @@ runs Playwright in Chromium. It:
   [the axis realm](development-services.md#the-axis-realm);
 - gives Keycloak the `axis-admin` client and the breached-password list, and creates the PostgreSQL
   role `axis_admin`, so a spec can run `Axis.Admin tenant create`;
+- starts NexKit's pinned engine on a free loopback port, with the limits of the Compose service `engine`, and waits until its
+  `describe` call answers. It gives Playwright the address as `AXIS_E2E_ENGINE_URL`, which reaches every server and agent host
+  that the run starts as `Ai__EngineUrl`, and removes the container at the end. The run stops before Playwright starts when
+  the engine never answers;
 - starts MinIO with the bucket `axis-exports` and a KMS key, which the export job's encrypted upload needs, and
   gives Playwright its five `AXIS_E2E_EXPORT_STORAGE_*` values. Only the cell specs pass them on, as the
   `Cell:ExportStorage` settings of their server and their publisher;
@@ -291,8 +295,8 @@ NexKit's commit can reach the user interface, see [skipped suites](#skipped-suit
 
 When `onprem` fails, it writes the identity provider's log to `artifacts/test-results/onprem-identity.log`. The `test-results-smoke-<n>` artifact keeps that file with the other results.
 
-`dev-script` starts the Compose services of `scripts/dev.sh` once, on ports it picks before its first case, and
-its cases reuse them. Each start of `scripts/dev.sh` gets fresh ports for the server, the SPA, the worker, the
+`dev-script` starts the Compose services of `scripts/dev.sh`, NexKit's engine among them, once, on ports it picks before its first case, and
+its cases reuse them. The first case reads `Ai__EngineUrl` from the server and the agent host and calls the engine's `describe` there. Each start of `scripts/dev.sh` gets fresh ports for the server, the SPA, the worker, the
 agent host and the Node.js package host. The test removes the Compose project at the end. `compose` and `onprem` pick each host port right before the start that binds it, and start again on new ports, up to three times, when Docker finds one taken. The smoke tests pick their ports outside the range the system uses for outgoing connections, so no connection can take a server's port while `scripts/dev.sh` restarts the server. They also skip the ports that `fetch` refuses as [bad ports](https://fetch.spec.whatwg.org/#bad-port), such as 10080, so a request to a picked port reaches its server.
 
 `scripts/smoke.sh` builds the [production images](production-images.md) once, before `images` and `onprem`, which both use them,

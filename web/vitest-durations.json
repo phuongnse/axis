@@ -126,7 +126,6 @@
   "src/platform/SaveBar.test.tsx": 2,
   "src/platform/SectionParts.test.tsx": 1,
   "src/platform/Shell.test.tsx": 10,
-  "src/platform/ShellFooter.test.tsx": 1,
   "src/platform/StartFromField.test.tsx": 2,
   "src/platform/StepsBar.test.tsx": 2,
   "src/platform/TableWidget.test.tsx": 45,

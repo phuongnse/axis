@@ -263,7 +263,7 @@ The integration tests share their containers, so a run starts each service at mo
 ## The E2E stack
 
 `scripts/e2e.sh` starts the whole stack that the Playwright journeys run against: a main server, a
-journey server, the worker, the publisher, the purchasing system stub and the control plane. The specs that
+journey server, the worker, the publisher, the purchasing system stub, NexKit's engine and the control plane. The specs that
 need no server live in `tests/e2e/ui/` and run in the [`ui` check](development.md#ui-tests).
 
 The main E2E server activates these applications in `ActivateOnStartup`, see

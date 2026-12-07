@@ -8,7 +8,7 @@ import { confirmDialog, waitForDialog } from "../dialogs";
 import { e2eApp } from "../server-settings";
 import { useSession } from "../sessions";
 import { text } from "../texts";
-import { closeEntityField, confirmPublish, entityFieldAction, openEntityField, openKind, openProblemsIfAny } from "../studio-resources";
+import { doneEntityField, confirmPublish, entityFieldAction, openEntityField, openKind, openProblemsIfAny } from "../studio-resources";
 
 // Each journey starts a second server and publishes once, which takes a while.
 test.setTimeout(240_000);
@@ -117,7 +117,7 @@ test.describe("Studio adds a migration for a renamed, removed or converted field
         .getByTestId("studio-field-/fields/1/name")
         .getByRole("textbox")
         .fill("remark");
-      await closeEntityField(page);
+      await doneEntityField(page);
       await page.getByRole("button", { name: text("shell.studio.save"), exact: true }).click();
       const question = page.getByTestId("studio-migration-question");
       await expect(question).toContainText("note → remark");
@@ -152,7 +152,7 @@ test.describe("Studio adds a migration for a renamed, removed or converted field
     );
     try {
       await entityFieldAction(page, 1, "shell.studio.entity.removeField");
-      await closeEntityField(page);
+      await doneEntityField(page);
       await page.getByRole("button", { name: text("shell.studio.save"), exact: true }).click();
       await expect(page.getByTestId("studio-migration-question")).toContainText(
         "note",
@@ -182,7 +182,7 @@ test.describe("Studio adds a migration for a renamed, removed or converted field
         .getByTestId("studio-field-/fields/0/maxLength")
         .getByRole("spinbutton")
         .fill("10");
-      await closeEntityField(page);
+      await doneEntityField(page);
       await page.getByRole("button", { name: text("shell.studio.save"), exact: true }).click();
       await expect(page.getByTestId("studio-migration-question")).toContainText(
         "number",

@@ -136,6 +136,34 @@ export function datePicker(scope: ParentNode = document): HTMLElement | null {
   return scope.querySelector<HTMLElement>('.ant-picker')
 }
 
+/** The day titled `day`, as `YYYY-MM-DD`, in the open date picker panel. Throws when the open panel shows no such day. */
+function openDay(day: string): HTMLElement {
+  const cell = document.querySelector<HTMLElement>(
+    `.ant-picker-dropdown:not(.ant-picker-dropdown-hidden) .ant-picker-cell[title="${day}"]`,
+  )
+  if (!cell) throw new Error(`The open date picker shows no day ${day}`)
+  return cell
+}
+
+/** Whether the day titled `day`, as `YYYY-MM-DD`, is disabled in the open date picker panel. */
+export function isDisabledDay(day: string): boolean {
+  return openDay(day).classList.contains('ant-picker-cell-disabled')
+}
+
+/** Clicks the day titled `day`, as `YYYY-MM-DD`, in the open date picker panel. */
+export async function chooseDay(day: string): Promise<void> {
+  await userEvent.click(openDay(day))
+}
+
+/** Moves the open date picker panel back a year with its double arrow, so a day of the year before is in view. */
+export async function showYearBefore(): Promise<void> {
+  const arrow = document.querySelector<HTMLElement>(
+    '.ant-picker-dropdown:not(.ant-picker-dropdown-hidden) .ant-picker-header-super-prev-btn',
+  )
+  if (!arrow) throw new Error('The open date picker has no year arrow')
+  await userEvent.click(arrow)
+}
+
 /** Hovers the date picker in `field` and clicks its clear button. */
 export async function clearPicker(field: HTMLElement): Promise<void> {
   const picker = datePicker(field)!

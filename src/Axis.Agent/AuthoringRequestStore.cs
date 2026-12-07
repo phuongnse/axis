@@ -49,6 +49,24 @@ public sealed record AuthoringRequestEngineState(string? Document, long Revision
 public sealed record AuthoringRequestToMove(Guid Id, string State, Guid? DraftId, string? Plan, int Round, long Tokens, bool AutoAccept, int AcceptConflicts);
 
 /// <summary>
+/// An open request that has an engine state document and no live claim, as the engine turn lists it: its document as JSON text and the revision it was read at, see
+/// <c>docs/reference/authoring-request-engine.md#events</c>.
+/// </summary>
+public sealed record AuthoringRequestOnEngine(Guid Id, string Document, long Revision);
+
+/// <summary>
+/// An <c>accepted</c> request whose engine state document has not ended and that has no live claim, with its author: the publisher accepted it and the engine turn settles its
+/// document, see <c>docs/reference/authoring-request-engine.md#events</c>.
+/// </summary>
+public sealed record AuthoringRequestToSettle(Guid Id, string Author);
+
+/// <summary>
+/// A request that has an engine state document, claimed by the engine turn: the request as the actions read it, its document and the revision it was read at, and
+/// the two auto-accept settings that the engine's policies need, see <c>docs/reference/authoring-requests.md#accepting</c>.
+/// </summary>
+public sealed record AuthoringRequestClaimedOnEngine(AuthoringRequestToWork Request, string Document, long Revision, bool ApplicationAllowsAutoAccept, bool RequestAsksAutoAccept);
+
+/// <summary>
 /// The agent host's reads and writes of <c>axis.authoring_requests</c> and <c>axis.authoring_request_steps</c> in a tenant database, see
 /// <c>docs/reference/authoring-requests.md#durable-requests</c> and <c>docs/reference/authoring-requests.md#states</c>. It opens a tenant database with the tenant's runtime role only:
 /// the first use of a tenant runs the <see cref="RuntimeRoleCheck"/> over the connection, and a role that fails it reads and writes nothing.
@@ -167,6 +185,111 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
         command.Parameters.AddWithValue("lease", lease);
         await using var reader = await command.ExecuteReaderAsync(cancellationToken);
         return await reader.ReadAsync(cancellationToken) ? ReadRequest(reader) : null;
+    }
+
+    /// <summary>
+    /// Lists the tenant's requests that have an engine state document, are not in a state that ends a request and have no claim or a lapsed one, oldest first,
+    /// see <c>docs/reference/authoring-request-engine.md#events</c>. The old loop never lists them, see <see cref="ListNeedingWorkAsync"/>.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The tenant is not configured, or its role fails the runtime role check.</exception>
+    public async Task<IReadOnlyList<AuthoringRequestOnEngine>> ListOnEngineAsync(string tenantId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(tenantId, cancellationToken);
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT a.id, a.engine_state::text, a.engine_revision
+            FROM axis.authoring_requests a
+            WHERE a.engine_state IS NOT NULL AND a.state <> ALL(@ended)
+              AND (a.claimed_until IS NULL OR a.claimed_until < clock_timestamp())
+            ORDER BY a.sent_at, a.id
+            """,
+            connection);
+        command.Parameters.AddWithValue("ended", AuthoringRequest.States.Where(EngineRequestState.Ends).ToArray());
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var requests = new List<AuthoringRequestOnEngine>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            requests.Add(new AuthoringRequestOnEngine(reader.GetGuid(0), reader.GetString(1), reader.GetInt64(2)));
+        }
+
+        return requests;
+    }
+
+    /// <summary>
+    /// Lists the tenant's <c>accepted</c> requests whose engine state document has not ended and that have no claim or a lapsed one, oldest accept first, see
+    /// <c>docs/reference/authoring-request-engine.md#events</c>. The publisher moves the row alone, so the document of such a request is still <c>ready</c> or <c>accepting</c>,
+    /// and the engine turn settles it, see <see cref="ListOnEngineAsync"/>, which never lists an ended request.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The tenant is not configured, or its role fails the runtime role check.</exception>
+    public async Task<IReadOnlyList<AuthoringRequestToSettle>> ListAcceptedOnEngineAsync(string tenantId, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(tenantId, cancellationToken);
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT a.id, a.author
+            FROM axis.authoring_requests a
+            WHERE a.state = 'accepted' AND a.engine_state IS NOT NULL AND a.engine_state->>'state' <> ALL(@ended)
+              AND (a.claimed_until IS NULL OR a.claimed_until < clock_timestamp())
+            ORDER BY a.finished_at, a.id
+            """,
+            connection);
+        command.Parameters.AddWithValue("ended", AuthoringRequest.States.Where(EngineRequestState.Ends).ToArray());
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        var requests = new List<AuthoringRequestToSettle>();
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            requests.Add(new AuthoringRequestToSettle(reader.GetGuid(0), reader.GetString(1)));
+        }
+
+        return requests;
+    }
+
+    /// <summary>
+    /// Claims the one request with a lease, when it has an engine state document and no claim or a lapsed one, see <c>docs/reference/authoring-request-engine.md#events</c>.
+    /// It sets <c>claimed_by</c> and <c>claimed_until</c>, and answers <c>null</c> when another host holds the claim, the request has no document or it is gone.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The tenant is not configured, or its role fails the runtime role check.</exception>
+    public async Task<AuthoringRequestClaimedOnEngine?> ClaimOnEngineAsync(string tenantId, Guid requestId, string claimedBy, TimeSpan lease, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(claimedBy);
+
+        await using var connection = await OpenAsync(tenantId, cancellationToken);
+        // clock_timestamp() and not now(): now() is fixed when the transaction starts, before the wait for the lock.
+        await using var command = new NpgsqlCommand(
+            $"""
+            WITH next AS (
+              SELECT r.id FROM axis.authoring_requests r
+              WHERE r.id = @id AND r.engine_state IS NOT NULL AND (r.claimed_until IS NULL OR r.claimed_until < clock_timestamp())
+              FOR UPDATE SKIP LOCKED)
+            UPDATE axis.authoring_requests a
+            SET claimed_by = @me, claimed_until = clock_timestamp() + @lease
+            FROM next WHERE a.id = next.id
+            RETURNING {RequestColumns}, a.engine_state::text, a.engine_revision, a.auto_accept,
+                      coalesce((SELECT s.auto_accept FROM axis.application_settings s WHERE s.application_id = a.application_id), false)
+            """,
+            connection);
+        command.Parameters.AddWithValue("id", requestId);
+        command.Parameters.AddWithValue("me", claimedBy);
+        command.Parameters.AddWithValue("lease", lease);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            return null;
+        }
+
+        return new AuthoringRequestClaimedOnEngine(ReadRequest(reader), reader.GetString(15), reader.GetInt64(16), reader.GetBoolean(18), reader.GetBoolean(17));
+    }
+
+    /// <summary>Frees the claim, so the next turn may claim the request, see <c>docs/reference/authoring-request-engine.md#events</c>. It answers <c>false</c> when the host no longer holds it.</summary>
+    public async Task<bool> ReleaseAsync(string tenantId, Guid requestId, string claimedBy, CancellationToken cancellationToken = default)
+    {
+        await using var connection = await OpenAsync(tenantId, cancellationToken);
+        await using var command = new NpgsqlCommand(
+            "UPDATE axis.authoring_requests SET claimed_by = NULL, claimed_until = NULL WHERE id = @id AND claimed_by = @me",
+            connection);
+        command.Parameters.AddWithValue("id", requestId);
+        command.Parameters.AddWithValue("me", claimedBy);
+        return await command.ExecuteNonQueryAsync(cancellationToken) > 0;
     }
 
     /// <summary>Renews the lease of the claim, and answers <c>false</c> when the host no longer holds it.</summary>
@@ -501,10 +624,14 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
     /// step rows in order. The <c>state</c> is the document's <c>state</c> as <c>docs/reference/authoring-request-engine.md#states</c> maps it, the <c>round</c> its
     /// <c>rounds.started</c> and the <c>tokens</c> the sum of its <c>used.tokens</c> <c>input</c>, <c>cached</c> and <c>output</c>. A commit that leaves the request in
     /// <c>accepted</c>, <c>noChange</c>, <c>dropped</c> or <c>failed</c> also sets <c>finished_at</c>, when it has none, and erases the refresh token. The revision
-    /// fences the commit, not <c>claimed_by</c>, so the claim stays as it is. It answers <c>false</c> and writes nothing, no step row either, when the revision moved on or
-    /// there is no such request.
+    /// fences the commit, not <c>claimed_by</c>, so the claim stays as it is. A request that is <c>accepted</c> stays so, though its document changes, because no step moves an
+    /// <c>accepted</c> request, see <c>docs/reference/authoring-requests.md#accepting</c>. It answers <c>false</c> and writes nothing, no step row either, when the revision moved on or
+    /// there is no such request. A commit that gives a <paramref name="plan"/> and a <paramref name="title"/> writes them in the same statement, and any other commit leaves
+    /// the stored ones as they are.
     /// </summary>
     /// <param name="steps">The step rows to insert after the existing ones, in this order.</param>
+    /// <param name="plan">The request's plan as JSON text, or <see langword="null"/> to leave the plan as it is.</param>
+    /// <param name="title">The request's title, or <see langword="null"/> to leave the title as it is.</param>
     /// <exception cref="ArgumentException">The document is not valid JSON, is over <see cref="MaxEngineStateBytes"/> bytes, or has no <c>state</c> that the engine knows, no
     /// <c>rounds.started</c> or no <c>used.tokens</c> number. The database is not touched.</exception>
     /// <exception cref="InvalidOperationException">The tenant is not configured, or its role fails the runtime role check.</exception>
@@ -514,6 +641,8 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
         long expectedRevision,
         string document,
         IReadOnlyList<EngineStepRow> steps,
+        string? plan = null,
+        string? title = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(expectedRevision);
@@ -524,7 +653,7 @@ public sealed class AuthoringRequestStore(TenantConnectionFactory connections)
 
         await using var connection = await OpenAsync(tenantId, cancellationToken);
         await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
-        if (!await AuthoringRequestEngineCommits.CommitAsync(connection, transaction, requestId, expectedRevision, document, steps, cancellationToken))
+        if (!await AuthoringRequestEngineCommits.CommitAsync(connection, transaction, requestId, expectedRevision, document, steps, plan, title, cancellationToken))
         {
             await transaction.RollbackAsync(cancellationToken);
             return false;

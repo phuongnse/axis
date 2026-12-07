@@ -42,6 +42,7 @@ async function pickServicePorts() {
   ports.purchasing = await freePort()
   ports.mailpitSmtp = await freePort()
   ports.mailpitWeb = await freePort()
+  ports.engine = await freePort()
 }
 
 // A port picked earlier can be taken by another process before the app binds it, so each start picks its own.
@@ -59,6 +60,7 @@ async function pickAppPorts() {
     AXIS_PURCHASING_PORT: String(ports.purchasing),
     AXIS_MAILPIT_SMTP_PORT: String(ports.mailpitSmtp),
     AXIS_MAILPIT_WEB_PORT: String(ports.mailpitWeb),
+    AXIS_ENGINE_PORT: String(ports.engine),
     AXIS_SERVER_PORT: String(ports.server),
     AXIS_WEB_PORT: String(ports.web),
     AXIS_AGENT_HEALTH_PORT: String(ports.agentHealth),
@@ -114,6 +116,36 @@ async function startDev(extraEnv = {}) {
     detached: true,
   })
   return track(child)
+}
+
+/**
+ * Calls NexKit's engine at `url` for its `describe` answer. The engine runs in Docker and has no health check, so a refused
+ * connection is tried again until the deadline.
+ */
+async function describeEngine(url) {
+  const deadline = Date.now() + 60_000
+  for (;;) {
+    try {
+      const response = await fetch(`${url}/describe`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ protocol: 1 }),
+      })
+      return { status: response.status, answer: await response.json() }
+    } catch (error) {
+      if (Date.now() >= deadline) throw error
+      await sleep(500)
+    }
+  }
+}
+
+/** The `Ai__EngineUrl` values of the processes whose command matches `pattern`. /proc exists on Linux only. */
+function engineUrlsOf(procs, pattern) {
+  return procs
+    .filter((p) => pattern.test(p.command) && fs.existsSync(`/proc/${p.pid}/environ`))
+    .flatMap((p) => fs.readFileSync(`/proc/${p.pid}/environ`, 'utf8').split('\0'))
+    .filter((setting) => setting.startsWith('Ai__EngineUrl='))
+    .map((setting) => setting.slice('Ai__EngineUrl='.length))
 }
 
 /** A copy of the purchase requests sample in the scratch folder, so that a case can edit it. */
@@ -457,6 +489,16 @@ describe('scripts/dev.sh', { concurrency: false }, () => {
       )
     }
 
+    // The server and the agent host hold the same address of NexKit's engine, and its describe call answers protocol 1 there.
+    const engineUrl = `http://127.0.0.1:${ports.engine}`
+    if (fs.existsSync('/proc/self/environ')) {
+      assert.deepEqual([...new Set(engineUrlsOf(procs, /Axis\.Server/))], [engineUrl], 'The server has the wrong Ai__EngineUrl')
+      assert.deepEqual([...new Set(engineUrlsOf(procs, /Axis\.Agent/))], [engineUrl], 'The agent host has the wrong Ai__EngineUrl')
+    }
+    const described = await describeEngine(engineUrl)
+    assert.equal(described.status, 200, JSON.stringify(described.answer))
+    assert.equal(described.answer.protocol.major, 1, JSON.stringify(described.answer))
+
     // The Node.js package host runs the installed sample package payment-terms 1.0.0 for a start line and answers ready.
     assert.equal(await startRunner(ports.packageHostNode), '{"type":"ready"}')
     assert.match(run.stdout, /\[package-host\] /)
@@ -517,6 +559,7 @@ describe('scripts/dev.sh', { concurrency: false }, () => {
       assert.match(services, /keycloak/)
       assert.match(services, /purchasing/)
       assert.match(services, /mailpit/)
+      assert.match(services, /engine/)
     } finally {
       fs.writeFileSync(file, original)
     }

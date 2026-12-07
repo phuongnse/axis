@@ -11,9 +11,9 @@ import { NotificationBell } from './NotificationBell'
 import { OperatorTermsPage } from './OperatorTermsPage'
 import { ReadOnlyBanner } from './ReadOnlyBanner'
 import { PreferencesMenu } from './PreferencesMenu'
-import { sizeTokens } from './designTokens'
+import { attachPageFrame } from './pageFrame'
+import { scrollArea } from './scrollArea'
 import { isLicencesPath } from './shellLegalLinks'
-import { ShellFooter } from './ShellFooter'
 import { ShellNavigation } from './ShellNavigation'
 import { ContentInsetContext } from './contentInsetContext'
 import { ShellAsideContext } from './shellAsideContext'
@@ -26,11 +26,12 @@ import { useDesignTokens, useThemeMode } from './themeMode'
 import { UserMenu, type AccountMenuIdentity } from './UserMenu'
 import { useNarrowWidth } from './useNarrowWidth'
 
-const headerHeight = sizeTokens.bar
-
 // Never undefined: Ant Design wraps its children only when a theme is given, so a switch would remount the page.
 const claimedTheme: ThemeConfig = { components: { Menu: { itemHeight: 32 } } }
 const siteTheme: ThemeConfig = {}
+
+/** Marks the element that scrolls the page and tells `PageScroll` where it is. */
+const frameProps = { 'data-shell-scroll': '', ref: attachPageFrame } as const
 
 /** What a page that claims a region of the shell needs: whether it is claimed, the element that holds its content, and how to claim it. */
 function useRegionClaim() {
@@ -47,9 +48,22 @@ function useRegionClaim() {
 function useAsideClaim() {
   const [claims, setClaims] = useState<{ id: string; closable: boolean }[]>([])
   const [target, setTarget] = useState<HTMLElement | null>(null)
-  const claim = useCallback((id: string, closable: boolean) => {
+  // How each claim that can be ended ends, by its id, kept apart from the state because no render reads it.
+  const ends = useRef(new Map<string, () => void>())
+  const claim = useCallback((id: string, closable: boolean, end?: () => void) => {
+    // Opening a panel the person can close ends the other claims that can be ended, as docs/reference/shell.md#layout
+    // says in One side panel frame. It runs over a copy, outside any state update, as an end sets its owner's state.
+    if (closable) {
+      for (const [other, endOther] of [...ends.current]) {
+        if (other !== id) endOther()
+      }
+    }
+    if (end !== undefined) ends.current.set(id, end)
     setClaims((all) => [...all, { id, closable }])
-    return () => setClaims((all) => all.filter((claimed) => claimed.id !== id))
+    return () => {
+      ends.current.delete(id)
+      setClaims((all) => all.filter((claimed) => claimed.id !== id))
+    }
   }, [])
   // The newest panel that a person opened shows, else the newest.
   const current = (claims.findLast((claimed) => claimed.closable) ?? claims.at(-1))?.id
@@ -64,7 +78,7 @@ interface ShellProps {
   onLocaleChange: (locale: string) => void
   /** Where the notification bell reads, set on an application site and, for an administrator, on the platform site. Without it the header has no bell. */
   notifications?: { path: string; sitePath: string }
-  /** The privacy and terms links the footer shows, from the site the shell shows. */
+  /** The privacy and terms links the account menu shows, from the site the shell shows. */
   legal?: SiteLegal | null
   /**
    * Who the account button shows when the shell has no tenant user, such as the cell console's operator. The header then has no app
@@ -96,14 +110,15 @@ function activeNavigationKey(navigation: readonly NavigationItem[], pathname: st
 /**
  * The layout of every site, the platform site and application sites alike. A 48 px header holds the
  * collapse button, the site's mark and title, the notification bell, the app switcher, the language
- * and theme menu and the account button. The page keeps the browser's scroll, while the header stays at the top
- * and the sidebar's navigation stays under it with a scroll of its own. A site with two or more navigation entries
+ * and theme menu and the account button. The shell is as tall as the window and the window never scrolls: the header stays
+ * at the top, the sidebar's navigation fills the height under it with a scroll of its own, and the page scrolls in its own
+ * frame, `[data-shell-scroll]`, which `PageScroll` restores on Back and Forward, see docs/reference/shell.md#layout. At
+ * narrow width the frame is the row that stacks the page and the side panel. A site with two or more navigation entries
  * has a sidebar of labels that collapses to a strip of icons. A page can claim the sidebar with `ShellSidebar` and
  * draw its own navigation there, even on a one-page site, and then the page gets the tighter workspace padding.
- * A page can claim a column on the right with `ShellAside`, as wide as the panel it holds, beside the content column, from under the header to the footer. At narrow width the column is the window's width and stacks under the content column.
- * A page draws a bar at the foot of the content column with `ShellBarSlot`, which sticks to the window's foot and rests above the footer.
- * A footer runs under the page, with the copyright at the start and the legal links at the end. Without a sidebar it
- * runs across the bottom. Beside one it runs under the content column only, so the sidebar reaches the bottom of the window.
+ * A page can claim a column on the right with `ShellAside`, as wide as the panel it holds, beside the content column, from under the header. At narrow width the column is the window's width and stacks under the content column.
+ * A page draws a bar at the foot of the content column with `ShellBarSlot`, which sticks to the page frame's foot.
+ * The shell draws no footer: the account menu holds the legal links, see `UserMenu`.
  * The page area draws on `surface`, flush with the frame, and text with no colour of its own takes `text` of the mode,
  * see docs/reference/shell.md#layout.
  * Ant Design components and dayjs follow the locale. At narrow width, below
@@ -132,7 +147,7 @@ export function Shell({
   const { user, failed } = useCurrentUserLoad(tenant)
   const { mode } = useThemeMode()
   const { pathname, state } = useLocation()
-  const { colour, spacing } = useDesignTokens()
+  const { colour, spacing, size } = useDesignTokens()
   // A page that matches no entry, such as a form opened from a table, marks the entry of the address it was opened
   // from, which a link passes in history state, see docs/reference/shell.md#layout.
   const from: unknown = (state as { from?: unknown } | null)?.from
@@ -201,16 +216,21 @@ export function Shell({
   const termsPage = tenant && user?.operatorTerms && !isLicencesPath(pathname) ? user.operatorTerms : null
   // A design-system frame sets --shell-min-height to its own height, so its states fit their card.
   const frame = (
-    <Layout style={{ minHeight: 'var(--shell-min-height, 100vh)' }}>
+    <Layout
+      style={{
+        height: 'var(--shell-min-height, 100dvh)',
+        overflow: 'hidden',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
       <Layout.Header
         style={{
-          position: 'sticky',
-          top: 0,
-          zIndex: 10,
+          flex: 'none',
           display: 'flex',
           alignItems: 'center',
           gap: spacing.sm,
-          height: headerHeight,
+          height: size.bar,
           lineHeight: 'normal',
           paddingInline: spacing.md,
           background: colour.surface,
@@ -269,6 +289,9 @@ export function Shell({
           hidden={!open}
           onKeyDown={closeOnEscape}
           style={{
+            flex: '0 1 auto',
+            minHeight: 0,
+            ...scrollArea,
             padding: spacing.lg,
             background: colour.surface,
             borderBottom: `1px solid ${colour.borderSubtle}`,
@@ -278,7 +301,7 @@ export function Shell({
           {preferences}
         </nav>
       )}
-      <Layout hasSider={sidebar}>
+      <Layout hasSider={sidebar} style={{ flex: 1, minHeight: 0 }}>
         {sidebar && (
           <Layout.Sider
             id="shell-sidebar"
@@ -289,30 +312,36 @@ export function Shell({
             trigger={null}
             style={{ background: colour.surface, borderInlineEnd: `1px solid ${colour.borderSubtle}` }}
           >
-            <nav
-              aria-label={t('shell.navigation.menu')}
-              style={{
-                position: 'sticky',
-                top: headerHeight,
-                maxHeight: `calc(var(--shell-min-height, 100vh) - ${headerHeight}px)`,
-                overflowY: 'auto',
-                // A scroll area stops at its end, so the page does not scroll,
-                // see docs/reference/actions-and-controls.md#scroll-areas.
-                overscrollBehavior: 'contain',
-              }}
-            >
+            <nav aria-label={t('shell.navigation.menu')} style={{ height: '100%', ...scrollArea }}>
               {navigationContent(collapsed)}
             </nav>
           </Layout.Sider>
         )}
-        <Layout>
+        <Layout style={{ minHeight: 0 }}>
           {/* The row always wraps the content and the column, so claiming the column never remounts the page. */}
           {/* At narrow width the row is no sider layout: antd gives a sider layout's content `width: 0`, which would
                   collapse the page in a column, see docs/reference/shell.md#layout. */}
-          <Layout hasSider={!narrow} style={{ minWidth: 0, flexDirection: narrow ? 'column' : undefined }}>
-            <Layout style={{ minWidth: 0 }}>
+          {/* The page's frame scrolls on its own and the window does not, see docs/reference/shell.md#layout: the content
+                  column above narrow width, and at narrow width the row, which holds the stacked side panel as well. */}
+          <Layout
+            hasSider={!narrow}
+            {...(narrow ? frameProps : {})}
+            style={{
+              minWidth: 0,
+              minHeight: 0,
+              flexDirection: narrow ? 'column' : undefined,
+              ...(narrow ? { ...scrollArea, position: 'relative' } : {}),
+            }}
+          >
+            <Layout
+              {...(narrow ? {} : frameProps)}
+              style={{
+                minWidth: 0,
+                ...(narrow ? { flex: '1 0 auto' } : { ...scrollArea, flex: 1, position: 'relative' }),
+              }}
+            >
               {tenant && <ReadOnlyBanner locale={locale} />}
-              <Layout.Content style={{ background: colour.surface, padding: inset }}>
+              <Layout.Content style={{ flex: '1 0 auto', background: colour.surface, padding: inset }}>
                 <ContentInsetContext.Provider value={inset}>
                   <ShellSidebarContext.Provider value={sidebarContext}>
                     <ShellAsideContext.Provider value={asideContext}>
@@ -336,19 +365,23 @@ export function Shell({
                       }
                     : {
                         flex: 'none',
+                        display: 'flex',
+                        flexDirection: 'column',
                         background: colour.surface,
                         borderInlineStart: `1px solid ${colour.borderSubtle}`,
                       }
                 }
               >
-                <div ref={setAsideTarget} style={{ position: 'sticky', top: headerHeight }} />
+                {/* The column is as tall as the row, so a side panel fills it and scrolls, see docs/reference/shell.md#layout. */}
+                <div
+                  ref={setAsideTarget}
+                  style={narrow ? undefined : { flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}
+                />
               </div>
             )}
           </Layout>
-          {sidebar && <ShellFooter legal={legal} />}
         </Layout>
       </Layout>
-      {!sidebar && <ShellFooter legal={legal} />}
     </Layout>
   )
   const content = waiting ? null : termsPage ? (

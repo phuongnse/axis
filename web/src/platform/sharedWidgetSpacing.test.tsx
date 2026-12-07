@@ -28,6 +28,7 @@ import { StartFromField } from './StartFromField'
 import { StepsBar } from './StepsBar'
 import { TermList } from './TermList'
 import { TextProvider } from './TextProvider'
+import { TimeRangePicker } from './TimeRangePicker'
 import { platformCatalog } from '../test/texts'
 
 // The shared rule: a shared widget keeps no space around itself, see docs/reference/shared-widgets.md#the-rule.
@@ -146,6 +147,16 @@ const widgets: Record<string, ReactElement> = {
         { key: 'record', term: 'Parcel', value: 'Laptop' },
         { key: 'owner', term: 'Owner', value: 'Mai' },
       ]}
+    />
+  ),
+  'TimeRangePicker with Custom chosen': (
+    <TimeRangePicker
+      value={{ preset: 'custom', from: '2026-11-30', to: '2026-12-06' }}
+      onChange={onChange}
+      presets={['7d', '30d']}
+      minDate="2026-11-01"
+      maxDate="2026-12-06"
+      locale="en"
     />
   ),
 }

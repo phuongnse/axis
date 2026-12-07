@@ -27,7 +27,7 @@ description are an `AxisFieldGroup` of [label texts](studio.md#label-texts). The
 - **The table.** The fields are the [standard table](tables.md#tables), one row per field,
   in the file's order. An entity's field order is its order everywhere else: the file, the default form
   and the lists that name fields in the entity's field order.
-- **Reordering** _(planned, #5049)_. Each row starts with a handle named Drag to reorder. Dragging it moves the
+- **Reordering**. Each row starts with a handle named Drag to reorder. Dragging it moves the
   row to its place, and the rows between make room. The keyboard uses the same handle: Space picks the row
   up, the arrow keys move it, Space drops it and Escape cancels, as [tables](tables.md#tables)
   say. While a search or a filter hides rows, the handles are off, and their tooltip says "Clear the search
@@ -38,13 +38,13 @@ description are an `AxisFieldGroup` of [label texts](studio.md#label-texts). The
 - **Name.** The Name cell is a real link to the field's drawer, at `&field=<name>`, with the field's layer mark
   beside it. A plain click opens the drawer in place. Ctrl+click opens a new tab, and the address can be copied.
   A field with no name has no address, so its name reads "Unnamed field" as a subtle button that opens the drawer.
-- **Label** _(planned, #5049)_. The Label cell is the label in the author's language, else in English, read from the
+- **Label**. The Label cell is the label in the author's language, else in English, read from the
   draft's texts, so a label put in by Done shows before Save writes it. The dash shows where the field has no
   label. The table has no input.
-- **Columns** _(planned, #5049)_. Its columns are Name, Label, Type, Required, Unique and Source. It has a search, and
-  Add field sits on the table's toolbar, see [tables](tables.md#tables). Add field opens a new field in the side panel, as
+- **Columns**. Its columns are Name, Label, Type, Required, Unique and Source. It has a search, and
+  Add field sits on the table's toolbar, see [tables](tables.md#tables). Add field opens a new field, as
   [the field panel](#field-drawer) says.
-- **Source** _(planned, #5049)_. The Source column shows where a field's value comes from, in the panel's words: Input,
+- **Source**. The Source column shows where a field's value comes from, in the panel's words: Input,
   Computed, Sequence, Creator or Matched. Every field shows one, so a value people enter reads Input and not
   the dash. The column is filtered by the same ways.
 - **Filter.** The table has a Filter on Name, Label, Type, Required and Unique. Name and Label filter as text.
@@ -52,7 +52,7 @@ description are an `AxisFieldGroup` of [label texts](studio.md#label-texts). The
   type does not take the setting counts as empty. The filter lives in the address as `fields.filter`. It only hides
   rows: every row shows on one page with no pager, and an edit to a hidden row stays in the draft. A field whose
   origin is new, one added since the last save, stays shown. The table has no sort or Columns.
-- **Source and Label filters** _(planned, #5049)_. The Filter also has Source, as a choice of its ways, and Label
+- **Source and Label filters**. The Filter also has Source, as a choice of its ways, and Label
   filters as its cell shows it.
 - **Search**. The search box looks in the name and in the label as the Label cell shows it. It lives in
   the address as `fields.search`. It hides rows as the filter does, except that a field added since the last save
@@ -61,7 +61,7 @@ description are an `AxisFieldGroup` of [label texts](studio.md#label-texts). The
   it points to, by its label, as "Reference to Department" or "Child collection of Line item". The name shows only
   where that entity has no label. Enum and every other type read as their name alone, with no count. A reference with
   no target yet reads "Reference to" and the dash in place of the target.
-- **Person** _(planned, #5049)_. A `text` field with `userId` reads Person, in the Type cell and in the Type filter, as the
+- **Person**. A `text` field with `userId` reads Person, in the Type cell and in the Type filter, as the
   [Type list](#settings) says.
 - **The target is a link.** In the Type cell the target's label is a link that opens the entity, and a module's entity
   at its module view. The field's name stays the control that opens the panel.
@@ -82,39 +82,44 @@ A field's settings open in its drawer, titled by the field's name, or "Unnamed f
   [one side panel frame](shell.md#layout). The panel is titled by the field's name, or "Unnamed field" while it has
   none. From the top it holds the migration warning, then the groups General, the type's settings, Value,
   Validations, and Search and privacy, see [the drawer and its groups](#the-drawer-and-its-groups).
-- **Adding** _(planned, #5049)_. Add field opens a new field in the panel, titled "New field". The panel holds a text
+- **Adding.** Add field opens a new field in the panel, titled "New field". The panel holds a text
   field with no name and adds nothing yet. Its action bar holds Cancel and Add field. Add field in the panel puts the
-  field at the end of the table and closes the panel. Cancel and Close add nothing.
-- **Held edits** _(planned, #5049)_. The panel holds what is typed, the settings and the label texts alike, until its
+  field at the end of the table and closes the panel. Cancel and Close add nothing. A new field's inputs have the
+  pointer of the row it will take, the last, and a new field adds nothing to the address.
+- **Held edits.** The panel holds what is typed, the settings and the label texts alike, until its
   main action puts it into the draft: Done for an open field, Add field for a new one. Cancel, Close and opening
-  another item drop what is held, so the page shows none of it. The panel asks first when that would drop typed text.
-  Done and Add field put the edits in the draft, and Save writes them.
+  another item drop what is held, so the page shows none of it. Cancel and Close ask first when that would drop typed
+  text, as [A side panel's actions](shell.md#layout) says. Done and Add field put the edits in the draft, and Save writes them.
 - **Checks** _(planned, #5049)_. Done and Add field check the label and the name before anything goes into the draft.
   The label needs words in at least one language, or the panel shows "Enter a label." under its boxes. The name must
   be there, or "Enter a name." shows. It starts with a letter and has only letters and digits, or "A name starts with
   a letter and has only letters and digits." shows. No other field of the entity may have it, ignoring letter case,
   or "Another field has this name." shows. The pattern is the one in the schema that Studio loads. The panel stays
   open while one is wrong, and the focus goes to the first box in error. Nothing is checked while a person types.
-- **Names follow labels** _(planned, #5049)_. A new field's name follows its label until the name is changed by hand.
+- **Names follow labels.** A new field's name follows its label until the name is changed by hand.
   The label's words lose their marks, "đ" reads as "d", and the words are joined in camel case, so "Ngày giao hàng"
-  becomes `ngayGiaoHang` and "Amount with tax" becomes `amountWithTax`. An existing field keeps its name when its
-  label changes.
-- **Focus.** A focus path, such as a diagnostic's, goes to its own setting. Close returns the focus to the field's
-  name in the table, and a read-only drawer takes the focus itself.
-- **Focus on Label** _(planned, #5049)_. The panel opens with the focus on Label, its first box, whether a field opens
-  from the table, from another item in the open panel, or as a new field. Cancel returns the focus to the field's name
-  in the table, as Close does.
+  becomes `ngayGiaoHang` and "Amount with tax" becomes `amountWithTax`. The words are the label's in the author's
+  language, else in English. An existing field keeps its name when its label changes. A label typed as a text key,
+  as in the module editor, which keeps no label texts, sets no name.
+- **Focus.** A focus path, such as a diagnostic's, goes to its own setting. Done, Cancel and Close close the panel and
+  return the focus to the field's name in the table, and Add field in the panel returns it to the new row's name.
+  Cancel and Close on a new field, which has no row, return it to Add field on the table's toolbar. A read-only panel
+  takes the focus itself.
+- **Focus on Label.** The panel opens with the focus on Label, its first box, whether a field opens
+  from the table, from another item in the open panel, or as a new field.
 - **One panel at a time** _(planned, #5049)_. Opening a field closes a validation's or an index's panel, and the other
   way round.
 - **Address.** The drawer has an address, `&field=<name>`, so Back closes it, Forward reopens it, and a link can open a
-  field. Opening and closing it each add a history entry. Renaming the field renames it in the address with a replace,
-  and a field with no name has no `field`. A name that no field has opens nothing and is dropped from the address with
+  field. Opening and closing it each add a history entry. A rename held in the panel reaches the address when Done puts
+  it: the open entry's `field` is replaced with the new name, and the panel then closes with an entry of its own, so Back
+  reopens the renamed field. A field with no name has no `field`. A name that no field has opens nothing and is dropped from the address with
   a replace, see [route and address](studio.md#route-and-address).
 - **Delete and move.** Delete closes the drawer when it deletes the drawer's own field. When it deletes another field,
   the drawer stays on its field, which moves up a row if it came after the deleted one. Move up and Move down keep the
-  open drawer on its field, at the field's new row. The drawer does not follow its field on Undo, Redo or an edit in
+  open drawer on its field, with its held edits, at the field's new row. The drawer does not follow its field on Undo, Redo or an edit in
   the JSON tab: it stays on its row, and shows as closed when that row is gone.
-- **Read-only.** A read-only designer opens the drawer from the name too, with every input in it off.
+- **Read-only.** A read-only designer opens the panel from the name too, with Close only, no Cancel or Done, and every
+  input in it off.
 
 ### The drawer and its groups
 
@@ -192,7 +197,7 @@ These settings take a control of their own:
 - **Maximum length is the type's**. `maxLength` is the size of the stored text, which a value the server
   sets keeps too, so it is under Text settings, as precision and scale are of a number. Only the checks on an entered
   value are Value's, and they show only for Input.
-- **Label and help text** _(planned, #5049)_. Both are label texts, typed in words in the author's language, with the
+- **Label and help text**. Both are label texts, typed in words in the author's language, with the
   Translations button inside the box, as the entity's own label is. Studio shows words and never a text key, see
   [names](studio-workspace.md#names).
 - **A default has no record in scope,** so its editor offers rules and functions but no field names and
@@ -206,7 +211,7 @@ These settings take a control of their own:
   way's key, stays in the file, hidden. Validate reports it.
 - **Its diagnostic**. The key stays until the author changes the way, and the diagnostic opens the panel at the
   field, with focus on the panel, as the [diagnostics](#diagnostics) rule says for a setting the panel does not show.
-- **Clearing removes the key.** Clearing a field's label, the display field, `maxLength`, `precision`,
+- **Clearing removes the key.** Clearing the display field, `maxLength`, `precision`,
   `scale`, `maxSize`, `accept`, `default`, `min`, `max`, `minLength`, the last
   enum value or the last value label removes the key. Clearing the chosen way's `expression` or `sequence`
   leaves it empty instead, so the field keeps its way, and Validate reports it. Turning `searchable` off and
@@ -219,14 +224,13 @@ an index's fields, and a validation's expression and message. So do the target o
 field of a money field, the chosen way's expression and sequence, and a matched reference's Find by and From,
 which cannot be emptied.
 
-- **Names and labels** _(planned, #5049)_. The name of an index or a validation is typed in its panel and shows the
-  required mark, as do a field's label, a validation's message and an index's fields. A validation's `field` is
-  optional, so it shows no mark. A field's name and type, which the schema requires, show it in the
-  [field panel](#field-drawer).
+- **A validation's names and texts.** The name of a validation is typed in its panel and shows the required mark, as
+  do its expression and its message. A validation's `field` is optional, so it shows no mark.
+- **Index names and fields.** The name of an index is typed in its panel and shows the required mark, as does an index's fields.
+- **A field's label** _(planned, #5049)_. A field's label shows the required mark. A field's name and type, which the
+  schema requires, show it in the [field panel](#field-drawer).
 
 ## Indexes
-
-_(planned, #5049)_
 
 The Indexes section, after Validations, is a table of the entity's `indexes`. Its columns are Name, Fields, by their
 labels in the index's order, and Unique, Yes or No. Rows are ordered by dragging, as [the Fields table](#fields) is,
@@ -242,27 +246,41 @@ ignoring letter case. The errors read "Enter a name.", "A name starts with a let
 and "Another index has this name.". An index needs at least one field, "Pick at least one field.". Each change writes
 the whole `indexes` array, and deleting the last index removes the key.
 
-## Validations
+An index's panel holds its edits until Done, or Add index for a new index, as [the field panel](#field-drawer) does. Cancel and
+Close drop them, and the focus goes to the first box in error after a refused Done. A new index starts with no name and no
+field. A read-only designer shows no Add index, no handle and no row button in the Fields, Validations and Indexes
+tables. An index's name still opens its panel, with every input off and no Cancel or Done.
 
-_(planned, #5049)_
+## Validations
 
 The Validations section is a table of the entity's validations, after Fields. Its columns are Name, Message, in the
 author's language, else in English, and Field, by its label. A validation of the whole record has no field, so its
 Field cell shows the dash. Rows are ordered by dragging, and each row has Move up, Move down and Delete as three icon buttons.
-Empty, it shows the one empty state, "No validations yet.". A name opens the validation's panel at
-`&validation=<name>`.
+Add validation is on the table's toolbar. Empty, it shows the one empty state, "No validations yet.". A name is a
+real link that opens the validation's panel at `&validation=<name>`, in the shell's right column.
 
-The validation's panel holds Name, Validation expression, Message and Field. The expression is in the
-[expression editor](studio.md#expression-editor). The message is typed as label texts, with its Translations button
-inside the box. Field is picked by its label, and its help says "Leave it empty to show the message at the top of the
-form". Add validation opens a new validation in the panel and adds it only by its own Add validation, which needs a
-name and a message. Cancel and Close add nothing.
+The validation's panel holds Name, Validation expression, Message and Field. Its title is the validation's name, or
+"New validation". The expression is in the [expression editor](studio.md#expression-editor). The message is typed as
+label texts, with its Translations button inside the box. Field is picked by its label, and its help says "Leave it
+empty to show the message at the top of the form". The panel holds what is typed until Done, as [the field's panel
+does](#field-drawer), and Done puts it into the draft. Add validation opens a new validation in the panel and adds it
+only by its own Add validation, which needs a name and a message. Cancel and Close add nothing and drop what was
+typed, label texts included. A validation saved with an empty Field has no `field` key.
 
 - **The author names a validation.** A name starts with a letter, has only letters and digits, and is not used by
-  another validation of the entity, ignoring letter case. The errors read "Enter a name.", "A name starts with a letter
-  and has only letters and digits." and "Another validation has this name.". Studio does not make a name for it.
+  another validation of the entity, ignoring letter case. The pattern is the one `entity.schema.json` gives a name. The
+  errors read "Enter a name.", "A name starts with a letter and has only letters and digits." and "Another validation
+  has this name.", and each shows under Name with the focus on it. Studio does not make a name for it.
+- **A validation needs a message.** A message with no words in the author's language, else in English, shows "Enter a
+  message." under Message, and the focus goes to its box.
 - **A validation of the whole record names no field.** Its message shows at the top of the form, and its failure is
   reported at `/values`, see [child rows and validations](record-child-rows-and-validations.md#child-rows-computed-fields-and-validations).
+- **One panel at a time.** Opening a validation's panel closes a field's drawer, and opening a field closes the
+  validation's panel, because the address names at most one open item. Back, Forward and a shared link open and close
+  the panel as they do a field's.
+- **Read-only.** A read-only designer, as for an entity of a module, shows the table with no Add validation, no drag
+  handle and no row buttons. A name still opens the panel, with its inputs off and no Cancel and Done, and its close
+  button closes it.
 
 ## Diagnostics
 
@@ -272,8 +290,12 @@ opens at its input, or at the row when the row does not show the setting.
 - **In a field.** A diagnostic at a setting inside a field, such as `/fields/2/maxLength`, opens that field's
   [drawer](#field-drawer) with focus at the setting. When the drawer does not show the setting, focus goes to the drawer.
 - **In Search and privacy** _(planned, #5049)_. A focus path inside the folded Search and privacy opens that group first.
-- **In a validation or an index** _(planned, #5049)_. A diagnostic inside `/validations/{i}` or `/indexes/{i}` opens that
-  item's panel at the setting, as a field's diagnostic opens its panel.
+- **In a validation.** A diagnostic inside `/validations/{i}`, such as `/validations/1/expression`, opens that
+  validation's [panel](#validations) at the setting with the focus there, as a field's diagnostic opens its drawer. The
+  address of a panel is the validation's name, which cannot tell two validations of one name apart, so `AXC0343` at the
+  name of a validation that an earlier validation has too opens the JSON view at that line instead.
+- **In an index.** A diagnostic inside `/indexes/{i}` opens that index's panel at the setting, as a field's diagnostic opens
+  its panel. `/indexes/1/fields` opens the second index with the focus on Index fields.
 
 ## Migrations
 

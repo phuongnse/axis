@@ -855,6 +855,23 @@ describe('FormWidget', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/e2e/noteform/new')
   })
 
+  it('shows a message of the whole record, keyed at /values, above the first field', async () => {
+    stubFetch({
+      status: 400,
+      body: '{"title":"Invalid","status":400,"errors":{"/values":["A rule of the whole record."]}}',
+    })
+    renderForm()
+
+    submitForm()
+
+    const formError = await screen.findByTestId('form-error')
+    expect(formError).toHaveTextContent('A rule of the whole record.')
+    expect(formError).toHaveFocus()
+    const firstField = screen.getByRole('textbox', { name: 'Headline' })
+    expect(formError.compareDocumentPosition(firstField) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByTestId('field-error-title')).not.toBeInTheDocument()
+  })
+
   it('marks each field in error, focuses the first and takes the mark off when the person types', async () => {
     stubFetch({
       status: 400,

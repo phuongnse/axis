@@ -30,6 +30,9 @@ export interface JsonSchema {
   propertyNames?: JsonSchema
   minimum?: number
   maximum?: number
+  /** The pattern a string matches. */
+  pattern?: string
+  maxLength?: number
   /** Marks a string that holds an expression, which Studio shows in the expression editor. */
   'x-axis-expression'?: boolean
 }
@@ -82,4 +85,16 @@ export function resolveSchema(node: JsonSchema, root: JsonSchema): JsonSchema {
     current = target
   }
   return current
+}
+
+/**
+ * The pattern that a name of an entity's field, validation or index must match, read from the schema Studio loaded so the
+ * pattern is never copied into code, see docs/reference/entity-designer.md#field-drawer and #validations. It is `undefined` when the
+ * schema has none.
+ */
+export function namePatternOf(schema: JsonSchema, list: 'fields' | 'validations' | 'indexes'): RegExp | undefined {
+  const items = schema.properties?.[list]?.items
+  const name = items === undefined ? undefined : resolveSchema(items, schema).properties?.name
+  const pattern = name === undefined ? undefined : resolveSchema(name, schema).pattern
+  return pattern === undefined ? undefined : new RegExp(pattern)
 }

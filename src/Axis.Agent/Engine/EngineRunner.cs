@@ -10,10 +10,12 @@ namespace Axis.Agent.Engine;
 /// The agent host as the runner of NexKit's engine: it carries out one <c>runAgent</c> action and answers the result of protocol 1.1, see
 /// <c>docs/reference/model-bindings.md#the-runner</c>. It runs a model session through the request's binding with the tools of the action's stage and the
 /// draft rules of <see cref="DraftToolPolicy"/>, and checks what a plan or a review stage produced against the plan shape and the review shape. It reads the
-/// action's <c>stage</c>, <c>access</c>, <c>budget</c>, <c>session</c>, <c>changeVersion</c> and <c>diagnose</c>, and its <c>prompt</c> when the caller sets it.
-/// The answer holds <c>output</c>, <c>tokens</c>, <c>seconds</c>, <c>changeVersion</c>, <c>session</c> and at most one of <c>limit</c>, <c>transient</c>,
-/// <c>timedOut</c>, <c>noResult</c> or <c>error</c>. It never holds <c>upToDate</c> or a key. An author's token that ended and a claim that was lost
-/// are not answers: they pass through to the caller.
+/// action's <c>stage</c>, <c>access</c>, <c>budget</c>, <c>session</c>, <c>changeVersion</c> and <c>diagnose</c>, and its <c>prompt</c>. The engine turn sets <c>prompt</c> from the engine's <c>prompt</c> call, see <see cref="EnginePrompts"/>, and a caller that sets none gets the
+/// stage's own first message.
+/// The answer's <see cref="EngineRunnerAnswer.Result"/> holds <c>output</c>, <c>tokens</c>, <c>seconds</c>, <c>changeVersion</c>, <c>session</c> and at most one of
+/// <c>limit</c>, <c>transient</c>, <c>timedOut</c>, <c>noResult</c> or <c>error</c>. It never holds <c>upToDate</c> or a key. Its <c>output</c> is in the result schema that
+/// the action names, built by <see cref="EngineResultShapes"/>, so the engine reads it. Axis's own plan, title and review come back beside it, for the request's plan
+/// and the review's checks. An author's token that ended and a claim that was lost are not answers: they pass through to the caller.
 /// </summary>
 internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings settings, TimeProvider time)
 {
@@ -25,10 +27,10 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
         ["fix"] = "write",
     };
 
-    /// <summary>Runs the action's session and answers the action's result.</summary>
+    /// <summary>Runs the action's session and answers the action's result with Axis's plan, title and review beside it.</summary>
     /// <exception cref="AuthoringTokenEndedException">The author's token ended.</exception>
     /// <exception cref="AuthoringClaimLostException">The host no longer holds the claim.</exception>
-    public async Task<JsonObject> RunAsync(JsonObject action, AuthoringStepContext context, CancellationToken cancellationToken)
+    public async Task<EngineRunnerAnswer> RunAsync(JsonObject action, AuthoringStepContext context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(context);
@@ -38,7 +40,7 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
         var given = Text(action["changeVersion"]);
         var counter = new Counter();
         var outcome = await RunStageAsync(action, context, counter, given, started, cancellationToken);
-        return Answer(outcome, counter, session, given, started);
+        return new EngineRunnerAnswer(Answer(outcome, counter, session, given, started), outcome.Plan, outcome.Title, outcome.Review);
     }
 
     private async Task<Outcome> RunStageAsync(
@@ -177,24 +179,27 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
         {
             case "plan":
                 return proposal is { Plan: { } plan, Title: { } title }
-                    ? Outcome.Done(new JsonObject { ["title"] = title, ["plan"] = plan }, given)
+                    ? Outcome.Done(EngineResultShapes.Plan(plan), given) with { Plan = plan, Title = title }
                     : Outcome.NoResult();
             case "review":
                 return last.Length > 0 && ReviewShape.TryRead(last, checks, out var review, out _)
-                    ? Outcome.Done(review, given)
+                    ? Outcome.Done(EngineResultShapes.Review(review!), given) with { Review = review }
                     : Outcome.NoResult();
             default:
-                return last.Length == 0 ? Outcome.NoResult() : await DoneAsync(context, application, draft, last, cancellationToken);
+                return last.Length == 0
+                    ? Outcome.NoResult()
+                    : await DoneAsync(
+                        context, application, draft, stage == "fix" ? EngineResultShapes.Fix(last) : EngineResultShapes.Implement(last), cancellationToken);
         }
     }
 
     // The version a write stage leaves is the draft's tip, see docs/reference/model-bindings.md#the-runner.
-    private static async Task<Outcome> DoneAsync(AuthoringStepContext context, string application, Guid draft, string output, CancellationToken cancellationToken)
+    private static async Task<Outcome> DoneAsync(AuthoringStepContext context, string application, Guid draft, JsonObject output, CancellationToken cancellationToken)
     {
         var diff = await context.Mcp.ReadToolAsync(
             "diff_draft", new JsonObject { ["application"] = application, ["draft"] = draft.ToString("D") }, cancellationToken);
         return !diff.IsError && Text(diff.StructuredContent?["tip"]) is { Length: > 0 } tip
-            ? Outcome.Done(JsonValue.Create(output), tip)
+            ? Outcome.Done(output, tip)
             : Outcome.Transient("The draft's version could not be read.");
     }
 
@@ -291,7 +296,10 @@ internal sealed class EngineRunner(TenantModelAdapters adapters, AiSettings sett
         bool IsTransient,
         bool IsTimedOut,
         bool IsNoResult,
-        string? ErrorText)
+        string? ErrorText,
+        JsonObject? Plan = null,
+        string? Title = null,
+        JsonObject? Review = null)
     {
         public static Outcome Done(JsonNode? output, string? changeVersion) => new(output, changeVersion, null, false, false, false, null);
 

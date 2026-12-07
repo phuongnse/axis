@@ -675,7 +675,8 @@ function WorkBody({
 /**
  * The body of the Plan item, see docs/reference/ai-authoring-in-studio.md#the-plan: the failure of a request that stopped
  * here, the comments that asked for another plan, oldest first, then what AI is doing while it writes the plan, or the
- * plan's summary with Show the plan or Hide the plan after it. The rest of the plan is open while the plan waits for its
+ * plan's summary with Show the plan or Hide the plan after it, and under the summary the reason of a plan that finds no
+ * change, which has no changes and so no Show the plan, under the heading Why no change is needed. The rest of the plan is open while the plan waits for its
  * author and folded in any other state, until the reader folds it. Open, it shows the plan's groups in the order of
  * docs/reference/ai-authoring-in-studio.md#the-plans-groups, each only when it has something: the questions with their
  * options and the recommended one marked, what changes, the decisions, the risks, the acceptance criteria, the checklist
@@ -738,6 +739,13 @@ function PlanBody({ request, failure }: { request: AuthoringRequest; failure: Re
                 </AxisButton>
               )}
             </Flex>
+            {plan !== null &&
+              plan.noChange?.trim() &&
+              group(
+                'noChange',
+                'shell.studio.aiRequest.plan.noChange',
+                <Typography.Text style={{ whiteSpace: 'pre-wrap' }}>{plan.noChange}</Typography.Text>,
+              )}
             {open && plan !== null && changes.length > 0 && (
               <Flex vertical gap={spacing.md}>
                 {plan.questions.length > 0 &&

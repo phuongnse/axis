@@ -1,5 +1,6 @@
 using Axis.Admin;
 using Axis.Agent;
+using Axis.Agent.Engine;
 using Axis.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
@@ -33,12 +34,20 @@ internal static class AgentTestHost
         };
 
     /// <summary>
+    /// Takes <see cref="OpenRequestMove"/> out of the host, for the <c>services</c> argument of <see cref="Build"/>. Without it the engine turn moves no open request onto
+    /// the engine, see <c>docs/reference/authoring-request-engine.md#moving-open-requests</c>. The tests of the old loop use it, because the loop claims only a request that has no
+    /// state document, and a turn that moved their rows would hand them to the engine. Part of #5899 removes those tests and this method with them.
+    /// </summary>
+    public static void WithoutMove(IServiceCollection services) => services.RemoveAll<OpenRequestMove>();
+
+    /// <summary>
     /// Registers <paramref name="steps"/> in place of the built-in planning step, and the lease and poll interval of <paramref name="options"/>, for
-    /// the <c>services</c> argument of <see cref="Build"/>.
+    /// the <c>services</c> argument of <see cref="Build"/>. It also leaves out the move of open requests, see <see cref="WithoutMove"/>, because the steps are the old loop's.
     /// </summary>
     public static Action<IServiceCollection> Steps(AuthoringLoopOptions options, params IAuthoringStep[] steps) =>
         services =>
         {
+            WithoutMove(services);
             services.RemoveAll<IAuthoringStep>();
             services.AddSingleton(options);
             foreach (var step in steps)

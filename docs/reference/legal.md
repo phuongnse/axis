@@ -30,11 +30,10 @@ in or work.
 
 ## Legal line
 
-The legal line closes every page with the copyright and the legal links.
+The legal line closes every page that signs a person in or up with the copyright and the legal links. The shell has no
+footer, so a signed-in person finds the links in the account menu, see the [account button](shell.md#account-button).
 
-- **One line in two places.** Every page of the identity provider ends in it, under the card and as wide as the card,
-  and so does the shell's footer, see [layout](shell.md#layout).
-- **Under the card** _(planned, #5065)_. The line ends every page that signs a person in or up, under its card: the identity
+- **Under the card**. The line ends every page that signs a person in or up, under its card: the identity
   provider's pages, the sign-up pages and the shell's [sign-in card](shell.md#the-sign-in-card).
 - **The sign-up pages**. Every page of [sign-up](sign-up.md#the-page) ends in the line
   too, in the page's language. Its Privacy, Terms and Licences addresses come from the control plane, see
@@ -68,9 +67,9 @@ Axis lists the licence of everything it ships on a page that anyone can open.
   a file name or `UNKNOWN`, shows as plain text.
 - **On the cell console's host.** The page opens there with or without a session. A signed-in
   operator sees the package versions and the server's version, see [host and route](cell-console.md#host-and-route).
-- **The version Axis runs** _(planned, #5065)_. A signed-in person also sees the server's version on this page, from
+- **The version Axis runs**. A signed-in person also sees the server's version on this page, from
   [`GET /api/about`](shell.md#endpoints), beside Axis's licence and source, as the shell shows no version. An
-  anonymous visitor does not see it, for the same reason.
+  anonymous visitor does not see it, because a version tells an attacker which known weaknesses to try.
 - **Filter on each list.** Each list has its own Filter on Package, Licence and, for a signed-in person, Version,
   kept in the address as `npm.filter` and `nuget.filter`. A filter narrows only its own list, and the search box
   still works alongside it.

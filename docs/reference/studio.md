@@ -31,11 +31,12 @@ opens the same view.
   `&view=publish` the [publish page](#publishing) and `&view=requests&request=<id>` one [AI request's page](ai-authoring-in-studio.md#a-requests-page).
 - **The AI requests table**. `&view=requests` shows the [AI requests](ai-authoring-in-studio.md#the-request-panel) table.
 - **A field.** `&field=<name>` opens a field's [side panel](entity-designer.md#field-drawer) on an entity's page. Opening and
-  closing add a history entry, a rename replaces the name, and a name no field has opens nothing and is dropped.
-- **A validation** _(planned, #5049)_. `&validation=<name>` opens a validation's side panel on an entity's page, and follows
-  the rules of `&field`.
-- **An index** _(planned, #5049)_. `&index=<name>` opens an index's side panel on an entity's page, and follows the rules of
-  `&field`.
+  closing add a history entry, a rename held in the panel replaces the name once Done puts it, and a name no field has opens
+  nothing and is dropped.
+- **A validation.** `&validation=<name>` opens a validation's side panel on an entity's page, and follows the rules of
+  `&field`. The address names at most one open `field`, `validation` or `index`, so opening one closes another's panel.
+- **An index.** `&index=<name>` opens an index's [side panel](entity-designer.md#indexes) on an entity's page, and follows the
+  rules of `&field`.
 - **A list's item** _(planned, #5059)_. `&item=<pointer>`, such as `&item=/modules/0`, opens that item of a
   [list of objects](studio-resource-form.md#lists-of-objects) in the side panel, and follows the rules of `&field`.
 - **A package file at its line.** `&view=packages&package=<id>&file=<path>&line=<n>` opens the file, with `<path>` its
@@ -89,7 +90,7 @@ diagnostics as its kind allows. Where the dialogs open, and which kinds they off
   pointers of its empty references. A Vitest test checks each against its bundled schema, so a schema
   with no starter fails, the manifest, the contract and the layer aside, and every error must be at a
   listed pointer. A server test sends each starter through the create route and checks that its
-  diagnostics are at the listed pointers only.
+  diagnostics are at the listed pointers only, apart from the `AXC0397` warning for a field with no label.
 - **A new text resource** copies every key and text of the default locale of the first site in file
   order, or of `en` when there is no site, so every label still resolves while the author translates.
   Its name is `Texts` and the locale, such as `TextsVi` for `vi` and `TextsPtBr` for `pt-BR`.
@@ -184,7 +185,7 @@ so an author sees what a change or a delete touches. How it shows is in [Used by
 
 - **Opening an entry.** A Used by entry opens the other resource at the path of the reference: the path
   goes into the address, and the editor scrolls to the form field for that path, with nothing
-  highlighted. A path that the form cannot show, such as one inside a map, opens the JSON view. A path
+  highlighted. A path that the form cannot show, such as one inside a map, opens the JSON view at the path's line. A path
   inside an item of a [list of objects](studio-resource-form.md#lists-of-objects) lands on the list that
   holds the item, and the author opens the row to reach the field.
 - **Counts can be stale.** The Used by list loads when its tab opens, and the `usedBy` counts load with
@@ -370,7 +371,7 @@ resource, and Undo steps through it.
   resource's title does, so a table and a picker never name one resource two ways. The label editor's own
   rule, a box in the author's language or else the application's first, is about which language is
   edited, and stays.
-- **Texts held by a side panel** _(planned, #5049)_. Texts typed in a side panel are written into the draft only by the
+- **Texts held by a side panel**. Texts typed in a side panel are written into the draft only by the
   panel's main action, such as Done or Add field. Cancel drops them, so a cancelled new item leaves no text behind.
 
 ## Expression editor

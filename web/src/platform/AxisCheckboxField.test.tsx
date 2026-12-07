@@ -7,10 +7,34 @@ import { designTokensFor } from './designTokens'
 import { requiredMark } from './requiredMark'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
-import { choiceBox, hasFieldError, inputRoot, isRequiredLabel } from '../test/antd'
+import { choiceBox, hasFieldError, inputRoot } from '../test/antd'
 
 const texts = {}
 const catalogs = [{ texts, fallbackTexts: texts }]
+
+function renderOwn(field: React.ReactNode) {
+  return render(
+    <ThemeModeProvider initialMode="light">
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <TextProvider catalogs={catalogs} development={false}>
+          {field}
+        </TextProvider>
+      </ConfigProvider>
+    </ThemeModeProvider>,
+  )
+}
+
+/** The box comes first, its label is the box's own text after it, and its help sits under the label. */
+function expectBoxLabelHelp() {
+  const box = screen.getByRole('checkbox', { name: 'Enabled' })
+  const label = screen.getByText('Enabled')
+  const help = screen.getByText('An inactive item is hidden.')
+  expect(box.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  expect(label.compareDocumentPosition(help) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  // The label is the box's own, so a click on the label ticks the box.
+  expect(label.closest('label')).toBe(box.closest('label'))
+  expect(box).toHaveAccessibleDescription('An inactive item is hidden.')
+}
 
 function renderForm(field: React.ReactNode, finish = vi.fn()) {
   render(
@@ -29,15 +53,36 @@ function renderForm(field: React.ReactNode, finish = vi.fn()) {
 }
 
 describe('AxisCheckboxField', () => {
-  it('draws its label, then its help, then the checkbox, which the label names and the help describes', () => {
+  it('draws its box, then its label on the right of the box, then its help under the label, which describes the box', () => {
     renderForm(<AxisCheckboxField label="Enabled" help="An inactive item is hidden." name="active" />)
 
+    expectBoxLabelHelp()
+  })
+
+  it('draws the box, its label and its help in the same order with no form, as a screen holds its value', () => {
+    renderOwn(
+      <AxisCheckboxField label="Enabled" help="An inactive item is hidden." checked={false} onChange={vi.fn()} />,
+    )
+
+    expectBoxLabelHelp()
+  })
+
+  it('draws a switch with its label above it and its help under the label, before the switch', () => {
+    renderForm(<AxisCheckboxField label="Enabled" help="Turn it on." name="active" kind="switch" />)
+
     const label = screen.getByText('Enabled')
-    const help = screen.getByText('An inactive item is hidden.')
-    const box = screen.getByRole('checkbox', { name: 'Enabled' })
+    const help = screen.getByText('Turn it on.')
+    const toggle = screen.getByRole('switch', { name: 'Enabled' })
     expect(label.compareDocumentPosition(help) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(help.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(box).toHaveAccessibleDescription('An inactive item is hidden.')
+    expect(help.compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('hides the label of a checkbox from the eye and keeps it naming the box', () => {
+    renderOwn(<AxisCheckboxField label="Enabled" help="" checked={false} onChange={vi.fn()} hideLabel />)
+
+    const box = screen.getByRole('checkbox', { name: 'Enabled' })
+    expect(screen.getByText('Enabled')).toHaveStyle({ position: 'absolute', width: '1px' })
+    expect(box.closest('label')).toContainElement(screen.getByText('Enabled'))
   })
 
   it('marks a required field with *, refuses an empty submit and drops the message once the box is ticked', async () => {
@@ -50,8 +95,9 @@ describe('AxisCheckboxField', () => {
       />,
     )
     const box = screen.getByRole('checkbox', { name: 'Enabled' })
-    expect(isRequiredLabel(screen.getByText('Enabled'))).toBe(true)
-    expect(screen.getByText('*')).toBeInTheDocument()
+    // The required mark sits in the box's own label, after its text, so the box names it as the mark.
+    expect(screen.getByRole('checkbox', { name: /Enabled/ })).toBeInTheDocument()
+    expect(box.closest('label')).toContainElement(screen.getByText('*'))
 
     await userEvent.click(screen.getByRole('button', { name: 'Submit' }))
 

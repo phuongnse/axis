@@ -77,17 +77,19 @@ loses no work.
 - **Claimed with a lease.** The agent host claims a request whose state needs work, as the publisher
   claims [publish requests](authoring-publishing.md#lifecycle): it sets `claimed_by` and `claimed_until`, renews
   the lease while it works, and lets it lapse when it stops. A host that dies leaves the request
-  claimable after the lease. The host claims no request that has an engine state document, see
-  [the state document](authoring-request-engine.md#the-state-document). The host claims only a state whose step it has, and a `ready` request only when it asked
+  claimable after the lease. A request that has an engine state document is claimed only by the turn that runs it on the engine,
+  see [events](authoring-request-engine.md#events). Otherwise the host claims only a state whose step it has, and a `ready` request only when it asked
   for auto-accept, has a draft and no `accept` step has finished since its newest `review` step. An `accept` step
   that was interrupted does not count, so it runs again. The claim leaves the application's auto-accept setting to
   `accept_draft`. Every write after the claim is fenced by `claimed_by`, which is new for each claim, so a host that
-  lost its claim, or whose request was dropped, changes nothing and stops working on that request.
+  lost its claim, or whose request was dropped, changes nothing and stops working on that request. The engine's state document is
+  fenced by its revision instead.
 - **Resuming.** Each finished step is committed with the request's next state before the next
   starts. The commit frees the request, and a later turn claims it again. After a restart the next host resumes at the last finished step. It closes the step
   that never finished with the outcome `interrupted`, which keeps its tokens, and runs that step
   again as a new step. A step's tokens are written to its row and to the request as soon as its
-  call ends. A model call that was in flight is made again, and its tokens count again.
+  call ends. For a request that has an engine state document, a session's tokens are written with its step row when its action finishes, and the request's
+  `tokens` come only from the document. A model call that was in flight is made again, and its tokens count again.
 - **Fair use.** The agent host takes the tenants that have claimable requests in turn, as the worker shares its time,
   see [fair share](worker-scheduling.md#fair-share). Each turn claims one request of the tenant and runs one step of it. Every
   tenant has the same share, one step per turn, so one tenant's long request does not hold back another's. A tenant joins
@@ -348,13 +350,16 @@ the checks, an independent review and fix rounds.
 
   ```
   { summary, questions: [{ question, options, recommended }], changes: [text], decisions: [{ decision, reason }],
-    risks: [text], checks: [text], checklist: [{ item, how }], details: [text] }
+    risks: [text], checks: [text], checklist: [{ item, how }], details: [text], noChange: text }
   ```
 
-  `summary` and `changes` are required, and `changes` has at least one text. `title` is not blank and at most 80
+  `summary` is required. `changes` is required and has at least one text, unless the plan has `noChange`, a text that
+  says why no change is needed. `noChange` is not blank. A plan with `noChange` may leave `changes` empty or out, and
+  waits for its author's approval as every plan does. `title` is not blank and at most 80
   characters. A question's `recommended` is the number of one of its `options` counting from 1, or 0 for none. A property that
   the shape does not name is refused. `checklist` has one entry for each item of Axis's checklist, in its order and with the
-  item word for word. A group that the call leaves out is stored as `[]`, so a stored plan has all eight groups.
+  item word for word. A group that the call leaves out is stored as `[]`, so a stored plan has all eight groups, and
+  `noChange` when the call gave it.
   The whole plan is at most 64 KiB. The planning step ends by calling `propose_plan` for its own request, see
   [tools](mcp-server.md#tools). A turn that ends without a valid call has no plan (`noPlan`). The author answers
   `questions` through a change of plan.
@@ -503,7 +508,8 @@ only [publishing](authoring-publishing.md#publishing) does.
   interleave. When an accept succeeds, the publisher moves the `ready` request of that draft to
   `accepted`, sets its `finishedAt`, erases its refresh token and writes an `authoringRequest.accepted`
   audit record, in the transaction that ends the publish request. It keeps the claim of the agent host, so the
-  host's last step still commits, and no step moves an `accepted` request. A failed accept of the author, such as a
+  host's last step still commits, and no step moves an `accepted` request. The agent host's next turn then brings the
+  request's [engine document](authoring-request-engine.md#actions) to `accepted` too, without a second `accept_draft`. A failed accept of the author, such as a
   conflict, leaves the request `ready` with its token, and the author can accept again or drop the request. The
   agent's own failed accept ends as [accepting by the agent](#states) says.
 - **All or nothing.** The publisher checks that every resource and package file the draft read or changed still has the

@@ -734,6 +734,49 @@ const errorAnswers: StateAnswers = {
   },
 }
 
+/**
+ * Problems of a folder with many entities, one for each of its first entities, each with a code that
+ * docs/reference/diagnostic-codes-resources.md lists, so the Problems panel holds more problems than it shows at once.
+ * AXC0022 is retired, so it is skipped.
+ */
+const manyProblemCodes: [code: string, message: string][] = [
+  ['AXC0011', 'Another field of the same entity already uses this name.'],
+  ['AXC0012', 'A reference target names no loaded entity.'],
+  ['AXC0013', 'A field property does not fit the field type.'],
+  ['AXC0014', 'A field lacks a property its type needs.'],
+  ['AXC0015', 'A table column has no field and no migration covers it.'],
+  ['AXC0016', 'A field changed in a way its existing column cannot follow.'],
+  ['AXC0017', 'An entity provisioned for the application is missing from it.'],
+  ['AXC0018', "The entity's id is already provisioned for another application."],
+  ['AXC0019', 'The application folder could not be listed.'],
+  ['AXC0020', "The application's name is active for another application."],
+  ['AXC0021', "A widget's entity names no loaded entity."],
+  ['AXC0023', 'A navigation entry names no loaded page.'],
+  ['AXC0024', 'A site path is reserved or already used by another site.'],
+  ['AXC0025', "A site's default locale is not one of its available locales."],
+  ['AXC0026', 'Another text resource already holds this locale.'],
+  ['AXC0027', 'A text key that another locale has is missing from this locale.'],
+  ['AXC0028', 'No locale has the text key of this label.'],
+  ['AXC0029', "The entity's display field names no required text field."],
+  ['AXC0030', "A reference's target entity has no display field."],
+  ['AXC0031', 'A site path is active for another application.'],
+  ['AXC0032', "A seed's entity names no loaded entity."],
+  ['AXC0033', 'A seed value is one the record API would reject.'],
+  ['AXC0034', 'An earlier seed record already uses this record id.'],
+  ['AXC0039', 'The child entity is already owned by another child collection.'],
+]
+
+export const manyProblemsDiagnostics: StudioDiagnostic[] = manyProblemCodes.map(([code, message], index) => ({
+  code,
+  severity: 'error',
+  message,
+  file: `entities/Entity${index + 1}.json`,
+  path: '/fields',
+  resourceId: id(firstEntityId + index),
+}))
+
+const manyProblemsAnswers: StateAnswers = { diagnostics: manyProblemsDiagnostics, releases: typicalReleases }
+
 const unpublishedAnswers: StateAnswers = {
   diagnostics: [],
   releases: { active: null, folderContentHash: 'n1', items: [], changes: null, partChanges: null },
@@ -1243,6 +1286,7 @@ export const studioFixtures = {
   loading: { [appsPath]: () => new Promise<never>(() => {}) },
   failed: { [appsPath]: () => new Response(null, { status: 500 }) },
   manyRows: workspaceRoutes(manyFolder),
+  manyProblems: workspaceRoutes(manyFolder, manyProblemsAnswers),
   longNames: workspaceRoutes(longFolder),
   withErrors: workspaceRoutes(typicalFolder, errorAnswers),
   newApplication: workspaceRoutes(newFolder, unpublishedAnswers),

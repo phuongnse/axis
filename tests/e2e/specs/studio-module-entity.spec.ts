@@ -10,7 +10,7 @@ import { e2eApp, leaveRequests } from "../server-settings";
 import { useSession } from "../sessions";
 import {
   addEntityField,
-  closeEntityField,
+  doneEntityField,
   openKind,
   openModuleResource,
 } from "../studio-resources";
@@ -63,11 +63,16 @@ test.describe("Studio edits a module entity as a layer", () => {
     await expect(page.getByTestId("studio-save")).toBeDisabled();
 
     await addEntityField(page, 5);
+    // The module editor keeps no label texts, so the label is a key, and a key of the module's own texts passes.
+    await page
+      .getByTestId("studio-field-/fields/5/label")
+      .getByRole("textbox")
+      .fill("organization.department.name");
     await page
       .getByTestId("studio-field-/fields/5/name")
       .getByRole("textbox")
       .fill("costCentre");
-    await closeEntityField(page);
+    await doneEntityField(page);
     await page.getByTestId("studio-save").click();
 
     await expect(page.getByTestId("studio-saved")).toBeVisible();
@@ -101,11 +106,16 @@ test.describe("Studio edits a module entity as a layer", () => {
     await expect(page.getByTestId("studio-entity-designer")).toBeVisible();
 
     await addEntityField(page, 5);
+    // The module editor keeps no label texts, so the label is a key, and a key of the module's own texts passes.
+    await page
+      .getByTestId("studio-field-/fields/5/label")
+      .getByRole("textbox")
+      .fill("organization.department.name");
     await page
       .getByTestId("studio-field-/fields/5/name")
       .getByRole("textbox")
       .fill("costCentre");
-    await closeEntityField(page);
+    await doneEntityField(page);
     await page.getByTestId("studio-save").click();
 
     await expect(page.getByTestId("studio-saved")).toBeVisible();

@@ -74,7 +74,8 @@ component holds a number of its own.
 - **Type, spacing and radius.** Type has the body and code fonts and the font size, spacing runs from `spacing-xs` to
   `spacing-xl`, and radius has the base radius.
 - **Sizes.** The size group holds `bar`, the height of the shell's header, a page's band and Studio's application row,
-  `smallControl`, a small icon button and the line of text beside it, `tableRow`, a table's row and header, and
+  `smallControl`, a small icon button and the line of text beside it, `inputLine`, the 22 px line an input's text
+  holds, so an icon inside an input is as tall as it, `tableRow`, a table's row and header, and
   `sidePanel`, the width a side panel opens at until a person sets one and its least width, see [layout](shell.md#layout).
   It also holds `chevron`, the 12 px icon size that every chevron draws at, and `menu`, the least width of a dropdown
   menu, see [menus](actions-and-controls.md#menus).
@@ -539,14 +540,13 @@ below answers `200`.
 
 - **A data router.** The SPA uses `createBrowserRouter`, so `useBlocker` guards Back and Forward with
   [Leave without saving?](studio.md#editor).
-- **Scroll restoration.** `<ScrollRestoration>` returns a person to where they were when they go Back or Forward, and
-  a new address opens at the top. A change that stays on the same page keeps the position: a table's search, filter,
-  sort, page or page size, or a tab. Pages load their rows after they open, so after Back the page keeps the height it
-  had until its content is that tall again, and the position still fits.
-- **Scroll kept in the page's frame** _(planned, #5065)_. The page's frame, not the window, keeps its scroll position for each
-  history entry. A new address opens at the top of the frame, and Back and Forward bring the frame back to where the
-  person left it.
-- **A time range in the address** _(planned, #5885)_. A screen with a `TimeRangePicker` keeps the chosen span in the
+- **Scroll restoration.** `PageScroll` keeps the scroll position of the page's frame, `[data-shell-scroll]`, for each
+  history entry, in memory, because the window does not scroll, see [layout](shell.md#layout). Back and Forward return a
+  person to where they were, and a new address opens at the top of the frame, a reload too. A change that stays on the
+  same page keeps the position, by `preventScrollReset`: a table's search, filter, sort, page or page size, or a tab.
+  Pages load their rows after they open, so after Back the frame's content keeps the height it had until it is that
+  tall again, and the position still fits.
+- **A time range in the address**. A screen with a `TimeRangePicker` keeps the chosen span in the
   query as `?range=<preset>` or `?from=YYYY-MM-DD&to=YYYY-MM-DD`, under its `prefix` when it has one. The query stays
   empty while the default preset is chosen. A value that is not valid, or that falls outside the bounds, is corrected
   in place. The correction replaces the history entry and keeps the scroll position. A person's change adds a history

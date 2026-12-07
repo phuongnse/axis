@@ -9,6 +9,16 @@ function camelCase(text: string): string {
 }
 
 /**
+ * A field's name made from its label: the marks are removed, "đ" reads as "d", and the words are joined in camel case, so
+ * "Ngày giao hàng" gives `ngayGiaoHang`, see docs/reference/entity-designer.md#field-drawer. Each word is lower-cased
+ * first, so "VAT rate" gives `vatRate`. A label with no words gives ''.
+ */
+export function nameFromLabel(label: string): string {
+  const plain = label.normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd').replaceAll('Đ', 'D').toLowerCase()
+  return camelCase(plain.split(/[^\p{L}\p{N}]+/u).join(' '))
+}
+
+/**
  * A text key for the label at `pointer`, which ends with `/textKey`. It is the kind's folder, the resource's name and
  * the path to the label, such as `pages.myTasks.title`. The folder is the first segment of `file`, and the manifest at
  * the root is `application`. A number follows the key while `taken` holds it.

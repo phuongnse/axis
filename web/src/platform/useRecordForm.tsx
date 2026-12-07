@@ -1,18 +1,9 @@
 import { CloseOutlined, SearchOutlined } from '@ant-design/icons'
 import { Form, Input, Space } from 'antd'
-import {
-  Fragment,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type ReactNode,
-} from 'react'
+import { Fragment, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { AxisAlert } from './AxisAlert'
 import { AxisButton } from './AxisButton'
+import { FieldHelp } from './AxisField'
 import { ChildCollectionTable } from './ChildCollectionTable'
 import { ColumnGrid, ColumnGridCell } from './ColumnGrid'
 import { NotSet } from './EmptyValue'
@@ -462,16 +453,11 @@ export function useRecordForm(
   const labelText = (field: FieldMetadata) => (
     <span style={{ fontWeight: 500, color: colour.textMuted }}>{labelOf(field)}</span>
   )
-  const helpText = (text: string, id: string | undefined, style?: CSSProperties) => (
-    <div id={id} style={{ fontSize: 12, lineHeight: '20px', color: colour.textMuted, ...style }}>
-      {text}
-    </div>
-  )
   // An editable child collection's label, required mark and help, on the left of its table's toolbar.
   const toolbarTitle = (field: FieldMetadata, required: boolean, helpId: string | undefined) => (
     <div>
       <div>{requiredMark(labelText(field), { required })}</div>
-      {field.helpKey && helpText(t(field.helpKey), helpId)}
+      {field.helpKey && <FieldHelp id={helpId}>{t(field.helpKey)}</FieldHelp>}
     </div>
   )
 
@@ -702,10 +688,12 @@ export function useRecordForm(
                     )
                   }
                 >
-                  {field.helpKey &&
-                    !onToolbar &&
+                  {field.helpKey && !onToolbar && (
                     // The label has Ant Design's 8px padding below it, so this pulls the help 4px under it.
-                    helpText(t(field.helpKey), helpId, { marginTop: -4, marginBottom: spacing.xs })}
+                    <FieldHelp id={helpId} style={{ marginTop: -4, marginBottom: spacing.xs }}>
+                      {t(field.helpKey)}
+                    </FieldHelp>
+                  )}
                   {asking ? <div onBlur={() => leave(field.name)}>{control}</div> : control}
                 </Form.Item>
               )
@@ -757,7 +745,7 @@ export function useRecordForm(
   )
 
   // Each refusal sets a new list of errors, so a repeated refusal scrolls and focuses again. The error is
-  // centred, because the shell's sticky header would cover it at the top of the window.
+  // centred, because a band held at the top of the page's frame would cover it at the top.
   useEffect(() => {
     if (formErrors.length === 0) {
       return

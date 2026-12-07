@@ -4,6 +4,7 @@ import type { FilterGroup } from './tableFilterModel'
 import {
   columnsChoice,
   ownEntries,
+  ownQueryEntries,
   parseTableQuery,
   recordQuery,
   shownColumns,
@@ -132,6 +133,18 @@ describe('ownEntries', () => {
 
     expect(ownEntries(current, [], 'deadLetters.')).toBe('deadLetters.page=2&deadLetters.filter=b')
     expect(ownEntries(current, ['p'])).toBe('filter=a&page=3&p=v')
+  })
+})
+
+describe('ownQueryEntries', () => {
+  const current = new URLSearchParams('range=7d&deadLetters.page=2&x=1&usage.range=30d&usage.from=2026-01-01&from=a')
+
+  it('keeps only the listed names under the prefix, in address order', () => {
+    expect(ownQueryEntries(current, ['from', 'range'], 'usage.')).toBe('usage.range=30d&usage.from=2026-01-01')
+  })
+
+  it('keeps only the listed names without a prefix, in address order', () => {
+    expect(ownQueryEntries(current, ['from', 'range'])).toBe('range=7d&from=a')
   })
 })
 

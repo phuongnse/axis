@@ -20,7 +20,7 @@ public sealed class AuthoringRequestEngineStateTests(PostgreSqlFixture database)
     [Fact]
     public async Task A_document_is_stored_from_revision_0_and_read_back_and_a_stale_write_changes_nothing()
     {
-        await using var host = await StartAsync();
+        await using var host = await BuildAsync();
         var id = await InsertRequestAsync(host.ConnectionString);
 
         var first = await host.Store.ReadEngineStateAsync("a", id, CancellationToken);
@@ -45,7 +45,7 @@ public sealed class AuthoringRequestEngineStateTests(PostgreSqlFixture database)
     [Fact]
     public async Task An_oversized_or_invalid_document_is_refused_and_the_stored_document_and_revision_stay()
     {
-        await using var host = await StartAsync();
+        await using var host = await BuildAsync();
         var id = await InsertRequestAsync(host.ConnectionString);
         Assert.True(await host.Store.WriteEngineStateAsync("a", id, 0, """{"state":"working"}""", CancellationToken));
         var before = await host.Store.ReadEngineStateAsync("a", id, CancellationToken);
@@ -60,7 +60,7 @@ public sealed class AuthoringRequestEngineStateTests(PostgreSqlFixture database)
     [Fact]
     public async Task A_write_or_read_for_an_unknown_request_changes_nothing_and_finds_nothing()
     {
-        await using var host = await StartAsync();
+        await using var host = await BuildAsync();
 
         Assert.False(await host.Store.WriteEngineStateAsync("a", Guid.NewGuid(), 0, """{"state":"working"}""", CancellationToken));
         Assert.Null(await host.Store.ReadEngineStateAsync("a", Guid.NewGuid(), CancellationToken));
@@ -69,7 +69,7 @@ public sealed class AuthoringRequestEngineStateTests(PostgreSqlFixture database)
     [Fact]
     public async Task Of_two_writes_from_the_same_revision_that_wait_on_the_row_exactly_one_wins()
     {
-        await using var host = await StartAsync();
+        await using var host = await BuildAsync();
         var id = await InsertRequestAsync(host.ConnectionString);
         var superuser = await PostgreSqlServer.SuperuserConnectionStringAsync(host.ConnectionString);
 
@@ -107,7 +107,7 @@ public sealed class AuthoringRequestEngineStateTests(PostgreSqlFixture database)
     [Fact]
     public async Task A_commit_writes_the_document_the_derived_columns_and_the_step_rows_together()
     {
-        await using var host = await StartAsync();
+        await using var host = await BuildAsync();
         var id = await InsertRequestAsync(host.ConnectionString);
         var steps = new[]
         {
@@ -115,7 +115,7 @@ public sealed class AuthoringRequestEngineStateTests(PostgreSqlFixture database)
             new EngineStepRow("check", Finished: false),
         };
 
-        var committed = await host.Store.CommitEngineAnswerAsync("a", id, 0, Document("fixing", rounds: 2, input: 100, cached: 5, output: 20), steps, CancellationToken);
+        var committed = await host.Store.CommitEngineAnswerAsync("a", id, 0, Document("fixing", rounds: 2, input: 100, cached: 5, output: 20), steps, cancellationToken: CancellationToken);
 
         Assert.True(committed);
         var stored = await host.Store.ReadEngineStateAsync("a", id, CancellationToken);
@@ -134,43 +134,64 @@ public sealed class AuthoringRequestEngineStateTests(PostgreSqlFixture database)
     [Fact]
     public async Task A_commit_from_a_stale_revision_changes_no_document_column_or_step_row()
     {
-        await using var host = await StartAsync();
+        await using var host = await BuildAsync();
         var id = await InsertRequestAsync(host.ConnectionString);
-        Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, 0, Document("working", rounds: 0, input: 10), [new EngineStepRow("work")], CancellationToken));
+        Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, 0, Document("working", rounds: 0, input: 10), [new EngineStepRow("work")], cancellationToken: CancellationToken));
         var before = await host.Store.ReadEngineStateAsync("a", id, CancellationToken);
         var columns = await ColumnsAsync(host.ConnectionString, id);
         var steps = await StepsAsync(host.ConnectionString, id);
 
-        var stale = await host.Store.CommitEngineAnswerAsync("a", id, 0, Document("failed", rounds: 3, input: 999), [new EngineStepRow("check")], CancellationToken);
+        var stale = await host.Store.CommitEngineAnswerAsync("a", id, 0, Document("failed", rounds: 3, input: 999), [new EngineStepRow("check")], cancellationToken: CancellationToken);
 
         Assert.False(stale);
         Assert.Equal(before, await host.Store.ReadEngineStateAsync("a", id, CancellationToken));
         Assert.Equal(columns, await ColumnsAsync(host.ConnectionString, id));
         Assert.Equal(steps, await StepsAsync(host.ConnectionString, id));
-        Assert.False(await host.Store.CommitEngineAnswerAsync("a", Guid.NewGuid(), 0, Document("working"), [new EngineStepRow("work")], CancellationToken));
+        Assert.False(await host.Store.CommitEngineAnswerAsync("a", Guid.NewGuid(), 0, Document("working"), [new EngineStepRow("work")], cancellationToken: CancellationToken));
     }
 
     [Fact]
     public async Task A_commit_that_ends_in_noChange_sets_finished_at_and_erases_the_refresh_token()
     {
-        await using var host = await StartAsync();
+        await using var host = await BuildAsync();
         var id = await InsertRequestAsync(host.ConnectionString);
         await PostgreSqlServer.AdminScalarAsync(host.ConnectionString, $"UPDATE axis.authoring_requests SET refresh_token = decode('0102', 'hex') WHERE id = '{id}'", CancellationToken);
         Assert.Equal("planning|true|false", await EndColumnsAsync(host.ConnectionString, id));
 
         // A commit that does not end the request keeps the token.
-        Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, 0, Document("working"), [], CancellationToken));
+        Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, 0, Document("working"), [], cancellationToken: CancellationToken));
         Assert.Equal("working|true|false", await EndColumnsAsync(host.ConnectionString, id));
 
-        Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, 1, Document("noChange"), [new EngineStepRow("plan", Outcome: "noChange")], CancellationToken));
+        Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, 1, Document("noChange"), [new EngineStepRow("plan", Outcome: "noChange")], cancellationToken: CancellationToken));
 
         Assert.Equal("noChange|false|true", await EndColumnsAsync(host.ConnectionString, id));
     }
 
     [Fact]
+    public async Task A_commit_of_a_document_that_has_not_ended_to_an_accepted_request_keeps_it_accepted_with_its_first_finished_at_and_no_token()
+    {
+        await using var host = await BuildAsync();
+        var id = await InsertRequestAsync(host.ConnectionString);
+        await PostgreSqlServer.AdminScalarAsync(host.ConnectionString, $"UPDATE axis.authoring_requests SET refresh_token = decode('0102', 'hex') WHERE id = '{id}'", CancellationToken);
+        Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, 0, Document("accepted"), [], cancellationToken: CancellationToken));
+        Assert.Equal("accepted|false|true", await EndColumnsAsync(host.ConnectionString, id));
+        var finished = await ScalarTextAsync(host.ConnectionString, $"SELECT finished_at::text FROM axis.authoring_requests WHERE id = '{id}'");
+
+        // The document moves on to states that have not ended, one commit at a time. The request stays accepted, because no step moves an accepted request.
+        Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, 1, Document("ready", rounds: 1, input: 7), [], cancellationToken: CancellationToken));
+        Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, 2, Document("accepting", rounds: 1, input: 7), [new EngineStepRow("accept", Outcome: "accepted")], cancellationToken: CancellationToken));
+
+        Assert.Equal("accepted|false|true", await EndColumnsAsync(host.ConnectionString, id));
+        Assert.Equal(finished, await ScalarTextAsync(host.ConnectionString, $"SELECT finished_at::text FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("accepting|3", await ScalarTextAsync(host.ConnectionString, $"SELECT (engine_state->>'state') || '|' || engine_revision FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("1|7", await ScalarTextAsync(host.ConnectionString, $"SELECT round || '|' || tokens FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("1|accept|accepted|||true|false", await StepsAsync(host.ConnectionString, id));
+    }
+
+    [Fact]
     public async Task A_commit_of_a_document_the_columns_cannot_come_from_throws_and_writes_nothing()
     {
-        await using var host = await StartAsync();
+        await using var host = await BuildAsync();
         var id = await InsertRequestAsync(host.ConnectionString);
         var step = new[] { new EngineStepRow("work") };
 
@@ -183,7 +204,7 @@ public sealed class AuthoringRequestEngineStateTests(PostgreSqlFixture database)
             """{"state":"working","rounds":{"started":0},"used":{"tokens":{"input":0,"cached":0}}}""",
         })
         {
-            await Assert.ThrowsAsync<ArgumentException>(() => host.Store.CommitEngineAnswerAsync("a", id, 0, document, step, CancellationToken));
+            await Assert.ThrowsAsync<ArgumentException>(() => host.Store.CommitEngineAnswerAsync("a", id, 0, document, step, cancellationToken: CancellationToken));
         }
 
         Assert.Equal(new AuthoringRequestEngineState(null, 0), await host.Store.ReadEngineStateAsync("a", id, CancellationToken));
@@ -194,7 +215,7 @@ public sealed class AuthoringRequestEngineStateTests(PostgreSqlFixture database)
     [Fact]
     public async Task The_old_loop_neither_lists_nor_claims_a_request_that_has_a_document_and_still_claims_one_without()
     {
-        await using var host = await StartAsync();
+        await using var host = await BuildAsync();
         var withDocument = await InsertRequestAsync(host.ConnectionString);
         var without = await InsertRequestAsync(host.ConnectionString);
         // The request with a document is the older one, so only the gate keeps it from being claimed first.
@@ -239,7 +260,7 @@ public sealed class AuthoringRequestEngineStateTests(PostgreSqlFixture database)
     private static async Task<string> ScalarTextAsync(string connectionString, string sql) =>
         (string)(await PostgreSqlServer.AdminScalarAsync(connectionString, sql, CancellationToken))!;
 
-    private async Task<TestHost> StartAsync()
+    private async Task<TestHost> BuildAsync()
     {
         var connectionString = await database.CreateDatabaseAsync("engine_state", CancellationToken);
         await DataDatabaseFixture.MigrateTenantAsync(connectionString, CancellationToken);
@@ -251,9 +272,8 @@ public sealed class AuthoringRequestEngineStateTests(PostgreSqlFixture database)
                 ["Tenants:a:ConnectionString"] = PostgreSqlServer.RuntimeConnectionString(connectionString),
             },
             new LogCollector(),
-            // The built-in planning step would claim the planning rows these tests insert, so they run with no step.
+            // The host is not started, so no turn moves or claims the planning rows these tests insert. It runs with no step all the same.
             services => services.RemoveAll<IAuthoringStep>());
-        await app.StartAsync(CancellationToken);
         return new TestHost(app, connectionString);
     }
 

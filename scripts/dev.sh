@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs Axis locally: PostgreSQL, Keycloak, Mailpit and the purchasing system stub in Docker, the server
+# Runs Axis locally: PostgreSQL, Keycloak, Mailpit, NexKit's engine and the purchasing system stub in Docker, the server
 # and the worker under dotnet watch, the publisher, the agent host, the Node.js package host and the SPA on Vite, in one terminal. The server starts once
 # PostgreSQL accepts connections, Keycloak's development realm answers and the stub answers. The
 # server signs people in through that realm at /api/auth/sign-in. Before the server starts, this script adds the axis first
@@ -13,8 +13,8 @@
 # publisher runs the publish requests of Studio. A change to a JSON file
 # in an application folder that the server activates at startup restarts the server, so that it
 # activates the edited configuration. The worker, the publisher, the agent host, the Node.js package host and the SPA keep running. Ctrl+C
-# stops the server, the worker, the publisher, the agent host, the Node.js package host and the SPA. PostgreSQL, Keycloak, Mailpit and the purchasing
-# system stub keep running.
+# stops the server, the worker, the publisher, the agent host, the Node.js package host and the SPA. PostgreSQL, Keycloak, Mailpit, NexKit's
+# engine and the purchasing system stub keep running.
 # Mailpit is a local mail server that keeps every email. The worker sends its emails to it, and they can be read on
 # its web page. This script sets Email__Smtp__Host, Email__Smtp__Port, Email__Smtp__UseTls and Email__From for the
 # worker's process only, and an exported Email__* setting replaces each one, to try a real mail server.
@@ -29,8 +29,11 @@
 # through appsettings.Development.json.
 # The agent host runs from the built Axis.Agent.dll, not under dotnet watch, so a change to its code needs a
 # restart of this script. It starts at once and waits for nothing, because it does no database work yet. With
-# no Ai settings it runs idle. It serves its health endpoints on http://127.0.0.1:5209, and
-# AXIS_AGENT_HEALTH_PORT moves that port. An exported Health__Urls moves only the worker's address.
+# no Ai settings but the engine's address it runs idle. It serves its health endpoints on http://127.0.0.1:5209, and
+# AXIS_AGENT_HEALTH_PORT moves that port.
+# NexKit's engine runs from the engine service of compose.yaml, which compose.dev.yaml publishes on 127.0.0.1:5210 so that the server
+# and the agent host on the host reach it. AXIS_ENGINE_PORT moves that port. Both get its address as Ai__EngineUrl, see
+# docs/reference/model-bindings.md#bindings. An exported Health__Urls moves only the worker's address.
 # The Node.js package host runs from the built Axis.PackageHost.dll, whose build output holds the Node.js runner, and reads
 # the packages in artifacts/extensions. It listens on 127.0.0.1:5310 only, because the runner protocol has no
 # authentication, and AXIS_PACKAGE_HOST_NODE_PORT moves that port. The worker sends its `node` calls to it through
@@ -53,8 +56,8 @@
 # applications under applications are installed into artifacts/templates, which the server reads through
 # Templates:Path, and a template change needs a restart too.
 # AXIS_POSTGRES_PORT, AXIS_KEYCLOAK_PORT, AXIS_PURCHASING_PORT, AXIS_MAILPIT_SMTP_PORT,
-# AXIS_MAILPIT_WEB_PORT, AXIS_SERVER_PORT, AXIS_WEB_PORT, AXIS_AGENT_HEALTH_PORT and AXIS_PACKAGE_HOST_NODE_PORT
-# move the ports (5432, 8080, 5207, 1025, 8025, 5206, 5173, 5209, 5310).
+# AXIS_MAILPIT_WEB_PORT, AXIS_SERVER_PORT, AXIS_WEB_PORT, AXIS_AGENT_HEALTH_PORT, AXIS_PACKAGE_HOST_NODE_PORT and AXIS_ENGINE_PORT
+# move the ports (5432, 8080, 5207, 1025, 8025, 5206, 5173, 5209, 5310, 5210).
 # Works with the bash 3.2 that ships with macOS.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -68,6 +71,7 @@ server_port="${AXIS_SERVER_PORT:-5206}"
 web_port="${AXIS_WEB_PORT:-5173}"
 agent_health_port="${AXIS_AGENT_HEALTH_PORT:-5209}"
 package_host_port="${AXIS_PACKAGE_HOST_NODE_PORT:-5310}"
+engine_port="${AXIS_ENGINE_PORT:-5210}"
 studio_apps="${Studio__ApplicationsPath:-$PWD/artifacts/studio-apps}"
 
 log() { printf '[dev] %s\n' "$*"; }
@@ -112,11 +116,12 @@ done
 node scripts/write-licences.mjs
 
 # The health checks make --wait return once PostgreSQL accepts connections, the realm answers
-# and the purchasing system stub and Mailpit answer. --build rebuilds the stub's image when it changed.
-log "Starting PostgreSQL on port $postgres_port, Keycloak on port $keycloak_port, Mailpit on ports $mailpit_smtp_port and $mailpit_web_port and the purchasing system stub on port $purchasing_port"
+# and the purchasing system stub and Mailpit answer. --build rebuilds the stub's image when it changed. NexKit's engine has no health
+# check, because its image has no curl, so --wait returns once it runs. compose.dev.yaml publishes its port on 127.0.0.1.
+log "Starting PostgreSQL on port $postgres_port, Keycloak on port $keycloak_port, Mailpit on ports $mailpit_smtp_port and $mailpit_web_port, NexKit's engine on port $engine_port and the purchasing system stub on port $purchasing_port"
 AXIS_POSTGRES_PORT="$postgres_port" AXIS_KEYCLOAK_PORT="$keycloak_port" AXIS_PURCHASING_PORT="$purchasing_port" \
-  AXIS_MAILPIT_SMTP_PORT="$mailpit_smtp_port" AXIS_MAILPIT_WEB_PORT="$mailpit_web_port" \
-  docker compose up -d --build --wait --wait-timeout 180 postgres keycloak purchasing mailpit
+  AXIS_MAILPIT_SMTP_PORT="$mailpit_smtp_port" AXIS_MAILPIT_WEB_PORT="$mailpit_web_port" AXIS_ENGINE_PORT="$engine_port" \
+  docker compose -f compose.yaml -f compose.dev.yaml up -d --build --wait --wait-timeout 180 postgres keycloak purchasing mailpit engine
 
 # The realm sync names the axis first login flow on every brokered provider, and the import of axis-realm.json cannot
 # hold it. A Keycloak container that this script reuses gets the flow here too, and a realm that has it is not changed.
@@ -165,6 +170,9 @@ legal_env=(
   "Tenants__default__Legal__TermsVersion=1"
 )
 server_env+=("${legal_env[@]}")
+# Studio's routes call NexKit's engine at this address. Only the server and the agent host read it.
+engine_url="http://127.0.0.1:$engine_port"
+server_env+=("Ai__EngineUrl=$engine_url")
 
 # Job control leaves SIGINT enabled for the background processes. Without it, a
 # non-interactive bash starts them with SIGINT ignored. The jobs are disowned so that bash
@@ -298,8 +306,9 @@ web=$!
 disown "$web" 2>/dev/null || true
 
 # The agent host does no database work while AI authoring is off, which is how it starts here, so it does not wait for the
-# server. The explicit Health__Urls wins over an exported one, which is for the worker.
-(exec env DOTNET_ENVIRONMENT=Development Health__Urls="http://127.0.0.1:$agent_health_port" \
+# server. The explicit Health__Urls wins over an exported one, which is for the worker. The engine's address alone does not turn AI
+# authoring on.
+(exec env DOTNET_ENVIRONMENT=Development Health__Urls="http://127.0.0.1:$agent_health_port" Ai__EngineUrl="$engine_url" \
   dotnet "$PWD/src/Axis.Agent/bin/Debug/net10.0/Axis.Agent.dll") \
   </dev/null > >(prefix agent) 2>&1 &
 agent=$!
@@ -312,7 +321,7 @@ disown "$agent" 2>/dev/null || true
 package_host=$!
 disown "$package_host" 2>/dev/null || true
 
-log "Server on http://localhost:$server_port, preview on http://preview.localhost:$server_port, SPA on http://localhost:$web_port (preview on http://preview.localhost:$web_port), Keycloak on http://localhost:$keycloak_port, purchasing system stub on http://localhost:$purchasing_port, Mailpit on http://localhost:$mailpit_web_port, agent host health on http://127.0.0.1:$agent_health_port, Node.js package host on 127.0.0.1:$package_host_port. Press Ctrl+C to stop."
+log "Server on http://localhost:$server_port, preview on http://preview.localhost:$server_port, SPA on http://localhost:$web_port (preview on http://preview.localhost:$web_port), Keycloak on http://localhost:$keycloak_port, purchasing system stub on http://localhost:$purchasing_port, Mailpit on http://localhost:$mailpit_web_port, agent host health on http://127.0.0.1:$agent_health_port, NexKit's engine on $engine_url, Node.js package host on 127.0.0.1:$package_host_port. Press Ctrl+C to stop."
 
 code=0
 while :; do

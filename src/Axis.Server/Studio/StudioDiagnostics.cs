@@ -14,13 +14,13 @@ internal sealed record StudioDiagnostic(string Code, string Severity, string Mes
 
 /// <summary>
 /// Compiles a Studio folder in memory, against the installed extension packages and modules and no database, and
-/// lists the compile diagnostics in the compiler's order. The problems of a broken extension package are
+/// lists the compile diagnostics in the compiler's order, with the warnings only authors need, such as a field with no label. The problems of a broken extension package are
 /// not listed. They belong to the server's install, not to the folder.
 /// </summary>
 internal static class StudioDiagnostics
 {
     public static IReadOnlyList<StudioDiagnostic> Compile(string folder, PackageCatalog packages, ModuleCatalog modules) =>
-        [.. ApplicationCompiler.Compile(folder, packages.Versions, modules.Modules).Diagnostics.Select(Map)];
+        [.. ApplicationCompiler.Compile(folder, packages.Versions, modules.Modules, authoringWarnings: true).Diagnostics.Select(Map)];
 
     /// <summary>
     /// Compiles application files held in memory, as <see cref="Compile"/> compiles a folder. The application's own packages are
@@ -28,7 +28,7 @@ internal static class StudioDiagnostics
     /// </summary>
     public static IReadOnlyList<StudioDiagnostic> CompileFiles(
         IReadOnlyList<ResourceContent> files, PackageCatalog packages, ModuleCatalog modules, bool applicationPackages = false) =>
-        [.. ApplicationCompiler.CompileFiles(files, packages.Versions, modules.Modules, applicationPackages: applicationPackages).Diagnostics.Select(Map)];
+        [.. ApplicationCompiler.CompileFiles(files, packages.Versions, modules.Modules, applicationPackages: applicationPackages, authoringWarnings: true).Diagnostics.Select(Map)];
 
     internal static StudioDiagnostic Map(Diagnostic diagnostic) => new(
         diagnostic.Code,

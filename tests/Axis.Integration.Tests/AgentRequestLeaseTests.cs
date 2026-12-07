@@ -1,5 +1,7 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using Axis.Agent;
+using Axis.Data.Engine;
 using Axis.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.Extensions.Configuration;
@@ -199,23 +201,33 @@ public sealed class AgentRequestLeaseTests(PostgreSqlFixture database) : IClassF
     }
 
     [Fact]
-    public async Task A_host_with_no_registered_step_claims_nothing()
+    public async Task A_host_with_no_registered_step_claims_nothing_with_the_old_loop_and_still_runs_the_engine_turn()
     {
         var (connectionString, requestId) = await CreateRequestAsync("working");
-        await using var host = BuildAgent(connectionString, new LogCollector());
+        var (_, withDocument) = await CreateRequestAsync("working", connectionString);
+        var transport = new SweepRecorder();
+        await using var host = BuildAgent([("a", connectionString)], new LogCollector(), services => services.AddSingleton<IEngineTransport>(transport));
+        var store = host.Services.GetRequiredService<AuthoringRequestStore>();
+        // The engine turn sweeps only a request that has an action it carries out, which the document names.
+        Assert.True(await store.WriteEngineStateAsync("a", withDocument, 0, """{"state":"working","pending":[{"id":"a1.1","kind":"publish","next":null}]}""", CancellationToken));
         await host.StartAsync(CancellationToken);
 
-        // With no step registered, the agent's work returns at once, so its background service ends. A host that claimed would keep working.
-        var service = host.Services.GetServices<IHostedService>().OfType<BackgroundService>().Single(s => s.GetType().Assembly == typeof(AuthoringLoopOptions).Assembly);
-        await WaitForAsync(() => service.ExecuteTask?.Status, status => status == TaskStatus.RanToCompletion, "The agent host with no step did not end its work.");
+        // With no step registered the work loop runs on, so the engine turn asks the engine's sweep. The fake starts nothing, so no request is claimed.
+        await WaitForAsync(() => transport.Calls, calls => calls.Contains("sweep"), "The agent host with no step did not run its engine turn.");
 
         Assert.Equal("working|0|-", await RequestAsync(connectionString, requestId));
+        Assert.Equal("working|0|-", await RequestAsync(connectionString, withDocument));
     }
 
-    private async Task<(string ConnectionString, Guid RequestId)> CreateRequestAsync(string state)
+    private async Task<(string ConnectionString, Guid RequestId)> CreateRequestAsync(string state, string? existing = null)
     {
-        var connectionString = await database.CreateDatabaseAsync("agent_lease", CancellationToken);
-        await DataDatabaseFixture.MigrateTenantAsync(connectionString, CancellationToken);
+        var connectionString = existing;
+        if (connectionString is null)
+        {
+            connectionString = await database.CreateDatabaseAsync("agent_lease", CancellationToken);
+            await DataDatabaseFixture.MigrateTenantAsync(connectionString, CancellationToken);
+        }
+
         var requestId = Guid.CreateVersion7();
         await ScalarAsync(
             connectionString,
@@ -226,7 +238,11 @@ public sealed class AgentRequestLeaseTests(PostgreSqlFixture database) : IClassF
     private static WebApplication BuildAgent(string connectionString, LogCollector logs, params TestStep[] steps) =>
         BuildAgent([("a", connectionString)], logs, steps);
 
-    private static WebApplication BuildAgent(IReadOnlyList<(string TenantId, string ConnectionString)> tenants, LogCollector logs, params TestStep[] steps)
+    private static WebApplication BuildAgent(IReadOnlyList<(string TenantId, string ConnectionString)> tenants, LogCollector logs, params TestStep[] steps) =>
+        BuildAgent(tenants, logs, null, steps);
+
+    private static WebApplication BuildAgent(
+        IReadOnlyList<(string TenantId, string ConnectionString)> tenants, LogCollector logs, Action<IServiceCollection>? configure, params TestStep[] steps)
     {
         var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
@@ -249,13 +265,15 @@ public sealed class AgentRequestLeaseTests(PostgreSqlFixture database) : IClassF
         builder.Logging.AddProvider(logs);
         builder.Services.AddSingleton(_options);
         builder.Services.AddAxisAgent(builder.Configuration, builder.Environment);
-        // The test steps take the place of the built-in one.
+        // The test steps take the place of the built-in one, and the old loop's tests run without the move of open requests.
+        AgentTestHost.WithoutMove(builder.Services);
         builder.Services.RemoveAll<IAuthoringStep>();
         foreach (var step in steps)
         {
             builder.Services.AddSingleton<IAuthoringStep>(step);
         }
 
+        configure?.Invoke(builder.Services);
         var app = builder.Build();
         app.MapHostHealth();
         return app;
@@ -295,6 +313,20 @@ public sealed class AgentRequestLeaseTests(PostgreSqlFixture database) : IClassF
             }
 
             return new AuthoringStepResult(nextState, "done");
+        }
+    }
+
+    // An engine that answers a sweep with no start and records the calls it got.
+    private sealed class SweepRecorder : IEngineTransport
+    {
+        private readonly ConcurrentQueue<string> _calls = new();
+
+        public IReadOnlyCollection<string> Calls => _calls;
+
+        public Task<string> SendAsync(string call, string request, CancellationToken cancellationToken)
+        {
+            _calls.Enqueue(call);
+            return Task.FromResult("""{"protocol":1,"starts":[],"waits":[]}""");
         }
     }
 }

@@ -9,13 +9,14 @@ import { openSelect, pickOption } from '../select'
 import { e2eApp, purchaseRequests } from '../server-settings'
 import { useSession } from '../sessions'
 import {
-  closeEntityField,
+  doneEntityField,
   openEntityField,
   openFormTab,
   openKind,
   openListItem,
   openProblems,
   openTab,
+  saveResource,
   writeLabel,
 } from '../studio-resources'
 
@@ -139,7 +140,7 @@ test.describe('Studio on a copy of its own', () => {
     await page.goto(`${server.url}/studio?app=PurchaseRequests&resource=${entity.id}`)
     await openEntityField(page, index)
     await page.getByTestId(`studio-field-/fields/${index}/maxLength`).getByRole('spinbutton').fill(String(next))
-    await closeEntityField(page)
+    await doneEntityField(page)
     await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
     // This is the first write on a fresh server. It compiles the sample with its modules, which can take longer than the
     // default wait on a busy machine.
@@ -160,6 +161,11 @@ test.describe('Studio on a copy of its own', () => {
     const before = await readFile(file, 'utf8')
 
     await page.goto(`${server.url}/studio?app=PurchaseRequests&resource=${entity.id}`)
+    // The validation's expression is in its side panel, which its name opens.
+    await page
+      .getByTestId('studio-field-/validations')
+      .getByRole('link', { name: 'totalAmountPositive', exact: true })
+      .click()
     const field = page.getByTestId('studio-field-/validations/0/expression')
     const editor = field.getByRole('textbox')
     // The editors check their text once they mount, which takes longer than the default wait on a busy machine.
@@ -174,6 +180,87 @@ test.describe('Studio on a copy of its own', () => {
     await expect(field.getByTestId('studio-expression-reading')).toContainText('is greater than 0')
 
     expect(await readFile(file, 'utf8')).toBe(before)
+  })
+
+  test('an author adds, opens, edits, drags and deletes a validation through its table and panel, each held until Done', async ({
+    page,
+  }) => {
+    await useSession(page, 'author')
+    const list = await page.request.get(`${server.url}/api/studio/apps/PurchaseRequests/resources`)
+    const { items } = (await list.json()) as { items: { id: string; file: string }[] }
+    const entity = items.find((item) => item.file === 'entities/purchase-request.json')!
+    const files = ['entities/purchase-request.json', 'texts/en.json', 'texts/vi.json'].map((name) =>
+      path.join(copy, name),
+    )
+    const originals = await Promise.all(files.map((file) => readFile(file, 'utf8')))
+
+    try {
+      await page.goto(`${server.url}/studio?app=PurchaseRequests&resource=${entity.id}`)
+      const table = page.getByTestId('studio-field-/validations')
+      const panel = page.getByTestId('studio-validation-panel')
+      const rows = table.locator('[data-testid^="studio-field-/validations/"]')
+      const nameBox = panel.getByRole('textbox', {
+        name: text('shell.studio.field.entity.validations.name'),
+        exact: true,
+      })
+      const addValidation = text('shell.studio.entity.addValidation')
+      await expect(rows).toHaveCount(1)
+
+      // Add: nothing reaches the table until Add validation in the panel, and an empty Field leaves the dash.
+      await table.getByRole('button', { name: addValidation, exact: true }).click()
+      await expect(panel).toBeVisible()
+      await nameBox.fill('titleGiven')
+      await page.getByTestId('studio-field-/validations/1/expression').getByRole('textbox').fill('title is not null')
+      await writeLabel(panel, 'studio-field-/validations/1/message', { en: 'Enter a title.', vi: 'Nhập tiêu đề.' })
+      await expect(rows).toHaveCount(1)
+      await panel.getByRole('button', { name: addValidation, exact: true }).click()
+      await expect(panel).toBeHidden()
+      await expect(rows).toHaveCount(2)
+      await expect(rows.nth(1).getByRole('cell').nth(3)).toHaveText('—')
+
+      // Open and edit: the message in the table stays as it was until Done.
+      await table.getByRole('link', { name: 'totalAmountPositive', exact: true }).click()
+      await expect(panel).toBeVisible()
+      await writeLabel(panel, 'studio-field-/validations/0/message', { en: 'Total must be above zero.' })
+      await expect(rows.nth(0).getByRole('cell').nth(2)).toHaveText('Total amount must be greater than zero.')
+      await panel.getByRole('button', { name: text('shell.sidePanel.done'), exact: true }).click()
+      await expect(panel).toBeHidden()
+      await expect(rows.nth(0).getByRole('cell').nth(2)).toHaveText('Total must be above zero.')
+
+      // Drag: the second row goes first, with the keyboard.
+      const handle = rows.nth(1).getByRole('button', { name: text('shell.table.dragToReorder'), exact: true })
+      await expect(handle).toBeEnabled()
+      await handle.focus()
+      // The drag library measures the rows after the pick up, and a key pressed before that moves nothing. Each step waits
+      // for the announcement of the one before it.
+      const announced = (key: 'shell.table.reorderPickedUp' | 'shell.table.reorderOver' | 'shell.table.reorderDropped') => {
+        const position = key === 'shell.table.reorderPickedUp' ? 2 : 1
+        const heard = text(key, { name: 'titleGiven', position, count: 2 })
+        return expect(page.getByRole('status').filter({ hasText: heard })).toBeVisible()
+      }
+      await page.keyboard.press('Space')
+      await announced('shell.table.reorderPickedUp')
+      await page.keyboard.press('ArrowUp')
+      await announced('shell.table.reorderOver')
+      await page.keyboard.press('Space')
+      await announced('shell.table.reorderDropped')
+      await expect(rows.nth(0).getByRole('link')).toHaveText('titleGiven')
+
+      // Delete the validation that was there before, and save.
+      await rows
+        .filter({ hasText: 'totalAmountPositive' })
+        .getByRole('button', { name: text('shell.studio.entity.removeValidation'), exact: true })
+        .click()
+      await expect(rows).toHaveCount(1)
+      await saveResource(page)
+
+      const saved = JSON.parse(await readFile(files[0], 'utf8')) as { validations: Record<string, unknown>[] }
+      expect(saved.validations).toHaveLength(1)
+      expect(saved.validations[0]).toMatchObject({ name: 'titleGiven', expression: 'title is not null' })
+      expect(Object.hasOwn(saved.validations[0], 'field')).toBe(false)
+    } finally {
+      await Promise.all(files.map((file, index) => writeFile(file, originals[index])))
+    }
   })
 
   test('an author completes the names of a policy filter without saving', async ({ page }) => {
@@ -408,7 +495,7 @@ test.describe('Studio on a copy of its own', () => {
       await page.goto(`${restarted.url}/studio?app=PurchaseRequests&resource=${supplier.id}`)
       await openEntityField(page, 1)
       await page.getByTestId('studio-field-/fields/1/maxLength').getByRole('spinbutton').fill(String(next))
-      await closeEntityField(page)
+      await doneEntityField(page)
       await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
       await expect(page.getByTestId('studio-saved')).toBeVisible()
 

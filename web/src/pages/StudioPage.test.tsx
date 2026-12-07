@@ -24,7 +24,7 @@ import type {
 import { releasePage } from '../designSystem/studioFixtures'
 import { PlatformContext, type Platform } from './context'
 import { StudioPage } from './StudioPage'
-import { editJson, jsonText } from '../test/jsonView'
+import { editJson, jsonText, jsonView } from '../test/jsonView'
 import {
   chooseOption,
   dialogBox,
@@ -36,7 +36,7 @@ import {
   optionGroupTitles,
   optionTexts,
 } from '../test/antd'
-import { openEntityField } from '../test/entityFields'
+import { cancelEntityField, doneEntityField, openEntityField } from '../test/entityFields'
 import { platformCatalog, text, textPattern } from '../test/texts'
 
 vi.mock('../platform/navigation', () => ({ assignLocation: vi.fn() }))
@@ -559,6 +559,7 @@ describe('StudioPage', () => {
     expect(screen.queryByTestId('studio-save-bar')).not.toBeInTheDocument()
     await userEvent.clear(maxLength)
     await userEvent.type(maxLength, '250')
+    await doneEntityField()
     expect(screen.getByRole('button', { name: text('shell.studio.save') })).toBeEnabled()
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
@@ -583,6 +584,7 @@ describe('StudioPage', () => {
     const maxLength = within(screen.getByTestId('studio-field-/fields/1/maxLength')).getByRole('spinbutton')
     await userEvent.clear(maxLength)
     await userEvent.type(maxLength, '250')
+    await doneEntityField()
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     expect(await within(panel).findByText('AXC0777')).toBeInTheDocument()
@@ -597,11 +599,14 @@ describe('StudioPage', () => {
     const maxLength = within(screen.getByTestId('studio-field-/fields/1/maxLength')).getByRole('spinbutton')
     await userEvent.clear(maxLength)
     await userEvent.type(maxLength, '250')
+    await doneEntityField()
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     const conflict = await screen.findByTestId('studio-conflict')
     expect(conflict).toHaveTextContent('Someone else changed this file.')
-    expect(maxLength).toHaveValue('250')
+    await openEntityField(1)
+    expect(within(screen.getByTestId('studio-field-/fields/1/maxLength')).getByRole('spinbutton')).toHaveValue('250')
+    await cancelEntityField()
     expect(screen.getByRole('button', { name: text('shell.studio.save') })).toBeDisabled()
     const reads = () => fetchMock.mock.calls.filter(([input, init]) => input.endsWith(entityId) && !init?.method)
 
@@ -1412,6 +1417,45 @@ describe('StudioPage', () => {
       expect(screen.getByRole('tab', { name: text('shell.studio.json') })).toHaveAttribute('aria-selected', 'true'),
     )
     expect(await jsonText()).toBe(JSON.stringify(textContent, null, 2))
+    // The view's cursor goes to the line of the path, the line of the key `a.b`.
+    const view = await jsonView()
+    const line = view.state.doc.lineAt(view.state.selection.main.head)
+    expect(line.text).toBe('    "a.b": "x"')
+  })
+
+  it("opens the JSON view at the line of a validation's name that an earlier validation has too", async () => {
+    const validation = (name: string) => ({
+      name,
+      expression: 'totalAmount > 0',
+      message: { textKey: 'entity.purchaseRequest' },
+    })
+    const content = { ...entityContent(), validations: [validation('totalPositive'), validation('TOTALPOSITIVE')] }
+    stubServer(undefined, undefined, undefined, { content })
+    renderPage(`/studio?app=PurchaseRequests&resource=${entityId}&path=%2Fvalidations%2F1%2Fname`)
+
+    await waitFor(() =>
+      expect(screen.getByRole('tab', { name: text('shell.studio.json') })).toHaveAttribute('aria-selected', 'true'),
+    )
+    const view = await jsonView()
+    await waitFor(() =>
+      expect(view.state.doc.lineAt(view.state.selection.main.head).text).toBe('      "name": "TOTALPOSITIVE",'),
+    )
+    // The designer opens no panel for it.
+    expect(screen.queryByTestId('studio-validation-panel')).toBeNull()
+  })
+
+  it("opens a validation's panel for a path inside it, with the form tab shown", async () => {
+    const content = {
+      ...entityContent(),
+      validations: [
+        { name: 'totalPositive', expression: 'totalAmount > 0', message: { textKey: 'entity.purchaseRequest' } },
+      ],
+    }
+    stubServer(undefined, undefined, undefined, { content })
+    renderPage(`/studio?app=PurchaseRequests&resource=${entityId}&path=%2Fvalidations%2F0%2Fexpression`)
+
+    expect(await screen.findByTestId('studio-validation-panel')).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: text('shell.studio.form') })).toHaveAttribute('aria-selected', 'true')
   })
 
   it('keeps the last expression result and Save enabled when a check gets no answer', async () => {
@@ -1422,7 +1466,7 @@ describe('StudioPage', () => {
           {
             name: 'totalPositive',
             expression: 'totalAmount > 0',
-            message: { textKey: 'validation.total' },
+            message: { textKey: 'entity.purchaseRequest' },
             field: 'title',
           },
         ],
@@ -1436,6 +1480,7 @@ describe('StudioPage', () => {
     })
     renderPage(`/studio?app=PurchaseRequests&resource=${entityId}`)
 
+    await userEvent.click(await screen.findByRole('link', { name: 'totalPositive' }))
     const field = await screen.findByTestId('studio-field-/validations/0/expression')
     await waitFor(() =>
       expect(within(field).getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no'),
@@ -1448,7 +1493,9 @@ describe('StudioPage', () => {
     )
 
     expect(within(field).getByTestId('studio-expression-type')).toHaveTextContent('Gives yes or no')
-    expect(screen.getByRole('button', { name: text('shell.studio.save') })).toBeEnabled()
+    // The panel holds the edit until Done, which puts it into the draft and turns Save on.
+    await userEvent.click(screen.getByRole('button', { name: text('shell.sidePanel.done') }))
+    expect(await screen.findByRole('button', { name: text('shell.studio.save') })).toBeEnabled()
     expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument()
   })
 
@@ -1501,6 +1548,7 @@ describe('StudioPage', () => {
     const maxLength = within(screen.getByTestId('studio-field-/fields/1/maxLength')).getByRole('spinbutton')
     await userEvent.clear(maxLength)
     await userEvent.type(maxLength, '250')
+    await doneEntityField()
 
     outage.down = { status: null }
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
@@ -1567,6 +1615,7 @@ describe('StudioPage', () => {
 
     await userEvent.clear(maxLength)
     await userEvent.type(maxLength, '250')
+    await doneEntityField()
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
     await screen.findByTestId('studio-saved')
     await waitFor(() => expect(loads()).toBe(2))
@@ -1646,15 +1695,14 @@ describe('StudioPage', () => {
     const maxLength = within(screen.getByTestId('studio-field-/fields/1/maxLength')).getByRole('spinbutton')
     await userEvent.clear(maxLength)
     await userEvent.type(maxLength, '250')
+    await doneEntityField()
 
     outage.down = { status: null }
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
     await screen.findByTestId('studio-reconnecting')
-    expect(maxLength).toHaveValue('250')
 
     outage.down = null
     await waitFor(() => expect(screen.queryByTestId('studio-reconnecting')).not.toBeInTheDocument())
-    expect(maxLength).toHaveValue('250')
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await screen.findByTestId('studio-saved')
@@ -1674,6 +1722,7 @@ describe('StudioPage', () => {
     const maxLength = within(screen.getByTestId('studio-field-/fields/1/maxLength')).getByRole('spinbutton')
     await userEvent.clear(maxLength)
     await userEvent.type(maxLength, '250')
+    await doneEntityField()
 
     outage.down = { status: null }
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
@@ -1688,7 +1737,7 @@ describe('StudioPage', () => {
 describe('StudioPage leaving unsaved changes', () => {
   const overview = '/studio?app=PurchaseRequests'
   const entityAddress = `${overview}&resource=${entityId}`
-  // Field 1 is `title`. Its drawer is open while the draft is edited, so the address holds its `field`.
+  // Field 1 is `title`. Its panel is open while the draft is edited, so the address holds its `field`.
   const titleAddress = `${entityAddress}&field=title`
 
   async function editMaxLength() {
@@ -1696,7 +1745,13 @@ describe('StudioPage leaving unsaved changes', () => {
     const maxLength = within(screen.getByTestId('studio-field-/fields/1/maxLength')).getByRole('spinbutton')
     await userEvent.clear(maxLength)
     await userEvent.type(maxLength, '250')
-    return maxLength
+    await doneEntityField()
+  }
+
+  /** The Max length box of the title field, once its panel has opened again to show what Done put into the draft. */
+  async function reopenedMaxLength() {
+    await openEntityField(1)
+    return within(screen.getByTestId('studio-field-/fields/1/maxLength')).getByRole('spinbutton')
   }
 
   async function stay() {
@@ -1708,13 +1763,14 @@ describe('StudioPage leaving unsaved changes', () => {
   it('asks before a shell link, and Stay keeps the address and the draft', async () => {
     stubServer()
     const router = renderGuardedPage([entityAddress])
-    const maxLength = await editMaxLength()
+    await editMaxLength()
 
     await userEvent.click(screen.getByRole('link', { name: text('shell.nav.home') }))
     await stay()
 
-    expect(router.state.location.pathname + router.state.location.search).toBe(titleAddress)
-    expect(maxLength).toHaveValue('250')
+    // Done closed the panel, so the address holds no field.
+    expect(router.state.location.pathname + router.state.location.search).toBe(entityAddress)
+    expect(await reopenedMaxLength()).toHaveValue('250')
     expect(screen.getByTestId('studio-save-bar')).toHaveTextContent(text('shell.studio.saveBar.unsaved'))
   })
 
@@ -1732,14 +1788,15 @@ describe('StudioPage leaving unsaved changes', () => {
   it('asks before opening a problem, and Stay keeps the address and the draft', async () => {
     stubServer()
     const router = renderGuardedPage([entityAddress])
-    const maxLength = await editMaxLength()
+    await editMaxLength()
 
     const panel = await openProblems()
     await userEvent.click(await within(panel).findByRole('link', { name: 'PurchaseRequest' }))
     await stay()
 
-    expect(router.state.location.pathname + router.state.location.search).toBe(titleAddress)
-    expect(maxLength).toHaveValue('250')
+    // Done closed the panel, so the address holds no field.
+    expect(router.state.location.pathname + router.state.location.search).toBe(entityAddress)
+    expect(await reopenedMaxLength()).toHaveValue('250')
   })
 
   it('asks before Back, and Stay keeps the address and the draft', async () => {
@@ -1747,14 +1804,17 @@ describe('StudioPage leaving unsaved changes', () => {
     const router = renderGuardedPage([overview, entityAddress])
     await editMaxLength()
 
-    // The first Back only closes the field's drawer, which the editor's own view does not ask about.
-    act(() => {
-      void router.navigate(-1)
-    })
-    await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe(entityAddress))
-    expect(screen.queryByText(text('shell.studio.leave.title'))).not.toBeInTheDocument()
+    // Opening the field and Done each added an entry. The first Back reopens the field's panel, and the second returns to
+    // the resource, which the editor's own view does not ask about.
+    for (const address of [titleAddress, entityAddress]) {
+      act(() => {
+        void router.navigate(-1)
+      })
+      await waitFor(() => expect(router.state.location.pathname + router.state.location.search).toBe(address))
+      expect(screen.queryByText(text('shell.studio.leave.title'))).not.toBeInTheDocument()
+    }
 
-    // The second Back leaves the resource, so it is asked.
+    // The third Back leaves the resource, so it is asked.
     act(() => {
       void router.navigate(-1)
     })

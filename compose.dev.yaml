@@ -1,0 +1,11 @@
+# Added by scripts/dev.sh to compose.yaml: docker compose -f compose.yaml -f compose.dev.yaml. It lets the server and the agent host, which
+# run on the host under scripts/dev.sh, reach NexKit's engine. The engine service of compose.yaml sits only on the internal network
+# engine, which cannot publish a port. Here it joins the default network too, and publishes its port on 127.0.0.1 only.
+# AXIS_ENGINE_PORT (default 5210) changes the host port. compose.yaml alone keeps the engine unreachable from the host.
+services:
+  engine:
+    networks:
+      - default
+      - engine
+    ports:
+      - "127.0.0.1:${AXIS_ENGINE_PORT:-5210}:8080"

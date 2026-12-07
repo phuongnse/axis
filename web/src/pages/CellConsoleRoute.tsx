@@ -7,6 +7,7 @@ import { fetchCellSession, signOutOperator, type CellSession } from '../platform
 import { assignLocation } from '../platform/navigation'
 import { isLicencesPath } from '../platform/shellLegalLinks'
 import { useText } from '../platform/texts'
+import { usePlatform } from './context'
 import { SignInCard } from './HomePage'
 import { PlatformShellRoute } from './PlatformShellRoute'
 import type { CellConsoleContext } from './cellConsoleContext'
@@ -16,6 +17,7 @@ type Access = { kind: 'ok'; session: CellSession } | { kind: 'unauthorized' } | 
 
 function Refused({ kind, card }: { kind: 'unauthorized' | 'forbidden' | 'failed'; card: SignInCardState | null }) {
   const t = useText()
+  const { site } = usePlatform()
   if (kind === 'forbidden') {
     return (
       <div data-testid="cell-forbidden">
@@ -26,7 +28,7 @@ function Refused({ kind, card }: { kind: 'unauthorized' | 'forbidden' | 'failed'
   if (kind === 'failed') {
     return <AxisAlert data-testid="cell-error" kind="error" message={t('shell.cell.loadFailed')} />
   }
-  return <SignInCard state={card ?? 'refused'} onSignIn={() => startSignIn(cellSignInUrl)} />
+  return <SignInCard state={card ?? 'refused'} legal={site.legal} onSignIn={() => startSignIn(cellSignInUrl)} />
 }
 
 /**

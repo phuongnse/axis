@@ -1,4 +1,5 @@
 using Axis.Core.Tenancy;
+using Axis.Expressions.Evaluation;
 using Axis.Hosting.Problems;
 using Axis.Server.Http;
 using Axis.Server.Studio;
@@ -16,9 +17,11 @@ namespace Axis.Server.CellApi;
 /// <summary>
 /// The usage route of a tenant administrator on the tenant's own host, see <c>docs/reference/tenant-quotas.md#usage</c>.
 /// <c>GET /api/tenant/usage</c> answers each quota with its limit and what the tenant uses now, and the tenant's own day rows of
-/// <c>platform.tenant_usage</c> for today and the 29 days before it, newest first. It holds sizes and counts only. It checks, in
+/// <c>platform.tenant_usage</c>, newest first: by default today and the 29 days before it, or the days from <c>from</c> to <c>to</c>,
+/// both included, when both query parameters are given. It holds sizes and counts only. It checks, in
 /// order, a caller (<c>401</c>), the administrator role (<c>403</c>) and a tenant of a cell with a users client that is not a preview
-/// tenant (<c>404</c>), the checks of the users routes. It answers <c>503</c> when the platform database cannot be read.
+/// tenant (<c>404</c>), the checks of the users routes, and only then the range, which answers <c>400</c> when it is bad. It answers
+/// <c>503</c> when the platform database cannot be read.
 /// <para>
 /// What a tenant uses now is the latest storage sample, the enabled users of the realm, Studio's application count, the emails
 /// sent today and the package CPU seconds counted today. A concurrency quota, <c>workerWeight</c> and <c>authoringRequests</c> have no use to count and answer <c>null</c>. When
@@ -33,7 +36,7 @@ namespace Axis.Server.CellApi;
 /// </summary>
 internal static partial class TenantUsageEndpoints
 {
-    /// <summary>How many days the route answers, today included.</summary>
+    /// <summary>How many days the route answers when no range is given, today included.</summary>
     private const int Days = 30;
 
     public static void MapTenantUsageEndpoints(this IEndpointRouteBuilder endpoints) =>
@@ -74,6 +77,11 @@ internal static partial class TenantUsageEndpoints
 
         var tenantId = tenant.TenantId;
         var today = DateOnly.FromDateTime(time.GetUtcNow().UtcDateTime);
+        if (TryReadRange(httpContext.Request.Query, today, out var from, out var to) is { } badRange)
+        {
+            return badRange;
+        }
+
         long? storage;
         long emails;
         long packageCpu;
@@ -84,7 +92,7 @@ internal static partial class TenantUsageEndpoints
             storage = await usage.LatestStorageBytesAsync(tenantId, cancellationToken);
             emails = await counters.ValueAsync(tenantId, TenantDailyCounterStore.Emails, today, cancellationToken);
             packageCpu = await counters.ValueAsync(tenantId, TenantDailyCounterStore.PackageCpuSeconds, today, cancellationToken);
-            rows = await usage.ListDaysAsync(tenantId, today.AddDays(1 - Days), cancellationToken);
+            rows = await usage.ListDaysAsync(tenantId, from, cancellationToken, to);
             await using var platform = CellEndpoints.Open(dataSource);
             copy = await platform.TenantSubscriptions.AsNoTracking().FirstOrDefaultAsync(row => row.TenantId == tenantId, cancellationToken);
         }
@@ -117,6 +125,43 @@ internal static partial class TenantUsageEndpoints
                     CellSubscriptions.PlanName(copy.PlanNameEn, copy.PlanNameVi),
                     tenant.ReadOnly ? "readOnly" : copy.State,
                     copy.NextAt)));
+    }
+
+    // The range of days, see docs/reference/tenant-quotas.md#usage. It reads the query here, not as typed parameters, so that a bad
+    // date answers 400 only after the access checks. A parameter that is given but empty, or given twice, is not a date.
+    private static IResult? TryReadRange(IQueryCollection query, DateOnly today, out DateOnly from, out DateOnly to)
+    {
+        from = today.AddDays(1 - Days);
+        to = today;
+        var hasFrom = query.ContainsKey("from");
+        var hasTo = query.ContainsKey("to");
+        if (!hasFrom && !hasTo)
+        {
+            return null;
+        }
+
+        if (hasFrom != hasTo)
+        {
+            return ProblemAnswer.Of(ProblemTypes.InvalidRequest, "Give both from and to, or neither.");
+        }
+
+        if (!DateLiterals.TryParseDate(query["from"].ToString(), out from) || !DateLiterals.TryParseDate(query["to"].ToString(), out to))
+        {
+            return ProblemAnswer.Of(ProblemTypes.InvalidRequest, "From and to are dates written YYYY-MM-DD.");
+        }
+
+        if (from > to)
+        {
+            return ProblemAnswer.Of(ProblemTypes.InvalidRequest, "From is after to.");
+        }
+
+        if (from < today.AddMonths(-TenantUsageStore.RetentionMonths))
+        {
+            return ProblemAnswer.Of(
+                ProblemTypes.InvalidRequest, $"From is earlier than the {TenantUsageStore.RetentionMonths} months of usage that are kept.");
+        }
+
+        return to > today ? ProblemAnswer.Of(ProblemTypes.InvalidRequest, "To is after today.") : null;
     }
 
     private static async Task<long?> CountUsersAsync(

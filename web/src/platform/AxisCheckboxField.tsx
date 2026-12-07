@@ -57,18 +57,18 @@ export function FormItemCheckbox(props: CheckboxProps) {
 keepsOwnWidth(FormItemCheckbox)
 
 /**
- * A yes-or-no field of a platform screen, a checkbox or a switch: its label above, its help under the label, then
- * the input, see docs/reference/actions-and-controls.md#fields. The field label names the input, so the input has no
- * text of its own. Like {@link AxisField}, it has two modes. With a `name` it belongs inside a vertical form, and a
- * `requiredMessage` marks the field required and refuses an unticked box. Without one, the screen holds the value and
- * gives `checked` and `onChange`, and `required` marks the field with the shared `requiredMark`.
+ * A yes-or-no field of a platform screen, see docs/reference/actions-and-controls.md#fields. A checkbox has its box first
+ * and its label on the box's right, which the box names, with its help under the label. A switch has its label above,
+ * its help under the label, then the switch. Like {@link AxisField}, it has two modes. With a `name` it belongs inside a
+ * vertical form, and a `requiredMessage` marks the field required and refuses an unticked box. Without one, the screen
+ * holds the value and gives `checked` and `onChange`, and `required` marks the field with the shared `requiredMark`.
  */
 export function AxisCheckboxField(props: FormMode | OwnMode) {
   const { label, help, kind = 'checkbox', disabled } = props
   if (isOwnMode(props)) {
     const { checked, onChange, loading, required, hideLabel } = props
     return (
-      <AxisField label={label} help={help} required={required} hideLabel={hideLabel}>
+      <AxisField label={label} help={help} required={required} hideLabel={hideLabel} labelAfter={kind === 'checkbox'}>
         {kind === 'switch' ? (
           <Switch
             checked={checked}
@@ -93,6 +93,7 @@ export function AxisCheckboxField(props: FormMode | OwnMode) {
       initialValue={initialValue}
       status={status}
       valuePropName="checked"
+      labelAfter={kind === 'checkbox'}
     >
       {kind === 'switch' ? <Switch disabled={disabled} /> : <FormItemCheckbox disabled={disabled} />}
     </AxisField>

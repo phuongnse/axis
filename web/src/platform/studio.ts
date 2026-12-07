@@ -2175,6 +2175,8 @@ export interface AuthoringPlan {
   checks: string[]
   checklist: { item: string; how: string }[]
   details: string[]
+  /** Why no change is needed, set only when the plan found none, see docs/reference/authoring-requests.md#states. */
+  noChange?: string
 }
 
 /**

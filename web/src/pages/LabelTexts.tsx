@@ -11,10 +11,10 @@ import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import { PlatformContext } from './context'
 import type { ChangeHandler } from './SchemaForm'
-import { LabelTextsContext } from './labelTextsContext'
+import { LabelTextsContext, type LabelTextsValue } from './labelTextsContext'
 import { DialogFooter } from '../platform/DialogFooter'
 
-type Resource = NonNullable<React.ContextType<typeof LabelTextsContext>>
+type Resource = LabelTextsValue
 
 /**
  * The editor of a label, an object whose only property is `textKey`, see
@@ -25,18 +25,22 @@ type Resource = NonNullable<React.ContextType<typeof LabelTextsContext>>
  * path, which is never shown. Other labels that use the key are counted, because writing the texts changes them too.
  * Outside the resource's context, as in the module editor, it is the plain key box, because a module layer's label is
  * a key and a save there writes no text. `invalid` marks the box that a person types in as in error, once the screen
- * refuses the label, as the caller's field does, see docs/reference/actions-and-controls.md#fields.
+ * refuses the label, as the caller's field does, see docs/reference/actions-and-controls.md#fields. `multiline` draws
+ * the boxes as text areas that grow from three lines to ten with their text, for a text of a sentence or more, see
+ * docs/reference/studio.md#label-texts.
  */
 export function LabelTexts({
   pointer,
   value,
   onChange,
   invalid,
+  multiline,
 }: {
   pointer: string
   value: unknown
   onChange: ChangeHandler
   invalid?: boolean
+  multiline?: boolean
 }) {
   const t = useText()
   const names = useContext(StudioNamesContext)
@@ -69,9 +73,16 @@ export function LabelTexts({
       names={names}
       resource={resource}
       invalid={invalid}
+      multiline={multiline === true}
     />
   )
 }
+
+/** The room the Translations button takes at a text area's end, so the text does not run under it. */
+const insideRoom = 36
+
+/** The sizes of a text area that grows from three lines to ten, see `multiline`. */
+const growing = { minRows: 3, maxRows: 10 }
 
 function LabelEditor({
   pointer,
@@ -80,6 +91,7 @@ function LabelEditor({
   names,
   resource,
   invalid,
+  multiline,
 }: {
   pointer: string
   value: unknown
@@ -87,6 +99,7 @@ function LabelEditor({
   names: StudioNames
   resource: Resource
   invalid?: boolean
+  multiline: boolean
 }) {
   const t = useText()
   const { colour, size, spacing } = useDesignTokens()
@@ -135,27 +148,50 @@ function LabelEditor({
     return t('shell.studio.label.notTranslated').replace('{languages}', languages)
   }
 
+  const translations = (
+    <AxisButton
+      role="subtle"
+      inside
+      nameKey="shell.studio.label.translations"
+      icon={<TranslationOutlined />}
+      onClick={() => {
+        setCopy({ ...texts })
+        setOpen(true)
+      }}
+    />
+  )
+  const authorText = shown === undefined ? undefined : (texts[shown] ?? '')
+  const onAuthorChange = (event: { target: { value: string } }) =>
+    shown !== undefined && changeTexts({ ...texts, [shown]: event.target.value })
   return (
     <Flex vertical gap="small" data-testid="studio-label">
       <div>
-        <Input
-          aria-label={shown === undefined ? undefined : languageName(shown, author)}
-          aria-invalid={invalid || undefined}
-          status={invalid ? 'error' : undefined}
-          value={shown === undefined ? '' : (texts[shown] ?? '')}
-          onChange={(event) => shown !== undefined && changeTexts({ ...texts, [shown]: event.target.value })}
-          suffix={
-            <AxisButton
-              role="subtle"
-              nameKey="shell.studio.label.translations"
-              icon={<TranslationOutlined />}
-              onClick={() => {
-                setCopy({ ...texts })
-                setOpen(true)
-              }}
+        {multiline ? (
+          // A text area has no suffix, so its Translations button sits inside its top end, and the text keeps clear of it.
+          <div style={{ position: 'relative' }}>
+            <Input.TextArea
+              autoSize={growing}
+              aria-label={shown === undefined ? undefined : languageName(shown, author)}
+              aria-invalid={invalid || undefined}
+              status={invalid ? 'error' : undefined}
+              style={{ paddingInlineEnd: insideRoom }}
+              value={authorText ?? ''}
+              onChange={onAuthorChange}
             />
-          }
-        />
+            <div style={{ position: 'absolute', insetBlockStart: spacing.xs, insetInlineEnd: spacing.xs }}>
+              {translations}
+            </div>
+          </div>
+        ) : (
+          <Input
+            aria-label={shown === undefined ? undefined : languageName(shown, author)}
+            aria-invalid={invalid || undefined}
+            status={invalid ? 'error' : undefined}
+            value={authorText ?? ''}
+            onChange={onAuthorChange}
+            suffix={translations}
+          />
+        )}
         {missing.length > 0 && (
           <div
             style={{ fontSize: 12, lineHeight: '20px', color: colour.textMuted, marginTop: spacing.xs }}
@@ -186,14 +222,19 @@ function LabelEditor({
         destroyOnHidden
       >
         <Flex vertical gap="small">
-          {names.locales.map((locale) => (
-            <Input
-              key={locale}
-              aria-label={languageName(locale, author)}
-              value={copy?.[locale] ?? ''}
-              onChange={(event) => setCopy((current) => ({ ...current, [locale]: event.target.value }))}
-            />
-          ))}
+          {names.locales.map((locale) => {
+            const boxProps = {
+              'aria-label': languageName(locale, author),
+              value: copy?.[locale] ?? '',
+              onChange: (event: { target: { value: string } }) =>
+                setCopy((current) => ({ ...current, [locale]: event.target.value })),
+            }
+            return multiline ? (
+              <Input.TextArea key={locale} autoSize={growing} {...boxProps} />
+            ) : (
+              <Input key={locale} {...boxProps} />
+            )
+          })}
         </Flex>
       </Modal>
       {others > 0 && (

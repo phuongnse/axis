@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { createMemoryRouter, Outlet, RouterProvider, useLocation } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
@@ -490,38 +490,26 @@ async function findShellRoot(mode: 'light' | 'dark') {
 }
 
 describe('App', () => {
-  it('scrolls to the top at a new address and back to the saved position on Back', async () => {
+  it("scrolls the page's frame to the top at a new address and back to the saved position on Back", async () => {
     stubServer()
-    const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {})
-    const scrollY = Object.getOwnPropertyDescriptor(window, 'scrollY')
-    try {
-      const router = createMemoryRouter(appRoutes(false), { initialEntries: ['/'] })
-      render(
-        <ThemeModeProvider>
-          <RouterProvider router={router} />
-        </ThemeModeProvider>,
-      )
-      await screen.findByRole('heading', { name: text('shell.home.applications.title') })
+    // The platform shell remounts between / and /licences, so each address has a frame of its own.
+    const frame = () => document.querySelector<HTMLElement>('[data-shell-scroll]')!
+    const router = createMemoryRouter(appRoutes(false), { initialEntries: ['/'] })
+    render(
+      <ThemeModeProvider>
+        <RouterProvider router={router} />
+      </ThemeModeProvider>,
+    )
+    await screen.findByRole('heading', { name: text('shell.home.applications.title') })
+    fireEvent.scroll(frame(), { target: { scrollTop: 640 } })
 
-      Object.defineProperty(window, 'scrollY', { value: 640, configurable: true })
-      scrollTo.mockClear()
-      await act(() => router.navigate('/licences'))
-      await screen.findByRole('heading', { name: text('shell.licences.title') })
-      expect(scrollTo).toHaveBeenLastCalledWith(0, 0)
+    await act(() => router.navigate('/licences'))
+    await screen.findByRole('heading', { name: text('shell.licences.title') })
+    expect(frame().scrollTop).toBe(0)
 
-      Object.defineProperty(window, 'scrollY', { value: 0, configurable: true })
-      scrollTo.mockClear()
-      await act(() => router.navigate(-1))
-      await screen.findByRole('heading', { name: text('shell.home.applications.title') })
-      expect(scrollTo).toHaveBeenLastCalledWith(0, 640)
-    } finally {
-      scrollTo.mockRestore()
-      if (scrollY) {
-        Object.defineProperty(window, 'scrollY', scrollY)
-      } else {
-        delete (window as { scrollY?: number }).scrollY
-      }
-    }
+    await act(() => router.navigate(-1))
+    await screen.findByRole('heading', { name: text('shell.home.applications.title') })
+    expect(frame().scrollTop).toBe(640)
   })
 
   it('switches between light and dark mode and remembers the choice', async () => {
@@ -780,19 +768,6 @@ describe('App', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/e2e/notes')
   })
 
-  it('puts the footer under the content column of a site with a sidebar, and not in the sidebar', async () => {
-    stubServer()
-
-    renderApp('/e2e/notes')
-
-    await screen.findByRole('heading', { name: 'All notes' })
-    const sidebar = screen.getByRole('complementary')
-    const footer = screen.getByRole('contentinfo')
-    expect(sidebar).not.toContainElement(footer)
-    expect(footer.parentElement).toContainElement(screen.getByRole('main'))
-    expect(footer.parentElement).not.toContainElement(sidebar)
-  })
-
   it('shows the Studio and operator console tiles only for the roles that hold them', async () => {
     for (const [studio, console_] of [
       [true, false],
@@ -1026,14 +1001,16 @@ describe('App', () => {
     expect(await screen.findByTestId('card-page-card')).toHaveStyle({ maxWidth: '400px' })
   })
 
-  it('draws the sign-in card without a second Language and theme button or legal line', async () => {
+  it('ends the sign-in card in the legal line and draws no second Language and theme button', async () => {
     stubServer({ me: null })
 
     renderApp('/?signedOut')
 
-    await screen.findByTestId('card-page-card')
+    const card = await screen.findByTestId('card-page-card')
+    const legal = screen.getByTestId('card-page-legal')
+    expect(card.compareDocumentPosition(legal) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(within(legal).getByRole('link', { name: text('shell.legal.licences') })).toHaveAttribute('href', '/licences')
     expect(screen.getAllByRole('button', { name: text('shell.preferences.label') })).toHaveLength(1)
-    expect(screen.queryByTestId('card-page-legal')).not.toBeInTheDocument()
   })
 
   it('draws the 32 px Axis heading above the sign-in card and no mark inside it', async () => {

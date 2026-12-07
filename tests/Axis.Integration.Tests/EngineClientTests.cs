@@ -18,7 +18,7 @@ public sealed class EngineClientTests(NexKitEngineFixture engine) : IDisposable
     public void Dispose() => _http.Dispose();
 
     [Fact]
-    public async Task The_four_calls_over_http_each_get_an_answer_of_protocol_1_1()
+    public async Task The_four_calls_over_http_each_get_an_answer_of_the_pinned_protocol_1_3()
     {
         var client = new EngineClient(new EngineHttpTransport(_http, await engine.BaseAddressAsync()));
 
@@ -29,7 +29,7 @@ public sealed class EngineClientTests(NexKitEngineFixture engine) : IDisposable
 
         // Only describe names the minor version, as {"major", "minor"}. The other answers name the major version.
         Assert.Equal(1, described["protocol"]!["major"]!.GetValue<int>());
-        Assert.Equal(1, described["protocol"]!["minor"]!.GetValue<int>());
+        Assert.Equal(3, described["protocol"]!["minor"]!.GetValue<int>());
         Assert.Equal(["describe", "step", "prompt", "sweep"], described["calls"]!.AsArray().Select(call => call!.GetValue<string>()));
         Assert.Equal(1, stepped["protocol"]!.GetValue<int>());
         Assert.Equal("working", stepped["state"]!["state"]!.GetValue<string>());
@@ -45,7 +45,7 @@ public sealed class EngineClientTests(NexKitEngineFixture engine) : IDisposable
     {
         var http = new EngineClient(new EngineHttpTransport(_http, await engine.BaseAddressAsync()));
         // The agent host's image holds no engine, so the command runs inside the engine's container.
-        var command = new EngineClient(new EngineCommandTransport("docker", ["exec", "-i", await engine.ContainerIdAsync(), "python", "/opt/nexkit/bin/nexkit-engine"]));
+        var command = new EngineClient(new EngineCommandTransport("docker", ["exec", "-i", await engine.ContainerIdAsync(), "python", "/opt/nexkit/cli/nexkit-engine"]));
 
         JsonAssert.Equal(await http.DescribeAsync(CancellationToken), await command.DescribeAsync(CancellationToken));
         JsonAssert.Equal(await http.StepAsync(StepRequest(), CancellationToken), await command.StepAsync(StepRequest(), CancellationToken));
@@ -55,7 +55,7 @@ public sealed class EngineClientTests(NexKitEngineFixture engine) : IDisposable
     public async Task A_request_the_engine_refuses_is_an_error_that_names_the_call_over_both_forms()
     {
         var http = new EngineClient(new EngineHttpTransport(_http, await engine.BaseAddressAsync()));
-        var command = new EngineClient(new EngineCommandTransport("docker", ["exec", "-i", await engine.ContainerIdAsync(), "python", "/opt/nexkit/bin/nexkit-engine"]));
+        var command = new EngineClient(new EngineCommandTransport("docker", ["exec", "-i", await engine.ContainerIdAsync(), "python", "/opt/nexkit/cli/nexkit-engine"]));
         var refused = new JsonObject { ["state"] = null, ["event"] = new JsonObject { ["kind"] = "no-such-event" }, ["policies"] = new JsonObject() };
 
         foreach (var client in new[] { http, command })

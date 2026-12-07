@@ -50,7 +50,9 @@ All six ports are published on `127.0.0.1` only. The Keycloak admin console logi
   `package-host-node:5310`, see [package runners](reference/package-runners.md#package-runners). The
   purchase request approval calls `payment-terms` in its `assignPaymentDueDate` step.
 - **NexKit's engine,** `engine`, runs NexKit's pinned image `ghcr.io/phuongnse/nexkit-engine` as `nexkit-engine serve` on port 8080 of its container.
-  It sits only on the internal network `engine`, which the server and the agent host share, and publishes no port. Neither calls it yet.
+  It sits only on the internal network `engine`, which the server and the agent host share, and publishes no port.
+  Studio's routes call it. Under `scripts/dev.sh` the file `compose.dev.yaml` also publishes it on `127.0.0.1:5210`, see
+  [the local stack](dev-script.md#what-it-starts).
   See [installation on premises](reference/installation-on-premises.md#on-premises).
 - **Health.** `docker compose ps` shows the worker healthy once its `/health/ready` passes, and
   `docker compose up --wait` waits for that. The server has 5 minutes and the worker 6 minutes to

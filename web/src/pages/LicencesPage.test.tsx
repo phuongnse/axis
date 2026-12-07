@@ -122,6 +122,25 @@ describe('LicencesPage', () => {
     expect(link(text('shell.licences.source'))).toHaveAttribute('href', `${axisSourceUrl}/tree/749b198abc`)
   })
 
+  it('names the server version beside the licence and source links of a signed-in person', async () => {
+    stubServer({ licences: () => json(privateLicences), about: () => json({ version: '0.1.0' }) })
+
+    renderPage()
+
+    const version = await screen.findByText(text('shell.licences.serverVersion', { version: '0.1.0' }))
+    expect(version).toBeVisible()
+    expect(version.parentElement).toBe(link(text('shell.licences.source')).parentElement)
+  })
+
+  it('shows no server version to an anonymous visitor', async () => {
+    stubServer({ licences: unauthorized, about: unauthorized })
+
+    renderPage()
+
+    await screen.findByText('react')
+    expect(screen.queryByTestId('licences-server-version')).toBeNull()
+  })
+
   it('links the repository root when the version names no commit', async () => {
     stubServer({ licences: () => json(privateLicences), about: () => json({ version: '0.1.0' }) })
 

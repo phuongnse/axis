@@ -73,8 +73,9 @@ public static partial class ApplicationCompiler
         IReadOnlyCollection<PackageVersion>? installedPackages = null,
         IReadOnlyCollection<InstalledModule>? installedModules = null,
         long maxFileSize = DefaultMaxFileSize,
-        bool applicationPackages = false) =>
-        Compile(folderPath, installedPackages, installedModules, collectReferences: true, maxFileSize, applicationPackages);
+        bool applicationPackages = false,
+        bool authoringWarnings = false) =>
+        Compile(folderPath, installedPackages, installedModules, collectReferences: true, maxFileSize, applicationPackages, authoringWarnings);
 
     /// <summary>Lets the performance tests measure what the reference index adds to a compile.</summary>
     internal static CompilationResult Compile(
@@ -83,8 +84,9 @@ public static partial class ApplicationCompiler
         IReadOnlyCollection<InstalledModule>? installedModules,
         bool collectReferences,
         long maxFileSize = DefaultMaxFileSize,
-        bool applicationPackages = false) =>
-        Compile(ApplicationLoader.Load(folderPath), installedPackages ?? [], installedModules ?? [], collectReferences, maxFileSize, applicationPackages: applicationPackages);
+        bool applicationPackages = false,
+        bool authoringWarnings = false) =>
+        Compile(ApplicationLoader.Load(folderPath), installedPackages ?? [], installedModules ?? [], collectReferences, maxFileSize, applicationPackages: applicationPackages, authoringWarnings: authoringWarnings);
 
     /// <summary>
     /// Compiles the files of an application held in memory, such as a publish snapshot, as the folder overload compiles a
@@ -100,11 +102,12 @@ public static partial class ApplicationCompiler
         IReadOnlyCollection<PackageVersion>? installedPackages,
         IReadOnlyCollection<InstalledModule>? installedModules,
         long maxFileSize = DefaultMaxFileSize,
-        bool applicationPackages = false)
+        bool applicationPackages = false,
+        bool authoringWarnings = false)
     {
         ArgumentNullException.ThrowIfNull(files);
 
-        return Compile(ApplicationLoader.Load(files), installedPackages ?? [], installedModules ?? [], collectReferences: true, maxFileSize, applicationPackages: applicationPackages);
+        return Compile(ApplicationLoader.Load(files), installedPackages ?? [], installedModules ?? [], collectReferences: true, maxFileSize, applicationPackages: applicationPackages, authoringWarnings: authoringWarnings);
     }
 
     /// <summary>
@@ -305,8 +308,9 @@ public static partial class ApplicationCompiler
         IReadOnlyCollection<InstalledModule> installedModules,
         IReadOnlyCollection<InstalledModule> previousModules,
         long maxFileSize,
-        bool applicationPackages = false) =>
-        Compile(loaded, installedPackages, installedModules, collectReferences: true, maxFileSize, previousModules: previousModules, applicationPackages: applicationPackages);
+        bool applicationPackages = false,
+        bool authoringWarnings = false) =>
+        Compile(loaded, installedPackages, installedModules, collectReferences: true, maxFileSize, previousModules: previousModules, applicationPackages: applicationPackages, authoringWarnings: authoringWarnings);
 
     private static CompilationResult Compile(
         ApplicationLoadResult loaded,
@@ -317,7 +321,8 @@ public static partial class ApplicationCompiler
         ExpressionProbe? probe = null,
         IReadOnlyCollection<InstalledModule>? previousModules = null,
         bool storedRelease = false,
-        bool applicationPackages = false)
+        bool applicationPackages = false,
+        bool authoringWarnings = false)
     {
         var diagnostics = new List<Diagnostic>(loaded.Diagnostics);
 
@@ -645,7 +650,8 @@ public static partial class ApplicationCompiler
                 RulesFor(entity),
                 DeclaredModulesOf(entity),
                 maxFileSize,
-                diagnostics);
+                diagnostics,
+                authoringWarnings);
         }
 
         var contracts = ContractChecker.Check(
@@ -1279,7 +1285,8 @@ public static partial class ApplicationCompiler
         IEnumerable<ExpressionRule> rules,
         IReadOnlySet<string>? modules,
         long maxFileSize,
-        List<Diagnostic> diagnostics)
+        List<Diagnostic> diagnostics,
+        bool authoringWarnings)
     {
         void Report(string code, string message, string path) =>
             diagnostics.Add(new Diagnostic(code, message, entity.File, path, entity.Id));
@@ -1312,6 +1319,19 @@ public static partial class ApplicationCompiler
             }
 
             CheckTextKey(field.Label, entity, $"{path}/label", references, diagnostics);
+
+            // An author cannot edit a pinned module's files, so a warning there could never be fixed.
+            if (authoringWarnings && field.Label is null && !IsModuleResource(entity))
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.FieldWithoutLabel,
+                    "This field has no label, so people see its name.",
+                    entity.File,
+                    path,
+                    entity.Id,
+                    DiagnosticSeverity.Warning));
+            }
+
             CheckTextKey(field.Help, entity, $"{path}/help", references, diagnostics);
             CheckValueLabels(field, entity, path, references, diagnostics);
             CheckField(field, path, findEntity, ownersByChildName, unloadedEntityNames, moduleReferences, maxFileSize, Report);
@@ -1531,7 +1551,7 @@ public static partial class ApplicationCompiler
 
             CheckTextKey(validation.Message, entity, $"{path}/message", references, diagnostics);
 
-            if (FindField(entity, validation.Field) is null)
+            if (validation.Field is not null && FindField(entity, validation.Field) is null)
             {
                 report(
                     DiagnosticCodes.UnknownValidationField,
@@ -3128,7 +3148,7 @@ public static partial class ApplicationCompiler
             DisplayField = entity.DisplayField is null ? null : FindField(entity, entity.DisplayField)!.Name,
             Validations = entity.Validations
                 .Select(validation => ValidationModel.Compile(
-                    validation.Expression, scope, validation.Message, FindField(entity, validation.Field)!.Name))
+                    validation.Expression, scope, validation.Message, validation.Field is null ? null : FindField(entity, validation.Field)!.Name))
                 .ToList(),
             Indexes = entity.Indexes
                 .Select(declared => new EntityIndexModel(

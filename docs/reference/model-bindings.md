@@ -84,10 +84,12 @@ the engine's runner contract, so the engine never sees a key.
 - **Which tools.** The plan stage gets the seven read tools and `propose_plan`. The change and the fix stages get
   the draft tools. The review stage gets the five read tools and `diff_draft`. A call to any other tool gets a tool
   error and never reaches the MCP server.
-- **What each stage answers.** The plan stage answers the title and the plan as `propose_plan` checks them. The
-  review stage answers the review in [its shape](authoring-requests.md#states), with `open`. The change and the fix
-  stages answer the model's last text. Any other answer from the plan or the review stage is `noResult`. Every
-  action starts a new conversation.
+- **What each stage answers.** Each stage's `output` is in the result schema that its action names, so the engine reads it.
+  The plan, the review, the change and the fix stages each fill the fields that Axis has a value for. The change and the fix stages
+  answer `done` with the model's last text as the summary, and any field that Axis has no value for is empty. The plan
+  is still checked as `propose_plan` checks it, and the review as [its shape](authoring-requests.md#states) says. The agent host
+  also gets Axis's own title, plan and review back beside the result, for the request's `plan` and `title` and for the
+  review step's `checks.review`. Any other answer from the plan or the review stage is `noResult`. Every action starts a new conversation.
 - **The version.** The change and the fix stages answer the draft's tip, read once with `diff_draft` after the
   session. The plan and the review stages answer the version they were given. The change stage makes or reuses the
   request's draft. The fix stage needs a draft that is already stored, and has `noResult` without one.

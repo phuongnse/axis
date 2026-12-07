@@ -1,9 +1,13 @@
 import { CloseOutlined } from '@ant-design/icons'
 import { Flex, Typography } from 'antd'
 import { useRef, type ReactNode } from 'react'
+import { ActionBar } from './ActionBar'
 import { AxisButton } from './AxisButton'
+import { ContentInsetContext } from './contentInsetContext'
+import { PaneHeader } from './PaneHeader'
 import { ResizeHandle } from './ResizeHandle'
 import { ShellAside } from './shellAside'
+import { scrollArea } from './scrollArea'
 import { useSidePanelWidth } from './sidePanelWidth'
 import { useDesignTokens } from './themeMode'
 import { useNarrowWidth } from './useNarrowWidth'
@@ -15,12 +19,30 @@ type Closing =
 
 /**
  * The one side panel frame of every page, drawn in the shell's right column with `ShellAside`, see
- * docs/reference/shell.md#layout. It is a titled panel that is not modal. Its handle is a `ResizeHandle` on its start edge. It sets
- * the width from `sidePanel` to half the window, and the browser keeps that width for every side panel, see
- * `useSidePanelWidth`. At narrow width the panel takes the window's width and has no handle, see docs/reference/frontend.md#narrow-width. A `status`, such as a `StatusTag`, shows
- * beside the title, and a `line` shows under it in `textMuted`. The head stays in place, and the body, which holds `children`, scrolls on its own and keeps room
- * for its scrollbar. `testId` marks the panel. With `onClose` the panel has a close button named by `closeNameKey` and
- * marked by `closeTestId`, and it counts as opened by the person, so it shows over a panel with no close button.
+ * docs/reference/shell.md#layout. It is a titled panel that is not modal. Its handle is a `ResizeHandle` on its start
+ * edge. It sets the width from `sidePanel` to half the window, and the browser keeps that width for every side panel,
+ * see `useSidePanelWidth`. At narrow width the panel takes the window's width and has no handle, and it is as tall as its
+ * content, so the page's frame scrolls it, see docs/reference/frontend.md#narrow-width.
+ *
+ * Above narrow width the panel is as tall as the column under the header and scrolls as one piece from its top, with its
+ * scrollbar at its edge. Its head, the title and the close button, is held at the top of that scroll with a `borderSubtle`
+ * rule under it, and `children` scroll under it. A `status`, such as a `StatusTag`, shows beside the title, and a `line`
+ * shows under it in `textMuted`. `testId` marks the panel. With `onClose` the panel has a close button named by
+ * `closeNameKey` and marked by `closeTestId`, and it counts as opened by the person, so it shows over a panel with no
+ * close button, and opening it closes the other panels that have one, through its `onClose`, see
+ * docs/reference/shell.md#layout. The close button stays on inside a read-only page's `ConfigProvider componentDisabled`,
+ * so a person who may only read can always close the panel.
+ *
+ * `children` read `spacing-sm` as their content inset, so a section's rules run to the panel's edges, see
+ * docs/reference/shell.md#layout, A side panel's parts. With `actions`, a bar of them is drawn after the body at the
+ * panel's foot, see docs/reference/shell.md#layout, A side panel's actions. It is sticky at the bottom of the panel's own
+ * scroll, so it stays in place while the body scrolls and stops before the scrollbar, as the head does, and its
+ * actions end where the body's content ends. At narrow width the panel has no scroll of its own, so the bar sits at
+ * the panel's end.
+ *
+ * `onEnded` is called when another panel that a person opened takes the column, so this panel is closed. It defaults to
+ * `onClose`. A caller passes its own when closing by its close button needs to ask first, so that another panel ends this
+ * one without asking, see docs/reference/shell.md#layout.
  */
 export function SidePanel({
   id,
@@ -28,7 +50,9 @@ export function SidePanel({
   status,
   line,
   testId,
+  actions,
   onClose,
+  onEnded,
   closeNameKey,
   closeTestId,
   children,
@@ -38,30 +62,20 @@ export function SidePanel({
   status?: ReactNode
   line?: ReactNode
   testId: string
+  /** Actions drawn in a bar at the panel's foot, the main action last. */
+  actions?: ReactNode
+  /** Called when another panel takes the column, instead of `onClose`. Only with `onClose`. */
+  onEnded?: () => void
   children: ReactNode
 } & Closing) {
-  const { colour, size, spacing } = useDesignTokens()
+  const { colour, spacing } = useDesignTokens()
   const { width, min, max, set } = useSidePanelWidth()
   const narrow = useNarrowWidth()
   const panel = useRef<HTMLElement>(null)
 
   return (
-    <ShellAside closable={onClose !== undefined}>
-      <aside
-        ref={panel}
-        id={id}
-        data-testid={testId}
-        aria-label={title}
-        style={{
-          position: 'relative',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: spacing.sm,
-          width: narrow ? '100%' : width,
-          height: `calc(var(--shell-min-height, 100vh) - ${size.bar}px)`,
-          padding: spacing.sm,
-        }}
-      >
+    <ShellAside closable={onClose !== undefined} onEnded={onEnded ?? onClose}>
+      <div style={{ position: 'relative', ...(narrow ? {} : { flex: 1, minHeight: 0 }) }}>
         {!narrow && (
           <ResizeHandle
             nameKey="shell.sidePanel.resize"
@@ -74,39 +88,59 @@ export function SidePanel({
             region={panel}
           />
         )}
-        <Flex justify="space-between" align="center" gap={spacing.sm} style={{ flex: 'none' }}>
-          <Flex vertical style={{ minWidth: 0 }}>
-            <Flex align="center" gap={spacing.sm}>
-              <Typography.Title level={5} style={{ margin: 0 }}>
-                {title}
-              </Typography.Title>
-              {status}
-            </Flex>
-            {line !== undefined && <span style={{ color: colour.textMuted }}>{line}</span>}
-          </Flex>
-          {onClose !== undefined && (
-            <AxisButton
-              role="subtle"
-              nameKey={closeNameKey}
-              icon={<CloseOutlined />}
-              data-testid={closeTestId}
-              onClick={onClose}
-            />
-          )}
-        </Flex>
-        {/* A scroll area stops at its end, so the page does not scroll, see docs/reference/actions-and-controls.md#scroll-areas. */}
-        <div
-          style={{
-            flex: 1,
-            minHeight: 0,
-            overflowY: 'auto',
-            overscrollBehavior: 'contain',
-            scrollbarGutter: 'stable',
-          }}
+        {/* Above narrow width the panel is the scroll area, so its scrollbar stands at its edge, see docs/reference/actions-and-controls.md#scroll-areas. */}
+        <aside
+          ref={panel}
+          id={id}
+          data-testid={testId}
+          aria-label={title}
+          style={
+            narrow
+              ? { width: '100%' }
+              : {
+                  width,
+                  height: '100%',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  ...scrollArea,
+                  scrollbarGutter: 'stable',
+                }
+          }
         >
-          {children}
-        </div>
-      </aside>
+          <PaneHeader sticky inset={spacing.sm} height="auto">
+            <Flex justify="space-between" align="center" gap={spacing.sm} style={{ flex: 1, minWidth: 0 }}>
+              <Flex vertical style={{ minWidth: 0 }}>
+                <Flex align="center" gap={spacing.sm}>
+                  <Typography.Title level={5} style={{ margin: 0 }}>
+                    {title}
+                  </Typography.Title>
+                  {status}
+                </Flex>
+                {line !== undefined && <span style={{ color: colour.textMuted }}>{line}</span>}
+              </Flex>
+              {onClose !== undefined && (
+                <AxisButton
+                  role="subtle"
+                  nameKey={closeNameKey}
+                  icon={<CloseOutlined />}
+                  // Closing a panel changes nothing, so a read-only page's `componentDisabled` never turns it off.
+                  disabled={false}
+                  data-testid={closeTestId}
+                  onClick={onClose}
+                />
+              )}
+            </Flex>
+          </PaneHeader>
+          <div style={{ padding: spacing.sm }}>
+            <ContentInsetContext.Provider value={spacing.sm}>{children}</ContentInsetContext.Provider>
+          </div>
+          {actions !== undefined && (
+            <div style={narrow ? {} : { position: 'sticky', bottom: 0, marginTop: 'auto' }}>
+              <ActionBar pane inset={spacing.sm} end={actions} data-testid={`${testId}-actions`} />
+            </div>
+          )}
+        </aside>
+      </div>
     </ShellAside>
   )
 }

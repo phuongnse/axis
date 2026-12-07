@@ -1,7 +1,7 @@
 # Shell and home page
 
 The shell is the frame the SPA draws around every page of every site, the platform site and
-application sites alike: a header, the site's navigation, the page's header and a footer. The platform
+application sites alike: a header, the site's navigation and the page's header. The platform
 home page is the first page a person sees, and a person with no session goes to sign-in from it. This
 page holds the rules of both. The routes, the site endpoints and the widgets are in
 [frontend](frontend.md), and sign-in and the session in [security](security.md#sign-in-and-the-session).
@@ -68,30 +68,31 @@ their own controls where they expect them.
   [Studio workspace](studio-workspace.md#workspace). The sidebar and its collapse button show even on a
   one-page site.
 - **One side panel frame.** Every page draws its side panel in `SidePanel`, in a column on the right
-  from under the header to the footer. One shows at a time, so opening one, such as the problems panel or the Ask AI
+  from under the header. One shows at a time, so opening one, such as the problems panel or the Ask AI
   request panel, closes the other. It holds details or tools for what is chosen, while the page stays in use. A part of
   what the page edits opens in the panel, and a short task that stands alone is a dialog, as
   [opening things](actions-and-controls.md#opening-things) says. Its handle is the one [handle on a rule](#layout). It takes the
   arrow keys, Home and End, sets its width from `sidePanel` to half the shell, and the browser keeps that width, so
-  every side panel opens at the width last chosen. The handle is there above narrow width only, see [narrow width](frontend.md#narrow-width). Its title can carry a `status`, such as a `StatusTag`, and a line under it. Its head
-  stays in place and its body scrolls on its own, keeping room for its scrollbar, so its content keeps its width when
-  a scrollbar comes. A panel with no close button, such as the process designer's step panel, gives way while a panel
-  the person opened is open, and comes back when that one closes. The page keeps the browser's scroll.
-- **A side panel's scroll** _(planned, #5065)_. The panel is as tall as the column under the header and scrolls from its top,
+  every side panel opens at the width last chosen. The handle is there above narrow width only, see [narrow width](frontend.md#narrow-width). Its title can carry a `status`, such as a `StatusTag`, and a line under it. The panel
+  scrolls from its top with its head held at the top, as the rule on a side panel's scroll below says, and it keeps
+  room for its scrollbar, so its content keeps its width when a scrollbar comes. A panel with no close button, such as the process designer's step panel, gives way while a panel
+  the person opened is open, and comes back when that one closes.
+- **A side panel's scroll.** The panel is as tall as the column under the header and scrolls from its top,
   with its scrollbar at its edge. Its head, the name and the close button, stays at the top of that scroll on
   `surface`, as the band stays at the top of the page's frame. A `borderSubtle` rule runs under the head, from the
-  panel's start edge to its scrollbar, so the body that scrolls under it is parted from it.
-- **A side panel's head names what it shows** _(planned, #5049)_. The head names what the panel shows, such as the field's
+  panel's start edge to its scrollbar, so the body that scrolls under it is parted from it. At narrow width the panel
+  is as tall as its content and has no scroll of its own, so the page's frame scrolls it, see [narrow width](frontend.md#narrow-width).
+- **A side panel's head names what it shows**. The head names what the panel shows, such as the field's
   name or New field, though the field's Name box repeats it. Once the body scrolls, the head tells which item is open,
   and the panel's name is its accessible name.
-- **A side panel's actions** _(planned, #5049)_. `SidePanel` takes `actions`, drawn in an `ActionBar` at the panel's foot that
+- **A side panel's actions**. `SidePanel` takes `actions`, drawn in an `ActionBar` at the panel's foot that
   stays in place under the body. The actions are outlined, with the main action last on the right, so Cancel stands
-  before the main action. Its actions end where the body's content ends, past the room the body keeps for its scrollbar.
+  before the main action. Its actions end where the body's content ends, past the room the body keeps for its scrollbar. At narrow width the panel has no scroll of its own, so the bar sits at the panel's end.
 - **A part of the page in the side panel** _(planned, #5059)_. A part of what the page edits, such as an entity's field while
   the other fields show, is edited in the side panel rather than a dialog. The panel keeps what is typed until Done, or
   the main action of a new part, and Cancel stands beside that action in its bar. Cancel and Close drop what is typed, and the panel asks first when
   that would drop text.
-- **A side panel's parts** _(planned, #5049)_. A side panel's parts are sections, each with its heading and a line under it. A
+- **A side panel's parts**. A side panel's parts are sections, each with its heading and a line under it. A
   `borderSubtle` rule runs between them from the panel's edge to its scrollbar.
 - **Collapsed sidebar.** The header's button collapses the sidebar to a narrow strip of the entries'
   icons, each centred and named by a tooltip, and opens it again. Collapsed, a group's title gives way
@@ -104,21 +105,20 @@ their own controls where they expect them.
   (`shell.navigation.menu`) with `aria-expanded`, which opens and closes the panel. The panel holds the
   navigation and the language and theme menu. Escape or following a link closes it, and Escape returns
   focus to the button. The breakpoint is in [narrow width](frontend.md#narrow-width). The right column stacks under the
-  page, and a side panel takes the window's width.
+  page, and a side panel takes the window's width and is as tall as its content, so the page's frame scrolls it.
 - **Window.** The shell fills the browser window: the page has no margin round it, and the document
   behind it is `canvas` in both modes, so no white shows at its edges or when the page scrolls past its
   end. Text that draws no colour of its own takes `text` of the mode, as the controls' text does.
-- **Scrolling.** The page keeps the browser's own scroll. The header stays at the top and a compact
-  band stays under it. The sidebar's background runs the page's height, while its navigation stays
-  under the header with a scroll of its own. That scroll stops at its end, as
-  [scroll areas](actions-and-controls.md#scroll-areas) say. A regular band and the footer scroll with the
-  page. The page declares its colour scheme, so every scrollbar, the page's and the sidebar's, follows the mode.
-- **Each region scrolls on its own** _(planned, #5065)_. The window does not scroll, and the shell is as tall as the
-  window. The header stays at the top. Under it each region scrolls in a frame of its own, with its scrollbar at
-  its own edge: the sidebar's menu, the page's frame and the side panel. So a scrollbar always stands beside what
-  it scrolls, as in a workspace such as VS Code or Gmail. Each region stops at its end, see
-  [scroll areas](actions-and-controls.md#scroll-areas).
-- **What stays at the top of the page** _(planned, #5065)_. What stays at the top of the page, such as Studio's compact
+- **Each region scrolls on its own.** The window does not scroll, and the shell is as tall as the window. The header
+  stays at the top. Under it each region scrolls in a frame of its own, with its scrollbar at its own edge: the
+  sidebar's menu, the page's frame and the side panel. So a scrollbar always stands beside what it scrolls, as in a
+  workspace such as VS Code or Gmail. The menu fills the height under the header and scrolls on its own. A regular
+  band scrolls with the page. The page declares its colour scheme, so every scrollbar follows the mode. Each region
+  stops at its end, see [scroll areas](actions-and-controls.md#scroll-areas). The page's frame is the page's column,
+  `[data-shell-scroll]`. At narrow width it is the row that stacks the page and the side panel, so the panel scrolls
+  with the page there, see [narrow width](frontend.md#narrow-width). Following a link opens the page at the top of its
+  frame, and Back and Forward bring the frame back to where the person left it, see [routing](frontend.md#routing).
+- **What stays at the top of the page.** What stays at the top of the page, such as Studio's compact
   band, stays at the top of the page's frame.
 - **Flush page area.** Pages draw on `surface`, flush with the frame, with `spacing-lg` padding. A wide table
   scrolls inside its widget, so the page never scrolls sideways.
@@ -169,30 +169,16 @@ their own controls where they expect them.
   in `border` at the middle of its rule, lying over the rule, and the rule and the grip turn `primary` under the
   pointer or a drag. `ResizeHandle` draws it.
 - **Action bar** _(planned for M35)_. A page's action bar sits at the foot of the page area.
-- **The bar slot.** The save bar and a Studio request's guide draw in the shell's bar slot, `ShellBarSlot`, in the
-  content column right above the footer. The slot sticks to the window's foot while the page scrolls and rests above
-  the footer at the page's end, so a bar never covers the footer. Outside a shell, as in a widget preview, a bar draws
-  in place. See the [save bar](studio-resource-form.md#save-bar).
-- **The page's frame holds the save bar** _(planned, #5065)_. The page's frame holds the page and the bar slot at its foot,
-  so the save bar stays at the frame's foot while the page scrolls.
+- **The page's frame holds the save bar.** The save bar and a Studio request's guide draw in the shell's bar slot,
+  `ShellBarSlot`, the last child of the page's frame. The slot sticks to the frame's foot while the page scrolls, so a
+  bar stays in reach, and on a short page it rests at the bottom of the window. Outside a shell, as in a widget
+  preview, a bar draws in place. See the [save bar](studio-resource-form.md#save-bar).
 - **No link back**. A page has no link back, because the navigation and the browser lead back. A record's
   page whose record does not exist keeps one link to its list, see [routing](frontend.md#routing).
-- **Footer.** A slim footer on `surface` with a `borderSubtle` rule above it, with `spacing-xs`
-  padding above and below and `spacing-lg` at its sides, and its text in `textMuted`. Without a
-  sidebar it runs the full width under the page. Beside a sidebar it sits under the content column
-  only, so the sidebar runs to the bottom of the window and is never pushed up by it. It holds the
-  [legal line](legal.md#legal-line): the copyright "© <year> Axis" on the left and the legal links on
-  the right, from the `legal` of the site the shell shows, see [legal settings](legal.md#legal-settings).
-  It shows no server status, and a page that cannot reach the server says so where it fails.
-- **No footer** _(planned, #5065)_. The shell has no footer, so no row of the window is kept for one, and it shows no copyright
+- **No footer**. The shell has no footer, so no row of the window is kept for one, and it shows no copyright
   and no version. App shells such as Gmail, Slack or Jira show no footer, and a footer at the end of the page's scroll
   would span only the page's column. The legal links are in the [account button](#account-button) for a signed-in
   person, see the [legal line](legal.md#legal-line).
-- **Version.** A signed-in person also sees the server's version in the footer, after the copyright.
-  An anonymous visitor never sees it, because it tells an attacker which known weaknesses to try.
-- **The version as an item of its own**. The version stands beside the copyright as
-  an item of its own, "v0.1.0", never joined to it by a separator, see
-  [text](actions-and-controls.md#text).
 
 ## Navigation icons
 
@@ -374,8 +360,8 @@ Axis shows a card only where going straight to sign-in would loop or surprise. I
 provider's frame: the organization's mark and name above one card in the middle of the page, or Axis
 while the organization is not known, see [theme](identity-provider.md#theme). A tenant has no name until
 `tenant create` takes one, see [realms](identity-provider.md#realms). The [card page](shared-widgets.md#which-widget)
-draws the card, as wide as the `small` dialog size token. It leaves out the language menu and the legal line, because
-the shell's header and footer have them. The card is on `surface` with a
+draws the card, as wide as the `small` dialog size token. It leaves out the language menu, because
+the shell's header has it, and it ends in the [legal line](#the-sign-in-card). The card is on `surface` with a
 `borderSubtle` border, `radius-base` corners and `spacing-xl` padding. The header shows no second Sign in
 button there, and nothing starts sign-in until the person clicks the card's button. A signed-in person
 who opens any of these addresses sees the launcher.
@@ -390,8 +376,9 @@ Starting sign-in at once after a failure would loop, as the identity provider's 
 The warning is an alert that screen readers announce, with the platform text `shell.home.signInFailed` or
 `shell.home.signInDeclined`. The card's button returns to `/` after sign-in, never to any of these
 addresses.
-- **The legal line under the card** _(planned, #5065)_. The card ends in the legal line, under it and as wide as it, as the
-  identity provider's card does. The shell has no footer to hold the line.
+- **The legal line under the card**. The card ends in the legal line, under it and as wide as it, as the
+  identity provider's card does. The shell has no footer to hold the line, so a signed-out person finds Privacy, Terms and
+  Licences here. Privacy and Terms are those of the site the shell shows, and there are none on the cell console's host.
 
 ### Endpoints
 
@@ -521,7 +508,7 @@ to the frame shows in every state. How previews work is in
 
   | Preview          | States                                                                                                                                                                                                                                                                                                                                                                                        |
   | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `shell`          | Application site, Navigation collapsed, Form page, Default record page, Saved record, Saved record with a change, Record not found, Task, Task not found, Dashboard, Process instance, Platform site, App switcher, Language and theme, Account menu, Cell console, Cell console operator menu, Account page, Account notifications, Account secrets none, Account secrets, Account secrets add, Account secrets name taken, Account secrets change, Account secrets remove, Account AI none, Account AI, Account AI add, Account AI edit, Account AI remove, Users page, User page, Usage, Usage active, Usage payment overdue, Usage read-only, Usage cancelled, Usage without a plan, Package runners, Package runners empty, Add package runner, Package runner created, Revoke package runner, AI authoring, AI authoring off, New terms, New data processing agreement, and Accepting the new terms failed                                                               |
+  | `shell`          | Application site, Navigation collapsed, Form page, Default record page, Saved record, Saved record with a change, Record not found, Task, Task not found, Dashboard, Process instance, Platform site, App switcher, Language and theme, Account menu, Cell console, Cell console operator menu, Account page, Account notifications, Account secrets none, Account secrets, Account secrets add, Account secrets name taken, Account secrets change, Account secrets remove, Account AI none, Account AI, Account AI add, Account AI edit, Account AI remove, Users page, User page, Usage, Usage active, Usage payment overdue, Usage read-only, Usage cancelled, Usage without a plan, Usage custom range, Usage empty, Package runners, Package runners empty, Add package runner, Package runner created, Revoke package runner, AI authoring, AI authoring off, New terms, New data processing agreement, and Accepting the new terms failed                                                               |
   | `signIn`         | Sign-in refused, Signed out and Session ended, with the organization's heading over the cards                                                                                                                                                                                                                                                                                                 |
   | `identitySignIn` | The sign-in page of [Axis's identity provider](identity-provider.md#theme) in Sign in, Wrong password, Fields left empty, Organization sign-in only, Two-step verification, Wrong code, Forgot password, Set password, Add an authenticator, Choose how to sign in, Update your profile, Terms and privacy, Terms not accepted, Sign out, Notice, Error, and Language and theme with the gear's menu open |
 
@@ -529,8 +516,8 @@ to the frame shows in every state. How previews work is in
   through the shared sign-in components in `web/src/identitySignIn/`. Its states from Two-step
   verification to Error are the same components that the theme draws.
 - **A frame is a screen.** A shell preview draws the shell in a frame that fills the window down to the canvas's
-  padding and is never shorter than the state's height. The page scrolls inside it as in a window, so a dialog
-  opens in the middle of what shows.
+  padding and is never shorter than the state's height. The shell's page frame scrolls inside it, as it does in
+  a window, so a dialog opens in the middle of what shows.
 - **The State control.** `shell`, `signIn` and `identitySignIn` show one state at a time under a State
   control, as `studio` does, and `&state=<slug>` opens one.
 - **Account states.** The `shell` preview gains Account page, the platform's `/account` on its
@@ -546,7 +533,8 @@ to the frame shows in every state. How previews work is in
   `connection=<id>` of the first connection in the address. They use fixtures of `GET /api/me/ai-connections` and
   `GET /api/me/secrets`, and its `POST` answers `201`.
 - **Account menu and cell console states.** The `shell` preview gains Account menu, the platform site
-  with its account menu open, and Cell console and Cell console operator menu. The last two show the cell console's host,
+  with its account menu open and its Legal group holding Privacy, Terms and Licences, and Cell console and Cell console
+  operator menu. The last two show the cell console's host,
   over fixtures of `GET /api/cell/session`, `GET /api/cell` and `POST /api/cell/auth/sign-out`, which follow the answers
   in `src/Axis.Server/Cell/CellEndpoints.cs`.
 - **Users states.** The `shell` preview gains Users page, the platform's `/users`, and User page, `/users/{id}` of the
@@ -554,11 +542,12 @@ to the frame shows in every state. How previews work is in
   `GET /api/me/tables/users`. The six tenant sections of the users page, `GET /api/tenant/outside-clients`, `usage`,
   `hosts`, `model-key`, `application-packages` and `package-runners`, answer `404`, so the page shows only its people.
 - **Usage states.** The `shell` preview gains Usage, the platform's `/users` with its Usage section, and five more
-  states of it: Usage active, Usage payment overdue, Usage read-only, Usage cancelled and Usage without a plan. Each
-  state's `GET /api/tenant/usage` answers a fixture of `usageState`: every quota, and 30 days from 2026-11-01 to
-  2026-11-30, newest first. One quota is under 80%, one is from 80% and one is at its limit. One has no limit and some
-  have a use the server does not count, so the bars show their levels and the Storage and Activity charts have a shape.
-  The other tenant sections still answer `404`.
+  states of it: Usage active, Usage payment overdue, Usage read-only, Usage cancelled and Usage without a plan. Usage
+  and those five answer `GET /api/tenant/usage` with a fixture of `usageState`: every quota, and 30 days from
+  2026-11-01 to 2026-11-30, newest first. `usageDaysBetween` generates those days, so every Usage state uses one
+  generator. One quota is under 80%, one is from 80% and one is at its limit. One has no limit and some have a use the
+  server does not count, so the bars show their levels and the Storage and Activity charts have a shape. The other
+  tenant sections still answer `404`.
   - **The plan.** Usage shows a trial, and the next four show `active`, `pastDue`, `readOnly` and `cancelled`, from
     `tenantUsageByState`. Each shows the heading "Plan and usage", the plan strip with its state's tag and next date,
     and Open billing page, because the state's `GET /api/me` is `usageUser`, whose `billingUrl` is set. See
@@ -567,8 +556,9 @@ to the frame shows in every state. How previews work is in
     as a read-only tenant's does. The Usage section adds nothing to the banner.
   - **Usage without a plan** answers `tenantUsageWithoutPlan`, whose `subscription` is `null`: the heading reads
     "Usage", with no plan strip and no billing link.
-  - **Usage custom range and Usage empty** _(planned, #5885)_. Usage custom range opens `/users` with a Custom span in
-    the address, and its fixture answers the days of that span. Usage empty answers no days, so both charts give way to
+  - **Usage custom range and Usage empty.** Usage custom range opens `/users` with a Custom span in the address, from
+    59 days before today to 15 days before it. Its route reads that span from the request's address with
+    `tenantUsageFor`, so its days follow the span. Usage empty answers no days, so both charts give way to
     `EmptyState`. One generator of fixture days serves every Usage state.
 - **Package runners states.** The `shell` preview gains five states of the platform's `/users` with its Package runners
   section. Each state's `GET /api/tenant/package-runners` answers `packageRunners`, two runners: one with two packages
@@ -595,10 +585,11 @@ to the frame shows in every state. How previews work is in
 - **Process instance.** The `shell` preview gains Process instance, which opens a waiting instance from the fixture
   site's Approvals page, on its Diagram. It uses fixtures of the instance detail and of the instance's release texts.
 - **The Studio group** is the eighth group of cards, after Shell. Its `studio` preview draws Studio
-  through the shell over fixtures of the purchase request sample, in twenty-one states: Typical, Empty,
+  through the shell over fixtures of the purchase request sample, in twenty-two states: Typical, Empty,
   Loading, Failed, Many rows, Long names, Access denied, Overview with errors and changes not live,
   Overview of a new application, Entity, Entity with expressions, Policy matrix, Releases, History,
-  Revision, Release page, Package file revision, Authoring request, Ask AI without a connection, Ask AI and Publish page. Clicks in the
+  Revision, Release page, Package file revision, Authoring request, Ask AI without a connection, Ask AI, Publish page and
+  Problems panel with many problems. Clicks in the
   sidebar move between Overview, Settings, the kind lists and Releases, all answered from fixtures.
   Entity opens an entity in the entity designer and Policy matrix the policy matrix, both over the
   fixtures of Typical. Entity with expressions opens an entity whose computed field and validation
@@ -610,6 +601,9 @@ to the frame shows in every state. How previews work is in
   draft changes the same files. Ask AI without a connection opens Ask AI for an author whose AI status says `connected` is
   false, so the panel shows AI connection and External AI app in place of the request form. Ask AI opens it for a connected
   author, so the panel shows the request form and then External AI app. Publish page opens the publish page for a person who may publish.
+  Problems panel with many problems opens the entity list of a folder with forty entities, with the Problems panel open over
+  twenty-four problems, each with a code that [diagnostic codes](diagnostic-codes-resources.md) lists, so the panel and
+  the page's frame both scroll.
 - **Studio's designers** are three previews that follow `studio`: `studioPageDesign`, `studioFormDesign`
   and `studioProcessDesign`. Each draws Studio through the shell with a page, a form or a process open in
   its designer. Each has one state, Typical, over the fixtures of the `studio` preview's Typical state.

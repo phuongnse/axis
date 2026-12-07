@@ -55,6 +55,7 @@
     "workstation.tooFewSeats": "Seats cannot be fewer than the software products.",
     "ticket.priorityPositive": "Priority must be greater than zero.",
     "ticket.dueInPast": "The due time must be in the future.",
+    "ticket.codeNotTitle": "The code must differ from the title.",
     "role.employee": "Employee",
     "role.reader": "Reader",
     "role.filtered": "Filtered",

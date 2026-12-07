@@ -1,11 +1,13 @@
-import { render, screen } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { ConfigProvider } from 'antd'
+import type { ReactNode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { stubWindowWidth } from '../test/windowWidth'
 import { breakpointTokens, designTokensFor, sizeTokens, spacingTokens } from './designTokens'
 import { SidePanel } from './SidePanel'
-import { ShellAsideContext } from './shellAsideContext'
+import { ShellAsideContext, type ShellAsideState } from './shellAsideContext'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
 import { text } from '../test/texts'
@@ -13,35 +15,63 @@ import { text } from '../test/texts'
 let aside: HTMLDivElement | undefined
 
 /** Renders a panel in the shell's right column, which is `aside`. */
-function renderPanel({ onClose, status, line }: { onClose?: () => void; status?: string; line?: string } = {}) {
+function renderPanel({
+  onClose,
+  onEnded,
+  claim = () => () => {},
+  status,
+  line,
+  actions,
+  disabled = false,
+}: {
+  onClose?: () => void
+  onEnded?: () => void
+  claim?: ShellAsideState['claim']
+  status?: string
+  line?: string
+  actions?: ReactNode
+  disabled?: boolean
+} = {}) {
   aside = document.createElement('div')
   document.body.append(aside)
   return render(
     <ThemeModeProvider>
       <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
-        <ShellAsideContext.Provider value={{ target: aside, claim: () => () => {} }}>
-          {onClose ? (
-            <SidePanel
-              id="panel"
-              title="Issues"
-              status={status}
-              line={line}
-              closeNameKey="shell.studio.problems.close"
-              onClose={onClose}
-              testId="panel-test"
-              closeTestId="panel-close"
-            >
-              <p>Body text</p>
-            </SidePanel>
-          ) : (
-            <SidePanel id="panel" title="Issues" status={status} line={line} testId="panel-test">
-              <p>Body text</p>
-            </SidePanel>
-          )}
+        <ShellAsideContext.Provider value={{ target: aside, claim }}>
+          <ConfigProvider componentDisabled={disabled}>
+            {onClose ? (
+              <SidePanel
+                id="panel"
+                title="Issues"
+                status={status}
+                line={line}
+                closeNameKey="shell.studio.problems.close"
+                onClose={onClose}
+                onEnded={onEnded}
+                testId="panel-test"
+                actions={actions}
+                closeTestId="panel-close"
+              >
+                <p>Body text</p>
+              </SidePanel>
+            ) : (
+              <SidePanel id="panel" title="Issues" status={status} line={line} testId="panel-test" actions={actions}>
+                <p>Body text</p>
+              </SidePanel>
+            )}
+          </ConfigProvider>
         </ShellAsideContext.Provider>
       </TextProvider>
     </ThemeModeProvider>,
   )
+}
+
+/** The element that holds `element` and is sticky, which is the panel's head. */
+function stickyAncestor(element: HTMLElement): HTMLElement {
+  let node: HTMLElement | null = element
+  while (node && window.getComputedStyle(node).position !== 'sticky') node = node.parentElement
+  if (!node) throw new Error('No sticky ancestor')
+  return node
 }
 
 beforeEach(() => {
@@ -62,13 +92,32 @@ describe('SidePanel', () => {
     expect(screen.getByTestId('panel-test')).toHaveAttribute('id', 'panel')
   })
 
-  it('draws its title and close button outside the body, which scrolls on its own and keeps room for a scrollbar', () => {
+  it('is the scroll area of the panel, as tall as the column, with its scrollbar at its edge', () => {
     renderPanel({ onClose: vi.fn() })
 
-    const body = screen.getByText('Body text').parentElement!
-    expect(body).toHaveStyle({ overflowY: 'auto', overscrollBehavior: 'contain', scrollbarGutter: 'stable' })
-    expect(body).not.toContainElement(screen.getByRole('heading', { name: 'Issues' }))
-    expect(body).not.toContainElement(screen.getByTestId('panel-close'))
+    expect(screen.getByTestId('panel-test')).toHaveStyle({
+      height: '100%',
+      overflowY: 'auto',
+      overscrollBehavior: 'contain',
+      scrollbarGutter: 'stable',
+    })
+  })
+
+  it('holds its head at the top of the scroll on surface, with a borderSubtle rule under it, and the body scrolls under it', () => {
+    renderPanel({ onClose: vi.fn() })
+
+    const heading = screen.getByRole('heading', { name: 'Issues' })
+    const head = stickyAncestor(heading)
+    const colour = designTokensFor('light').colour
+    expect(head).toHaveStyle({
+      position: 'sticky',
+      top: '0px',
+      background: colour.surface,
+      borderBottom: `1px solid ${colour.borderSubtle}`,
+    })
+    expect(head).toContainElement(heading)
+    expect(head).toContainElement(screen.getByTestId('panel-close'))
+    expect(head).not.toContainElement(screen.getByText('Body text'))
   })
 
   it('runs onClose from the close button', async () => {
@@ -76,6 +125,17 @@ describe('SidePanel', () => {
     renderPanel({ onClose })
 
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.problems.close') }))
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps its close button on inside a read-only page, whose buttons are all off', async () => {
+    const onClose = vi.fn()
+    renderPanel({ onClose, disabled: true })
+
+    const close = screen.getByRole('button', { name: text('shell.studio.problems.close') })
+    expect(close).toBeEnabled()
+    await userEvent.click(close)
 
     expect(onClose).toHaveBeenCalledTimes(1)
   })
@@ -90,6 +150,87 @@ describe('SidePanel', () => {
     renderPanel({ status: 'Paused' })
 
     expect(screen.getByText('Paused').parentElement).toContainElement(screen.getByRole('heading', { name: 'Issues' }))
+  })
+})
+
+describe('SidePanel actions', () => {
+  const actions = (
+    <>
+      <button type="button">First action</button>
+      <button type="button">Main action</button>
+    </>
+  )
+
+  it('draws a bar at its foot after the body, sticky at the bottom, with Cancel before the main action', () => {
+    renderPanel({ onClose: vi.fn(), actions })
+
+    const bar = screen.getByTestId('panel-test-actions')
+    const panel = screen.getByTestId('panel-test')
+    expect(bar.parentElement).toHaveStyle({ position: 'sticky', bottom: '0px' })
+    expect(panel.lastElementChild).toBe(bar.parentElement)
+    expect(screen.getByText('Body text').compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const cancel = screen.getByRole('button', { name: 'First action' })
+    const main = screen.getByRole('button', { name: 'Main action' })
+    expect(bar).toContainElement(cancel)
+    expect(cancel.compareDocumentPosition(main) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it("ends its actions where the body's content ends", () => {
+    renderPanel({ onClose: vi.fn(), actions })
+
+    expect(screen.getByTestId('panel-test-actions')).toHaveStyle({ paddingInline: `${spacingTokens.sm}px` })
+  })
+
+  it('draws no bar without actions', () => {
+    renderPanel({ onClose: vi.fn() })
+
+    expect(screen.queryByTestId('panel-test-actions')).toBeNull()
+  })
+
+  it('is not sticky at 360 px, where the bar sits at the end of the panel', () => {
+    stubWindowWidth(360)
+    window.innerWidth = 360
+
+    renderPanel({ onClose: vi.fn(), actions })
+
+    expect(screen.getByTestId('panel-test-actions').parentElement).not.toHaveStyle({ position: 'sticky' })
+  })
+})
+
+describe('SidePanel ended by another panel', () => {
+  it('runs onClose when another side panel takes the column, as onEnded defaults to it', () => {
+    const onClose = vi.fn()
+    const claimed: { end?: () => void } = {}
+    renderPanel({
+      onClose,
+      claim: (_id, _closable, end) => {
+        claimed.end = end
+        return () => {}
+      },
+    })
+
+    act(() => claimed.end?.())
+
+    expect(onClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('runs onEnded instead of onClose when another side panel takes the column', () => {
+    const onClose = vi.fn()
+    const onEnded = vi.fn()
+    const claimed: { end?: () => void } = {}
+    renderPanel({
+      onClose,
+      onEnded,
+      claim: (_id, _closable, end) => {
+        claimed.end = end
+        return () => {}
+      },
+    })
+
+    act(() => claimed.end?.())
+
+    expect(onEnded).toHaveBeenCalledTimes(1)
+    expect(onClose).not.toHaveBeenCalled()
   })
 })
 
@@ -118,6 +259,16 @@ describe('SidePanel at narrow width', () => {
 
     expect(screen.getByTestId('panel-test')).toHaveStyle({ width: '100%' })
     expect(screen.queryByRole('separator')).toBeNull()
+  })
+
+  it('is as tall as its content and has no scroll of its own at 360 px, so the page scrolls it', () => {
+    stubWindowWidth(360)
+    window.innerWidth = 360
+
+    renderPanel({ onClose: vi.fn() })
+
+    expect(screen.getByTestId('panel-test')).not.toHaveStyle({ overflowY: 'auto' })
+    expect(screen.getByTestId('panel-test')).not.toHaveStyle({ height: '100%' })
   })
 
   it('keeps the sidePanel width and its handle at 992 px', () => {

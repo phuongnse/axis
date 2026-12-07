@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { ConfigProvider, DatePicker, Drawer, Table, theme } from 'antd'
 import viVN from 'antd/locale/vi_VN'
 import dayjs from 'dayjs'
-import { useContext, useEffect, type ReactNode } from 'react'
+import { useContext, useEffect, useState, type ReactNode } from 'react'
 import { MemoryRouter, type InitialEntry } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { emptyDescription, isSelectedItem, isSiderLayout } from '../test/antd'
@@ -110,25 +110,12 @@ function renderShell(
   return render(shellFor(navigation, children, locale, initialEntries))
 }
 
-/** Answers the footer's GET /api/about with the version, or with 401 for nobody signed in. */
-function stubAbout(version: string | null) {
+// Nobody is signed in, so the shell draws its frame at once, as it waits for GET /api/me before it draws anything.
+beforeEach(async () => {
   vi.stubGlobal(
     'fetch',
-    vi.fn(async (input: string) => {
-      if (input === '/api/about') {
-        return version === null
-          ? new Response(null, { status: 401 })
-          : new Response(JSON.stringify({ version }), { status: 200 })
-      }
-      return new Response(JSON.stringify({ title: 'Not found', status: 404 }), { status: 404 })
-    }),
+    vi.fn(async () => new Response(JSON.stringify({ title: 'Not found', status: 404 }), { status: 404 })),
   )
-}
-
-// The 401 answers the footer's GET /api/about, so the footer shows no version. Nobody is signed in, so the shell
-// draws its frame at once, as it waits for GET /api/me before it draws anything.
-beforeEach(async () => {
-  stubAbout(null)
   await sharedCurrentUser(async () => null)
 })
 
@@ -681,7 +668,7 @@ describe('Shell sidebar claimed by a page', () => {
 })
 
 describe("A section's rule inside a side panel or a drawer", () => {
-  it('gives no margin to a rule in a side panel, and the page rule its inset in the same render', async () => {
+  it("gives a rule in a side panel margins of the panel's padding, and the page rule its inset in the same render", async () => {
     renderShell(
       'en',
       ['/'],
@@ -695,8 +682,10 @@ describe("A section's rule inside a side panel or a drawer", () => {
     )
 
     await screen.findByTestId('studio-section-panel-two')
-    expect(ruleAbove('panel-two').style.marginLeft).toBe('')
-    expect(ruleAbove('panel-two').style.marginRight).toBe('')
+    expect(ruleAbove('panel-two')).toHaveStyle({
+      marginLeft: `-${spacingTokens.sm}px`,
+      marginRight: `-${spacingTokens.sm}px`,
+    })
     expect(ruleAbove('page-two')).toHaveStyle({
       marginLeft: `-${spacingTokens.lg}px`,
       marginRight: `-${spacingTokens.lg}px`,
@@ -778,6 +767,55 @@ describe('Shell right column claimed by a page', () => {
 
     await screen.findByText('Stage')
     expect(screen.queryByText('Issues')).toBeNull()
+  })
+
+  it('closes the panel a person opened when another opens, and the first does not return when the second closes', async () => {
+    const firstClosed = vi.fn()
+    function Panels({ second }: { second: boolean }) {
+      const [first, setFirst] = useState(true)
+      return (
+        <>
+          {first && (
+            <SidePanel
+              id="first"
+              title="First"
+              closeNameKey="shell.studio.problems.close"
+              onClose={() => {
+                firstClosed()
+                setFirst(false)
+              }}
+              testId="first"
+            >
+              <p>First body</p>
+            </SidePanel>
+          )}
+          {second && (
+            <SidePanel
+              id="second"
+              title="Second"
+              closeNameKey="shell.studio.problems.close"
+              onClose={() => {}}
+              testId="second"
+            >
+              <p>Second body</p>
+            </SidePanel>
+          )}
+        </>
+      )
+    }
+    const view = renderShell('en', ['/'], notesNavigation.slice(0, 1), <Panels second={false} />)
+    await screen.findByText('First body')
+
+    view.rerender(shellFor(notesNavigation.slice(0, 1), <Panels second />))
+
+    await screen.findByText('Second body')
+    expect(firstClosed).toHaveBeenCalledTimes(1)
+    expect(screen.queryByText('First body')).toBeNull()
+
+    view.rerender(shellFor(notesNavigation.slice(0, 1), <Panels second={false} />))
+
+    await waitFor(() => expect(screen.queryByText('Second body')).toBeNull())
+    expect(screen.queryByText('First body')).toBeNull()
   })
 
   it('mounts a page that claims the right column once', async () => {
@@ -960,10 +998,22 @@ describe('ShellNavigation parent entries', () => {
 })
 
 describe('Shell scrolling', () => {
-  it('keeps the header at the top while the page scrolls', () => {
+  it('is as tall as the window and never scrolls it, so the header stays at the top', () => {
+    const { container } = renderShell('en', ['/'], notesNavigation)
+
+    const root = screen.getByRole('banner').parentElement!
+    expect(root).toHaveStyle({ height: 'var(--shell-min-height, 100dvh)', overflow: 'hidden' })
+    expect(screen.getByRole('banner')).not.toHaveStyle({ position: 'sticky' })
+    expect(container.querySelectorAll('[data-shell-scroll]')).toHaveLength(1)
+  })
+
+  it('scrolls the page in its own frame, which stops at its end', () => {
     renderShell('en', ['/'], notesNavigation)
 
-    expect(screen.getByRole('banner')).toHaveStyle({ position: 'sticky', top: '0px' })
+    const frame = document.querySelector<HTMLElement>('[data-shell-scroll]')!
+    expect(frame).toHaveStyle({ overflowY: 'auto', overscrollBehavior: 'contain' })
+    expect(frame).toContainElement(screen.getByRole('main'))
+    expect(frame).not.toContainElement(screen.getByRole('banner'))
   })
 
   it('stops the sidebar navigation at its end, so the page does not scroll', () => {
@@ -993,46 +1043,19 @@ describe('Shell scrolling', () => {
   })
 })
 
-describe('Shell footer', () => {
-  it('sits under the content column beside a sidebar, and not in the sidebar', () => {
+describe('Shell without a footer', () => {
+  it('draws no footer beside a sidebar', () => {
     renderShell('en', ['/'], notesNavigation)
 
-    const parent = screen.getByRole('contentinfo').parentElement!
-    expect(parent).toContainElement(screen.getByRole('main'))
-    expect(parent).not.toContainElement(document.getElementById('shell-sidebar'))
+    expect(document.querySelector('footer')).toBeNull()
+    expect(screen.queryByRole('contentinfo')).toBeNull()
   })
 
-  it('runs across the page, beside the header, on a one-page site', () => {
+  it('draws no footer on a one-page site', () => {
     renderShell('en', ['/'], notesNavigation.slice(0, 1))
 
-    expect(screen.getByRole('contentinfo').parentElement).toBe(screen.getByRole('banner').parentElement)
-  })
-
-  it('shows the version to a signed-in person', async () => {
-    stubAbout('0.1.0')
-    renderShell('en', ['/'], notesNavigation)
-
-    await waitFor(() => expect(within(screen.getByRole('contentinfo')).getByText('v0.1.0')).toBeInTheDocument())
-    expect(within(screen.getByRole('contentinfo')).getByText(`© ${new Date().getFullYear()} Axis`)).toBeInTheDocument()
-  })
-
-  it('shows no version to an anonymous visitor', async () => {
-    renderShell('en', ['/'], notesNavigation)
-
-    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/about', expect.anything()))
-    const footer = screen.getByRole('contentinfo')
-    expect(within(footer).getByText(`© ${new Date().getFullYear()} Axis`)).toBeInTheDocument()
-    expect(within(footer).queryByText(/^v\d/)).toBeNull()
-  })
-
-  it('shows the footer without a server status', async () => {
-    renderShell('en', ['/'], notesNavigation)
-
-    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/about', expect.anything()))
-    const footer = screen.getByRole('contentinfo')
-    expect(footer).toHaveTextContent(`© ${new Date().getFullYear()} Axis`)
-    expect(footer).not.toHaveTextContent(/server status/i)
-    expect(vi.mocked(fetch).mock.calls.map(([input]) => input)).not.toContain('/health/ready')
+    expect(document.querySelector('footer')).toBeNull()
+    expect(screen.queryByRole('contentinfo')).toBeNull()
   })
 })
 
@@ -1109,7 +1132,7 @@ describe('Shell account slot', () => {
 })
 
 describe('Shell bar slot', () => {
-  it('draws a bar after the page and before the footer, in a slot that sticks to the window foot', async () => {
+  it('draws a bar after the page, in the last child of the page frame, which sticks to its foot', async () => {
     renderShell(
       'en',
       ['/'],
@@ -1122,8 +1145,29 @@ describe('Shell bar slot', () => {
     const main = screen.getByRole('main')
     expect(main).not.toContainElement(bar)
     expect(main.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(bar.compareDocumentPosition(screen.getByRole('contentinfo')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    expect(bar.closest('[data-shell-bar-slot]')).toHaveStyle({ position: 'sticky', bottom: '0px' })
+    const slot = bar.closest('[data-shell-bar-slot]')
+    expect(slot).toHaveStyle({ position: 'sticky', bottom: '0px' })
+    expect(document.querySelector('[data-shell-scroll]')!.lastElementChild).toBe(slot)
+  })
+
+  it('draws the bar in the frame of the row at narrow width, which holds the side panel too', async () => {
+    stubWindowWidth(breakpointTokens.narrowWidth - 1)
+    try {
+      renderShell(
+        'en',
+        ['/'],
+        notesNavigation,
+        <SaveBar unsaved saveable busy={false} onDiscard={vi.fn()} onSave={vi.fn()} data-testid="bar" />,
+      )
+
+      const bar = await screen.findByTestId('bar')
+
+      const frame = document.querySelector('[data-shell-scroll]')!
+      expect(frame).toContainElement(bar)
+      expect(frame).toHaveStyle({ overflowY: 'auto' })
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
 

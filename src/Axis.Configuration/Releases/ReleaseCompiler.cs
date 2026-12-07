@@ -95,7 +95,8 @@ public static class ReleaseCompiler
     /// Compiles the files as the overload for files does. A <c>file</c> field's <c>maxSize</c> may be at most
     /// <paramref name="maxFileSize"/> bytes. The files' own packages under <c>packages/</c> are compile errors unless
     /// <paramref name="applicationPackages"/> is true, see <c>Extensions:ApplicationPackages</c>. The release holds
-    /// no built package file.
+    /// no built package file. <paramref name="authoringWarnings"/> adds the warnings only authors need, as
+    /// <see cref="ApplicationCompiler"/> does, for a validate request.
     /// </summary>
     /// <exception cref="ArgumentException">A path appears more than once.</exception>
     public static async Task<ReleaseCompilationResult> CompileAsync(
@@ -105,8 +106,9 @@ public static class ReleaseCompiler
         IReadOnlyCollection<InstalledModule> installedModules,
         long maxFileSize,
         bool applicationPackages = false,
+        bool authoringWarnings = false,
         CancellationToken cancellationToken = default) =>
-        await CompileAsync(files, context, installedPackages, installedModules, maxFileSize, applicationPackages, new Dictionary<string, byte[]>(), cancellationToken);
+        await CompileAsync(files, context, installedPackages, installedModules, maxFileSize, applicationPackages, new Dictionary<string, byte[]>(), authoringWarnings, cancellationToken);
 
     /// <summary>
     /// Compiles the files as the overload without built files does. When the compile stores a new release,
@@ -122,6 +124,7 @@ public static class ReleaseCompiler
         long maxFileSize,
         bool applicationPackages,
         IReadOnlyDictionary<string, byte[]> builtPackageFiles,
+        bool authoringWarnings = false,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(files);
@@ -132,7 +135,7 @@ public static class ReleaseCompiler
 
         var loaded = ApplicationLoader.Load(files);
         var previous = await ActiveModuleCopiesAsync(loaded, context, cancellationToken);
-        return await StoreAsync(ApplicationCompiler.Compile(loaded, installedPackages, installedModules, previous, maxFileSize, applicationPackages), builtPackageFiles, context, cancellationToken);
+        return await StoreAsync(ApplicationCompiler.Compile(loaded, installedPackages, installedModules, previous, maxFileSize, applicationPackages, authoringWarnings), builtPackageFiles, context, cancellationToken);
     }
 
     /// <summary>

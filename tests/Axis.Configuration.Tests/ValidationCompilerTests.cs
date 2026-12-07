@@ -135,6 +135,39 @@ public sealed class ValidationCompilerTests
         Assert.All(order.Validations, validation => Assert.True(validation.Check.Succeeded));
     }
 
+    [Fact]
+    public void Validation_with_no_field_holds_for_the_whole_record_and_has_no_diagnostic()
+    {
+        using var folder = Folder("""
+            [{ "name": "check22", "expression": "quantity is null or quantity > 0", "message": { "textKey": "order.quantityPositive" } }]
+            """);
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        Assert.Empty(result.Diagnostics);
+        Assert.NotNull(result.Model);
+        Assert.True(result.Model.TryGetEntity("Order", out var order));
+        var validation = Assert.Single(order.Validations);
+        Assert.Null(validation.Field);
+        Assert.True(validation.Check.Succeeded);
+    }
+
+    [Fact]
+    public void Validation_with_a_field_that_names_no_field_is_still_reported_when_others_have_none()
+    {
+        using var folder = Folder("""
+            [
+              { "name": "check23", "expression": "quantity > 0", "message": { "textKey": "order.quantityPositive" } },
+              { "name": "check24", "expression": "quantity > 0", "message": { "textKey": "order.quantityPositive" }, "field": "nope" }
+            ]
+            """);
+
+        var result = ApplicationCompiler.Compile(folder.Path);
+
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal((DiagnosticCodes.UnknownValidationField, "/validations/1/field"), (diagnostic.Code, diagnostic.Path));
+    }
+
     [Theory]
     [InlineData("receipt is not null")]
     [InlineData("receipt is null or quantity > 0")]

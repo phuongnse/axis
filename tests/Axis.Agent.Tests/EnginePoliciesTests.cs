@@ -41,6 +41,7 @@ public sealed class EnginePoliciesTests
             ["splits"] = true,
             ["parentEnd"] = "whenPartAccepted",
             ["afterFailure"] = "person",
+            ["lostWaits"] = new JsonArray(0, 30, 60),
         };
         JsonAssert.Equal(expected, policies);
     }

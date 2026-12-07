@@ -35,6 +35,7 @@ import { useFillHeight } from './jsonViewHeight'
 import { StudioPackageExplorer } from './StudioPackageExplorer'
 import { StudioPackageRun } from './StudioPackageRun'
 import { StudioProblemList } from './StudioProblems'
+import { scrollArea } from '../platform/scrollArea'
 import { StudioTestResults } from './StudioTestResults'
 import { UnsavedDot } from './UnsavedDot'
 import { useStudioPackages, type PackageRow } from './useStudioPackages'
@@ -68,7 +69,7 @@ const testStates: Record<StudioRequest['status'], { tone: StatusTone; text: stri
 /** A file the workspace has read: its `saved` text, the `text` the editor shows and its `version`, or `failed` when it did not load. */
 type FileState = { saved: string; text: string; version: string } | 'failed'
 
-/** What shows in place of the tabs while no file is open. It fills the window down to the footer, so the layout does not jump. */
+/** What shows in place of the tabs while no file is open. It fills the window down to its foot, so the layout does not jump. */
 function EmptyEditorArea({ boundary }: { boundary: React.RefObject<HTMLElement | null> }) {
   const t = useText()
   const { colour, spacing } = useDesignTokens()
@@ -677,8 +678,7 @@ function Workspace({
                     <div
                       style={{
                         height: outputHeight - workspaceRowHeight(tokens),
-                        overflowY: 'auto',
-                        overscrollBehavior: 'contain',
+                        ...scrollArea,
                       }}
                     >
                       {problems.length === 0 ? (
@@ -699,8 +699,7 @@ function Workspace({
                     <div
                       style={{
                         height: outputHeight - workspaceRowHeight(tokens),
-                        overflowY: 'auto',
-                        overscrollBehavior: 'contain',
+                        ...scrollArea,
                       }}
                     >
                       {job === null ? (
@@ -739,8 +738,7 @@ function Workspace({
                     <div
                       style={{
                         height: outputHeight - workspaceRowHeight(tokens),
-                        overflowY: 'auto',
-                        overscrollBehavior: 'contain',
+                        ...scrollArea,
                       }}
                     >
                       {testRun === null ? (

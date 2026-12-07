@@ -50,7 +50,16 @@ export function nextDay(nextAt: string): string {
   return new Date(nextAt).toISOString().slice(0, 10)
 }
 
-/** The tenant's quotas by key, its last 30 days, newest first, and its subscription, `null` for a tenant with none. */
+/**
+ * How many months of usage are kept, which mirrors `TenantUsageStore.RetentionMonths`. The earliest day that a span can
+ * start on is this many months before today in UTC, see docs/reference/tenant-quotas.md#usage.
+ */
+export const usageRetentionMonths = 13
+
+/**
+ * The tenant's quotas by key, the days of the asked span newest first (by default today and the 29 days before it), and its
+ * subscription, `null` for a tenant with none.
+ */
 export interface TenantUsage {
   quotas: Record<string, TenantQuotaUse>
   days: TenantUsageDay[]
@@ -97,9 +106,17 @@ export function formatQuotaAmount(key: string, value: number, locale: string): s
   return key === 'storage' ? formatBytes(value, locale) : value.toLocaleString(locale)
 }
 
-/** Reads the usage. Any status but `200` gives `null`, and a status other than `404` or `403` is logged. */
-export async function fetchTenantUsage(signal?: AbortSignal): Promise<TenantUsage | null> {
-  const response = await apiFetch('/api/tenant/usage', { signal }, { promptSignInOnUnauthorized: false })
+/**
+ * Reads the usage. With `range`, the route answers the days from `range.from` to `range.to`, both included, as
+ * `YYYY-MM-DD`. Without it, the route answers the default days. Any status but `200` gives `null`, and a status other
+ * than `404` or `403` is logged.
+ */
+export async function fetchTenantUsage(
+  signal?: AbortSignal,
+  range?: { from: string; to: string },
+): Promise<TenantUsage | null> {
+  const query = range ? `?from=${range.from}&to=${range.to}` : ''
+  const response = await apiFetch(`/api/tenant/usage${query}`, { signal }, { promptSignInOnUnauthorized: false })
   if (!response.ok) {
     if (response.status !== 404 && response.status !== 403) {
       console.warn(`Reading the usage failed with status ${response.status}.`)

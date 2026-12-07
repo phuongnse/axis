@@ -8,8 +8,9 @@ import { StudioConnectionContext } from '../platform/studioConnection'
 import type { ModuleResourceItem, StudioNames } from '../platform/studio'
 import { StudioNamesContext } from '../platform/studioNames'
 import { ThemeModeProvider } from '../platform/theme'
-import { openEntityField } from '../test/entityFields'
+import { doneEntityField, openEntityField } from '../test/entityFields'
 import { followLink, renderGuarded } from '../test/leaveGuard'
+import { ShellAsideHost } from '../test/shellAsideHost'
 import { text, textPattern } from '../test/texts'
 import { StudioModuleEditor } from './StudioModuleEditor'
 
@@ -73,7 +74,9 @@ function renderEditor(
       <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
         <StudioConnectionContext.Provider value={{ generation: 0, reconnecting: false, lost: () => {} }}>
           <StudioNamesContext.Provider value={names}>
-            <StudioModuleEditor application="Leave Requests" item={editing} onWritten={onWritten} />
+            <ShellAsideHost>
+              <StudioModuleEditor application="Leave Requests" item={editing} onWritten={onWritten} />
+            </ShellAsideHost>
           </StudioNamesContext.Provider>
         </StudioConnectionContext.Provider>
       </TextProvider>
@@ -95,6 +98,7 @@ async function rename() {
   const input = within(name).getByRole('textbox')
   await userEvent.clear(input)
   await userEvent.type(input, 'heading')
+  await doneEntityField()
 }
 
 describe('StudioModuleEditor', () => {

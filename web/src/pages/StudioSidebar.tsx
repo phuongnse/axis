@@ -2,6 +2,7 @@ import { Dropdown } from 'antd'
 import { useContext, useState } from 'react'
 import { AxisButton } from '../platform/AxisButton'
 import { Chevron } from '../platform/Chevron'
+import { PaneHeader } from '../platform/PaneHeader'
 import { useShellSidebar } from '../platform/shellSidebarContext'
 import { menuOf, type AxisAction } from '../platform/menuActions'
 import { ShellNavigation, type ShellNavigationNode } from '../platform/ShellNavigation'
@@ -12,14 +13,12 @@ import { useDesignTokens } from '../platform/themeMode'
 import { PlatformContext } from './context'
 import { StudioNewApplication } from './StudioNewApplication'
 
-/** The height of the application row, the `bar` size of the shell's header. */
-const rowHeight = 48
-
 /**
  * The sidebar of an open application in Studio. Its row stays at the top: a button with the application's mark and
  * title, which opens a menu of every application with the open one marked. A creator also gets New application… at the
- * end of that menu, which has no All applications entry. The row stays in place with the page's band, and the application's
- * entries sit below it and scroll under it. Collapsed, the row shows the mark alone.
+ * end of that menu, which has no All applications entry. The row is a sticky `PaneHeader`, held at the top of the
+ * sidebar's scroll as the page's band is held at the top of the page's frame. The application's entries sit below it and
+ * scroll under it. Collapsed, the row shows the mark alone.
  */
 export function StudioSidebar({
   apps,
@@ -41,7 +40,7 @@ export function StudioSidebar({
   const t = useText()
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const { collapsed } = useShellSidebar()
-  const { colour, spacing } = useDesignTokens()
+  const { size, spacing } = useDesignTokens()
   const [creating, setCreating] = useState(false)
   const current = apps.find((app) => app.name === application)
   const title = current ? studioAppTitle(current, locale) : application
@@ -59,16 +58,7 @@ export function StudioSidebar({
 
   return (
     <>
-      <div
-        style={{
-          position: 'sticky',
-          top: 0,
-          zIndex: 1,
-          height: rowHeight,
-          background: colour.surface,
-          borderBottom: `1px solid ${colour.borderSubtle}`,
-        }}
-      >
+      <PaneHeader sticky inset={0} height={size.bar}>
         <Dropdown trigger={['click']} menu={menu}>
           <AxisButton
             role="subtle"
@@ -76,6 +66,7 @@ export function StudioSidebar({
             data-testid="studio-application-row"
             aria-label={collapsed ? title : undefined}
             style={{
+              flex: 1,
               height: '100%',
               display: 'flex',
               alignItems: 'center',
@@ -97,7 +88,7 @@ export function StudioSidebar({
             )}
           </AxisButton>
         </Dropdown>
-      </div>
+      </PaneHeader>
       {canCreate && <StudioNewApplication open={creating} onOpenChange={setCreating} onCreated={onCreated} />}
       <ShellNavigation entries={entries} activeKey={activeKey} collapsed={collapsed} />
     </>

@@ -1,8 +1,11 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
 import { docsTables } from '../test/docTables'
 import { cardGroups, cardName } from './cardOrder'
 import { fixtureScopes, routes } from './fixtures'
 import { chooseFixtures, chosenRoutes, type PreviewState, previews, stateSlug } from './previews'
+import { manyProblemsDiagnostics } from './studioFixtures'
 
 function hasEmptyState(name: string): boolean {
   return ['taskInbox', 'detail', 'kpi'].includes(name) || name.startsWith('chart-')
@@ -170,6 +173,8 @@ describe('design-system previews', () => {
         'Usage read-only',
         'Usage cancelled',
         'Usage without a plan',
+        'Usage custom range',
+        'Usage empty',
         'Package runners',
         'Package runners empty',
         'Add package runner',
@@ -265,7 +270,7 @@ describe('design-system previews', () => {
     }
   })
 
-  test('the studio preview has its twenty-one states, each with a slug of its own and a frame', () => {
+  test('the studio preview has its twenty-two states, each with a slug of its own and a frame', () => {
     const states = previews.studio
 
     expect(states.map(({ caption }) => caption)).toEqual([
@@ -290,6 +295,7 @@ describe('design-system previews', () => {
       'Ask AI without a connection',
       'Ask AI',
       'Publish page',
+      'Problems panel with many problems',
     ])
     expect(states.map(({ caption }) => stateSlug(caption))).toEqual([
       'typical',
@@ -313,10 +319,24 @@ describe('design-system previews', () => {
       'ask-ai-without-a-connection',
       'ask-ai',
       'publish-page',
+      'problems-panel-with-many-problems',
     ])
     for (const { frameHeight, fixtures } of states) {
       expect(frameHeight).toBeGreaterThan(0)
       expect(Object.keys(fixtures ?? {})).toContain('/api/studio/apps')
+    }
+  })
+
+  test('the problems panel with many problems lists more problems than the panel shows, each with a code the docs list', () => {
+    const doc = readFileSync(join(process.cwd(), '../docs/reference/diagnostic-codes-resources.md'), 'utf8')
+    const rows = doc.split('\n')
+    const codes = manyProblemsDiagnostics.map(({ code }) => code)
+
+    expect(codes.length).toBeGreaterThanOrEqual(20)
+    for (const code of codes) {
+      const row = rows.find((line) => line.startsWith(`| \`${code}\``))
+      expect(row, code).toBeDefined()
+      expect(row, code).not.toContain('Retired.')
     }
   })
 
@@ -343,7 +363,7 @@ describe('design-system previews', () => {
     const own: PreviewState = {
       caption: 'Own',
       draw: () => null,
-      fixtures: { '/api/me': () => 'own', '/api/own': () => 'own page' },
+      fixtures: { '/api/me': () => 'own', '/api/own': (_init, url) => url?.search },
     }
     const plain: PreviewState = { caption: 'Plain', draw: () => null }
     const answers = chosenRoutes({ preview: [own, plain] }, shared)
@@ -358,6 +378,12 @@ describe('design-system previews', () => {
       chooseFixtures(plain)
 
       expect(answers['/api/me']()).toBe('shared')
+    })
+
+    test("forwards the request's URL to the chosen state's fixture", () => {
+      chooseFixtures(own)
+
+      expect(answers['/api/own'](undefined, new URL('http://localhost/api/own?from=a'))).toBe('?from=a')
     })
 
     test('logs a path that neither answers as a missing fixture, and answers it with a 404', () => {

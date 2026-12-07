@@ -611,7 +611,7 @@ checked in the [Resolve](#data-sources) step, with the data sources.
   type-checked against the entity's own fields and its child collections, which only
   [aggregates](expressions.md#aggregates) accept, and must be boolean. A problem in the expression
   is reported with its [expression diagnostic](expressions.md#diagnostics) code at
-  `/validations/{i}/expression`. A `field` that names no field of the entity, ignoring letter case,
+  `/validations/{i}/expression`. A `field` that is given and names no field of the entity, ignoring letter case,
   is `AXC0052` at `/validations/{i}/field`, and the `message` joins the `AXC0028` check.
 - **Computed fields.** The expression of each [computed field](entity-logic-and-sequences.md#entity-logic) is
   parsed and type-checked against the entity's fields that are not computed and its child

@@ -208,6 +208,27 @@ describe('onlyEditorViewChanged', () => {
     ).toBe(false)
   })
 
+  it('treats a change of only the open field, validation or index as a change of the editor view', () => {
+    expect(
+      onlyEditorViewChanged(
+        { pathname: '/studio', search: '?app=A&resource=r1&validation=positive' },
+        { pathname: '/studio', search: '?app=A&resource=r1&index=byCode' },
+      ),
+    ).toBe(true)
+    expect(
+      onlyEditorViewChanged(
+        { pathname: '/studio', search: '?app=A&resource=r1' },
+        { pathname: '/studio', search: '?app=A&resource=r1&index=byStage' },
+      ),
+    ).toBe(true)
+    expect(
+      onlyEditorViewChanged(
+        { pathname: '/studio', search: '?app=A&resource=r1' },
+        { pathname: '/studio', search: '?app=A&resource=r2&index=byStage' },
+      ),
+    ).toBe(false)
+  })
+
   it('treats a change of only the open field as a change of the editor view, on the same resource only', () => {
     expect(
       onlyEditorViewChanged(
@@ -227,7 +248,7 @@ describe('onlyEditorViewChanged', () => {
 describe('withoutEditorView', () => {
   it('drops the view of the table and of every prefixed table, the open field, and keeps the other parameters and the columns', () => {
     const params = new URLSearchParams(
-      'app=A&resource=r1&search=x&filter=f&sort=name&page=2&pageSize=50&columns=name&fields.search=code&fields.filter=f&text.page=3&field=code&x.field=y',
+      'app=A&resource=r1&search=x&filter=f&sort=name&page=2&pageSize=50&columns=name&fields.search=code&fields.filter=f&text.page=3&field=code&validation=positive&index=byCode&x.field=y',
     )
 
     expect(withoutEditorView(params).toString()).toBe('app=A&resource=r1&columns=name&x.field=y')

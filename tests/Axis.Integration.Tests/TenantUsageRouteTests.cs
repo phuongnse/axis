@@ -11,8 +11,8 @@ namespace Axis.Integration.Tests;
 
 /// <summary>
 /// <c>GET /api/tenant/usage</c> answers an administrator the tenant's quotas with their use and its day rows of the last 30
-/// days. The server reads the users from the real <c>axis</c> realm and the usage from a real platform database. The test host
-/// treats the role <c>author</c> as the administrator role, and <see cref="StorageQuotaHost.InCell"/> makes it part of a cell.
+/// days, or of a range of days when it is asked for one. The server reads the users from the real <c>axis</c> realm and the usage
+/// from a real platform database. The test host treats the role <c>author</c> as the administrator role, and <see cref="StorageQuotaHost.InCell"/> makes it part of a cell.
 /// </summary>
 public sealed class TenantUsageRouteTests(KeycloakFixture keycloak) : IAsyncLifetime
 {
@@ -91,7 +91,70 @@ public sealed class TenantUsageRouteTests(KeycloakFixture keycloak) : IAsyncLife
     }
 
     [Fact]
-    public async Task A_person_without_the_administrator_role_gets_403_and_nobody_signed_in_gets_401()
+    public async Task An_administrator_gets_only_the_tenants_own_days_of_the_range_newest_first()
+    {
+        using var folder = StudioPublishTests.NewFolder();
+        var main = await _database.CreateDatabaseAsync("tenant_usage_range", CancellationToken);
+        await using var factory = await NewFactoryAsync(folder.Path, main, inCell: true);
+        using var author = factory.CreateClient().SignedInAs("author");
+
+        await StorageQuotaHost.SeedUsageAsync(main, "a", 100, 20, CancellationToken);
+        await StorageQuotaHost.SeedUsageAsync(main, "b", 1, 1, CancellationToken);
+        var today = Today();
+        foreach (var offset in new[] { 0, -3, -10, -40 })
+        {
+            await InsertDayAsync(main, "a", today.AddDays(offset), databaseBytes: 10, fileBytes: 1, emailsSent: 0, connectorCalls: 0, workItemsRun: 0);
+        }
+
+        await InsertDayAsync(main, "b", today.AddDays(-5), databaseBytes: 1, fileBytes: 1, emailsSent: 99, connectorCalls: 99, workItemsRun: 99);
+
+        using var usage = await StudioPublishTests.GetJsonAsync(
+            author, $"/api/tenant/usage?from={Iso(today.AddDays(-12))}&to={Iso(today.AddDays(-2))}", HostA);
+
+        Assert.Equal(
+            [Iso(today.AddDays(-3)), Iso(today.AddDays(-10))],
+            usage.RootElement.GetProperty("days").EnumerateArray().Select(day => day.GetProperty("day").GetString()));
+    }
+
+    // One server for every case: a theory would start a server and a Keycloak realm for each.
+    [Fact]
+    public async Task A_bad_range_answers_400_problem_details_and_the_oldest_kept_day_answers_200()
+    {
+        using var folder = StudioPublishTests.NewFolder();
+        var main = await _database.CreateDatabaseAsync("tenant_usage_bad_range", CancellationToken);
+        await using var factory = await NewFactoryAsync(folder.Path, main, inCell: true);
+        using var author = factory.CreateClient().SignedInAs("author");
+        await StorageQuotaHost.SeedUsageAsync(main, "a", 100, 20, CancellationToken);
+        var today = Today();
+        await InsertDayAsync(main, "a", today.AddMonths(-13), databaseBytes: 10, fileBytes: 1, emailsSent: 0, connectorCalls: 0, workItemsRun: 0);
+
+        foreach (var query in new[]
+        {
+            $"?from={Iso(today)}",
+            $"?to={Iso(today)}",
+            $"?from=2026-02-30&to={Iso(today)}",
+            $"?from=not-a-date&to={Iso(today)}",
+            "?from=&to=",
+            $"?from={Iso(today)}&to={Iso(today.AddDays(-1))}",
+            $"?from={Iso(today.AddMonths(-13).AddDays(-1))}&to={Iso(today)}",
+            $"?from={Iso(today)}&to={Iso(today.AddDays(1))}",
+        })
+        {
+            using var response = await StudioPublishTests.SendAsync(author, HttpMethod.Get, $"/api/tenant/usage{query}", HostA);
+
+            Assert.True(HttpStatusCode.BadRequest == response.StatusCode, query);
+            Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+        }
+
+        using var oldest = await StudioPublishTests.GetJsonAsync(
+            author, $"/api/tenant/usage?from={Iso(today.AddMonths(-13))}&to={Iso(today)}", HostA);
+        Assert.Equal(
+            [Iso(today.AddMonths(-13))],
+            oldest.RootElement.GetProperty("days").EnumerateArray().Select(day => day.GetProperty("day").GetString()));
+    }
+
+    [Fact]
+    public async Task A_person_without_the_administrator_role_gets_403_and_nobody_signed_in_gets_401_whatever_the_range()
     {
         using var folder = StudioPublishTests.NewFolder();
         var main = await _database.CreateDatabaseAsync("tenant_usage_denied", CancellationToken);
@@ -101,9 +164,14 @@ public sealed class TenantUsageRouteTests(KeycloakFixture keycloak) : IAsyncLife
 
         using var forbidden = await StudioPublishTests.SendAsync(requester, HttpMethod.Get, "/api/tenant/usage", HostA);
         using var unauthorized = await StudioPublishTests.SendAsync(nobody, HttpMethod.Get, "/api/tenant/usage", HostA);
+        var badRange = $"/api/tenant/usage?from={Iso(Today())}&to={Iso(Today().AddDays(-1))}";
+        using var forbiddenRange = await StudioPublishTests.SendAsync(requester, HttpMethod.Get, badRange, HostA);
+        using var unauthorizedRange = await StudioPublishTests.SendAsync(nobody, HttpMethod.Get, badRange, HostA);
 
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, unauthorized.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenRange.StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthorizedRange.StatusCode);
     }
 
     [Fact]
@@ -118,6 +186,10 @@ public sealed class TenantUsageRouteTests(KeycloakFixture keycloak) : IAsyncLife
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
+
+    private DateOnly Today() => DateOnly.FromDateTime(_clock.GetUtcNow().UtcDateTime);
+
+    private static string Iso(DateOnly day) => day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
     // A server whose tenant "a" signs in at the real axis realm and holds the secret of its axis-users client.
     private async Task<Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactory<Program>> NewFactoryAsync(string folder, string main, bool inCell)

@@ -1,12 +1,10 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { FormCanvasContext } from './formCanvas'
-import { focusFirstError } from './focusFirstError'
+import { focusFirstBox, focusFirstError } from './focusFirstError'
 import type { FormMetadata } from './site'
 import { StepsBar } from './StepsBar'
 import { useText } from './texts'
 import type { Section, useRecordForm } from './useRecordForm'
-
-const focusable = 'input:not([type=hidden]), textarea, [role=combobox], button'
 
 /**
  * The wizard of a form that declares `steps`: one step's sections at a time, under a progress bar
@@ -69,8 +67,7 @@ export function useFormSteps(
     if (focusFirstError(container.current)) {
       return
     }
-    const inputs = [...(container.current?.querySelectorAll<HTMLElement>(focusable) ?? [])]
-    inputs.find((element) => !element.matches(':disabled, [readonly]'))?.focus()
+    focusFirstBox(container.current)
   }, [index, canvas, formErrorFocused])
 
   const next = async () => {

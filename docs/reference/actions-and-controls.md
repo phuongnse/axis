@@ -163,7 +163,8 @@ These rules hold for every Ant Design form in the SPA and in the identity provid
 - **A warning takes the warning text colour.** A field's warning message and the
   border of a field with a warning take `warningText`, as an error's take `dangerText`, so both pass
   contrast.
-- **A label is above its input, everywhere**, as the form widget has it, never beside it. Every form on
+- **A label is above its input, everywhere**, as the form widget has it, never beside it, except a checkbox's label,
+  which is on the box's right, as the rule for yes or no below says. Every form on
   a platform screen is an `AxisForm`, which is always vertical, and a Vitest check refuses Ant Design's `Form` outside
   `AxisForm`, the form widget and the filter bar, which name the vertical layout themselves. In a table cell whose row
   and column name the control, such as a switch in a row of settings, the label is visually hidden and still
@@ -184,10 +185,11 @@ These rules hold for every Ant Design form in the SPA and in the identity provid
   value and `onChange` the screen holds. A choice the screen holds gives its radio group a name of its own, so
   two choices on one panel never join.
 - **An action on an input's value**. It is an icon inside the input, at its end, such as Clear, Copy, Show
-  password or a label's Translations.
+  password or a label's Translations. The icon is an `AxisButton` with `inside`, as tall as the input's line, so the
+  input stays as tall as every other input.
 - **An action on a select's value**. It is an icon joined after the select, such as a reference's Open, the
   two as wide as the field.
-- **A time range is a select, then two dates** _(planned, #5885)_. A chart over time takes its span from one select of
+- **A time range is a select, then two dates**. A chart over time takes its span from one select of
   presets, followed by Custom. Choosing Custom shows a start date and an end date side by side. They start from the
   span of the preset that was chosen before. The start date cannot be after the end date or before the earliest day
   the data holds. The end date cannot be before the start date or after the latest day. The control is a group named
@@ -233,11 +235,11 @@ These rules hold for every Ant Design form in the SPA and in the identity provid
   [Studio's reconnect](studio.md#reconnect). This holds for every form and dialog, as it does for the form widget's Save. A confirmation
   that asks the user to type a name before a destructive action keeps its button off until the name
   matches, as [the cell console's Delete](cell-console.md#actions) does.
-- **A group's title lines up with its fields** _(planned, #5049)_. A group's title, such as Entity label, starts at the inset
+- **A group's title lines up with its fields**. A group's title, such as Entity label, starts at the inset
   of a field's label, so the fields of a section line up whether they are one field or a group. The group's help sits
   under its title, and its action, such as Add validation, sits to the right of the title and the help together, so
   the action does not push the help away.
-- **Help sits close to its label** _(planned, #5049)_. A field's help sits just under the label's line and `spacing-xs` above
+- **Help sits close to its label**. A field's help sits just under the label's line and `spacing-xs` above
   the input. The gap is judged in IBM Plex Sans, the app's font, as the space between lines differs from font to font.
   Every help line is one size, in `textMuted`, and a choice's option help is one too.
 - **A box in error looks it**. A field a screen holds, whose value the screen refuses, is drawn in its error look, with
@@ -248,7 +250,10 @@ These rules hold for every Ant Design form in the SPA and in the identity provid
 - **A box in error looks it in the forms that draw their own error line**. A form that draws its own error
   line, such as the text table, gives a box in error the same error look and `aria-invalid` too, as the text
   table's **New key** box does.
-- **AxisFieldGroup's required and fold** _(planned, #5049)_. `AxisFieldGroup` also takes `required` and `fold`, for #3264's build.
+- **AxisFieldGroup's required, fold and heading**. `AxisFieldGroup` takes `required`, which draws the shared required mark
+  after its title. It takes `fold`, which its caller holds, as a section's fold does: a fold button sits before the title,
+  and a closed group draws none of its fields. It takes `heading`, which is drawn in the title's place,
+  such as "Search and privacy, off" for a folded group. The title stays the group's name, hidden from the eye.
 - **One way to the first error**. A refused action that submits what a person typed, such as Save, Add, Done or Next,
   moves the focus to the first box in error and scrolls it into view. `AxisForm` sets
   `scrollToFirstError={{ focus: true }}`, as the form widget and the filter bar do, and a Vitest check refuses a form
@@ -257,11 +262,14 @@ These rules hold for every Ant Design form in the SPA and in the identity provid
 - **A screen that holds its fields focuses its first error**. Such a screen calls `focusFirstError` after a refused
   action, such as Done, so the focus moves to the first box in error and scrolls it into view. The resource form's
   item dialog does this, and so does the record form after a refused save or Next, see [saving](form-widget.md#saving).
-- **One look for yes or no** _(planned, #5049)_. A yes-or-no setting is a checkbox with its label on its right and its help under
+- **One look for yes or no**. A yes-or-no setting is a checkbox with its label on its right and its help under
   the label, the same in a form as on a screen that holds its fields. A switch is for a setting that takes effect as it
   is turned on, and no other.
-- **A pair's help** _(planned, #5049)_. A pair of fields in `AxisFieldRow` takes one title and one help, and its fields take no
+- **A pair's help**. A pair of fields in `AxisFieldRow` takes one title and one help, and its fields take no
   help of their own, so their boxes line up.
+- **A choice's detail and hidden label**. A choice may hide its label from the eye and still name its radio group. An
+  option may draw a detail under itself, outside its label, only while the option is chosen, such as the chosen way's
+  own settings.
 - **A radio group is a value of a form**. A radio group holds one value of a form. It is kept with the form
   and saves with it, as the form's other values do.
 
@@ -496,17 +504,17 @@ These rules hold for every dialog, through the shared `ConfigProvider`.
 ## Scroll areas
 
 A scroll area is a part of a screen that scrolls on its own, such as a dialog's body, the shell's
-navigation or a code editor. The page keeps the browser's own scroll, and each scroll area shares the
-wheel with the page under two rules.
+navigation or a code editor. The window does not scroll, and each scroll area shares the
+wheel with the others under two rules. One style draws every scroll area, `scrollArea`.
 
 - **It stops at its end.** A scroll area passes no scroll on to the page. Otherwise the browser moves the
   page as soon as the area reaches its end, so a person who only meant to scroll a list loses their place.
 - **One scroll area in each direction.** A scroll area never sits inside another that scrolls the same
   way, because two areas would share one wheel. So a list in a dialog grows, and the dialog's body scrolls
   it. A wide table may still scroll sideways inside a page or dialog that scrolls down.
-- **The shell's regions are scroll areas** _(planned, #5065)_. The window does not scroll. The sidebar's menu, the page's frame
+- **The shell's regions are scroll areas.** The window does not scroll. The sidebar's menu, the page's frame
   and a side panel each scroll on their own and stop at their end, see [layout](shell.md#layout).
-- **One scroll per pane** _(planned, #5065)_. A pane scrolls as one from top to bottom, however many blocks it holds. A code
+- **One scroll per pane.** A pane scrolls as one from top to bottom, however many blocks it holds. A code
   editor in it is as tall as its text with no scroll of its own. One a person types in keeps a least height and reaches
   the pane's foot when its text is shorter. An action bar at the pane's foot stays in place.
 

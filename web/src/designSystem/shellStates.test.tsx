@@ -91,6 +91,17 @@ describe('the design-system shell states', () => {
 
   const state = (caption: string) => previews.shell.find((candidate) => candidate.caption === caption)!
 
+  it("lists Privacy, Terms and Licences in the Account menu state's Legal group", async () => {
+    window.history.replaceState({}, '', '/?state=account-menu')
+
+    render(<Preview states={previews.shell} />)
+
+    const menu = await screen.findByRole('menu', { name: text('shell.account.label') }, { timeout: 30000 })
+    for (const name of [text('shell.legal.privacy'), text('shell.legal.terms'), text('shell.legal.licences')]) {
+      expect(within(menu).getByRole('link', { name })).toBeVisible()
+    }
+  }, 30000)
+
   it.each([
     ['Account page', text('shell.account.title'), 'button', 'End all other sessions'],
     ['Users page', 'Users', 'link', 'Priya Raman'],
@@ -288,6 +299,32 @@ describe('the design-system shell states', () => {
     expect(screen.getByRole('heading', { name: text('shell.users.usage.title') })).toBeVisible()
     expect(screen.queryByTestId('tenant-usage-plan')).toBeNull()
     expect(screen.queryByRole('link', { name: text('shell.users.usage.billing') })).toBeNull()
+    expect(error.mock.calls.filter(([message]) => String(message).startsWith('No design-system fixture'))).toEqual([])
+  }, 30000)
+
+  it('shows the Usage custom range state with Custom chosen and a chart row for each day of its span', async () => {
+    const error = vi.spyOn(console, 'error')
+
+    render(<Preview states={[state('Usage custom range')]} />)
+
+    expect(await screen.findByRole('textbox', { name: text('shell.timeRange.from') }, { timeout: 15000 })).toBeVisible()
+    const storage = await screen.findByRole(
+      'table',
+      { name: text('shell.users.usage.days.storage') },
+      { timeout: 15000 },
+    )
+    // The span runs from 59 to 15 days before today, which is 45 days.
+    expect(storage.querySelectorAll('tbody tr')).toHaveLength(45)
+    expect(error.mock.calls.filter(([message]) => String(message).startsWith('No design-system fixture'))).toEqual([])
+  }, 30000)
+
+  it('shows the Usage empty state with no days, so neither chart is drawn', async () => {
+    const error = vi.spyOn(console, 'error')
+
+    render(<Preview states={[state('Usage empty')]} />)
+
+    expect(await screen.findByText(text('shell.users.usage.noDays'), {}, { timeout: 15000 })).toBeVisible()
+    expect(screen.queryByRole('table', { name: text('shell.users.usage.days.storage') })).toBeNull()
     expect(error.mock.calls.filter(([message]) => String(message).startsWith('No design-system fixture'))).toEqual([])
   }, 30000)
 

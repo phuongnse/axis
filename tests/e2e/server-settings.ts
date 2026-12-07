@@ -93,6 +93,8 @@ export const journeyApplications = required(
 )
 const keycloakUrl = required('AXIS_E2E_KEYCLOAK_URL', 'the address of Keycloak')
 const purchasingUrl = required('AXIS_E2E_PURCHASING_URL', 'the address of the purchasing system stub')
+/** The address of NexKit's engine, which every server and agent host of the run gets as `Ai:EngineUrl`. */
+export const engineUrl = required('AXIS_E2E_ENGINE_URL', "the address of NexKit's engine")
 
 /** The address of the preview tenant on the same server: the tenant's host is localhost, not 127.0.0.1. */
 export function previewURL(baseURL: string): string {
@@ -106,6 +108,7 @@ export function previewURL(baseURL: string): string {
 export function serverEnv(baseURL: string): Record<string, string> {
   return {
     ASPNETCORE_URLS: baseURL,
+    Ai__EngineUrl: engineUrl,
     // Only Development lets a connector call the stub over http. Every setting the run needs is
     // set here, so it does not depend on which appsettings files the server finds.
     ASPNETCORE_ENVIRONMENT: 'Development',
@@ -197,6 +200,7 @@ export function serverEnv(baseURL: string): Record<string, string> {
 export function journeyServerEnv(): Record<string, string> {
   return {
     ASPNETCORE_URLS: journeyURL,
+    Ai__EngineUrl: engineUrl,
     ASPNETCORE_ENVIRONMENT: 'Testing',
     ConnectionStrings__Platform: connectionString,
     ConnectionStrings__PlatformSchema: schemaConnectionString,

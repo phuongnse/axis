@@ -22,6 +22,7 @@ import {
   entityFieldAction,
   entityFieldButton,
   entityFieldNames,
+  doneEntityField,
   openEntityField,
 } from '../test/entityFields'
 import { editJson, jsonText, jsonView } from '../test/jsonView'
@@ -518,6 +519,9 @@ function stubResource(item: StudioResourceItem, content: unknown) {
         diagnostics: [],
       })
     }
+    if (input.startsWith(`${folder}/texts/`) && init?.method === 'PUT') {
+      return json({ resources: [], diagnostics: [] })
+    }
     if (input === url) {
       return json({ ...item, content })
     }
@@ -530,6 +534,14 @@ function stubResource(item: StudioResourceItem, content: unknown) {
 /** The search of the address, as the test reads it. */
 function AddressSearch() {
   return <output data-testid="address">{useLocation().search}</output>
+}
+
+/** The Label box of the New field panel, once the names have loaded and the box is on. */
+async function newFieldLabelBox(): Promise<HTMLElement> {
+  const panel = await addEntityField()
+  return within(await within(panel).findByTestId(/^studio-field-\/fields\/\d+\/label$/)).findByRole('textbox', {
+    name: languageName('en', 'en'),
+  })
 }
 
 function renderResource(
@@ -2305,7 +2317,7 @@ describe('StudioEditor for an entity', () => {
     expect(within(usedBy).getByRole('searchbox', { name: text('shell.table.search') })).toHaveValue('')
   })
 
-  it('draws no other validation when a key goes into one validation expression, and turns Save on', async () => {
+  it('holds a key typed into a validation expression in its panel, and turns Save on only with Done', async () => {
     const validation = (name: string) => ({
       name,
       expression: "code = 'a'",
@@ -2331,9 +2343,10 @@ describe('StudioEditor for an entity', () => {
     )
     renderResource(resources[1])
 
-    // The two validations: the field's default and expression are in its drawer, which is closed.
+    // The validation's expression is in its side panel, and the field's default and expression are in its drawer, closed.
+    await userEvent.click(await screen.findByRole('link', { name: 'first' }))
     await waitFor(() => {
-      expect(screen.getAllByTestId('studio-expression-type')).toHaveLength(2)
+      expect(screen.getAllByTestId('studio-expression-type')).toHaveLength(1)
       for (const editor of document.querySelectorAll('.cm-editor')) {
         expect(editor.closest('[aria-busy]')).toHaveAttribute('aria-busy', 'false')
       }
@@ -2345,8 +2358,17 @@ describe('StudioEditor for an entity', () => {
     const view = EditorView.findFromDOM(editor as HTMLElement)!
     act(() => view.dispatch({ changes: { from: view.state.doc.length, insert: 'x' } }))
 
-    expect(await screen.findByRole('button', { name: text('shell.studio.save') })).toBeEnabled()
+    // The panel holds the key, so the draft has no change until Done.
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('studio-field-/validations/0/expression').querySelector('.cm-content'),
+      ).toHaveTextContent("code = 'a'x"),
+    )
+    expect(screen.queryByRole('button', { name: text('shell.studio.save') })).toBeNull()
     expect(draws).not.toContain('/validations/1/expression')
+    await userEvent.click(screen.getByRole('button', { name: text('shell.sidePanel.done') }))
+
+    expect(await screen.findByRole('button', { name: text('shell.studio.save') })).toBeEnabled()
   })
 
   it('opens in the designer and keeps the JSON tab with the draft', async () => {
@@ -2366,6 +2388,7 @@ describe('StudioEditor for an entity', () => {
 
     await openEntityField(0)
     await chooseOption('enum', screen.getByTestId('studio-field-/fields/0/type'))
+    await doneEntityField()
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await screen.findByTestId('studio-saved')
@@ -2378,13 +2401,17 @@ describe('StudioEditor for an entity', () => {
 
   it('adds a field', async () => {
     const { fetchMock } = stubResource(designedItem, designed)
-    renderResource(designedItem)
+    renderResource(designedItem, siteNames)
 
-    await addEntityField()
+    await userEvent.type(await newFieldLabelBox(), 'Memo')
+    await doneEntityField()
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await screen.findByTestId('studio-saved')
-    expect(sentFields(fetchMock)).toEqual([...designed.fields, { name: '', type: 'text' }])
+    expect(sentFields(fetchMock)).toEqual([
+      ...designed.fields,
+      { name: 'memo', type: 'text', label: { textKey: expect.stringMatching(/\.fields\.3\.label$/) } },
+    ])
   })
 
   it('removes a field and, on Drop data, saves the entity and a dropField migration in one changes call', async () => {
@@ -2432,13 +2459,15 @@ describe('StudioEditor for an entity', () => {
 
   it('saves one patch and no changes call for a field added in the same session and then renamed', async () => {
     const { fetchMock } = stubResource(designedItem, designed)
-    renderResource(designedItem)
+    renderResource(designedItem, siteNames)
 
-    await addEntityField()
+    await userEvent.type(await newFieldLabelBox(), 'Notes')
+    await doneEntityField()
     await openEntityField(3)
     await userEvent.type(within(screen.getByTestId('studio-field-/fields/3/name')).getByRole('textbox'), 'ab')
     await userEvent.clear(within(screen.getByTestId('studio-field-/fields/3/name')).getByRole('textbox'))
     await userEvent.type(within(screen.getByTestId('studio-field-/fields/3/name')).getByRole('textbox'), 'memo')
+    await doneEntityField()
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await screen.findByTestId('studio-saved')
@@ -2461,6 +2490,7 @@ describe('StudioEditor for an entity', () => {
     const name = within(screen.getByTestId('studio-field-/fields/1/name')).getByRole('textbox')
     await userEvent.clear(name)
     await userEvent.type(name, 'abc')
+    await doneEntityField()
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
     expect(screen.getByTestId('studio-migration-field')).toHaveTextContent('code → abc')
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.entity.migration.keepData') }))
@@ -2483,6 +2513,7 @@ describe('StudioEditor for an entity', () => {
 
     await openEntityField(2)
     await chooseOption('integer', screen.getByTestId('studio-field-/fields/2/type'))
+    await doneEntityField()
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
     expect(screen.getByTestId('studio-migration-field')).toHaveTextContent('note')
     expect(screen.getByRole('button', { name: text('shell.studio.entity.migration.addConvert') })).toBeEnabled()
@@ -2507,6 +2538,7 @@ describe('StudioEditor for an entity', () => {
     await userEvent.click(
       within(row).getByRole('checkbox', { name: text('shell.studio.field.entity.fields.required') }),
     )
+    await doneEntityField()
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
     await userEvent.type(
       screen.getByRole('textbox', { name: text('shell.studio.entity.migration.fillExpression') }),
@@ -2524,6 +2556,7 @@ describe('StudioEditor for an entity', () => {
 
     await openEntityField(2)
     await chooseOption('integer', screen.getByTestId('studio-field-/fields/2/type'))
+    await doneEntityField()
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.cancel') }))
     await waitFor(() => expect(screen.queryByTestId('studio-migration-question')).not.toBeInTheDocument())
@@ -2543,8 +2576,12 @@ describe('StudioEditor for an entity', () => {
 
     await openEntityField(2)
     await chooseOption('enum', screen.getByTestId('studio-field-/fields/2/type'))
+    // The warning reads the draft, so it shows once Done has put the type there.
+    await doneEntityField()
+    await openEntityField(2)
     expect(screen.getByTestId('studio-migration-warning-/fields/2')).toBeInTheDocument()
     expect(screen.queryByTestId('studio-migration-warning-/fields/1')).not.toBeInTheDocument()
+    await doneEntityField()
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await screen.findByTestId('studio-saved')
@@ -2562,6 +2599,7 @@ describe('StudioEditor for an entity', () => {
     await userEvent.clear(name)
     await userEvent.type(name, 'remark')
     await chooseOption('integer', screen.getByTestId('studio-field-/fields/2/type'))
+    await doneEntityField()
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
     expect(screen.getByTestId('studio-migration-field')).toHaveTextContent('note → remark')
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.entity.migration.keepData') }))
@@ -2602,12 +2640,13 @@ describe('StudioEditor for an entity', () => {
     await openEntityField(2)
     const name = within(screen.getByTestId('studio-field-/fields/2/name')).getByRole('textbox')
     await userEvent.type(name, 's')
+    await doneEntityField()
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.cancel') }))
 
     await waitFor(() => expect(screen.queryByTestId('studio-migration-question')).not.toBeInTheDocument())
     expect(requests(fetchMock, 'PATCH') + requests(fetchMock, 'POST')).toBe(0)
-    expect(name).toHaveValue('notes')
+    expect(entityFieldNames()).toEqual(['total', 'code', 'notes'])
     expect(screen.getByRole('button', { name: text('shell.studio.save') })).toBeEnabled()
   })
 

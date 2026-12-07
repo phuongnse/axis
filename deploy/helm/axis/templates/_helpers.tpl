@@ -310,7 +310,7 @@ runs as the user 65534. See docs/reference/installation-in-the-cloud.md#in-the-c
   imagePullPolicy: {{ .Values.image.pullPolicy }}
   command:
     - python
-    - /opt/nexkit/bin/nexkit-engine
+    - /opt/nexkit/cli/nexkit-engine
     - serve
     - --host
     - 127.0.0.1

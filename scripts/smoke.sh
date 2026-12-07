@@ -28,7 +28,7 @@
 #   names the operation and the package and not the host, and a user without the fixture's role is refused.
 #   It reads the sample modules, which this script installs in artifacts/modules.
 # - ai-eval-pass: scripts/ai-eval-stack.test.mjs builds the server, the publisher and the agent host and starts them with
-#   PostgreSQL and Keycloak in Docker, as the authoring eval's stack, see docs/reference/model-bindings.md#the-authoring-eval.
+#   PostgreSQL, Keycloak and NexKit's engine in Docker, as the authoring eval's stack, see docs/reference/model-bindings.md#the-authoring-eval.
 #   The agent host replays scripted answers. It creates a tenant from the built-in approvals application, reads the
 #   application's authoring requests as the tenant's author, and without the session, and carries an authoring request
 #   through the agent host and the MCP server, over https, to its plan. scripts/ai-eval-run.test.mjs then runs

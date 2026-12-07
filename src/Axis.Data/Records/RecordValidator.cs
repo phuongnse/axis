@@ -294,7 +294,8 @@ public static class RecordValidator
             var result = ExpressionInterpreter.Evaluate(validation.Syntax, validation.Check, values, records: null, now: now, timeZone: timeZone);
             if (!result.Succeeded || result.Value is not true)
             {
-                errors.TryAdd($"{prefix}/{validation.Field}", [validation.Message.TextKey]);
+                // A validation with no field holds for the whole record, or for the row of a child entity, so it is keyed at the pointer.
+                errors.TryAdd(validation.Field is null ? prefix : $"{prefix}/{validation.Field}", [validation.Message.TextKey]);
             }
         }
     }

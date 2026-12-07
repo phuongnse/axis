@@ -17,7 +17,8 @@ import { useState } from 'react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { AxisButton } from './AxisButton'
-import { AxisField, type AxisFieldStatus } from './AxisField'
+import { AxisField, FieldHelp, type AxisFieldStatus } from './AxisField'
+import { designTokensFor } from './designTokens'
 import { requiredMark } from './requiredMark'
 import { TextProvider } from './TextProvider'
 import { ThemeModeProvider } from './theme'
@@ -733,5 +734,22 @@ describe('AxisField input that keeps its own width', () => {
     )
 
     expect(root(screen.getByRole(role, { name }))).not.toHaveStyle({ width: '100%' })
+  })
+})
+
+describe('FieldHelp', () => {
+  it('draws the help of a field at 12px in the muted text colour, on a 20px line', () => {
+    render(
+      <ThemeModeProvider initialMode="light">
+        <FieldHelp id="shape-help">Letters and digits.</FieldHelp>
+      </ThemeModeProvider>,
+    )
+
+    expect(screen.getByText('Letters and digits.')).toHaveStyle({
+      fontSize: '12px',
+      lineHeight: '20px',
+      color: designTokensFor('light').colour.textMuted,
+    })
+    expect(screen.getByText('Letters and digits.')).toHaveAttribute('id', 'shape-help')
   })
 })

@@ -11,7 +11,7 @@ import {
   addEntityField,
   addListItem,
   addListRow,
-  closeEntityField,
+  doneEntityField,
   createResource,
   doneListItem,
   grantIn,
@@ -31,7 +31,7 @@ const site = 'expense-claims'
 const title = `Zz Expense ${Date.now()}`
 
 // The English text of each key the tutorial uses. The texts step adds only the picked keys below to texts/en.json. The
-// other entries are label texts, which each label gets when its text is typed into it.
+// other entries are label texts, which each label gets when its text is typed into it, as a field's label is.
 const en = {
   'expense.label': 'Expense',
   'expense.name': 'Name',
@@ -54,8 +54,8 @@ const en = {
   'actions.open': 'Open',
 }
 
-// The keys that a field or a task picks in a label. Every other label types its own texts.
-const picked: string[] = ['expense.name', 'expense.amount', 'expense.status', 'task.review', 'task.approve', 'task.reject']
+// The keys that a task picks in a label. Every other label types its own texts.
+const picked: string[] = ['task.review', 'task.approve', 'task.reject']
 
 test.describe('the tutorial builds a first application in Studio', () => {
   // Each step builds on the application the one before created, so they run in order.
@@ -66,7 +66,7 @@ test.describe('the tutorial builds a first application in Studio', () => {
   }
 
   async function save(page: Page, answers: [field: string, choice: string][] = []) {
-    await closeEntityField(page)
+    await doneEntityField(page)
     // A save without a migration patches the resource, and a save with one posts one changes call.
     const answer = page.waitForResponse(
       (response) => {
@@ -178,12 +178,12 @@ test.describe('the tutorial builds a first application in Studio', () => {
     // Row 0 is the starter `name` field, which keeps its name. The display field must be required.
     await openEntityField(page, 0)
     await page.getByTestId('studio-field-/fields/0/required').getByRole('checkbox').check()
-    await pick(page, 'studio-field-/fields/0/label', 'expense.name', 'expense.name')
+    await writeLabel(page, 'studio-field-/fields/0/label', { en: en['expense.name'] })
 
     await addEntityField(page, 1)
     await page.getByTestId('studio-field-/fields/1/name').getByRole('textbox').fill('amount')
     await pick(page, 'studio-field-/fields/1/type', 'decimal')
-    await pick(page, 'studio-field-/fields/1/label', 'expense.amount', 'expense.amount')
+    await writeLabel(page, 'studio-field-/fields/1/label', { en: en['expense.amount'] })
 
     await addEntityField(page, 2)
     await page.getByTestId('studio-field-/fields/2/name').getByRole('textbox').fill('status')
@@ -197,9 +197,9 @@ test.describe('the tutorial builds a first application in Studio', () => {
     const status = page.getByTestId('studio-field-/fields/2/default')
     await expect(status.locator('.cm-editor')).toBeVisible()
     await status.getByRole('textbox').fill("'draft'")
-    await pick(page, 'studio-field-/fields/2/label', 'expense.status', 'expense.status')
+    await writeLabel(page, 'studio-field-/fields/2/label', { en: en['expense.status'] })
 
-    await closeEntityField(page)
+    await doneEntityField(page)
     await pick(page, 'studio-field-/displayField', 'name')
     // The expense has no records yet, so the required name leaves its nulls as they are.
     const diagnostics = await save(page, [['name', 'Leave nulls']])

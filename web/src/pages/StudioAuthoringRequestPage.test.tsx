@@ -1402,6 +1402,23 @@ describe('the Plan item of an approved plan', () => {
     const item = await planItem()
     expect(within(item).getByText('Add a field.')).toBeVisible()
     expect(within(item).queryByRole('button')).toBeNull()
+    expect(within(item).queryByText(text('shell.studio.aiRequest.plan.noChange'))).toBeNull()
+  })
+
+  it('shows the reason of a waiting plan that finds no change under its summary, and no Show the plan', async () => {
+    const plan = { ...planOf('Purchases need no change.'), noChange: 'Purchases already have a cost centre.' }
+    vi.stubGlobal(
+      'fetch',
+      serverOf(request({ author: 'u1', state: 'awaitingApproval', plan, title: 'Add a cost centre' })).fetch,
+    )
+    renderPage()
+
+    const item = await planItem()
+    expect(within(item).getByText('Purchases need no change.')).toBeVisible()
+    expect(within(item).getByText(text('shell.studio.aiRequest.plan.noChange'))).toBeVisible()
+    expect(within(item).getByText('Purchases already have a cost centre.')).toBeVisible()
+    expect(within(item).queryByRole('button', { name: text('shell.studio.aiRequest.plan.show') })).toBeNull()
+    expect(within(item).queryByRole('button', { name: text('shell.studio.aiRequest.plan.hide') })).toBeNull()
   })
 })
 

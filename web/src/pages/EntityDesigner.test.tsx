@@ -18,6 +18,7 @@ import { ContentInsetContext } from '../platform/contentInsetContext'
 import { setAt } from '../platform/jsonPatch'
 import type { LayerElement } from '../platform/layerMarks'
 import { studioResourceAddress } from '../platform/studioAddress'
+import { loadKindSchema, type JsonSchema } from '../platform/studioSchemas'
 import { TextProvider } from '../platform/TextProvider'
 import { languageName, type StudioNames } from '../platform/studio'
 import { StudioNamesContext } from '../platform/studioNames'
@@ -34,12 +35,14 @@ import {
   optionTexts,
   removeTag,
   tabTo,
-  tagTexts,
 } from '../test/antd'
 import {
   addEntityField,
+  cancelEntityField,
+  doneEntityField,
   entityFieldAction,
   entityFieldButton,
+  entityFieldLink,
   entityFieldNames,
   openEntityField,
 } from '../test/entityFields'
@@ -47,7 +50,9 @@ import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { text, type TextKey } from '../test/texts'
 import { EntityDesigner } from './EntityDesigner'
 import { ExpressionCheckContext } from './expressionCheckContext'
-import { LabelTextsContext } from './labelTextsContext'
+import { LabelTextsContext, type LabelTextsValue } from './labelTextsContext'
+import { stackRows } from '../test/tableRows'
+import { ShellAsideHost } from '../test/shellAsideHost'
 
 // The pointer of each expression editor that draws, in order. The tests that count draws read it.
 const draws = vi.hoisted(() => [] as string[])
@@ -140,7 +145,7 @@ const drawnPaths = [
   'indexes.fields',
   'indexes.unique',
   'validations.expression',
-  'validations.message',
+  'validations.name',
   'validations.field',
   'validations.messageText',
   'fields.group.general',
@@ -320,26 +325,23 @@ function renderDesigner(
   return onChange
 }
 
-/** The text of each column header of the Fields table, in column order, without the header of the row menu. */
+/** The text of each column header of the Fields table, in column order, without the headers of the handles and the row menu. */
 function columnHeaders(): string[] {
-  return screen
+  return within(screen.getByTestId('studio-field-/fields'))
     .getAllByRole('columnheader')
     .map((header) => header.textContent ?? '')
-    .filter((text) => text !== '' && text !== 'Actions')
+    .filter((name) => name !== '' && name !== 'Actions' && name !== text('shell.table.dragToReorder'))
 }
 
-/** The text of each cell of field `index`'s row in the Fields table, in column order, without the row menu's cell. */
-function fieldCells(index: number): string[] {
+/**
+ * The text of each cell of field `index`'s row in the Fields table, in column order, without the handle's cell and the
+ * row menu's cell. The handle's cell is the first, unless the designer is read-only.
+ */
+function fieldCells(index: number, handle = true): string[] {
   return within(screen.getByTestId(`studio-field-/fields/${index}`))
     .getAllByRole('cell')
-    .slice(0, 6)
+    .slice(handle ? 1 : 0, handle ? 7 : 6)
     .map((cell) => cell.textContent ?? '')
-}
-
-/** The tags in the Properties cell of field `index`'s row, in order. */
-function fieldTags(index: number): string[] {
-  const cell = within(screen.getByTestId(`studio-field-/fields/${index}`)).getAllByRole('cell')[5]
-  return tagTexts(cell)
 }
 
 /**
@@ -350,11 +352,13 @@ function Providers({
   loaded,
   router,
   texts = platformEnglish,
+  labels = labelContext,
   children,
 }: {
   loaded: StudioNames | null
   router?: DataRouter
   texts?: typeof platformEnglish
+  labels?: LabelTextsValue
   children?: ReactNode
 }) {
   const [fallback] = useState(() =>
@@ -365,8 +369,10 @@ function Providers({
       <ThemeRoot>
         <TextProvider catalogs={[{ texts, fallbackTexts: platformEnglish }]} development={false}>
           <StudioNamesContext.Provider value={loaded ?? undefined}>
-            <LabelTextsContext.Provider value={labelContext}>
-              <RouterProvider router={(router ?? fallback)!} />
+            <LabelTextsContext.Provider value={labels}>
+              <ShellAsideHost>
+                <RouterProvider router={(router ?? fallback)!} />
+              </ShellAsideHost>
             </LabelTextsContext.Provider>
           </StudioNamesContext.Provider>
         </TextProvider>
@@ -386,12 +392,17 @@ function renderRouted(element: ReactNode, initialEntries: string[] = ['/']) {
  * The designer over an entity that it edits, as the editor does: each change is applied with `setAt`, and the test
  * moves through the address at `initialEntries`. It returns the whole content of the entity, and the router.
  */
-function renderAddressed(initial: Record<string, unknown>, initialEntries: string[] = ['/']) {
+function renderAddressed(
+  initial: Record<string, unknown>,
+  initialEntries: string[] = ['/'],
+  props: Partial<ComponentProps<typeof EntityDesigner>> = {},
+) {
   function Harness() {
     const [value, setValue] = useState(initial)
     return (
       <>
         <EntityDesigner
+          {...props}
           value={value}
           application="Shop"
           onChange={(pointer, next) => setValue((current) => setAt(current, pointer, next) as Record<string, unknown>)}
@@ -416,6 +427,26 @@ function renderEditing(initial: Record<string, unknown>) {
   return () => content().fields as Record<string, unknown>[]
 }
 
+/** The box of the label in the New field panel, in the author's language, for the row `index` the field will take. */
+function newFieldLabelBox(panel: HTMLElement, index: number): HTMLElement {
+  return within(within(panel).getByTestId(`studio-field-/fields/${index}/label`)).getByRole('textbox')
+}
+
+/**
+ * Clicks Done, which puts the held field into the draft and closes its panel, and opens field `index` again. It returns
+ * the queries of the new panel, which shows what the draft now holds.
+ */
+async function reopened(index: number) {
+  await doneEntityField()
+  return within(await openEntityField(index))
+}
+
+/** Like `reopened`, and returns the panel element. */
+async function reopenedPanel(index: number) {
+  await doneEntityField()
+  return openEntityField(index)
+}
+
 afterEach(() => {
   localStorage.clear()
   vi.unstubAllGlobals()
@@ -424,16 +455,19 @@ afterEach(() => {
 describe.each(['light', 'dark'])('EntityDesigner in %s mode', (mode) => {
   beforeEach(() => localStorage.setItem('axis.themeMode', mode))
 
+  // One test for each field, so each opens one field's panel. Opening a panel is the slow step, and a test that opened
+  // every panel in turn came near its time limit on a loaded run.
   it.each([
-    ['with a computed field of each type', typed],
-    ['with no computed field', plain],
-  ])('shows, for each type, inputs only for the settings the type takes, %s', async (_, fields) => {
-    renderDesigner(entity({ fields, displayField: undefined }))
+    ...typed.map((field, index) => ({ label: 'with a computed field of each type', fields: typed, field, index })),
+    ...plain.map((field, index) => ({ label: 'with no computed field', fields: plain, field, index })),
+  ])(
+    'shows, for a $field.type field, inputs only for the settings the type takes, $label',
+    async ({ fields, field, index }) => {
+      renderDesigner(entity({ fields, displayField: undefined }))
 
-    const designer = screen.getByTestId('studio-entity-designer')
-    expect(designer.closest(`[data-theme-mode=${mode}]`)).not.toBeNull()
-    expect(designer).toBeVisible()
-    for (const [index, field] of fields.entries()) {
+      const designer = screen.getByTestId('studio-entity-designer')
+      expect(designer.closest(`[data-theme-mode=${mode}]`)).not.toBeNull()
+      expect(designer).toBeVisible()
       const row = await openEntityField(index)
       expect(row).toBeVisible()
       for (const setting of fieldSettingNames) {
@@ -448,8 +482,8 @@ describe.each(['light', 'dark'])('EntityDesigner in %s mode', (mode) => {
           expect(row.contains(screen.getByTestId(`studio-field-/fields/${index}/${setting}`))).toBe(true)
         }
       }
-    }
-  })
+    },
+  )
 
   it('shows default, min, max and minLength on every type that takes them when the field computes nothing', async () => {
     renderDesigner(entity({ fields: plain, displayField: undefined }))
@@ -509,6 +543,71 @@ async function itemAction(pointer: string, action: string, scope: HTMLElement = 
   await userEvent.click(itemButton(pointer, action, scope))
 }
 
+/** The cell of the Validations table's row `index` that holds the name: the first one after the drag handle. */
+function validationNameCell(index: number): HTMLElement {
+  const row = within(screen.getByTestId('studio-field-/validations')).getByTestId(`studio-field-/validations/${index}`)
+  return within(row)
+    .getAllByRole('cell')
+    .find((cell) => cell.querySelector('a, button:not([aria-label="Drag to reorder"])') !== null)!
+}
+
+/** The link or button of the name of the Validations table's row `index`, which opens the validation's panel. */
+function validationLink(index: number): HTMLElement {
+  return validationNameCell(index).querySelector<HTMLElement>('a, button')!
+}
+
+/** The name of field `index` in the Fields table, which opens the field's drawer. */
+function entityFieldLinkOf(index: number): HTMLElement {
+  return entityFieldLink(
+    within(screen.getByTestId('studio-field-/fields')).getByTestId(`studio-field-/fields/${index}`),
+  )
+}
+
+/** The side panel of the open validation. */
+const validationPanel = () => screen.getByTestId('studio-validation-panel')
+
+/** Clicks the name of validation `index` and returns its side panel. */
+async function openValidation(index: number): Promise<HTMLElement> {
+  await userEvent.click(validationLink(index))
+  return await screen.findByTestId('studio-validation-panel')
+}
+
+/** Clicks Add validation, on the toolbar of the Validations table, and returns the new validation's side panel. */
+async function addValidation(): Promise<HTMLElement> {
+  await userEvent.click(screen.getByRole('button', { name: text('shell.studio.entity.addValidation') }))
+  return await screen.findByTestId('studio-validation-panel')
+}
+
+/** Clicks the name of index `index` in the Indexes table and returns its side panel. */
+async function openIndex(index: number): Promise<HTMLElement> {
+  const row = within(screen.getByTestId('studio-field-/indexes')).getByTestId(`studio-field-/indexes/${index}`)
+  await userEvent.click(row.querySelector<HTMLElement>('[data-field-name] a, [data-field-name] button')!)
+  return await screen.findByTestId('studio-index-panel')
+}
+
+/** The text of Name, Message and Field of validation `index`'s row in the Validations table. */
+function validationCells(index: number): string[] {
+  const cell = validationNameCell(index)
+  return [cell, cell.nextElementSibling!, cell.nextElementSibling!.nextElementSibling!].map(
+    (each) => each.textContent ?? '',
+  )
+}
+
+/** The validations of the table, by the name in each row's first link or button. */
+function validationNames(): string[] {
+  return within(screen.getByTestId('studio-field-/validations'))
+    .queryAllByTestId(/^studio-field-\/validations\/\d+$/)
+    .map((row) => {
+      const index = Number(row.getAttribute('data-testid')!.split('/').pop())
+      return validationNameCell(index).textContent ?? ''
+    })
+}
+
+/** Clicks Done, or Add validation for a new validation, in the validation's panel. */
+async function finishValidation(main: string = text('shell.sidePanel.done')): Promise<void> {
+  await userEvent.click(within(validationPanel()).getByRole('button', { name: main }))
+}
+
 describe('EntityDesigner', () => {
   it('shows the header and the fields of the entity', async () => {
     renderDesigner(entity())
@@ -526,7 +625,7 @@ describe('EntityDesigner', () => {
     ).toHaveValue('total')
   })
 
-  it('shows the columns Name, Label, Type, Required, Unique and Properties, with Yes, No or the dash for Required and Unique', () => {
+  it('shows the columns Name, Label, Type, Required, Unique and Source, with Yes, No or the dash for Required and Unique', () => {
     renderDesigner(
       entity({
         fields: [
@@ -538,11 +637,11 @@ describe('EntityDesigner', () => {
       }),
     )
 
-    expect(columnHeaders()).toEqual(['Field name', 'Field label', 'Field type', 'Required', 'Unique', 'Properties'])
-    expect(fieldCells(0)).toEqual(['total', '—', 'Decimal', 'Yes', 'Yes', '—'])
-    expect(fieldCells(1)).toEqual(['code', '—', 'Text', 'No', 'No', '—'])
-    expect(fieldCells(2)).toEqual(['lines', '—', 'Child collection of Supplier', '—', '—', '—'])
-    expect(fieldCells(3)).toEqual(['scan', '—', 'File', 'No', '—', '—'])
+    expect(columnHeaders()).toEqual(['Field name', 'Field label', 'Field type', 'Required', 'Unique', 'Source'])
+    expect(fieldCells(0)).toEqual(['total', '—', 'Decimal', 'Yes', 'Yes', 'Input'])
+    expect(fieldCells(1)).toEqual(['code', '—', 'Text', 'No', 'No', 'Input'])
+    expect(fieldCells(2)).toEqual(['lines', '—', 'Child collection of Supplier', '—', '—', 'Input'])
+    expect(fieldCells(3)).toEqual(['scan', '—', 'File', 'No', '—', 'Input'])
   })
 
   it('reads a reference as Reference to its target label, its name where the entity has no label, and a text as Text', () => {
@@ -680,14 +779,13 @@ describe('EntityDesigner', () => {
     })
   })
 
-  it('shows the properties of a field as tags in their order, with one source of its value, and the dash for none', () => {
+  it('shows Source as Input, Computed, Sequence, Creator or Matched, and a text field with userId as Person', () => {
     renderDesigner(
       entity({
         fields: [
           { name: 'stamp', type: 'text', default: "'draft'", searchable: true, sensitive: true },
           { name: 'total', type: 'decimal', expression: 'total * 2', default: '1' },
           { name: 'number', type: 'text', sequence: 'InvoiceNumbers', creator: true },
-          { name: 'plain', type: 'text' },
           { name: 'author', type: 'text', creator: true },
           { name: 'owner', type: 'text', userId: true, default: "'x'" },
           { name: 'supplier', type: 'reference', target: 'Supplier', match: { field: 'code', from: 'code' } },
@@ -695,14 +793,13 @@ describe('EntityDesigner', () => {
       }),
     )
 
-    expect(fieldTags(0)).toEqual(['Default', 'Searchable', 'Sensitive'])
-    expect(fieldTags(1)).toEqual(['Computed'])
-    expect(fieldTags(2)).toEqual(['Sequence'])
-    expect(fieldTags(3)).toEqual([])
-    expect(fieldCells(3)[5]).toBe('—')
-    expect(fieldTags(4)).toEqual(['Creator'])
-    expect(fieldTags(5)).toEqual(['User'])
-    expect(fieldTags(6)).toEqual(['Matched'])
+    expect(fieldCells(0).slice(2, 3).concat(fieldCells(0)[5])).toEqual(['Text', 'Input'])
+    expect(fieldCells(1)[5]).toBe('Computed')
+    expect(fieldCells(2)[5]).toBe('Sequence')
+    expect(fieldCells(3)[5]).toBe('Creator')
+    expect(fieldCells(4)[2]).toBe('Person')
+    expect(fieldCells(4)[5]).toBe('Input')
+    expect(fieldCells(5)[5]).toBe('Matched')
   })
 
   it('names each entity input by its label and describes it by its help', async () => {
@@ -768,8 +865,9 @@ describe('EntityDesigner', () => {
     expect(amount.getByText(labelOf('fields.currencySource.field'))).toBeVisible()
 
     await userEvent.click(amount.getByRole('radio', { name: /^From a field/ }))
-    expect(fields()[0]).toEqual({ name: 'amount', type: 'money', currencyField: '' })
     expect(amount.getByRole('radio', { name: /^From a field/ })).toBeChecked()
+    await doneEntityField()
+    expect(fields()[0]).toEqual({ name: 'amount', type: 'money', currencyField: '' })
   })
 
   it.each([
@@ -788,10 +886,12 @@ describe('EntityDesigner', () => {
       expect(input).not.toBeChecked()
 
       await userEvent.click(input)
-      expect(fields()[0]).toEqual({ name: 'code', type: 'text', [setting]: true })
       expect(code.getByRole(role, { name: label })).toBeChecked()
+      const ticked = await reopened(0)
+      expect(fields()[0]).toEqual({ name: 'code', type: 'text', [setting]: true })
 
-      await userEvent.click(code.getByRole(role, { name: label }))
+      await userEvent.click(ticked.getByRole(role, { name: label }))
+      await doneEntityField()
       expect(fields()[0]).toEqual({ name: 'code', type: 'text', ...(off === undefined ? {} : { [setting]: off }) })
     },
   )
@@ -807,6 +907,8 @@ describe('EntityDesigner', () => {
     expect(lookup).toBeChecked()
 
     await userEvent.click(code.getByRole('checkbox', { name: labelOf('fields.sensitive') }))
+    expect(onChange).not.toHaveBeenCalled()
+    await doneEntityField()
     expect(onChange).toHaveBeenCalledTimes(1)
     const [pointer, next] = onChange.mock.calls[0]
     expect(pointer).toBe('/fields/0')
@@ -821,11 +923,12 @@ describe('EntityDesigner', () => {
     expect(code.queryByRole('checkbox', { name: labelOf('fields.exactLookup') })).toBeNull()
     expect(code.queryByTestId('studio-field-/fields/0/exactLookup')).toBeNull()
     await userEvent.click(code.getByRole('checkbox', { name: labelOf('fields.sensitive') }))
-    expect(fields()[0]).toEqual({ name: 'code', type: 'text', sensitive: true })
-
     await userEvent.click(code.getByRole('checkbox', { name: labelOf('fields.exactLookup') }))
+    const ticked = await reopened(0)
     expect(fields()[0]).toEqual({ name: 'code', type: 'text', sensitive: true, exactLookup: true })
-    await userEvent.click(code.getByRole('checkbox', { name: labelOf('fields.exactLookup') }))
+
+    await userEvent.click(ticked.getByRole('checkbox', { name: labelOf('fields.exactLookup') }))
+    await doneEntityField()
     expect(fields()[0]).toEqual({ name: 'code', type: 'text', sensitive: true })
   })
 
@@ -865,29 +968,174 @@ describe('EntityDesigner', () => {
     }
   })
 
-  it('puts Add field on the right of the Fields heading, and a click appends an empty text field', async () => {
+  it("puts Add field in the Fields table's toolbar, not in the section's heading, and a click opens New field and adds no row", async () => {
     const fields = renderEditing(entity({ fields: [{ name: 'a', type: 'text' }] }))
     const section = screen.getByTestId('studio-section-fields')
     const heading = within(section).getByRole('heading', { name: sectionOf('fields') })
-    const add = within(section).getByRole('button', { name: text('shell.studio.entity.addField') })
+    const add = within(within(section).getByTestId('axis-table-actions')).getByRole('button', {
+      name: text('shell.studio.entity.addField'),
+    })
 
+    // The button is inside the table's own toolbar, below the heading, and the main action of the table, outlined.
     expect(follows(heading, add)).toBe(true)
-    expect(follows(add, screen.getByTestId('studio-field-/fields'))).toBe(true)
+    expect(screen.getByTestId('studio-field-/fields').contains(add)).toBe(true)
+    expect(buttonVariant(add)).toBe('outlined')
+    expect(screen.getAllByRole('button', { name: text('shell.studio.entity.addField') })).toHaveLength(1)
     await userEvent.click(add)
-    expect(fields()).toEqual([
+    expect(await screen.findByRole('complementary', { name: text('shell.studio.entity.newField') })).toBeVisible()
+    expect(fields()).toEqual([{ name: 'a', type: 'text' }])
+    expect(entityFieldNames()).toEqual(['a'])
+  })
+
+  describe('label from the draft', () => {
+    const labelled = [
+      { name: 'total', type: 'decimal', label: { textKey: 'field.total' } },
+      { name: 'code', type: 'text', label: { textKey: 'field.code' } },
+      { name: 'note', type: 'text' },
+    ]
+
+    function renderLabelled(locale: string, texts: LabelTextsValue['texts']) {
+      render(
+        <PlatformContext.Provider value={platformIn(locale)}>
+          <Providers loaded={names} labels={{ ...labelContext, texts }}>
+            <EntityDesigner value={entity({ fields: labelled })} onChange={vi.fn()} application="Shop" />
+          </Providers>
+        </PlatformContext.Provider>,
+      )
+    }
+
+    it("reads each label from the draft's texts in the author's language, and the dash where a field has none", () => {
+      renderLabelled('vi', { 'field.total': { en: 'Grand total', vi: 'Tổng cộng' } })
+
+      expect(fieldCells(0)[1]).toBe('Tổng cộng')
+      // `field.code` has no text, so the cell shows the dash and not the text key.
+      expect(fieldCells(1)[1]).toBe('—')
+      expect(fieldCells(2)[1]).toBe('—')
+    })
+
+    it("reads the English text where the draft has none in the author's language", () => {
+      renderLabelled('vi', { 'field.total': { en: 'Grand total' } })
+
+      expect(fieldCells(0)[1]).toBe('Grand total')
+    })
+
+    it('searches and filters by the label as the cell shows it', async () => {
+      renderLabelled('en', { 'field.total': { en: 'Grand total', vi: 'Tổng cộng' } })
+
+      await userEvent.type(screen.getByRole('searchbox', { name: text('shell.table.search') }), 'grand{Enter}')
+
+      expect(entityFieldNames()).toEqual(['total'])
+    })
+  })
+
+  describe('reordering', () => {
+    afterEach(() => vi.restoreAllMocks())
+
+    /** The first drag handle, once the drag code has loaded: until then the handles are off. */
+    async function firstHandle() {
+      const name = text('shell.table.dragToReorder')
+      await waitFor(() => expect(screen.getAllByRole('button', { name })[0]).toBeEnabled())
+      return screen.getAllByRole('button', { name })[0]
+    }
+
+    async function dropOneDown(handle: HTMLElement) {
+      handle.focus()
+      await userEvent.keyboard(' ')
+      await userEvent.keyboard('{ArrowDown}')
+      await userEvent.keyboard(' ')
+    }
+
+    const three = [
       { name: 'a', type: 'text' },
-      { name: '', type: 'text' },
-    ])
+      { name: 'b', type: 'text' },
+      { name: 'c', type: 'text' },
+    ]
+
+    it("moves a field with the keyboard and puts the new order into the draft's fields", async () => {
+      stackRows()
+      const fields = renderEditing(entity({ fields: three }))
+
+      await dropOneDown(await firstHandle())
+
+      await waitFor(() => expect(fields().map((field) => field.name)).toEqual(['b', 'a', 'c']))
+      expect(entityFieldNames()).toEqual(['b', 'a', 'c'])
+    })
+
+    it('reports the origins in the new order', async () => {
+      stackRows()
+      const onOriginsChange = vi.fn()
+      render(
+        <Providers loaded={names}>
+          <EntityDesigner
+            value={entity({ fields: three })}
+            onChange={vi.fn()}
+            application="Shop"
+            origins={['a', 'b', null]}
+            onOriginsChange={onOriginsChange}
+          />
+        </Providers>,
+      )
+
+      await dropOneDown(await firstHandle())
+
+      await waitFor(() => expect(onOriginsChange).toHaveBeenCalledWith(['b', 'a', null]))
+    })
+
+    it('keeps the open drawer on its field after the field is moved', async () => {
+      stackRows()
+      renderEditing(entity({ fields: three }))
+      await openEntityField(0)
+      expect(screen.getByRole('complementary', { name: 'a' })).toBeInTheDocument()
+
+      await dropOneDown(await firstHandle())
+
+      await waitFor(() => expect(entityFieldNames()).toEqual(['b', 'a', 'c']))
+      expect(screen.getByRole('complementary', { name: 'a' })).toBeInTheDocument()
+      expect(
+        within(screen.getByRole('complementary', { name: 'a' })).getByRole('textbox', {
+          name: text('shell.studio.field.entity.fields.name'),
+        }),
+      ).toHaveValue('a')
+    })
+
+    it('turns the handles off while a search is applied', async () => {
+      renderEditing(entity({ fields: three }))
+      await userEvent.type(screen.getByRole('searchbox', { name: text('shell.table.search') }), 'a{Enter}')
+
+      const off = await screen.findAllByRole('button', { name: text('shell.table.reorderOff') })
+      off.forEach((handle) => expect(handle).toBeDisabled())
+    })
+  })
+
+  it('shows a read-only author no Add field, no drag handle and no Move up, Move down or Delete', async () => {
+    renderDesigner(entity(), vi.fn(), names, true)
+    await screen.findByTestId('studio-field-/fields/0')
+
+    expect(screen.queryByRole('button', { name: text('shell.studio.entity.addField') })).toBeNull()
+    for (const name of [text('shell.table.dragToReorder'), text('shell.table.reorderOff')]) {
+      expect(screen.queryByRole('button', { name })).toBeNull()
+    }
+    for (const index of [0, 1, 2]) {
+      const row = within(screen.getByTestId(`studio-field-/fields/${index}`))
+      for (const name of [
+        'shell.studio.entity.moveUp',
+        'shell.studio.entity.moveDown',
+        'shell.studio.entity.removeField',
+      ]) {
+        expect(row.queryByRole('button', { name: text(name as TextKey) })).toBeNull()
+      }
+    }
+    expect(fieldCells(0, false)).toEqual(['total', 'Total', 'Decimal', 'No', 'Yes', 'Input'])
   })
 
   it('opens a field in a drawer named by its name, with its inputs at their ids, and keeps every row', async () => {
     renderDesigner(entity())
-    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.queryByRole('complementary')).toBeNull()
     expect(screen.queryByTestId('studio-field-/fields/1/maxLength')).toBeNull()
 
     const drawer = await openEntityField(1)
 
-    expect(drawer).toBe(screen.getByRole('dialog', { name: 'code' }))
+    expect(drawer).toBe(screen.getByRole('complementary', { name: 'code' }))
     for (const id of ['name', 'label', 'type', 'help', 'required', 'unique', 'maxLength']) {
       expect(within(drawer).getByTestId(`studio-field-/fields/1/${id}`), id).toBeInTheDocument()
     }
@@ -913,10 +1161,11 @@ describe('EntityDesigner', () => {
 
       const drawer = await openEntityField(1)
 
-      expect(drawer).toBe(screen.getByRole('dialog', { name: 'code' }))
+      expect(drawer).toBe(screen.getByRole('complementary', { name: 'code' }))
       expect(router.state.location.search).toBe('?app=Shop&field=code')
       expect(router.state.historyAction).toBe('PUSH')
-      expect(within(drawer).getByRole('textbox', { name: text('shell.studio.field.entity.fields.name') })).toHaveFocus()
+      // The panel opens on Label, the first box of General.
+      expect(within(within(drawer).getByTestId('studio-field-/fields/1/label')).getByRole('textbox')).toHaveFocus()
 
       await act(() => router.navigate(-1))
       await waitFor(() => expect(screen.queryByTestId('studio-field-drawer')).toBeNull())
@@ -947,7 +1196,9 @@ describe('EntityDesigner', () => {
     it('shows a field with no name as a button named Unnamed field, with no link', async () => {
       renderDesigner(entity({ fields: [{ name: '', type: 'text' }] }))
 
-      const cell = within(await screen.findByTestId('studio-field-/fields/0')).getAllByRole('cell')[0]
+      const cell = (await screen.findByTestId('studio-field-/fields/0')).querySelector<HTMLElement>(
+        '[data-field-name]',
+      )!
       expect(within(cell).getByRole('button', { name: text('shell.studio.entity.unnamedField') })).toBeInTheDocument()
       expect(within(cell).queryByRole('link')).not.toBeInTheDocument()
     })
@@ -955,7 +1206,7 @@ describe('EntityDesigner', () => {
     it('opens the drawer of the field at an address that names it, and of no other', async () => {
       renderAddressed(entity(), ['/studio?app=Shop&field=code'])
 
-      expect(await screen.findByRole('dialog', { name: 'code' })).toBeVisible()
+      expect(await screen.findByRole('complementary', { name: 'code' })).toBeVisible()
     })
 
     it('opens nothing for a name that no field has, and drops it from the address with a replace', async () => {
@@ -963,51 +1214,170 @@ describe('EntityDesigner', () => {
 
       await waitFor(() => expect(router.state.location.search).toBe('?app=Shop'))
       expect(router.state.historyAction).toBe('REPLACE')
-      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(screen.queryByRole('complementary')).toBeNull()
     })
 
     it('removes field from the address when Close is pressed, and returns focus to the name of the field', async () => {
       const { router } = renderAddressed(entity(), ['/studio?app=Shop'])
       const drawer = await openEntityField(1)
 
-      await userEvent.click(within(drawer).getByRole('button', { name: text('shell.studio.close') }))
+      await userEvent.click(within(drawer).getByRole('button', { name: text('shell.sidePanel.close') }))
 
       await waitFor(() => expect(screen.queryByTestId('studio-field-drawer')).toBeNull())
       expect(router.state.location.search).toBe('?app=Shop')
       expect(within(screen.getByTestId('studio-field-/fields/1')).getAllByRole('link')[0]).toHaveFocus()
     })
 
-    it('names the drawer Close button by the platform text shell.studio.close', async () => {
-      // The test overrides this platform text on purpose, so it proves the drawer button reads this exact key.
-      const closeKey: TextKey = 'shell.studio.close'
+    it('names the panel Close button by the platform text shell.sidePanel.close', async () => {
+      // The test overrides this platform text on purpose, so it proves the panel button reads this exact key.
+      const closeKey: TextKey = 'shell.sidePanel.close'
       renderDesigner(entity(), vi.fn(), names, false, { ...platformEnglish, [closeKey]: 'Close the field' })
 
       const drawer = await openEntityField(1)
 
       expect(within(drawer).getByRole('button', { name: 'Close the field' })).toBeInTheDocument()
-      expect(within(drawer).queryByRole('button', { name: text('shell.studio.close') })).toBeNull()
+      expect(within(drawer).queryByRole('button', { name: text('shell.sidePanel.close') })).toBeNull()
     })
 
-    it('follows a rename of the open field in the address, and keeps the drawer open', async () => {
-      const { router } = renderAddressed(entity(), ['/studio?app=Shop'])
+    it('holds a rename in the panel, and Done puts it, closes the panel and lets Back reopen the renamed field', async () => {
+      const { content, router } = renderAddressed(entity(), ['/studio?app=Shop'])
       const drawer = await openEntityField(1)
       const name = within(drawer).getByRole('textbox', { name: text('shell.studio.field.entity.fields.name') })
 
       await userEvent.clear(name)
       await userEvent.type(name, 'sku')
 
+      // Nothing reaches the table, the draft, the panel's head or the address while the name is typed.
+      expect(entityFieldNames()).toEqual(['total', 'code', 'note'])
+      expect((content().fields as { name: string }[])[1].name).toBe('code')
+      expect(screen.getByRole('complementary', { name: 'code' })).toBe(drawer)
+      expect(router.state.location.search).toBe('?app=Shop&field=code')
+
+      await doneEntityField()
+
+      expect((content().fields as { name: string }[])[1].name).toBe('sku')
+      expect(entityFieldNames()).toEqual(['total', 'sku', 'note'])
+      expect(screen.queryByTestId('studio-field-drawer')).toBeNull()
+      expect(router.state.location.search).toBe('?app=Shop')
+      expect(within(screen.getByTestId('studio-field-/fields/1')).getAllByRole('link')[0]).toHaveFocus()
+
+      // The entry the panel opened with now names the renamed field, so Back reopens it.
+      await act(() => router.navigate(-1))
       await waitFor(() => expect(router.state.location.search).toBe('?app=Shop&field=sku'))
-      expect(router.state.historyAction).toBe('REPLACE')
-      expect(screen.getByRole('dialog', { name: 'sku' })).toBe(drawer)
+      expect(await screen.findByRole('complementary', { name: 'sku' })).toBeVisible()
     })
 
-    it('opens the drawer of an added field, which has no name, with no field in the address', async () => {
+    it('drops a held change on Cancel, closes the panel and returns the focus to the name of the field', async () => {
+      const { content, router } = renderAddressed(entity(), ['/studio?app=Shop'])
+      const before = content()
+      const drawer = await openEntityField(1)
+
+      await userEvent.type(
+        within(within(drawer).getByTestId('studio-field-/fields/1/maxLength')).getByRole('spinbutton'),
+        '5',
+      )
+      await cancelEntityField()
+
+      expect(content()).toEqual(before)
+      expect(screen.queryByRole('complementary')).toBeNull()
+      expect(router.state.location.search).toBe('?app=Shop')
+      expect(document.activeElement).toBe(
+        screen.getByTestId('studio-field-/fields/1').querySelector('[data-field-name] a'),
+      )
+    })
+
+    it('asks before Cancel drops a held change, and Discard drops it and returns the focus to the name of the field', async () => {
+      const { content, router } = renderAddressed(entity(), ['/studio?app=Shop'])
+      const before = content()
+      const drawer = await openEntityField(1)
+      const maxLength = within(within(drawer).getByTestId('studio-field-/fields/1/maxLength')).getByRole('spinbutton')
+      await userEvent.clear(maxLength)
+      await userEvent.type(maxLength, '5')
+
+      await userEvent.click(within(drawer).getByRole('button', { name: text('shell.sidePanel.cancel') }))
+
+      const dialog = await screen.findByRole('dialog')
+      expect(dialog).toHaveTextContent(text('shell.sidePanel.discardTitle'))
+      expect(screen.getByTestId('studio-field-drawer')).toBeInTheDocument()
+      await userEvent.click(within(dialog).getByRole('button', { name: text('shell.sidePanel.discard') }))
+
+      await waitFor(() => expect(screen.queryByTestId('studio-field-drawer')).toBeNull())
+      expect(content()).toEqual(before)
+      expect(router.state.location.search).toBe('?app=Shop')
+      expect(document.activeElement).toBe(
+        screen.getByTestId('studio-field-/fields/1').querySelector('[data-field-name] a'),
+      )
+    })
+
+    it('keeps the panel and the held change when Keep editing is pressed, and reaches nothing in the draft', async () => {
+      const { content } = renderAddressed(entity(), ['/studio?app=Shop'])
+      const before = content()
+      const drawer = await openEntityField(1)
+      const maxLength = within(within(drawer).getByTestId('studio-field-/fields/1/maxLength')).getByRole('spinbutton')
+      await userEvent.clear(maxLength)
+      await userEvent.type(maxLength, '5')
+
+      await userEvent.click(within(drawer).getByRole('button', { name: text('shell.sidePanel.cancel') }))
+      await userEvent.click(
+        within(await screen.findByRole('dialog')).getByRole('button', { name: text('shell.sidePanel.keepEditing') }),
+      )
+
+      expect(screen.queryByRole('dialog')).toBeNull()
+      expect(screen.getByTestId('studio-field-drawer')).toBeInTheDocument()
+      expect(maxLength).toHaveValue('5')
+      expect(content()).toEqual(before)
+    })
+
+    it('closes the panel with no dialog on Cancel when the field has no edit', async () => {
+      const { content } = renderAddressed(entity(), ['/studio?app=Shop'])
+      const before = content()
+      const drawer = await openEntityField(1)
+
+      await userEvent.click(within(drawer).getByRole('button', { name: text('shell.sidePanel.cancel') }))
+
+      expect(screen.queryByRole('dialog')).toBeNull()
+      await waitFor(() => expect(screen.queryByTestId('studio-field-drawer')).toBeNull())
+      expect(content()).toEqual(before)
+    })
+
+    it('drops a held change when another field opens, and the new panel shows that field as the draft has it', async () => {
+      const { content } = renderAddressed(entity(), ['/studio?app=Shop'])
+      const before = content()
+      await userEvent.type(
+        within(within(await openEntityField(1)).getByTestId('studio-field-/fields/1/maxLength')).getByRole(
+          'spinbutton',
+        ),
+        '5',
+      )
+
+      await openEntityField(2)
+      const back = within(await openEntityField(1))
+
+      expect(back.getByRole('spinbutton', { name: text('shell.studio.field.entity.fields.maxLength') })).toHaveValue(
+        '20',
+      )
+      expect(content()).toEqual(before)
+    })
+
+    it('opens New field, which has no name, with no field in the address', async () => {
       const { router } = renderAddressed(entity(), ['/studio?app=Shop'])
 
       await addEntityField()
 
-      expect(await screen.findByRole('dialog', { name: text('shell.studio.entity.unnamedField') })).toBeVisible()
+      expect(await screen.findByRole('complementary', { name: text('shell.studio.entity.newField') })).toBeVisible()
       expect(router.state.location.search).toBe('?app=Shop')
+    })
+
+    it('drops a new field when another field opens, and adds nothing', async () => {
+      const { content, router } = renderAddressed(entity(), ['/studio?app=Shop'])
+
+      await userEvent.type(newFieldLabelBox(await addEntityField(), 3), 'Extra')
+      await userEvent.click(entityFieldLinkOf(2))
+
+      expect(await screen.findByRole('complementary', { name: 'note' })).toBeVisible()
+      expect(screen.queryByRole('complementary', { name: text('shell.studio.entity.newField') })).toBeNull()
+      expect(router.state.location.search).toBe('?app=Shop&field=note')
+      expect((content().fields as unknown[]).length).toBe(3)
     })
 
     it('opens the drawer of a diagnostic inside a field, with focus at that setting', async () => {
@@ -1018,12 +1388,14 @@ describe('EntityDesigner', () => {
         ['/studio?app=Shop'],
       )
 
-      const drawer = await screen.findByRole('dialog', { name: 'note' })
+      const drawer = await screen.findByRole('complementary', { name: 'note' })
 
       expect(router.state.location.search).toBe('?app=Shop&field=note')
-      expect(
-        within(drawer).getByRole('spinbutton', { name: text('shell.studio.field.entity.fields.maxLength') }),
-      ).toHaveFocus()
+      await waitFor(() =>
+        expect(
+          within(drawer).getByRole('spinbutton', { name: text('shell.studio.field.entity.fields.maxLength') }),
+        ).toHaveFocus(),
+      )
     })
 
     it('focuses the drawer when the drawer shows no element for the path of a diagnostic', async () => {
@@ -1061,10 +1433,10 @@ describe('EntityDesigner', () => {
     expect(entityFieldNames()).toEqual(['Unnamed field'])
     const drawer = await openEntityField(0)
 
-    expect(drawer).toBe(screen.getByRole('dialog', { name: text('shell.studio.entity.unnamedField') }))
+    expect(drawer).toBe(screen.getByRole('complementary', { name: text('shell.studio.entity.unnamedField') }))
   })
 
-  it('marks the keys that the entity schema requires and no others, and announces them as required', () => {
+  it('marks the keys that the entity schema requires and no others, and announces them as required', async () => {
     renderDesigner(
       entity({
         indexes: [{ name: 'index1', fields: ['code'], unique: true }],
@@ -1085,11 +1457,22 @@ describe('EntityDesigner', () => {
       expect(area.getByRole(role, { name: label }), label).not.toHaveAttribute('aria-required')
     }
     marked('studio-field-/name', 'textbox', labelOf('name'))
-    marked('studio-field-/indexes/0/fields', 'combobox', labelOf('indexes.fields'))
-    marked('studio-field-/validations/0/expression', 'textbox', labelOf('validations.expression'))
-    marked('studio-field-/validations/0/message/textKey', 'combobox', labelOf('validations.message'))
-    marked('studio-field-/validations/0/field', 'combobox', labelOf('validations.field'))
     unmarked('studio-field-/displayField', 'combobox', labelOf('displayField'))
+    // A validation's name, expression and message are required, and its field is optional.
+    await openValidation(0)
+    marked('studio-field-/validations/0/name', 'textbox', labelOf('validations.name'))
+    marked('studio-field-/validations/0/expression', 'textbox', labelOf('validations.expression'))
+    expect(
+      within(screen.getByTestId('studio-field-/validations/0/message')).getByRole('group', {
+        name: labelOf('validations.messageText'),
+      }),
+    ).toBeInTheDocument()
+    expect(within(screen.getByTestId('studio-field-/validations/0/message')).getByText('*')).toBeInTheDocument()
+    unmarked('studio-field-/validations/0/field', 'combobox', labelOf('validations.field'))
+    // An index's name and fields are required, and its Unique choice is not.
+    await openIndex(0)
+    marked('studio-field-/indexes/0/name', 'textbox', labelOf('indexes.name'))
+    marked('studio-field-/indexes/0/fields', 'combobox', labelOf('indexes.fields'))
     unmarked('studio-field-/indexes/0/unique', 'checkbox', labelOf('indexes.unique'))
   })
 
@@ -1115,88 +1498,65 @@ describe('EntityDesigner', () => {
     )
   })
 
-  it('lays each index and validation out as a column: its name and "…" menu on top, then one field to a line', () => {
+  it('lays an index panel and a validation panel out as a column of one field to a line', async () => {
     renderDesigner(
       entity({
-        indexes: [{ name: 'index1', fields: ['code'] }],
+        indexes: [{ name: 'index1', fields: ['code'], unique: true }],
         validations: [
           { name: 'totalPositive', expression: 'total > 0', message: { textKey: 'validation.total' }, field: 'total' },
         ],
       }),
     )
 
-    const order = (row: HTMLElement, ids: string[]) => {
-      const parts = ids.map((id) => within(row).getByTestId(id))
+    const order = (panel: HTMLElement, ids: string[]) => {
+      const parts = ids.map((id) => within(panel).getByTestId(id))
       parts.slice(1).forEach((part, position) => expect(follows(parts[position], part)).toBe(true))
     }
-    order(screen.getByTestId('studio-field-/indexes/0'), [
+    order(await openIndex(0), [
       'studio-field-/indexes/0/name',
       'studio-field-/indexes/0/fields',
       'studio-field-/indexes/0/unique',
     ])
-    order(screen.getByTestId('studio-field-/validations/0'), [
+    order(await openValidation(0), [
       'studio-field-/validations/0/name',
       'studio-field-/validations/0/expression',
-      'studio-field-/validations/0/message/textKey',
+      'studio-field-/validations/0/message',
       'studio-field-/validations/0/field',
     ])
-    // Each item's icon buttons sit on its name line, above its fields.
-    for (const pointer of ['/indexes/0', '/validations/0']) {
-      const nameLine = screen.getByTestId(`studio-field-${pointer}/name`).parentElement!.parentElement!
-      expect(within(nameLine).getByRole('button', { name: text('shell.studio.entity.moveUp') })).toBeInTheDocument()
-      expect(within(nameLine).queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
-    }
   })
 
-  it('puts Add index and Add validation in the title row of their section, as secondary buttons outside the lists', () => {
+  it('puts Add validation on the toolbar of the Validations table in the main role', () => {
     renderDesigner(
       entity({
-        indexes: [{ name: 'index1', fields: ['code'] }],
         validations: [
           { name: 'totalPositive', expression: 'total > 0', message: { textKey: 'validation.total' }, field: 'total' },
         ],
       }),
     )
 
-    for (const [section, name] of [
-      ['indexes', 'Add index'],
-      ['validations', 'Add validation'],
-    ]) {
-      const add = within(screen.getByTestId(`studio-section-${section}`)).getByRole('button', { name })
-      expect(buttonVariant(add)).toBe('outlined')
-      expect(buttonVariant(add)).not.toBe('text')
-      expect(follows(add, screen.getByTestId(`studio-field-/${section}`))).toBe(true)
-      expect(screen.getByTestId(`studio-field-/${section}`)).not.toContainElement(add)
-    }
+    const addValidation = within(screen.getByTestId('studio-section-validations')).getByRole('button', {
+      name: text('shell.studio.entity.addValidation'),
+    })
+    expect(screen.getByTestId('studio-field-/validations')).toContainElement(addValidation)
+    expect(follows(screen.getByTestId('studio-field-/validations/0'), addValidation)).toBe(false)
+    expect(buttonVariant(addValidation)).toBe('outlined')
   })
 
-  it('gives each index and each section validation Move up, Move down and a trash Remove as icon buttons, with no Actions menu', () => {
+  it('gives each section validation Move up, Move down and a trash Remove as icon buttons, with no Actions menu', () => {
     const validation = (name: string, field: string) => ({
       name,
       expression: 'total > 0',
       message: { textKey: 'validation.total' },
       field,
     })
-    renderDesigner(
-      entity({
-        indexes: [
-          { name: 'index1', fields: ['code'] },
-          { name: 'index2', fields: ['total'] },
-        ],
-        validations: [validation('first', 'total'), validation('second', 'code')],
-      }),
-    )
+    renderDesigner(entity({ validations: [validation('first', 'total'), validation('second', 'code')] }))
 
-    for (const [pointer, remove] of [
-      ['/indexes/0', 'Remove index'],
-      ['/indexes/1', 'Remove index'],
-      ['/validations/0', 'Remove validation'],
-      ['/validations/1', 'Remove validation'],
-    ]) {
+    for (const pointer of ['/validations/0', '/validations/1']) {
+      const remove = text('shell.studio.entity.removeValidation')
       const item = within(screen.getByTestId(`studio-field-${pointer}`))
       expect(
         item
-          .getAllByRole('button', { name: /^(Move up|Move down|Remove index|Remove validation)$/ })
+          .getAllByRole('button', { name: /^(Move up|Move down|Remove validation)$/ })
           .map((button) => button.getAttribute('aria-label')),
       ).toEqual(['Move up', 'Move down', remove])
       expect(item.getByRole('button', { name: remove }).querySelector('.anticon-delete')).not.toBeNull()
@@ -1207,32 +1567,20 @@ describe('EntityDesigner', () => {
     }
   })
 
-  it('moves a validation and removes an index from their buttons, and Move down is off on the last index', async () => {
+  it('moves a validation from its buttons', async () => {
     const first = { name: 'first', expression: 'total > 0', message: { textKey: 'validation.total' }, field: 'total' }
     const second = { name: 'second', expression: 'code <> ""', message: { textKey: 'validation.code' }, field: 'code' }
-    const onChange = renderDesigner(
-      entity({
-        indexes: [
-          { name: 'index1', fields: ['code'] },
-          { name: 'index2', fields: ['total'] },
-        ],
-        validations: [first, second],
-      }),
-    )
-
-    expect(itemButton('/indexes/1', 'Move down')).toBeDisabled()
-    await itemAction('/indexes/0', 'Remove index')
-    expect(onChange).toHaveBeenLastCalledWith('/indexes', [{ name: 'index2', fields: ['total'] }])
+    const onChange = renderDesigner(entity({ validations: [first, second] }))
 
     expect(itemButton('/validations/0', 'Move up')).toBeDisabled()
     await itemAction('/validations/0', 'Move down')
     expect(onChange).toHaveBeenLastCalledWith('/validations', [second, first])
   })
 
-  it('names the index inputs by their labels and describes them by their help', () => {
+  it('names the index inputs by their labels and describes them by their help', async () => {
     renderDesigner(entity({ indexes: [{ name: 'index1', fields: ['code'], unique: true }] }))
 
-    const index = within(screen.getByTestId('studio-field-/indexes/0'))
+    const index = within(await openIndex(0))
     expect(index.getByRole('combobox', { name: labelOf('indexes.fields') })).toHaveAccessibleDescription(
       helpOf('indexes.fields'),
     )
@@ -1241,7 +1589,7 @@ describe('EntityDesigner', () => {
     )
   })
 
-  it('names the validation inputs by their labels and shows the help of the expression', () => {
+  it('names the validation inputs by their labels and shows the help of the expression and of the field', async () => {
     renderDesigner(
       entity({
         validations: [
@@ -1250,21 +1598,19 @@ describe('EntityDesigner', () => {
       }),
     )
 
-    const row = within(screen.getByTestId('studio-field-/validations/0'))
-    expect(
-      within(screen.getByTestId('studio-field-/validations/0/message/textKey')).getByRole('combobox', {
-        name: labelOf('validations.message'),
-      }),
-    ).toHaveAccessibleDescription(helpOf('validations.message'))
+    const panel = within(await openValidation(0))
+    expect(panel.getByRole('textbox', { name: labelOf('validations.name') })).toHaveAccessibleDescription(
+      helpOf('validations.name'),
+    )
     expect(
       within(screen.getByTestId('studio-field-/validations/0/field')).getByRole('combobox', {
         name: labelOf('validations.field'),
       }),
     ).toHaveAccessibleDescription(helpOf('validations.field'))
-    expect(row.getByRole('textbox', { name: labelOf('validations.expression') })).toHaveAccessibleDescription(
+    expect(panel.getByRole('textbox', { name: labelOf('validations.expression') })).toHaveAccessibleDescription(
       helpOf('validations.expression'),
     )
-    expect(row.getByText(helpOf('validations.expression'))).toBeVisible()
+    expect(panel.getByText(helpOf('validations.expression'))).toBeVisible()
   })
 
   it('shows the help of a computed field expression', async () => {
@@ -1313,6 +1659,7 @@ describe('EntityDesigner', () => {
     const onChange = renderDesigner(entity())
 
     await chooseOption('enum', within(await openEntityField(0)).getByTestId('studio-field-/fields/0/type'))
+    await doneEntityField()
 
     expect(onChange).toHaveBeenCalledWith('/fields/0', {
       name: 'total',
@@ -1322,31 +1669,338 @@ describe('EntityDesigner', () => {
     })
   })
 
-  it('removes a field label with undefined and writes a picked key under textKey', async () => {
+  it('types a field label in words and writes its key under textKey on Done', async () => {
+    vi.mocked(labelContext.onTextsChange).mockClear()
     const onChange = renderDesigner(entity())
-    const label = within(await openEntityField(0)).getByTestId('studio-field-/fields/0/label')
 
-    await clearSelect(label)
-    expect(onChange).toHaveBeenCalledWith('/fields/0/label', undefined)
+    const label = within(await openEntityField(1)).getByTestId('studio-field-/fields/1/label')
+    await userEvent.type(within(label).getByRole('textbox'), 'Code')
+    await doneEntityField()
 
-    await chooseOption('field.total', within(await openEntityField(1)).getByTestId('studio-field-/fields/1/label'))
-    expect(onChange).toHaveBeenCalledWith('/fields/1/label/textKey', 'field.total')
+    expect(onChange).toHaveBeenLastCalledWith(
+      '/fields/1',
+      expect.objectContaining({ label: { textKey: 'entities.invoice.fields.1.label' } }),
+    )
+    expect(labelContext.onTextsChange).toHaveBeenCalledWith('/fields/1/label', 'entities.invoice.fields.1.label', {
+      en: 'Code',
+      vi: '',
+    })
   })
 
-  it('removes a field help with undefined and writes a picked key under textKey', async () => {
+  it('types a field help in words and writes its key under textKey on Done', async () => {
+    vi.mocked(labelContext.onTextsChange).mockClear()
     const onChange = renderDesigner(entity())
 
-    await chooseOption('field.total', within(await openEntityField(1)).getByTestId('studio-field-/fields/1/help'))
-    expect(onChange).toHaveBeenCalledWith('/fields/1/help/textKey', 'field.total')
+    const help = within(await openEntityField(1)).getByTestId('studio-field-/fields/1/help')
+    await userEvent.type(within(help).getByRole('textbox'), 'The code')
+    await doneEntityField()
 
-    await clearSelect(within(await openEntityField(2)).getByTestId('studio-field-/fields/2/help'))
-    expect(onChange).toHaveBeenCalledWith('/fields/2/help', undefined)
+    expect(onChange).toHaveBeenLastCalledWith(
+      '/fields/1',
+      expect.objectContaining({ help: { textKey: 'entities.invoice.fields.1.help' } }),
+    )
+    expect(labelContext.onTextsChange).toHaveBeenCalledWith('/fields/1/help', 'entities.invoice.fields.1.help', {
+      en: 'The code',
+      vi: '',
+    })
+  })
+
+  describe('label texts typed in the field panel', () => {
+    /** The designer over an entity whose label texts are kept in state, as the editor keeps them, and a spy on writes. */
+    function renderHeld(initial: Record<string, unknown>) {
+      const onTextsChange = vi.fn()
+      function Harness() {
+        const [value, setValue] = useState(initial)
+        const [texts, setTexts] = useState<LabelTextsValue['texts']>({})
+        return (
+          <LabelTextsContext.Provider
+            value={{
+              ...labelContext,
+              texts,
+              onTextsChange: (pointer, key, next) => {
+                onTextsChange(pointer, key, next)
+                setTexts((current) => ({ ...current, [key]: next }))
+              },
+            }}
+          >
+            <EntityDesigner
+              value={value}
+              application="Shop"
+              onChange={(pointer, next) =>
+                setValue((current) => setAt(current, pointer, next) as Record<string, unknown>)
+              }
+            />
+            <output data-testid="entity-content">{JSON.stringify(value)}</output>
+          </LabelTextsContext.Provider>
+        )
+      }
+      renderRouted(<Harness />)
+      const content = () => JSON.parse(screen.getByTestId('entity-content').textContent ?? '') as Record<string, any>
+      return { content, onTextsChange }
+    }
+
+    const labelBox = (panel: HTMLElement) =>
+      within(within(panel).getByTestId('studio-field-/fields/1/label')).getByRole('textbox')
+
+    const nameBox = (panel: HTMLElement, index: number) =>
+      within(within(panel).getByTestId(`studio-field-/fields/${index}/name`)).getByRole('textbox')
+
+    it('opens New field on Label with no row, makes the name from the label, and adds the field on Add field', async () => {
+      const { content, onTextsChange } = renderHeld(entity())
+
+      const panel = await addEntityField()
+
+      expect(newFieldLabelBox(panel, 3)).toHaveFocus()
+      expect(entityFieldNames()).toEqual(['total', 'code', 'note'])
+      expect(within(panel).queryByRole('button', { name: text('shell.sidePanel.done') })).toBeNull()
+      await userEvent.type(newFieldLabelBox(panel, 3), 'Ngày giao hàng')
+      expect(nameBox(panel, 3)).toHaveValue('ngayGiaoHang')
+      expect(onTextsChange).not.toHaveBeenCalled()
+      expect(content().fields).toHaveLength(3)
+
+      await doneEntityField()
+
+      expect(content().fields[3]).toEqual({
+        name: 'ngayGiaoHang',
+        type: 'text',
+        label: { textKey: 'entities.invoice.fields.3.label' },
+      })
+      expect(onTextsChange).toHaveBeenCalledWith('/fields/3/label', 'entities.invoice.fields.3.label', {
+        en: 'Ngày giao hàng',
+        vi: '',
+      })
+      await waitFor(() => expect(entityFieldLink(screen.getByTestId('studio-field-/fields/3'))).toHaveFocus())
+      expect(entityFieldNames()).toEqual(['total', 'code', 'note', 'ngayGiaoHang'])
+    })
+
+    it('refuses Add field with no label, shows the errors under their boxes and focuses Label, then Cancel focuses Add field', async () => {
+      const { content } = renderHeld(entity())
+      const panel = await addEntityField()
+
+      await userEvent.click(within(panel).getByRole('button', { name: text('shell.studio.entity.addField') }))
+
+      expect(
+        within(within(panel).getByTestId('studio-field-/fields/3/label')).getByText(
+          text('shell.studio.entity.labelNeeded'),
+        ),
+      ).toBeVisible()
+      expect(
+        within(within(panel).getByTestId('studio-field-/fields/3/name')).getByText(
+          text('shell.studio.entity.nameNeeded'),
+        ),
+      ).toBeVisible()
+      await waitFor(() => expect(newFieldLabelBox(panel, 3)).toHaveFocus())
+      expect(content().fields).toHaveLength(3)
+      expect(entityFieldNames()).toEqual(['total', 'code', 'note'])
+
+      await cancelEntityField()
+
+      expect(entityFieldNames()).toEqual(['total', 'code', 'note'])
+      const toolbar = screen.getByTestId('studio-field-/fields')
+      await waitFor(() =>
+        expect(within(toolbar).getByRole('button', { name: text('shell.studio.entity.addField') })).toHaveFocus(),
+      )
+    })
+
+    it('stops following the label once the name is typed by hand', async () => {
+      const { content } = renderHeld(entity())
+      const panel = await addEntityField()
+
+      await userEvent.type(newFieldLabelBox(panel, 3), 'Amount')
+      expect(nameBox(panel, 3)).toHaveValue('amount')
+      await userEvent.type(nameBox(panel, 3), 'X')
+      await userEvent.type(newFieldLabelBox(panel, 3), ' due')
+
+      expect(nameBox(panel, 3)).toHaveValue('amountX')
+      await doneEntityField()
+      expect(content().fields[3].name).toBe('amountX')
+    })
+
+    it('refuses a name that another field has, ignoring letter case', async () => {
+      const { content } = renderHeld(entity())
+      const panel = await addEntityField()
+
+      await userEvent.type(newFieldLabelBox(panel, 3), 'Code')
+      await userEvent.clear(nameBox(panel, 3))
+      await userEvent.type(nameBox(panel, 3), 'TOTAL')
+      await userEvent.click(within(panel).getByRole('button', { name: text('shell.studio.entity.addField') }))
+
+      expect(
+        within(within(panel).getByTestId('studio-field-/fields/3/name')).getByText(
+          text('shell.studio.entity.fieldNameTaken'),
+        ),
+      ).toBeVisible()
+      await waitFor(() => expect(nameBox(panel, 3)).toHaveFocus())
+      expect(content().fields).toHaveLength(3)
+      // The label has words, so only the name is in error.
+      expect(within(panel).queryByText(text('shell.studio.entity.labelNeeded'))).toBeNull()
+    })
+
+    it('refuses a name that breaks the pattern of the entity schema', async () => {
+      const { content } = renderAddressed(entity(), ['/'], { schema: await loadKindSchema('entity') })
+      const panel = await addEntityField()
+
+      // A label that starts with a digit gives a name the pattern refuses.
+      await userEvent.type(newFieldLabelBox(panel, 3), '1st payment')
+      await userEvent.click(within(panel).getByRole('button', { name: text('shell.studio.entity.addField') }))
+
+      expect(
+        within(within(panel).getByTestId('studio-field-/fields/3/name')).getByText(
+          text('shell.studio.entity.namePattern'),
+        ),
+      ).toBeVisible()
+      await waitFor(() => expect(nameBox(panel, 3)).toHaveFocus())
+      expect(content().fields).toHaveLength(3)
+    })
+
+    it('takes a label key alone where no label texts are kept, as in the module editor, and makes no name from it', async () => {
+      function Harness() {
+        const [value, setValue] = useState<Record<string, unknown>>(entity())
+        return (
+          <LabelTextsContext.Provider value={null}>
+            <EntityDesigner
+              value={value}
+              application="Shop"
+              onChange={(pointer, next) =>
+                setValue((current) => setAt(current, pointer, next) as Record<string, unknown>)
+              }
+            />
+            <output data-testid="entity-content">{JSON.stringify(value)}</output>
+          </LabelTextsContext.Provider>
+        )
+      }
+      renderRouted(<Harness />)
+      const content = () => JSON.parse(screen.getByTestId('entity-content').textContent ?? '') as Record<string, any>
+      const panel = await addEntityField()
+      const key = newFieldLabelBox(panel, 3)
+
+      await userEvent.click(within(panel).getByRole('button', { name: text('shell.studio.entity.addField') }))
+      expect(within(panel).getByText(text('shell.studio.entity.labelNeeded'))).toBeVisible()
+
+      await userEvent.type(key, 'organization.department.name')
+      expect(nameBox(panel, 3)).toHaveValue('')
+      await userEvent.type(nameBox(panel, 3), 'department')
+      await doneEntityField()
+
+      expect(content().fields[3]).toEqual({
+        name: 'department',
+        type: 'text',
+        label: { textKey: 'organization.department.name' },
+      })
+    })
+
+    it('keeps an existing field name when its label changes', async () => {
+      renderHeld(entity())
+      const panel = await openEntityField(1)
+
+      await userEvent.type(labelBox(panel), 'Product code')
+
+      expect(nameBox(panel, 1)).toHaveValue('code')
+    })
+
+    it('asks before Cancel drops a new field with typed text, and Discard leaves no row and no text', async () => {
+      const { content, onTextsChange } = renderHeld(entity())
+
+      await userEvent.type(newFieldLabelBox(await addEntityField(), 3), 'Discarded words')
+      await cancelEntityField()
+
+      expect(entityFieldNames()).toEqual(['total', 'code', 'note'])
+      expect(content().fields).toHaveLength(3)
+      expect(onTextsChange).not.toHaveBeenCalled()
+      expect(newFieldLabelBox(await addEntityField(), 3)).toHaveValue('')
+    })
+
+    it('holds the texts until Done, then puts the field and its texts into the draft', async () => {
+      const { content, onTextsChange } = renderHeld(entity())
+
+      await userEvent.type(labelBox(await openEntityField(1)), 'Code')
+
+      expect(onTextsChange).not.toHaveBeenCalled()
+      expect(fieldCells(1)[1]).toBe('—')
+      expect(content().fields[1].label).toBeUndefined()
+
+      await doneEntityField()
+
+      expect(content().fields[1].label).toEqual({ textKey: 'entities.invoice.fields.1.label' })
+      expect(onTextsChange).toHaveBeenCalledTimes(1)
+      expect(onTextsChange).toHaveBeenCalledWith('/fields/1/label', 'entities.invoice.fields.1.label', {
+        en: 'Code',
+        vi: '',
+      })
+      expect(fieldCells(1)[1]).toBe('Code')
+    })
+
+    it('drops the texts on Cancel, so the field opens again with an empty Label', async () => {
+      const { content, onTextsChange } = renderHeld(entity())
+
+      await userEvent.type(labelBox(await openEntityField(1)), 'Code')
+      await cancelEntityField()
+
+      expect(onTextsChange).not.toHaveBeenCalled()
+      expect(content().fields[1].label).toBeUndefined()
+      expect(labelBox(await openEntityField(1))).toHaveValue('')
+      expect(fieldCells(1)[1]).toBe('—')
+    })
+
+    it('drops the texts when another field opens, so the next panel starts clean', async () => {
+      const { onTextsChange } = renderHeld(entity())
+
+      await userEvent.type(labelBox(await openEntityField(1)), 'Code')
+      await userEvent.click(entityFieldLinkOf(2))
+      await waitFor(() => expect(screen.getByRole('complementary', { name: 'note' })).toBeInTheDocument())
+      await cancelEntityField()
+
+      expect(onTextsChange).not.toHaveBeenCalled()
+      expect(labelBox(await openEntityField(1))).toHaveValue('')
+    })
+
+    it('asks before Close drops a label typed in words, which counts as an edit', async () => {
+      const { onTextsChange } = renderHeld(entity())
+      const panel = await openEntityField(1)
+
+      await userEvent.type(labelBox(panel), 'Code')
+      await userEvent.click(within(panel).getByRole('button', { name: text('shell.sidePanel.close') }))
+
+      expect(await screen.findByRole('dialog')).toHaveTextContent(text('shell.sidePanel.discardTitle'))
+      expect(onTextsChange).not.toHaveBeenCalled()
+      await userEvent.click(
+        within(screen.getByRole('dialog')).getByRole('button', { name: text('shell.sidePanel.discard') }),
+      )
+
+      await waitFor(() => expect(screen.queryByTestId('studio-field-drawer')).toBeNull())
+      expect(onTextsChange).not.toHaveBeenCalled()
+      expect(labelBox(await openEntityField(1))).toHaveValue('')
+    })
+
+    it('opens a field with the focus on its Label box', async () => {
+      renderHeld(entity())
+
+      const panel = await openEntityField(0)
+
+      expect(within(within(panel).getByTestId('studio-field-/fields/0/label')).getByRole('textbox')).toHaveFocus()
+    })
+
+    it('draws General in the order Label, Name, Type and Help text', async () => {
+      renderHeld(entity())
+
+      const panel = await openEntityField(0)
+
+      const ids = ['label', 'name', 'type', 'help'].map((setting) =>
+        within(panel).getByTestId(`studio-field-/fields/0/${setting}`),
+      )
+      for (const [position, element] of ids.entries()) {
+        if (position > 0) {
+          expect(ids[position - 1].compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        }
+      }
+    })
   })
 
   it('keeps the help of a field when its type changes', async () => {
     const onChange = renderDesigner(entity())
 
     await chooseOption('integer', within(await openEntityField(2)).getByTestId('studio-field-/fields/2/type'))
+    await doneEntityField()
 
     expect(onChange).toHaveBeenCalledWith('/fields/2', {
       name: 'note',
@@ -1357,14 +2011,18 @@ describe('EntityDesigner', () => {
 
   it('sends undefined for a cleared maxLength and the number for a typed one', async () => {
     const onChange = renderDesigner(entity())
-    const maxLength = within(
-      within(await openEntityField(1)).getByTestId('studio-field-/fields/1/maxLength'),
-    ).getByRole('spinbutton')
+    const maxLength = async () =>
+      within(within(await openEntityField(1)).getByTestId('studio-field-/fields/1/maxLength')).getByRole('spinbutton')
 
-    await userEvent.clear(maxLength)
-    expect(onChange).toHaveBeenLastCalledWith('/fields/1/maxLength', undefined)
-    await userEvent.type(maxLength, '5')
-    expect(onChange).toHaveBeenLastCalledWith('/fields/1/maxLength', 5)
+    await userEvent.clear(await maxLength())
+    await doneEntityField()
+    expect(onChange).toHaveBeenLastCalledWith('/fields/1', { name: 'code', type: 'text' })
+
+    const typed = await maxLength()
+    await userEvent.clear(typed)
+    await userEvent.type(typed, '5')
+    await doneEntityField()
+    expect(onChange).toHaveBeenLastCalledWith('/fields/1', { name: 'code', type: 'text', maxLength: 5 })
   })
 
   it('sends undefined when every enum value is cleared', async () => {
@@ -1372,8 +2030,9 @@ describe('EntityDesigner', () => {
     const values = within(await openEntityField(0)).getByTestId('studio-field-/fields/0/values')
 
     await removeTag(values)
+    await doneEntityField()
 
-    expect(onChange).toHaveBeenCalledWith('/fields/0/values', undefined)
+    expect(onChange).toHaveBeenCalledWith('/fields/0', { name: 'state', type: 'enum' })
   })
 
   it('switches a money field between a fixed code and a currency field', async () => {
@@ -1386,9 +2045,10 @@ describe('EntityDesigner', () => {
         ],
       }),
     )
-    const amount = within(await openEntityField(2))
+    let amount = within(await openEntityField(2))
 
     await userEvent.click(amount.getByRole('radio', { name: /^From a field/ }))
+    amount = await reopened(2)
     expect(fields()[2]).toEqual({ name: 'amount', type: 'money', currencyField: '' })
 
     await userEvent.click(
@@ -1396,27 +2056,32 @@ describe('EntityDesigner', () => {
     )
     expect(optionTexts(await openDropdown())).toEqual(['code', 'status'])
     await chooseOption('code')
+    amount = await reopened(2)
     expect(fields()[2]).toEqual({ name: 'amount', type: 'money', currencyField: 'code' })
 
     await userEvent.click(amount.getByRole('radio', { name: /^Fixed code/ }))
+    amount = await reopened(2)
     expect(fields()[2]).toEqual({ name: 'amount', type: 'money' })
     await userEvent.type(
       amount.getByRole('textbox', { name: text('shell.studio.field.entity.fields.currency') }),
       'vnd',
     )
+    amount = await reopened(2)
     expect(fields()[2]).toEqual({ name: 'amount', type: 'money', currency: 'VND' })
     await userEvent.clear(amount.getByRole('textbox', { name: text('shell.studio.field.entity.fields.currency') }))
+    await doneEntityField()
     expect(fields()[2]).toEqual({ name: 'amount', type: 'money' })
   })
 
   it('sets and clears the max size and the accepted media types of a file field', async () => {
     const fields = renderEditing(entity({ fields: [{ name: 'receipt', type: 'file' }] }))
-    const receipt = within(await openEntityField(0))
+    let receipt = within(await openEntityField(0))
 
     await userEvent.type(
       receipt.getByRole('spinbutton', { name: text('shell.studio.field.entity.fields.maxSize') }),
       '1048576',
     )
+    receipt = await reopened(0)
     expect(fields()[0]).toEqual({ name: 'receipt', type: 'file', maxSize: 1048576 })
 
     const accept = receipt.getByRole('combobox', { name: text('shell.studio.field.entity.fields.accept') })
@@ -1424,6 +2089,7 @@ describe('EntityDesigner', () => {
     await chooseOption('application/pdf')
     await userEvent.type(accept, 'image/*')
     await chooseOption('image/*')
+    receipt = await reopened(0)
     expect(fields()[0]).toEqual({
       name: 'receipt',
       type: 'file',
@@ -1432,37 +2098,43 @@ describe('EntityDesigner', () => {
     })
 
     await userEvent.clear(receipt.getByRole('spinbutton', { name: text('shell.studio.field.entity.fields.maxSize') }))
+    await doneEntityField()
     expect(fields()[0]).toEqual({ name: 'receipt', type: 'file', accept: ['application/pdf', 'image/*'] })
   })
 
   it('sets the label of each enum value and removes valueLabels with the last one', async () => {
     const fields = renderEditing(entity({ fields: [{ name: 'status', type: 'enum', values: ['open', 'closed'] }] }))
-    const status = within(await openEntityField(0))
+    let status = within(await openEntityField(0))
     const picker = (value: string) => status.getByTestId(`studio-field-/fields/0/valueLabels/${value}`)
 
     expect(status.getByRole('combobox', { name: 'Label of open' })).toBeInTheDocument()
     await chooseOption('entity.invoice', picker('closed'))
+    status = await reopened(0)
     expect(fields()[0].valueLabels).toEqual({ closed: { textKey: 'entity.invoice' } })
     await chooseOption('field.total', picker('open'))
+    status = await reopened(0)
     expect(fields()[0].valueLabels).toEqual({ open: { textKey: 'field.total' }, closed: { textKey: 'entity.invoice' } })
     expect(Object.keys(fields()[0].valueLabels as object)).toEqual(['open', 'closed'])
 
     await clearSelect(picker('open'))
     await clearSelect(picker('closed'))
+    await doneEntityField()
     expect(fields()[0]).toEqual({ name: 'status', type: 'enum', values: ['open', 'closed'] })
     expect(Object.hasOwn(fields()[0], 'valueLabels')).toBe(false)
   })
 
   it('sets and clears the default of a field, with no key left after it is cleared', async () => {
     const fields = renderEditing(entity({ fields: [{ name: 'state', type: 'enum', values: ['open'] }] }))
-    const state = within(await openEntityField(0))
+    let state = within(await openEntityField(0))
 
     await userEvent.type(
       state.getByRole('textbox', { name: text('shell.studio.field.entity.fields.default') }),
       "'open'",
     )
+    state = await reopened(0)
     expect(fields()[0]).toEqual({ name: 'state', type: 'enum', values: ['open'], default: "'open'" })
     await userEvent.clear(state.getByRole('textbox', { name: text('shell.studio.field.entity.fields.default') }))
+    await doneEntityField()
     expect(fields()[0]).toEqual({ name: 'state', type: 'enum', values: ['open'] })
     expect(Object.hasOwn(fields()[0], 'default')).toBe(false)
   })
@@ -1477,23 +2149,29 @@ describe('EntityDesigner', () => {
         ],
       }),
     )
-    const count = within(await openEntityField(0))
+    let count = within(await openEntityField(0))
     await userEvent.type(count.getByRole('spinbutton', { name: text('shell.studio.field.entity.fields.min') }), '0')
     await userEvent.type(count.getByRole('spinbutton', { name: text('shell.studio.field.entity.fields.max') }), '10')
+    count = await reopened(0)
     expect(fields()[0]).toEqual({ name: 'count', type: 'integer', min: 0, max: 10 })
     await userEvent.clear(count.getByRole('spinbutton', { name: text('shell.studio.field.entity.fields.min') }))
+    count = await reopened(0)
     expect(fields()[0]).toEqual({ name: 'count', type: 'integer', max: 10 })
     await userEvent.clear(count.getByRole('spinbutton', { name: text('shell.studio.field.entity.fields.max') }))
+    await doneEntityField()
     expect(fields()[0]).toEqual({ name: 'count', type: 'integer' })
 
     const total = within(await openEntityField(1))
     await userEvent.type(total.getByRole('spinbutton', { name: text('shell.studio.field.entity.fields.min') }), '-1.5')
+    await doneEntityField()
     expect(fields()[1]).toEqual({ name: 'total', type: 'decimal', min: -1.5 })
 
-    const price = within(await openEntityField(2))
+    let price = within(await openEntityField(2))
     await userEvent.type(price.getByRole('spinbutton', { name: text('shell.studio.field.entity.fields.max') }), '99.25')
+    price = await reopened(2)
     expect(fields()[2]).toEqual({ name: 'price', type: 'money', currency: 'VND', max: 99.25 })
     await userEvent.clear(price.getByRole('spinbutton', { name: text('shell.studio.field.entity.fields.max') }))
+    await doneEntityField()
     expect(fields()[2]).toEqual({ name: 'price', type: 'money', currency: 'VND' })
   })
 
@@ -1510,14 +2188,17 @@ describe('EntityDesigner', () => {
       name: text('shell.studio.field.entity.fields.min'),
     })
     await userEvent.type(day, '2026-01-05{Enter}')
+    await doneEntityField()
     expect(fields()[0]).toEqual({ name: 'day', type: 'date', min: '2026-01-05' })
     await clearPicker(within(await openEntityField(0)).getByTestId('studio-field-/fields/0/min'))
+    await doneEntityField()
     expect(fields()[0]).toEqual({ name: 'day', type: 'date' })
 
     const at = within(await openEntityField(1)).getByRole('textbox', {
       name: text('shell.studio.field.entity.fields.min'),
     })
     await userEvent.type(at, '2026-01-05 10:30:00{Enter}')
+    await doneEntityField()
     const written = fields()[1].min as string
     expect(written).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00Z$/)
     expect(new Date(written).getTime()).toBe(new Date(2026, 0, 5, 10, 30, 0).getTime())
@@ -1552,20 +2233,24 @@ describe('EntityDesigner', () => {
 
   it('sets and clears minLength and searchable of a text field, and removes the key for a switch turned off', async () => {
     const fields = renderEditing(entity({ fields: [{ name: 'code', type: 'text' }] }))
-    const code = within(await openEntityField(0))
+    let code = within(await openEntityField(0))
 
     await userEvent.type(
       code.getByRole('spinbutton', { name: text('shell.studio.field.entity.fields.minLength') }),
       '2',
     )
+    code = await reopened(0)
     expect(fields()[0]).toEqual({ name: 'code', type: 'text', minLength: 2 })
     await userEvent.click(code.getByRole('switch', { name: text('shell.studio.field.entity.fields.searchable') }))
-    expect(fields()[0]).toEqual({ name: 'code', type: 'text', minLength: 2, searchable: true })
     expect(code.getByRole('switch', { name: text('shell.studio.field.entity.fields.searchable') })).toBeChecked()
+    code = await reopened(0)
+    expect(fields()[0]).toEqual({ name: 'code', type: 'text', minLength: 2, searchable: true })
 
     await userEvent.clear(code.getByRole('spinbutton', { name: text('shell.studio.field.entity.fields.minLength') }))
+    code = await reopened(0)
     expect(fields()[0]).toEqual({ name: 'code', type: 'text', searchable: true })
     await userEvent.click(code.getByRole('switch', { name: text('shell.studio.field.entity.fields.searchable') }))
+    await doneEntityField()
     expect(fields()[0]).toEqual({ name: 'code', type: 'text' })
     expect(Object.hasOwn(fields()[0], 'searchable')).toBe(false)
   })
@@ -1577,6 +2262,7 @@ describe('EntityDesigner', () => {
       .getByRole('switch', { name: text('shell.studio.field.entity.fields.searchable') })
       .focus()
     await userEvent.keyboard(' ')
+    await doneEntityField()
     expect(fields()[0]).toEqual({ name: 'code', type: 'text', searchable: true })
   })
 
@@ -1612,19 +2298,70 @@ describe('EntityDesigner', () => {
       )
     }
 
-    it('offers the name, label, type, required and unique columns, and applying Type is integer leaves only the integer fields', async () => {
+    it('offers the name, label, type, required, unique and source columns, and applying Type is integer leaves only the integer fields', async () => {
       renderFiltered(['count', 'code', 'size', 'total'])
       expect(rows()).toHaveLength(4)
 
       await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
       await userEvent.click(within(dialog()).getByRole('combobox', { name: text('shell.table.filterColumn') }))
-      expect(optionTexts()).toEqual(['Field name', 'Field label', 'Field type', 'Required', 'Unique'])
+      expect(optionTexts()).toEqual(['Field name', 'Field label', 'Field type', 'Required', 'Unique', 'Source'])
       await chooseOption('Field type')
       await pick('Value', 0, 'integer')
       await clickInDialog('Apply')
 
       expect(entityFieldNames()).toEqual(['count', 'size'])
       expect(screen.queryByRole('list')).not.toBeInTheDocument()
+    })
+
+    it('filters on Source as Computed and leaves only the computed field', async () => {
+      render(
+        <Providers loaded={names}>
+          <EntityDesigner
+            value={entity({
+              fields: [
+                { name: 'count', type: 'integer' },
+                { name: 'double', type: 'integer', expression: 'count * 2' },
+                { name: 'number', type: 'text', sequence: 'InvoiceNumbers' },
+              ],
+            })}
+            onChange={vi.fn()}
+            application="Shop"
+            origins={['count', 'double', 'number']}
+          />
+        </Providers>,
+      )
+
+      await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
+      await pick('Column', 0, 'Source')
+      await pick('Value', 0, 'Computed')
+      await clickInDialog('Apply')
+
+      expect(entityFieldNames()).toEqual(['double'])
+    })
+
+    it('offers Person as a type of its own, and filters a text field with userId by it', async () => {
+      render(
+        <Providers loaded={names}>
+          <EntityDesigner
+            value={entity({
+              fields: [
+                { name: 'owner', type: 'text', userId: true },
+                { name: 'code', type: 'text' },
+              ],
+            })}
+            onChange={vi.fn()}
+            application="Shop"
+            origins={['owner', 'code']}
+          />
+        </Providers>,
+      )
+
+      await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
+      await pick('Column', 0, 'Field type')
+      await pick('Value', 0, 'Person')
+      await clickInDialog('Apply')
+
+      expect(entityFieldNames()).toEqual(['owner'])
     })
 
     it('filters on Required as Yes and leaves only the fields that are required', async () => {
@@ -1658,83 +2395,14 @@ describe('EntityDesigner', () => {
       within(await openEntityField(0)).getByRole('spinbutton', { name: text('shell.studio.field.entity.fields.min') }),
       '0',
     )
+    await doneEntityField()
 
     expect(content()).toEqual(entity({ fields: [{ name: 'count', type: 'integer', min: 0 }] }))
   })
 
-  it('adds an index, picks two fields in order, marks it unique, moves it and removes it', async () => {
-    const content = renderContent(
-      entity({
-        fields: [
-          { name: 'stage', type: 'enum', values: ['open'] },
-          { name: 'count', type: 'integer' },
-          { name: 'lines', type: 'child-collection', target: 'Line' },
-          { name: 'tags', type: 'references', target: 'Supplier' },
-          { name: 'receipt', type: 'file' },
-        ],
-      }),
-    )
-    const indexes = () => content().indexes
-    const row = (index: number) => within(screen.getByTestId(`studio-field-/indexes/${index}`))
-
-    expect(screen.getByTestId('studio-field-/indexes')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.entity.addIndex') }))
-    expect(indexes()).toEqual([{ name: 'index1', fields: [] }])
-
-    await userEvent.click(row(0).getByRole('combobox', { name: text('shell.studio.field.entity.indexes.fields') }))
-    expect(optionTexts(await openDropdown())).toEqual(['stage', 'count'])
-    await chooseOption('count')
-    await chooseOption('stage')
-    expect(indexes()).toEqual([{ name: 'index1', fields: ['count', 'stage'] }])
-    await userEvent.keyboard('{Escape}')
-
-    await userEvent.click(row(0).getByRole('checkbox', { name: text('shell.studio.field.entity.indexes.unique') }))
-    expect(indexes()).toEqual([{ name: 'index1', fields: ['count', 'stage'], unique: true }])
-
-    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.entity.addIndex') }))
-    expect(indexes()).toEqual([
-      { name: 'index1', fields: ['count', 'stage'], unique: true },
-      { name: 'index2', fields: [] },
-    ])
-    expect(itemButton('/indexes/0', 'Move up')).toBeDisabled()
-    expect(itemButton('/indexes/1', 'Move down')).toBeDisabled()
-    await itemAction('/indexes/1', 'Move up')
-    expect(indexes()).toEqual([
-      { name: 'index2', fields: [] },
-      { name: 'index1', fields: ['count', 'stage'], unique: true },
-    ])
-
-    await userEvent.click(row(1).getByRole('checkbox', { name: text('shell.studio.field.entity.indexes.unique') }))
-    expect(indexes()).toEqual([
-      { name: 'index2', fields: [] },
-      { name: 'index1', fields: ['count', 'stage'] },
-    ])
-    expect(Object.hasOwn((indexes() as object[])[1], 'unique')).toBe(false)
-
-    await itemAction('/indexes/0', 'Remove index')
-    expect(indexes()).toEqual([{ name: 'index1', fields: ['count', 'stage'] }])
-    await itemAction('/indexes/0', 'Remove index')
-    expect(Object.hasOwn(content(), 'indexes')).toBe(false)
-  })
-
-  it('points to the JSON view for indexes that are not an array and hides the index buttons when it is read-only', () => {
+  it('points to the JSON view for indexes that are not an array', () => {
     renderDesigner(entity({ indexes: 'x' }))
     expect(within(screen.getByTestId('studio-field-/indexes')).getByTestId('studio-json-only')).toBeInTheDocument()
-  })
-
-  it('offers no index button and turns the index inputs off when it is read-only', () => {
-    renderDesigner(entity({ indexes: [{ name: 'code', fields: ['code'], unique: true }] }), vi.fn(), names, true)
-
-    for (const name of ['Add index', 'Remove index']) {
-      expect(screen.queryByRole('button', { name })).toBeNull()
-    }
-    expect(
-      within(screen.getByTestId('studio-section-indexes')).queryByRole('button', {
-        name: text('shell.table.rowActions'),
-      }),
-    ).toBeNull()
-    expect(screen.getByRole('combobox', { name: text('shell.studio.field.entity.indexes.fields') })).toBeDisabled()
-    expect(screen.getByRole('checkbox', { name: text('shell.studio.field.entity.indexes.unique') })).toBeDisabled()
   })
 
   it('checks a default at /fields/{i}/default, offers no field name and shows the unknown name error', async () => {
@@ -1847,82 +2515,458 @@ describe('EntityDesigner', () => {
     await entityFieldAction(0, 'Delete')
     expect(onChange).toHaveBeenLastCalledWith('/fields', [fields[1], fields[2]])
     expect(onOriginsChange).toHaveBeenLastCalledWith(['code', 'note'], 'total')
-    await addEntityField()
-    expect(onChange).toHaveBeenLastCalledWith('/fields', [...fields, { name: '', type: 'text' }])
+    // A new field is put at the end of the fields the draft has, and its origin is null.
+    await userEvent.type(newFieldLabelBox(await addEntityField(), 3), 'Extra')
+    await doneEntityField()
+    expect(onChange).toHaveBeenLastCalledWith('/fields', [
+      ...fields,
+      { name: 'extra', type: 'text', label: { textKey: 'entities.invoice.fields.3.label' } },
+    ])
+    expect(onOriginsChange).toHaveBeenLastCalledWith(['total', 'code', 'note', null])
   })
 
-  it('opens a new field in its drawer, and the drawer follows its field on a move and closes on its own removal', async () => {
+  it('adds a field through the New field panel, and the drawer follows its field on a move and closes on its own removal', async () => {
     renderContent(entity())
 
-    await addEntityField()
-    const added = await screen.findByRole('dialog', { name: text('shell.studio.entity.unnamedField') })
+    const added = await addEntityField()
     expect(within(within(added).getByTestId('studio-field-/fields/3/name')).getByRole('textbox')).toHaveValue('')
+    await userEvent.type(newFieldLabelBox(added, 3), 'Extra')
+    await doneEntityField()
+    expect(entityFieldNames()).toEqual(['total', 'code', 'note', 'extra'])
 
     await openEntityField(1)
     await entityFieldAction(1, 'Move up')
-    let drawer = screen.getByRole('dialog', { name: 'code' })
+    let drawer = screen.getByRole('complementary', { name: 'code' })
     expect(within(within(drawer).getByTestId('studio-field-/fields/0/name')).getByRole('textbox')).toHaveValue('code')
 
     await entityFieldAction(0, 'Move down')
-    drawer = screen.getByRole('dialog', { name: 'code' })
+    drawer = screen.getByRole('complementary', { name: 'code' })
     expect(within(within(drawer).getByTestId('studio-field-/fields/1/name')).getByRole('textbox')).toHaveValue('code')
-    expect(entityFieldNames()).toEqual(['total', 'code', 'note', 'Unnamed field'])
+    expect(entityFieldNames()).toEqual(['total', 'code', 'note', 'extra'])
 
     // Removing another field before the drawer's field moves the drawer up an index.
     await entityFieldAction(0, 'Delete')
-    drawer = screen.getByRole('dialog', { name: 'code' })
+    drawer = screen.getByRole('complementary', { name: 'code' })
     expect(within(within(drawer).getByTestId('studio-field-/fields/0/name')).getByRole('textbox')).toHaveValue('code')
-    expect(entityFieldNames()).toEqual(['code', 'note', 'Unnamed field'])
+    expect(entityFieldNames()).toEqual(['code', 'note', 'extra'])
 
     // Removing the drawer's own field closes the drawer.
     await entityFieldAction(0, 'Delete')
     await waitFor(() => expect(screen.queryByTestId('studio-field-drawer')).toBeNull())
-    expect(screen.queryByRole('dialog')).toBeNull()
-    expect(entityFieldNames()).toEqual(['note', 'Unnamed field'])
+    expect(screen.queryByRole('complementary')).toBeNull()
+    expect(entityFieldNames()).toEqual(['note', 'extra'])
   })
 
-  it('adds and removes a validation, with a message key and a field of the draft', async () => {
+  it('shows a validation as a row of Name, Message and Field, and removes it from its row', async () => {
     const validation = {
       name: 'totalPositive',
       expression: 'total > 0',
       message: { textKey: 'validation.total' },
       field: 'total',
     }
-    const value = entity({ validations: [validation] })
-    const onChange = renderDesigner(value)
+    const onChange = renderDesigner(entity({ validations: [validation] }))
 
-    const row = screen.getByTestId('studio-field-/validations/0')
     expect(
-      within(row).getByRole('textbox', { name: text('shell.studio.field.entity.validations.expression') }),
-    ).toHaveValue('total > 0')
-    expect(
-      within(screen.getByTestId('studio-field-/validations/0/message/textKey')).getByText('validation.total'),
-    ).toBeInTheDocument()
-    await chooseOption('code', screen.getByTestId('studio-field-/validations/0/field'))
-    expect(onChange).toHaveBeenLastCalledWith('/validations/0/field', 'code')
+      within(screen.getByTestId('studio-field-/validations'))
+        .getAllByRole('columnheader')
+        .map((header) => header.textContent),
+    ).toEqual(expect.arrayContaining(['Name', 'Message', 'Field']))
+    expect(validationCells(0)).toEqual(['totalPositive', 'Total must be positive', 'Total'])
 
     await itemAction('/validations/0', 'Remove validation')
-    expect(onChange).toHaveBeenLastCalledWith('/validations/0', undefined)
-    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.entity.addValidation') }))
-    expect(onChange).toHaveBeenLastCalledWith('/validations', [
-      validation,
-      { name: 'validation1', expression: '', message: { textKey: '' }, field: '' },
-    ])
+    expect(onChange).toHaveBeenLastCalledWith('/validations', [])
   })
 
-  it('names each added validation and index with the first name its list does not use', async () => {
-    const content = renderContent(entity({ indexes: [{ name: 'Index1', fields: ['code'] }] }))
+  it('shows the dash for the field of a validation of the whole record, and "No validations yet." for none', () => {
+    renderDesigner(
+      entity({ validations: [{ name: 'whole', expression: 'total > 0', message: { textKey: 'validation.total' } }] }),
+    )
+    expect(validationCells(0)).toEqual(['whole', 'Total must be positive', '—'])
+  })
 
-    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.entity.addValidation') }))
-    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.entity.addValidation') }))
-    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.entity.addIndex') }))
+  it('shows the empty state of a table with no validations', () => {
+    renderDesigner(entity())
 
-    expect((content().validations as { name: string }[]).map((validation) => validation.name)).toEqual([
-      'validation1',
-      'validation2',
-    ])
-    expect((content().indexes as { name: string }[]).map((index) => index.name)).toEqual(['Index1', 'index2'])
-    expect(screen.getByTestId('studio-field-/validations/1/name')).toHaveTextContent('validation2')
+    expect(
+      within(screen.getByTestId('studio-field-/validations')).getByText(text('shell.studio.entity.noValidations')),
+    ).toBeInTheDocument()
+  })
+
+  it('opens a validation from its name, a real link to &validation=<name>, and holds its edits until Done', async () => {
+    const validation = {
+      name: 'totalPositive',
+      expression: 'total > 0',
+      message: { textKey: 'validation.total' },
+      field: 'total',
+    }
+    const { content, router } = renderAddressed(entity({ validations: [validation] }))
+
+    expect(validationLink(0)).toHaveAttribute('href', '/?validation=totalPositive')
+    const panel = within(await openValidation(0))
+    expect(router.state.location.search).toBe('?validation=totalPositive')
+    expect(panel.getByRole('textbox', { name: labelOf('validations.name') })).toHaveValue('totalPositive')
+    expect(panel.getByRole('textbox', { name: labelOf('validations.name') })).toHaveFocus()
+
+    await chooseOption('code', screen.getByTestId('studio-field-/validations/0/field'))
+    await userEvent.clear(panel.getByRole('textbox', { name: labelOf('validations.name') }))
+    await userEvent.type(panel.getByRole('textbox', { name: labelOf('validations.name') }), 'renamed')
+    expect(content().validations).toEqual([validation])
+    expect(validationNames()).toEqual(['totalPositive'])
+
+    await finishValidation()
+    expect(content().validations).toEqual([{ ...validation, name: 'renamed', field: 'code' }])
+    expect(validationNames()).toEqual(['renamed'])
+    expect(screen.queryByTestId('studio-validation-panel')).toBeNull()
+    expect(router.state.location.search).toBe('')
+  })
+
+  it('drops the edits of a validation on Cancel and on Close', async () => {
+    const validation = { name: 'totalPositive', expression: 'total > 0', message: { textKey: 'validation.total' } }
+    const { content, router } = renderAddressed(entity({ validations: [validation] }))
+
+    for (const close of [text('shell.sidePanel.cancel'), text('shell.sidePanel.close')]) {
+      const panel = within(await openValidation(0))
+      await userEvent.type(panel.getByRole('textbox', { name: labelOf('validations.name') }), 'X')
+      await userEvent.click(panel.getByRole('button', { name: close }))
+
+      expect(screen.queryByTestId('studio-validation-panel')).toBeNull()
+      expect(content().validations).toEqual([validation])
+      expect(router.state.location.search).toBe('')
+    }
+  })
+
+  it('adds a validation with an empty Field with no field key, and shows the dash in its Field cell', async () => {
+    const { content } = renderAddressed(entity())
+
+    const panel = within(await addValidation())
+    expect(panel.getByRole('heading', { name: text('shell.studio.entity.newValidation') })).toBeInTheDocument()
+    await userEvent.type(panel.getByRole('textbox', { name: labelOf('validations.name') }), 'whole')
+    await userEvent.type(panel.getByRole('textbox', { name: labelOf('validations.expression') }), 'code is not null')
+    await userEvent.type(
+      within(screen.getByTestId('studio-field-/validations/0/message')).getByRole('textbox', {
+        name: languageName('en', 'en'),
+      }),
+      'Enter a code',
+    )
+    expect(content().validations).toBeUndefined()
+
+    await finishValidation(text('shell.studio.entity.addValidation'))
+
+    const added = (content().validations as Record<string, unknown>[])[0]
+    expect(added.name).toBe('whole')
+    expect(added.expression).toBe('code is not null')
+    expect(Object.hasOwn(added, 'field')).toBe(false)
+    expect(validationCells(0).slice(-1)).toEqual(['—'])
+  })
+
+  it('leaves no row and no held text when a new validation is cancelled', async () => {
+    vi.mocked(labelContext.onTextsChange).mockClear()
+    const { content } = renderAddressed(entity())
+
+    const panel = within(await addValidation())
+    await userEvent.type(panel.getByRole('textbox', { name: labelOf('validations.name') }), 'gone')
+    await userEvent.type(
+      within(screen.getByTestId('studio-field-/validations/0/message')).getByRole('textbox', {
+        name: languageName('en', 'en'),
+      }),
+      'Held',
+    )
+    await userEvent.click(panel.getByRole('button', { name: text('shell.sidePanel.cancel') }))
+
+    expect(content().validations).toBeUndefined()
+    expect(validationNames()).toEqual([])
+    expect(labelContext.onTextsChange).not.toHaveBeenCalled()
+  })
+
+  it('shows each check under Name and writes nothing: an empty name, a name such as 1x and a name another validation has in other letter case', async () => {
+    const other = { name: 'Positive', expression: 'total > 0', message: { textKey: 'validation.total' } }
+    const { content } = renderAddressed(entity({ validations: [other] }), ['/'], {
+      schema: await loadKindSchema('entity'),
+    })
+
+    const panel = within(await addValidation())
+    const name = panel.getByRole('textbox', { name: labelOf('validations.name') })
+    const done = () => finishValidation(text('shell.studio.entity.addValidation'))
+    const nameField = () => screen.getByTestId('studio-field-/validations/1/name')
+
+    await done()
+    expect(within(nameField()).getByText(text('shell.studio.entity.nameNeeded'))).toBeInTheDocument()
+    expect(name).toHaveFocus()
+    expect(content().validations).toEqual([other])
+
+    await userEvent.type(name, '1x')
+    await done()
+    expect(within(nameField()).getByText(text('shell.studio.entity.namePattern'))).toBeInTheDocument()
+    expect(name).toHaveAttribute('aria-invalid', 'true')
+
+    await userEvent.clear(name)
+    await userEvent.type(name, 'POSITIVE')
+    await done()
+    expect(within(nameField()).getByText(text('shell.studio.entity.validationNameTaken'))).toBeInTheDocument()
+    expect(content().validations).toEqual([other])
+    expect(screen.getByTestId('studio-validation-panel')).toBeInTheDocument()
+  })
+
+  it('shows "Enter a message." under Message when it has no words, and writes nothing', async () => {
+    const { content } = renderAddressed(entity())
+
+    const panel = within(await addValidation())
+    await userEvent.type(panel.getByRole('textbox', { name: labelOf('validations.name') }), 'whole')
+    await finishValidation(text('shell.studio.entity.addValidation'))
+
+    expect(
+      within(screen.getByTestId('studio-field-/validations/0/message')).getByText(
+        text('shell.studio.entity.messageNeeded'),
+      ),
+    ).toBeInTheDocument()
+    expect(content().validations).toBeUndefined()
+  })
+
+  it('lets a validation keep its own name when it is put, and refuses the name of another by its letters alone', async () => {
+    const validations = [
+      { name: 'first', expression: 'total > 0', message: { textKey: 'validation.total' } },
+      { name: 'second', expression: 'total > 0', message: { textKey: 'validation.total' } },
+    ]
+    const { content } = renderAddressed(entity({ validations }))
+
+    await openValidation(1)
+    await finishValidation()
+    expect(content().validations).toEqual(validations)
+  })
+
+  it('drops the texts that a validation held when another validation opens, so Done of the other writes none', async () => {
+    vi.mocked(labelContext.onTextsChange).mockClear()
+    const validations = [
+      { name: 'first', expression: 'total > 0', message: { textKey: 'validation.total' } },
+      { name: 'second', expression: 'total > 1', message: { textKey: 'validation.total' } },
+    ]
+    renderAddressed(entity({ validations }))
+
+    await openValidation(0)
+    await userEvent.type(
+      within(screen.getByTestId('studio-field-/validations/0/message')).getByRole('textbox', {
+        name: languageName('en', 'en'),
+      }),
+      'Held',
+    )
+    await userEvent.click(validationLink(1))
+    await finishValidation()
+
+    expect(labelContext.onTextsChange).not.toHaveBeenCalled()
+  })
+
+  describe('one panel at a time', () => {
+    const validations = [
+      { name: 'first', expression: 'total > 0', message: { textKey: 'validation.total' } },
+      { name: 'second', expression: 'code is not null', message: { textKey: 'validation.total' }, field: 'code' },
+    ]
+
+    it("closes a field's drawer when a validation's panel opens, and leaves validation= but no field= in the address", async () => {
+      const { router } = renderAddressed(entity({ validations }))
+
+      await openEntityField(0)
+      expect(router.state.location.search).toBe('?field=total')
+      await userEvent.click(validationLink(1))
+
+      expect(await screen.findByTestId('studio-validation-panel')).toBeInTheDocument()
+      await waitFor(() => expect(screen.queryByTestId('studio-field-drawer')).toBeNull())
+      expect(router.state.location.search).toBe('?validation=second')
+    })
+
+    it("closes the drawer of a field with no name when a validation's panel opens", async () => {
+      const { router } = renderAddressed(entity({ fields: [{ name: '', type: 'text' }], validations }))
+
+      await openEntityField(0)
+      await userEvent.click(validationLink(0))
+
+      await waitFor(() => expect(screen.queryByTestId('studio-field-drawer')).toBeNull())
+      expect(router.state.location.search).toBe('?validation=first')
+      expect(screen.getByTestId('studio-validation-panel')).toBeInTheDocument()
+    })
+
+    it("closes a validation's panel when a field's drawer opens", async () => {
+      const { router } = renderAddressed(entity({ validations }))
+
+      await openValidation(0)
+      await userEvent.click(entityFieldLinkOf(0))
+
+      expect(await screen.findByTestId('studio-field-drawer')).toBeInTheDocument()
+      await waitFor(() => expect(screen.queryByTestId('studio-validation-panel')).toBeNull())
+      expect(router.state.location.search).toBe('?field=total')
+    })
+
+    it("closes the panel of a new validation when a field's drawer opens, and keeps nothing of it", async () => {
+      const { content } = renderAddressed(entity({ validations }))
+
+      await addValidation()
+      await userEvent.click(entityFieldLinkOf(0))
+
+      await waitFor(() => expect(screen.queryByTestId('studio-validation-panel')).toBeNull())
+      expect(content().validations).toEqual(validations)
+    })
+
+    it('opens and closes the panel with Back, Forward and a shared link, and drops a name no validation has', async () => {
+      const { router } = renderAddressed(entity({ validations }), ['/?validation=second'])
+
+      // A shared link opens the panel of its validation.
+      expect(
+        within(await screen.findByTestId('studio-validation-panel')).getByRole('textbox', {
+          name: labelOf('validations.name'),
+        }),
+      ).toHaveValue('second')
+
+      await userEvent.click(within(validationPanel()).getByRole('button', { name: text('shell.sidePanel.cancel') }))
+      expect(screen.queryByTestId('studio-validation-panel')).toBeNull()
+      await act(() => router.navigate(-1))
+      expect(await screen.findByTestId('studio-validation-panel')).toBeInTheDocument()
+      await act(() => router.navigate(1))
+      await waitFor(() => expect(screen.queryByTestId('studio-validation-panel')).toBeNull())
+
+      await act(() => router.navigate('/?validation=nothing'))
+      await waitFor(() => expect(router.state.location.search).toBe(''))
+      expect(screen.queryByTestId('studio-validation-panel')).toBeNull()
+    })
+
+    it('keeps the panel on its validation when a row above moves or is deleted, and closes it when its own row is deleted', async () => {
+      const { content } = renderAddressed(
+        entity({ validations: [...validations, { ...validations[0], name: 'third' }] }),
+      )
+
+      await openValidation(1)
+      await itemAction('/validations/0', 'Remove validation')
+      expect(content().validations).toHaveLength(2)
+      expect(within(validationPanel()).getByRole('textbox', { name: labelOf('validations.name') })).toHaveValue(
+        'second',
+      )
+      await itemAction('/validations/0', 'Remove validation')
+      await waitFor(() => expect(screen.queryByTestId('studio-validation-panel')).toBeNull())
+      expect(validationNames()).toEqual(['third'])
+    })
+  })
+
+  describe('a path inside a validation', () => {
+    const validations = [
+      { name: 'first', expression: 'total > 0', message: { textKey: 'validation.total' } },
+      { name: 'second', expression: 'code is not null', message: { textKey: 'validation.total' }, field: 'code' },
+    ]
+
+    it("opens that validation's panel with the focus at the setting", async () => {
+      const { router } = renderAddressed(entity({ validations }), ['/'], { path: '/validations/1/expression' })
+
+      const panel = await screen.findByTestId('studio-validation-panel')
+      expect(within(panel).getByRole('textbox', { name: labelOf('validations.name') })).toHaveValue('second')
+      await waitFor(() =>
+        expect(within(panel).getByRole('textbox', { name: labelOf('validations.expression') })).toHaveFocus(),
+      )
+      expect(router.state.location.search).toBe('?validation=second')
+    })
+
+    it('opens the panel for the name of a validation as for any other setting', async () => {
+      renderAddressed(entity({ validations }), ['/'], { path: '/validations/1/name' })
+      expect(await screen.findByTestId('studio-validation-panel')).toBeInTheDocument()
+    })
+
+    it('leaves a name that an earlier validation has to the JSON view, which the editor opens', async () => {
+      renderAddressed(entity({ validations: [validations[0], { ...validations[1], name: 'FIRST' }] }), ['/'], {
+        path: '/validations/1/name',
+      })
+
+      await screen.findByTestId('studio-entity-designer')
+      expect(screen.queryByTestId('studio-validation-panel')).toBeNull()
+    })
+  })
+
+  describe('the Validations table in order', () => {
+    it('reorders the validations when a row is dragged with the keyboard', async () => {
+      const first = { name: 'first', expression: 'total > 0', message: { textKey: 'validation.total' } }
+      const second = { name: 'second', expression: 'total > 1', message: { textKey: 'validation.total' } }
+      vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+        const rows = [...document.querySelectorAll('[data-testid="studio-field-/validations"] tr[data-row-key]')]
+        const row = this.matches('tr[data-row-key]') && rows.includes(this)
+        const top = row ? rows.indexOf(this) * 40 : 0
+        const height = row ? 40 : 0
+        return { top, bottom: top + height, left: 0, right: 600, width: 600, height, x: 0, y: top, toJSON: () => ({}) }
+      })
+      const { content } = renderAddressed(entity({ validations: [first, second] }))
+
+      const table = within(screen.getByTestId('studio-field-/validations'))
+      await waitFor(() =>
+        expect(table.getAllByRole('button', { name: text('shell.table.dragToReorder') })[0]).toBeEnabled(),
+      )
+      const handle = table.getAllByRole('button', { name: text('shell.table.dragToReorder') })[0]
+      handle.focus()
+      await userEvent.keyboard(' ')
+      await userEvent.keyboard('{ArrowDown}')
+      await userEvent.keyboard(' ')
+
+      await waitFor(() => expect(content().validations).toEqual([second, first]))
+      vi.restoreAllMocks()
+    })
+
+    it('moves a validation up and down from its row buttons, with Move up off on the first and Move down off on the last', async () => {
+      const first = { name: 'first', expression: 'total > 0', message: { textKey: 'validation.total' } }
+      const second = { name: 'second', expression: 'total > 1', message: { textKey: 'validation.total' } }
+      const { content } = renderAddressed(entity({ validations: [first, second] }))
+
+      expect(itemButton('/validations/0', 'Move up')).toBeDisabled()
+      expect(itemButton('/validations/1', 'Move down')).toBeDisabled()
+      await openValidation(0)
+      await itemAction('/validations/0', 'Move down')
+
+      expect(content().validations).toEqual([second, first])
+      // The panel stays on its validation at its new row.
+      expect(within(validationPanel()).getByRole('textbox', { name: labelOf('validations.name') })).toHaveValue('first')
+      expect(validationNames()).toEqual(['second', 'first'])
+    })
+
+    it('leaves the open panel on its validation when another row moves, so Done does not overwrite a neighbour', async () => {
+      const rows = ['a', 'b', 'c'].map((name) => ({
+        name,
+        expression: 'total > 0',
+        message: { textKey: 'validation.total' },
+      }))
+      const { content } = renderAddressed(entity({ validations: rows }))
+
+      await openValidation(2)
+      await itemAction('/validations/0', 'Move down')
+      expect(content().validations).toEqual([rows[1], rows[0], rows[2]])
+      expect(within(validationPanel()).getByRole('textbox', { name: labelOf('validations.name') })).toHaveValue('c')
+
+      await userEvent.click(within(validationPanel()).getByRole('button', { name: text('shell.sidePanel.done') }))
+
+      expect(content().validations).toEqual([rows[1], rows[0], rows[2]])
+    })
+  })
+
+  describe('a read-only designer', () => {
+    const validations = [{ name: 'first', expression: 'total > 0', message: { textKey: 'validation.total' } }]
+
+    it('shows the Validations table with no Add validation, no drag handle and no row actions', () => {
+      renderDesigner(entity({ validations }), vi.fn(), names, true)
+
+      const table = within(screen.getByTestId('studio-field-/validations'))
+      expect(table.queryByRole('button', { name: text('shell.studio.entity.addValidation') })).toBeNull()
+      expect(table.queryByRole('button', { name: text('shell.table.dragToReorder') })).toBeNull()
+      for (const name of ['Move up', 'Move down', 'Remove validation']) {
+        expect(table.queryByRole('button', { name })).toBeNull()
+      }
+      expect(validationNames()).toEqual(['first'])
+    })
+
+    it('opens a validation from its name with its inputs off and no bar, and the panel still closes', async () => {
+      const { router } = renderAddressed(entity({ validations }), ['/'], { readOnly: true })
+
+      const panel = within(await openValidation(0))
+
+      expect(router.state.location.search).toBe('?validation=first')
+      expect(panel.getByRole('textbox', { name: labelOf('validations.name') })).toBeDisabled()
+      expect(panel.getByRole('textbox', { name: labelOf('validations.expression') })).toBeDisabled()
+      expect(screen.queryByTestId('studio-validation-panel-actions')).toBeNull()
+      expect(panel.queryByRole('button', { name: text('shell.sidePanel.done') })).toBeNull()
+      await userEvent.click(panel.getByRole('button', { name: text('shell.sidePanel.close') }))
+      expect(screen.queryByTestId('studio-validation-panel')).toBeNull()
+      expect(router.state.location.search).toBe('')
+    })
   })
 
   it('points to the JSON view for fields or validations that are not arrays', () => {
@@ -1980,7 +3024,7 @@ describe('EntityDesigner', () => {
       'Add field',
       'Move up',
       'Move down',
-      'Remove index',
+      'Delete',
       'Remove validation',
       'Add index',
       'Add validation',
@@ -2012,7 +3056,7 @@ describe('EntityDesigner', () => {
     // Each name still opens its field's drawer, with every input in it off.
     for (const [index, name] of ['code', 'status', 'total', 'price', 'receipt'].entries()) {
       const drawer = await openEntityField(index)
-      expect(drawer).toBe(screen.getByRole('dialog', { name }))
+      expect(drawer).toBe(screen.getByRole('complementary', { name }))
       const inputs = inputsOf(drawer)
       expect(inputs.length).toBeGreaterThan(0)
       for (const input of inputs) {
@@ -2052,6 +3096,28 @@ describe('EntityDesigner', () => {
     expect(onChange).not.toHaveBeenCalled()
   })
 
+  it('opens a field in a read-only panel with Close only, no Cancel or Done, every input off and the focus on the panel', async () => {
+    const onChange = renderDesigner(entity(), vi.fn(), names, true)
+    const panel = await openEntityField(1)
+    const inside = within(panel)
+
+    expect(inside.queryByRole('button', { name: text('shell.sidePanel.done') })).toBeNull()
+    expect(inside.queryByRole('button', { name: text('shell.sidePanel.cancel') })).toBeNull()
+    expect(inside.getByRole('button', { name: text('shell.sidePanel.close') })).toBeEnabled()
+    const inputs = ['textbox', 'combobox', 'checkbox', 'switch', 'spinbutton', 'radio'].flatMap((role) =>
+      inside.queryAllByRole(role),
+    )
+    expect(inputs.length).toBeGreaterThan(0)
+    for (const input of inputs) {
+      expect(input).toBeDisabled()
+    }
+    expect(screen.getByTestId('studio-field-drawer')).toHaveFocus()
+
+    await userEvent.click(inside.getByRole('button', { name: text('shell.sidePanel.close') }))
+    await waitFor(() => expect(screen.queryByTestId('studio-field-drawer')).toBeNull())
+    expect(onChange).not.toHaveBeenCalled()
+  })
+
   it('keeps the button of a field with no name enabled in a read-only designer, and opens its drawer', async () => {
     renderDesigner(entity({ fields: [{ name: '', type: 'text' }] }), vi.fn(), names, true)
 
@@ -2061,10 +3127,10 @@ describe('EntityDesigner', () => {
     expect(button).toBeEnabled()
 
     const drawer = await openEntityField(0)
-    expect(drawer).toBe(screen.getByRole('dialog', { name: text('shell.studio.entity.unnamedField') }))
+    expect(drawer).toBe(screen.getByRole('complementary', { name: text('shell.studio.entity.unnamedField') }))
   })
 
-  it('shows a disabled label box and plain boxes for the rest until the names have loaded', async () => {
+  it('shows disabled label boxes and plain boxes for the rest until the names have loaded', async () => {
     renderDesigner(
       entity({
         validations: [{ name: 'totalPositive', expression: 'total > 0', message: { textKey: 'v' }, field: 'total' }],
@@ -2077,10 +3143,13 @@ describe('EntityDesigner', () => {
     expect(screen.queryByRole('textbox', { name: text('shell.studio.labelKey') })).toBeNull()
     expect(
       within(within(await openEntityField(0)).getByTestId('studio-field-/fields/0/label')).getByRole('textbox'),
-    ).toHaveValue('field.total')
-    expect(within(screen.getByTestId('studio-field-/validations/0/message/textKey')).getByRole('textbox')).toHaveValue(
-      'v',
+    ).toBeDisabled()
+    // A message reads as the dash until the texts load, and its box in the panel is off, as the entity's label is.
+    expect(validationCells(0)[1]).toBe('—')
+    await userEvent.click(
+      within(await screen.findByTestId('studio-entity-designer')).getByRole('link', { name: 'totalPositive' }),
     )
+    expect(within(screen.getByTestId('studio-field-/validations/0/message')).getByRole('textbox')).toBeDisabled()
   })
 })
 
@@ -2090,8 +3159,8 @@ function groupTitles(drawer: HTMLElement): string[] {
   return (
     Array.from(body.children)
       .filter((child) => child.tagName === 'FIELDSET')
-      // A group's action sits in its legend beside the title, which is the legend's span when there is an action.
-      .map((group) => (group.querySelector('legend > span') ?? group.querySelector('legend'))?.textContent ?? '')
+      // A group's title is the first element with an id in its legend, the one its fieldset is named by.
+      .map((group) => group.querySelector('legend [id]')?.textContent ?? '')
   )
 }
 
@@ -2207,10 +3276,7 @@ describe('the groups of the field drawer', () => {
       expect(
         within(box(0)!).getByRole('group', { name: text('shell.studio.field.entity.validations.messageText') }),
       ).toBeInTheDocument()
-      const section = within(screen.getByTestId('studio-field-/validations'))
-      for (const [index, name] of ['first', 'second', 'third'].entries()) {
-        expect(section.getByTestId(`studio-field-/validations/${index}/name`)).toHaveTextContent(name)
-      }
+      expect(validationNames()).toEqual(['first', 'second', 'third'])
     })
 
     it('removes a validation from the drawer', async () => {
@@ -2330,7 +3396,7 @@ const withSupplierFields = {
 } as unknown as StudioNames
 
 describe('where the value of a field comes from', () => {
-  const sourceLabels = ['Entered by people', 'Computed', 'Sequence', 'Creator', 'Matched']
+  const sourceLabels = ['Input', 'Computed', 'Sequence', 'Creator', 'Matched']
   const radio = (drawer: HTMLElement, label: string) =>
     within(drawer).getByRole('radio', { name: new RegExp(`^${label}`) })
   const radioLabels = (drawer: HTMLElement) =>
@@ -2338,35 +3404,35 @@ describe('where the value of a field comes from', () => {
       .getAllByRole('radio')
       .map((input) => sourceLabels.find((label) => within(input.closest('label')!).queryByText(label) !== null))
 
-  it('offers a text field Entered by people, Computed, Sequence and Creator, each with its help', async () => {
+  it('offers a text field Input, Computed, Sequence and Creator, each with its help', async () => {
     renderDesigner(entity({ fields: [{ name: 'code', type: 'text', required: true, default: "'a'" }] }))
     const drawer = await openEntityField(0)
 
     const group = within(drawer).getByRole('radiogroup', { name: labelOf('fields.valueSource') })
     expect(group).toHaveAccessibleDescription(helpOf('fields.valueSource'))
-    expect(radioLabels(drawer)).toEqual(['Entered by people', 'Computed', 'Sequence', 'Creator'])
+    expect(radioLabels(drawer)).toEqual(['Input', 'Computed', 'Sequence', 'Creator'])
     for (const [way, label] of [
-      ['entered', 'Entered by people'],
+      ['entered', 'Input'],
       ['computed', 'Computed'],
       ['sequence', 'Sequence'],
       ['creator', 'Creator'],
     ] as const) {
       expect(radio(drawer, label)).toHaveAccessibleDescription(helpOf(`fields.valueSource.${way}`))
     }
-    expect(radio(drawer, 'Entered by people')).toBeChecked()
+    expect(radio(drawer, 'Input')).toBeChecked()
     expect(within(drawer).getByTestId('studio-field-/fields/0/required')).toBeVisible()
     expect(within(drawer).getByTestId('studio-field-/fields/0/default')).toBeVisible()
     expect(within(drawer).getByTestId('studio-field-/fields/0/userId')).toBeVisible()
   })
 
   it.each([
-    ['integer', ['Entered by people', 'Computed']],
-    ['decimal', ['Entered by people', 'Computed']],
-    ['boolean', ['Entered by people', 'Computed']],
-    ['date', ['Entered by people', 'Computed']],
-    ['enum', ['Entered by people', 'Computed']],
-    ['money', ['Entered by people', 'Computed']],
-    ['reference', ['Entered by people', 'Matched']],
+    ['integer', ['Input', 'Computed']],
+    ['decimal', ['Input', 'Computed']],
+    ['boolean', ['Input', 'Computed']],
+    ['date', ['Input', 'Computed']],
+    ['enum', ['Input', 'Computed']],
+    ['money', ['Input', 'Computed']],
+    ['reference', ['Input', 'Matched']],
   ])('offers a %s field only the ways its type takes', async (type, expected) => {
     renderDesigner(entity({ fields: [{ name: 'f', type, target: 'Supplier' }] }))
 
@@ -2395,6 +3461,8 @@ describe('where the value of a field comes from', () => {
     const drawer = await openEntityField(0)
 
     await userEvent.click(radio(drawer, 'Computed'))
+    expect(onChange).not.toHaveBeenCalled()
+    await doneEntityField()
 
     expect(onChange).toHaveBeenCalledTimes(1)
     expect(onChange).toHaveBeenCalledWith('/fields/0', { name: 'code', type: 'text', maxLength: 20, expression: '' })
@@ -2404,12 +3472,13 @@ describe('where the value of a field comes from', () => {
     const fields = renderEditing(
       entity({ fields: [{ name: 'code', type: 'text', required: true, default: "'a'", maxLength: 20 }] }),
     )
-    const drawer = await openEntityField(0)
+    let drawer = await openEntityField(0)
     const shown = (setting: string) => within(drawer).queryByTestId(`studio-field-/fields/0/${setting}`) !== null
 
     await userEvent.click(radio(drawer, 'Computed'))
-    expect(fields()[0]).toEqual({ name: 'code', type: 'text', maxLength: 20, expression: '' })
     expect(radio(drawer, 'Computed')).toBeChecked()
+    drawer = await reopenedPanel(0)
+    expect(fields()[0]).toEqual({ name: 'code', type: 'text', maxLength: 20, expression: '' })
     expect(['expression', 'default', 'userId', 'sequence', 'required', 'minLength'].filter(shown)).toEqual([
       'expression',
     ])
@@ -2418,17 +3487,20 @@ describe('where the value of a field comes from', () => {
     ).toHaveTextContent('*')
 
     await userEvent.click(radio(drawer, 'Sequence'))
+    drawer = await reopenedPanel(0)
     expect(fields()[0]).toEqual({ name: 'code', type: 'text', maxLength: 20, sequence: '' })
     expect(['expression', 'default', 'userId', 'sequence', 'required', 'minLength'].filter(shown)).toEqual(['sequence'])
 
     await userEvent.click(radio(drawer, 'Creator'))
+    expect(radio(drawer, 'Creator')).toBeChecked()
+    drawer = await reopenedPanel(0)
     expect(fields()[0]).toEqual({ name: 'code', type: 'text', maxLength: 20, creator: true })
     expect(['expression', 'default', 'userId', 'sequence', 'creator', 'required', 'minLength'].filter(shown)).toEqual(
       [],
     )
-    expect(radio(drawer, 'Creator')).toBeChecked()
 
-    await userEvent.click(radio(drawer, 'Entered by people'))
+    await userEvent.click(radio(drawer, 'Input'))
+    drawer = await reopenedPanel(0)
     expect(fields()[0]).toEqual({ name: 'code', type: 'text', maxLength: 20 })
     expect(['default', 'userId', 'required', 'minLength'].filter(shown)).toEqual([
       'default',
@@ -2454,8 +3526,9 @@ describe('where the value of a field comes from', () => {
     const drawer = await openEntityField(0)
 
     await userEvent.clear(within(within(drawer).getByTestId('studio-field-/fields/0/expression')).getByRole('textbox'))
+    await doneEntityField()
 
-    expect(onChange).toHaveBeenLastCalledWith('/fields/0/expression', '')
+    expect(onChange).toHaveBeenLastCalledWith('/fields/0', { name: 'code', type: 'text', expression: '' })
   })
 
   it('shows the sequence picker, marked required, for a field with a sequence', async () => {
@@ -2469,13 +3542,15 @@ describe('where the value of a field comes from', () => {
 
   it('writes userId for Holds a user and removes it when it is unticked', async () => {
     const fields = renderEditing(entity({ fields: [{ name: 'owner', type: 'text' }] }))
-    const drawer = await openEntityField(0)
+    let drawer = await openEntityField(0)
     const holds = () => within(drawer).getByRole('checkbox', { name: labelOf('fields.userId') })
 
     expect(holds()).toHaveAccessibleDescription(helpOf('fields.userId'))
     await userEvent.click(holds())
+    drawer = await reopenedPanel(0)
     expect(fields()[0]).toEqual({ name: 'owner', type: 'text', userId: true })
     await userEvent.click(holds())
+    await doneEntityField()
     expect(fields()[0]).toEqual({ name: 'owner', type: 'text' })
   })
 
@@ -2505,6 +3580,7 @@ describe('where the value of a field comes from', () => {
       const drawer = await open()
 
       await userEvent.click(radio(drawer, 'Matched'))
+      await doneEntityField()
 
       expect(onChange).toHaveBeenCalledTimes(1)
       expect(onChange).toHaveBeenCalledWith('/fields/0', {
@@ -2546,7 +3622,11 @@ describe('where the value of a field comes from', () => {
       expect(optionTexts(await openDropdown())).toEqual(['sku', 'barcode'])
 
       await chooseOption('barcode')
-      expect(onChange).toHaveBeenLastCalledWith('/fields/0/match/from', 'barcode')
+      await doneEntityField()
+      expect(onChange).toHaveBeenLastCalledWith(
+        '/fields/0',
+        expect.objectContaining({ match: { field: 'code', from: 'barcode' } }),
+      )
     })
 
     it('offers From only a reference to the same target when Find by is a reference, and never the field itself', async () => {
@@ -2586,7 +3666,11 @@ describe('where the value of a field comes from', () => {
       const findBy = within(drawer).getByTestId('studio-field-/fields/0/match/field')
 
       await chooseOption('vatId', findBy)
-      expect(onChange).toHaveBeenLastCalledWith('/fields/0/match/field', 'vatId')
+      await doneEntityField()
+      expect(onChange).toHaveBeenLastCalledWith(
+        '/fields/0',
+        expect.objectContaining({ match: { field: 'vatId', from: 'sku' } }),
+      )
     })
 
     it('draws Find by and From as plain boxes until the names have loaded', async () => {
@@ -2613,7 +3697,11 @@ describe('where the value of a field comes from', () => {
         within(within(drawer).getByTestId('studio-field-/fields/0/match/from')).getByRole('textbox'),
         'x',
       )
-      expect(onChange).toHaveBeenLastCalledWith('/fields/0/match/from', 'skux')
+      await doneEntityField()
+      expect(onChange).toHaveBeenLastCalledWith(
+        '/fields/0',
+        expect.objectContaining({ match: { field: 'code', from: 'skux' } }),
+      )
     })
   })
 
@@ -2641,7 +3729,8 @@ describe('where the value of a field comes from', () => {
       )
       const drawer = await openEntityField(0)
 
-      await userEvent.click(radio(drawer, 'Entered by people'))
+      await userEvent.click(radio(drawer, 'Input'))
+      await doneEntityField()
 
       expect(fields()[0]).toEqual({ name: 'total', type: 'decimal', default: '1', required: true })
     })
@@ -2793,7 +3882,7 @@ describe('typing in the entity designer', () => {
       )
     }
     render(
-      <Providers loaded={null}>
+      <Providers loaded={names}>
         <Harness />
       </Providers>,
     )
@@ -2821,27 +3910,374 @@ describe('typing in the entity designer', () => {
     draws.length = 0
   })
 
-  it('draws no other field row and no validation when a key goes into a field label in the drawer', async () => {
+  it('draws no other field row and no validation when words go into a field label in the drawer', async () => {
     renderStable()
-    await settled(3)
     const drawer = await openEntityField(1)
-    await settled(4)
+    await settled(1)
 
     await userEvent.type(within(within(drawer).getByTestId('studio-field-/fields/1/label')).getByRole('textbox'), 'x')
 
-    expect(saved().fields[1].label).toEqual({ textKey: 'x' })
+    // The edit is held in the panel, so the draft has not changed, and no other editor draws.
+    expect(saved().fields[1].label).toBeUndefined()
+    expect(draws.filter((pointer) => !pointer.startsWith('/fields/1/'))).toEqual([])
+    await doneEntityField()
+    expect(saved().fields[1].label).toEqual({ textKey: 'entities.invoice.fields.1.label' })
     expect(draws.filter((pointer) => !pointer.startsWith('/fields/1/'))).toEqual([])
   })
 
-  it('draws no other validation and no field row when a key goes into a validation expression', async () => {
+  it('draws no other validation and no field row when a key goes into a validation expression, and puts it on Done', async () => {
     renderStable()
-    await settled(3)
+    await openValidation(0)
+    await settled(1)
 
     const editor = screen.getByTestId('studio-field-/validations/0/expression').querySelector('.cm-editor')!
     const view = EditorView.findFromDOM(editor as HTMLElement)!
     act(() => view.dispatch({ changes: { from: view.state.doc.length, insert: 'x' } }))
 
-    await waitFor(() => expect(saved().validations[0].expression).toBe("a = '0'x"))
+    await waitFor(() =>
+      expect(
+        screen.getByTestId('studio-field-/validations/0/expression').querySelector('.cm-content'),
+      ).toHaveTextContent("a = '0'x"),
+    )
     expect(draws.filter((pointer) => pointer !== '/validations/0/expression')).toEqual([])
+    expect(saved().validations[0].expression).toBe("a = '0'")
+    await finishValidation()
+    expect(saved().validations[0].expression).toBe("a = '0'x")
+  })
+})
+
+describe('the Indexes table and its panel', () => {
+  /** The entity schema as far as the designer reads it: the pattern of an index's name. */
+  const nameSchema: JsonSchema = {
+    properties: { indexes: { items: { properties: { name: { pattern: '^[A-Za-z][A-Za-z0-9]*$' } } } } },
+  }
+  const fields = [
+    { name: 'stage', type: 'enum', values: ['open'] },
+    { name: 'count', type: 'integer' },
+    { name: 'lines', type: 'child-collection', target: 'Line' },
+    { name: 'tags', type: 'references', target: 'Supplier' },
+    { name: 'receipt', type: 'file' },
+    { name: 'total', type: 'decimal', label: { textKey: 'field.total' } },
+  ]
+  const byStage = { name: 'byStage', fields: ['stage', 'count'], unique: true }
+  const byTotal = { name: 'byTotal', fields: ['total'] }
+
+  /** The designer over an entity that it edits, with the props of an index test, as the editor draws it. */
+  function renderIndexes(
+    initial: Record<string, unknown>,
+    {
+      entries = ['/studio?app=Shop'],
+      path,
+      readOnly = false,
+    }: { entries?: string[]; path?: string; readOnly?: boolean } = {},
+  ) {
+    function Harness() {
+      const [value, setValue] = useState(initial)
+      return (
+        <>
+          <EntityDesigner
+            value={value}
+            application="Shop"
+            path={path}
+            readOnly={readOnly}
+            schema={nameSchema}
+            onChange={(pointer, next) =>
+              setValue((current) => setAt(current, pointer, next) as Record<string, unknown>)
+            }
+          />
+          <output data-testid="entity-content">{JSON.stringify(value)}</output>
+        </>
+      )
+    }
+    const router = renderRouted(<Harness />, entries)
+    const content = () => JSON.parse(screen.getByTestId('entity-content').textContent ?? '') as Record<string, unknown>
+    return { content, router, indexes: () => content().indexes }
+  }
+
+  const panel = () => screen.getByTestId('studio-index-panel')
+  const panelBox = (name: 'name' | 'fields' | 'unique') => {
+    const role = { name: 'textbox', fields: 'combobox', unique: 'checkbox' }[name]
+    return within(panel()).getByRole(role, { name: text(`shell.studio.field.entity.indexes.${name}`) })
+  }
+  const done = (name = text('shell.sidePanel.done')) => userEvent.click(within(panel()).getByRole('button', { name }))
+  const rowCells = (index: number) =>
+    within(screen.getByTestId(`studio-field-/indexes/${index}`))
+      .getAllByRole('cell')
+      .slice(1, 4)
+      .map((cell) => cell.textContent ?? '')
+
+  it('shows the indexes as a table of Name, Fields by label in the index order, and Unique', async () => {
+    stackRows()
+    renderIndexes(entity({ fields, indexes: [byStage, byTotal] }))
+
+    await screen.findByTestId('studio-field-/indexes/0')
+    const table = within(screen.getByTestId('studio-section-indexes'))
+    expect(
+      table
+        .getAllByRole('columnheader')
+        .map((header) => header.textContent ?? '')
+        .filter((name) => name !== '' && name !== 'Actions' && name !== text('shell.table.dragToReorder')),
+    ).toEqual(['Name', 'Fields', 'Unique'])
+    expect(rowCells(0)).toEqual(['byStage', 'stage, count', 'Yes'])
+    expect(rowCells(1)).toEqual(['byTotal', 'Total', 'No'])
+  })
+
+  it('says there are no indexes yet in the one empty state', () => {
+    renderIndexes(entity({ fields }))
+
+    expect(
+      within(screen.getByTestId('studio-section-indexes')).getByText(text('shell.studio.entity.noIndexes')),
+    ).toBeInTheDocument()
+  })
+
+  it('puts Add index on the toolbar of the table in the main role, and Move up, Move down and Delete on each row', async () => {
+    renderIndexes(entity({ fields, indexes: [byStage, byTotal] }))
+
+    const section = within(screen.getByTestId('studio-section-indexes'))
+    const add = section.getByRole('button', { name: text('shell.studio.entity.addIndex') })
+    expect(buttonVariant(add)).toBe('outlined')
+    expect(screen.getByTestId('studio-field-/indexes')).toContainElement(add)
+    for (const pointer of ['/indexes/0', '/indexes/1']) {
+      const row = within(await screen.findByTestId(`studio-field-${pointer}`))
+      expect(
+        row
+          .getAllByRole('button', { name: /^(Move up|Move down|Delete)$/ })
+          .map((button) => button.getAttribute('aria-label')),
+      ).toEqual(['Move up', 'Move down', 'Delete'])
+      expect(row.queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
+    }
+    expect(itemButton('/indexes/0', 'Move up')).toBeDisabled()
+    expect(itemButton('/indexes/1', 'Move down')).toBeDisabled()
+  })
+
+  it('adds an index only by Add index in its panel, which starts with no name and no field', async () => {
+    const { indexes } = renderIndexes(entity({ fields }))
+
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.entity.addIndex') }))
+
+    expect(panel()).toHaveAccessibleName(text('shell.studio.entity.newIndex'))
+    expect(panelBox('name')).toHaveValue('')
+    expect(panelBox('name')).toHaveFocus()
+    await userEvent.type(panelBox('name'), 'byStage')
+    await userEvent.click(panelBox('fields'))
+    expect(optionTexts(await openDropdown())).toEqual(['stage', 'count', 'Total'])
+    await chooseOption('count')
+    await chooseOption('stage')
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(panelBox('unique'))
+    expect(indexes()).toBeUndefined()
+
+    await done(text('shell.studio.entity.addIndex'))
+
+    expect(indexes()).toEqual([{ name: 'byStage', fields: ['count', 'stage'], unique: true }])
+    expect(screen.queryByTestId('studio-index-panel')).toBeNull()
+    expect(rowCells(0)).toEqual(['byStage', 'count, stage', 'Yes'])
+  })
+
+  it('offers only the fields that have a column, by their label', async () => {
+    renderIndexes(entity({ fields, indexes: [byTotal] }))
+
+    await userEvent.click(await screen.findByRole('link', { name: 'byTotal' }))
+    await userEvent.click(panelBox('fields'))
+
+    const offered = optionTexts(await openDropdown())
+    expect(offered).toEqual(['stage', 'count', 'Total'])
+    for (const field of ['lines', 'tags', 'receipt']) {
+      expect(offered).not.toContain(field)
+    }
+  })
+
+  it('holds the edits of an open index until Done, and Cancel drops them', async () => {
+    const { indexes } = renderIndexes(entity({ fields, indexes: [byTotal] }))
+
+    await userEvent.click(await screen.findByRole('link', { name: 'byTotal' }))
+    expect(panelBox('name')).toHaveValue('byTotal')
+    await userEvent.click(panelBox('unique'))
+    await userEvent.clear(panelBox('name'))
+    await userEvent.type(panelBox('name'), 'byAmount')
+
+    expect(indexes()).toEqual([byTotal])
+    expect(rowCells(0)).toEqual(['byTotal', 'Total', 'No'])
+    await done()
+    expect(indexes()).toEqual([{ name: 'byAmount', fields: ['total'], unique: true }])
+
+    await userEvent.click(screen.getByRole('link', { name: 'byAmount' }))
+    await userEvent.click(panelBox('unique'))
+    await userEvent.click(within(panel()).getByRole('button', { name: text('shell.sidePanel.cancel') }))
+    expect(indexes()).toEqual([{ name: 'byAmount', fields: ['total'], unique: true }])
+    expect(screen.queryByTestId('studio-index-panel')).toBeNull()
+  })
+
+  it('removes the unique key when Unique index is unticked', async () => {
+    const { indexes } = renderIndexes(entity({ fields, indexes: [byStage] }))
+
+    await userEvent.click(await screen.findByRole('link', { name: 'byStage' }))
+    await userEvent.click(panelBox('unique'))
+    await done()
+
+    expect(indexes()).toEqual([{ name: 'byStage', fields: ['stage', 'count'] }])
+    expect(Object.hasOwn((indexes() as object[])[0], 'unique')).toBe(false)
+  })
+
+  it('shows Enter a name and Pick at least one field with the focus on Name, and changes nothing', async () => {
+    const { content } = renderIndexes(entity({ fields }))
+    const before = content()
+
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.entity.addIndex') }))
+    await done(text('shell.studio.entity.addIndex'))
+
+    expect(within(panel()).getByText(text('shell.studio.entity.nameNeeded'))).toBeInTheDocument()
+    expect(within(panel()).getByText(text('shell.studio.entity.indexFieldsRequired'))).toBeInTheDocument()
+    expect(panelBox('name')).toHaveAttribute('aria-invalid', 'true')
+    expect(panelBox('name')).toHaveFocus()
+    expect(content()).toEqual(before)
+  })
+
+  it("refuses a name that is not a name, and another index's name in other letter case", async () => {
+    const { indexes } = renderIndexes(entity({ fields, indexes: [byStage, byTotal] }))
+
+    await userEvent.click(await screen.findByRole('link', { name: 'byTotal' }))
+    await userEvent.clear(panelBox('name'))
+    await userEvent.type(panelBox('name'), 'BYSTAGE')
+    await done()
+    expect(within(panel()).getByText(text('shell.studio.entity.indexNameTaken'))).toBeInTheDocument()
+    expect(panelBox('name')).toHaveFocus()
+
+    await userEvent.clear(panelBox('name'))
+    await userEvent.type(panelBox('name'), '1st')
+    await done()
+    expect(within(panel()).getByText(text('shell.studio.entity.namePattern'))).toBeInTheDocument()
+    expect(indexes()).toEqual([byStage, byTotal])
+
+    await userEvent.clear(panelBox('name'))
+    await userEvent.type(panelBox('name'), 'byTotal')
+    await done()
+    expect(screen.queryByTestId('studio-index-panel')).toBeNull()
+  })
+
+  it('moves an index with its buttons and deletes it, and removes the key with the last one', async () => {
+    const { indexes, content } = renderIndexes(entity({ fields, indexes: [byStage, byTotal] }))
+
+    await screen.findByTestId('studio-field-/indexes/1')
+    await itemAction('/indexes/1', 'Move up')
+    expect(indexes()).toEqual([byTotal, byStage])
+
+    await itemAction('/indexes/0', 'Delete')
+    expect(indexes()).toEqual([byStage])
+    await itemAction('/indexes/0', 'Delete')
+    expect(Object.hasOwn(content(), 'indexes')).toBe(false)
+  })
+
+  it('moves an index with the keyboard and keeps its panel open on it', async () => {
+    stackRows()
+    const { indexes } = renderIndexes(entity({ fields, indexes: [byStage, byTotal] }))
+
+    await userEvent.click(await screen.findByRole('link', { name: 'byStage' }))
+    const name = text('shell.table.dragToReorder')
+    const handles = () => within(screen.getByTestId('studio-section-indexes')).getAllByRole('button', { name })
+    await waitFor(() => expect(handles()[0]).toBeEnabled())
+    handles()[0].focus()
+    await userEvent.keyboard(' ')
+    await userEvent.keyboard('{ArrowDown}')
+    await userEvent.keyboard(' ')
+
+    await waitFor(() => expect(indexes()).toEqual([byTotal, byStage]))
+    expect(panelBox('name')).toHaveValue('byStage')
+    await userEvent.click(panelBox('unique'))
+    await done()
+    expect(indexes()).toEqual([byTotal, { name: 'byStage', fields: ['stage', 'count'] }])
+  })
+
+  it('marks the name and the fields as required, and the unique choice not, with their help', async () => {
+    renderIndexes(entity({ fields, indexes: [byStage] }))
+
+    await userEvent.click(await screen.findByRole('link', { name: 'byStage' }))
+
+    for (const name of ['name', 'fields'] as const) {
+      expect(within(screen.getByTestId(`studio-field-/indexes/0/${name}`)).getByText('*')).toBeInTheDocument()
+      expect(panelBox(name)).toHaveAttribute('aria-required', 'true')
+    }
+    expect(within(screen.getByTestId('studio-field-/indexes/0/unique')).queryByText('*')).toBeNull()
+    expect(panelBox('fields')).toHaveAccessibleDescription(helpOf('indexes.fields'))
+    expect(panelBox('unique')).toHaveAccessibleDescription(helpOf('indexes.unique'))
+  })
+
+  describe('the address', () => {
+    it('links a name to &index=<name>, opens the panel in place, and Back closes it', async () => {
+      const { router } = renderIndexes(entity({ fields, indexes: [byStage] }))
+
+      const link = await screen.findByRole('link', { name: 'byStage' })
+      expect(link).toHaveAttribute('href', '/studio?app=Shop&index=byStage')
+      await userEvent.click(link)
+
+      expect(panel()).toHaveAccessibleName('byStage')
+      expect(router.state.location.search).toBe('?app=Shop&index=byStage')
+      expect(router.state.historyAction).toBe('PUSH')
+      await act(() => router.navigate(-1))
+      await waitFor(() => expect(screen.queryByTestId('studio-index-panel')).toBeNull())
+    })
+
+    it("opens the panel of the address's index", async () => {
+      renderIndexes(entity({ fields, indexes: [byStage] }), { entries: ['/studio?app=Shop&index=byStage'] })
+      expect(await screen.findByTestId('studio-index-panel')).toHaveAccessibleName('byStage')
+    })
+
+    it('drops an unknown name from the address and opens nothing', async () => {
+      const { router } = renderIndexes(entity({ fields, indexes: [byStage] }), {
+        entries: ['/studio?app=Shop&index=nope'],
+      })
+
+      await waitFor(() => expect(router.state.location.search).toBe('?app=Shop'))
+      expect(router.state.historyAction).toBe('REPLACE')
+      expect(screen.queryByTestId('studio-index-panel')).toBeNull()
+    })
+
+    it('opens the panel of index 1 with the focus on Index fields for a diagnostic at /indexes/1/fields', async () => {
+      renderIndexes(entity({ fields, indexes: [byStage, byTotal] }), { path: '/indexes/1/fields' })
+
+      expect(await screen.findByTestId('studio-index-panel')).toHaveAccessibleName('byTotal')
+      await waitFor(() => expect(panelBox('fields')).toHaveFocus())
+    })
+
+    it('closes the panel when its index is removed from outside', async () => {
+      const { router } = renderIndexes(entity({ fields, indexes: [byStage] }))
+
+      await userEvent.click(await screen.findByRole('link', { name: 'byStage' }))
+      await itemAction('/indexes/0', 'Delete')
+
+      await waitFor(() => expect(screen.queryByTestId('studio-index-panel')).toBeNull())
+      expect(router.state.location.search).toBe('?app=Shop')
+    })
+  })
+
+  it('shows a read-only author no Add, no handle and no row button in Fields, Validations and Indexes, and an index panel with every input off', async () => {
+    const validation = { name: 'totalPositive', expression: 'total > 0', message: { textKey: 'validation.total' } }
+    renderIndexes(entity({ fields, indexes: [byStage], validations: [validation] }), { readOnly: true })
+    await screen.findByTestId('studio-field-/indexes/0')
+
+    for (const name of [
+      text('shell.studio.entity.addField'),
+      text('shell.studio.entity.addValidation'),
+      text('shell.studio.entity.addIndex'),
+      text('shell.table.dragToReorder'),
+      text('shell.table.reorderOff'),
+      text('shell.studio.entity.moveUp'),
+      text('shell.studio.entity.moveDown'),
+      text('shell.studio.entity.removeField'),
+      text('shell.studio.entity.removeIndex'),
+      text('shell.studio.entity.removeValidation'),
+    ]) {
+      expect(screen.queryByRole('button', { name }), name).toBeNull()
+    }
+
+    await userEvent.click(screen.getByRole('link', { name: 'byStage' }))
+
+    expect(panel()).toHaveAccessibleName('byStage')
+    for (const name of ['name', 'fields', 'unique'] as const) expect(panelBox(name)).toBeDisabled()
+    for (const name of [text('shell.sidePanel.cancel'), text('shell.sidePanel.done')]) {
+      expect(within(panel()).queryByRole('button', { name })).toBeNull()
+    }
+    await userEvent.click(within(panel()).getByRole('button', { name: text('shell.sidePanel.close') }))
+    expect(screen.queryByTestId('studio-index-panel')).toBeNull()
   })
 })

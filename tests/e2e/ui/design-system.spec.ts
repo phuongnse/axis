@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { waitForDialog } from "../dialogs";
 import { cellValue, expectShown, fieldLabel, fieldValue } from "../fields";
-import { closeEntityField, openEntityField } from "../studio-resources";
+import { doneEntityField, openEntityField } from "../studio-resources";
 import { signInText, signUpPageText, text } from "../texts";
 import { cardGroups, cardName } from "../../../web/src/designSystem/cardOrder";
 import { siteTexts } from "../../../web/src/designSystem/siteTexts";
@@ -225,6 +225,13 @@ const stateKeys: Record<string, Record<string, (state: Locator) => Locator>> = {
         level: 1,
       }),
     Usage: (state) => state.getByTestId("tenant-usage-quotas"),
+    "Usage custom range": (state) =>
+      state.getByRole("textbox", {
+        name: text("shell.timeRange.from"),
+        exact: true,
+      }),
+    "Usage empty": (state) =>
+      state.getByText(text("shell.users.usage.noDays"), { exact: true }),
   },
   signIn: {
     "Sign-in refused": (state) => state.getByTestId("sign-in-failed"),
@@ -934,37 +941,6 @@ for (const mode of modes) {
   });
 }
 
-for (const mode of modes) {
-  test(`the shell preview shows each state's footer inside its figure at 992px in ${mode} mode`, async ({
-    page,
-  }) => {
-    const recording = await openHarness(page, `?preview=shell&mode=${mode}`, {
-      sandboxed: true,
-      frameWidth: 992,
-    });
-    const frame = page.frameLocator("iframe");
-
-    for (const caption of Object.keys(stateKeys.shell)) {
-      await pickState(frame, caption);
-      // The harness wraps the previews in a main landmark, which takes the footer out of the contentinfo role.
-      const footer = figure(frame, caption).locator("footer");
-      await expect(footer).toBeVisible();
-      // The page scrolls inside its frame, so the footer can lie below the frame's visible part.
-      await footer.scrollIntoViewIfNeeded();
-      const figureBox = await figure(frame, caption).boundingBox();
-      const footerBox = await footer.boundingBox();
-      if (!figureBox || !footerBox) {
-        throw new Error(`The ${caption} figure or its footer has no box`);
-      }
-      expect(footerBox.y).toBeGreaterThanOrEqual(figureBox.y);
-      expect(footerBox.y + footerBox.height).toBeLessThanOrEqual(
-        figureBox.y + figureBox.height,
-      );
-    }
-    expect(recording.errors).toEqual([]);
-  });
-}
-
 // The captions of each framed preview's states. A preview with a State control draws one state at a time, so its
 // states are picked there.
 const framedPreviews: Record<
@@ -1001,6 +977,7 @@ const framedPreviews: Record<
       "Ask AI without a connection",
       "Ask AI",
       "Publish page",
+      "Problems panel with many problems",
     ],
     pickedInState: true,
   },
@@ -1056,6 +1033,8 @@ test("a dialog opened in the scrolled entity state of studio shows inside the fr
     "?preview=studio&mode=light&state=entity",
   );
   const screen = figure(page, "Entity").locator(":scope > div > :first-child");
+  // The window never scrolls, the shell's page frame inside the screen does, see docs/reference/shell.md#layout.
+  const pageFrame = screen.locator("[data-shell-scroll]");
 
   await expect(page.getByTestId("studio-entity-designer")).toBeVisible();
   await page
@@ -1065,15 +1044,15 @@ test("a dialog opened in the scrolled entity state of studio shows inside the fr
   await expect(page.getByTestId("studio-save-bar")).toBeVisible();
 
   expect(
-    await screen.evaluate(
+    await pageFrame.evaluate(
       (element) => element.scrollHeight > element.clientHeight,
     ),
   ).toBe(true);
-  await screen.evaluate((element) => {
+  await pageFrame.evaluate((element) => {
     element.scrollTop = element.scrollHeight;
   });
   await expect
-    .poll(() => screen.evaluate((element) => element.scrollTop))
+    .poll(() => pageFrame.evaluate((element) => element.scrollTop))
     .toBeGreaterThan(0);
 
   await page
@@ -1095,9 +1074,9 @@ test("a dialog opened in the scrolled entity state of studio shows inside the fr
   expect(dialogBox.y + dialogBox.height).toBeLessThanOrEqual(
     screenBox.y + screenBox.height,
   );
-  expect(await screen.evaluate((element) => element.scrollTop)).toBeGreaterThan(
-    0,
-  );
+  expect(
+    await pageFrame.evaluate((element) => element.scrollTop),
+  ).toBeGreaterThan(0);
   expect(recording.errors).toEqual([]);
 });
 
@@ -1116,6 +1095,8 @@ test("a framed studio state fills the window, never less than its height, and fo
   const state = figure(page.frameLocator("iframe"), "Entity");
   const frame = state.locator(":scope > div");
   const screen = state.locator(":scope > div > :first-child");
+  // The window never scrolls, the shell's page frame inside the screen does, see docs/reference/shell.md#layout.
+  const pageFrame = screen.locator("[data-shell-scroll]");
   await expect(screen).toBeVisible();
   // Studio loads in a chunk of its own, so the entity is drawn after the frame is.
   await expect(
@@ -1143,12 +1124,12 @@ test("a framed studio state fills the window, never less than its height, and fo
     .poll(async () => Math.abs(await gapUnderFrame()))
     .toBeLessThanOrEqual(1);
   expect(
-    await screen.evaluate(
+    await pageFrame.evaluate(
       (element) => element.scrollHeight > element.clientHeight,
     ),
   ).toBe(true);
   expect(
-    await screen.evaluate((element) => getComputedStyle(element).overflowY),
+    await pageFrame.evaluate((element) => getComputedStyle(element).overflowY),
   ).toBe("auto");
 
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -1471,7 +1452,7 @@ test("the studio preview's entity state loads each field's default editor with n
   await expect(
     page.getByTestId("studio-field-/fields/0/default").locator(".cm-editor"),
   ).toBeVisible();
-  await closeEntityField(page);
+  await doneEntityField(page);
   expect(recording.errors).toEqual([]);
 });
 
@@ -1731,4 +1712,68 @@ test("only the bundle holds the fixtures, and the production SPA does not", () =
       ),
     ),
   ).toEqual([]);
+});
+
+test("the studio problems panel with many problems scrolls on its own, and the window and the page's band do not move", async ({
+  page,
+}) => {
+  const recording = await openHarness(
+    page,
+    "?preview=studio&mode=light&state=problems-panel-with-many-problems",
+  );
+  const screen = figure(page, "Problems panel with many problems").locator(
+    ":scope > div > :first-child",
+  );
+  // The window never scrolls, the page's frame and the side panel each scroll inside it, see docs/reference/shell.md#layout.
+  const pageFrame = screen.locator("[data-shell-scroll]");
+  const panel = page.getByTestId("studio-diagnostics");
+  const heading = panel.getByRole("heading", {
+    name: text("shell.studio.problems.title"),
+    exact: true,
+  });
+  const close = page.getByTestId("studio-problems-close");
+  // The shell's header is the screen's only header, which the preview's figure does not name as a banner.
+  const banner = screen.locator("header");
+  const band = page.getByTestId("studio-band");
+
+  await expect(panel).toBeVisible();
+  expect(
+    await pageFrame.evaluate(
+      (element) => element.scrollHeight > element.clientHeight,
+    ),
+  ).toBe(true);
+  expect(
+    await panel.evaluate(
+      (element) => element.scrollHeight > element.clientHeight,
+    ),
+  ).toBe(true);
+  const bannerBefore = await banner.boundingBox();
+  const bandBefore = await band.boundingBox();
+
+  await pageFrame.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect
+    .poll(() => pageFrame.evaluate((element) => element.scrollTop))
+    .toBeGreaterThan(0);
+  await panel.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect
+    .poll(() => panel.evaluate((element) => element.scrollTop))
+    .toBeGreaterThan(0);
+
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  expect((await banner.boundingBox())?.y).toBe(bannerBefore?.y);
+  expect((await band.boundingBox())?.y).toBe(bandBefore?.y);
+  // The head stays at the top of the panel's scroll: the title sits in its padding, centred on the close button.
+  const panelBox = await panel.boundingBox();
+  const headingBox = await heading.boundingBox();
+  await expect(close).toBeVisible();
+  expect(panelBox).not.toBeNull();
+  expect(headingBox).not.toBeNull();
+  const offset = headingBox!.y - panelBox!.y;
+  expect(offset).toBeGreaterThanOrEqual(0);
+  expect(offset).toBeLessThanOrEqual(spacingTokens.sm + spacingTokens.xs);
+  expect(recording.errors).toEqual([]);
 });

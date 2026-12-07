@@ -39,7 +39,7 @@ Build an image from the repository root with `docker build --target axis-server 
 `axis-worker`, `axis-agent`, `axis-admin` or a package host image as the target for another. `AXIS_VERSION` defaults to `0.0.0-dev`.
 
 - **NexKit's engine.** The engine of [authoring requests](authoring-request-engine.md) runs from NexKit's
-  image `ghcr.io/phuongnse/nexkit-engine`, at the version Axis pins, 7.1.1, as `nexkit-engine serve`, beside `axis-agent`.
+  image `ghcr.io/phuongnse/nexkit-engine`, at the version Axis pins, 7.2.0, as `nexkit-engine serve`, beside `axis-agent`.
   The agent host and the server reach it. Axis runs the image and does not build it, so the counts of images above are Axis's own.
   Both Compose files name the whole pinned reference, and the chart takes it from `agent.engine.image`, so `AXIS_VERSION`,
   `AXIS_IMAGE_PREFIX`, `image.registry` and `image.tag` do not apply to it. It runs as the user 65534 on a read-only root.

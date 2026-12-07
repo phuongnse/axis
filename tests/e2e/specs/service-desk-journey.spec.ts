@@ -18,7 +18,7 @@ import {
   addListRow,
   addMapping,
   chooseValueSource,
-  closeEntityField,
+  doneEntityField,
   confirmPublish,
   createResource,
   deleteResource,
@@ -249,14 +249,14 @@ test.describe('the author builds the service desk with Studio only', () => {
     await page.getByTestId('studio-field-/fields/0/required').getByRole('checkbox').check()
     await page.getByTestId('studio-field-/fields/0/unique').getByRole('checkbox').check()
     await page.getByTestId('studio-field-/fields/0/maxLength').getByRole('spinbutton').fill('100')
-    await pick(page, 'studio-field-/fields/0/label', 'category.name', 'category.name')
+    await writeLabel(page, 'studio-field-/fields/0/label', labelText('category.name'))
 
     await addEntityField(page, 1)
     await page.getByTestId('studio-field-/fields/1/name').getByRole('textbox').fill('defaultAgent')
     await page.getByTestId('studio-field-/fields/1/maxLength').getByRole('spinbutton').fill('100')
-    await pick(page, 'studio-field-/fields/1/label', 'category.defaultAgent', 'category.defaultAgent')
+    await writeLabel(page, 'studio-field-/fields/1/label', labelText('category.defaultAgent'))
 
-    await closeEntityField(page)
+    await doneEntityField(page)
     await pick(page, 'studio-field-/displayField', 'name')
     await save(page, [
       ['name', 'shell.studio.entity.migration.skip'],
@@ -307,7 +307,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     async function addField(index: number, name: string) {
       await addEntityField(page, index)
       await page.getByTestId(`studio-field-/fields/${index}/name`).getByRole('textbox').fill(name)
-      await pick(page, `studio-field-/fields/${index}/label`, `ticket.${name}`, `ticket.${name}`)
+      await writeLabel(page, `studio-field-/fields/${index}/label`, labelText(`ticket.${name}`))
     }
 
     async function addValues(index: number, values: string[]) {
@@ -326,7 +326,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     await page.getByTestId('studio-field-/fields/0/maxLength').getByRole('spinbutton').fill('20')
     await chooseValueSource(page, 'shell.studio.field.entity.fields.valueSource.sequence')
     await pick(page, 'studio-field-/fields/0/sequence', 'TicketNumber')
-    await pick(page, 'studio-field-/fields/0/label', 'ticket.number', 'ticket.number')
+    await writeLabel(page, 'studio-field-/fields/0/label', labelText('ticket.number'))
 
     await addField(1, 'title')
     await page.getByTestId('studio-field-/fields/1/required').getByRole('checkbox').check()
@@ -357,7 +357,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     await addField(8, 'resolution')
     await page.getByTestId('studio-field-/fields/8/maxLength').getByRole('spinbutton').fill('4000')
 
-    await closeEntityField(page)
+    await doneEntityField(page)
     await pick(page, 'studio-field-/displayField', 'title')
     // Drop the starter data on the rename. Leave title null in existing rows, since it is new and required.
     await save(page, [
@@ -392,7 +392,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     await expect(page.getByRole('button', { name: text('shell.studio.undoRemoval'), exact: true })).toBeHidden({
       timeout: 15_000,
     })
-    await closeEntityField(page)
+    await doneEntityField(page)
     // Studio names the migration after the UTC time of the save, so a fixed clock gives the committed file name.
     await page.clock.setFixedTime(new Date('2026-10-25T12:00:00Z'))
     await save(page, [['status', 'shell.studio.entity.migration.addConvert', "'draft'"]])

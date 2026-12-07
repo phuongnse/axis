@@ -364,4 +364,5 @@ public static class DiagnosticCodes
     public const string MissingContractLabel = "AXC0376";
     public const string AcceptConflict = "AXC0377";
     public const string InvalidRecordPage = "AXC0396";
+    public const string FieldWithoutLabel = "AXC0397";
 }

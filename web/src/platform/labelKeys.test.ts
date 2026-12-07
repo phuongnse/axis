@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { labelKey } from './labelKeys'
+import { labelKey, nameFromLabel } from './labelKeys'
 
 describe('labelKey', () => {
   it('builds the folder, the name and the path', () => {
@@ -42,5 +42,22 @@ describe('labelKey', () => {
       'pages.myTasks.widgets.0.title',
     )
     expect(labelKey('pages/my-tasks.json', 'MyTasks', '/a~1b/textKey', new Set())).toBe('pages.myTasks.a/b')
+  })
+})
+
+describe('nameFromLabel', () => {
+  it('makes a name from words, in camel case', () => {
+    expect(nameFromLabel('Amount with tax')).toBe('amountWithTax')
+    expect(nameFromLabel('VAT rate')).toBe('vatRate')
+  })
+
+  it('removes the marks and reads "đ" as "d"', () => {
+    expect(nameFromLabel('Ngày giao hàng')).toBe('ngayGiaoHang')
+    expect(nameFromLabel('Đơn giá')).toBe('donGia')
+  })
+
+  it('gives nothing for a label with no words', () => {
+    expect(nameFromLabel('')).toBe('')
+    expect(nameFromLabel(' - ')).toBe('')
   })
 })

@@ -3,6 +3,7 @@ import { useContext, type ReactNode } from 'react'
 import { useStatusTints } from '../platform/antTheme'
 import { AxisButton } from '../platform/AxisButton'
 import { ContentInsetContext } from '../platform/contentInsetContext'
+import { PaneHeader } from '../platform/PaneHeader'
 import { folderDiffers, severityTone, type StudioDiagnostic, type StudioReleases } from '../platform/studio'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
@@ -11,8 +12,8 @@ import { useDesignTokens } from '../platform/themeMode'
 export const problemsPanelId = 'studio-problems-panel'
 
 /**
- * The band of an open application: one row as high as the shell's header, which stays under the header while the page
- * scrolls. On its left is the application's state in words. Errors and warnings are one text button, such as "2 errors,
+ * The band of an open application: one row as high as the shell's header, a sticky `PaneHeader` that stays at the top of
+ * the page's frame while the page scrolls. On its left is the application's state in words. Errors and warnings are one text button, such as "2 errors,
  * 1 warning", that calls `onToggleProblems` and shows only when there is one. After it come the release state, in
  * `textMuted`: "Changes not live" when the folder differs from the live release, "Not published yet" when there is no
  * live release, and "Release 7 is live" otherwise, or "Release 7 is live, off-standard" when the live release is
@@ -43,22 +44,7 @@ export function StudioBand({
     count === 1 ? t(one) : t(many).replace('{count}', String(count))
 
   return (
-    <Flex
-      align="center"
-      justify="space-between"
-      gap="middle"
-      data-testid="studio-band"
-      style={{
-        position: 'sticky',
-        top: size.bar,
-        zIndex: 5,
-        height: size.bar,
-        margin: `-${inset}px -${inset}px 0`,
-        padding: `0 ${inset}px`,
-        background: colour.surface,
-        borderBottom: `1px solid ${colour.borderSubtle}`,
-      }}
-    >
+    <PaneHeader sticky bleed inset={inset} height={size.bar} testId="studio-band">
       <Flex align="center" gap="middle" style={{ minWidth: 0 }}>
         {errors + warnings > 0 && (
           <AxisButton
@@ -105,6 +91,6 @@ export function StudioBand({
         )}
       </Flex>
       {children}
-    </Flex>
+    </PaneHeader>
   )
 }
