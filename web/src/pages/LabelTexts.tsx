@@ -11,10 +11,10 @@ import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import { PlatformContext } from './context'
 import type { ChangeHandler } from './SchemaForm'
-import { LabelTextsContext } from './labelTextsContext'
+import { LabelTextsContext, type LabelTextsValue } from './labelTextsContext'
 import { DialogFooter } from '../platform/DialogFooter'
 
-type Resource = NonNullable<React.ContextType<typeof LabelTextsContext>>
+type Resource = LabelTextsValue
 
 /**
  * The editor of a label, an object whose only property is `textKey`, see
