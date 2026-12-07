@@ -18,13 +18,15 @@ const stubs = {
 ${log('docker')}case "$1" in
   run) echo stub-container ;;
   port) case "$3" in 1025/tcp) echo 127.0.0.1:41025 ;; 8025/tcp) echo 127.0.0.1:48025 ;; *) echo 127.0.0.1:5432 ;; esac ;;
-  inspect) echo true ;;
+  inspect) case "$*" in *axis-e2e-engine-*) [ -z "$STUB_ENGINE_DOWN" ] || { echo false; exit 0; } ;; esac; echo true ;;
   image) [ -z "$STUB_IMAGES_MISSING" ] || exit 1 ;;
 esac
 exit 0
 `,
+  // With STUB_ENGINE_DOWN the engine never answers describe.
   curl: `#!/usr/bin/env bash
-${log('curl')}exit 0
+${log('curl')}if [ -n "$STUB_ENGINE_DOWN" ]; then case "$*" in */describe) exit 22 ;; esac; fi
+exit 0
 `,
   // The worker and the publisher report every tenant ready, then run until the script stops them.
   dotnet: `#!/usr/bin/env bash
@@ -45,7 +47,7 @@ exec sleep 60
   // the test fails with the message "Expected: visible" and Playwright exits 1.
   npm: `#!/usr/bin/env bash
 ${log('npm')}if [ "$1 $2" = "run build:keycloak-theme" ]; then exit 0; fi
-if [ "$1" = "test" ]; then echo "playwright-env AXIS_E2E_MAILPIT_URL=$AXIS_E2E_MAILPIT_URL" >> "$STUB_LOG"; fi
+if [ "$1" = "test" ]; then echo "playwright-env AXIS_E2E_MAILPIT_URL=$AXIS_E2E_MAILPIT_URL AXIS_E2E_ENGINE_URL=$AXIS_E2E_ENGINE_URL" >> "$STUB_LOG"; fi
 for _ in $(seq 1 100); do
   if grep -q 'journey is ready' "$AXIS_E2E_WORKER_LOG" 2>/dev/null &&
     grep -q 'journey ready' "$PWD/artifacts/logs/e2e-publisher.log" 2>/dev/null; then break; fi
@@ -334,7 +336,7 @@ describe('scripts/e2e.sh runs Playwright, or one shard of it with AXIS_E2E_SHARD
       run.calls.includes('control-plane-env ControlPlane__Mail__Port=41025 ControlPlane__PublicUrl=http://127.0.0.1:5290'),
       run.calls.join('\n'),
     )
-    assert.ok(run.calls.includes('playwright-env AXIS_E2E_MAILPIT_URL=http://127.0.0.1:48025'), run.calls.join('\n'))
+    assert.ok(run.calls.some((call) => call.startsWith('playwright-env AXIS_E2E_MAILPIT_URL=http://127.0.0.1:48025 ')), run.calls.join('\n'))
   })
 
   test('MinIO starts with a default bucket and a KMS key before the build and Playwright, and is removed at the end', () => {
@@ -349,6 +351,44 @@ describe('scripts/e2e.sh runs Playwright, or one shard of it with AXIS_E2E_SHARD
     assert.ok(playwright > minio, run.calls.join('\n'))
     const name = /--name (\S+)/.exec(run.calls[minio])?.[1]
     assert.ok(name, run.calls[minio])
+    assert.ok(run.calls.includes(`docker rm -f ${name}`), run.calls.join('\n'))
+  })
+
+  test("NexKit's pinned engine starts on a loopback port before Playwright, Playwright gets its address, and it is removed at the end", () => {
+    const run = runE2e()
+
+    assert.equal(run.status, 0, run.stdout + run.stderr)
+    const images = JSON.parse(readFileSync(join(root, 'scripts/docker-images.json'), 'utf8'))
+    const image = images.find((name) => name.startsWith('ghcr.io/phuongnse/nexkit-engine:'))
+    assert.ok(image, 'scripts/docker-images.json lists no engine image')
+    const engine = run.calls.findIndex((call) => call.startsWith('docker run ') && call.includes('ghcr.io/phuongnse/nexkit-engine'))
+    const playwright = run.calls.findIndex((call) => call.startsWith('npm test '))
+    assert.ok(engine >= 0, run.calls.join('\n'))
+    assert.ok(playwright > engine, run.calls.join('\n'))
+    assert.match(run.calls[engine], new RegExp(` ${image.replaceAll('.', '\\.')}$`))
+    assert.match(run.calls[engine], / -p 127\.0\.0\.1::8080 /)
+    assert.match(run.calls[engine], / --read-only /)
+    assert.match(run.calls[engine], / --cap-drop ALL /)
+    const name = /--name (\S+)/.exec(run.calls[engine])?.[1]
+    assert.ok(name, run.calls[engine])
+    assert.ok(run.calls.includes(`docker port ${name} 8080/tcp`), run.calls.join('\n'))
+    assert.ok(run.calls.includes(`docker rm -f ${name}`), run.calls.join('\n'))
+    // The describe call answered before Playwright started, and the stub's docker port answers 127.0.0.1:5432.
+    const describe = run.calls.findIndex((call) => call.startsWith('curl ') && call.endsWith('http://127.0.0.1:5432/describe'))
+    assert.ok(describe > engine && describe < playwright, run.calls.join('\n'))
+    assert.ok(run.calls.some((call) => call.endsWith('AXIS_E2E_ENGINE_URL=http://127.0.0.1:5432')), run.calls.join('\n'))
+  })
+
+  test("an engine that never answers describe stops the run before Playwright starts, prints its log and still removes its container", () => {
+    const run = runE2e(undefined, [], { STUB_ENGINE_DOWN: '1' })
+
+    assert.notEqual(run.status, 0, run.stdout + run.stderr)
+    assert.match(run.stderr, /NexKit's engine in axis-e2e-engine-\d+ stopped before it answered\./)
+    const engine = run.calls.find((call) => call.startsWith('docker run ') && call.includes('ghcr.io/phuongnse/nexkit-engine'))
+    const name = /--name (\S+)/.exec(engine ?? '')?.[1]
+    assert.ok(name, run.calls.join('\n'))
+    assert.ok(run.calls.includes(`docker logs ${name}`), run.calls.join('\n'))
+    assert.ok(!run.calls.some((call) => call.startsWith('npm test ')), run.calls.join('\n'))
     assert.ok(run.calls.includes(`docker rm -f ${name}`), run.calls.join('\n'))
   })
 
