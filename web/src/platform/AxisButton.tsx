@@ -1,5 +1,5 @@
 import { EllipsisOutlined } from '@ant-design/icons'
-import { Button, Dropdown, Flex, Space, Tooltip, type ButtonProps, type FlexProps } from 'antd'
+import { Button, Dropdown, Flex, Space, Tooltip, theme, type ButtonProps, type FlexProps } from 'antd'
 import {
   Children,
   createContext,
@@ -68,6 +68,11 @@ export type AxisButtonProps =
       /** Draws a bordered default button, to sit joined to an input in a Space.Compact. */
       joined?: boolean
       /**
+       * An icon inside an input, at its end, as tall as the input's line, so the input stays as tall as every other input,
+       * see docs/reference/actions-and-controls.md#fields.
+       */
+      inside?: boolean
+      /**
        * The text key of what the button says right after it did its work, such as Copied. While it is set, the tooltip
        * opens with that text, even after a pointer click. The accessible name stays the name. The caller clears it to go
        * back to normal.
@@ -127,6 +132,7 @@ function IconButton(props: IconButtonProps) {
     selected,
     nameSuffix,
     joined,
+    inside,
     doneKey,
     icon,
     style,
@@ -138,7 +144,11 @@ function IconButton(props: IconButtonProps) {
     ...attributes
   } = props
   const tint = useSelectedItemTint()
+  const { token } = theme.useToken()
   const chosen = withSelected(selected, attributes, tint, colour.primaryText, disabled)
+  // An inside icon is as tall as the input's line, so the input is as tall as the others.
+  const line = token.fontSize * token.lineHeight
+  const insideStyle: CSSProperties = inside ? { height: line, width: line, minWidth: 0, padding: 0 } : {}
   const [open, setOpen] = useState(false)
   const [shownDone, setShownDone] = useState(doneKey)
   // The click that did the work has hushed the tooltip, so saying it is done opens it again.
@@ -171,7 +181,7 @@ function IconButton(props: IconButtonProps) {
         disabled={disabled}
         aria-label={nameSuffix ? `${name} ${nameSuffix}` : name}
         icon={<span aria-hidden>{icon}</span>}
-        style={{ ...tone, ...chosen.style, ...linkStyle, ...style }}
+        style={{ ...tone, ...chosen.style, ...linkStyle, ...insideStyle, ...style }}
         onMouseEnter={(event) => {
           pointerOver.current = true
           onMouseEnter?.(event)
