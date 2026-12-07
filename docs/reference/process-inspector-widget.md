@@ -307,7 +307,7 @@ it was dead-lettered.
   the dead letters path, and the server applies them, see [process events](process-events.md#routes). The column keys are the route's field
   names: `kind`, `attempts`, `lastError` and `createdAt`. Created filters by its UTC day.
 - **Rows.** The kind shows as the API sends it. With none open, the section shows an empty text.
-- **Paging.** _(planned, #5986)_ The view lives in the URL under the prefix `deadLetters.`, as `deadLetters.search`,
+- **The view's address.** _(planned, #5986)_ The view lives in the URL under the prefix `deadLetters.`, as `deadLetters.search`,
   `deadLetters.filter`, `deadLetters.sort`, `deadLetters.page`, `deadLetters.pageSize` and `deadLetters.columns`,
   because the URL's plain names belong to the instance list. A new search, filter or sort goes back to page 1. The table
   keeps no saved views, because it has no key. A `state` in the address is not read.

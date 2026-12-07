@@ -16,8 +16,9 @@ or reloaded either, because nothing in the address shows it.
   is a long reference catalogue, has Search, Filter, Columns, Views, sort, paging and Refresh, as
   [tables](../reference/tables.md#tables) draws them.
 - **A small table has no view controls.** A table whose rows are bounded by nature, or belong to one
-  thing, has no view controls, no header sort and no paging. Its actions sit on its heading row, and
-  no table draws a toolbar that is empty on the left.
+  thing, has no view controls, no header sort and no paging. Inside a section's or a field group's
+  heading, its actions sit on that heading row, so no table inside a heading draws a toolbar that is
+  empty on the left. Outside any heading, its actions sit on its toolbar.
 - **Nothing sits between the two kinds.** Each table is one kind or the other, so no table keeps a
   partial set of controls, such as a Filter alone.
 - **A view is a filter kept in the address.** A table on a page holds no view of its own, so a link
@@ -29,7 +30,7 @@ or reloaded either, because nothing in the address shows it.
 ## Consequences
 
 - A person finds the same controls on every growing table, and a fix to the toolbar reaches all of them.
-- A small table has no toolbar to drift, and its actions sit where the heading already is.
+- A small table inside a heading has no toolbar to drift, and its actions sit on the heading it already has.
 - A new table must be classed as growing or small, and a table that is part of one thing is small.
 - The view of a table on a page can be shared and reloaded, because it lives in the address.
 

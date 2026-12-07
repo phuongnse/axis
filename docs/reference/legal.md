@@ -62,7 +62,7 @@ Axis lists the licence of everything it ships on a page that anyone can open.
 - **Versions only for a signed-in person.** A signed-in person also sees each package's version, and the source link
   points at the commit when the version the server runs names one (build metadata of 7 to 40 hex characters after
   `+`), else at the repository. An anonymous visitor sees neither, because a version tells an attacker which known
-  weaknesses to try.  A licence that is one SPDX identifier links its
+  weaknesses to try. A licence that is one SPDX identifier links its
   text on spdx.org, and one that is an `https` address links that address. Any other licence, such as an expression,
   a file name or `UNKNOWN`, shows as plain text.
 - **On the cell console's host.** The page opens there with or without a session. A signed-in

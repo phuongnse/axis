@@ -281,10 +281,6 @@ The page shows, in order:
 5. **Modules and packages** _(planned, #5985)_ that the release pins: name, type and version. The table has no view controls, no header sort and no paging, see [tables](tables.md#tables).
 6. **Activations:** _(planned, #5985)_ when, by whom, the release it replaced and until when it was live. The table has no view controls, no header sort and no paging, see [tables](tables.md#tables).
 
-Each table holds its rows, so it filters them itself and keeps its filter in the address, see
-[tables](tables.md#tables). The Modules and packages table uses the plain name `filter`, and
-Activations the `activations.` prefix, so a link opens the same rows in both.
-
 The parts from Relaxed points to Activations each have a `heading5` heading, and a rule falls between all the parts and
 none before the first, through `SectionParts`. A part that the page leaves out, such as Relaxed
 points without a module, adds no rule.
