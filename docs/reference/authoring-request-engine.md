@@ -4,16 +4,20 @@ _(planned for M35)_
 
 This page gives how the agent host runs an [authoring request](authoring-requests.md) on NexKit's engine: the state
 document it keeps, how the engine's states, events and actions map to Axis, Axis's policies and what the engine adds.
-It follows protocol 1.1 of the engine at NexKit 7.1.1, the release Axis pins, and uses its names word for word, as
-[the engine](https://github.com/phuongnse/nexkit/blob/v7.1.1/docs/engine.md),
-[its states](https://github.com/phuongnse/nexkit/blob/v7.1.1/docs/engine-states.md),
-[its events and actions](https://github.com/phuongnse/nexkit/blob/v7.1.1/docs/engine-events.md) and
-[its runners, policies and hosts](https://github.com/phuongnse/nexkit/blob/v7.1.1/docs/engine-hosts.md) give them.
-A minor version of the protocol only adds optional fields, as
-[the engine's versions](https://github.com/phuongnse/nexkit/blob/v7.1.1/docs/engine.md#versions) say. The agent host
-sends neither field that 1.1 adds. `stated` in `partEnded` names the parts of a split made by hand, and a request's
-parts always come from `createParts`. `upToDate` in the result of `runAgent` marks a fix round whose change already
-merges cleanly into its base, and a draft has no base. A gap that Axis finds is filed on NexKit. The reason is in
+It follows protocol 1.1 of the engine and uses its names word for word, as
+[the engine](https://github.com/phuongnse/nexkit/blob/v7.2.0/docs/engine.md),
+[its states](https://github.com/phuongnse/nexkit/blob/v7.2.0/docs/engine-states.md),
+[its events and actions](https://github.com/phuongnse/nexkit/blob/v7.2.0/docs/engine-events.md) and
+[its runners, policies and hosts](https://github.com/phuongnse/nexkit/blob/v7.2.0/docs/engine-hosts.md) give them.
+The engine of NexKit 7.2.0, the release Axis pins, speaks protocol 1.3. A minor version of the protocol only adds
+optional fields, as [the engine's versions](https://github.com/phuongnse/nexkit/blob/v7.2.0/docs/engine.md#versions)
+say, so a host of 1.1 gets the same answers. The agent host sends none of the fields that 1.1, 1.2 and 1.3 add.
+`stated` in `partEnded` names the parts of a split made by hand, and a request's parts always come from `createParts`.
+`upToDate` in the result of `runAgent` marks a fix round whose change already merges cleanly into its base, and a
+draft has no base. `notRun` in the result of `runAgent` marks a run that the host found never started, and an agent
+run of the agent host that never starts is a lease that lapses, `actionLost`. `limit` in `actionLost` marks work that
+a limit stopped, and the runner answers the author's usage limit in `actionFinished`, see
+[what the engine adds](#what-the-engine-adds). A gap that Axis finds is filed on NexKit. The reason is in
 [D171](../decisions/d171-axis-owns-the-engines-that-run-an-application-and-runs-authoring-requests-on-nexkits-engine.md).
 
 ## The calls

@@ -314,7 +314,7 @@ services:
   # and sits only on the internal network `engine`, which only the servers and the agent host share. It has no health check, because the image has no curl.
   # See docs/reference/installation-on-premises.md#on-premises.
   engine:
-    image: ghcr.io/phuongnse/nexkit-engine:7.1.1
+    image: ghcr.io/phuongnse/nexkit-engine:7.2.0
     restart: unless-stopped
     read_only: true
     tmpfs:
