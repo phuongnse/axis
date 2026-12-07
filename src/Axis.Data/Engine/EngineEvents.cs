@@ -7,7 +7,8 @@ namespace Axis.Data.Engine;
 /// Builds the protocol 1.1 events that Studio's routes and the agent host's turns send to NexKit's engine, in one envelope, see
 /// <c>docs/reference/authoring-request-engine.md#events</c>. A turn's events take their id from what they say, so an event that is sent twice is the same
 /// event: <c>tick</c> from its wait, <c>actionStarted</c>, <c>actionFinished</c> and <c>actionLost</c> from the action, see
-/// <c>docs/reference/authoring-request-engine.md#actions</c>, <c>stopped</c> from its outcome and <c>changeApproved</c> from the request.
+/// <c>docs/reference/authoring-request-engine.md#actions</c>, <c>stopped</c> from its outcome, <c>changeApproved</c> from the request, and <c>held</c>, <c>released</c> and
+/// <c>requested</c> from what the turn sends them for, see <c>docs/reference/authoring-request-engine.md#moving-open-requests</c>.
 /// </summary>
 public static class EngineEvents
 {
@@ -98,6 +99,39 @@ public static class EngineEvents
         var @event = Envelope("stopped", "stopped-" + outcome, item, at);
         @event["outcome"] = outcome;
         @event["text"] = text;
+        return @event;
+    }
+
+    /// <summary>
+    /// A <c>held</c> with the <paramref name="reason"/>, which puts the request on hold. The agent host sends it only before <see cref="Released"/> on a request that it moved onto the
+    /// engine, see <c>docs/reference/authoring-request-engine.md#moving-open-requests</c>.
+    /// </summary>
+    public static JsonObject Held(Guid item, string reason, DateTimeOffset at)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(reason);
+
+        var @event = Envelope("held", "held-" + reason, item, at);
+        @event["reason"] = reason;
+        return @event;
+    }
+
+    /// <summary>A <c>released</c> that takes the hold off, after which the engine asks for the action that the request's state needs next.</summary>
+    public static JsonObject Released(Guid item, string heldReason, DateTimeOffset at) => Envelope("released", "released-" + heldReason, item, at);
+
+    /// <summary>
+    /// A <c>requested</c> of the kind <paramref name="what"/> that no person sends, with <c>by</c>, <c>note</c> and <c>plan</c> empty. Its id comes from the kind and the
+    /// <paramref name="reason"/> the agent host sends it for.
+    /// </summary>
+    public static JsonObject Requested(Guid item, string what, string reason, DateTimeOffset at)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(what);
+        ArgumentException.ThrowIfNullOrEmpty(reason);
+
+        var @event = Envelope("requested", $"requested-{what}-{reason}", item, at);
+        @event["what"] = what;
+        @event["by"] = null;
+        @event["note"] = "";
+        @event["plan"] = null;
         return @event;
     }
 

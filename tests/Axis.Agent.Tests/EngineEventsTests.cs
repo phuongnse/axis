@@ -54,8 +54,30 @@ public sealed class EngineEventsTests
     }
 
     [Fact]
+    public void A_held_and_its_released_take_their_ids_from_the_reason_and_a_requested_has_no_person()
+    {
+        var held = EngineEvents.Held(_item, "moved", _at);
+        var released = EngineEvents.Released(_item, "moved", _at);
+        var requested = EngineEvents.Requested(_item, "review", "moved", _at);
+
+        Assert.Equal(("held", "held-moved", "moved"), ((string?)held["kind"], (string?)held["id"], (string?)held["reason"]));
+        Assert.Equal(("released", "released-moved"), ((string?)released["kind"], (string?)released["id"]));
+        Assert.Equal(("requested", "requested-review-moved", "review"), ((string?)requested["kind"], (string?)requested["id"], (string?)requested["what"]));
+        // The engine requires by, note and plan on a requested, and no person sends this one.
+        Assert.Contains("by", requested.Select(property => property.Key));
+        Assert.Null(requested["by"]);
+        Assert.Equal("", (string?)requested["note"]);
+        Assert.Contains("plan", requested.Select(property => property.Key));
+        Assert.Null(requested["plan"]);
+        Assert.Equal("2026-12-06T08:30:15Z", (string?)requested["at"]);
+    }
+
+    [Fact]
     public void An_event_without_its_action_outcome_or_text_is_refused()
     {
+        Assert.Throws<ArgumentException>(() => EngineEvents.Held(_item, "", _at));
+        Assert.Throws<ArgumentException>(() => EngineEvents.Requested(_item, "", "moved", _at));
+        Assert.Throws<ArgumentException>(() => EngineEvents.Requested(_item, "review", "", _at));
         Assert.Throws<ArgumentException>(() => EngineEvents.ActionLost(_item, "", _at));
         Assert.Throws<ArgumentException>(() => EngineEvents.Stopped(_item, "", "Text.", _at));
         Assert.Throws<ArgumentException>(() => EngineEvents.Stopped(_item, "tokenEnded", "", _at));

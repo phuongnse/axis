@@ -1,5 +1,5 @@
 import { EllipsisOutlined } from '@ant-design/icons'
-import { Button, Dropdown, Flex, Space, Tooltip, theme, type ButtonProps, type FlexProps } from 'antd'
+import { Button, Dropdown, Flex, Space, Tooltip, type ButtonProps, type FlexProps } from 'antd'
 import {
   Children,
   createContext,
@@ -123,7 +123,7 @@ function withSelected<T extends Marks>(
 /** Opens on hover and Tab focus, and a click hides it until the pointer comes back, except to say `doneKey`. */
 function IconButton(props: IconButtonProps) {
   const t = useText()
-  const { colour } = useDesignTokens()
+  const { colour, size } = useDesignTokens()
   const {
     role: _role,
     nameKey,
@@ -144,10 +144,10 @@ function IconButton(props: IconButtonProps) {
     ...attributes
   } = props
   const tint = useSelectedItemTint()
-  const { token } = theme.useToken()
   const chosen = withSelected(selected, attributes, tint, colour.primaryText, disabled)
-  // An inside icon is as tall as the input's line, so the input is as tall as the others.
-  const line = token.fontSize * token.lineHeight
+  // An inside icon is as tall as the input's line, so the input is as tall as the others, see sizeTokens.inputLine
+  // and docs/reference/actions-and-controls.md#fields.
+  const line = size.inputLine
   const insideStyle: CSSProperties = inside ? { height: line, width: line, minWidth: 0, padding: 0 } : {}
   const [open, setOpen] = useState(false)
   const [shownDone, setShownDone] = useState(doneKey)

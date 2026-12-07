@@ -131,12 +131,12 @@ describe('AxisFieldGroup', () => {
 
   it('draws its heading in the title row while the group is still named by its title alone', () => {
     renderGroup(
-      <AxisFieldGroup title="Filing details" help="" heading="· Off" fold={{ open: false, onToggle: vi.fn() }}>
+      <AxisFieldGroup title="Filing details" help="" heading="Sensitive, off" fold={{ open: false, onToggle: vi.fn() }}>
         <Input aria-label="Sensitive" />
       </AxisFieldGroup>,
     )
 
-    expect(screen.getByText('· Off')).toBeVisible()
+    expect(screen.getByText('Sensitive, off')).toBeVisible()
     // The title keeps the group's name, hidden from the eye while the heading takes its place.
     expect(screen.getByText('Filing details')).toHaveStyle({ position: 'absolute', width: '1px' })
     expect(screen.getByRole('group', { name: 'Filing details' })).toHaveAccessibleDescription('')

@@ -86,7 +86,11 @@ public sealed class AgentTenantModelKeyTests(PostgreSqlFixture database) : IClas
                 ["Ai:AllowTenantKeys"] = allowTenantKeys,
             },
             logs,
-            services => services.AddHttpClient(ModelAdapters.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => handler));
+            services =>
+            {
+                AgentTestHost.WithoutMove(services);
+                services.AddHttpClient(ModelAdapters.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => handler);
+            });
     }
 
     internal static async Task StoreKeyAsync(string platform, string tenantId, string key)

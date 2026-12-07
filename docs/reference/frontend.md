@@ -74,7 +74,8 @@ component holds a number of its own.
 - **Type, spacing and radius.** Type has the body and code fonts and the font size, spacing runs from `spacing-xs` to
   `spacing-xl`, and radius has the base radius.
 - **Sizes.** The size group holds `bar`, the height of the shell's header, a page's band and Studio's application row,
-  `smallControl`, a small icon button and the line of text beside it, `tableRow`, a table's row and header, and
+  `smallControl`, a small icon button and the line of text beside it, `inputLine`, the 22 px line an input's text
+  holds, so an icon inside an input is as tall as it, `tableRow`, a table's row and header, and
   `sidePanel`, the width a side panel opens at until a person sets one and its least width, see [layout](shell.md#layout).
   It also holds `chevron`, the 12 px icon size that every chevron draws at, and `menu`, the least width of a dropdown
   menu, see [menus](actions-and-controls.md#menus).

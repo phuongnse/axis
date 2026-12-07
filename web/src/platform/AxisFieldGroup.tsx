@@ -16,7 +16,7 @@ import { visuallyHidden } from './visuallyHidden'
  * - `required` draws the shared required mark after the title, for a group that needs a value.
  * - `fold` folds the group as `SectionPart` does: the caller holds whether it is `open`, a fold button sits before the
  *   title, and a closed group draws none of its fields. The fields are not in the document while it is closed.
- * - `heading` is drawn in the title's place, such as "Search and privacy · Off". The title stays the group's name, read by
+ * - `heading` is drawn in the title's place, such as "Search and privacy, off". The title stays the group's name, read by
  *   screen readers and hidden from the eye while a heading takes its place.
  *
  * An `error` draws the screen's refusal under the fields, in `dangerText`, and the group's description starts with it.

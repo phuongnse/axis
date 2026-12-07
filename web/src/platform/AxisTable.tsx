@@ -10,6 +10,8 @@ import {
   type TableProps,
 } from 'antd'
 import {
+  Suspense,
+  lazy,
   useContext,
   useEffect,
   useLayoutEffect,
@@ -33,6 +35,7 @@ import { paginationItems } from './pagination'
 import { matchesFilter, type FilterGroup, type FilterKind } from './tableFilterModel'
 import { TableFilterButton, TableFilterChips, type FilterColumn } from './TableFilter'
 import { TableColumnsButton } from './TableColumns'
+import { ReorderHandle } from './TableReorderHandle'
 import { meaningLooks, type AxisAction } from './menuActions'
 import { TableViewsButton } from './TableViews'
 import { shownColumns, type TableQuery, type TableSort } from './tableQuery'
@@ -183,6 +186,17 @@ export interface AxisTableProps<T> {
    * in it opens those, so `details` is for the rows that have none.
    */
   rowsIn?: (row: T) => readonly T[] | null
+  /**
+   * Makes the rows reorderable by dragging, see docs/reference/tables.md#tables. Each row starts with a handle named
+   * Drag to reorder. The handles are off while the view has a search or a filter. The drag code loads lazily, so the
+   * drag library stays out of the main bundle. Only the rows of `dataSource` have handles, not rows inside group rows.
+   */
+  reorder?: {
+    /** Called on a drop with every row of `dataSource` in its new order. The caller puts that order into its draft. */
+    onReorder: (rows: T[]) => void
+    /** The row's name, which a screen reader hears in the announcements of a drag. */
+    nameOf: (row: T) => string
+  }
   /** Attributes for the row's element, such as test ids and data attributes. */
   rowAttributes?: (row: T, index?: number) => HTMLAttributes<HTMLElement>
   /** The test id of the table's outer element. */
@@ -191,6 +205,12 @@ export interface AxisTableProps<T> {
 
 /** Column key of the row actions. A field name starts with a letter, so no field column has it. */
 const actionsKey = '$actions'
+
+/** Column key of the drag handles. */
+const dragKey = '$drag'
+
+/** The drag code, loaded only when a table has `reorder`, see docs/development.md#bundle-budget. */
+const Reordering = lazy(() => import('./TableReorder'))
 
 /** The class of the sideways-scrolling region, which Ant Design's `classNames.content` puts on its element. */
 const scrollClass = 'axis-table-scroll'
@@ -223,7 +243,7 @@ const foldFrom = 4
 /**
  * The one table of the platform, see docs/reference/tables.md#tables. It draws the toolbar in its fixed
  * order, with the Columns button after Search and Filter for a view that turns it on, then the Views button for a view with `saved`, then Refresh, and on the right the secondary actions and the main action last, the columns by their kind, rows and a header of the `tableRow` size, the row actions, which a row
- * folds into one "…" menu from four on, or below 992 px from two on, the row checkboxes and the selection bar of the bulk actions, the paging, the columns that move under their row and then the sideways scrolling when the page is narrower than the columns, and the em
+ * folds into one "…" menu from four on, or below 992 px from two on, the drag handles at the start of each row of a table with `reorder`, the row checkboxes and the selection bar of the bulk actions, the paging, the columns that move under their row and then the sideways scrolling when the page is narrower than the columns, and the em
  * dash for an empty cell.
  */
 export function AxisTable<T extends object>({
@@ -247,6 +267,7 @@ export function AxisTable<T extends object>({
   blankRow,
   details,
   rowsIn,
+  reorder,
   rowAttributes,
   testId,
 }: AxisTableProps<T>) {
@@ -313,7 +334,8 @@ export function AxisTable<T extends object>({
       const available = root.clientWidth
       // The checkbox column is there only with a bulk action, and then it is as wide as the theme gives it.
       const selection = bulk ? selectionWidth : 0
-      const others = selection + (heads.get(actionsKey)?.offsetWidth ?? 0)
+      const dragWidth = heads.get(dragKey)?.offsetWidth ?? 0
+      const others = selection + dragWidth + (heads.get(actionsKey)?.offsetWidth ?? 0)
       const drawn = shown.reduce((sum, column) => sum + (heads.get(column.key)?.offsetWidth ?? 0), others)
       const widths = naturalWidths.current
       const sizes = shown.map((column) => {
@@ -333,7 +355,7 @@ export function AxisTable<T extends object>({
       const next = {
         moved,
         scrolls,
-        lineWidth: Math.max(0, available - selection - 2 * cellPadding - (foldable ? foldIndent : 0)),
+        lineWidth: Math.max(0, available - selection - dragWidth - 2 * cellPadding - (foldable ? foldIndent : 0)),
       }
       setRoom((current) =>
         current.scrolls === next.scrolls &&
@@ -539,6 +561,20 @@ export function AxisTable<T extends object>({
         }
       },
     )
+  // The rows reorder only while the view shows them all, in the list's order, so a search or a filter turns the handles off.
+  const reorderOff = Boolean(query?.search) || query?.filter !== undefined
+  if (reorder) {
+    const cell = { style: { width: fitContent, whiteSpace: 'nowrap', ...line } satisfies CSSProperties }
+    antColumns.unshift({
+      key: dragKey,
+      // A header without text fails the accessibility check, so the column is named for screen readers only.
+      title: <span style={visuallyHidden}>{t('shell.table.dragToReorder')}</span>,
+      ...(room.scrolls ? { fixed: 'start' as const } : {}),
+      onHeaderCell: () => ({ ...cell, 'data-column-key': dragKey }),
+      onCell: () => ({ style: { ...cell.style, ...staysRoom } }),
+      render: () => <ReorderHandle off={reorderOff} />,
+    })
+  }
   if (rowActions && rowActions.configured > 0) {
     const cell = { style: { width: fitContent, whiteSpace: 'nowrap', ...line } satisfies CSSProperties }
     antColumns.push({
@@ -629,6 +665,62 @@ export function AxisTable<T extends object>({
       view.onChange({ ...query, columns: next })
     }
   }
+  const rowsByKey = new Map((reorder ? (dataSource ?? []) : []).map((row) => [rowKey(row), row]))
+  /** The table, with the body components that make its rows sortable when it reorders them. */
+  const renderTable = (components?: TableProps<T>['components']) => (
+    <ConfigProvider theme={theme}>
+      <Table<T>
+        rowKey={rowKey}
+        rowSelection={
+          bulk
+            ? {
+                selectedRowKeys: selected.map(rowKey),
+                onChange: (keys) => setSelectedKeys(keys),
+                getCheckboxProps: () => ({ 'aria-label': t('shell.table.selectRow') }),
+                columnWidth: selectionWidth,
+                fixed: room.scrolls,
+                onCell: () => ({ style: staysRoom }),
+              }
+            : undefined
+        }
+        columns={antColumns}
+        expandable={
+          details
+            ? {
+                expandedRowKeys: openRows,
+                expandedRowRender: (row) => (
+                  <div style={{ padding: `${tokens.spacing.xs}px ${cellPadding}px` }}>{details(row)}</div>
+                ),
+                rowExpandable: (row) => details(row) != null,
+                showExpandColumn: false,
+              }
+            : undefined
+        }
+        showHeader={!headless}
+        // The table moves columns under their row first. Only what stays still and does not fit scrolls sideways.
+        scroll={{ x: true }}
+        classNames={{ content: scrollClass }}
+        // Ant Design otherwise switches to a fixed layout once a column is fixed.
+        tableLayout="auto"
+        dataSource={tableRows as T[] | undefined}
+        loading={loading}
+        // The table gives the space that EmptyState no longer keeps, so an empty table keeps its height.
+        locale={{
+          emptyText: (
+            <div style={{ padding: `${tokens.spacing.xl}px ${tokens.spacing.xs}px` }}>
+              <EmptyState text={emptyText} />
+            </div>
+          ),
+        }}
+        // Ant Design pages the rows it is given, which here include open group rows, so a table with them draws its pager below.
+        pagination={paging && !grouped ? pagerProps : false}
+        components={components}
+        onRow={rowAttributes}
+        onChange={view ? onViewChange : onChange}
+        styles={{ header: { row }, body: { row } }}
+      />
+    </ConfigProvider>
+  )
   return (
     <Flex ref={tableRef} vertical gap="middle" aria-busy={loading} data-testid={testId}>
       {hasToolbar && (
@@ -712,57 +804,22 @@ export function AxisTable<T extends object>({
               ))}
             </Flex>
           )}
-          <ConfigProvider theme={theme}>
-            <Table<T>
-              rowKey={rowKey}
-              rowSelection={
-                bulk
-                  ? {
-                      selectedRowKeys: selected.map(rowKey),
-                      onChange: (keys) => setSelectedKeys(keys),
-                      getCheckboxProps: () => ({ 'aria-label': t('shell.table.selectRow') }),
-                      columnWidth: selectionWidth,
-                      fixed: room.scrolls,
-                      onCell: () => ({ style: staysRoom }),
-                    }
-                  : undefined
-              }
-              columns={antColumns}
-              expandable={
-                details
-                  ? {
-                      expandedRowKeys: openRows,
-                      expandedRowRender: (row) => (
-                        <div style={{ padding: `${tokens.spacing.xs}px ${cellPadding}px` }}>{details(row)}</div>
-                      ),
-                      rowExpandable: (row) => details(row) != null,
-                      showExpandColumn: false,
-                    }
-                  : undefined
-              }
-              showHeader={!headless}
-              // The table moves columns under their row first. Only what stays still and does not fit scrolls sideways.
-              scroll={{ x: true }}
-              classNames={{ content: scrollClass }}
-              // Ant Design otherwise switches to a fixed layout once a column is fixed.
-              tableLayout="auto"
-              dataSource={tableRows as T[] | undefined}
-              loading={loading}
-              // The table gives the space that EmptyState no longer keeps, so an empty table keeps its height.
-              locale={{
-                emptyText: (
-                  <div style={{ padding: `${tokens.spacing.xl}px ${tokens.spacing.xs}px` }}>
-                    <EmptyState text={emptyText} />
-                  </div>
-                ),
-              }}
-              // Ant Design pages the rows it is given, which here include open group rows, so a table with them draws its pager below.
-              pagination={paging && !grouped ? pagerProps : false}
-              onRow={rowAttributes}
-              onChange={view ? onViewChange : onChange}
-              styles={{ header: { row }, body: { row } }}
-            />
-          </ConfigProvider>
+          {reorder && dataSource ? (
+            // Until the drag code has loaded, the rows show plain and the handles are off.
+            <Suspense fallback={renderTable()}>
+              <Reordering
+                all={dataSource.map(rowKey)}
+                page={(tableRows ?? []).map(rowKey)}
+                nameOf={(key) => reorder.nameOf(rowsByKey.get(key)!)}
+                onReorder={(keys) => reorder.onReorder(keys.map((key) => rowsByKey.get(key)!))}
+                disabled={reorderOff}
+              >
+                {renderTable}
+              </Reordering>
+            </Suspense>
+          ) : (
+            renderTable()
+          )}
           {grouped && pagerProps && (
             <Flex justify="flex-end">
               <Pagination {...pagerProps} onChange={onPage} />

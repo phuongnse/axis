@@ -193,13 +193,14 @@ be kept right.
 - **A row's details**. A row with more to show than its columns, such as a call's attempt, folds open to
   its details from a fold in its first cell, drawn as a group row's fold, named "Show the details" or "Hide the details"
   while open, with no column of its own. `AxisTable`'s `details` and its group rows open a row one way.
-- **Reordering by dragging** _(planned, #5049)_. A table whose rows have an order that means something takes `reorder` in
+- **Reordering by dragging**. A table whose rows have an order that means something takes `reorder` in
   `AxisTable`, on `@dnd-kit/sortable`. Each row starts with a handle named Drag to reorder, and the rows between make
   room while a row is dragged. The keyboard uses the same handle: Space picks the row up, the arrow keys move it, Space
   drops it and Escape cancels. Move up and Move down stay among the row's actions, as icon buttons, as the way to move a row without a drag.
   While a search or a filter hides rows, the handles are off, with the tooltip "Clear the search and the filter to
   reorder", as the rows shown are then not the list's order. What a screen reader hears names the item and its new
-  place, in the page's language. A form's child collection rows take the same.
+  place, in the page's language.
+- **A child collection's rows reorder the same way** _(planned for M42)_. See [child collections](form-widget.md#child-collections).
 
 The reasons for the table standard are in [D151](../decisions/d151-tables-whose-rows-grow-have-the-full-toolbar-and-a-view-is-a-filter-kept-in-the-address.md),
 and the reasons for each person's columns and saved views are in [D153](../decisions/d153-a-persons-table-views-and-columns-are-kept-on-the-server-and-the-address-still-wins.md),

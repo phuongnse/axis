@@ -253,7 +253,7 @@ These rules hold for every Ant Design form in the SPA and in the identity provid
 - **AxisFieldGroup's required, fold and heading**. `AxisFieldGroup` takes `required`, which draws the shared required mark
   after its title. It takes `fold`, which its caller holds, as a section's fold does: a fold button sits before the title,
   and a closed group draws none of its fields. It takes `heading`, which is drawn in the title's place,
-  such as "Search and privacy · Off" for a folded group. The title stays the group's name, hidden from the eye.
+  such as "Search and privacy, off" for a folded group. The title stays the group's name, hidden from the eye.
 - **One way to the first error**. A refused action that submits what a person typed, such as Save, Add, Done or Next,
   moves the focus to the first box in error and scrolls it into view. `AxisForm` sets
   `scrollToFirstError={{ focus: true }}`, as the form widget and the filter bar do, and a Vitest check refuses a form

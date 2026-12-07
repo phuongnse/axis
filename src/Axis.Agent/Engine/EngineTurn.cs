@@ -20,10 +20,13 @@ namespace Axis.Agent.Engine;
 /// with no retry, because the revision and not the claim fences the document. Any other failure after the claim leaves it to lapse, as the old loop does. A request is
 /// not claimed when its <c>wait</c> has not come due. That is also how a usage limit pauses a request: a runner <c>limit</c> goes to the engine in <c>actionFinished</c>, with the
 /// step written as <c>limited</c>, and the engine asks for a <c>wait</c> until the reset, see <c>docs/reference/authoring-request-engine.md#what-the-engine-adds</c>. The
-/// first turn at the reset sends <c>tick</c> and carries on. Axis sends no <c>held</c> or <c>released</c>, which hold a whole request for a person. A commit finishes an action before the claim is freed, so an action that is still started when a turn lists the
+/// first turn at the reset sends <c>tick</c> and carries on. Axis never holds a request for a person, so it sends <c>held</c> and <c>released</c> only to ask the engine for the action of a moved request, see below. A commit finishes an action before the claim is freed, so an action that is still started when a turn lists the
 /// request, which has no live claim, lost its lease. The turn then sends <c>actionLost</c>, writes the step of the action as <c>interrupted</c> and carries out the action
 /// that the engine asks for next, in the same claim. An author whose sign-in ended, see <c>docs/reference/authoring-requests.md#acting-for-the-author</c>, stops the request:
 /// the turn sends <c>stopped</c> with <c>tokenEnded</c> and writes the step as <c>tokenEnded</c>, and the commit ends the request <c>failed</c> and erases its refresh token.
+/// Before its first turn for a tenant, the turn runs <see cref="OpenRequestMove"/>, see <c>docs/reference/authoring-request-engine.md#moving-open-requests</c>. It does so once per process:
+/// a move that throws fails the turn of that tenant, which is logged once, and the next turn moves again. A moved document holds no pending action, so the sweep also offers a
+/// document that <see cref="AwaitsFirstEvent"/>, and the claim sends it the event that makes the engine ask for the action of its state, in one commit, before anything else.
 /// A request that the publisher accepted is settled first, before the sweep, and the settle is the turn's one claim: it runs no model session and the engine's fair share has nothing
 /// to weigh, because the publisher did the work. The document of such a request is still <c>ready</c> or <c>accepting</c>, see <see cref="AuthoringRequestStore.ListAcceptedOnEngineAsync"/>.
 /// For the author's accept the turn sends <c>changeApproved</c> by the author, see <see cref="EngineEvents.ChangeApproved"/>, and for each accept, the author's or the agent's whose
@@ -42,6 +45,7 @@ public sealed partial class EngineTurn
     private readonly AuthoringLoopOptions _options;
     private readonly AiSettings _settings;
     private readonly TimeProvider _time;
+    private readonly OpenRequestMove? _move;
     private readonly ILogger<EngineTurn> _logger;
 
     internal EngineTurn(
@@ -54,6 +58,7 @@ public sealed partial class EngineTurn
         AuthoringLoopOptions options,
         AiSettings settings,
         TimeProvider time,
+        OpenRequestMove? move,
         ILogger<EngineTurn> logger)
     {
         _store = store;
@@ -65,6 +70,7 @@ public sealed partial class EngineTurn
         _options = options;
         _settings = settings;
         _time = time;
+        _move = move;
         _logger = logger;
     }
 
@@ -73,6 +79,13 @@ public sealed partial class EngineTurn
 
     // Actions that show a person something and stay pending beside the action that moves the request on.
     private static readonly string[] _notices = ["show", "needPerson"];
+
+    // The tenants whose open requests this process moved onto the engine, see docs/reference/authoring-request-engine.md#moving-open-requests. A tenant whose move threw is
+    // not in it, so the next turn moves again.
+    private readonly ConcurrentDictionary<string, bool> _moved = new(StringComparer.Ordinal);
+
+    // The reason of the hold that a moved request is put on and taken off, and what a moved request that is ready asks the engine for.
+    private const string MovedReason = "moved";
 
     // The last failure logged for each tenant, so a tenant that fails in every turn is logged once until it changes or recovers.
     private readonly ConcurrentDictionary<string, string> _failures = new(StringComparer.Ordinal);
@@ -86,6 +99,13 @@ public sealed partial class EngineTurn
         AuthoringRequestClaimedOnEngine? claimed;
         try
         {
+            if (_move is not null && !_moved.ContainsKey(tenantId))
+            {
+                var (moved, failed) = await _move.MoveAsync(tenantId, cancellationToken);
+                _moved[tenantId] = true;
+                LogMoved(tenantId, moved, failed);
+            }
+
             // A request that the publisher accepted is settled before the sweep, and the settle is the turn's one claim, see SettleAcceptedAsync.
             if (await SettleAcceptedAsync(tenantId, claimedBy, cancellationToken))
             {
@@ -143,7 +163,7 @@ public sealed partial class EngineTurn
         var items = new JsonArray();
         foreach (var listed in await _store.ListOnEngineAsync(tenantId, cancellationToken))
         {
-            if (JsonNode.Parse(listed.Document) is JsonObject document && (NextAction(document, now) is not null || LostAction(document) is not null))
+            if (JsonNode.Parse(listed.Document) is JsonObject document && (NextAction(document, now) is not null || LostAction(document) is not null || AwaitsFirstEvent(document)))
             {
                 items.Add(new JsonObject
                 {
@@ -183,15 +203,20 @@ public sealed partial class EngineTurn
         var policies = EnginePolicies.Step(_settings.Engine, claimed.ApplicationAllowsAutoAccept, claimed.RequestAsksAutoAccept);
         try
         {
-            // Sends the event, and commits the engine's next document with the step rows, and with the plan and title of a plan session. It answers false, and changes
+            // Sends the events in order, and commits the engine's next document with the step rows, and with the plan and title of a plan session. It answers false, and changes
             // nothing, when the revision moved on.
-            async Task<bool> SendAsync(JsonObject @event, IReadOnlyList<EngineStepRow>? steps = null, string? plan = null, string? title = null)
+            async Task<bool> SendEventsAsync(IReadOnlyList<JsonObject> events, IReadOnlyList<EngineStepRow>? steps = null, string? plan = null, string? title = null)
             {
                 steps ??= [];
-                var answer = await _engine.StepAsync(
-                    new JsonObject { ["state"] = state.DeepClone(), ["event"] = @event, ["policies"] = policies.DeepClone() },
-                    cancellationToken);
-                var next = answer["state"] as JsonObject ?? throw new EngineCallException("step", "The engine's 'step' call failed: the answer holds no state.");
+                var next = state;
+                foreach (var @event in events)
+                {
+                    var answer = await _engine.StepAsync(
+                        new JsonObject { ["state"] = next.DeepClone(), ["event"] = @event, ["policies"] = policies.DeepClone() },
+                        cancellationToken);
+                    next = answer["state"] as JsonObject ?? throw new EngineCallException("step", "The engine's 'step' call failed: the answer holds no state.");
+                }
+
                 if (steps.Count == 0 && plan is null && JsonNode.DeepEquals(next, state))
                 {
                     return true;
@@ -206,6 +231,9 @@ public sealed partial class EngineTurn
                 revision++;
                 return true;
             }
+
+            Task<bool> SendAsync(JsonObject @event, IReadOnlyList<EngineStepRow>? steps = null, string? plan = null, string? title = null) =>
+                SendEventsAsync([@event], steps, plan, title);
 
             // Settles the request that the publisher accepted: the engine's document ends accepted too, and the turn never calls accept_draft again, because the draft is
             // accepted already, see docs/reference/authoring-requests.md#accepting. The accept is the author's, which the document holds as a needPerson, or the agent's own, whose
@@ -273,6 +301,14 @@ public sealed partial class EngineTurn
             if (request.State == "accepted")
             {
                 return await SettleAsync();
+            }
+
+            // A request that was moved onto the engine has never been answered, so nothing is pending and the engine asks for nothing. One commit gives the engine the event that
+            // makes it ask for the action of the state the request stopped in, see docs/reference/authoring-request-engine.md#moving-open-requests.
+            if (AwaitsFirstEvent(state) && !await SendEventsAsync(FirstEvents(request.Id, state, _time.GetUtcNow())))
+            {
+                await StopAsync(tenantId, request.Id, claimedBy, cancellationToken);
+                return true;
             }
 
             // The claim was free, so a started action lost its lease, see docs/reference/authoring-request-engine.md#events. The engine's answer holds the action again, with
@@ -449,6 +485,33 @@ public sealed partial class EngineTurn
         return next is not null && _carried.Contains(TextOf(next, "kind"), StringComparer.Ordinal) && TextOf(next, "id") is not null && IsStarted(next) ? next : null;
     }
 
+    /// <summary>
+    /// Whether the document is one that the engine has never answered and that waits for nothing: its <c>revision</c> is 1, it records no event, no action but a notice is
+    /// pending, and it holds no wait and no <c>attention</c>, which is what <see cref="EngineStateDocument.FromRequest"/> writes for a request that carries on by itself, see
+    /// <c>docs/reference/authoring-request-engine.md#moving-open-requests</c>. A document that the engine answered, or that waits for a person or a time, is never one, so a
+    /// request that the engine leaves idle on purpose, such as a split one, is not claimed again and again.
+    /// </summary>
+    internal static bool AwaitsFirstEvent(JsonObject document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        return document["revision"] is JsonValue revision && revision.TryGetValue<int>(out var number) && number == 1
+            && document["recentEvents"] is JsonArray { Count: 0 }
+            && document["waits"] is JsonArray { Count: 0 }
+            && document["attention"] is null
+            && document["pending"] is JsonArray pending
+            && pending.OfType<JsonObject>().All(action => _notices.Contains(TextOf(action, "kind"), StringComparer.Ordinal))
+            && TextOf(document, "state") is "planning" or "working" or "checking" or "reviewing" or "fixing" or "ready";
+    }
+
+    // The events that make the engine ask for the next action of a document that awaits its first event. The probe of the pinned engine found one way for each state:
+    // a hold and its release make it ask for the action of the state it is in, which it does for planning, working, checking, reviewing and fixing. A ready request
+    // that asked for auto-accept holds no action that a release asks for, so the turn asks for its review, which checks the draft again and ends in the accept.
+    private static IReadOnlyList<JsonObject> FirstEvents(Guid id, JsonObject document, DateTimeOffset at) =>
+        TextOf(document, "state") == "ready"
+            ? [EngineEvents.Requested(id, "review", MovedReason, at)]
+            : [EngineEvents.Held(id, MovedReason, at), EngineEvents.Released(id, MovedReason, at)];
+
     // The first pending accept, which the engine asks for once its change is approved. The engine's refusal of an accept leaves none.
     private static JsonObject? PendingAccept(JsonObject document) =>
         (document["pending"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(pending => TextOf(pending, "kind") == "accept" && TextOf(pending, "id") is not null);
@@ -478,6 +541,9 @@ public sealed partial class EngineTurn
 
     [LoggerMessage(LogLevel.Error, "Running the engine turn of tenant {TenantId} failed. {Cause}")]
     private partial void LogTenantFailed(string tenantId, string cause);
+
+    [LoggerMessage(LogLevel.Information, "Moved the open requests of tenant {TenantId} onto the engine: {Moved} moved, {Failed} failed.")]
+    private partial void LogMoved(string tenantId, int moved, int failed);
 
     [LoggerMessage(LogLevel.Information, "The engine state document of authoring request {RequestId} moved on, so the turn stops and frees the claim.")]
     private partial void LogRevisionMoved(Guid requestId);

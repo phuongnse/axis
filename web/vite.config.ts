@@ -26,7 +26,8 @@ export default defineConfig({
     assetsInlineLimit: (file: string) => (/\.woff2?$/.test(file) ? false : undefined),
     rolldownOptions: {
       output: {
-        // Both designers share the drag and drop library. It loads with the first Design tab, never with the main bundle.
+        // The designers and a table's reordering share the drag and drop library. It loads with the first Design tab or the first
+        // table with `reorder`, never with the main bundle.
         // The graph layout library elkjs loads with the first process graph or contract lifecycle a page draws.
         codeSplitting: {
           includeDependenciesRecursively: false,
