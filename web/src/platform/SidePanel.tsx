@@ -111,8 +111,10 @@ export function SidePanel({
                 {line !== undefined && <span style={{ color: colour.textMuted }}>{line}</span>}
               </Flex>
               {onClose !== undefined && (
+                // `disabled={false}` keeps it on in a read-only page, whose ConfigProvider turns off every other button.
                 <AxisButton
                   role="subtle"
+                  disabled={false}
                   nameKey={closeNameKey}
                   icon={<CloseOutlined />}
                   data-testid={closeTestId}

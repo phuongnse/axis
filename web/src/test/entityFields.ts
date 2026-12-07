@@ -26,7 +26,7 @@ async function entityFieldRow(index: number): Promise<HTMLElement> {
  * shows a button, and any other field shows a link to its drawer. The row's first cell holds the drag handle, so the
  * name is found by its mark.
  */
-function entityFieldLink(row: HTMLElement): HTMLElement {
+export function entityFieldLink(row: HTMLElement): HTMLElement {
   return row.querySelector<HTMLElement>('[data-field-name] :is(a, button)')!
 }
 
