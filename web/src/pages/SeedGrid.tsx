@@ -6,7 +6,6 @@ import { AxisTable, type AxisColumn } from '../platform/AxisTable'
 import { SectionPart } from '../platform/SectionParts'
 import { parseNumberText, seedColumns, seedValuePointer, type SeedField } from '../platform/seedValues'
 import type { FieldMetadata } from '../platform/site'
-import { recordPageSize } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { useTableView } from '../platform/useTableView'
 import { newUuid } from '../platform/uuid'
@@ -79,9 +78,6 @@ function NumberCell({ field, value, problem, onChange, id, 'aria-describedby': d
   )
 }
 
-/** The seed grid keeps no data source parameter in the address, only its view. */
-const noParameters: string[] = []
-
 /** Joins the columns of the view into one text that tells whether they changed. A name never holds these. */
 const nameSeparator = '\u0000'
 const typeSeparator = '\u0001'
@@ -90,10 +86,11 @@ const typeSeparator = '\u0001'
  * The fields of the view: the Id, then the columns that `signature` lists as a name and a type each. A signature keeps
  * the list the same between draws, as `useTableView` needs.
  */
-function viewFieldsOf(signature: string): Pick<FieldMetadata, 'name' | 'type'>[] {
+function viewFieldsOf(signature: string, hasLayer: boolean): Pick<FieldMetadata, 'name' | 'type'>[] {
   const columns = signature === '' ? [] : signature.split(nameSeparator)
   return [
     { name: 'id', type: 'text' },
+    ...(hasLayer ? [{ name: 'layer', type: 'text' as const }] : []),
     ...columns.map((column) => {
       const [name, type] = column.split(typeSeparator)
       return { name, type: type as FieldMetadata['type'] }
@@ -246,8 +243,10 @@ export function SeedGrid({
   const signature = seedColumns(fields)
     .map((field) => `${field.name}${typeSeparator}${field.type}`)
     .join(nameSeparator)
-  const viewFields = useMemo(() => viewFieldsOf(signature), [signature])
-  const { view, setView } = useTableView(viewFields, recordPageSize, noParameters, false, true, false, 'records.')
+  const hasLayer = layer !== undefined
+  const viewFields = useMemo(() => viewFieldsOf(signature, hasLayer), [signature, hasLayer])
+  // Proposed: Seed records is a growing draft table with full view controls (Search, Filter, Columns; no pager while editing), see #5698.
+  const { view, setView } = useTableView(viewFields, { prefix: 'records.' })
   const list = Array.isArray(records) ? records : []
   const rows: Row[] = list.map((record, index) => ({
     index,
@@ -283,6 +282,7 @@ export function SeedGrid({
                 key: 'id',
                 kind: 'fixed',
                 title: t('shell.studio.seed.recordId'),
+                searchText: (row) => display(row.id),
                 filter: { kind: 'text', value: (row) => display(row.id) || null },
                 render: (_, row) => <Typography.Text code>{display(row.id)}</Typography.Text>,
               },
@@ -301,6 +301,8 @@ export function SeedGrid({
                 key: field.name,
                 kind: isTextLike(field) ? 'freeText' : 'fixed',
                 title: field.name,
+                searchText: (row) =>
+                  display(Object.hasOwn(row.values, field.name) ? row.values[field.name] : undefined),
                 filter: seedFilter(field, t('shell.table.yes'), t('shell.table.no')),
                 render: (_, row) => {
                   const pointer = seedValuePointer(row.index, field.name)

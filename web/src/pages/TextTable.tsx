@@ -6,7 +6,7 @@ import { AxisTable, type AxisColumn } from '../platform/AxisTable'
 import { focusFirstError } from '../platform/focusFirstError'
 import { escapePointerSegment } from '../platform/jsonPatch'
 import { StatusTag } from '../platform/StatusTag'
-import { recordPageSize } from '../platform/tableQuery'
+import { tablePageSizes } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { useTableView } from '../platform/useTableView'
 import { LayerMarkTag, type DesignerLayer } from './LayerMarkViews'
@@ -68,14 +68,17 @@ export function TextTable({
   const keys = [...new Set(columns.flatMap((column) => Object.keys(column.texts)))].sort()
   // One text field for the key and one for each locale's column. The ids are joined so that the fields stay stable between renders.
   const ids = columns.map((column) => column.id).join('\n')
+  const hasLayer = layer !== undefined
   const fields = useMemo(
     () => [
       { name: 'key', type: 'text' as const },
+      ...(hasLayer ? [{ name: 'layer', type: 'text' as const }] : []),
       ...(ids === '' ? [] : ids.split('\n')).map((name) => ({ name, type: 'text' as const })),
     ],
-    [ids],
+    [hasLayer, ids],
   )
-  const { view, setView, saved } = useTableView(fields, recordPageSize, [], true, true, false, '', tableKey)
+  // Proposed: growing table with full view controls (Search, Filter, Columns, Views, Sort, Paging), see #5698.
+  const { view, setView, saved } = useTableView(fields, { tableKey })
 
   // The reason a key cannot be added, or undefined when it can.
   function keyProblem(key: string): string | undefined {
@@ -123,7 +126,7 @@ export function TextTable({
         testId="studio-text-table"
         rowKey={(row) => row.key}
         dataSource={keys.map((key) => ({ key }))}
-        view={{ query: view, onChange: setView, saved }}
+        view={{ query: view, onChange: setView, saved, pageSizes: tablePageSizes() }}
         emptyText={t('shell.table.empty')}
         rowAttributes={(row) =>
           ({ 'data-testid': 'studio-text-row', 'data-key': row.key }) as HTMLAttributes<HTMLElement>
@@ -134,6 +137,7 @@ export function TextTable({
             kind: 'fixed',
             title: t('shell.studio.texts.key'),
             searchText: (row) => row.key,
+            sortValue: (row) => row.key,
             filter: { kind: 'text', value: (row) => row.key },
             render: (_, row) => <Typography.Text code>{row.key}</Typography.Text>,
           },

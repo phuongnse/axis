@@ -14,7 +14,7 @@ import {
 } from './inspection'
 import { ReasonDialog } from './ReasonDialog'
 import { SectionPart } from './SectionParts'
-import { recordPageSize, recordQuery } from './tableQuery'
+import { recordQuery, tablePageSizes } from './tableQuery'
 import { useText } from './texts'
 import { useTableView } from './useTableView'
 
@@ -48,29 +48,15 @@ const deadLetterFields = [
   { name: 'lastError', type: 'text' },
   { name: 'createdAt', type: 'date' },
 ] as const
-// The list has no parameter of its own. A stable empty array keeps useTableView from recomputing on each render.
-const noParameters: readonly string[] = []
 
 /**
- * Lists the open dead letters of a process, newest first, under the instance list. The table has Filter on Kind,
- * Attempts, Last error and Created and a pager, and the server applies the filter. The view lives in the address
- * under the `deadLetters.` prefix, because the instance list keeps the plain names, see
- * docs/reference/process-inspector-widget.md#dead-letters and docs/reference/tables.md#tables. A row has a
- * button for each command the server lists in the item's `commands`, and the widget never decides who may take one.
- * A button opens the reason dialog, and a success reads the list again. A failure, a 403 included, shows an error in
- * this section only.
+ * Lists the open dead letters of a process, newest first, under the instance list.
+ * Proposed: growing table with full view controls (Search, Filter, Columns, Sort, Paging and Refresh) kept in the
+ * address under the `deadLetters.` prefix, matching `ConsoleDeadLetters`, see #5698.
  */
 export function DeadLetterList({ deadLettersPath, locale }: DeadLetterListProps) {
   const t = useText()
-  const { view, setView } = useTableView(
-    deadLetterFields,
-    recordPageSize,
-    noParameters,
-    false,
-    true,
-    false,
-    'deadLetters.',
-  )
+  const { view, setView } = useTableView(deadLetterFields, { prefix: 'deadLetters.' })
   const [reload, setReload] = useState(0)
   const [open, setOpen] = useState<OpenCommand>()
   const [load, setLoad] = useState<LoadState>({ failed: false })
@@ -118,6 +104,7 @@ export function DeadLetterList({ deadLettersPath, locale }: DeadLetterListProps)
         key: 'kind',
         kind: 'fixed',
         title: t('shell.inspector.deadLetters.kind'),
+        sorter: true,
         filter: { kind: 'text' },
         render: (_value, item) => item.kind,
       },
@@ -125,6 +112,7 @@ export function DeadLetterList({ deadLettersPath, locale }: DeadLetterListProps)
         key: 'attempts',
         kind: 'fixed',
         title: t('shell.inspector.deadLetters.attempts'),
+        sorter: true,
         filter: { kind: 'number' },
         render: (_value, item) => item.attempts,
       },
@@ -132,6 +120,7 @@ export function DeadLetterList({ deadLettersPath, locale }: DeadLetterListProps)
         key: 'lastError',
         kind: 'freeText',
         title: t('shell.inspector.deadLetters.lastError'),
+        sorter: true,
         filter: { kind: 'text' },
         render: (_value, item) => item.lastError,
       },
@@ -139,6 +128,7 @@ export function DeadLetterList({ deadLettersPath, locale }: DeadLetterListProps)
         key: 'createdAt',
         kind: 'fixed',
         title: t('shell.inspector.deadLetters.createdAt'),
+        sorter: true,
         filter: { kind: 'date' },
         render: (_value, item) => formatValue(createdAtField, item.createdAt, {}, { locale, text: t }),
       },
@@ -162,7 +152,14 @@ export function DeadLetterList({ deadLettersPath, locale }: DeadLetterListProps)
             dataSource={load.page?.items}
             loading={loading}
             emptyText={t('shell.inspector.deadLetters.empty')}
-            view={{ query: view, onChange: setView, total: load.page?.totalCount ?? 0 }}
+            view={{
+              query: view,
+              onChange: setView,
+              total: load.page?.totalCount ?? 0,
+              pageSizes: tablePageSizes(),
+              search: true,
+            }}
+            toolbar={{ onRefresh: () => setReload((count) => count + 1) }}
             rowActions={{
               configured: deadLetterCommands.length,
               actions: (item) => deadLetterActions(item, (command) => setOpen({ command, item }), 'inspector'),

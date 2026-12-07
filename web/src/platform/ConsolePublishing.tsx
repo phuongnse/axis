@@ -16,7 +16,7 @@ import { ReleasePublisher } from './ReleasePublisher'
 import { SectionPart } from './SectionParts'
 import { StatusTag, type StatusTone } from './StatusTag'
 import { studioReleaseAddress } from './studioAddress'
-import { recordPageSize, recordQuery, tablePageSizes } from './tableQuery'
+import { recordQuery, tablePageSizes } from './tableQuery'
 import { useText } from './texts'
 import { useTableView } from './useTableView'
 
@@ -53,8 +53,6 @@ const requestFields = [
   { name: 'requestedAt', type: 'date' },
   { name: 'finishedAt', type: 'date' },
 ] as const
-// The view has no parameters of its own. A stable empty array keeps useTableView from recomputing on each render.
-const noParameters: readonly string[] = []
 const requestKinds: ConsolePublishRequest['kind'][] = ['validate', 'publish', 'activate', 'test', 'accept']
 const requestTargets: ConsolePublishRequest['target'][] = ['tenant', 'preview']
 const requestStatuses: ConsolePublishRequest['status'][] = ['queued', 'running', 'succeeded', 'failed']
@@ -76,16 +74,10 @@ export function ConsolePublishing({ applications, locale }: ConsolePublishingPro
   const t = useText()
   const [application, setApplication] = useState<string | undefined>(applications[0]?.id)
   const me = useCurrentUser()
-  const { view, setView, saved } = useTableView(
-    requestFields,
-    recordPageSize,
-    noParameters,
-    true,
-    true,
-    true,
-    'publishRequests.',
-    'console.publishRequests',
-  )
+  const { view, setView, saved } = useTableView(requestFields, {
+    prefix: 'publishRequests.',
+    tableKey: 'console.publishRequests',
+  })
   const query = recordQuery(view)
   const [reload, setReload] = useState(0)
   const [load, setLoad] = useState<LoadState>({ failed: false })

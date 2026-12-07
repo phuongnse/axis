@@ -18,7 +18,7 @@ import { EmptyDash } from '../platform/EmptyValue'
 import { PageLayout } from '../platform/PageLayout'
 import { StatusTag } from '../platform/StatusTag'
 import { useText } from '../platform/texts'
-import { recordPageSize, recordQuery, tablePageSizes } from '../platform/tableQuery'
+import { recordQuery, tablePageSizes } from '../platform/tableQuery'
 import { formatQuotaAmount } from '../platform/tenantUsage'
 import { useTableView } from '../platform/useTableView'
 import { usePlatform } from './context'
@@ -42,8 +42,6 @@ const tenantFields = [
   { name: 'emailsPerDay', type: 'integer' },
   { name: 'newestArchiveAt', type: 'date' },
 ] as const
-// The tenant table has no parameters of its own. A stable empty array keeps useTableView from recomputing on each render.
-const noParameters: readonly string[] = []
 
 /** An archive older than this is stale, see `docs/reference/cell-console.md#views`. The daily run leaves two hours of slack. */
 const staleArchiveMs = 26 * 60 * 60 * 1000
@@ -60,7 +58,7 @@ export function CellTenantsPage() {
   const t = useText()
   const { onRefused } = useCellConsole()
   const { locale } = usePlatform().current
-  const { view, setView } = useTableView(tenantFields, recordPageSize, noParameters, true, true, true)
+  const { view, setView } = useTableView(tenantFields)
   const query = recordQuery(view)
   const [tenants, setTenants] = useState<CellTenantPage | 'failed'>()
   const [creating, setCreating] = useState(false)

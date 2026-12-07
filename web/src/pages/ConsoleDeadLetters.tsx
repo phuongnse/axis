@@ -19,7 +19,7 @@ import {
 import { ReasonDialog } from '../platform/ReasonDialog'
 import { SectionPart } from '../platform/SectionParts'
 import { StatusTag, type StatusTone } from '../platform/StatusTag'
-import { recordPageSize, recordQuery, tablePageSizes } from '../platform/tableQuery'
+import { recordQuery, tablePageSizes } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { useTableView } from '../platform/useTableView'
 
@@ -49,8 +49,6 @@ const deadLetterFields = [
   { name: 'state', type: 'enum' },
   { name: 'createdAt', type: 'date' },
 ] as const
-// The view has no parameters of its own. A stable empty array keeps useTableView from recomputing on each render.
-const noParameters: readonly string[] = []
 const deadLetterStates = ['open', 'redelivered', 'discarded']
 
 const deadLetterTones: Record<string, StatusTone> = { open: 'attention', redelivered: 'success', discarded: 'muted' }
@@ -67,16 +65,10 @@ const deadLetterTones: Record<string, StatusTone> = { open: 'attention', redeliv
  */
 export function ConsoleDeadLetters({ applications, locale }: ConsoleDeadLettersProps) {
   const t = useText()
-  const { view, setView, saved } = useTableView(
-    deadLetterFields,
-    recordPageSize,
-    noParameters,
-    true,
-    true,
-    true,
-    'deadLetters.',
-    'console.deadLetters',
-  )
+  const { view, setView, saved } = useTableView(deadLetterFields, {
+    prefix: 'deadLetters.',
+    tableKey: 'console.deadLetters',
+  })
   const query = recordQuery(view)
   const [reload, setReload] = useState(0)
   const [open, setOpen] = useState<OpenCommand>()

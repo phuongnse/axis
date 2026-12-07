@@ -22,7 +22,7 @@ import {
   type StudioRevisionList,
 } from '../platform/studio'
 import { useStudioConnection } from '../platform/studioConnection'
-import { recordPageSize, recordQuery, tablePageSizes } from '../platform/tableQuery'
+import { recordQuery, tablePageSizes } from '../platform/tableQuery'
 import { SectionPart, SectionParts } from '../platform/SectionParts'
 import { TermList } from '../platform/TermList'
 import { useText } from '../platform/texts'
@@ -50,8 +50,6 @@ const revisionFields = [
   { name: 'time', type: 'date' },
   { name: 'client', type: 'text' },
 ] as const
-// History has no parameters of its own. A stable empty array keeps useTableView from recomputing on each render.
-const noParameters: readonly string[] = []
 
 /** A time in the UI locale, to the second, as the release list shows its times. */
 function useRevisionTime(): (time: string) => string {
@@ -81,16 +79,7 @@ export function StudioHistory({
   const t = useText()
   const time = useRevisionTime()
   const { generation, lost } = useStudioConnection()
-  const { view, setView, saved } = useTableView(
-    revisionFields,
-    recordPageSize,
-    noParameters,
-    true,
-    true,
-    true,
-    '',
-    `studio.${application}.history`,
-  )
+  const { view, setView, saved } = useTableView(revisionFields, { tableKey: `studio.${application}.history` })
   const query = recordQuery(view)
   const [revisions, setRevisions] = useState<StudioRevisionList | 'failed'>()
   const [reload, setReload] = useState(0)

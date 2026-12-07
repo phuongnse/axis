@@ -5,7 +5,7 @@ import { fetchCellJobs, runCellJobAgain, type CellJob, type CellJobPage } from '
 import { CellJobTable } from '../platform/CellJobTable'
 import { PageLayout } from '../platform/PageLayout'
 import { newIdempotencyKey } from '../platform/processes'
-import { recordPageSize, recordQuery, tablePageSizes } from '../platform/tableQuery'
+import { recordQuery, tablePageSizes } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import { useFollowCellJob } from '../platform/useFollowCellJob'
@@ -23,8 +23,6 @@ const jobFields = [
   { name: 'steps', type: 'text' },
   { name: 'error', type: 'text' },
 ] as const
-// The job table has no parameters of its own. A stable empty array keeps useTableView from recomputing on each render.
-const noParameters: readonly string[] = []
 
 /**
  * The Jobs view of the cell console: the jobs of the cell, newest first unless sorted, with their steps and errors. The server
@@ -40,7 +38,7 @@ export function CellJobsPage() {
   const { size } = useDesignTokens()
   const { locale } = usePlatform().current
   const { onRefused } = useCellConsole()
-  const { view, setView } = useTableView(jobFields, recordPageSize, noParameters, true, true, true)
+  const { view, setView } = useTableView(jobFields)
   const query = recordQuery(view)
   const [jobs, setJobs] = useState<CellJobPage | 'failed'>()
   const [confirming, setConfirming] = useState<CellJob | null>(null)

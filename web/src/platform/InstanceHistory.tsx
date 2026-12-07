@@ -52,15 +52,14 @@ type TimelineRow = { key: string; rows: TimelineRow[] } & (
   | { kind: 'attempt'; attempt: CallAttempt }
 )
 
-// The table filters and sorts the columns that it shows. A stable array keeps useTableView from recomputing on each render.
+// The table filters, sorts and arranges the columns that it shows. A stable array keeps useTableView from recomputing on each render.
 const historyFields = [
   { name: 'step', type: 'text' },
+  { name: 'whatHappened', type: 'text' },
   { name: 'state', type: 'enum' },
   { name: 'startedAt', type: 'date' },
   { name: 'duration', type: 'integer' },
 ] as const
-// The timeline has no parameters of its own. A stable empty array keeps useTableView from recomputing on each render.
-const noParameters: readonly string[] = []
 
 /** When a call began: its first attempt's start, and none yet for a call that has not been sent. */
 const callStart = (call: InstanceCall): string | null => call.attempts[0]?.startedAt ?? null
@@ -186,7 +185,8 @@ export function InstanceHistory({
   const t = useText()
   const { colour } = useDesignTokens()
   const words = useRunWords(instance, runs, stepLabel, locale)
-  const view = useTableView(historyFields, recordPageSize, noParameters, true, true, false, 'history.')
+  // Proposed: growing table with full view controls (Search, Filter, Columns, Sort, Paging, Refresh), see #5698.
+  const view = useTableView(historyFields, { prefix: 'history.' })
   const [resolving, setResolving] = useState<InstanceCall>()
   const rows = useMemo(() => timelineRows(instance, runs), [instance, runs])
   const types = useMemo(

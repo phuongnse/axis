@@ -3,7 +3,7 @@ import { AxisAlert } from '../platform/AxisAlert'
 import { AxisTable, type AxisColumn } from '../platform/AxisTable'
 import { fetchConsoleSchedules, type ConsoleSchedulePage, type ConsoleScheduleItem } from '../platform/console'
 import { SectionPart } from '../platform/SectionParts'
-import { recordPageSize, recordQuery, tablePageSizes } from '../platform/tableQuery'
+import { recordQuery, tablePageSizes } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { useTableView } from '../platform/useTableView'
 
@@ -21,8 +21,6 @@ const scheduleFields = [
   { name: 'lastOccurrenceAt', type: 'date' },
   { name: 'nextOccurrenceAt', type: 'date' },
 ] as const
-// The view has no parameters of its own. A stable empty array keeps useTableView from recomputing on each render.
-const noParameters: readonly string[] = []
 
 /**
  * The Schedules view of the operator console: the schedule triggers of the active release of every application, ordered
@@ -34,16 +32,7 @@ const noParameters: readonly string[] = []
  */
 export function ConsoleSchedules({ locale }: ConsoleSchedulesProps) {
   const t = useText()
-  const { view, setView, saved } = useTableView(
-    scheduleFields,
-    recordPageSize,
-    noParameters,
-    true,
-    true,
-    true,
-    '',
-    'console.schedules',
-  )
+  const { view, setView, saved } = useTableView(scheduleFields, { tableKey: 'console.schedules' })
   const query = recordQuery(view)
   const [schedules, setSchedules] = useState<ConsoleSchedulePage | 'failed'>()
   const [reload, setReload] = useState(0)

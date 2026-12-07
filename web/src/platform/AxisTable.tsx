@@ -98,7 +98,7 @@ export interface AxisTableView {
   total?: number
   /** Whether the table has a search box. A table that holds its rows has one also when a column gives `searchText`. */
   search?: boolean
-  /** Whether the table has the Columns button. */
+  /** Whether the table has the Columns button. Proposed: defaults to `true` when the table has a view and more than one column, see #5698. */
   columns?: boolean
   /** The person's saved views of a table with a key, which `useTableView` gives. The Views button shows when it is set. */
   saved?: TableSavedViews
@@ -308,8 +308,9 @@ export function AxisTable<T extends object>({
     lineWidth: 0,
   })
   const measureRef = useRef<() => void>(() => {})
-  // The first column identifies the row. A table with the Columns button shows the columns of the choice in the view.
-  const arrangeable = view?.columns === true && query !== undefined
+  // The first column identifies the row. Proposed: every growing table with a view and more than one column has the
+  // Columns button unless it explicitly sets `columns: false` (such as `TableWidget` until M42), see #5698.
+  const arrangeable = view !== undefined && view.columns !== false && columns.length > 1 && query !== undefined
   const keys = columns.map((column) => column.key)
   const shown = arrangeable
     ? shownColumns(keys, query.columns).map((key) => columns.find((column) => column.key === key)!)

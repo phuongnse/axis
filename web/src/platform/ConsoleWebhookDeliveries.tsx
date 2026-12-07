@@ -9,7 +9,7 @@ import {
 } from './console'
 import { SectionPart } from './SectionParts'
 import { StatusTag, type StatusTone } from './StatusTag'
-import { recordPageSize, recordQuery, tablePageSizes } from './tableQuery'
+import { recordQuery, tablePageSizes } from './tableQuery'
 import { useText } from './texts'
 import { useTableView } from './useTableView'
 
@@ -37,8 +37,6 @@ const deliveryFields = [
   { name: 'statusCode', type: 'integer' },
   { name: 'deliveredAt', type: 'date' },
 ] as const
-// The view has no parameters of its own. A stable empty array keeps useTableView from recomputing on each render.
-const noParameters: readonly string[] = []
 const deliveryStates = ['delivered', 'pending', 'deadLettered', 'discarded']
 
 /**
@@ -51,16 +49,10 @@ const deliveryStates = ['delivered', 'pending', 'deadLettered', 'discarded']
  */
 export function ConsoleWebhookDeliveries({ applications, locale }: ConsoleWebhookDeliveriesProps) {
   const t = useText()
-  const { view, setView, saved } = useTableView(
-    deliveryFields,
-    recordPageSize,
-    noParameters,
-    true,
-    true,
-    true,
-    'webhookDeliveries.',
-    'console.webhookDeliveries',
-  )
+  const { view, setView, saved } = useTableView(deliveryFields, {
+    prefix: 'webhookDeliveries.',
+    tableKey: 'console.webhookDeliveries',
+  })
   const query = recordQuery(view)
   const [reload, setReload] = useState(0)
   const [deliveries, setDeliveries] = useState<ConsoleWebhookDeliveryPage | 'failed'>()

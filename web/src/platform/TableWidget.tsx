@@ -245,16 +245,14 @@ export function TableWidget({ sitePath, pageName, widget, locale, pageValues }: 
     view: query,
     setView,
     saved,
-  } = useTableView(
-    fields,
+  } = useTableView(fields, {
     defaultPageSize,
     parameterNames,
-    searchable,
-    true,
-    false,
-    '',
-    useSiteTableKey(sitePath, pageName),
-  )
+    search: searchable,
+    // Site table widgets gain the column chooser in M42 per D159.
+    columns: false,
+    tableKey: useSiteTableKey(sitePath, pageName),
+  })
   // The bound values and the filter values, in declaration order.
   const parameterValues = useMemo(() => {
     const values: Record<string, string> = {}
@@ -667,6 +665,8 @@ export function TableWidget({ sitePath, pageName, widget, locale, pageValues }: 
         pageSizes: sizes,
         total: parameterErrors ? 0 : (state.page?.totalCount ?? 0),
         search: searchable,
+        // Site table widgets gain the column chooser in M42 per D159.
+        columns: false,
       }}
       rowActions={{ configured: otherIndexes.length, actions: actionsOf }}
       blankRow={(row) => row.id === null}

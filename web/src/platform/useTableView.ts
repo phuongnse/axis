@@ -42,20 +42,40 @@ export interface TableSavedViews {
  * A table with a `tableKey` also gives `saved`, the person's saved views, once they have loaded. Opening a view reads
  * its search, filter and sort as the address is read, so a filter that names a lost field is dropped.
  */
+const noParameters: readonly string[] = []
+
+/**
+ * Options for a growing table's full view, see docs/reference/tables.md#tables.
+ * Proposed: every table using `useTableView` is a growing table with Filter always on and Search and Columns on by
+ * default, so partial "Filter-only" or "Search without Columns" views cannot drift back, see #5698.
+ */
+export interface TableViewOptions {
+  defaultPageSize?: number
+  parameterNames?: readonly string[]
+  /** Default `true`. Set `false` only when no column holds searchable text (such as a table of dates and numbers). */
+  search?: boolean
+  /** Default `true`. Set `false` only where columns are not yet user-arrangeable (such as `TableWidget` until M42). */
+  columns?: boolean
+  prefix?: string
+  tableKey?: string
+}
+
 export function useTableView(
   fields: readonly Pick<FieldMetadata, 'name' | 'type'>[],
-  defaultPageSize: number = recordPageSize,
-  parameterNames: readonly string[] = [],
-  searchable = false,
-  filterable = false,
-  columnsControl = false,
-  prefix = '',
-  tableKey?: string,
+  {
+    defaultPageSize = recordPageSize,
+    parameterNames = noParameters,
+    search: searchable = true,
+    columns: columnsControl = true,
+    prefix = '',
+    tableKey,
+  }: TableViewOptions = {},
 ): {
   view: TableQuery
   setView: (next: TableQuery, options?: { replace?: boolean }) => void
   saved: TableSavedViews | undefined
 } {
+  const filterable = true
   const [searchParams, setSearchParams] = useSearchParams()
   const { choices, keepColumns, saveView, replaceView, deleteView } = useTableChoices(tableKey)
   const view = useMemo(
