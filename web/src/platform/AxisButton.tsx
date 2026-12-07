@@ -68,6 +68,11 @@ export type AxisButtonProps =
       /** Draws a bordered default button, to sit joined to an input in a Space.Compact. */
       joined?: boolean
       /**
+       * An icon inside an input, at its end, as tall as the input's line, so the input stays as tall as every other input,
+       * see docs/reference/actions-and-controls.md#fields.
+       */
+      inside?: boolean
+      /**
        * The text key of what the button says right after it did its work, such as Copied. While it is set, the tooltip
        * opens with that text, even after a pointer click. The accessible name stays the name. The caller clears it to go
        * back to normal.
@@ -118,7 +123,7 @@ function withSelected<T extends Marks>(
 /** Opens on hover and Tab focus, and a click hides it until the pointer comes back, except to say `doneKey`. */
 function IconButton(props: IconButtonProps) {
   const t = useText()
-  const { colour } = useDesignTokens()
+  const { colour, size } = useDesignTokens()
   const {
     role: _role,
     nameKey,
@@ -127,6 +132,7 @@ function IconButton(props: IconButtonProps) {
     selected,
     nameSuffix,
     joined,
+    inside,
     doneKey,
     icon,
     style,
@@ -139,6 +145,10 @@ function IconButton(props: IconButtonProps) {
   } = props
   const tint = useSelectedItemTint()
   const chosen = withSelected(selected, attributes, tint, colour.primaryText, disabled)
+  // An inside icon is as tall as the input's line, so the input is as tall as the others, see sizeTokens.inputLine
+  // and docs/reference/actions-and-controls.md#fields.
+  const line = size.inputLine
+  const insideStyle: CSSProperties = inside ? { height: line, width: line, minWidth: 0, padding: 0 } : {}
   const [open, setOpen] = useState(false)
   const [shownDone, setShownDone] = useState(doneKey)
   // The click that did the work has hushed the tooltip, so saying it is done opens it again.
@@ -171,7 +181,7 @@ function IconButton(props: IconButtonProps) {
         disabled={disabled}
         aria-label={nameSuffix ? `${name} ${nameSuffix}` : name}
         icon={<span aria-hidden>{icon}</span>}
-        style={{ ...tone, ...chosen.style, ...linkStyle, ...style }}
+        style={{ ...tone, ...chosen.style, ...linkStyle, ...insideStyle, ...style }}
         onMouseEnter={(event) => {
           pointerOver.current = true
           onMouseEnter?.(event)

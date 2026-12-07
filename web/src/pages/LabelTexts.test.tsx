@@ -33,6 +33,7 @@ function renderLabel({
   withResource = true,
   locale,
   invalid,
+  multiline,
   onChange = vi.fn<ChangeHandler>(),
   onTextsChange = vi.fn<TextsChange>(),
 }: {
@@ -41,6 +42,7 @@ function renderLabel({
   withResource?: boolean
   locale?: string
   invalid?: boolean
+  multiline?: boolean
   onChange?: ReturnType<typeof vi.fn<ChangeHandler>>
   onTextsChange?: ReturnType<typeof vi.fn<TextsChange>>
 }) {
@@ -62,6 +64,7 @@ function renderLabel({
               value={textKey === undefined ? undefined : { textKey }}
               onChange={onChange}
               invalid={invalid}
+              multiline={multiline}
             />
           </LabelTextsContext.Provider>
         </StudioNamesContext.Provider>
@@ -88,6 +91,40 @@ async function openTranslations() {
 }
 
 describe('LabelTexts', () => {
+  it('draws a multiline box as a text area with its Translations button inside its end', () => {
+    renderLabel({ textKey: 'shop.title', multiline: true })
+
+    const box = screen.getByRole('textbox', { name: languageName('en', 'en') })
+    expect(box.tagName).toBe('TEXTAREA')
+    expect(box.parentElement).toContainElement(
+      screen.getByRole('button', { name: text('shell.studio.label.translations') }),
+    )
+  })
+
+  it('draws the boxes of Translations… as text areas too when the label is multiline', async () => {
+    renderLabel({ textKey: 'shop.title', multiline: true })
+
+    const dialog = await openTranslations()
+
+    for (const box of within(dialog).getAllByRole('textbox')) {
+      expect(box.tagName).toBe('TEXTAREA')
+    }
+  })
+
+  it('keeps a single-line box an input, as a label without multiline is', () => {
+    renderLabel({ textKey: 'shop.title' })
+
+    expect(screen.getByRole('textbox', { name: languageName('en', 'en') }).tagName).toBe('INPUT')
+  })
+
+  it('marks a multiline box in error as the single-line one is', () => {
+    renderLabel({ textKey: 'shop.title', multiline: true, invalid: true })
+
+    const box = screen.getByRole('textbox', { name: languageName('en', 'en') })
+    expect(box).toHaveAttribute('aria-invalid', 'true')
+    expect(hasErrorStatus(box)).toBe(true)
+  })
+
   it('shows one box in the author language and no text key box', () => {
     renderLabel({ textKey: 'shop.title' })
 

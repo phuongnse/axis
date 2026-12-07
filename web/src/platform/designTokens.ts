@@ -59,7 +59,8 @@ export const spacingTokens = { xs: 8, sm: 12, md: 16, lg: 24, xl: 32 }
 export const radiusTokens = { base: 6 }
 
 /**
- * Fixed sizes in px: the shell header (`bar`), a small control and the line a table row holds, and a table row. A
+ * Fixed sizes in px: the shell header (`bar`), a small control and the line a table row holds, and a table row. The
+ * line an input's text holds (`inputLine`) is 22 px, so an icon inside an input is as tall as the input's line. A
  * dialog's width (`dialog`) is one of three, picked by what the dialog holds: `small` for a confirmation or notice
  * with no field, `medium` for every form and `large` for a list or a preview, see
  * docs/reference/actions-and-controls.md#dialogs. A side panel is `sidePanel` wide. A chevron draws at `chevron` px,
@@ -68,6 +69,7 @@ export const radiusTokens = { base: 6 }
 export const sizeTokens = {
   bar: 48,
   smallControl: 24,
+  inputLine: 22,
   tableRow: 40,
   sidePanel: 320,
   chevron: 12,

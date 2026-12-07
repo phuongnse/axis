@@ -1,17 +1,25 @@
-import { Flex, Form, Radio, Typography, type FormItemProps, type RadioGroupProps } from 'antd'
-import { useId, type ReactNode } from 'react'
-import { AxisField, type AxisFieldStatus } from './AxisField'
+import { Flex, Form, Radio, type FormItemProps, type RadioGroupProps } from 'antd'
+import { Fragment, useId, type ReactNode } from 'react'
+import { AxisField, FieldHelp, type AxisFieldStatus } from './AxisField'
 import { useErrorBoxStyles } from './antTheme'
 import { keepsOwnWidth } from './ownWidth'
 import { StatusTag } from './StatusTag'
 
-/** An option of a choice: its value, its label, its help and an optional mark such as "Built in". */
+/** The indent of an option's help and detail: its 16px radio and the 8px gap between the radio and its label. */
+const radioIndent = 24
+
+/**
+ * An option of a choice: its value, its label, its help and an optional mark such as "Built in". A `detail` is drawn under
+ * the option, outside its label, only while the option is chosen, such as the chosen way's own settings.
+ */
 export interface AxisChoiceOption {
   value: string
   label: string
   /** The line under the option's label. The radio's description. An empty help draws nothing. */
   help: string
   mark?: string
+  /** Content drawn under the option while it is chosen. It stays out of the radio's label. */
+  detail?: ReactNode
 }
 
 type Shared = {
@@ -42,6 +50,8 @@ type OwnMode = Shared & {
   onChange: (value: string) => void
   /** Marks the field required, as for {@link AxisField}. The screen checks the choice. */
   required?: boolean
+  /** Hides the label from the eye, as for {@link AxisField}. It still names the group of radios. */
+  hideLabel?: boolean
 }
 
 function isOwnMode(props: FormMode | OwnMode): props is OwnMode {
@@ -85,31 +95,32 @@ export function AxisChoiceField(props: FormMode | OwnMode) {
     <Flex vertical>
       {options.map((option, index) => {
         const helpId = `${optionId}-${index}-help`
+        const chosen = option.value === value
         return (
-          <Radio
-            key={option.value}
-            value={option.value}
-            styles={styleOf(option.value === value)}
-            aria-describedby={option.help === '' ? undefined : helpId}
-          >
-            <Flex gap="small" align="center" wrap>
-              <span>{option.label}</span>
-              {option.mark && <StatusTag tone="neutral">{option.mark}</StatusTag>}
-            </Flex>
-            {option.help !== '' && (
-              <Typography.Text type="secondary" id={helpId} style={{ display: 'block' }}>
-                {option.help}
-              </Typography.Text>
+          <Fragment key={option.value}>
+            <Radio
+              value={option.value}
+              styles={styleOf(chosen)}
+              aria-describedby={option.help === '' ? undefined : helpId}
+            >
+              <Flex gap="small" align="center" wrap>
+                <span>{option.label}</span>
+                {option.mark && <StatusTag tone="neutral">{option.mark}</StatusTag>}
+              </Flex>
+              {option.help !== '' && <FieldHelp id={helpId}>{option.help}</FieldHelp>}
+            </Radio>
+            {chosen && option.detail !== undefined && option.detail !== null && (
+              <div style={{ paddingInlineStart: radioIndent }}>{option.detail}</div>
             )}
-          </Radio>
+          </Fragment>
         )
       })}
     </Flex>
   )
   if (isOwnMode(props)) {
-    const { value, onChange, required } = props
+    const { value, onChange, required, hideLabel } = props
     return (
-      <AxisField label={label} help={help} required={required}>
+      <AxisField label={label} help={help} required={required} hideLabel={hideLabel}>
         <Radio.Group
           aria-label={label}
           name={groupName}

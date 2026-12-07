@@ -2286,8 +2286,8 @@ function groupTitles(drawer: HTMLElement): string[] {
   return (
     Array.from(body.children)
       .filter((child) => child.tagName === 'FIELDSET')
-      // A group's action sits in its legend beside the title, which is the legend's span when there is an action.
-      .map((group) => (group.querySelector('legend > span') ?? group.querySelector('legend'))?.textContent ?? '')
+      // A group's title is the first element with an id in its legend, the one its fieldset is named by.
+      .map((group) => group.querySelector('legend [id]')?.textContent ?? '')
   )
 }
 

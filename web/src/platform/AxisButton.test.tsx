@@ -885,3 +885,22 @@ describe('the class of a text button', () => {
     expect(screen.getByRole('button', { name: 'Add a row' })).toHaveClass('icon-mine', textButtonClass)
   })
 })
+
+describe('the inside icon button', () => {
+  it('is as tall and as wide as the line of an input, with no padding, so the input stays as tall as the others', () => {
+    renderIn('light', <AxisButton role="subtle" inside icon={<PlusOutlined />} nameKey="test.add" />)
+
+    const button = screen.getByRole('button', { name: 'Add a row' })
+    // The line is Ant Design's font size times its line height, 22px in the default theme.
+    expect(parseFloat(button.style.height)).toBeCloseTo(22, 0)
+    expect(button.style.width).toBe(button.style.height)
+    expect(button.style.padding).toBe('0px')
+    expect(button.style.minWidth).toBe('0px')
+  })
+
+  it('keeps the default size of an icon button that is not inside an input', () => {
+    renderIn('light', <AxisButton role="subtle" icon={<PlusOutlined />} nameKey="test.add" />)
+
+    expect(screen.getByRole('button', { name: 'Add a row' }).style.height).toBe('')
+  })
+})
