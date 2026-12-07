@@ -450,16 +450,19 @@ afterEach(() => {
 describe.each(['light', 'dark'])('EntityDesigner in %s mode', (mode) => {
   beforeEach(() => localStorage.setItem('axis.themeMode', mode))
 
+  // One test for each field, so each opens one field's panel. Opening a panel is the slow step, and a test that opened
+  // every panel in turn came near its time limit on a loaded run.
   it.each([
-    ['with a computed field of each type', typed],
-    ['with no computed field', plain],
-  ])('shows, for each type, inputs only for the settings the type takes, %s', async (_, fields) => {
-    renderDesigner(entity({ fields, displayField: undefined }))
+    ...typed.map((field, index) => ({ label: 'with a computed field of each type', fields: typed, field, index })),
+    ...plain.map((field, index) => ({ label: 'with no computed field', fields: plain, field, index })),
+  ])(
+    'shows, for a $field.type field, inputs only for the settings the type takes, $label',
+    async ({ fields, field, index }) => {
+      renderDesigner(entity({ fields, displayField: undefined }))
 
-    const designer = screen.getByTestId('studio-entity-designer')
-    expect(designer.closest(`[data-theme-mode=${mode}]`)).not.toBeNull()
-    expect(designer).toBeVisible()
-    for (const [index, field] of fields.entries()) {
+      const designer = screen.getByTestId('studio-entity-designer')
+      expect(designer.closest(`[data-theme-mode=${mode}]`)).not.toBeNull()
+      expect(designer).toBeVisible()
       const row = await openEntityField(index)
       expect(row).toBeVisible()
       for (const setting of fieldSettingNames) {
@@ -474,8 +477,8 @@ describe.each(['light', 'dark'])('EntityDesigner in %s mode', (mode) => {
           expect(row.contains(screen.getByTestId(`studio-field-/fields/${index}/${setting}`))).toBe(true)
         }
       }
-    }
-  })
+    },
+  )
 
   it('shows default, min, max and minLength on every type that takes them when the field computes nothing', async () => {
     renderDesigner(entity({ fields: plain, displayField: undefined }))
