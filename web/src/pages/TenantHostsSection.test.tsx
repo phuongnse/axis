@@ -5,6 +5,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import type { CellHostRequest, CellHostRequestState } from '../platform/cell'
 import { TextProvider } from '../platform/TextProvider'
 import { expectNothingHappened } from '../test/nothingHappened'
+import { expectSmallTable } from '../test/smallTable'
 import { text, textPattern } from '../test/texts'
 import { PlatformContext, type Platform } from './context'
 import { TenantHostsSection } from './TenantHostsSection'
@@ -87,6 +88,23 @@ describe('TenantHostsSection', () => {
     expect(within(rows[2]).queryByText(expiry)).toBeNull()
     expect(within(rows[3]).getByText(text('shell.users.hosts.hostRequest.state.expired'))).toBeVisible()
     expect(within(rows[3]).queryByText(expiry)).toBeNull()
+  })
+
+  it('puts Add a host… on the heading row, and the hosts table has no view controls', async () => {
+    stubServer(json({ items: [{ host: 'a.example.com', state: 'pending', expiresAt }] }))
+    renderSection()
+
+    const section = await screen.findByRole('region', { name: text('shell.users.hosts.title') })
+    const heading = within(section).getByRole('heading', { name: text('shell.users.hosts.title'), level: 2 })
+    const add = within(section).getByRole('button', { name: text('shell.users.hosts.addHost') })
+    // The heading's block and the action sit side by side in the heading row, above the table.
+    const row = heading.parentElement!.parentElement!
+    expect(row).toContainElement(add)
+    const table = screen.getByTestId('tenant-hosts')
+    expect(table).not.toContainElement(add)
+    expectSmallTable(table)
+    expect(within(table).queryByTestId('axis-table-actions')).toBeNull()
+    expect(within(table).queryByTestId('axis-table-title')).toBeNull()
   })
 
   it('says that no host has been added when the list is empty', async () => {

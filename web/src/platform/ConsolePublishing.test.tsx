@@ -6,6 +6,7 @@ import type { ConsoleApplication, ConsolePublishing as Publishing } from './cons
 import { ConsolePublishing } from './ConsolePublishing'
 import { TextProvider } from './TextProvider'
 import { platformCatalog, text } from '../test/texts'
+import { expectSmallTable } from '../test/smallTable'
 
 const applications: ConsoleApplication[] = [
   {
@@ -285,6 +286,21 @@ describe('ConsolePublishing', () => {
     expect(within(view).queryByRole('link')).toBeNull()
     expect(within(view).queryByRole('button', { name: text('shell.studio.openInStudio') })).toBeNull()
     expect(calls).toHaveLength(1)
+  })
+
+  it('shows the releases as a small table with no view controls, and the requests table keeps its toolbar', async () => {
+    stubServer(() => answer(leave))
+    renderView()
+
+    const releases = await screen.findByTestId('console-publishing-releases')
+    expect(await within(releases).findByText('#1')).toBeVisible()
+    expect(within(releases).getAllByRole('row').slice(1)).toHaveLength(3)
+    expectSmallTable(releases)
+    expect(
+      within(screen.getByTestId('console-publishing-requests')).getByRole('button', {
+        name: text('shell.table.filter'),
+      }),
+    ).toBeVisible()
   })
 
   it('loads the publishing of the application that is chosen', async () => {

@@ -5,8 +5,8 @@ import { text } from './texts'
 
 /**
  * Checks that the table in the container is a small table: no Search, Filter, Columns, Views or Refresh control, no
- * header sort, no pager and no table toolbar. Its actions sit on the heading row of their part instead, see
- * docs/reference/tables.md#tables.
+ * header sort, no pager and no table toolbar. Pass the element with the table's test id, which holds its toolbar too.
+ * Its actions sit on the heading row of their part instead, see docs/reference/tables.md#tables.
  */
 export function expectSmallTable(container: HTMLElement) {
   const scope = within(container)

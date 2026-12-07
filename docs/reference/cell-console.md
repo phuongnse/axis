@@ -128,12 +128,12 @@ tenant button of the Tenants view and the actions of the Tenant view.
     default. The `filter`, `columns`, `sort`, `page` and `pageSize` live in the address under their plain names, see
     [tables](tables.md#tables). It has no Search, because a day holds no text. If the days fail to load,
     this part shows its own error and the rest of the view still works.
-  - **Host verification.** _(planned, #5985)_ Each host that the operator or a tenant administrator asked for, from the
+  - **Host verification.** Each host that the operator or a tenant administrator asked for, from the
     [tenant read](tenant-lifecycle.md#routes)'s `hostRequests`: pending with the date its request expires, verified or
     expired. The table has no view controls, so it has no Filter, see [tables](tables.md#tables).
-  - **Quotas.** _(planned, #5985)_ The quotas of the tenant read, with the rows that override the cell's defaults. The
+  - **Quotas.** The quotas of the tenant read, with the rows that override the cell's defaults. The
     table has no view controls, so it has no Filter, see [tables](tables.md#tables).
-  - **The tenant's jobs.** _(planned, #5985)_ The 50 newest jobs of the tenant are a small table, with no view controls,
+  - **The tenant's jobs.** The 50 newest jobs of the tenant are a small table, with no view controls,
     no header sort and no paging, see [tables](tables.md#tables).
   - **Dates of a deletion.** A `deleting` tenant shows its purge date, `deleteAfter` of the
     [tenant read](tenant-lifecycle.md#routes), as the first fact, beside its status tag. An id that was a tenant and is
