@@ -34,7 +34,6 @@ import {
   optionTexts,
   removeTag,
   tabTo,
-  tagTexts,
 } from '../test/antd'
 import {
   addEntityField,
@@ -47,7 +46,8 @@ import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { text, type TextKey } from '../test/texts'
 import { EntityDesigner } from './EntityDesigner'
 import { ExpressionCheckContext } from './expressionCheckContext'
-import { LabelTextsContext } from './labelTextsContext'
+import { LabelTextsContext, type LabelTextsValue } from './labelTextsContext'
+import { stackRows } from '../test/tableRows'
 
 // The pointer of each expression editor that draws, in order. The tests that count draws read it.
 const draws = vi.hoisted(() => [] as string[])
@@ -320,26 +320,23 @@ function renderDesigner(
   return onChange
 }
 
-/** The text of each column header of the Fields table, in column order, without the header of the row menu. */
+/** The text of each column header of the Fields table, in column order, without the headers of the handles and the row menu. */
 function columnHeaders(): string[] {
   return screen
     .getAllByRole('columnheader')
     .map((header) => header.textContent ?? '')
-    .filter((text) => text !== '' && text !== 'Actions')
+    .filter((name) => name !== '' && name !== 'Actions' && name !== text('shell.table.dragToReorder'))
 }
 
-/** The text of each cell of field `index`'s row in the Fields table, in column order, without the row menu's cell. */
-function fieldCells(index: number): string[] {
+/**
+ * The text of each cell of field `index`'s row in the Fields table, in column order, without the handle's cell and the
+ * row menu's cell. The handle's cell is the first, unless the designer is read-only.
+ */
+function fieldCells(index: number, handle = true): string[] {
   return within(screen.getByTestId(`studio-field-/fields/${index}`))
     .getAllByRole('cell')
-    .slice(0, 6)
+    .slice(handle ? 1 : 0, handle ? 7 : 6)
     .map((cell) => cell.textContent ?? '')
-}
-
-/** The tags in the Properties cell of field `index`'s row, in order. */
-function fieldTags(index: number): string[] {
-  const cell = within(screen.getByTestId(`studio-field-/fields/${index}`)).getAllByRole('cell')[5]
-  return tagTexts(cell)
 }
 
 /**
@@ -350,11 +347,13 @@ function Providers({
   loaded,
   router,
   texts = platformEnglish,
+  labels = labelContext,
   children,
 }: {
   loaded: StudioNames | null
   router?: DataRouter
   texts?: typeof platformEnglish
+  labels?: LabelTextsValue
   children?: ReactNode
 }) {
   const [fallback] = useState(() =>
@@ -365,7 +364,7 @@ function Providers({
       <ThemeRoot>
         <TextProvider catalogs={[{ texts, fallbackTexts: platformEnglish }]} development={false}>
           <StudioNamesContext.Provider value={loaded ?? undefined}>
-            <LabelTextsContext.Provider value={labelContext}>
+            <LabelTextsContext.Provider value={labels}>
               <RouterProvider router={(router ?? fallback)!} />
             </LabelTextsContext.Provider>
           </StudioNamesContext.Provider>
@@ -526,7 +525,7 @@ describe('EntityDesigner', () => {
     ).toHaveValue('total')
   })
 
-  it('shows the columns Name, Label, Type, Required, Unique and Properties, with Yes, No or the dash for Required and Unique', () => {
+  it('shows the columns Name, Label, Type, Required, Unique and Source, with Yes, No or the dash for Required and Unique', () => {
     renderDesigner(
       entity({
         fields: [
@@ -538,11 +537,11 @@ describe('EntityDesigner', () => {
       }),
     )
 
-    expect(columnHeaders()).toEqual(['Field name', 'Field label', 'Field type', 'Required', 'Unique', 'Properties'])
-    expect(fieldCells(0)).toEqual(['total', '—', 'Decimal', 'Yes', 'Yes', '—'])
-    expect(fieldCells(1)).toEqual(['code', '—', 'Text', 'No', 'No', '—'])
-    expect(fieldCells(2)).toEqual(['lines', '—', 'Child collection of Supplier', '—', '—', '—'])
-    expect(fieldCells(3)).toEqual(['scan', '—', 'File', 'No', '—', '—'])
+    expect(columnHeaders()).toEqual(['Field name', 'Field label', 'Field type', 'Required', 'Unique', 'Source'])
+    expect(fieldCells(0)).toEqual(['total', '—', 'Decimal', 'Yes', 'Yes', 'Input'])
+    expect(fieldCells(1)).toEqual(['code', '—', 'Text', 'No', 'No', 'Input'])
+    expect(fieldCells(2)).toEqual(['lines', '—', 'Child collection of Supplier', '—', '—', 'Input'])
+    expect(fieldCells(3)).toEqual(['scan', '—', 'File', 'No', '—', 'Input'])
   })
 
   it('reads a reference as Reference to its target label, its name where the entity has no label, and a text as Text', () => {
@@ -680,14 +679,13 @@ describe('EntityDesigner', () => {
     })
   })
 
-  it('shows the properties of a field as tags in their order, with one source of its value, and the dash for none', () => {
+  it('shows Source as Input, Computed, Sequence, Creator or Matched, and a text field with userId as Person', () => {
     renderDesigner(
       entity({
         fields: [
           { name: 'stamp', type: 'text', default: "'draft'", searchable: true, sensitive: true },
           { name: 'total', type: 'decimal', expression: 'total * 2', default: '1' },
           { name: 'number', type: 'text', sequence: 'InvoiceNumbers', creator: true },
-          { name: 'plain', type: 'text' },
           { name: 'author', type: 'text', creator: true },
           { name: 'owner', type: 'text', userId: true, default: "'x'" },
           { name: 'supplier', type: 'reference', target: 'Supplier', match: { field: 'code', from: 'code' } },
@@ -695,14 +693,13 @@ describe('EntityDesigner', () => {
       }),
     )
 
-    expect(fieldTags(0)).toEqual(['Default', 'Searchable', 'Sensitive'])
-    expect(fieldTags(1)).toEqual(['Computed'])
-    expect(fieldTags(2)).toEqual(['Sequence'])
-    expect(fieldTags(3)).toEqual([])
-    expect(fieldCells(3)[5]).toBe('—')
-    expect(fieldTags(4)).toEqual(['Creator'])
-    expect(fieldTags(5)).toEqual(['User'])
-    expect(fieldTags(6)).toEqual(['Matched'])
+    expect(fieldCells(0).slice(2, 3).concat(fieldCells(0)[5])).toEqual(['Text', 'Input'])
+    expect(fieldCells(1)[5]).toBe('Computed')
+    expect(fieldCells(2)[5]).toBe('Sequence')
+    expect(fieldCells(3)[5]).toBe('Creator')
+    expect(fieldCells(4)[2]).toBe('Person')
+    expect(fieldCells(4)[5]).toBe('Input')
+    expect(fieldCells(5)[5]).toBe('Matched')
   })
 
   it('names each entity input by its label and describes it by its help', async () => {
@@ -865,19 +862,165 @@ describe('EntityDesigner', () => {
     }
   })
 
-  it('puts Add field on the right of the Fields heading, and a click appends an empty text field', async () => {
+  it("puts Add field in the Fields table's toolbar, not in the section's heading, and a click appends an empty text field", async () => {
     const fields = renderEditing(entity({ fields: [{ name: 'a', type: 'text' }] }))
     const section = screen.getByTestId('studio-section-fields')
     const heading = within(section).getByRole('heading', { name: sectionOf('fields') })
-    const add = within(section).getByRole('button', { name: text('shell.studio.entity.addField') })
+    const add = within(within(section).getByTestId('axis-table-actions')).getByRole('button', {
+      name: text('shell.studio.entity.addField'),
+    })
 
+    // The button is inside the table's own toolbar, below the heading, and the main action of the table, outlined.
     expect(follows(heading, add)).toBe(true)
-    expect(follows(add, screen.getByTestId('studio-field-/fields'))).toBe(true)
+    expect(screen.getByTestId('studio-field-/fields').contains(add)).toBe(true)
+    expect(buttonVariant(add)).toBe('outlined')
+    expect(screen.getAllByRole('button', { name: text('shell.studio.entity.addField') })).toHaveLength(1)
     await userEvent.click(add)
     expect(fields()).toEqual([
       { name: 'a', type: 'text' },
       { name: '', type: 'text' },
     ])
+  })
+
+  describe('label from the draft', () => {
+    const labelled = [
+      { name: 'total', type: 'decimal', label: { textKey: 'field.total' } },
+      { name: 'code', type: 'text', label: { textKey: 'field.code' } },
+      { name: 'note', type: 'text' },
+    ]
+
+    function renderLabelled(locale: string, texts: LabelTextsValue['texts']) {
+      render(
+        <PlatformContext.Provider value={platformIn(locale)}>
+          <Providers loaded={names} labels={{ ...labelContext, texts }}>
+            <EntityDesigner value={entity({ fields: labelled })} onChange={vi.fn()} application="Shop" />
+          </Providers>
+        </PlatformContext.Provider>,
+      )
+    }
+
+    it("reads each label from the draft's texts in the author's language, and the dash where a field has none", () => {
+      renderLabelled('vi', { 'field.total': { en: 'Grand total', vi: 'Tổng cộng' } })
+
+      expect(fieldCells(0)[1]).toBe('Tổng cộng')
+      // `field.code` has no text, so the cell shows the dash and not the text key.
+      expect(fieldCells(1)[1]).toBe('—')
+      expect(fieldCells(2)[1]).toBe('—')
+    })
+
+    it("reads the English text where the draft has none in the author's language", () => {
+      renderLabelled('vi', { 'field.total': { en: 'Grand total' } })
+
+      expect(fieldCells(0)[1]).toBe('Grand total')
+    })
+
+    it('searches and filters by the label as the cell shows it', async () => {
+      renderLabelled('en', { 'field.total': { en: 'Grand total', vi: 'Tổng cộng' } })
+
+      await userEvent.type(screen.getByRole('searchbox', { name: text('shell.table.search') }), 'grand{Enter}')
+
+      expect(entityFieldNames()).toEqual(['total'])
+    })
+  })
+
+  describe('reordering', () => {
+    afterEach(() => vi.restoreAllMocks())
+
+    /** The first drag handle, once the drag code has loaded: until then the handles are off. */
+    async function firstHandle() {
+      const name = text('shell.table.dragToReorder')
+      await waitFor(() => expect(screen.getAllByRole('button', { name })[0]).toBeEnabled())
+      return screen.getAllByRole('button', { name })[0]
+    }
+
+    async function dropOneDown(handle: HTMLElement) {
+      handle.focus()
+      await userEvent.keyboard(' ')
+      await userEvent.keyboard('{ArrowDown}')
+      await userEvent.keyboard(' ')
+    }
+
+    const three = [
+      { name: 'a', type: 'text' },
+      { name: 'b', type: 'text' },
+      { name: 'c', type: 'text' },
+    ]
+
+    it("moves a field with the keyboard and puts the new order into the draft's fields", async () => {
+      stackRows()
+      const fields = renderEditing(entity({ fields: three }))
+
+      await dropOneDown(await firstHandle())
+
+      await waitFor(() => expect(fields().map((field) => field.name)).toEqual(['b', 'a', 'c']))
+      expect(entityFieldNames()).toEqual(['b', 'a', 'c'])
+    })
+
+    it('reports the origins in the new order', async () => {
+      stackRows()
+      const onOriginsChange = vi.fn()
+      render(
+        <Providers loaded={names}>
+          <EntityDesigner
+            value={entity({ fields: three })}
+            onChange={vi.fn()}
+            application="Shop"
+            origins={['a', 'b', null]}
+            onOriginsChange={onOriginsChange}
+          />
+        </Providers>,
+      )
+
+      await dropOneDown(await firstHandle())
+
+      await waitFor(() => expect(onOriginsChange).toHaveBeenCalledWith(['b', 'a', null]))
+    })
+
+    it('keeps the open drawer on its field after the field is moved', async () => {
+      stackRows()
+      renderEditing(entity({ fields: three }))
+      await openEntityField(0)
+      expect(screen.getByRole('dialog', { name: 'a' })).toBeInTheDocument()
+
+      await dropOneDown(await firstHandle())
+
+      await waitFor(() => expect(entityFieldNames()).toEqual(['b', 'a', 'c']))
+      expect(screen.getByRole('dialog', { name: 'a' })).toBeInTheDocument()
+      expect(
+        within(screen.getByRole('dialog', { name: 'a' })).getByRole('textbox', {
+          name: text('shell.studio.field.entity.fields.name'),
+        }),
+      ).toHaveValue('a')
+    })
+
+    it('turns the handles off while a search is applied', async () => {
+      renderEditing(entity({ fields: three }))
+      await userEvent.type(screen.getByRole('searchbox', { name: text('shell.table.search') }), 'a{Enter}')
+
+      const off = await screen.findAllByRole('button', { name: text('shell.table.reorderOff') })
+      off.forEach((handle) => expect(handle).toBeDisabled())
+    })
+  })
+
+  it('shows a read-only author no Add field, no drag handle and no Move up, Move down or Delete', async () => {
+    renderDesigner(entity(), vi.fn(), names, true)
+    await screen.findByTestId('studio-field-/fields/0')
+
+    expect(screen.queryByRole('button', { name: text('shell.studio.entity.addField') })).toBeNull()
+    for (const name of [text('shell.table.dragToReorder'), text('shell.table.reorderOff')]) {
+      expect(screen.queryByRole('button', { name })).toBeNull()
+    }
+    for (const index of [0, 1, 2]) {
+      const row = within(screen.getByTestId(`studio-field-/fields/${index}`))
+      for (const name of [
+        'shell.studio.entity.moveUp',
+        'shell.studio.entity.moveDown',
+        'shell.studio.entity.removeField',
+      ]) {
+        expect(row.queryByRole('button', { name: text(name as TextKey) })).toBeNull()
+      }
+    }
+    expect(fieldCells(0, false)).toEqual(['total', 'Total', 'Decimal', 'No', 'Yes', 'Input'])
   })
 
   it('opens a field in a drawer named by its name, with its inputs at their ids, and keeps every row', async () => {
@@ -947,7 +1090,9 @@ describe('EntityDesigner', () => {
     it('shows a field with no name as a button named Unnamed field, with no link', async () => {
       renderDesigner(entity({ fields: [{ name: '', type: 'text' }] }))
 
-      const cell = within(await screen.findByTestId('studio-field-/fields/0')).getAllByRole('cell')[0]
+      const cell = (await screen.findByTestId('studio-field-/fields/0')).querySelector<HTMLElement>(
+        '[data-field-name]',
+      )!
       expect(within(cell).getByRole('button', { name: text('shell.studio.entity.unnamedField') })).toBeInTheDocument()
       expect(within(cell).queryByRole('link')).not.toBeInTheDocument()
     })
@@ -1612,19 +1757,70 @@ describe('EntityDesigner', () => {
       )
     }
 
-    it('offers the name, label, type, required and unique columns, and applying Type is integer leaves only the integer fields', async () => {
+    it('offers the name, label, type, required, unique and source columns, and applying Type is integer leaves only the integer fields', async () => {
       renderFiltered(['count', 'code', 'size', 'total'])
       expect(rows()).toHaveLength(4)
 
       await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
       await userEvent.click(within(dialog()).getByRole('combobox', { name: text('shell.table.filterColumn') }))
-      expect(optionTexts()).toEqual(['Field name', 'Field label', 'Field type', 'Required', 'Unique'])
+      expect(optionTexts()).toEqual(['Field name', 'Field label', 'Field type', 'Required', 'Unique', 'Source'])
       await chooseOption('Field type')
       await pick('Value', 0, 'integer')
       await clickInDialog('Apply')
 
       expect(entityFieldNames()).toEqual(['count', 'size'])
       expect(screen.queryByRole('list')).not.toBeInTheDocument()
+    })
+
+    it('filters on Source as Computed and leaves only the computed field', async () => {
+      render(
+        <Providers loaded={names}>
+          <EntityDesigner
+            value={entity({
+              fields: [
+                { name: 'count', type: 'integer' },
+                { name: 'double', type: 'integer', expression: 'count * 2' },
+                { name: 'number', type: 'text', sequence: 'InvoiceNumbers' },
+              ],
+            })}
+            onChange={vi.fn()}
+            application="Shop"
+            origins={['count', 'double', 'number']}
+          />
+        </Providers>,
+      )
+
+      await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
+      await pick('Column', 0, 'Source')
+      await pick('Value', 0, 'Computed')
+      await clickInDialog('Apply')
+
+      expect(entityFieldNames()).toEqual(['double'])
+    })
+
+    it('offers Person as a type of its own, and filters a text field with userId by it', async () => {
+      render(
+        <Providers loaded={names}>
+          <EntityDesigner
+            value={entity({
+              fields: [
+                { name: 'owner', type: 'text', userId: true },
+                { name: 'code', type: 'text' },
+              ],
+            })}
+            onChange={vi.fn()}
+            application="Shop"
+            origins={['owner', 'code']}
+          />
+        </Providers>,
+      )
+
+      await userEvent.click(screen.getByRole('button', { name: text('shell.table.filter') }))
+      await pick('Column', 0, 'Field type')
+      await pick('Value', 0, 'Person')
+      await clickInDialog('Apply')
+
+      expect(entityFieldNames()).toEqual(['owner'])
     })
 
     it('filters on Required as Yes and leaves only the fields that are required', async () => {
@@ -2330,7 +2526,7 @@ const withSupplierFields = {
 } as unknown as StudioNames
 
 describe('where the value of a field comes from', () => {
-  const sourceLabels = ['Entered by people', 'Computed', 'Sequence', 'Creator', 'Matched']
+  const sourceLabels = ['Input', 'Computed', 'Sequence', 'Creator', 'Matched']
   const radio = (drawer: HTMLElement, label: string) =>
     within(drawer).getByRole('radio', { name: new RegExp(`^${label}`) })
   const radioLabels = (drawer: HTMLElement) =>
@@ -2338,35 +2534,35 @@ describe('where the value of a field comes from', () => {
       .getAllByRole('radio')
       .map((input) => sourceLabels.find((label) => within(input.closest('label')!).queryByText(label) !== null))
 
-  it('offers a text field Entered by people, Computed, Sequence and Creator, each with its help', async () => {
+  it('offers a text field Input, Computed, Sequence and Creator, each with its help', async () => {
     renderDesigner(entity({ fields: [{ name: 'code', type: 'text', required: true, default: "'a'" }] }))
     const drawer = await openEntityField(0)
 
     const group = within(drawer).getByRole('radiogroup', { name: labelOf('fields.valueSource') })
     expect(group).toHaveAccessibleDescription(helpOf('fields.valueSource'))
-    expect(radioLabels(drawer)).toEqual(['Entered by people', 'Computed', 'Sequence', 'Creator'])
+    expect(radioLabels(drawer)).toEqual(['Input', 'Computed', 'Sequence', 'Creator'])
     for (const [way, label] of [
-      ['entered', 'Entered by people'],
+      ['entered', 'Input'],
       ['computed', 'Computed'],
       ['sequence', 'Sequence'],
       ['creator', 'Creator'],
     ] as const) {
       expect(radio(drawer, label)).toHaveAccessibleDescription(helpOf(`fields.valueSource.${way}`))
     }
-    expect(radio(drawer, 'Entered by people')).toBeChecked()
+    expect(radio(drawer, 'Input')).toBeChecked()
     expect(within(drawer).getByTestId('studio-field-/fields/0/required')).toBeVisible()
     expect(within(drawer).getByTestId('studio-field-/fields/0/default')).toBeVisible()
     expect(within(drawer).getByTestId('studio-field-/fields/0/userId')).toBeVisible()
   })
 
   it.each([
-    ['integer', ['Entered by people', 'Computed']],
-    ['decimal', ['Entered by people', 'Computed']],
-    ['boolean', ['Entered by people', 'Computed']],
-    ['date', ['Entered by people', 'Computed']],
-    ['enum', ['Entered by people', 'Computed']],
-    ['money', ['Entered by people', 'Computed']],
-    ['reference', ['Entered by people', 'Matched']],
+    ['integer', ['Input', 'Computed']],
+    ['decimal', ['Input', 'Computed']],
+    ['boolean', ['Input', 'Computed']],
+    ['date', ['Input', 'Computed']],
+    ['enum', ['Input', 'Computed']],
+    ['money', ['Input', 'Computed']],
+    ['reference', ['Input', 'Matched']],
   ])('offers a %s field only the ways its type takes', async (type, expected) => {
     renderDesigner(entity({ fields: [{ name: 'f', type, target: 'Supplier' }] }))
 
@@ -2428,7 +2624,7 @@ describe('where the value of a field comes from', () => {
     )
     expect(radio(drawer, 'Creator')).toBeChecked()
 
-    await userEvent.click(radio(drawer, 'Entered by people'))
+    await userEvent.click(radio(drawer, 'Input'))
     expect(fields()[0]).toEqual({ name: 'code', type: 'text', maxLength: 20 })
     expect(['default', 'userId', 'required', 'minLength'].filter(shown)).toEqual([
       'default',
@@ -2641,7 +2837,7 @@ describe('where the value of a field comes from', () => {
       )
       const drawer = await openEntityField(0)
 
-      await userEvent.click(radio(drawer, 'Entered by people'))
+      await userEvent.click(radio(drawer, 'Input'))
 
       expect(fields()[0]).toEqual({ name: 'total', type: 'decimal', default: '1', required: true })
     })

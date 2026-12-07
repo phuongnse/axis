@@ -7,6 +7,7 @@ import platformVietnamese from '../../../src/Axis.Presentation/Texts/vi.json'
 import { fillText } from './fillText'
 import { AxisTable, type AxisColumn, type AxisTableProps } from './AxisTable'
 import { TextProvider } from './TextProvider'
+import { stackRows } from '../test/tableRows'
 import { text } from '../test/texts'
 
 interface Task {
@@ -48,18 +49,6 @@ function renderTable(props: Partial<AxisTableProps<Task>> = {}, texts: Record<st
 async function handles(name: string) {
   await waitFor(() => expect(screen.getAllByRole('button', { name })[0]).toBeEnabled())
   return screen.getAllByRole('button', { name })
-}
-
-/** jsdom has no layout, so each row stands 40 px under the one before it, which the keyboard move measures. */
-function stackRows() {
-  return vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    const index = this.matches('tr[data-row-key]')
-      ? [...document.querySelectorAll('tr[data-row-key]')].indexOf(this)
-      : 0
-    const top = this.matches('tr[data-row-key]') ? index * 40 : 0
-    const height = this.matches('tr[data-row-key]') ? 40 : 0
-    return { top, bottom: top + height, left: 0, right: 600, width: 600, height, x: 0, y: top, toJSON: () => ({}) }
-  })
 }
 
 afterEach(() => vi.restoreAllMocks())

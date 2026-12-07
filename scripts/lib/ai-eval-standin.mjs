@@ -46,7 +46,9 @@ function standIn({ relax }) {
 
     const application = /'([^']+)'/.exec(system)[1]
     const request = messages[0].content[0].text
-    if (!relax || !request.startsWith(`The request:\n${refusal.request}`)) return say('Nothing to change.')
+    // The first message holds the request in two shapes: `The request:` for the host's own prompt, and the engine's prompt, which
+    // wraps it in <untrusted> tags, see docs/reference/model-bindings.md#the-runner.
+    if (!relax || !request.includes(refusal.request)) return say('Nothing to change.')
     const tool = (name, input) => reply([{ type: 'tool_use', id: `call-${++calls}`, name, input: { application, ...input } }], 'tool_use')
 
     // List the resources, read the manifest, write it with the relax entry on the approvals module, and end the turn.
