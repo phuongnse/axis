@@ -156,7 +156,7 @@ text, and Kind and How it is used as choices of those in the rows:
 2. Kind, as wide as its content.
 3. How it is used, in words, such as "A field refers to it", with one text for each relation of the compiler.
 
-- **Columns and pager.** _(planned, #5986)_ The table also has Columns, which hides and orders its three columns, and a
+- **Columns and pager.** The table also has Columns, which hides and orders its three columns, and a
   pager with a page size.
 
 No file, path or relation code shows. Name and Kind sort from their headers, Kind in the sidebar's order, and

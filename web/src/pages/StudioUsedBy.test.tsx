@@ -205,6 +205,26 @@ describe('StudioUsedBy', () => {
     expect(within(table).getAllByRole('link')).toHaveLength(4)
   })
 
+  it('pages its rows, and a page-size picker of 10 per page shows 10 rows, then the other 2', async () => {
+    const many: StudioReference[] = Array.from({ length: 12 }, (_, index) => ({
+      relation: 'task form',
+      file: 'steps.json',
+      path: `/steps/${index}/form`,
+      node: { type: 'resource', id: `page-${index}`, kind: 'page', name: `Page${index}`, file: `pages/${index}.json` },
+    }))
+    stubReferences({ usedBy: many })
+    renderTab()
+
+    const table = await loadedTable()
+    expect(within(table).getAllByRole('link')).toHaveLength(12)
+    await userEvent.click(within(table).getByRole('combobox'))
+    await userEvent.click(await screen.findByTitle('10 / page'))
+    expect(within(table).getAllByRole('link')).toHaveLength(10)
+
+    await userEvent.click(within(table).getByRole('button', { name: text('shell.pagination.next') }))
+    expect(within(table).getAllByRole('link')).toHaveLength(2)
+  })
+
   it('keeps the rows of one kind through Filter, and keeps the filter in the address', async () => {
     stubReferences()
     const router = renderGuarded(

@@ -7,7 +7,7 @@ import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
 import { useThemeMode } from '../platform/themeMode'
-import { chooseOption, hasErrorStatus, optionTexts } from '../test/antd'
+import { chooseOption, hasErrorStatus, isSortableHeader, optionTexts } from '../test/antd'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { text } from '../test/texts'
 import type { DesignerLayer } from './LayerMarkViews'
@@ -164,6 +164,29 @@ describe('TextTable', () => {
     )
 
     expect(shownKeys()).toEqual(['farewell'])
+  })
+
+  it('sorts the keys by the Key header, descending on the second click, and the locale headers do not sort', async () => {
+    renderTable([
+      { id: 'en-id', locale: 'en', texts: { 'b.two': 'Two', 'a.one': 'One', 'c.three': 'Three' }, editable: true },
+    ])
+    const keyHeader = () =>
+      within(screen.getByTestId('studio-text-table')).getByRole('columnheader', {
+        name: text('shell.studio.texts.key'),
+      })
+
+    expect(shownKeys()).toEqual(['a.one', 'b.two', 'c.three'])
+    expect(isSortableHeader(keyHeader())).toBe(true)
+    await userEvent.click(keyHeader())
+    expect(shownKeys()).toEqual(['a.one', 'b.two', 'c.three'])
+    await userEvent.click(keyHeader())
+    expect(shownKeys()).toEqual(['c.three', 'b.two', 'a.one'])
+    expect(screen.getByTestId('location')).toHaveTextContent('sort=')
+
+    const localeHeader = within(screen.getByTestId('studio-text-table')).getByRole('columnheader', { name: 'en' })
+    expect(isSortableHeader(localeHeader)).toBe(false)
+    await userEvent.click(localeHeader)
+    expect(shownKeys()).toEqual(['c.three', 'b.two', 'a.one'])
   })
 
   it('shows 20 rows on the first page of a table with 21 keys', () => {

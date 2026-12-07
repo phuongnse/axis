@@ -34,8 +34,10 @@ function textOf(column: TextColumn, key: string): string {
  * missing, and typing in an editable cell adds it. The search is AxisTable's own, see
  * docs/reference/tables.md#tables: it keeps the rows whose key or text in any locale contains the
  * search, ignoring letter case, and lives in the address as `search`. Filter is there too, on the key and on each
- * locale's text, where a missing or empty text is empty, and lives in the address as `filter`. The table pages, so a key past page 1 needs a
- * search. `onAdd` writes a new key in every locale and answers how that went. With a `layer`, each key that the
+ * locale's text, where a missing or empty text is empty, and lives in the address as `filter`. The Key column sorts
+ * from its header and lives in the address as `sort`. The locale columns do not sort, because a text is long. Until a
+ * person sorts, the keys are in key order. The table pages, so a key past page 1 needs a search. `onAdd` writes a new
+ * key in every locale and answers how that went. With a `layer`, each key that the
  * layer changed or added shows its mark and Reset to module after the key. A key that Add key refuses marks New key in
  * error, with the reason as its description, and focuses it, until the key is right, see
  * docs/reference/actions-and-controls.md#fields.
@@ -133,6 +135,7 @@ export function TextTable({
             kind: 'fixed',
             title: t('shell.studio.texts.key'),
             searchText: (row) => row.key,
+            sortValue: (row) => row.key,
             filter: { kind: 'text', value: (row) => row.key },
             // The layer mark sits beside the key, so the Columns dialog lists only the named columns.
             render: (_, row, index) => (

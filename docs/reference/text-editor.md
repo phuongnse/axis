@@ -21,7 +21,7 @@ the second view of the same draft.
   [tables](tables.md#tables).
 - **Columns control.** The table has Columns, which shows, hides and orders the locale columns. The
   Key column stays first and always shows, see [tables](tables.md#tables).
-- **Sort.** _(planned, #5986)_ The Key column sorts from its header. The locale columns do not sort, because a text is
+- **Sort.** The Key column sorts from its header. The locale columns do not sort, because a text is
   long text. Until a person sorts, the rows are in key order.
 - **Layer marks.** A key that the customization layer added or changed shows its Added or Changed
   mark in its Key cell, not in a column of its own, as [customization layers](customization-layers.md#in-studio) says.
