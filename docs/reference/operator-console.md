@@ -271,9 +271,8 @@ through them. Each view is a part of the page, see [layout](shell.md#layout).
 - **Tenant.** The tenant's status, a `StatusTag` in `neutral` when `active` and in `attention` when
   `readOnly`, and each application's active release, as a table with the
   application, the release number and label, and the activation time. The application and the release are plain
-  text. A reader who may use Studio opens the application in Studio from the row's Open in Studio, see [row actions](tables.md#tables). The table
-  has Filter on Application, Release and Activated (the day), kept in the address as `applications.filter`. It
-  shows every row with no pager.
+  text. A reader who may use Studio opens the application in Studio from the row's Open in Studio, see [row actions](tables.md#tables). 
+- **The applications table.** _(planned, #5985)_ The table has no view controls, no header sort and no paging, so it has no Filter. It shows every row.
 
 ## Commands
 

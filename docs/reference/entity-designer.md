@@ -41,8 +41,8 @@ description are an `AxisFieldGroup` of [label texts](studio.md#label-texts). The
 - **Label**. The Label cell is the label in the author's language, else in English, read from the
   draft's texts, so a label put in by Done shows before Save writes it. The dash shows where the field has no
   label. The table has no input.
-- **Columns**. Its columns are Name, Label, Type, Required, Unique and Source. It has a search, and
-  Add field sits on the table's toolbar, see [tables](tables.md#tables). Add field opens a new field, as
+- **Columns.** _(planned, #5986)_ Its columns are Name, Label, Type, Required, Unique and Source. It has a search,
+  Columns, which hides and orders them, and Add field sits on the table's toolbar, see [tables](tables.md#tables). Add field opens a new field, as
   [the field panel](#field-drawer) says.
 - **Source**. The Source column shows where a field's value comes from, in the panel's words: Input,
   Computed, Sequence, Creator or Matched. Every field shows one, so a value people enter reads Input and not
@@ -51,7 +51,7 @@ description are an `AxisFieldGroup` of [label texts](studio.md#label-texts). The
   Type filters as a choice of the field types. Required and Unique filter as a choice of Yes and No. A field whose
   type does not take the setting counts as empty. The filter lives in the address as `fields.filter`. It only hides
   rows: every row shows on one page with no pager, and an edit to a hidden row stays in the draft. A field whose
-  origin is new, one added since the last save, stays shown. The table has no sort or Columns.
+  origin is new, one added since the last save, stays shown. The table has no header sort.
 - **Source and Label filters**. The Filter also has Source, as a choice of its ways, and Label
   filters as its cell shows it.
 - **Search**. The search box looks in the name and in the label as the Label cell shows it. It lives in
@@ -238,6 +238,9 @@ and each row has Move up, Move down and Delete as three icon buttons, with Move 
 last. Empty, it shows the one [empty state](actions-and-controls.md#showing-what-is-empty), "No indexes yet.". A name
 opens the index's panel at `&index=<name>`.
 
+- **Add index.** _(planned, #5985)_ The table has no view controls, no header sort and no paging. Add index sits on the
+  right of the section's heading row, in the main role, see [tables](tables.md#tables).
+
 The index's panel holds Name, Index fields and Unique index. Index fields is a multi-choice of the fields by their
 labels, in the order picked. It does not offer `child-collection`, `references` and `file` fields, which have no column
 (`AXC0276`). Add index opens a new index in the panel and adds it only by its own Add index. The author names the index,
@@ -256,8 +259,11 @@ tables. An index's name still opens its panel, with every input off and no Cance
 The Validations section is a table of the entity's validations, after Fields. Its columns are Name, Message, in the
 author's language, else in English, and Field, by its label. A validation of the whole record has no field, so its
 Field cell shows the dash. Rows are ordered by dragging, and each row has Move up, Move down and Delete as three icon buttons.
-Add validation is on the table's toolbar. Empty, it shows the one empty state, "No validations yet.". A name is a
+Empty, it shows the one empty state, "No validations yet.". A name is a
 real link that opens the validation's panel at `&validation=<name>`, in the shell's right column.
+
+- **Add validation.** _(planned, #5985)_ The table has no view controls, no header sort and no paging. Add validation sits
+  on the right of the section's heading row, in the main role, see [tables](tables.md#tables).
 
 The validation's panel holds Name, Validation expression, Message and Field. Its title is the validation's name, or
 "New validation". The expression is in the [expression editor](studio.md#expression-editor). The message is typed as

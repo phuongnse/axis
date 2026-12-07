@@ -41,8 +41,10 @@ widget names a role, never an Ant Design button type.
 - **A region's main action keeps its border.** It keeps its border wherever it sits, a title row included.
   A title row's tools stay subtle. `TitleRowActions` draws a title row's actions in their own roles.
 - **A section's Add is for a list that is not a table**. A section's title row holds the Add of a
-  list that is not a table, such as rows of inputs or a list of grants, as a secondary button. A table's Add sits on
-  the table's toolbar, see [tables](tables.md#tables).
+  list that is not a table, such as rows of inputs or a list of grants, as a secondary button.
+- **A table's Add sits on its heading row or its toolbar.** _(planned, #5985)_ A small table in a section's or a field
+  group's heading puts its Add on that heading row, with the table's other actions. A growing table's Add sits on its
+  toolbar, see [tables](tables.md#tables).
 - **One size to a group** _(planned, #5062)_. The usual size is the default, and the small size is for tables and dense rows.
   A group has one size.
 - **An inline link**. A link inside a value, such as a reference in a table cell, takes the height of a

@@ -158,8 +158,7 @@ else. Its line says what the work is doing or did.
 Under Show the steps comes the request's History, a table of its steps, newest first. Its columns are Step,
 Result, Started and Duration.
 
-- The table has no paging, search or filter. It is part of one request, which [tables](tables.md#tables)
-  allows for a table that is part of one thing.
+- The table has no paging, search or filter. It is a small table, part of one request, see [tables](tables.md#tables).
 - Duration reads "40 s", "3 min" or "1 h 5 min" in the reader's language. A step that is still running
   shows an em dash.
 - The words of a step come from its kind and its outcome, and never from AI. Examples are "Wrote a plan",

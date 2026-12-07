@@ -229,7 +229,7 @@ view sorts them: a publish gives a release its label and note, and activating go
 wanted. The table is paged on the server, [20 releases at a time](authoring-publishing.md#release-list), with Search,
 Filter, Columns, Refresh, a sort on Release, Label, Published and Published by, and a pager with a page size.
 Note does not sort, because it is long text. All of them live in the address, as
-[D151](../decisions/d151-tables-whose-rows-grow-have-the-full-toolbar-and-a-view-is-a-filter-kept-in-the-address.md)
+[D178](../decisions/d178-every-table-either-grows-and-has-the-full-view-controls-or-is-small-and-has-none-and-a-view-is-a-filter-kept-in-the-address.md)
 agrees. The page of releases loads again whenever the band's history does and when Refresh is pressed, so the
 Live tag is right after an activation.
 
@@ -278,11 +278,8 @@ The page shows, in order:
    adds and Removed what it takes away. The live release lists what it brought, under "Changes from
    release 3", and the first live release says there is nothing to compare with. The title always names
    the release it compares with.
-5. **Modules and packages** that the release pins: name, type and version. The table has Filter on each
-   column: Name and Version as text, Type as a choice of Module or Package.
-6. **Activations:** when, by whom, the release it replaced and until when it was live. The table has Filter on each
-   column: When and Until as dates, By as text and Replaced as a number. A date filters on the local day that
-   the row shows, and the live release's Until, which reads "now", is empty.
+5. **Modules and packages** _(planned, #5985)_ that the release pins: name, type and version. The table has no view controls, no header sort and no paging, see [tables](tables.md#tables).
+6. **Activations:** _(planned, #5985)_ when, by whom, the release it replaced and until when it was live. The table has no view controls, no header sort and no paging, see [tables](tables.md#tables).
 
 Each table holds its rows, so it filters them itself and keeps its filter in the address, see
 [tables](tables.md#tables). The Modules and packages table uses the plain name `filter`, and

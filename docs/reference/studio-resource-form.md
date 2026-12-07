@@ -19,8 +19,8 @@ with no heading. A property that no section names goes to a last section with no
 
 - **One field in a section.** A section that holds one field names it in its heading, so the field has
   no label of its own. A section that holds one object shows the object's fields itself.
-- **One list in a section**. A section that holds one list of objects, which is a table, puts the
-  list's Add… on the table's toolbar in the main role, not on the section's heading, see [tables](tables.md#tables).
+- **One list in a section.** _(planned, #5985)_ A section that holds one list of objects, which is a table, puts the
+  list's Add… on the section's heading, in the main role, see [tables](tables.md#tables).
 - **One rhythm.** There is `spacing-md` on each side of the rule.
 - **One shared part.** The section is `SectionPart`, in `SectionParts`, one shared part that the generic form
   draws and the typed editors draw too.
@@ -80,6 +80,10 @@ values and a map with marked keys are rows of inputs, with no box round a row, a
 rows apart. Add, or Add row in a dialog, of a list of plain values or a map sits on the list's title row, see
 [buttons](actions-and-controls.md#buttons). Each row's Remove is its row action, see
 [tables](tables.md#tables). A field in `readOnlyNames` shows none of them.
+
+- **Where the Add sits.** _(planned, #5985)_ A list of objects is a small table, so its Add… sits on the section's heading
+  row, in the main role. Outside any section heading, the Add… stays on the table's toolbar, see [tables](tables.md#tables).
+
 
 - **A cell shows content, never a bare count.** A cell shows the value, Yes or No, a label's text, a
   nested list's items one to a line, or a map's entries as `key: value`. A label shows its text in the
@@ -151,6 +155,10 @@ text, and Kind and How it is used as choices of those in the rows:
 1. Name: the other resource by its label, as the link that opens it at the path of the reference.
 2. Kind, as wide as its content.
 3. How it is used, in words, such as "A field refers to it", with one text for each relation of the compiler.
+
+- **Columns and pager.** _(planned, #5986)_ The table also has Columns, which hides and orders its three columns, and a
+  pager with a page size.
+
 
 No file, path or relation code shows. Name and Kind sort from their headers, Kind in the sidebar's order, and
 search looks in the name. Until a person sorts, the rows are by kind in the sidebar's order, then by name. The

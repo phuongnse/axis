@@ -24,8 +24,9 @@ seed's `entity`, and the JSON view stays as the second view of the same draft.
   of `values` for `enum`, and date for `date` and `date-time`. A `date-time` filters on its first ten characters, its
   day, and a value of the wrong type counts as empty. The filter lives in the address as `records.filter`. It only
   hides rows: every row shows on one page with no pager, and an edit to a hidden row stays in the draft. A record
-  whose id is not among the ids as last saved stays shown, so a record just added never disappears. The grid has no
-  search, sort or Columns.
+  whose id is not among the ids as last saved stays shown, so a record just added never disappears. 
+- **Search and Columns.** _(planned, #5986)_ The grid has Search and Columns, which hides and orders the columns, with the
+  layer mark inside the Id cell. It has no header sort, and it shows every row with no pager.
 - **Save.** A cell whose value would fail seeding, because it has the wrong type, is out of bounds or
   is missing a required value, shows an error, and a click on Save focuses the first such cell and sends
   nothing, also when the value comes from the JSON view.

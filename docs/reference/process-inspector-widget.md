@@ -116,6 +116,9 @@ wrong form show the not-found page, and the instance is not requested.
   or Duration. Paging and Refresh complete the toolbar. The timeline holds its rows and does these itself. A click on
   a run's step opens that run in the side panel, as the step's run rule below says.
 
+- **The timeline's columns.** _(planned, #5986)_ The timeline has Columns, which hides and orders its columns, with Step
+  always first.
+
 - **A step's run**. A click on a step, or on a run's step in History, chooses the step and opens
   `StepRunPanel` in the page's `SidePanel`, see [layout](shell.md#layout). The page opens no panel at first, and
   Close shuts the panel while the step stays chosen. The address keeps `step`, the step's name, `run`, the run's
@@ -296,16 +299,18 @@ Under the instance list, a Dead letters part lists the process's open dead lette
 `{deadLettersPath}?state=open`, newest first, with the kind, the attempts, the last error and the time
 it was dead-lettered.
 
-- **Toolbar.** The table has Filter, see [tables](tables.md#tables). Filter has every
-  column: Kind and Last error as text, Attempts as a number, and Created as a date. It has no search
-  box, no sort, no Columns and no saved views.
-- **Server.** The widget sends `filter` with `state=open` to the dead letters path, and the server
-  applies it, see [process events](process-events.md#routes). The column keys are the route's field
+- **Toolbar.** _(planned, #5986)_ The table has Search, Filter, Columns and Refresh, a sort on Kind, Attempts, Last error
+  and Created, and a pager with a page size, see [tables](tables.md#tables). Search looks in the kind and the last error.
+  Filter has every column: Kind and Last error as text, Attempts as a number, and Created as a date. When a load fails,
+  the toolbar and Refresh stay.
+- **Server.** _(planned, #5986)_ The widget sends `search`, `filter`, `sort`, `page` and `pageSize`, with `state=open`, to
+  the dead letters path, and the server applies them, see [process events](process-events.md#routes). The column keys are the route's field
   names: `kind`, `attempts`, `lastError` and `createdAt`. Created filters by its UTC day.
 - **Rows.** The kind shows as the API sends it. With none open, the section shows an empty text.
-- **Paging.** The filter and the page live in the URL as `deadLetters.filter` and `deadLetters.page`,
-  because the URL's plain `filter` and `page` belong to the instance list. A new filter goes back to
-  page 1. A `state` in the address is not read.
+- **Paging.** _(planned, #5986)_ The view lives in the URL under the prefix `deadLetters.`, as `deadLetters.search`,
+  `deadLetters.filter`, `deadLetters.sort`, `deadLetters.page`, `deadLetters.pageSize` and `deadLetters.columns`,
+  because the URL's plain names belong to the instance list. A new search, filter or sort goes back to page 1. The table
+  keeps no saved views, because it has no key. A `state` in the address is not read.
 - **Buttons.** A row has a Redeliver and a Discard button for each of those commands that the item's
   `commands` lists, which it does for an open dead letter and a user with the `retry` grant. A user
   with only `inspect` sees no button, and a command name the SPA does not know is left out. Redeliver and Discard
