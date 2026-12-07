@@ -1,7 +1,7 @@
 import { Flex, Input, InputNumber, Select, Typography } from 'antd'
 import { Link } from 'react-router'
-import { createContext, useContext, useState, type ReactElement, type ReactNode } from 'react'
-import { textIn, type StudioCatalog, type StudioFolderRelaxedPoint, type StudioNames } from '../platform/studio'
+import { createContext, useContext, type ReactElement, type ReactNode } from 'react'
+import { type StudioCatalog, type StudioFolderRelaxedPoint, type StudioNames } from '../platform/studio'
 import { setAt } from '../platform/jsonPatch'
 import { keyPropertyOf, markOf, type KeyedLists } from '../platform/layerMarks'
 import {
@@ -16,7 +16,7 @@ import {
   versionRangeWords,
   type CatalogControl,
 } from '../platform/studioCatalog'
-import { getAt, parameterType, referenceOptions, StudioNamesContext, textsOf } from '../platform/studioNames'
+import { getAt, parameterType, referenceOptions, StudioNamesContext } from '../platform/studioNames'
 import { studioResourceAddress } from '../platform/studioAddress'
 import { resolveSchema, type JsonSchema, type ReferenceMark } from '../platform/studioSchemas'
 import { StatusTag } from '../platform/StatusTag'
@@ -34,7 +34,7 @@ import { BindingSelect, CatalogChoice, ModuleSlots, TimeZoneSelect, VersionRange
 import { ExpressionCheckContext } from './expressionCheckContext'
 import { ExpressionField } from './ExpressionField'
 import { LabelTexts } from './LabelTexts'
-import { LabelTextsContext } from './labelTextsContext'
+import { LabelTextsContext, useHeldTexts, useLabelWords } from './labelTextsContext'
 import { ObjectListTable, type ObjectListColumn } from './ObjectListTable'
 import { LayerMarkTag, RemovedRows, type DesignerLayer } from './LayerMarkViews'
 import { ReferencePicker } from './ReferencePicker'
@@ -829,14 +829,14 @@ function ObjectList({
   onChange: ChangeHandler
 }) {
   const t = useText()
-  const names = useContext(StudioNamesContext)
   const labels = useContext(LabelTextsContext)
+  const heldTexts = useHeldTexts(labels)
+  const labelWords = useLabelWords()
   const layer = useContext(SchemaLayerContext)
   const check = useContext(ExpressionCheckContext)
   const catalog = useContext(StudioCatalogContext)
   const relaxed = useContext(StudioRelaxedContext)
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
-  const [held, setHeld] = useState<Record<string, { pointer: string; texts: Record<string, string> }>>({})
   const kind = root.properties?.kind?.const
   const items = (Array.isArray(value) ? value : []).filter(isRecord)
   const properties = Object.entries(itemSchema.properties ?? {})
@@ -845,13 +845,7 @@ function ObjectList({
   const words: CellWords = {
     yes: t('shell.table.yes'),
     no: t('shell.table.no'),
-    label: (key) => {
-      if (names === undefined) {
-        return ''
-      }
-      const texts = labels?.texts[key] ?? textsOf(names, key)
-      return textIn(texts, locale) ?? ''
-    },
+    label: labelWords,
   }
   const columns: ObjectListColumn[] = properties.map(([name, child]) => {
     const resolved = resolveSchema(child, root)
@@ -928,13 +922,8 @@ function ObjectList({
         large={large}
         newItem={() => defaultFor(itemSchema, root) as Record<string, unknown>}
         onChange={onChange}
-        onDone={() => {
-          for (const [key, text] of Object.entries(held)) {
-            labels?.onTextsChange(text.pointer, key, text.texts)
-          }
-          setHeld({})
-        }}
-        onCancel={() => setHeld({})}
+        onDone={heldTexts.put}
+        onCancel={heldTexts.drop}
         firstCellMark={(index) => {
           const key = keyProperty === undefined ? undefined : items[index][keyProperty]
           return layer !== undefined && typeof key === 'string' && markOf(layer.designer.elements, pointer, key) ? (
@@ -972,22 +961,10 @@ function ObjectList({
               </ItemDialogContext.Provider>
             </ExpressionCheckContext.Provider>
           )
-          return labels === null ? (
+          return heldTexts.context === null ? (
             fields
           ) : (
-            <LabelTextsContext.Provider
-              value={{
-                ...labels,
-                texts: {
-                  ...labels.texts,
-                  ...Object.fromEntries(Object.entries(held).map(([key, h]) => [key, h.texts])),
-                },
-                onTextsChange: (at, key, texts) =>
-                  setHeld((current) => ({ ...current, [key]: { pointer: at, texts } })),
-              }}
-            >
-              {fields}
-            </LabelTextsContext.Provider>
+            <LabelTextsContext.Provider value={heldTexts.context}>{fields}</LabelTextsContext.Provider>
           )
         }}
       />
