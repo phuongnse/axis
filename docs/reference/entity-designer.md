@@ -193,7 +193,7 @@ These settings take a control of their own:
 - **Maximum length is the type's**. `maxLength` is the size of the stored text, which a value the server
   sets keeps too, so it is under Text settings, as precision and scale are of a number. Only the checks on an entered
   value are Value's, and they show only for Input.
-- **Label and help text** _(planned, #5049)_. Both are label texts, typed in words in the author's language, with the
+- **Label and help text**. Both are label texts, typed in words in the author's language, with the
   Translations button inside the box, as the entity's own label is. Studio shows words and never a text key, see
   [names](studio-workspace.md#names).
 - **A default has no record in scope,** so its editor offers rules and functions but no field names and
@@ -207,7 +207,7 @@ These settings take a control of their own:
   way's key, stays in the file, hidden. Validate reports it.
 - **Its diagnostic**. The key stays until the author changes the way, and the diagnostic opens the panel at the
   field, with focus on the panel, as the [diagnostics](#diagnostics) rule says for a setting the panel does not show.
-- **Clearing removes the key.** Clearing a field's label, the display field, `maxLength`, `precision`,
+- **Clearing removes the key.** Clearing the display field, `maxLength`, `precision`,
   `scale`, `maxSize`, `accept`, `default`, `min`, `max`, `minLength`, the last
   enum value or the last value label removes the key. Clearing the chosen way's `expression` or `sequence`
   leaves it empty instead, so the field keeps its way, and Validate reports it. Turning `searchable` off and

@@ -249,12 +249,12 @@ test.describe('the author builds the service desk with Studio only', () => {
     await page.getByTestId('studio-field-/fields/0/required').getByRole('checkbox').check()
     await page.getByTestId('studio-field-/fields/0/unique').getByRole('checkbox').check()
     await page.getByTestId('studio-field-/fields/0/maxLength').getByRole('spinbutton').fill('100')
-    await pick(page, 'studio-field-/fields/0/label', 'category.name', 'category.name')
+    await writeLabel(page, 'studio-field-/fields/0/label', labelText('category.name'))
 
     await addEntityField(page, 1)
     await page.getByTestId('studio-field-/fields/1/name').getByRole('textbox').fill('defaultAgent')
     await page.getByTestId('studio-field-/fields/1/maxLength').getByRole('spinbutton').fill('100')
-    await pick(page, 'studio-field-/fields/1/label', 'category.defaultAgent', 'category.defaultAgent')
+    await writeLabel(page, 'studio-field-/fields/1/label', labelText('category.defaultAgent'))
 
     await doneEntityField(page)
     await pick(page, 'studio-field-/displayField', 'name')
@@ -307,7 +307,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     async function addField(index: number, name: string) {
       await addEntityField(page, index)
       await page.getByTestId(`studio-field-/fields/${index}/name`).getByRole('textbox').fill(name)
-      await pick(page, `studio-field-/fields/${index}/label`, `ticket.${name}`, `ticket.${name}`)
+      await writeLabel(page, `studio-field-/fields/${index}/label`, labelText(`ticket.${name}`))
     }
 
     async function addValues(index: number, values: string[]) {
@@ -326,7 +326,7 @@ test.describe('the author builds the service desk with Studio only', () => {
     await page.getByTestId('studio-field-/fields/0/maxLength').getByRole('spinbutton').fill('20')
     await chooseValueSource(page, 'shell.studio.field.entity.fields.valueSource.sequence')
     await pick(page, 'studio-field-/fields/0/sequence', 'TicketNumber')
-    await pick(page, 'studio-field-/fields/0/label', 'ticket.number', 'ticket.number')
+    await writeLabel(page, 'studio-field-/fields/0/label', labelText('ticket.number'))
 
     await addField(1, 'title')
     await page.getByTestId('studio-field-/fields/1/required').getByRole('checkbox').check()

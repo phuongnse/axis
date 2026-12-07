@@ -93,8 +93,9 @@ export function compareApplicationFolders(expected: string, actual: string, opti
 }
 
 /**
- * The keys that a journey's text step adds to the texts. These are the keys that a journey picks in a label, and the keys
- * that no label uses. Every other label is typed into its label, which makes the key it uses.
+ * The keys that a journey's text step adds to the texts. These are the keys that a journey picks in a label, such as an
+ * enum's value label or a process's label, and the keys that no label uses. Every other label, such as a field's label
+ * and help, is typed in words into its label box, which makes the key it uses.
  */
 export function textEditorKeys(sample: string): Set<string> {
   const picked = new Set<string>();
@@ -116,7 +117,7 @@ export function textEditorKeys(sample: string): Set<string> {
 }
 
 function isPickedLabel(file: string, pointer: string): boolean {
-  if (file.startsWith("entities/")) return pointer.startsWith("/fields/");
+  if (file.startsWith("entities/")) return /^\/fields\/\d+\/valueLabels\//.test(pointer);
   if (file.startsWith("processes/")) return /^\/steps\/\d+(\/outcomes\/\d+)?\/label\/textKey$/.test(pointer);
   return false;
 }
