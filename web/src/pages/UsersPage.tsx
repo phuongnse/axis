@@ -7,7 +7,7 @@ import type { AxisAction } from '../platform/menuActions'
 import { PageLayout } from '../platform/PageLayout'
 import { PersonName } from '../platform/PersonName'
 import { SectionParts } from '../platform/SectionParts'
-import { recordPageSize, recordQuery, tablePageSizes } from '../platform/tableQuery'
+import { recordQuery, tablePageSizes } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { fetchTenantOutsideClients, type TenantOutsideClients } from '../platform/tenantOutsideClients'
 import { StatusTag, type StatusTone } from '../platform/StatusTag'
@@ -43,8 +43,6 @@ const userFields = [
   { name: 'status', type: 'enum' },
   { name: 'lastSignedInAt', type: 'date' },
 ] as const
-// The people table has no parameters of its own. A stable empty array keeps useTableView from recomputing on each render.
-const noParameters: readonly string[] = []
 
 const userStatuses: UserListItem['status'][] = ['invited', 'active', 'disabled']
 
@@ -93,7 +91,7 @@ export function UsersPage() {
   const { size } = useDesignTokens()
   const platform = usePlatform()
   const { locale } = platform.current
-  const { view, setView, saved } = useTableView(userFields, recordPageSize, noParameters, true, true, true, '', 'users')
+  const { view, setView, saved } = useTableView(userFields, { tableKey: 'users' })
   const query = recordQuery(view)
   const [list, setList] = useState<UserList>()
   const [refusal, setRefusal] = useState<Exclude<UserListResult['kind'], 'ok'>>()
@@ -273,7 +271,6 @@ export function UsersPage() {
                       pageSizes: tablePageSizes(),
                       total: list.totalCount,
                       search: true,
-                      columns: true,
                     }}
                     toolbar={{
                       onRefresh: () => setReloads((count) => count + 1),

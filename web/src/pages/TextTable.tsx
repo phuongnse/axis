@@ -6,7 +6,6 @@ import { AxisTable, type AxisColumn } from '../platform/AxisTable'
 import { focusFirstError } from '../platform/focusFirstError'
 import { escapePointerSegment } from '../platform/jsonPatch'
 import { StatusTag } from '../platform/StatusTag'
-import { recordPageSize } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { useTableView } from '../platform/useTableView'
 import { LayerMarkTag, type DesignerLayer } from './LayerMarkViews'
@@ -75,7 +74,7 @@ export function TextTable({
     ],
     [ids],
   )
-  const { view, setView, saved } = useTableView(fields, recordPageSize, [], true, true, false, '', tableKey)
+  const { view, setView, saved } = useTableView(fields, { tableKey })
 
   // The reason a key cannot be added, or undefined when it can.
   function keyProblem(key: string): string | undefined {
@@ -135,19 +134,14 @@ export function TextTable({
             title: t('shell.studio.texts.key'),
             searchText: (row) => row.key,
             filter: { kind: 'text', value: (row) => row.key },
-            render: (_, row) => <Typography.Text code>{row.key}</Typography.Text>,
+            // The layer mark sits beside the key, so the Columns dialog lists only the named columns.
+            render: (_, row, index) => (
+              <Flex gap="small" align="center">
+                <Typography.Text code>{row.key}</Typography.Text>
+                {layer && <LayerMarkTag layer={layer} list="/texts" index={index} name={row.key} />}
+              </Flex>
+            ),
           },
-          ...(layer
-            ? [
-                {
-                  key: 'layer',
-                  kind: 'fixed' as const,
-                  render: (_: unknown, row: Row, index: number) => (
-                    <LayerMarkTag layer={layer} list="/texts" index={index} name={row.key} />
-                  ),
-                },
-              ]
-            : []),
           ...columns.map((column): AxisColumn<Row> => ({
             key: column.id,
             kind: 'freeText',

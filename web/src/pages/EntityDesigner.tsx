@@ -47,7 +47,6 @@ import { nameFromLabel } from '../platform/labelKeys'
 import { studioResourceAddress, withStudioItem } from '../platform/studioAddress'
 import { namePatternOf, type JsonSchema } from '../platform/studioSchemas'
 import { labelText, referenceOptions, StudioNamesContext, textsOf, type ReferenceOption } from '../platform/studioNames'
-import { recordPageSize } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { useTableView } from '../platform/useTableView'
 import { takenValidationName } from './entityDesignerPaths'
@@ -393,7 +392,6 @@ function yesNoColumn(setting: 'required' | 'unique', title: string, t: (key: str
 }
 
 /** The Fields table keeps no data source parameter in the address, only its view. */
-const noParameters: string[] = []
 
 /**
  * The fields of the entity as a table, in the Fields section, with Add field on the right of the table's toolbar as its
@@ -547,7 +545,7 @@ const Fields = memo(function Fields({
   // The name `useItemEditing`'s Done has put and whose address entry replaces the old name before the panel closes.
   const closeAfterRename = useRef<{ name: string | null } | null>(null)
   const labelWords = useLabelWords()
-  const { view, setView } = useTableView(fieldTableFields, recordPageSize, noParameters, true, true, false, 'fields.')
+  const { view, setView } = useTableView(fieldTableFields, { prefix: 'fields.' })
 
   /**
    * Writes the open field's name as `field` into the address, or removes `field` for no name, and remembers the name.

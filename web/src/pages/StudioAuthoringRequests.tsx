@@ -13,13 +13,10 @@ import {
   type AuthoringRequestState,
 } from '../platform/studio'
 import { useStudioConnection } from '../platform/studioConnection'
-import { recordPageSize, recordQuery, tablePageSizes } from '../platform/tableQuery'
+import { recordQuery, tablePageSizes } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { useTableView } from '../platform/useTableView'
 import { authoringRequestStates, requestFields, requestTitle } from './studioAuthoringRequest'
-
-// The table has no parameters of its own. A stable empty array keeps useTableView from recomputing on each render.
-const noParameters: readonly string[] = []
 
 /** The states a filter on State offers. Fixing is left out, because a filter reads a fix round as Working. */
 const filterStates = (Object.keys(authoringRequestStates) as AuthoringRequestState[]).filter(
@@ -35,16 +32,7 @@ const filterStates = (Object.keys(authoringRequestStates) as AuthoringRequestSta
 export function StudioAuthoringRequests({ application }: { application: string }) {
   const t = useText()
   const { generation, lost } = useStudioConnection()
-  const { view, setView, saved } = useTableView(
-    requestFields,
-    recordPageSize,
-    noParameters,
-    true,
-    true,
-    true,
-    '',
-    `studio.${application}.requests`,
-  )
+  const { view, setView, saved } = useTableView(requestFields, { tableKey: `studio.${application}.requests` })
   const query = recordQuery(view)
   const [requests, setRequests] = useState<{ items: AuthoringRequest[]; totalCount: number } | 'failed'>()
   const [reload, setReload] = useState(0)
@@ -125,7 +113,6 @@ export function StudioAuthoringRequests({ application }: { application: string }
           pageSizes: tablePageSizes(),
           total: list?.totalCount ?? 0,
           search: true,
-          columns: true,
         }}
         toolbar={{ onRefresh: () => setReload((value) => value + 1) }}
         failure={

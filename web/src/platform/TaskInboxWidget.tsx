@@ -10,7 +10,7 @@ import type { WidgetMetadata } from './site'
 import { PersonName } from './PersonName'
 import { RecordLink } from './RecordLink'
 import { StatusTag } from './StatusTag'
-import { recordPageSize, recordQuery, tablePageSizes } from './tableQuery'
+import { recordQuery, tablePageSizes } from './tableQuery'
 import { fetchTasks, type TaskListItem, type TaskPage } from './tasks'
 import { resolveText, useText, useTextCatalogs } from './texts'
 import { useReleaseTexts } from './useReleaseTexts'
@@ -46,8 +46,6 @@ const taskFields = [
   { name: 'subject', type: 'text' },
   { name: 'dueAt', type: 'date' },
 ] as const
-// The list has no parameter of its own. A stable empty array keeps useTableView from recomputing on each render.
-const noParameters: readonly string[] = []
 const dueAtField = { name: 'dueAt', type: 'date-time' } as const
 
 /**
@@ -92,11 +90,7 @@ export function TaskInboxWidget({ sitePath, pageName, widget, locale, fallbackLo
   // The server sets the path on every task inbox.
   const tasksPath = widget.tasksPath!
   const taskPath = siteAddress(sitePath, pageName.toLowerCase())
-  const {
-    view: query,
-    setView,
-    saved,
-  } = useTableView(taskFields, recordPageSize, noParameters, true, true, true, '', useSiteTableKey(sitePath, pageName))
+  const { view: query, setView, saved } = useTableView(taskFields, { tableKey: useSiteTableKey(sitePath, pageName) })
   const requestQuery = recordQuery(query)
   const requestUrl = `${tasksPath}${requestQuery ? `?${requestQuery}` : ''}`
   // Refresh counts up, so the same URL loads again.
@@ -200,7 +194,6 @@ export function TaskInboxWidget({ sitePath, pageName, widget, locale, fallbackLo
         total: state.page?.totalCount ?? 0,
         pageSizes,
         search: true,
-        columns: true,
       }}
       toolbar={{ onRefresh: () => setReload((count) => count + 1) }}
       failure={

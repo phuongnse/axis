@@ -14,12 +14,9 @@ import {
 } from '../platform/licences'
 import { PageLayout } from '../platform/PageLayout'
 import { SectionPart, SectionParts } from '../platform/SectionParts'
-import { recordPageSize } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import { useTableView } from '../platform/useTableView'
-
-const noParameters: string[] = []
 
 /**
  * The open source licences page, open without signing in. It names Axis's licence and links its text and Axis's source, which
@@ -136,7 +133,7 @@ function PackageList({
     ],
     [withVersions],
   )
-  const { view, setView } = useTableView(fields, recordPageSize, noParameters, false, true, false, prefix)
+  const { view, setView } = useTableView(fields, { search: false, prefix })
   const columns: AxisColumn<LicencePackage>[] = [
     {
       key: 'name',

@@ -19,11 +19,11 @@ the second view of the same draft.
   address as `filter`. See [tables](tables.md#tables).
 - **Paging.** The table pages 20 rows at a time, as every table with a view does. See
   [tables](tables.md#tables).
-- **Columns control.** _(planned, #5986)_ The table has Columns, which shows, hides and orders the locale columns. The
+- **Columns control.** The table has Columns, which shows, hides and orders the locale columns. The
   Key column stays first and always shows, see [tables](tables.md#tables).
 - **Sort.** _(planned, #5986)_ The Key column sorts from its header. The locale columns do not sort, because a text is
   long text. Until a person sorts, the rows are in key order.
-- **Layer marks.** _(planned, #5986)_ A key that the customization layer added or changed shows its Added or Changed
+- **Layer marks.** A key that the customization layer added or changed shows its Added or Changed
   mark in its Key cell, not in a column of its own, as [customization layers](customization-layers.md#in-studio) says.
 - **Saved views.** A person's saved views of the table keep its search, filter and sort, as
   [tables](tables.md#tables) says.

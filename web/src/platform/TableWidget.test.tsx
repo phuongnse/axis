@@ -326,6 +326,16 @@ describe('TableWidget', () => {
     expect(within(row).getByText(text('shell.table.no'))).toBeInTheDocument()
   })
 
+  it('has no Columns button, as the table widget keeps Columns off until the column chooser arrives', async () => {
+    stubRecords()
+
+    renderWidget()
+
+    await screen.findByRole('row', { name: /Buy paper/ })
+    expect(screen.getByRole('button', { name: text('shell.table.filter') })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: text('shell.table.columns') })).not.toBeInTheDocument()
+  })
+
   it('has no open link and no create button without navigate actions', async () => {
     stubRecords()
 

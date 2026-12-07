@@ -343,7 +343,9 @@ describe('ProcessInspectorWidget', () => {
     renderWidget()
 
     await screen.findByRole('row', { name: /managerApproval/ })
-    await user.click(screen.getByRole('button', { name: text('shell.table.columns') }))
+    // The dead letters list below has a Columns button of its own, so the query is scoped to the instances.
+    const instances = within(screen.getByTestId('inspector-instances'))
+    await user.click(instances.getByRole('button', { name: text('shell.table.columns') }))
     const dialog = screen.getByRole('dialog')
     await user.click(within(dialog).getByRole('checkbox', { name: text('shell.inspector.step') }))
     await user.click(within(dialog).getByRole('button', { name: text('shell.table.columnsApply') }))

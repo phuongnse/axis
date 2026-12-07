@@ -19,7 +19,7 @@ import {
 } from '../platform/studio'
 import { studioReleaseAddress } from '../platform/studioAddress'
 import { useStudioConnection } from '../platform/studioConnection'
-import { recordPageSize, recordQuery, tablePageSizes } from '../platform/tableQuery'
+import { recordQuery, tablePageSizes } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import { useTableView } from '../platform/useTableView'
@@ -188,8 +188,6 @@ const releaseFields = [
   { name: 'publishedBy', type: 'text' },
   { name: 'note', type: 'text' },
 ] as const
-// The list has no parameters of its own. A stable empty array keeps useTableView from recomputing on each render.
-const noParameters: readonly string[] = []
 
 /**
  * The release list of the open application: one row for each release, the highest number first unless the view sorts
@@ -219,16 +217,7 @@ export function StudioReleasesList({
   const t = useText()
   const locale = useContext(PlatformContext)?.current.locale
   const { generation, lost } = useStudioConnection()
-  const { view, setView, saved } = useTableView(
-    releaseFields,
-    recordPageSize,
-    noParameters,
-    true,
-    true,
-    true,
-    '',
-    `studio.${application}.releases`,
-  )
+  const { view, setView, saved } = useTableView(releaseFields, { tableKey: `studio.${application}.releases` })
   const query = recordQuery(view)
   const [releases, setReleases] = useState<StudioReleasePage | 'failed'>()
   const [reload, setReload] = useState(0)
@@ -326,7 +315,6 @@ export function StudioReleasesList({
             pageSizes: tablePageSizes(),
             total: list?.totalCount ?? 0,
             search: true,
-            columns: true,
           }}
           toolbar={{ onRefresh: () => setReload((value) => value + 1) }}
           failure={

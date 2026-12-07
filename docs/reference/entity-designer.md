@@ -41,7 +41,7 @@ description are an `AxisFieldGroup` of [label texts](studio.md#label-texts). The
 - **Label**. The Label cell is the label in the author's language, else in English, read from the
   draft's texts, so a label put in by Done shows before Save writes it. The dash shows where the field has no
   label. The table has no input.
-- **Columns.** _(planned, #5986)_ Its columns are Name, Label, Type, Required, Unique and Source. It has a search,
+- **Columns.** Its columns are Name, Label, Type, Required, Unique and Source. It has a search,
   Columns, which hides and orders them, and Add field sits on the table's toolbar, see [tables](tables.md#tables). Add field opens a new field, as
   [the field panel](#field-drawer) says.
 - **Source**. The Source column shows where a field's value comes from, in the panel's words: Input,

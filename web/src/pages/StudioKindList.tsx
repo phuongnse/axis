@@ -13,7 +13,7 @@ import {
 } from '../platform/studio'
 import { studioResourceAddress } from '../platform/studioAddress'
 import { useStudioConnection } from '../platform/studioConnection'
-import { recordPageSize, recordQuery, tablePageSizes } from '../platform/tableQuery'
+import { recordQuery, tablePageSizes } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { useTableView } from '../platform/useTableView'
 import { PlatformContext } from './context'
@@ -26,8 +26,6 @@ const listFields = [
   { name: 'modifiedBy', type: 'text' },
   { name: 'modifiedAt', type: 'date' },
 ] as const
-// A kind's list has no parameters of its own. A stable empty array keeps useTableView from recomputing on each render.
-const noParameters: readonly string[] = []
 
 const statuses = ['new', 'changed', 'published'] as const
 
@@ -53,16 +51,7 @@ export function StudioKindList({
   const t = useText()
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const { generation, lost } = useStudioConnection()
-  const { view, setView, saved } = useTableView(
-    listFields,
-    recordPageSize,
-    noParameters,
-    true,
-    true,
-    true,
-    '',
-    `studio.${application}.${kind}`,
-  )
+  const { view, setView, saved } = useTableView(listFields, { tableKey: `studio.${application}.${kind}` })
   const query = recordQuery(view)
   const [list, setList] = useState<KindList | 'failed'>()
   const [reload, setReload] = useState(0)
@@ -154,7 +143,6 @@ export function StudioKindList({
         pageSizes: tablePageSizes(),
         total: loaded?.totalCount ?? 0,
         search: true,
-        columns: true,
       }}
       toolbar={{ onRefresh: () => setReload((value) => value + 1) }}
       failure={

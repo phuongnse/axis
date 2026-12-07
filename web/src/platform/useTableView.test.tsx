@@ -7,7 +7,7 @@ import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { AxisTable, type AxisColumn } from './AxisTable'
 import { TextProvider } from './TextProvider'
 import { platformCatalog, text } from '../test/texts'
-import { useTableView } from './useTableView'
+import { useTableView, type TableViewOptions } from './useTableView'
 
 interface Row {
   id: string
@@ -53,7 +53,7 @@ const columns: AxisColumn<Row>[] = [
 ]
 
 function Harness({ rows }: { rows: Row[] }) {
-  const { view, setView } = useTableView(fields, 20, [], true, true)
+  const { view, setView } = useTableView(fields, { pageSize: 20, columns: false })
   return (
     <AxisTable<Row>
       columns={columns}
@@ -100,6 +100,27 @@ const names = () =>
     .map((row) => within(row).getAllByRole('cell')[0].textContent)
 const address = () => screen.getByTestId('address').textContent
 const filterInAddress = () => JSON.parse(new URLSearchParams(address()!).get('filter')!) as unknown
+
+/** Shows the view that the hook reads from the address, with the options the test gives. */
+function ViewOnly({ options }: { options?: TableViewOptions }) {
+  const { view } = useTableView(fields, options)
+  return <output data-testid="view">{JSON.stringify(view)}</output>
+}
+
+function readView(search: string, options?: TableViewOptions) {
+  render(
+    <MemoryRouter initialEntries={[`/${search}`]}>
+      <ViewOnly options={options} />
+    </MemoryRouter>,
+  )
+  return JSON.parse(screen.getByTestId('view').textContent!) as {
+    search?: string
+    filter?: unknown
+    columns?: string[]
+  }
+}
+
+const nameFilter = JSON.stringify({ all: [{ field: 'name', op: 'contains', value: 'pa' }] })
 
 describe('useTableView', () => {
   it('sorts from a header and searches the rows, keeps both in the address and shows the same rows again from it', async () => {
@@ -254,5 +275,26 @@ describe('useTableView', () => {
     expect(screen.queryByText(`Headline ${text('shell.table.filterOp.contains')} pa`)).not.toBeInTheDocument()
     expect(screen.getByText(`Phase ${text('shell.table.filterOp.eq')} Archived`)).toBeInTheDocument()
     expect(filterInAddress()).toEqual({ all: [{ field: 'status', op: 'eq', value: 'done' }] })
+  })
+  it('reads search, filter and columns from the address when no option is given', () => {
+    const view = readView(`?search=pa&filter=${encodeURIComponent(nameFilter)}&columns=status`)
+
+    expect(view.search).toBe('pa')
+    expect(view.filter).toEqual({ all: [{ field: 'name', op: 'contains', value: 'pa' }] })
+    expect(view.columns).toEqual(['name', 'status'])
+  })
+
+  it('drops the search from the address with { search: false } and still reads the filter', () => {
+    const view = readView(`?search=pa&filter=${encodeURIComponent(nameFilter)}`, { search: false })
+
+    expect(view.search).toBeUndefined()
+    expect(view.filter).toEqual({ all: [{ field: 'name', op: 'contains', value: 'pa' }] })
+  })
+
+  it('drops the columns from the address with { columns: false } and still reads the search', () => {
+    const view = readView('?search=pa&columns=status', { columns: false })
+
+    expect(view.search).toBe('pa')
+    expect(view.columns).toBeUndefined()
   })
 })

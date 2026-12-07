@@ -15,7 +15,6 @@ import {
 import { useStudioConnection } from '../platform/studioConnection'
 import { studioResourceAddress } from '../platform/studioAddress'
 import { kindSingular, sidebarRank } from '../platform/studioKinds'
-import { recordPageSize } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { useTableView } from '../platform/useTableView'
 import { PlatformContext } from './context'
@@ -134,16 +133,7 @@ export function StudioUsedBy({
       ),
     [rows, locale, t],
   )
-  const { view, setView, saved } = useTableView(
-    usedByFields,
-    recordPageSize,
-    [],
-    true,
-    true,
-    false,
-    '',
-    `studio.${application}.usedBy`,
-  )
+  const { view, setView, saved } = useTableView(usedByFields, { tableKey: `studio.${application}.usedBy` })
 
   const columns: AxisColumn<UsedByRow>[] = [
     {

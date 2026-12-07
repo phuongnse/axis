@@ -98,7 +98,7 @@ export interface AxisTableView {
   total?: number
   /** Whether the table has a search box. A table that holds its rows has one also when a column gives `searchText`. */
   search?: boolean
-  /** Whether the table has the Columns button. */
+  /** Whether the table has the Columns button. On by default when the table has more than one column, and `false` turns it off. */
   columns?: boolean
   /** The person's saved views of a table with a key, which `useTableView` gives. The Views button shows when it is set. */
   saved?: TableSavedViews
@@ -242,7 +242,7 @@ const foldFrom = 4
 
 /**
  * The one table of the platform, see docs/reference/tables.md#tables. It draws the toolbar in its fixed
- * order, with the Columns button after Search and Filter for a view that turns it on, then the Views button for a view with `saved`, then Refresh, and on the right the secondary actions and the main action last, the columns by their kind, rows and a header of the `tableRow` size, the row actions, which a row
+ * order, with the Columns button after Search and Filter for a table with a view and more than one column, unless the view turns it off, then the Views button for a view with `saved`, then Refresh, and on the right the secondary actions and the main action last, the columns by their kind, rows and a header of the `tableRow` size, the row actions, which a row
  * folds into one "…" menu from four on, or below 992 px from two on, the drag handles at the start of each row of a table with `reorder`, the row checkboxes and the selection bar of the bulk actions, the paging, the columns that move under their row and then the sideways scrolling when the page is narrower than the columns, and the em
  * dash for an empty cell.
  */
@@ -309,7 +309,7 @@ export function AxisTable<T extends object>({
   })
   const measureRef = useRef<() => void>(() => {})
   // The first column identifies the row. A table with the Columns button shows the columns of the choice in the view.
-  const arrangeable = view?.columns === true && query !== undefined
+  const arrangeable = view !== undefined && view.columns !== false && columns.length > 1 && query !== undefined
   const keys = columns.map((column) => column.key)
   const shown = arrangeable
     ? shownColumns(keys, query.columns).map((key) => columns.find((column) => column.key === key)!)

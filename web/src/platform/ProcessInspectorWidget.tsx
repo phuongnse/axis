@@ -16,7 +16,7 @@ import {
 import type { WidgetMetadata } from './site'
 import { SectionParts } from './SectionParts'
 import { StatusTag } from './StatusTag'
-import { recordPageSize, recordQuery, tablePageSizes } from './tableQuery'
+import { recordQuery, tablePageSizes } from './tableQuery'
 import { useSiteTableKey } from './tableChoices'
 import { useTableView } from './useTableView'
 import { useText } from './texts'
@@ -51,8 +51,6 @@ const instanceFields = [
   { name: 'createdAt', type: 'date' },
   { name: 'endedAt', type: 'date' },
 ] as const
-// The list has no parameter of its own. A stable empty array keeps useTableView from recomputing on each render.
-const noParameters: readonly string[] = []
 const createdAtField = { name: 'createdAt', type: 'date-time' } as const
 const endedAtField = { name: 'endedAt', type: 'date-time' } as const
 
@@ -78,16 +76,7 @@ export function ProcessInspectorWidget({ sitePath, pageName, widget, locale }: P
     view: query,
     setView,
     saved,
-  } = useTableView(
-    instanceFields,
-    recordPageSize,
-    noParameters,
-    true,
-    true,
-    true,
-    '',
-    useSiteTableKey(sitePath, pageName),
-  )
+  } = useTableView(instanceFields, { tableKey: useSiteTableKey(sitePath, pageName) })
   const requestQuery = recordQuery(query)
   const requestUrl = `${instancesPath}${requestQuery ? `?${requestQuery}` : ''}`
   // Refresh counts up, so the same URL loads again.
@@ -201,6 +190,7 @@ export function ProcessInspectorWidget({ sitePath, pageName, widget, locale }: P
   return (
     <SectionParts>
       <AxisTable<InstanceListItem>
+        testId="inspector-instances"
         rowKey={(instance) => instance.id}
         columns={columns}
         dataSource={load.page?.items}
@@ -213,7 +203,6 @@ export function ProcessInspectorWidget({ sitePath, pageName, widget, locale }: P
           total: load.page?.totalCount ?? 0,
           pageSizes,
           search: true,
-          columns: true,
         }}
         toolbar={{ onRefresh: () => setReload((count) => count + 1) }}
         failure={

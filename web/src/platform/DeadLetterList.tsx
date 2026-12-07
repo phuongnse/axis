@@ -14,7 +14,7 @@ import {
 } from './inspection'
 import { ReasonDialog } from './ReasonDialog'
 import { SectionPart } from './SectionParts'
-import { recordPageSize, recordQuery } from './tableQuery'
+import { recordQuery } from './tableQuery'
 import { useText } from './texts'
 import { useTableView } from './useTableView'
 
@@ -48,12 +48,10 @@ const deadLetterFields = [
   { name: 'lastError', type: 'text' },
   { name: 'createdAt', type: 'date' },
 ] as const
-// The list has no parameter of its own. A stable empty array keeps useTableView from recomputing on each render.
-const noParameters: readonly string[] = []
 
 /**
  * Lists the open dead letters of a process, newest first, under the instance list. The table has Filter on Kind,
- * Attempts, Last error and Created and a pager, and the server applies the filter. The view lives in the address
+ * Attempts, Last error and Created, Columns and a pager, and the server applies the filter. The view lives in the address
  * under the `deadLetters.` prefix, because the instance list keeps the plain names, see
  * docs/reference/process-inspector-widget.md#dead-letters and docs/reference/tables.md#tables. A row has a
  * button for each command the server lists in the item's `commands`, and the widget never decides who may take one.
@@ -62,15 +60,7 @@ const noParameters: readonly string[] = []
  */
 export function DeadLetterList({ deadLettersPath, locale }: DeadLetterListProps) {
   const t = useText()
-  const { view, setView } = useTableView(
-    deadLetterFields,
-    recordPageSize,
-    noParameters,
-    false,
-    true,
-    false,
-    'deadLetters.',
-  )
+  const { view, setView } = useTableView(deadLetterFields, { search: false, prefix: 'deadLetters.' })
   const [reload, setReload] = useState(0)
   const [open, setOpen] = useState<OpenCommand>()
   const [load, setLoad] = useState<LoadState>({ failed: false })

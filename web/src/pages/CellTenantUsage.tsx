@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { AxisAlert } from '../platform/AxisAlert'
 import { fetchCellTenantUsageDays, type CellTenantUsageDayPage } from '../platform/cell'
-import { recordPageSize, recordQuery, tablePageSizes } from '../platform/tableQuery'
+import { recordQuery, tablePageSizes } from '../platform/tableQuery'
 import { TenantUsageDayTable } from '../platform/TenantUsageDayTable'
 import { useText } from '../platform/texts'
 import { useTableView } from '../platform/useTableView'
@@ -18,8 +18,6 @@ const usageDayFields = [
   { name: 'connectorCalls', type: 'integer' },
   { name: 'workItemsRun', type: 'integer' },
 ] as const
-// The view has no parameters of its own. A stable empty array keeps useTableView from recomputing on each render.
-const noParameters: readonly string[] = []
 
 /**
  * The Usage table of the cell console's Tenant view: the days of the tenant's last 13 months, newest first until the
@@ -31,7 +29,7 @@ const noParameters: readonly string[] = []
 export function CellTenantUsage({ tenant, locale }: { tenant: string; locale: string }) {
   const t = useText()
   const { onRefused } = useCellConsole()
-  const { view, setView } = useTableView(usageDayFields, recordPageSize, noParameters, false, true, true)
+  const { view, setView } = useTableView(usageDayFields, { search: false })
   const query = recordQuery(view)
   const [days, setDays] = useState<CellTenantUsageDayPage | 'failed'>()
 
@@ -68,7 +66,6 @@ export function CellTenantUsage({ tenant, locale }: { tenant: string; locale: st
         onChange: setView,
         pageSizes: tablePageSizes(),
         total: page?.totalCount ?? 0,
-        columns: true,
       }}
       failure={
         days === 'failed' ? (

@@ -28,14 +28,33 @@ export interface TableSavedViews {
   remove: (view: SavedTableView) => Promise<boolean>
 }
 
+/** The options of `useTableView`. Every option has a default, so a table gives only the ones it changes. */
+export interface TableViewOptions {
+  /** The page size when the address has none. Default `recordPageSize`. */
+  pageSize?: number
+  /** The names of the data source parameters the address holds. Default none. */
+  parameters?: readonly string[]
+  /** Whether the table reads Search from the address. Default `true`. Filter is always on. */
+  search?: boolean
+  /** Whether the table reads Columns from the address and keeps them. Default `true`. */
+  columns?: boolean
+  /** Goes before each address name, so a second table on a page keeps its view apart. Default none. */
+  prefix?: string
+  /** The key that keeps the table's columns and saved views on the server. Default none, so nothing is kept. */
+  tableKey?: string
+}
+
+const noParameters: readonly string[] = []
+
 /**
  * A table's view, its search, filter, columns, sort, page, page size and data source parameter values, kept in the address, see
  * docs/reference/tables.md#tables. An invalid, empty, repeated or out-of-order value, or a search the
  * table cannot make or a filter that is not valid for `fields`, is rewritten without a history entry. `setView` adds a history entry unless `replace` is set.
  * A view change keeps the scroll position, see docs/reference/frontend.md#routing.
- * `prefix` goes before every address name, so a second table on a page keeps its view under names of its own.
- * `fields` and `parameterNames` must be stable between renders.
- * A table with the `columnsControl` and a `tableKey` keeps the columns that Apply sets for the person on the server,
+ * Filter is always on. Search and Columns are on unless `options` turns them off, so `{ search: false }` drops the search from the address.
+ * `options.prefix` goes before every address name, so a second table on a page keeps its view under names of its own.
+ * `fields` and `options.parameters` must be stable between renders.
+ * A table with Columns and a `tableKey` keeps the columns that Apply sets for the person on the server,
  * and Reset followed by Apply forgets them. A table opened with no `columns` in the address gets the kept columns,
  * written without a history entry. `columns` in the address wins. A table without a key keeps nothing, see
  * docs/reference/frontend.md#table-views-and-columns.
@@ -44,33 +63,27 @@ export interface TableSavedViews {
  */
 export function useTableView(
   fields: readonly Pick<FieldMetadata, 'name' | 'type'>[],
-  defaultPageSize: number = recordPageSize,
-  parameterNames: readonly string[] = [],
-  searchable = false,
-  filterable = false,
-  columnsControl = false,
-  prefix = '',
-  tableKey?: string,
+  options: TableViewOptions = {},
 ): {
   view: TableQuery
-  setView: (next: TableQuery, options?: { replace?: boolean }) => void
+  setView: (next: TableQuery, writeOptions?: { replace?: boolean }) => void
   saved: TableSavedViews | undefined
 } {
+  // Only these values are read below, and each dependency list names them, never `options`, which a caller builds anew on every render.
+  const {
+    pageSize: defaultPageSize = recordPageSize,
+    parameters: parameterNames = noParameters,
+    search: searchable = true,
+    columns: columnsControl = true,
+    prefix = '',
+    tableKey,
+  } = options
   const [searchParams, setSearchParams] = useSearchParams()
   const { choices, keepColumns, saveView, replaceView, deleteView } = useTableChoices(tableKey)
   const view = useMemo(
     () =>
-      parseTableQuery(
-        searchParams,
-        fields,
-        defaultPageSize,
-        parameterNames,
-        searchable,
-        filterable,
-        columnsControl,
-        prefix,
-      ),
-    [searchParams, fields, defaultPageSize, parameterNames, searchable, filterable, columnsControl, prefix],
+      parseTableQuery(searchParams, fields, defaultPageSize, parameterNames, searchable, true, columnsControl, prefix),
+    [searchParams, fields, defaultPageSize, parameterNames, searchable, columnsControl, prefix],
   )
 
   useEffect(() => {
@@ -115,13 +128,13 @@ export function useTableView(
   ])
 
   const setView = useCallback(
-    (next: TableQuery, options?: { replace?: boolean }) => {
+    (next: TableQuery, writeOptions?: { replace?: boolean }) => {
       if ((next.columns ?? []).join(',') !== (view.columns ?? []).join(',')) {
         settledKey.current = tableKey
         keepColumns(next.columns)
       }
       setSearchParams(writeTableQuery(searchParams, next, defaultPageSize, parameterNames, prefix), {
-        ...options,
+        ...writeOptions,
         preventScrollReset: true,
       })
     },
@@ -154,7 +167,7 @@ export function useTableView(
             params.set(prefix + name, value)
           }
         }
-        const parsed = parseTableQuery(params, fields, defaultPageSize, [], searchable, filterable, false, prefix)
+        const parsed = parseTableQuery(params, fields, defaultPageSize, [], searchable, true, false, prefix)
         setView({ ...view, page: 1, search: parsed.search, filter: parsed.filter, sort: parsed.sort })
       },
       save: (name) => saveView({ name, ...current() }),
@@ -169,7 +182,6 @@ export function useTableView(
     defaultPageSize,
     parameterNames,
     searchable,
-    filterable,
     prefix,
     setView,
     saveView,
