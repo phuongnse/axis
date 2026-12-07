@@ -140,7 +140,6 @@
   "shell.licences.axis": "Axis là phần mềm tự do theo Giấy phép Công cộng GNU Affero, phiên bản 3 (AGPL-3.0-only).",
   "shell.licences.licenceText": "Đọc nội dung giấy phép",
   "shell.licences.source": "Mã nguồn của Axis",
-  "shell.licences.search": "Tìm theo tên gói hoặc giấy phép",
   "shell.licences.npm": "Gói npm",
   "shell.licences.nuget": "Gói NuGet",
   "shell.licences.package": "Gói",

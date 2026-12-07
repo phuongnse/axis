@@ -9,18 +9,19 @@ names the table that draws them.
 Every table of the platform follows one set of rules, because tables that each go their own way cannot
 be kept right.
 
-- **Two kinds of table.** _(planned, #5986)_ Every table is either a growing table or a small table, and nothing
-  sits between them, so no table has a partial set of controls, such as a Filter with no Columns. A growing
-  table's rows grow as people use or author the application, or it is a long reference catalogue. A small
-  table's rows are bounded by nature or belong to one thing, such as a person's own items, a tenant's short
-  settings lists, the fixed parts of one resource or release, or the lines of a child collection on one object.
-- **A growing table has every view control.** _(planned, #5986)_ A growing table has Search, Filter, Columns, Views,
-  sort, paging and Refresh. It uses `useTableView(fields, options)`, where Filter is always on and Search and
-  Columns are on by default. Search is off only when the table has no searchable text column, as the cell
-  console's usage table has none. The `table` widget has no Columns until the column chooser for site tables
-  arrives, as [D159](../decisions/d159-pages-show-related-lists-boards-and-calendars-forms-take-context-and-drafts-and-each-site-has-its-brand.md)
-  says. `AxisTable` shows Columns when a view is passed and the table has more than one column. A table that
-  edits a draft keeps paging off, and a table whose rows an author orders by hand has no header sort.
+- **Two kinds of table.** Every table is either a growing table or a small table, and nothing sits between them, so no
+  table has a partial set of controls, apart from the exceptions that the growing-table bullet below names. A growing
+  table's rows grow as people use or author the application, or it is a long reference catalogue. A small table's rows
+  are bounded by nature or belong to one thing, such as a person's own items, a tenant's short settings lists, the fixed
+  parts of one resource or release, or the lines of a child collection on one object.
+- **A growing table has every view control.** A growing table has Search, Filter, Columns, sort and paging. It has
+  Views when it has a table key, and Refresh when its rows can change while the table is open. It uses
+  `useTableView(fields, options)`, where Filter is always on and Search and Columns are on by default. Search is off
+  only when the table has no searchable text column, as the cell console's usage table has none. The `table` widget has
+  no Columns until the column chooser for site tables arrives, as
+  [D159](../decisions/d159-pages-show-related-lists-boards-and-calendars-forms-take-context-and-drafts-and-each-site-has-its-brand.md)
+  says. `AxisTable` shows Columns when a view is passed and the table has more than one column. A table that edits a
+  draft keeps paging off, and a table whose rows an author orders by hand has no header sort.
 - **A small table has no view controls.** A small table has no `useTableView`, so it has no Search, Filter, Columns,
   Views or Refresh. It has no header sort and no paging. Its rows keep their natural order, as [list
   order](actions-and-controls.md#list-order) says.
@@ -45,8 +46,8 @@ be kept right.
   actions its author configures.
 - **A title on the toolbar**. A table may have a `title` at the left end of its toolbar, before the view
   controls, such as an editable child collection's label, required mark and help.
-- **Every control in one table.** _(planned, #5986)_ `AxisTable` has every control below. A growing table has all of
-  them, and a small table has none, as the bullets above say. Search, filter, sort, page and columns live in the
+- **Every control in one table.** `AxisTable` has every control below. A growing table has the controls its bullet
+  above names, and a small table has none, as the bullets above say. Search, filter, sort, page and columns live in the
   address, except in a dialog's table, which keeps them in the dialog. A view is only a filter kept there, so a link
   opens the same rows for anyone who follows it. A second table on a page puts a prefix of its own before each address
   name, as the console's Dead letters view does with `deadLetters.filter`.

@@ -1,8 +1,9 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useLocation } from 'react-router'
 import { describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
+import viTexts from '../../../src/Axis.Presentation/Texts/vi.json'
 import { axisLicenceUrl, axisSourceUrl, type Licences } from '../platform/licences'
 import { expectTitleAloneInBand } from '../test/pageBand'
 import { isSignInNeeded } from '../platform/signInNeeded'
@@ -66,17 +67,29 @@ function stubServer({
   return fetchMock
 }
 
+function CurrentSearch() {
+  return <output data-testid="search">{useLocation().search}</output>
+}
+
 function renderPage(address = '/licences') {
   render(
     <PlatformContext.Provider value={platform}>
       <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
         <MemoryRouter initialEntries={[address]}>
           <LicencesPage />
+          <CurrentSearch />
         </MemoryRouter>
       </TextProvider>
     </PlatformContext.Provider>,
   )
 }
+
+/** The package names of a list's rows in the order they show, without the header row. */
+const shownNames = (list: HTMLElement) =>
+  within(list)
+    .getAllByRole('row')
+    .slice(1)
+    .map((row) => row.querySelector('td')?.textContent)
 
 const link = (name: string) => screen.getByRole('link', { name })
 
@@ -150,23 +163,116 @@ describe('LicencesPage', () => {
     expect(link(text('shell.licences.source'))).toHaveAttribute('href', axisSourceUrl)
   })
 
-  it('filters both lists by name or licence', async () => {
+  it('searches one list by name or licence and leaves the other list whole', async () => {
+    stubServer({
+      licences: () =>
+        json({
+          npm: [
+            { name: 'react', licence: 'MIT' },
+            { name: 'vite', licence: 'MIT' },
+          ],
+          nuget: [
+            { name: 'Npgsql', licence: 'PostgreSQL' },
+            { name: 'Serilog', licence: 'Apache-2.0' },
+          ],
+        }),
+      about: unauthorized,
+    })
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('react')
+    const npm = screen.getByRole('region', { name: text('shell.licences.npm') })
+    const nuget = screen.getByRole('region', { name: text('shell.licences.nuget') })
+
+    await user.type(within(nuget).getByRole('searchbox', { name: text('shell.table.search') }), 'postgres{Enter}')
+
+    expect(within(nuget).getByText('Npgsql')).toBeInTheDocument()
+    expect(within(nuget).queryByText('Serilog')).not.toBeInTheDocument()
+    expect(within(npm).getByText('react')).toBeInTheDocument()
+    expect(within(npm).getByText('vite')).toBeInTheDocument()
+    const address = new URLSearchParams(screen.getByTestId('search').textContent ?? '')
+    expect(address.get('nuget.search')).toBe('postgres')
+    expect(address.get('npm.search')).toBeNull()
+  })
+
+  it('searches the licence column as well as the package name', async () => {
+    stubServer({ licences: unauthorized, about: unauthorized })
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('react')
+
+    await user.type(
+      within(screen.getByRole('region', { name: text('shell.licences.npm') })).getByRole('searchbox', {
+        name: text('shell.table.search'),
+      }),
+      'mit{Enter}',
+    )
+
+    const npm = screen.getByRole('region', { name: text('shell.licences.npm') })
+    expect(within(npm).getByText('react')).toBeInTheDocument()
+    expect(screen.getByText('Npgsql')).toBeInTheDocument()
+  })
+
+  it('sorts a list by its Package header, and the second click reverses the order', async () => {
+    stubServer({
+      licences: unauthorized,
+      about: unauthorized,
+      fallback: {
+        npm: [
+          { name: 'vite', licence: 'MIT' },
+          { name: 'react', licence: 'MIT' },
+        ],
+        nuget: [],
+      },
+    })
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('react')
+    const npm = screen.getByRole('region', { name: text('shell.licences.npm') })
+    const header = within(npm).getByRole('columnheader', { name: text('shell.licences.package') })
+
+    await user.click(header)
+    expect(shownNames(npm)).toEqual(['react', 'vite'])
+    await user.click(header)
+    expect(shownNames(npm)).toEqual(['vite', 'react'])
+  })
+
+  it('pages each list on its own, with 20 rows on the first page', async () => {
+    const many = Array.from({ length: 25 }, (_, index) => ({
+      name: `package-${String(index).padStart(2, '0')}`,
+      licence: 'MIT',
+    }))
+    stubServer({
+      licences: () => json({ npm: many, nuget: [{ name: 'Npgsql', licence: 'PostgreSQL' }] }),
+      about: unauthorized,
+    })
+    const user = userEvent.setup()
+    renderPage()
+    await screen.findByText('package-00')
+    const npm = screen.getByRole('region', { name: text('shell.licences.npm') })
+    const nuget = screen.getByRole('region', { name: text('shell.licences.nuget') })
+
+    expect(shownNames(npm)).toHaveLength(20)
+    expect(shownNames(npm)).not.toContain('package-20')
+    expect(shownNames(nuget)).toEqual(['Npgsql'])
+
+    await user.click(within(npm).getByTitle('2'))
+
+    expect(shownNames(npm)).toEqual(['package-20', 'package-21', 'package-22', 'package-23', 'package-24'])
+    expect(shownNames(nuget)).toEqual(['Npgsql'])
+    expect(new URLSearchParams(screen.getByTestId('search').textContent ?? '').get('npm.page')).toBe('2')
+  })
+
+  it('has no page-wide licence search box, and no licence search text left in either locale', async () => {
     stubServer({ licences: unauthorized, about: unauthorized })
     renderPage()
     await screen.findByText('react')
 
-    await userEvent.type(screen.getByRole('textbox', { name: text('shell.licences.search') }), 'postgres')
-
-    expect(screen.queryByText('react')).not.toBeInTheDocument()
-    expect(screen.getByText('Npgsql')).toBeInTheDocument()
-
-    await userEvent.clear(screen.getByRole('textbox', { name: text('shell.licences.search') }))
-    await userEvent.type(screen.getByRole('textbox', { name: text('shell.licences.search') }), 'mit')
-
-    expect(
-      within(screen.getByRole('region', { name: text('shell.licences.npm') })).getByText('react'),
-    ).toBeInTheDocument()
-    expect(screen.queryByText('Npgsql')).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Search by package name or licence' })).not.toBeInTheDocument()
+    const licenceSearchKeys = (texts: object) =>
+      Object.keys(texts).filter((key) => key.startsWith('shell.licences.') && key.endsWith('.search'))
+    expect(licenceSearchKeys(platformEnglish)).toEqual([])
+    expect(licenceSearchKeys(viTexts)).toEqual([])
   })
 
   it('narrows one list by its own filter in the address and leaves the other list whole', async () => {
