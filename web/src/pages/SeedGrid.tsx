@@ -221,8 +221,10 @@ export function FieldCell(props: CellProps) {
  * tag with Reset to module, and the records it removed show as muted rows below the grid. The grid has a Filter on the
  * Id and every field column, kept in the address under `records.`. A filter only hides rows: every row shows on one page,
  * an edit to a hidden row stays in the draft, and a record whose id is not among `savedIds`, the ids as last saved, stays
- * shown, see docs/reference/studio-form-editors.md#seed-editor. Its Add record sits on the right of the part's heading, see
- * docs/reference/studio-resource-form.md#sections.
+ * shown, see docs/reference/studio-form-editors.md#seed-editor. The grid also has Search, kept under `records.search`,
+ * which looks in the Id and the text and reference columns. Unlike the filter, a search can hide a record just added,
+ * until it matches. The grid has Columns, and no header sort and no pager. Its Add record sits on the right of the part's
+ * heading, see docs/reference/studio-resource-form.md#sections.
  */
 export function SeedGrid({
   fields,
@@ -245,7 +247,7 @@ export function SeedGrid({
     .map((field) => `${field.name}${typeSeparator}${field.type}`)
     .join(nameSeparator)
   const viewFields = useMemo(() => viewFieldsOf(signature), [signature])
-  const { view, setView } = useTableView(viewFields, { search: false, prefix: 'records.' })
+  const { view, setView } = useTableView(viewFields, { prefix: 'records.' })
   const list = Array.isArray(records) ? records : []
   const rows: Row[] = list.map((record, index) => ({
     index,
@@ -281,6 +283,7 @@ export function SeedGrid({
                 key: 'id',
                 kind: 'fixed',
                 title: t('shell.studio.seed.recordId'),
+                searchText: (row) => display(row.id),
                 filter: { kind: 'text', value: (row) => display(row.id) || null },
                 // The layer mark sits beside the id, so the Columns dialog lists only the named columns.
                 render: (_, row) => (
@@ -290,31 +293,39 @@ export function SeedGrid({
                   </Flex>
                 ),
               },
-              ...seedColumns(fields).map((field): AxisColumn<Row> => ({
-                key: field.name,
-                kind: isTextLike(field) ? 'freeText' : 'fixed',
-                title: field.name,
-                filter: seedFilter(field, t('shell.table.yes'), t('shell.table.no')),
-                render: (_, row) => {
-                  const pointer = seedValuePointer(row.index, field.name)
-                  const problem = problems.get(pointer)
-                  return (
-                    <div data-testid={`studio-field-${pointer}`}>
-                      <FieldCell
-                        field={field}
-                        value={Object.hasOwn(row.values, field.name) ? row.values[field.name] : undefined}
-                        problem={problem}
-                        onChange={(next) => onChange(pointer, next)}
-                      />
-                      {problem && (
-                        <Typography.Text type="danger" data-testid="studio-seed-problem">
-                          {t(problem)}
-                        </Typography.Text>
-                      )}
-                    </div>
-                  )
-                },
-              })),
+              ...seedColumns(fields).map((field): AxisColumn<Row> => {
+                const filter = seedFilter(field, t('shell.table.yes'), t('shell.table.no'))
+                return {
+                  key: field.name,
+                  kind: isTextLike(field) ? 'freeText' : 'fixed',
+                  title: field.name,
+                  // Search looks in the text-kind fields, see docs/reference/studio-form-editors.md#seed-editor.
+                  searchText:
+                    filter.kind === 'text'
+                      ? (row) => display(Object.hasOwn(row.values, field.name) ? row.values[field.name] : undefined)
+                      : undefined,
+                  filter,
+                  render: (_, row) => {
+                    const pointer = seedValuePointer(row.index, field.name)
+                    const problem = problems.get(pointer)
+                    return (
+                      <div data-testid={`studio-field-${pointer}`}>
+                        <FieldCell
+                          field={field}
+                          value={Object.hasOwn(row.values, field.name) ? row.values[field.name] : undefined}
+                          problem={problem}
+                          onChange={(next) => onChange(pointer, next)}
+                        />
+                        {problem && (
+                          <Typography.Text type="danger" data-testid="studio-seed-problem">
+                            {t(problem)}
+                          </Typography.Text>
+                        )}
+                      </div>
+                    )
+                  },
+                }
+              }),
             ]}
             rowActions={{
               configured: 1,

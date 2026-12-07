@@ -16,6 +16,7 @@ import { useStudioConnection } from '../platform/studioConnection'
 import { studioResourceAddress } from '../platform/studioAddress'
 import { kindSingular, sidebarRank } from '../platform/studioKinds'
 import { useText } from '../platform/texts'
+import { tablePageSizes } from '../platform/tableQuery'
 import { useTableView } from '../platform/useTableView'
 import { PlatformContext } from './context'
 
@@ -77,7 +78,8 @@ function usedByRows(
 
 /**
  * The Used by tab of a resource: the resources that use it, each by its label as a link that opens it at the path of
- * the reference, with search and Filter on each column. It loads when the tab mounts.
+ * the reference. It has Search, Filter on each column and Columns, and a pager with a page-size picker, see
+ * docs/reference/studio-resource-form.md#used-by. It loads when the tab mounts.
  */
 export function StudioUsedBy({
   application,
@@ -172,7 +174,7 @@ export function StudioUsedBy({
       columns={columns}
       rowKey={(row) => row.key}
       dataSource={rows}
-      view={{ query: view, onChange: setView, saved }}
+      view={{ query: view, onChange: setView, saved, pageSizes: tablePageSizes() }}
       loading={usedBy === undefined && !failed}
       emptyText={t('shell.studio.usedBy.none')}
       failure={failed ? <AxisAlert kind="error" message={t('shell.studio.referencesFailed')} /> : undefined}

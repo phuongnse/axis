@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ConfigProvider } from 'antd'
 import { useState, type ReactNode } from 'react'
-import { MemoryRouter } from 'react-router'
+import { MemoryRouter, useLocation } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { setAt } from '../platform/jsonPatch'
@@ -10,7 +10,7 @@ import { TextProvider } from '../platform/TextProvider'
 import { seedProblems, type SeedField } from '../platform/seedValues'
 import { ThemeModeProvider } from '../platform/theme'
 import { useThemeMode } from '../platform/themeMode'
-import { buttonColor, buttonVariant, chooseOption, optionTexts } from '../test/antd'
+import { buttonColor, buttonVariant, chooseOption, isSortableHeader, optionTexts } from '../test/antd'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { text } from '../test/texts'
 import type { DesignerLayer } from './LayerMarkViews'
@@ -73,6 +73,11 @@ function renderGrid(onChange = vi.fn(), data: unknown = records, readOnly = fals
   return onChange
 }
 
+/** The address of the page, which holds the grid's search and filter. */
+function LocationProbe() {
+  return <output data-testid="location">{useLocation().search}</output>
+}
+
 /** The grid over a draft that it edits, as the editor does: each change is applied with `setAt`. */
 function renderEditing(address = '/') {
   function Harness() {
@@ -95,6 +100,7 @@ function renderEditing(address = '/') {
       <TextProvider catalogs={[{ texts: platformEnglish, fallbackTexts: platformEnglish }]} development={false}>
         <Harness />
       </TextProvider>
+      <LocationProbe />
     </MemoryRouter>,
   )
   return () => (JSON.parse(screen.getByTestId('seed-records').textContent ?? '') as { records: typeof records }).records
@@ -309,6 +315,58 @@ describe('SeedGrid', () => {
       renderEditing(`/?records.filter=${filter}`)
 
       expect(shownCodes().map((input) => (input as HTMLInputElement).value)).toEqual(['FIN'])
+    })
+  })
+
+  describe('search', () => {
+    const search = () => screen.getByRole('searchbox', { name: text('shell.table.search') })
+    const shownCodes = () =>
+      screen.getAllByTestId('studio-seed-row').map((row) => within(row).getByRole('textbox', { name: 'code' }))
+
+    it('hides a record that matches no search on its text, with no pager and no header sort', async () => {
+      renderEditing()
+
+      await userEvent.type(search(), 'ENG{Enter}')
+
+      expect(shownCodes()).toHaveLength(1)
+      expect(shownCodes()[0]).toHaveValue('ENG')
+      expect(screen.queryByRole('list')).not.toBeInTheDocument()
+      expect(isSortableHeader(screen.getByRole('columnheader', { name: 'code' }))).toBe(false)
+    })
+
+    it('matches the record Id, and keeps the search in the address', async () => {
+      renderEditing()
+
+      await userEvent.type(search(), '15d5bba1{Enter}')
+
+      expect(shownCodes()).toHaveLength(1)
+      expect(shownCodes()[0]).toHaveValue('ENG')
+      expect(screen.getByTestId('location')).toHaveTextContent('records.search=15d5bba1')
+    })
+
+    it('does not look in an enum, number, date or boolean column', async () => {
+      renderEditing()
+
+      await userEvent.type(search(), 'Open{Enter}')
+
+      expect(screen.queryAllByTestId('studio-seed-row')).toHaveLength(0)
+    })
+
+    it('hides a record just added while a search is in force, until it matches', async () => {
+      const draft = renderEditing()
+      await userEvent.type(search(), 'ENG{Enter}')
+
+      await userEvent.click(screen.getByRole('button', { name: text('shell.studio.seed.addRecord') }))
+
+      expect(draft()).toHaveLength(3)
+      expect(shownCodes()).toHaveLength(1)
+    })
+
+    it('reads the search from the address, so a shared link shows the same rows', () => {
+      renderEditing('/?records.search=FIN')
+
+      expect(shownCodes()).toHaveLength(1)
+      expect(shownCodes()[0]).toHaveValue('FIN')
     })
   })
 })
