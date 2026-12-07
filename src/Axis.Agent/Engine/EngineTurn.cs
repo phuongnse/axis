@@ -27,6 +27,12 @@ namespace Axis.Agent.Engine;
 /// Before its first turn for a tenant, the turn runs <see cref="OpenRequestMove"/>, see <c>docs/reference/authoring-request-engine.md#moving-open-requests</c>. It does so once per process:
 /// a move that throws fails the turn of that tenant, which is logged once, and the next turn moves again. A moved document holds no pending action, so the sweep also offers a
 /// document that <see cref="AwaitsFirstEvent"/>, and the claim sends it the event that makes the engine ask for the action of its state, in one commit, before anything else.
+/// A request that the publisher accepted is settled first, before the sweep, and the settle is the turn's one claim: it runs no model session and the engine's fair share has nothing
+/// to weigh, because the publisher did the work. The document of such a request is still <c>ready</c> or <c>accepting</c>, see <see cref="AuthoringRequestStore.ListAcceptedOnEngineAsync"/>.
+/// For the author's accept the turn sends <c>changeApproved</c> by the author, see <see cref="EngineEvents.ChangeApproved"/>, and for each accept, the author's or the agent's whose
+/// lease lapsed after the publisher succeeded, it sends <c>actionStarted</c>, unless the action started, and <c>actionFinished</c> with <c>accepted</c>, and carries out the <c>close</c>
+/// that follows. It never calls <c>accept_draft</c> again. The engine marks only a <c>runAgent</c> as started, so the accept that the document already held before the turn's approval
+/// is the agent's own, and only that accept writes an <c>accept</c> step, see <c>docs/reference/authoring-requests.md#accepting</c>.
 /// </summary>
 public sealed partial class EngineTurn
 {
@@ -100,6 +106,13 @@ public sealed partial class EngineTurn
                 LogMoved(tenantId, moved, failed);
             }
 
+            // A request that the publisher accepted is settled before the sweep, and the settle is the turn's one claim, see SettleAcceptedAsync.
+            if (await SettleAcceptedAsync(tenantId, claimedBy, cancellationToken))
+            {
+                _failures.TryRemove(tenantId, out _);
+                return true;
+            }
+
             var started = await SweepAsync(tenantId, cancellationToken);
             claimed = started is { } id ? await _store.ClaimOnEngineAsync(tenantId, id, claimedBy, _options.Lease, cancellationToken) : null;
             _failures.TryRemove(tenantId, out _);
@@ -122,8 +135,24 @@ public sealed partial class EngineTurn
             return false;
         }
 
-        await RunOnClaimAsync(tenantId, claimed, claimedBy, cancellationToken);
+        await RunOnClaimAsync(tenantId, claimed, claimedBy, null, cancellationToken);
         return true;
+    }
+
+    // Claims the first accepted request whose document has not ended and settles it. A request whose settle finds nothing to do is freed and the next one is tried, so one
+    // that the engine asks nothing of never keeps the turn from the sweep. It answers whether a request was settled.
+    private async Task<bool> SettleAcceptedAsync(string tenantId, string claimedBy, CancellationToken cancellationToken)
+    {
+        foreach (var listed in await _store.ListAcceptedOnEngineAsync(tenantId, cancellationToken))
+        {
+            if (await _store.ClaimOnEngineAsync(tenantId, listed.Id, claimedBy, _options.Lease, cancellationToken) is { } claimed
+                && await RunOnClaimAsync(tenantId, claimed, claimedBy, listed.Author, cancellationToken))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // The request that the engine's sweep starts, or null when no request has an action to carry out or the sweep starts none. Nothing is sent to the engine when
@@ -165,7 +194,8 @@ public sealed partial class EngineTurn
         return answer["starts"] is JsonArray { Count: > 0 } starts && starts[0]?["item"]?.GetValue<string>() is { } item && Guid.TryParse(item, out var id) ? id : null;
     }
 
-    private async Task RunOnClaimAsync(string tenantId, AuthoringRequestClaimedOnEngine claimed, string claimedBy, CancellationToken cancellationToken)
+    // Carries out one action of the claimed request, or settles it when the publisher accepted it. It answers false only for a settle that found nothing to do.
+    private async Task<bool> RunOnClaimAsync(string tenantId, AuthoringRequestClaimedOnEngine claimed, string claimedBy, string? author, CancellationToken cancellationToken)
     {
         var request = claimed.Request;
         var state = JsonNode.Parse(claimed.Document) as JsonObject ?? throw new InvalidOperationException("The stored engine state document is not a JSON object.");
@@ -205,12 +235,80 @@ public sealed partial class EngineTurn
             Task<bool> SendAsync(JsonObject @event, IReadOnlyList<EngineStepRow>? steps = null, string? plan = null, string? title = null) =>
                 SendEventsAsync([@event], steps, plan, title);
 
+            // Settles the request that the publisher accepted: the engine's document ends accepted too, and the turn never calls accept_draft again, because the draft is
+            // accepted already, see docs/reference/authoring-requests.md#accepting. The accept is the author's, which the document holds as a needPerson, or the agent's own, whose
+            // lease lapsed after the publisher succeeded, which the document holds as a pending accept. The author's accept needs the engine's approval first: the engine asks for its
+            // accept only under the accept policy autoWhenPassed, which the author's accept and the publisher's success stand for. The engine marks no accept as started, so only the
+            // pending accept before the approval tells the agent's own accept, and only that one writes the accept step. It answers false, and frees the claim, when the
+            // engine asks for no accept.
+            async Task<bool> SettleAsync()
+            {
+                policies = EnginePolicies.Step(_settings.Engine, applicationAllowsAutoAccept: true, requestAsksAutoAccept: true);
+                var accept = PendingAccept(state);
+                var agents = accept is not null && !Recorded(state, EngineEvents.ChangeApprovedId(request.Id));
+                if (accept is null)
+                {
+                    if (EngineRequestState.Ends(TextOf(state, "state") ?? "") || author is null || state["change"] is not JsonObject)
+                    {
+                        LogNoAccept(request.Id);
+                        await ReleaseAsync(tenantId, request.Id, claimedBy, cancellationToken);
+                        return false;
+                    }
+
+                    if (!await SendAsync(EngineEvents.ChangeApproved(request.Id, author, state, _time.GetUtcNow())))
+                    {
+                        await StopAsync(tenantId, request.Id, claimedBy, cancellationToken);
+                        return true;
+                    }
+
+                    accept = PendingAccept(state);
+                    if (accept is null)
+                    {
+                        LogNoAccept(request.Id);
+                        await ReleaseAsync(tenantId, request.Id, claimedBy, cancellationToken);
+                        return false;
+                    }
+                }
+
+                if (!IsStarted(accept) && !await SendAsync(EngineEvents.ActionStarted(request.Id, accept["id"]!.GetValue<string>(), _time.GetUtcNow())))
+                {
+                    await StopAsync(tenantId, request.Id, claimedBy, cancellationToken);
+                    return true;
+                }
+
+                var steps = agents ? new[] { new EngineStepRow(EngineActions.AcceptStep, "accepted") } : [];
+                if (!await SendAsync(_actions.Accepted(request, accept).Finished!, steps))
+                {
+                    await StopAsync(tenantId, request.Id, claimedBy, cancellationToken);
+                    return true;
+                }
+
+                if (NextAction(state, _time.GetUtcNow()) is { } next && TextOf(next, "kind") == "close")
+                {
+                    var closed = await _actions.RunAsync(tenantId, request, claimedBy, next, cancellationToken);
+                    if (closed.Finished is not null && !await SendAsync(closed.Finished))
+                    {
+                        await StopAsync(tenantId, request.Id, claimedBy, cancellationToken);
+                        return true;
+                    }
+                }
+
+                LogSettled(request.Id);
+                await ReleaseAsync(tenantId, request.Id, claimedBy, cancellationToken);
+                return true;
+            }
+
+            if (request.State == "accepted")
+            {
+                return await SettleAsync();
+            }
+
             // A request that was moved onto the engine has never been answered, so nothing is pending and the engine asks for nothing. One commit gives the engine the event that
             // makes it ask for the action of the state the request stopped in, see docs/reference/authoring-request-engine.md#moving-open-requests.
             if (AwaitsFirstEvent(state) && !await SendEventsAsync(FirstEvents(request.Id, state, _time.GetUtcNow())))
             {
                 await StopAsync(tenantId, request.Id, claimedBy, cancellationToken);
-                return;
+                return true;
             }
 
             // The claim was free, so a started action lost its lease, see docs/reference/authoring-request-engine.md#events. The engine's answer holds the action again, with
@@ -221,7 +319,7 @@ public sealed partial class EngineTurn
                 if (!await SendAsync(EngineEvents.ActionLost(request.Id, lost["id"]!.GetValue<string>(), _time.GetUtcNow()), lostStep))
                 {
                     await StopAsync(tenantId, request.Id, claimedBy, cancellationToken);
-                    return;
+                    return true;
                 }
             }
 
@@ -231,7 +329,7 @@ public sealed partial class EngineTurn
                 if (!await SendAsync(EngineEvents.Tick(request.Id, wait, _time.GetUtcNow())))
                 {
                     await StopAsync(tenantId, request.Id, claimedBy, cancellationToken);
-                    return;
+                    return true;
                 }
 
                 action = NextAction(state, _time.GetUtcNow());
@@ -241,7 +339,7 @@ public sealed partial class EngineTurn
             if (action is null)
             {
                 await ReleaseAsync(tenantId, request.Id, claimedBy, cancellationToken);
-                return;
+                return true;
             }
 
             // The engine writes the session's opening text before the action starts. A failed call throws here, so no action is marked started and the next turn carries
@@ -251,7 +349,7 @@ public sealed partial class EngineTurn
             if (!await SendAsync(EngineEvents.ActionStarted(request.Id, id, _time.GetUtcNow())))
             {
                 await StopAsync(tenantId, request.Id, claimedBy, cancellationToken);
-                return;
+                return true;
             }
 
             var started = state["pending"]!.AsArray().OfType<JsonObject>().First(pending => pending["id"]?.GetValue<string>() == id);
@@ -268,11 +366,11 @@ public sealed partial class EngineTurn
                 if (!await SendAsync(EngineEvents.Stopped(request.Id, "tokenEnded", "The author's sign-in ended.", _time.GetUtcNow()), ended))
                 {
                     await StopAsync(tenantId, request.Id, claimedBy, cancellationToken);
-                    return;
+                    return true;
                 }
 
                 await ReleaseAsync(tenantId, request.Id, claimedBy, cancellationToken);
-                return;
+                return true;
             }
 
             if (outcome.Finished is not null)
@@ -281,7 +379,7 @@ public sealed partial class EngineTurn
                 if (!await SendAsync(outcome.Finished, steps, outcome.Plan, outcome.Title))
                 {
                     await StopAsync(tenantId, request.Id, claimedBy, cancellationToken);
-                    return;
+                    return true;
                 }
             }
 
@@ -301,6 +399,8 @@ public sealed partial class EngineTurn
             // Only the type is logged: a message may hold a connection value. The lease lapses, and a later turn tries again.
             LogTurnFailed(request.Id, exception.GetType().Name);
         }
+
+        return true;
     }
 
     // The renewal runs beside the action and cancels the action's token when the claim is gone, as the old loop's step does.
@@ -412,6 +512,14 @@ public sealed partial class EngineTurn
             ? [EngineEvents.Requested(id, "review", MovedReason, at)]
             : [EngineEvents.Held(id, MovedReason, at), EngineEvents.Released(id, MovedReason, at)];
 
+    // The first pending accept, which the engine asks for once its change is approved. The engine's refusal of an accept leaves none.
+    private static JsonObject? PendingAccept(JsonObject document) =>
+        (document["pending"] as JsonArray)?.OfType<JsonObject>().FirstOrDefault(pending => TextOf(pending, "kind") == "accept" && TextOf(pending, "id") is not null);
+
+    // Whether the engine took the event with this id, which the document's recentEvents lists.
+    private static bool Recorded(JsonObject document, string eventId) =>
+        (document["recentEvents"] as JsonArray)?.Any(recorded => recorded is JsonValue value && value.TryGetValue<string>(out var text) && text == eventId) == true;
+
     private static bool IsStarted(JsonObject action) => action["started"] is JsonValue { } flag && flag.TryGetValue<bool>(out var started) && started;
 
     // The id of the wait that a due wait action names, while the document still holds it: the engine ends that wait with a tick, and the action itself with its actionFinished.
@@ -442,6 +550,12 @@ public sealed partial class EngineTurn
 
     [LoggerMessage(LogLevel.Warning, "The agent host no longer holds the claim on authoring request {RequestId}. It writes nothing more to it.")]
     private partial void LogClaimLost(Guid requestId);
+
+    [LoggerMessage(LogLevel.Information, "The publisher accepted authoring request {RequestId}, so the turn settled its engine state document as accepted.")]
+    private partial void LogSettled(Guid requestId);
+
+    [LoggerMessage(LogLevel.Warning, "The publisher accepted authoring request {RequestId}, but its engine state document asks for no accept. Its document is left as it is, and a later turn tries again.")]
+    private partial void LogNoAccept(Guid requestId);
 
     [LoggerMessage(LogLevel.Information, "The token of authoring request {RequestId} has ended, so the request stops as failed.")]
     private partial void LogTokenEnded(Guid requestId);

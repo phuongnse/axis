@@ -168,6 +168,27 @@ public sealed class AuthoringRequestEngineStateTests(PostgreSqlFixture database)
     }
 
     [Fact]
+    public async Task A_commit_of_a_document_that_has_not_ended_to_an_accepted_request_keeps_it_accepted_with_its_first_finished_at_and_no_token()
+    {
+        await using var host = await BuildAsync();
+        var id = await InsertRequestAsync(host.ConnectionString);
+        await PostgreSqlServer.AdminScalarAsync(host.ConnectionString, $"UPDATE axis.authoring_requests SET refresh_token = decode('0102', 'hex') WHERE id = '{id}'", CancellationToken);
+        Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, 0, Document("accepted"), [], cancellationToken: CancellationToken));
+        Assert.Equal("accepted|false|true", await EndColumnsAsync(host.ConnectionString, id));
+        var finished = await ScalarTextAsync(host.ConnectionString, $"SELECT finished_at::text FROM axis.authoring_requests WHERE id = '{id}'");
+
+        // The document moves on to states that have not ended, one commit at a time. The request stays accepted, because no step moves an accepted request.
+        Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, 1, Document("ready", rounds: 1, input: 7), [], cancellationToken: CancellationToken));
+        Assert.True(await host.Store.CommitEngineAnswerAsync("a", id, 2, Document("accepting", rounds: 1, input: 7), [new EngineStepRow("accept", Outcome: "accepted")], cancellationToken: CancellationToken));
+
+        Assert.Equal("accepted|false|true", await EndColumnsAsync(host.ConnectionString, id));
+        Assert.Equal(finished, await ScalarTextAsync(host.ConnectionString, $"SELECT finished_at::text FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("accepting|3", await ScalarTextAsync(host.ConnectionString, $"SELECT (engine_state->>'state') || '|' || engine_revision FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("1|7", await ScalarTextAsync(host.ConnectionString, $"SELECT round || '|' || tokens FROM axis.authoring_requests WHERE id = '{id}'"));
+        Assert.Equal("1|accept|accepted|||true|false", await StepsAsync(host.ConnectionString, id));
+    }
+
+    [Fact]
     public async Task A_commit_of_a_document_the_columns_cannot_come_from_throws_and_writes_nothing()
     {
         await using var host = await BuildAsync();

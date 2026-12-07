@@ -1163,7 +1163,8 @@ internal sealed class Publisher(
     }
 
     // A successful accept ends the authoring request of its draft, whatever the client of the accept. It keeps the claim of the agent host, so the commit
-    // of the host's accept step still finds it. See docs/reference/authoring-requests.md#accepting.
+    // of the host's accept step still finds it. It moves the row only: the agent host's next turn then settles the request's engine state document as accepted, see
+    // docs/reference/authoring-requests.md#accepting.
     private static async Task MoveAuthoringRequestsAsync(NpgsqlTransaction transaction, Guid applicationId, Guid draftId)
     {
         var moved = new List<(Guid Id, string Author)>();
