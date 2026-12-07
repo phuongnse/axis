@@ -54,7 +54,8 @@ function hasValue(value: unknown): boolean {
  * Done stays on. A click on it with a required field empty shows the field's message, focuses the first such field and
  * keeps the dialog open, see docs/reference/actions-and-controls.md#fields. The focus goes to the first box marked in
  * error, so a box the dialog draws after Done's render is focused once it is marked.
- * Add… is the table's main action, on its toolbar, see docs/reference/tables.md#tables.
+ * Add… is drawn on the enclosing heading row through `HeadingAction`, falling back to the table's toolbar when rendered
+ * outside a `SectionPart` or `AxisFieldGroup`, see docs/reference/tables.md#tables.
  */
 export function ObjectListTable({
   pointer,

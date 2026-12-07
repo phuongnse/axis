@@ -86,11 +86,10 @@ const typeSeparator = '\u0001'
  * The fields of the view: the Id, then the columns that `signature` lists as a name and a type each. A signature keeps
  * the list the same between draws, as `useTableView` needs.
  */
-function viewFieldsOf(signature: string, hasLayer: boolean): Pick<FieldMetadata, 'name' | 'type'>[] {
+function viewFieldsOf(signature: string): Pick<FieldMetadata, 'name' | 'type'>[] {
   const columns = signature === '' ? [] : signature.split(nameSeparator)
   return [
     { name: 'id', type: 'text' },
-    ...(hasLayer ? [{ name: 'layer', type: 'text' as const }] : []),
     ...columns.map((column) => {
       const [name, type] = column.split(typeSeparator)
       return { name, type: type as FieldMetadata['type'] }
@@ -243,8 +242,7 @@ export function SeedGrid({
   const signature = seedColumns(fields)
     .map((field) => `${field.name}${typeSeparator}${field.type}`)
     .join(nameSeparator)
-  const hasLayer = layer !== undefined
-  const viewFields = useMemo(() => viewFieldsOf(signature, hasLayer), [signature, hasLayer])
+  const viewFields = useMemo(() => viewFieldsOf(signature), [signature])
   // Proposed: Seed records is a growing draft table with full view controls (Search, Filter, Columns; no pager while editing), see #5698.
   const { view, setView } = useTableView(viewFields, { prefix: 'records.' })
   const list = Array.isArray(records) ? records : []
@@ -284,19 +282,16 @@ export function SeedGrid({
                 title: t('shell.studio.seed.recordId'),
                 searchText: (row) => display(row.id),
                 filter: { kind: 'text', value: (row) => display(row.id) || null },
-                render: (_, row) => <Typography.Text code>{display(row.id)}</Typography.Text>,
+                render: (_, row) =>
+                  layer === undefined ? (
+                    <Typography.Text code>{display(row.id)}</Typography.Text>
+                  ) : (
+                    <Flex gap="small" align="center" wrap>
+                      <Typography.Text code>{display(row.id)}</Typography.Text>
+                      <LayerMarkTag layer={layer} list="/records" index={row.index} name={display(row.id)} />
+                    </Flex>
+                  ),
               },
-              ...(layer === undefined
-                ? []
-                : [
-                    {
-                      key: 'layer',
-                      kind: 'fixed' as const,
-                      render: (_: unknown, row: Row) => (
-                        <LayerMarkTag layer={layer} list="/records" index={row.index} name={display(row.id)} />
-                      ),
-                    },
-                  ]),
               ...seedColumns(fields).map((field): AxisColumn<Row> => ({
                 key: field.name,
                 kind: isTextLike(field) ? 'freeText' : 'fixed',

@@ -66,7 +66,6 @@ export function CellTenantUsage({ tenant, locale }: { tenant: string; locale: st
         onChange: setView,
         pageSizes: tablePageSizes(),
         total: page?.totalCount ?? 0,
-        columns: true,
       }}
       failure={
         days === 'failed' ? (

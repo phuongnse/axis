@@ -202,7 +202,6 @@ export function ProcessInspectorWidget({ sitePath, pageName, widget, locale }: P
           total: load.page?.totalCount ?? 0,
           pageSizes,
           search: true,
-          columns: true,
         }}
         toolbar={{ onRefresh: () => setReload((count) => count + 1) }}
         failure={

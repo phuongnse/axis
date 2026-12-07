@@ -129,7 +129,6 @@ export function CellJobsPage() {
           pageSizes: tablePageSizes(),
           total: page?.totalCount ?? 0,
           search: true,
-          columns: true,
         }}
         onRefresh={() => setReload((count) => count + 1)}
         failure={

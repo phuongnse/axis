@@ -271,7 +271,6 @@ export function UsersPage() {
                       pageSizes: tablePageSizes(),
                       total: list.totalCount,
                       search: true,
-                      columns: true,
                     }}
                     toolbar={{
                       onRefresh: () => setReloads((count) => count + 1),

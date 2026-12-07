@@ -329,7 +329,7 @@ function stringsOf(value: unknown): string[] {
  * one patch with the version the policy was loaded at, or creates the policy when the role has none. Save is on while
  * a grant has no ticked action. A click then shows what to fix under that grant's actions, focuses its first box and
  * sends nothing, see docs/reference/actions-and-controls.md#fields. A save that succeeds and Reload clear that check.
- * Add grant is drawn in the panel's title row through `actionSlot`, as a secondary button, see docs/reference/shell.md#layout.
+ * Add grant is drawn in the panel's title row through `HeadingAction`, as a secondary button, see docs/reference/shell.md#layout.
  * It says the role has no own grant only when the cell shows no grant at all, see docs/reference/studio.md#policy-matrix.
  */
 function OwnGrants({

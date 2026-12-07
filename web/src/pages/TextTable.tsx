@@ -68,14 +68,12 @@ export function TextTable({
   const keys = [...new Set(columns.flatMap((column) => Object.keys(column.texts)))].sort()
   // One text field for the key and one for each locale's column. The ids are joined so that the fields stay stable between renders.
   const ids = columns.map((column) => column.id).join('\n')
-  const hasLayer = layer !== undefined
   const fields = useMemo(
     () => [
       { name: 'key', type: 'text' as const },
-      ...(hasLayer ? [{ name: 'layer', type: 'text' as const }] : []),
       ...(ids === '' ? [] : ids.split('\n')).map((name) => ({ name, type: 'text' as const })),
     ],
-    [hasLayer, ids],
+    [ids],
   )
   // Proposed: growing table with full view controls (Search, Filter, Columns, Views, Sort, Paging), see #5698.
   const { view, setView, saved } = useTableView(fields, { tableKey })
@@ -139,19 +137,16 @@ export function TextTable({
             searchText: (row) => row.key,
             sortValue: (row) => row.key,
             filter: { kind: 'text', value: (row) => row.key },
-            render: (_, row) => <Typography.Text code>{row.key}</Typography.Text>,
+            render: (_, row, index) =>
+              layer ? (
+                <Flex gap="small" align="center" wrap>
+                  <Typography.Text code>{row.key}</Typography.Text>
+                  <LayerMarkTag layer={layer} list="/texts" index={index} name={row.key} />
+                </Flex>
+              ) : (
+                <Typography.Text code>{row.key}</Typography.Text>
+              ),
           },
-          ...(layer
-            ? [
-                {
-                  key: 'layer',
-                  kind: 'fixed' as const,
-                  render: (_: unknown, row: Row, index: number) => (
-                    <LayerMarkTag layer={layer} list="/texts" index={index} name={row.key} />
-                  ),
-                },
-              ]
-            : []),
           ...columns.map((column): AxisColumn<Row> => ({
             key: column.id,
             kind: 'freeText',

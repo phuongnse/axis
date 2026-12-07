@@ -143,7 +143,6 @@ export function StudioKindList({
         pageSizes: tablePageSizes(),
         total: loaded?.totalCount ?? 0,
         search: true,
-        columns: true,
       }}
       toolbar={{ onRefresh: () => setReload((value) => value + 1) }}
       failure={

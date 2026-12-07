@@ -139,33 +139,34 @@ export function DeadLetterList({ deadLettersPath, locale }: DeadLetterListProps)
   return (
     <>
       <SectionPart testId="inspector-dead-letters" heading={{ title: t('shell.inspector.deadLetters.title') }}>
-        {load.failed && !loading ? (
-          <AxisAlert
-            data-testid="inspector-dead-letters-error"
-            kind="error"
-            message={t('shell.inspector.deadLetters.loadFailed')}
-          />
-        ) : (
-          <AxisTable<DeadLetterItem>
-            rowKey={(item) => item.id}
-            columns={columns}
-            dataSource={load.page?.items}
-            loading={loading}
-            emptyText={t('shell.inspector.deadLetters.empty')}
-            view={{
-              query: view,
-              onChange: setView,
-              total: load.page?.totalCount ?? 0,
-              pageSizes: tablePageSizes(),
-              search: true,
-            }}
-            toolbar={{ onRefresh: () => setReload((count) => count + 1) }}
-            rowActions={{
-              configured: deadLetterCommands.length,
-              actions: (item) => deadLetterActions(item, (command) => setOpen({ command, item }), 'inspector'),
-            }}
-          />
-        )}
+        <AxisTable<DeadLetterItem>
+          rowKey={(item) => item.id}
+          columns={columns}
+          dataSource={load.page?.items}
+          loading={loading}
+          emptyText={t('shell.inspector.deadLetters.empty')}
+          failure={
+            load.failed && !loading ? (
+              <AxisAlert
+                data-testid="inspector-dead-letters-error"
+                kind="error"
+                message={t('shell.inspector.deadLetters.loadFailed')}
+              />
+            ) : undefined
+          }
+          view={{
+            query: view,
+            onChange: setView,
+            total: load.page?.totalCount ?? 0,
+            pageSizes: tablePageSizes(),
+            search: true,
+          }}
+          toolbar={{ onRefresh: () => setReload((count) => count + 1) }}
+          rowActions={{
+            configured: deadLetterCommands.length,
+            actions: (item) => deadLetterActions(item, (command) => setOpen({ command, item }), 'inspector'),
+          }}
+        />
       </SectionPart>
       {open && (
         <ReasonDialog

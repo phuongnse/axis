@@ -17,7 +17,9 @@ const RuleAbove = createContext(false)
 export function PartBoundary({ children }: { children: ReactNode }) {
   return (
     <RuleAbove.Provider value={false}>
-      <ContentInsetContext.Provider value={0}>{children}</ContentInsetContext.Provider>
+      <ContentInsetContext.Provider value={0}>
+        <HeadingActionSlot.Provider value={null}>{children}</HeadingActionSlot.Provider>
+      </ContentInsetContext.Provider>
     </RuleAbove.Provider>
   )
 }
@@ -121,10 +123,11 @@ export function SectionPart({
   const headingId = useId()
   const bodyId = useId()
   const [slot, setSlot] = useState<HTMLElement | null>(null)
+  const hasAction = action !== null && action !== undefined
   const dataTestId = testId ?? `studio-section-${testName}`
   const drawn = (
     <RuleAbove.Provider value={false}>
-      <HeadingActionSlot.Provider value={heading === undefined ? null : slot}>
+      <HeadingActionSlot.Provider value={heading === undefined || hasAction ? null : slot}>
         <MessageBlock>{message}</MessageBlock>
         {children}
       </HeadingActionSlot.Provider>
@@ -179,11 +182,7 @@ export function SectionPart({
           ) : (
             headingBlock
           )}
-          {action !== null && action !== undefined ? (
-            <TitleRowActions>{action}</TitleRowActions>
-          ) : (
-            <div ref={setSlot} style={{ flexShrink: 0 }} />
-          )}
+          {hasAction ? <TitleRowActions>{action}</TitleRowActions> : <div ref={setSlot} style={{ flexShrink: 0 }} />}
         </Flex>
         {body}
       </section>

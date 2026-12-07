@@ -121,7 +121,6 @@ export function ConsoleSchedules({ locale }: ConsoleSchedulesProps) {
           pageSizes: tablePageSizes(),
           total: page?.totalCount ?? 0,
           search: true,
-          columns: true,
         }}
         toolbar={{ onRefresh: () => setReload((value) => value + 1) }}
         failure={

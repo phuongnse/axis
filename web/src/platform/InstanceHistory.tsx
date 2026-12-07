@@ -33,7 +33,7 @@ import { ResolveDialog } from './ResolveDialog'
 import { runKindText } from './runPanelParts'
 import { StatusTag } from './StatusTag'
 import { localDay } from './tableFilterModel'
-import { recordPageSize, tablePageSizes } from './tableQuery'
+import { tablePageSizes } from './tableQuery'
 import { useText } from './texts'
 import { useDesignTokens } from './themeMode'
 import { useRunWords } from './useRunWords'
@@ -356,7 +356,7 @@ export function InstanceHistory({
         columns={columns}
         dataSource={rows}
         rowsIn={(row) => (row.rows.length > 0 ? row.rows : null)}
-        view={{ query: view.view, onChange: view.setView, pageSizes: tablePageSizes(recordPageSize) }}
+        view={{ query: view.view, onChange: view.setView, pageSizes: tablePageSizes() }}
         toolbar={{ onRefresh: onChanged }}
         emptyText={t('shell.inspector.noHistory')}
       />

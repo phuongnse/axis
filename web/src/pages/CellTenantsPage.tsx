@@ -237,7 +237,6 @@ export function CellTenantsPage() {
           pageSizes: tablePageSizes(),
           total: page?.totalCount ?? 0,
           search: true,
-          columns: true,
         }}
         emptyText={t('shell.cell.tenants.empty')}
         toolbar={{

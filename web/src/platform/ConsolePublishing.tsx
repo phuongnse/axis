@@ -300,7 +300,6 @@ export function ConsolePublishing({ applications, locale }: ConsolePublishingPro
               pageSizes: tablePageSizes(),
               total: load.publishing?.totalCount ?? 0,
               search: true,
-              columns: true,
             }}
             toolbar={{ onRefresh: () => setReload((count) => count + 1) }}
             failure={

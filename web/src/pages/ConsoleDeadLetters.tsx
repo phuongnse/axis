@@ -177,7 +177,6 @@ export function ConsoleDeadLetters({ applications, locale }: ConsoleDeadLettersP
           pageSizes: tablePageSizes(),
           total: page?.totalCount ?? 0,
           search: true,
-          columns: true,
         }}
         toolbar={{ onRefresh: () => setReload((count) => count + 1) }}
         failure={

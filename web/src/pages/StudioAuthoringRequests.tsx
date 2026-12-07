@@ -113,7 +113,6 @@ export function StudioAuthoringRequests({ application }: { application: string }
           pageSizes: tablePageSizes(),
           total: list?.totalCount ?? 0,
           search: true,
-          columns: true,
         }}
         toolbar={{ onRefresh: () => setReload((value) => value + 1) }}
         failure={
