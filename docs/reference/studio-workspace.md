@@ -278,8 +278,8 @@ The page shows, in order:
    adds and Removed what it takes away. The live release lists what it brought, under "Changes from
    release 3", and the first live release says there is nothing to compare with. The title always names
    the release it compares with.
-5. **Modules and packages** _(planned, #5985)_ that the release pins: name, type and version. The table has no view controls, no header sort and no paging, see [tables](tables.md#tables).
-6. **Activations:** _(planned, #5985)_ when, by whom, the release it replaced and until when it was live. The table has no view controls, no header sort and no paging, see [tables](tables.md#tables).
+5. **Modules and packages** that the release pins: name, type and version. The table has no view controls, no header sort and no paging, see [tables](tables.md#tables).
+6. **Activations:** when, by whom, the release it replaced and until when it was live. The table has no view controls, no header sort and no paging, see [tables](tables.md#tables).
 
 The parts from Relaxed points to Activations each have a `heading5` heading, and a rule falls between all the parts and
 none before the first, through `SectionParts`. A part that the page leaves out, such as Relaxed

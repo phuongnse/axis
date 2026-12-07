@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { MemoryRouter, useLocation } from 'react-router'
+import { MemoryRouter } from 'react-router'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import type {
@@ -13,8 +13,8 @@ import type {
 } from '../platform/studio'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
-import { chooseOption, emptyDescription, optionTexts } from '../test/antd'
-import { clickInDialog, dialog, pick } from '../test/tableFilter'
+import { emptyDescription } from '../test/antd'
+import { expectNoViewControls } from '../test/smallTable'
 import { StudioReleasePage } from './StudioReleasePage'
 import { text } from '../test/texts'
 
@@ -120,11 +120,6 @@ function answer(body: StudioRelease | number, users = false) {
   )
 }
 
-/** The address of the page, which holds each table's filter. */
-function LocationProbe() {
-  return <output data-testid="location">{useLocation().search}</output>
-}
-
 function renderPage(props: Partial<Parameters<typeof StudioReleasePage>[0]> = {}) {
   const onActivate = vi.fn()
   render(
@@ -141,7 +136,6 @@ function renderPage(props: Partial<Parameters<typeof StudioReleasePage>[0]> = {}
             onActivate={onActivate}
             {...props}
           />
-          <LocationProbe />
         </MemoryRouter>
       </TextProvider>
     </ThemeModeProvider>,
@@ -254,49 +248,18 @@ describe('StudioReleasePage', () => {
     ])
   })
 
-  it('filters the modules and packages on Name, Type and Version, each by its kind of value', async () => {
+  it('shows the modules and packages and the activations as small tables, with no view controls', async () => {
     answer(release)
     renderPage()
     await screen.findByRole('heading', { name: 'Release 3' })
 
-    await userEvent.click(section('Modules and packages').getByRole('button', { name: text('shell.table.filter') }))
-    await userEvent.click(within(dialog()).getByRole('combobox', { name: text('shell.table.filterColumn') }))
-    expect(optionTexts()).toEqual(['Name', 'Type', 'Version'])
-    await chooseOption('Name')
-    expect(within(dialog()).getByRole('textbox', { name: text('shell.table.filterValue') })).toBeVisible()
-    await pick('Column', 0, 'Version')
-    expect(within(dialog()).getByRole('textbox', { name: text('shell.table.filterValue') })).toBeVisible()
-    await pick('Column', 0, 'Type')
-    await userEvent.click(within(dialog()).getByRole('combobox', { name: text('shell.table.filterValue') }))
-    expect(optionTexts().slice(-2)).toEqual(['Module', 'Package'])
-    await chooseOption('Package')
-    await clickInDialog('Apply')
-
-    const parts = section('Modules and packages')
-    expect(parts.queryByText('Department budgets')).not.toBeInTheDocument()
-    expect(parts.getByText('PDF export')).toBeInTheDocument()
-    expect(new URLSearchParams(screen.getByTestId('location').textContent!).get('filter')).toContain('"type"')
-  })
-
-  it('keeps the filter of the activations under its own prefix and leaves the parts alone', async () => {
-    answer(release)
-    renderPage()
-    await screen.findByRole('heading', { name: 'Release 3' })
-
-    await userEvent.click(section('Activations').getByRole('button', { name: text('shell.table.filter') }))
-    await pick('Column', 0, 'By')
-    await pick('Operator', 0, 'contains')
-    await userEvent.type(within(dialog()).getByRole('textbox', { name: text('shell.table.filterValue') }), 'Author')
-    await clickInDialog('Apply')
-
-    const activations = section('Activations').getAllByTestId('studio-release-activation')
-    expect(activations).toHaveLength(1)
-    expect(activations[0]).toHaveTextContent('Author User')
-    const address = new URLSearchParams(screen.getByTestId('location').textContent!)
-    expect(address.get('activations.filter')).toContain('"by"')
-    expect(address.get('filter')).toBeNull()
+    for (const name of ['Modules and packages', 'Activations']) {
+      const region = screen.getByRole('region', { name })
+      expectNoViewControls(region)
+      expect(within(region).queryByTestId('axis-table-actions')).toBeNull()
+    }
     expect(section('Modules and packages').getByText('Department budgets')).toBeInTheDocument()
-    expect(section('Modules and packages').getByText('PDF export')).toBeInTheDocument()
+    expect(section('Activations').getAllByTestId('studio-release-activation')).toHaveLength(2)
   })
 
   it('links Published by and the By column to the user page for a reader who may administer users', async () => {
