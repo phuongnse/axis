@@ -222,13 +222,11 @@ which cannot be emptied.
 
 - **A validation's names and texts.** The name of a validation is typed in its panel and shows the required mark, as
   do its expression and its message. A validation's `field` is optional, so it shows no mark.
-- **Names and labels of fields and indexes** _(planned, #5049)_. The name of an index is typed in its panel and shows
-  the required mark, as do a field's label and an index's fields. A field's name and type, which the schema requires,
-  show it in the [field panel](#field-drawer).
+- **Index names and fields.** The name of an index is typed in its panel and shows the required mark, as does an index's fields.
+- **A field's label** _(planned, #5049)_. A field's label shows the required mark. A field's name and type, which the
+  schema requires, show it in the [field panel](#field-drawer).
 
 ## Indexes
-
-_(planned, #5049)_
 
 The Indexes section, after Validations, is a table of the entity's `indexes`. Its columns are Name, Fields, by their
 labels in the index's order, and Unique, Yes or No. Rows are ordered by dragging, as [the Fields table](#fields) is,
@@ -243,6 +241,11 @@ with a name that starts with a letter, has only letters and digits and is not us
 ignoring letter case. The errors read "Enter a name.", "A name starts with a letter and has only letters and digits."
 and "Another index has this name.". An index needs at least one field, "Pick at least one field.". Each change writes
 the whole `indexes` array, and deleting the last index removes the key.
+
+An index's panel holds its edits until Done, or Add index for a new index, as [the field panel](#field-drawer) does. Cancel and
+Close drop them, and the focus goes to the first box in error after a refused Done. A new index starts with no name and no
+field. A read-only designer shows no Add index, no handle and no row button in the Fields, Validations and Indexes
+tables. An index's name still opens its panel, with every input off and no Cancel or Done.
 
 ## Validations
 
@@ -287,8 +290,8 @@ opens at its input, or at the row when the row does not show the setting.
   validation's [panel](#validations) at the setting with the focus there, as a field's diagnostic opens its drawer. The
   address of a panel is the validation's name, which cannot tell two validations of one name apart, so `AXC0343` at the
   name of a validation that an earlier validation has too opens the JSON view at that line instead.
-- **In an index** _(planned, #5049)_. A diagnostic inside `/indexes/{i}` opens that index's panel at the setting, as a
-  field's diagnostic opens its panel.
+- **In an index.** A diagnostic inside `/indexes/{i}` opens that index's panel at the setting, as a field's diagnostic opens
+  its panel. `/indexes/1/fields` opens the second index with the focus on Index fields.
 
 ## Migrations
 

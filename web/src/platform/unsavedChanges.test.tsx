@@ -208,13 +208,25 @@ describe('onlyEditorViewChanged', () => {
     ).toBe(false)
   })
 
-  it('treats a change of only the open validation or index as a change of the editor view', () => {
+  it('treats a change of only the open field, validation or index as a change of the editor view', () => {
     expect(
       onlyEditorViewChanged(
         { pathname: '/studio', search: '?app=A&resource=r1&validation=positive' },
         { pathname: '/studio', search: '?app=A&resource=r1&index=byCode' },
       ),
     ).toBe(true)
+    expect(
+      onlyEditorViewChanged(
+        { pathname: '/studio', search: '?app=A&resource=r1' },
+        { pathname: '/studio', search: '?app=A&resource=r1&index=byStage' },
+      ),
+    ).toBe(true)
+    expect(
+      onlyEditorViewChanged(
+        { pathname: '/studio', search: '?app=A&resource=r1' },
+        { pathname: '/studio', search: '?app=A&resource=r2&index=byStage' },
+      ),
+    ).toBe(false)
   })
 
   it('treats a change of only the open field as a change of the editor view, on the same resource only', () => {

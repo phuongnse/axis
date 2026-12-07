@@ -18,7 +18,7 @@ import { ContentInsetContext } from '../platform/contentInsetContext'
 import { setAt } from '../platform/jsonPatch'
 import type { LayerElement } from '../platform/layerMarks'
 import { studioResourceAddress } from '../platform/studioAddress'
-import { loadKindSchema } from '../platform/studioSchemas'
+import { loadKindSchema, type JsonSchema } from '../platform/studioSchemas'
 import { TextProvider } from '../platform/TextProvider'
 import { languageName, type StudioNames } from '../platform/studio'
 import { StudioNamesContext } from '../platform/studioNames'
@@ -568,6 +568,13 @@ async function openValidation(index: number): Promise<HTMLElement> {
 async function addValidation(): Promise<HTMLElement> {
   await userEvent.click(screen.getByRole('button', { name: text('shell.studio.entity.addValidation') }))
   return await screen.findByTestId('studio-validation-panel')
+}
+
+/** Clicks the name of index `index` in the Indexes table and returns its side panel. */
+async function openIndex(index: number): Promise<HTMLElement> {
+  const row = within(screen.getByTestId('studio-field-/indexes')).getByTestId(`studio-field-/indexes/${index}`)
+  await userEvent.click(row.querySelector<HTMLElement>('[data-field-name] a, [data-field-name] button')!)
+  return await screen.findByTestId('studio-index-panel')
 }
 
 /** The text of Name, Message and Field of validation `index`'s row in the Validations table. */
@@ -1377,9 +1384,7 @@ describe('EntityDesigner', () => {
       expect(area.getByRole(role, { name: label }), label).not.toHaveAttribute('aria-required')
     }
     marked('studio-field-/name', 'textbox', labelOf('name'))
-    marked('studio-field-/indexes/0/fields', 'combobox', labelOf('indexes.fields'))
     unmarked('studio-field-/displayField', 'combobox', labelOf('displayField'))
-    unmarked('studio-field-/indexes/0/unique', 'checkbox', labelOf('indexes.unique'))
     // A validation's name, expression and message are required, and its field is optional.
     await openValidation(0)
     marked('studio-field-/validations/0/name', 'textbox', labelOf('validations.name'))
@@ -1391,6 +1396,11 @@ describe('EntityDesigner', () => {
     ).toBeInTheDocument()
     expect(within(screen.getByTestId('studio-field-/validations/0/message')).getByText('*')).toBeInTheDocument()
     unmarked('studio-field-/validations/0/field', 'combobox', labelOf('validations.field'))
+    // An index's name and fields are required, and its Unique choice is not.
+    await openIndex(0)
+    marked('studio-field-/indexes/0/name', 'textbox', labelOf('indexes.name'))
+    marked('studio-field-/indexes/0/fields', 'combobox', labelOf('indexes.fields'))
+    unmarked('studio-field-/indexes/0/unique', 'checkbox', labelOf('indexes.unique'))
   })
 
   it('marks the target of a reference field and the currency field of a money field as required', async () => {
@@ -1415,30 +1425,25 @@ describe('EntityDesigner', () => {
     )
   })
 
-  it('lays an index out as a column of one field to a line, and a validation panel the same', async () => {
+  it('lays an index panel and a validation panel out as a column of one field to a line', async () => {
     renderDesigner(
       entity({
-        indexes: [{ name: 'index1', fields: ['code'] }],
+        indexes: [{ name: 'index1', fields: ['code'], unique: true }],
         validations: [
           { name: 'totalPositive', expression: 'total > 0', message: { textKey: 'validation.total' }, field: 'total' },
         ],
       }),
     )
 
-    const order = (row: HTMLElement, ids: string[]) => {
-      const parts = ids.map((id) => within(row).getByTestId(id))
+    const order = (panel: HTMLElement, ids: string[]) => {
+      const parts = ids.map((id) => within(panel).getByTestId(id))
       parts.slice(1).forEach((part, position) => expect(follows(parts[position], part)).toBe(true))
     }
-    order(screen.getByTestId('studio-field-/indexes/0'), [
+    order(await openIndex(0), [
       'studio-field-/indexes/0/name',
       'studio-field-/indexes/0/fields',
       'studio-field-/indexes/0/unique',
     ])
-    // The index's icon buttons sit on its name line, above its fields.
-    const nameLine = screen.getByTestId('studio-field-/indexes/0/name').parentElement!.parentElement!
-    expect(within(nameLine).getByRole('button', { name: text('shell.studio.entity.moveUp') })).toBeInTheDocument()
-    expect(within(nameLine).queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
-
     order(await openValidation(0), [
       'studio-field-/validations/0/name',
       'studio-field-/validations/0/expression',
@@ -1447,22 +1452,14 @@ describe('EntityDesigner', () => {
     ])
   })
 
-  it('puts Add index in the title row of its section, and Add validation on the toolbar of the Validations table in the main role', () => {
+  it('puts Add validation on the toolbar of the Validations table in the main role', () => {
     renderDesigner(
       entity({
-        indexes: [{ name: 'index1', fields: ['code'] }],
         validations: [
           { name: 'totalPositive', expression: 'total > 0', message: { textKey: 'validation.total' }, field: 'total' },
         ],
       }),
     )
-
-    const addIndex = within(screen.getByTestId('studio-section-indexes')).getByRole('button', {
-      name: text('shell.studio.entity.addIndex'),
-    })
-    expect(buttonVariant(addIndex)).toBe('outlined')
-    expect(follows(addIndex, screen.getByTestId('studio-field-/indexes'))).toBe(true)
-    expect(screen.getByTestId('studio-field-/indexes')).not.toContainElement(addIndex)
 
     const addValidation = within(screen.getByTestId('studio-section-validations')).getByRole('button', {
       name: text('shell.studio.entity.addValidation'),
@@ -1472,33 +1469,21 @@ describe('EntityDesigner', () => {
     expect(buttonVariant(addValidation)).toBe('outlined')
   })
 
-  it('gives each index and each section validation Move up, Move down and a trash Remove as icon buttons, with no Actions menu', () => {
+  it('gives each section validation Move up, Move down and a trash Remove as icon buttons, with no Actions menu', () => {
     const validation = (name: string, field: string) => ({
       name,
       expression: 'total > 0',
       message: { textKey: 'validation.total' },
       field,
     })
-    renderDesigner(
-      entity({
-        indexes: [
-          { name: 'index1', fields: ['code'] },
-          { name: 'index2', fields: ['total'] },
-        ],
-        validations: [validation('first', 'total'), validation('second', 'code')],
-      }),
-    )
+    renderDesigner(entity({ validations: [validation('first', 'total'), validation('second', 'code')] }))
 
-    for (const [pointer, remove] of [
-      ['/indexes/0', 'Remove index'],
-      ['/indexes/1', 'Remove index'],
-      ['/validations/0', 'Remove validation'],
-      ['/validations/1', 'Remove validation'],
-    ]) {
+    for (const pointer of ['/validations/0', '/validations/1']) {
+      const remove = text('shell.studio.entity.removeValidation')
       const item = within(screen.getByTestId(`studio-field-${pointer}`))
       expect(
         item
-          .getAllByRole('button', { name: /^(Move up|Move down|Remove index|Remove validation)$/ })
+          .getAllByRole('button', { name: /^(Move up|Move down|Remove validation)$/ })
           .map((button) => button.getAttribute('aria-label')),
       ).toEqual(['Move up', 'Move down', remove])
       expect(item.getByRole('button', { name: remove }).querySelector('.anticon-delete')).not.toBeNull()
@@ -1509,32 +1494,20 @@ describe('EntityDesigner', () => {
     }
   })
 
-  it('moves a validation and removes an index from their buttons, and Move down is off on the last index', async () => {
+  it('moves a validation from its buttons', async () => {
     const first = { name: 'first', expression: 'total > 0', message: { textKey: 'validation.total' }, field: 'total' }
     const second = { name: 'second', expression: 'code <> ""', message: { textKey: 'validation.code' }, field: 'code' }
-    const onChange = renderDesigner(
-      entity({
-        indexes: [
-          { name: 'index1', fields: ['code'] },
-          { name: 'index2', fields: ['total'] },
-        ],
-        validations: [first, second],
-      }),
-    )
-
-    expect(itemButton('/indexes/1', 'Move down')).toBeDisabled()
-    await itemAction('/indexes/0', 'Remove index')
-    expect(onChange).toHaveBeenLastCalledWith('/indexes', [{ name: 'index2', fields: ['total'] }])
+    const onChange = renderDesigner(entity({ validations: [first, second] }))
 
     expect(itemButton('/validations/0', 'Move up')).toBeDisabled()
     await itemAction('/validations/0', 'Move down')
     expect(onChange).toHaveBeenLastCalledWith('/validations', [second, first])
   })
 
-  it('names the index inputs by their labels and describes them by their help', () => {
+  it('names the index inputs by their labels and describes them by their help', async () => {
     renderDesigner(entity({ indexes: [{ name: 'index1', fields: ['code'], unique: true }] }))
 
-    const index = within(screen.getByTestId('studio-field-/indexes/0'))
+    const index = within(await openIndex(0))
     expect(index.getByRole('combobox', { name: labelOf('indexes.fields') })).toHaveAccessibleDescription(
       helpOf('indexes.fields'),
     )
@@ -2168,79 +2141,9 @@ describe('EntityDesigner', () => {
     expect(content()).toEqual(entity({ fields: [{ name: 'count', type: 'integer', min: 0 }] }))
   })
 
-  it('adds an index, picks two fields in order, marks it unique, moves it and removes it', async () => {
-    const content = renderContent(
-      entity({
-        fields: [
-          { name: 'stage', type: 'enum', values: ['open'] },
-          { name: 'count', type: 'integer' },
-          { name: 'lines', type: 'child-collection', target: 'Line' },
-          { name: 'tags', type: 'references', target: 'Supplier' },
-          { name: 'receipt', type: 'file' },
-        ],
-      }),
-    )
-    const indexes = () => content().indexes
-    const row = (index: number) => within(screen.getByTestId(`studio-field-/indexes/${index}`))
-
-    expect(screen.getByTestId('studio-field-/indexes')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.entity.addIndex') }))
-    expect(indexes()).toEqual([{ name: 'index1', fields: [] }])
-
-    await userEvent.click(row(0).getByRole('combobox', { name: text('shell.studio.field.entity.indexes.fields') }))
-    expect(optionTexts(await openDropdown())).toEqual(['stage', 'count'])
-    await chooseOption('count')
-    await chooseOption('stage')
-    expect(indexes()).toEqual([{ name: 'index1', fields: ['count', 'stage'] }])
-    await userEvent.keyboard('{Escape}')
-
-    await userEvent.click(row(0).getByRole('checkbox', { name: text('shell.studio.field.entity.indexes.unique') }))
-    expect(indexes()).toEqual([{ name: 'index1', fields: ['count', 'stage'], unique: true }])
-
-    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.entity.addIndex') }))
-    expect(indexes()).toEqual([
-      { name: 'index1', fields: ['count', 'stage'], unique: true },
-      { name: 'index2', fields: [] },
-    ])
-    expect(itemButton('/indexes/0', 'Move up')).toBeDisabled()
-    expect(itemButton('/indexes/1', 'Move down')).toBeDisabled()
-    await itemAction('/indexes/1', 'Move up')
-    expect(indexes()).toEqual([
-      { name: 'index2', fields: [] },
-      { name: 'index1', fields: ['count', 'stage'], unique: true },
-    ])
-
-    await userEvent.click(row(1).getByRole('checkbox', { name: text('shell.studio.field.entity.indexes.unique') }))
-    expect(indexes()).toEqual([
-      { name: 'index2', fields: [] },
-      { name: 'index1', fields: ['count', 'stage'] },
-    ])
-    expect(Object.hasOwn((indexes() as object[])[1], 'unique')).toBe(false)
-
-    await itemAction('/indexes/0', 'Remove index')
-    expect(indexes()).toEqual([{ name: 'index1', fields: ['count', 'stage'] }])
-    await itemAction('/indexes/0', 'Remove index')
-    expect(Object.hasOwn(content(), 'indexes')).toBe(false)
-  })
-
-  it('points to the JSON view for indexes that are not an array and hides the index buttons when it is read-only', () => {
+  it('points to the JSON view for indexes that are not an array', () => {
     renderDesigner(entity({ indexes: 'x' }))
     expect(within(screen.getByTestId('studio-field-/indexes')).getByTestId('studio-json-only')).toBeInTheDocument()
-  })
-
-  it('offers no index button and turns the index inputs off when it is read-only', () => {
-    renderDesigner(entity({ indexes: [{ name: 'code', fields: ['code'], unique: true }] }), vi.fn(), names, true)
-
-    for (const name of ['Add index', 'Remove index']) {
-      expect(screen.queryByRole('button', { name })).toBeNull()
-    }
-    expect(
-      within(screen.getByTestId('studio-section-indexes')).queryByRole('button', {
-        name: text('shell.table.rowActions'),
-      }),
-    ).toBeNull()
-    expect(screen.getByRole('combobox', { name: text('shell.studio.field.entity.indexes.fields') })).toBeDisabled()
-    expect(screen.getByRole('checkbox', { name: text('shell.studio.field.entity.indexes.unique') })).toBeDisabled()
   })
 
   it('checks a default at /fields/{i}/default, offers no field name and shows the unknown name error', async () => {
@@ -2585,14 +2488,6 @@ describe('EntityDesigner', () => {
     expect(labelContext.onTextsChange).not.toHaveBeenCalled()
   })
 
-  it('names each added index with the first name its list does not use', async () => {
-    const content = renderContent(entity({ indexes: [{ name: 'Index1', fields: ['code'] }] }))
-
-    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.entity.addIndex') }))
-
-    expect((content().indexes as { name: string }[]).map((index) => index.name)).toEqual(['Index1', 'index2'])
-  })
-
   describe('one panel at a time', () => {
     const validations = [
       { name: 'first', expression: 'total > 0', message: { textKey: 'validation.total' } },
@@ -2862,7 +2757,7 @@ describe('EntityDesigner', () => {
       'Add field',
       'Move up',
       'Move down',
-      'Remove index',
+      'Delete',
       'Remove validation',
       'Add index',
       'Add validation',
@@ -3781,5 +3676,341 @@ describe('typing in the entity designer', () => {
     expect(saved().validations[0].expression).toBe("a = '0'")
     await finishValidation()
     expect(saved().validations[0].expression).toBe("a = '0'x")
+  })
+})
+
+describe('the Indexes table and its panel', () => {
+  /** The entity schema as far as the designer reads it: the pattern of an index's name. */
+  const nameSchema: JsonSchema = {
+    properties: { indexes: { items: { properties: { name: { pattern: '^[A-Za-z][A-Za-z0-9]*$' } } } } },
+  }
+  const fields = [
+    { name: 'stage', type: 'enum', values: ['open'] },
+    { name: 'count', type: 'integer' },
+    { name: 'lines', type: 'child-collection', target: 'Line' },
+    { name: 'tags', type: 'references', target: 'Supplier' },
+    { name: 'receipt', type: 'file' },
+    { name: 'total', type: 'decimal', label: { textKey: 'field.total' } },
+  ]
+  const byStage = { name: 'byStage', fields: ['stage', 'count'], unique: true }
+  const byTotal = { name: 'byTotal', fields: ['total'] }
+
+  /** The designer over an entity that it edits, with the props of an index test, as the editor draws it. */
+  function renderIndexes(
+    initial: Record<string, unknown>,
+    {
+      entries = ['/studio?app=Shop'],
+      path,
+      readOnly = false,
+    }: { entries?: string[]; path?: string; readOnly?: boolean } = {},
+  ) {
+    function Harness() {
+      const [value, setValue] = useState(initial)
+      return (
+        <>
+          <EntityDesigner
+            value={value}
+            application="Shop"
+            path={path}
+            readOnly={readOnly}
+            schema={nameSchema}
+            onChange={(pointer, next) =>
+              setValue((current) => setAt(current, pointer, next) as Record<string, unknown>)
+            }
+          />
+          <output data-testid="entity-content">{JSON.stringify(value)}</output>
+        </>
+      )
+    }
+    const router = renderRouted(<Harness />, entries)
+    const content = () => JSON.parse(screen.getByTestId('entity-content').textContent ?? '') as Record<string, unknown>
+    return { content, router, indexes: () => content().indexes }
+  }
+
+  const panel = () => screen.getByTestId('studio-index-panel')
+  const panelBox = (name: 'name' | 'fields' | 'unique') => {
+    const role = { name: 'textbox', fields: 'combobox', unique: 'checkbox' }[name]
+    return within(panel()).getByRole(role, { name: text(`shell.studio.field.entity.indexes.${name}`) })
+  }
+  const done = (name = text('shell.sidePanel.done')) => userEvent.click(within(panel()).getByRole('button', { name }))
+  const rowCells = (index: number) =>
+    within(screen.getByTestId(`studio-field-/indexes/${index}`))
+      .getAllByRole('cell')
+      .slice(1, 4)
+      .map((cell) => cell.textContent ?? '')
+
+  it('shows the indexes as a table of Name, Fields by label in the index order, and Unique', async () => {
+    stackRows()
+    renderIndexes(entity({ fields, indexes: [byStage, byTotal] }))
+
+    await screen.findByTestId('studio-field-/indexes/0')
+    const table = within(screen.getByTestId('studio-section-indexes'))
+    expect(
+      table
+        .getAllByRole('columnheader')
+        .map((header) => header.textContent ?? '')
+        .filter((name) => name !== '' && name !== 'Actions' && name !== text('shell.table.dragToReorder')),
+    ).toEqual(['Name', 'Fields', 'Unique'])
+    expect(rowCells(0)).toEqual(['byStage', 'stage, count', 'Yes'])
+    expect(rowCells(1)).toEqual(['byTotal', 'Total', 'No'])
+  })
+
+  it('says there are no indexes yet in the one empty state', () => {
+    renderIndexes(entity({ fields }))
+
+    expect(
+      within(screen.getByTestId('studio-section-indexes')).getByText(text('shell.studio.entity.noIndexes')),
+    ).toBeInTheDocument()
+  })
+
+  it('puts Add index on the toolbar of the table in the main role, and Move up, Move down and Delete on each row', async () => {
+    renderIndexes(entity({ fields, indexes: [byStage, byTotal] }))
+
+    const section = within(screen.getByTestId('studio-section-indexes'))
+    const add = section.getByRole('button', { name: text('shell.studio.entity.addIndex') })
+    expect(buttonVariant(add)).toBe('outlined')
+    expect(screen.getByTestId('studio-field-/indexes')).toContainElement(add)
+    for (const pointer of ['/indexes/0', '/indexes/1']) {
+      const row = within(await screen.findByTestId(`studio-field-${pointer}`))
+      expect(
+        row
+          .getAllByRole('button', { name: /^(Move up|Move down|Delete)$/ })
+          .map((button) => button.getAttribute('aria-label')),
+      ).toEqual(['Move up', 'Move down', 'Delete'])
+      expect(row.queryByRole('button', { name: text('shell.table.rowActions') })).toBeNull()
+    }
+    expect(itemButton('/indexes/0', 'Move up')).toBeDisabled()
+    expect(itemButton('/indexes/1', 'Move down')).toBeDisabled()
+  })
+
+  it('adds an index only by Add index in its panel, which starts with no name and no field', async () => {
+    const { indexes } = renderIndexes(entity({ fields }))
+
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.entity.addIndex') }))
+
+    expect(panel()).toHaveAccessibleName(text('shell.studio.entity.newIndex'))
+    expect(panelBox('name')).toHaveValue('')
+    expect(panelBox('name')).toHaveFocus()
+    await userEvent.type(panelBox('name'), 'byStage')
+    await userEvent.click(panelBox('fields'))
+    expect(optionTexts(await openDropdown())).toEqual(['stage', 'count', 'Total'])
+    await chooseOption('count')
+    await chooseOption('stage')
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(panelBox('unique'))
+    expect(indexes()).toBeUndefined()
+
+    await done(text('shell.studio.entity.addIndex'))
+
+    expect(indexes()).toEqual([{ name: 'byStage', fields: ['count', 'stage'], unique: true }])
+    expect(screen.queryByTestId('studio-index-panel')).toBeNull()
+    expect(rowCells(0)).toEqual(['byStage', 'count, stage', 'Yes'])
+  })
+
+  it('offers only the fields that have a column, by their label', async () => {
+    renderIndexes(entity({ fields, indexes: [byTotal] }))
+
+    await userEvent.click(await screen.findByRole('link', { name: 'byTotal' }))
+    await userEvent.click(panelBox('fields'))
+
+    const offered = optionTexts(await openDropdown())
+    expect(offered).toEqual(['stage', 'count', 'Total'])
+    for (const field of ['lines', 'tags', 'receipt']) {
+      expect(offered).not.toContain(field)
+    }
+  })
+
+  it('holds the edits of an open index until Done, and Cancel drops them', async () => {
+    const { indexes } = renderIndexes(entity({ fields, indexes: [byTotal] }))
+
+    await userEvent.click(await screen.findByRole('link', { name: 'byTotal' }))
+    expect(panelBox('name')).toHaveValue('byTotal')
+    await userEvent.click(panelBox('unique'))
+    await userEvent.clear(panelBox('name'))
+    await userEvent.type(panelBox('name'), 'byAmount')
+
+    expect(indexes()).toEqual([byTotal])
+    expect(rowCells(0)).toEqual(['byTotal', 'Total', 'No'])
+    await done()
+    expect(indexes()).toEqual([{ name: 'byAmount', fields: ['total'], unique: true }])
+
+    await userEvent.click(screen.getByRole('link', { name: 'byAmount' }))
+    await userEvent.click(panelBox('unique'))
+    await userEvent.click(within(panel()).getByRole('button', { name: text('shell.sidePanel.cancel') }))
+    expect(indexes()).toEqual([{ name: 'byAmount', fields: ['total'], unique: true }])
+    expect(screen.queryByTestId('studio-index-panel')).toBeNull()
+  })
+
+  it('removes the unique key when Unique index is unticked', async () => {
+    const { indexes } = renderIndexes(entity({ fields, indexes: [byStage] }))
+
+    await userEvent.click(await screen.findByRole('link', { name: 'byStage' }))
+    await userEvent.click(panelBox('unique'))
+    await done()
+
+    expect(indexes()).toEqual([{ name: 'byStage', fields: ['stage', 'count'] }])
+    expect(Object.hasOwn((indexes() as object[])[0], 'unique')).toBe(false)
+  })
+
+  it('shows Enter a name and Pick at least one field with the focus on Name, and changes nothing', async () => {
+    const { content } = renderIndexes(entity({ fields }))
+    const before = content()
+
+    await userEvent.click(screen.getByRole('button', { name: text('shell.studio.entity.addIndex') }))
+    await done(text('shell.studio.entity.addIndex'))
+
+    expect(within(panel()).getByText(text('shell.studio.entity.nameNeeded'))).toBeInTheDocument()
+    expect(within(panel()).getByText(text('shell.studio.entity.indexFieldsRequired'))).toBeInTheDocument()
+    expect(panelBox('name')).toHaveAttribute('aria-invalid', 'true')
+    expect(panelBox('name')).toHaveFocus()
+    expect(content()).toEqual(before)
+  })
+
+  it("refuses a name that is not a name, and another index's name in other letter case", async () => {
+    const { indexes } = renderIndexes(entity({ fields, indexes: [byStage, byTotal] }))
+
+    await userEvent.click(await screen.findByRole('link', { name: 'byTotal' }))
+    await userEvent.clear(panelBox('name'))
+    await userEvent.type(panelBox('name'), 'BYSTAGE')
+    await done()
+    expect(within(panel()).getByText(text('shell.studio.entity.indexNameTaken'))).toBeInTheDocument()
+    expect(panelBox('name')).toHaveFocus()
+
+    await userEvent.clear(panelBox('name'))
+    await userEvent.type(panelBox('name'), '1st')
+    await done()
+    expect(within(panel()).getByText(text('shell.studio.entity.namePattern'))).toBeInTheDocument()
+    expect(indexes()).toEqual([byStage, byTotal])
+
+    await userEvent.clear(panelBox('name'))
+    await userEvent.type(panelBox('name'), 'byTotal')
+    await done()
+    expect(screen.queryByTestId('studio-index-panel')).toBeNull()
+  })
+
+  it('moves an index with its buttons and deletes it, and removes the key with the last one', async () => {
+    const { indexes, content } = renderIndexes(entity({ fields, indexes: [byStage, byTotal] }))
+
+    await screen.findByTestId('studio-field-/indexes/1')
+    await itemAction('/indexes/1', 'Move up')
+    expect(indexes()).toEqual([byTotal, byStage])
+
+    await itemAction('/indexes/0', 'Delete')
+    expect(indexes()).toEqual([byStage])
+    await itemAction('/indexes/0', 'Delete')
+    expect(Object.hasOwn(content(), 'indexes')).toBe(false)
+  })
+
+  it('moves an index with the keyboard and keeps its panel open on it', async () => {
+    stackRows()
+    const { indexes } = renderIndexes(entity({ fields, indexes: [byStage, byTotal] }))
+
+    await userEvent.click(await screen.findByRole('link', { name: 'byStage' }))
+    const name = text('shell.table.dragToReorder')
+    const handles = () => within(screen.getByTestId('studio-section-indexes')).getAllByRole('button', { name })
+    await waitFor(() => expect(handles()[0]).toBeEnabled())
+    handles()[0].focus()
+    await userEvent.keyboard(' ')
+    await userEvent.keyboard('{ArrowDown}')
+    await userEvent.keyboard(' ')
+
+    await waitFor(() => expect(indexes()).toEqual([byTotal, byStage]))
+    expect(panelBox('name')).toHaveValue('byStage')
+    await userEvent.click(panelBox('unique'))
+    await done()
+    expect(indexes()).toEqual([byTotal, { name: 'byStage', fields: ['stage', 'count'] }])
+  })
+
+  it('marks the name and the fields as required, and the unique choice not, with their help', async () => {
+    renderIndexes(entity({ fields, indexes: [byStage] }))
+
+    await userEvent.click(await screen.findByRole('link', { name: 'byStage' }))
+
+    for (const name of ['name', 'fields'] as const) {
+      expect(within(screen.getByTestId(`studio-field-/indexes/0/${name}`)).getByText('*')).toBeInTheDocument()
+      expect(panelBox(name)).toHaveAttribute('aria-required', 'true')
+    }
+    expect(within(screen.getByTestId('studio-field-/indexes/0/unique')).queryByText('*')).toBeNull()
+    expect(panelBox('fields')).toHaveAccessibleDescription(helpOf('indexes.fields'))
+    expect(panelBox('unique')).toHaveAccessibleDescription(helpOf('indexes.unique'))
+  })
+
+  describe('the address', () => {
+    it('links a name to &index=<name>, opens the panel in place, and Back closes it', async () => {
+      const { router } = renderIndexes(entity({ fields, indexes: [byStage] }))
+
+      const link = await screen.findByRole('link', { name: 'byStage' })
+      expect(link).toHaveAttribute('href', '/studio?app=Shop&index=byStage')
+      await userEvent.click(link)
+
+      expect(panel()).toHaveAccessibleName('byStage')
+      expect(router.state.location.search).toBe('?app=Shop&index=byStage')
+      expect(router.state.historyAction).toBe('PUSH')
+      await act(() => router.navigate(-1))
+      await waitFor(() => expect(screen.queryByTestId('studio-index-panel')).toBeNull())
+    })
+
+    it("opens the panel of the address's index", async () => {
+      renderIndexes(entity({ fields, indexes: [byStage] }), { entries: ['/studio?app=Shop&index=byStage'] })
+      expect(await screen.findByTestId('studio-index-panel')).toHaveAccessibleName('byStage')
+    })
+
+    it('drops an unknown name from the address and opens nothing', async () => {
+      const { router } = renderIndexes(entity({ fields, indexes: [byStage] }), {
+        entries: ['/studio?app=Shop&index=nope'],
+      })
+
+      await waitFor(() => expect(router.state.location.search).toBe('?app=Shop'))
+      expect(router.state.historyAction).toBe('REPLACE')
+      expect(screen.queryByTestId('studio-index-panel')).toBeNull()
+    })
+
+    it('opens the panel of index 1 with the focus on Index fields for a diagnostic at /indexes/1/fields', async () => {
+      renderIndexes(entity({ fields, indexes: [byStage, byTotal] }), { path: '/indexes/1/fields' })
+
+      expect(await screen.findByTestId('studio-index-panel')).toHaveAccessibleName('byTotal')
+      await waitFor(() => expect(panelBox('fields')).toHaveFocus())
+    })
+
+    it('closes the panel when its index is removed from outside', async () => {
+      const { router } = renderIndexes(entity({ fields, indexes: [byStage] }))
+
+      await userEvent.click(await screen.findByRole('link', { name: 'byStage' }))
+      await itemAction('/indexes/0', 'Delete')
+
+      await waitFor(() => expect(screen.queryByTestId('studio-index-panel')).toBeNull())
+      expect(router.state.location.search).toBe('?app=Shop')
+    })
+  })
+
+  it('shows a read-only author no Add, no handle and no row button in Fields, Validations and Indexes, and an index panel with every input off', async () => {
+    const validation = { name: 'totalPositive', expression: 'total > 0', message: { textKey: 'validation.total' } }
+    renderIndexes(entity({ fields, indexes: [byStage], validations: [validation] }), { readOnly: true })
+    await screen.findByTestId('studio-field-/indexes/0')
+
+    for (const name of [
+      text('shell.studio.entity.addField'),
+      text('shell.studio.entity.addValidation'),
+      text('shell.studio.entity.addIndex'),
+      text('shell.table.dragToReorder'),
+      text('shell.table.reorderOff'),
+      text('shell.studio.entity.moveUp'),
+      text('shell.studio.entity.moveDown'),
+      text('shell.studio.entity.removeField'),
+      text('shell.studio.entity.removeIndex'),
+      text('shell.studio.entity.removeValidation'),
+    ]) {
+      expect(screen.queryByRole('button', { name }), name).toBeNull()
+    }
+
+    await userEvent.click(screen.getByRole('link', { name: 'byStage' }))
+
+    expect(panel()).toHaveAccessibleName('byStage')
+    for (const name of ['name', 'fields', 'unique'] as const) expect(panelBox(name)).toBeDisabled()
+    for (const name of [text('shell.sidePanel.cancel'), text('shell.sidePanel.done')]) {
+      expect(within(panel()).queryByRole('button', { name })).toBeNull()
+    }
+    await userEvent.click(within(panel()).getByRole('button', { name: text('shell.sidePanel.close') }))
+    expect(screen.queryByTestId('studio-index-panel')).toBeNull()
   })
 })

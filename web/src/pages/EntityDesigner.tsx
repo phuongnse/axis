@@ -14,7 +14,6 @@ import {
   type ContextType,
 } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { InPlaceLink } from '../platform/InPlaceLink'
 import { ItemPanel } from '../platform/ItemPanel'
 import { AxisCheckboxField } from '../platform/AxisCheckboxField'
 import { AxisChoiceField } from '../platform/AxisChoiceField'
@@ -32,6 +31,7 @@ import {
   editableSettings,
   fieldSettings,
   fieldTypes,
+  nameProblem,
   valueSourceOf,
   valueSourcesOf,
   withValueSource,
@@ -53,6 +53,8 @@ import { takenValidationName } from './entityDesignerPaths'
 import { LabelTexts } from './LabelTexts'
 import { LabelTextsContext, useHeldTexts, useLabelWords } from './labelTextsContext'
 import { useItemEditing } from './useItemEditing'
+import { PartNameCell } from './PartNameCell'
+import { focusableInput, useFocusPath, useStudioPartAddress } from './useStudioPartAddress'
 import { type DesignerLayer, LayerMarkTag, RemovedRows } from './LayerMarkViews'
 import { PlatformContext } from './context'
 import { Expression } from './ProcessFields'
@@ -104,6 +106,11 @@ function text(value: unknown): string {
 }
 
 /** A placeholder for what the designer cannot show, which points to the JSON view. */
+/** The names of the items of a list other than the one at `index`, or of all of them for a new item (`null`). */
+function otherNames(entries: readonly Content[], index: number | null): string[] {
+  return entries.flatMap((entry, position) => (position === index ? [] : [text(entry.name)]))
+}
+
 function JsonOnly() {
   const t = useText()
   return <span data-testid="studio-json-only">{t('shell.studio.editInJson')}</span>
@@ -188,9 +195,9 @@ const Picker = memo(function Picker({
  * `expression` and each validation's expression use the expression editor, and so does a field's `default`, which has
  * no field in scope. A field's settings also include `min` and `max` in the type of the field, `minLength` and
  * `searchable`. The drawer's Value group is one choice of where the value comes from, and only the chosen way's settings
- * follow, see docs/reference/entity-designer.md#settings. The Indexes section, after Validations, adds, moves and removes the entity's `indexes`, each a name, a
- * list of the entity's fields and a Unique choice. The name of an index is shown as plain text, and an added one gets `index1`, the first name its list does
- * not use. The author names a validation in its panel. The designer edits the draft through `onChange`, so a key it
+ * follow, see docs/reference/entity-designer.md#settings. The Indexes section, after Validations, is a table of the entity's `indexes`, each a name, a
+ * list of the entity's fields and a Unique choice, edited in a side panel, see docs/reference/entity-designer.md#indexes.
+ * The author names a validation or an index in its panel. The designer edits the draft through `onChange`, so a key it
  * does not show, such as `id`, `kind` or an unknown key on a field, stays as it is. Every input has the id
  * `studio-field-<pointer>`, and each row of the table has the id of its field. A diagnostic at a setting inside a field
  * opens that field's drawer with focus at the setting, see docs/reference/entity-designer.md#diagnostics, and `path` is
@@ -198,7 +205,7 @@ const Picker = memo(function Picker({
  * removes its key. With `application`, the name of the application, a reference's target is a link to its entity, see
  * docs/reference/entity-designer.md#fields. With `readOnly`, as for an entity of a module, every input is off, the label
  * is its plain text key, and there are no buttons that
- * add, remove or move a field or a validation. With `schema`, the entity's schema, a validation's name is checked against its pattern. With `origins`, the loaded name of each row of the fields table or
+ * add, remove or move a field or a validation. With `schema`, the entity's schema, the name of a validation or an index is checked against its pattern. With `origins`, the loaded name of each row of the fields table or
  * `null` for a row added in this session, Add field, Remove, Move and a drag report the origins that follow through
  * `onOriginsChange`, and Remove also reports the origin of the removed row as touched. With `warnings`, the row
  * numbers of fields whose change no migration follows, a warning shows at the top of that field's drawer. With `layer`,
@@ -232,6 +239,10 @@ export function EntityDesigner({
 }) {
   const t = useText()
   const namePattern = useMemo(() => (schema === undefined ? undefined : namePatternOf(schema, 'validations')), [schema])
+  const indexNamePattern = useMemo(
+    () => (schema === undefined ? undefined : namePatternOf(schema, 'indexes')),
+    [schema],
+  )
   const fields = Array.isArray(value.fields) ? value.fields : undefined
   // The names, the same list while no name changes, so the rows that pick among them stay as they are on a key elsewhere.
   const joinedNames = (fields ?? [])
@@ -291,7 +302,15 @@ export function EntityDesigner({
           namePattern={namePattern}
           onChange={onChange}
         />
-        <Indexes indexes={value.indexes} fields={fields ?? []} readOnly={readOnly} layer={layer} onChange={onChange} />
+        <Indexes
+          indexes={value.indexes}
+          fields={fields ?? []}
+          path={path}
+          readOnly={readOnly}
+          layer={layer}
+          namePattern={indexNamePattern}
+          onChange={onChange}
+        />
       </SectionParts>
     </div>
   )
@@ -766,7 +785,17 @@ const Fields = memo(function Fields({
       title: t('shell.studio.entity.fieldName'),
       filter: { kind: 'text', value: ({ field }) => text(isContent(field) ? field.name : undefined) || null },
       searchText: ({ field }) => text(isContent(field) ? field.name : undefined),
-      render: (_, { field, index }) => <NameCell index={index} field={field} layer={layer} onOpen={openDrawer} />,
+      render: (_, { field, index }) => (
+        <PartNameCell
+          part="field"
+          list="/fields"
+          index={index}
+          name={text(isContent(field) ? field.name : undefined)}
+          unnamed={t('shell.studio.entity.unnamedField')}
+          layer={layer}
+          onOpen={openDrawer}
+        />
+      ),
     },
     {
       key: 'label',
@@ -894,45 +923,6 @@ const Fields = memo(function Fields({
 })
 
 /**
- * The name of a field's row as a real link to the field's side panel, `&field=<name>`, with the mark of a customization
- * layer. A plain click opens the panel in place. A Ctrl, Meta, Shift or Alt click goes to the browser, which opens a new
- * tab. A field with no name has no address, so it is a subtle button. A read-only designer turns its buttons off, but its
- * name still opens the panel, see docs/reference/entity-designer.md#fields and #field-drawer.
- */
-const NameCell = memo(function NameCell({
-  index,
-  field,
-  layer,
-  onOpen,
-}: {
-  index: number
-  field: unknown
-  layer: DesignerLayer | undefined
-  onOpen: (index: number) => void
-}) {
-  const t = useText()
-  const name = text(isContent(field) ? field.name : undefined)
-  return (
-    <Flex gap="small" align="center" wrap data-field-name>
-      {name === '' ? (
-        // `disabled={false}` keeps it on in a read-only designer, whose ConfigProvider turns off every other button.
-        <AxisButton role="subtle" size="small" disabled={false} onClick={() => onOpen(index)}>
-          {t('shell.studio.entity.unnamedField')}
-        </AxisButton>
-      ) : (
-        <InPlaceLink
-          address={(current) => withStudioItem(current, { part: 'field', name })}
-          onOpen={() => onOpen(index)}
-        >
-          {name}
-        </InPlaceLink>
-      )}
-      {layer && <LayerMarkTag layer={layer} list="/fields" index={index} name={name} />}
-    </Flex>
-  )
-})
-
-/**
  * A field's label as the Label cell shows it: the draft's text in the author's language, else English. It is '' where
  * the field has no label or no text, see docs/reference/entity-designer.md#fields.
  */
@@ -991,9 +981,6 @@ const SourceCell = memo(function SourceCell({ field }: { field: unknown }) {
   const t = useText()
   return isContent(field) ? t(`shell.studio.field.entity.fields.valueSource.${valueSourceOf(field)}`) : <EmptyDash />
 })
-
-/** The inputs that take focus in a drawer's field, in the order a path's element is searched for one. */
-const focusableInput = 'input, textarea, [contenteditable="true"]'
 
 /**
  * Moves focus to the input of the field at `path`, scrolled to, or to the panel when the path shows no input, see
@@ -1716,27 +1703,144 @@ function ValueLabels({ pointer, field, onChange }: { pointer: string; field: Con
   )
 }
 
+/** A row of the Indexes table: the index and its place in the entity's `indexes`. */
+interface IndexRow {
+  index: number
+  item: Content
+}
+
+/** What an index's panel refuses on Done, named by the text under the box, see docs/reference/entity-designer.md#indexes. */
+type IndexProblem = 'nameNeeded' | 'namePattern' | 'nameTaken' | 'fieldsNeeded'
+
+/** An index of a new one: no name and no fields. */
+const newIndex = (): Content => ({ name: '', fields: [] })
+
+/** The fields an index may name: those that have a column, so not a child collection, references or file field. */
+function indexableFields(fields: unknown[], labelWords: (key: string) => string): { value: string; label: string }[] {
+  return fields.flatMap((field) =>
+    isContent(field) &&
+    typeof field.name === 'string' &&
+    field.name !== '' &&
+    !['child-collection', 'references', 'file'].includes(text(field.type))
+      ? [{ value: field.name, label: labelOf(field, labelWords) || field.name }]
+      : [],
+  )
+}
+
 /**
- * The indexes of the entity as rows of a name, a field picker and a Unique choice. The picker offers the fields that have a
- * column and writes the picked names in order. Every change writes the whole `indexes` array, and an empty list
- * removes the key.
+ * The indexes of the entity as a table of Name, Fields and Unique, each opened in its own side panel, see
+ * docs/reference/entity-designer.md#indexes. A name is a real link to `&index=<name>`. Fields are the index's fields by
+ * their labels, else their names, in the index's order. Rows are ordered by dragging, and each has Move up, Move down and
+ * Delete as icon buttons. Add index is on the table's toolbar. A read-only designer shows none of these, and a name still
+ * opens the panel with its inputs off.
+ *
+ * The panel holds Name, Index fields and Unique index as a copy until Done, or Add index for a new index, which checks the
+ * name and the fields and puts the copy into the draft, see `useItemEditing`. Cancel and Close drop it. Index fields
+ * offers the fields that have a column. Every change that reaches the draft writes the whole `indexes` array, and an
+ * empty list removes the key.
+ *
+ * The open panel's name is in the address as `index=<name>`, as a validation's is as `validation`, see
+ * docs/reference/studio.md#route-and-address. Opening one adds a history entry, and the address names at most one open
+ * item, so opening an index closes a field's drawer and a validation's panel, and opening them closes this panel. An
+ * address that names an index that does not exist is dropped with a replace. `path` is a diagnostic's path: one inside an
+ * index, such as `/indexes/1/fields`, opens that index's panel with the focus at the setting, see
+ * docs/reference/entity-designer.md#diagnostics. `namePattern` is the entity schema's pattern of a name, and none skips
+ * that check.
  */
 const Indexes = memo(function Indexes({
   indexes,
   fields,
+  path,
   readOnly,
   layer,
+  namePattern,
   onChange,
 }: {
   indexes: unknown
   fields: unknown[]
+  path: string | null | undefined
   readOnly: boolean
   layer: DesignerLayer | undefined
+  namePattern: RegExp | undefined
   onChange: ChangeHandler
 }) {
   const t = useText()
+  const labelWords = useLabelWords()
+  const list = indexes === undefined ? [] : Array.isArray(indexes) ? indexes : undefined
+  const entries = useMemo(
+    () => (Array.isArray(indexes) ? indexes : []).map((item) => (isContent(item) ? item : {})),
+    [indexes],
+  )
+  const choices = indexableFields(fields, labelWords)
 
-  if (indexes !== undefined && !Array.isArray(indexes)) {
+  const { editing, shownProblems, openAdd, openEdit, change, done, cancel, moveTo } = useItemEditing<Content>({
+    items: entries,
+    newItem: newIndex,
+    problems: (copy, index): IndexProblem[] => {
+      const problem = nameProblem(text(copy.name), otherNames(entries, index), namePattern)
+      const found: IndexProblem[] = problem === null ? [] : [problem]
+      if (!Array.isArray(copy.fields) || copy.fields.length === 0) {
+        found.push('fieldsNeeded')
+      }
+      return found
+    },
+    put: (index, copy) => {
+      const current = list ?? []
+      write(index === null ? [...current, copy] : current.map((item, position) => (position === index ? copy : item)))
+    },
+  })
+
+  /** Writes the whole `indexes` array, and removes the key for an empty list. */
+  function write(next: unknown[]) {
+    onChange('/indexes', next.length === 0 ? undefined : next)
+  }
+
+  const {
+    write: writeAddress,
+    focusPath,
+    clearFocusPath,
+  } = useStudioPartAddress({
+    part: 'index',
+    entries: list === undefined ? undefined : entries,
+    path,
+    follow: (index) => openEdit(index),
+    dismiss: cancel,
+  })
+  // The row whose name takes focus once its panel has closed, set by Cancel and Close and not by a removal or by Back.
+  const returnFocus = useRef<number | null>(null)
+
+  // An open index past the end of the list, as after an Undo or an edit of the JSON, shows no panel.
+  const shown = editing !== null && (editing.index === null || editing.index < entries.length) ? editing : null
+
+  const open = (index: number) => {
+    openEdit(index)
+    writeAddress(text(entries[index].name) || null, false)
+  }
+  const add = () => {
+    openAdd()
+    writeAddress(null, false)
+  }
+  const close = () => {
+    returnFocus.current = shown?.index ?? null
+    cancel()
+    writeAddress(null, false)
+  }
+
+  const panelOpen = shown !== null
+  // Focus returns to the row's name once its panel has closed, see docs/reference/entity-designer.md#indexes.
+  useEffect(() => {
+    if (panelOpen || returnFocus.current === null) {
+      return
+    }
+    document
+      .querySelector<HTMLElement>(
+        `[data-testid="studio-field-/indexes/${returnFocus.current}"] [data-field-name] :is(a, button)`,
+      )
+      ?.focus()
+    returnFocus.current = null
+  }, [panelOpen])
+
+  if (list === undefined) {
     return (
       <SectionPart testName="indexes" heading={sectionHeading(t, 'indexes')}>
         <div data-testid="studio-field-/indexes">
@@ -1745,112 +1849,259 @@ const Indexes = memo(function Indexes({
       </SectionPart>
     )
   }
-  const list: unknown[] = indexes ?? []
-  // A child collection, references and file field has no column of its own, so an index cannot name it.
-  const choices = fields.flatMap((field) =>
-    isContent(field) &&
-    typeof field.name === 'string' &&
-    field.name !== '' &&
-    !['child-collection', 'references', 'file'].includes(text(field.type))
-      ? [field.name]
-      : [],
-  )
-
-  function write(next: unknown[]) {
-    onChange('/indexes', next.length === 0 ? undefined : next)
-  }
 
   function move(index: number, offset: number) {
-    const next = [...list]
+    const next = [...(list ?? [])]
     ;[next[index], next[index + offset]] = [next[index + offset], next[index]]
     write(next)
+    // The open panel follows its own row only: a swap of two other rows leaves it on its index.
+    if (shown?.index === index) moveTo(index + offset)
+    else if (shown?.index === index + offset) moveTo(index)
   }
 
+  function remove(index: number) {
+    // Deleting the open index closes its panel, and one above it moves the panel up a row.
+    if (shown?.index === index) {
+      cancel()
+      writeAddress(null, false)
+    } else if (shown !== null && shown.index !== null && shown.index > index) {
+      moveTo(shown.index - 1)
+    }
+    write((list ?? []).filter((_, position) => position !== index))
+  }
+
+  const unnamed = t('shell.studio.entity.unnamedIndex')
+  const columns: AxisColumn<IndexRow>[] = [
+    {
+      key: 'name',
+      kind: 'freeText',
+      title: t('shell.studio.entity.indexName'),
+      render: (_, { index, item }) => (
+        <PartNameCell
+          part="index"
+          list="/indexes"
+          index={index}
+          name={text(item.name)}
+          unnamed={unnamed}
+          layer={layer}
+          onOpen={open}
+        />
+      ),
+    },
+    {
+      key: 'fields',
+      kind: 'freeText',
+      title: t('shell.studio.entity.indexFields'),
+      render: (_, { item }) => {
+        const labels = (Array.isArray(item.fields) ? item.fields : [])
+          .filter((name): name is string => typeof name === 'string')
+          .map((name) => choices.find((choice) => choice.value === name)?.label ?? name)
+        return labels.length === 0 ? <EmptyDash /> : labels.join(', ')
+      },
+    },
+    {
+      key: 'unique',
+      kind: 'fixed',
+      title: t('shell.studio.entity.unique'),
+      render: (_, { item }) => booleanText(item.unique === true, t),
+    },
+  ]
+
+  const rows = entries.map((item, index): IndexRow => ({ index, item }))
+  const nameOfRow = ({ item }: IndexRow) => text(item.name) || unnamed
+
   return (
-    <SectionPart
-      testName="indexes"
-      heading={sectionHeading(t, 'indexes')}
-      action={
-        readOnly ? undefined : (
-          <AxisButton
-            role="secondary"
-            onClick={() => write([...list, { name: uniqueStepName(list, 'index'), fields: [] }])}
-          >
-            {t('shell.studio.entity.addIndex')}
-          </AxisButton>
-        )
-      }
-    >
+    <SectionPart testName="indexes" heading={sectionHeading(t, 'indexes')}>
       <div data-testid="studio-field-/indexes">
         <Flex vertical gap="small">
-          {list.map((index, position) => {
-            const pointer = `/indexes/${position}`
-            const content = isContent(index) ? index : {}
-            return (
-              <Flex key={position} vertical gap="small" data-testid={`studio-field-${pointer}`}>
-                <Flex gap="small" align="center" justify="space-between">
-                  <Flex gap="small" align="center">
-                    <Typography.Text code data-testid={`studio-field-${pointer}/name`}>
-                      {text(content.name)}
-                    </Typography.Text>
-                    {layer && <LayerMarkTag layer={layer} list="/indexes" index={position} name={text(content.name)} />}
-                  </Flex>
-                  {readOnly ? null : (
-                    <RowActions
-                      actions={[
-                        {
-                          key: 'moveUp',
-                          labelKey: 'shell.studio.entity.moveUp',
-                          meaning: 'moveUp',
-                          disabled: position === 0,
-                          onClick: () => move(position, -1),
-                        },
-                        {
-                          key: 'moveDown',
-                          labelKey: 'shell.studio.entity.moveDown',
-                          meaning: 'moveDown',
-                          disabled: position === list.length - 1,
-                          onClick: () => move(position, 1),
-                        },
-                        {
-                          key: 'remove',
-                          labelKey: 'shell.studio.entity.removeIndex',
-                          meaning: 'remove',
-                          onClick: () => write(list.filter((_, other) => other !== position)),
-                        },
-                      ]}
-                    />
-                  )}
-                </Flex>
-                <div data-testid={`studio-field-${pointer}/fields`}>
-                  <AxisField {...fieldTexts(t, 'indexes.fields')} required>
-                    <Select
-                      mode="multiple"
-                      virtual={false}
-                      value={
-                        Array.isArray(content.fields) ? content.fields.filter((item) => typeof item === 'string') : []
+          <AxisTable<IndexRow>
+            dataSource={rows}
+            rowKey={(row) => String(row.index)}
+            emptyText={t('shell.studio.entity.noIndexes')}
+            rowAttributes={(row) =>
+              ({ 'data-testid': `studio-field-/indexes/${row.index}` }) as React.HTMLAttributes<HTMLElement>
+            }
+            reorder={
+              readOnly
+                ? undefined
+                : {
+                    onReorder: (next) => {
+                      write(next.map((row) => list[row.index]))
+                      if (shown !== null && shown.index !== null) {
+                        moveTo(next.findIndex((row) => row.index === shown.index))
                       }
-                      options={choices.map((name) => ({ value: name, label: name }))}
-                      onChange={(next: string[]) => onChange(`${pointer}/fields`, next)}
-                    />
-                  </AxisField>
-                </div>
-                <div data-testid={`studio-field-${pointer}/unique`}>
-                  <AxisCheckboxField
-                    {...fieldTexts(t, 'indexes.unique')}
-                    checked={content.unique === true}
-                    onChange={(checked) => onChange(`${pointer}/unique`, checked ? true : undefined)}
-                  />
-                </div>
-              </Flex>
-            )
-          })}
+                    },
+                    nameOf: nameOfRow,
+                  }
+            }
+            rowActions={
+              readOnly
+                ? undefined
+                : {
+                    configured: 3,
+                    actions: ({ index }) => [
+                      {
+                        key: 'moveUp',
+                        labelKey: 'shell.studio.entity.moveUp',
+                        meaning: 'moveUp',
+                        disabled: index === 0,
+                        onClick: () => move(index, -1),
+                      },
+                      {
+                        key: 'moveDown',
+                        labelKey: 'shell.studio.entity.moveDown',
+                        meaning: 'moveDown',
+                        disabled: index === list.length - 1,
+                        onClick: () => move(index, 1),
+                      },
+                      {
+                        key: 'remove',
+                        labelKey: 'shell.studio.entity.removeIndex',
+                        meaning: 'remove',
+                        onClick: () => remove(index),
+                      },
+                    ],
+                  }
+            }
+            toolbar={
+              readOnly
+                ? undefined
+                : {
+                    main: (
+                      <AxisButton role="main" onClick={add}>
+                        {t('shell.studio.entity.addIndex')}
+                      </AxisButton>
+                    ),
+                  }
+            }
+            columns={columns}
+          />
           <RemovedRows layer={layer} list="/indexes" />
         </Flex>
       </div>
+      {shown !== null && (
+        <IndexPanel
+          key={shown.index ?? 'new'}
+          index={shown.index}
+          base={`/indexes/${shown.index ?? list.length}`}
+          copy={shown.copy}
+          title={
+            shown.index === null
+              ? t('shell.studio.entity.newIndex')
+              : text(entries[shown.index]?.name) || t('shell.studio.entity.unnamedIndex')
+          }
+          problems={shownProblems as IndexProblem[]}
+          choices={choices}
+          readOnly={readOnly}
+          focusPath={focusPath}
+          onFocused={clearFocusPath}
+          onChange={change}
+          onDone={() => {
+            const written = done()
+            if (written) {
+              writeAddress(null, false)
+            }
+            return written
+          }}
+          onCancel={close}
+        />
+      )}
     </SectionPart>
   )
 })
+
+/**
+ * The side panel of one index, see docs/reference/entity-designer.md#indexes. It holds Name, Index fields and Unique
+ * index of a copy that nothing reads until Done, or Add index for a new index, so its `onChange` takes pointers relative to
+ * the index. A problem shows its text under the box in error. A read-only designer shows the panel with its inputs off and
+ * no bar. A `focusPath` inside the index moves the focus to that setting once the panel has opened, and is reported back
+ * through `onFocused`. `title` is the name of the index as the draft has it, New index for a new one, or Unnamed index.
+ */
+function IndexPanel({
+  index,
+  base,
+  copy,
+  title,
+  problems,
+  choices,
+  readOnly,
+  focusPath,
+  onFocused,
+  onChange,
+  onDone,
+  onCancel,
+}: {
+  index: number | null
+  base: string
+  copy: Content
+  title: string
+  problems: IndexProblem[]
+  choices: { value: string; label: string }[]
+  readOnly: boolean
+  focusPath: string | null
+  onFocused: () => void
+  onChange: (relative: string, value: unknown) => void
+  onDone: () => boolean
+  onCancel: () => void
+}) {
+  const t = useText()
+  const [root, setRoot] = useState<HTMLElement | null>(null)
+  const problemAt = (...names: IndexProblem[]) => names.find((problem) => problems.includes(problem))
+  const nameProblem = problemAt('nameNeeded', 'namePattern', 'nameTaken')
+  const fieldsProblem = problemAt('fieldsNeeded')
+  useFocusPath(root, focusPath, onFocused)
+
+  return (
+    <ItemPanel
+      id="studio-index-panel"
+      testId="studio-index-panel"
+      title={title}
+      mainText={index === null ? t('shell.studio.entity.addIndex') : undefined}
+      readOnly={readOnly}
+      onCancel={onCancel}
+      onDone={onDone}
+    >
+      <Flex vertical gap="middle" ref={setRoot}>
+        <div data-testid={`studio-field-${base}/name`}>
+          <AxisField
+            {...fieldTexts(t, 'indexes.name')}
+            required
+            error={
+              nameProblem === undefined
+                ? undefined
+                : t(`shell.studio.entity.${nameProblem === 'nameTaken' ? 'indexNameTaken' : nameProblem}`)
+            }
+          >
+            <Input value={text(copy.name)} onChange={(event) => onChange('/name', event.target.value)} />
+          </AxisField>
+        </div>
+        <div data-testid={`studio-field-${base}/fields`}>
+          <AxisField
+            {...fieldTexts(t, 'indexes.fields')}
+            required
+            error={fieldsProblem === undefined ? undefined : t('shell.studio.entity.indexFieldsRequired')}
+          >
+            <Select
+              mode="multiple"
+              virtual={false}
+              value={Array.isArray(copy.fields) ? copy.fields.filter((item) => typeof item === 'string') : []}
+              options={choices}
+              optionFilterProp="label"
+              onChange={(next: string[]) => onChange('/fields', next)}
+            />
+          </AxisField>
+        </div>
+        <div data-testid={`studio-field-${base}/unique`}>
+          <AxisCheckboxField
+            {...fieldTexts(t, 'indexes.unique')}
+            checked={copy.unique === true}
+            onChange={(checked) => onChange('/unique', checked ? true : undefined)}
+          />
+        </div>
+      </Flex>
+    </ItemPanel>
+  )
+}
 
 /** A validation in the Validations table: its place in the list and what the list holds there. */
 interface ValidationRow {
@@ -1900,9 +2151,6 @@ const Validations = memo(function Validations({
   onChange: ChangeHandler
 }) {
   const t = useText()
-  const [searchParams, setSearchParams] = useSearchParams()
-  const addressed = searchParams.get('validation')
-  const claimed = searchParams.get('field') ?? searchParams.get('index')
   const names = useContext(StudioNamesContext)
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const labels = useContext(LabelTextsContext)
@@ -1930,17 +2178,8 @@ const Validations = memo(function Validations({
     items: entries,
     newItem: newValidation,
     problems: (copy, index): ValidationProblem[] => {
-      const name = text(copy.name)
-      const found: ValidationProblem[] = []
-      if (name === '') {
-        found.push('nameNeeded')
-      } else if (namePattern !== undefined && !namePattern.test(name)) {
-        found.push('namePattern')
-      } else if (
-        entries.some((other, position) => position !== index && text(other.name).toLowerCase() === name.toLowerCase())
-      ) {
-        found.push('nameTaken')
-      }
+      const problem = nameProblem(text(copy.name), otherNames(entries, index), namePattern)
+      const found: ValidationProblem[] = problem === null ? [] : [problem]
       if (messageWords(isContent(copy.message) ? text(copy.message.textKey) : '').trim() === '') {
         found.push('messageNeeded')
       }
@@ -1953,30 +2192,30 @@ const Validations = memo(function Validations({
   })
 
   // What the handlers below read when they are pressed, so they stay the same between draws.
-  const latest = useRef({ list, onChange, searchParams, setSearchParams, openIndex: null as number | null })
+  const latest = useRef({ list, onChange, openIndex: null as number | null })
   useLayoutEffect(() => {
-    latest.current = { list, onChange, searchParams, setSearchParams, openIndex: editing?.index ?? null }
+    latest.current = { list, onChange, openIndex: editing?.index ?? null }
   })
-  // The name of the open panel that the address holds, as this component last wrote it or followed it.
-  const written = useRef<string | null | undefined>(undefined)
-  // The path inside the validation that the panel focuses once it has opened.
-  const [focusPath, setFocusPath] = useState<string | null>(null)
-  const handledPath = useRef<string | null | undefined>(undefined)
-  const clearFocusPath = useCallback(() => setFocusPath(null), [])
+  const {
+    write: writeAddress,
+    focusPath,
+    clearFocusPath,
+  } = useStudioPartAddress({
+    part: 'validation',
+    entries: list === undefined ? undefined : entries,
+    path,
+    follow: (index) => {
+      heldTexts.drop()
+      openEdit(index)
+    },
+    dismiss: cancel,
+    // The name that an earlier validation has too is the editor's, which opens the JSON view there.
+    opensPath: (at) => !takenValidationName({ validations: list }, at),
+  })
 
   // An open index past the end of the list, as after an Undo or an edit of the JSON, shows no panel.
   const openIndex = editing === null ? null : editing.index
   const shown = editing !== null && (openIndex === null || openIndex < entries.length) ? editing : null
-
-  /** Writes the open validation's name as `validation` into the address, or none for no name, and remembers it. */
-  const writeAddress = useCallback((name: string | null, replace: boolean) => {
-    const { searchParams: current, setSearchParams: set } = latest.current
-    written.current = name
-    const next = withStudioItem(current, name === null ? null : { part: 'validation', name })
-    if (next.toString() !== current.toString()) {
-      set(next, { replace, preventScrollReset: true })
-    }
-  }, [])
 
   const open = (index: number) => {
     // The texts that the item left open held are not the next item's.
@@ -1993,52 +2232,6 @@ const Validations = memo(function Validations({
     cancel()
     writeAddress(null, false)
   }
-
-  // The panel follows an address that changed from outside, such as Back, a link or a reload. A name that no validation
-  // has is dropped with a replace, so it opens nothing and leaves no history entry.
-  useEffect(() => {
-    if (list === undefined || addressed === written.current) {
-      return
-    }
-    written.current = addressed
-    const index = addressed === null ? -1 : entries.findIndex((entry) => text(entry.name) === addressed)
-    if (index !== -1) {
-      heldTexts.drop()
-      openEdit(index)
-      return
-    }
-    cancel()
-    if (addressed !== null) {
-      writeAddress(null, true)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the hook's functions change on each draw, and only the address is followed.
-  }, [addressed, list, entries])
-
-  // Only one item is open at a time, so an address that gains a field or an index closes the panel.
-  useEffect(() => {
-    if (claimed !== null) {
-      cancel()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a change of the address closes the panel.
-  }, [claimed])
-
-  // A path inside a validation opens that validation's panel at the setting, once for each path. The name that an earlier
-  // validation has too is the editor's, which opens the JSON view there.
-  useEffect(() => {
-    if (list === undefined || path === handledPath.current) {
-      return
-    }
-    handledPath.current = path
-    const match = path ? /^\/validations\/(\d+)\/.+/.exec(path) : null
-    if (path && match && Number(match[1]) < entries.length && !takenValidationName({ validations: list }, path)) {
-      const index = Number(match[1])
-      heldTexts.drop()
-      openEdit(index)
-      writeAddress(text(entries[index].name) || null, true)
-      setFocusPath(path)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a path is followed once, as it arrives.
-  }, [path, list])
 
   const moveRow = useCallback(
     (index: number, offset: number) => {
@@ -2082,27 +2275,17 @@ const Validations = memo(function Validations({
       key: 'name',
       kind: 'freeText',
       title: t('shell.studio.field.entity.validations.name'),
-      render: (_, { index, validation }) => {
-        const name = text(isContent(validation) ? validation.name : undefined)
-        return (
-          <Flex gap="small" align="center" wrap>
-            {name === '' ? (
-              // `disabled={false}` keeps it on in a read-only designer, whose ConfigProvider turns off every other button.
-              <AxisButton role="subtle" size="small" disabled={false} onClick={() => open(index)}>
-                {t('shell.studio.entity.unnamedValidation')}
-              </AxisButton>
-            ) : (
-              <InPlaceLink
-                address={(current) => withStudioItem(current, { part: 'validation', name })}
-                onOpen={() => open(index)}
-              >
-                {name}
-              </InPlaceLink>
-            )}
-            {layer && <LayerMarkTag layer={layer} list="/validations" index={index} name={name} />}
-          </Flex>
-        )
-      },
+      render: (_, { index, validation }) => (
+        <PartNameCell
+          part="validation"
+          list="/validations"
+          index={index}
+          name={text(isContent(validation) ? validation.name : undefined)}
+          unnamed={t('shell.studio.entity.unnamedValidation')}
+          layer={layer}
+          onOpen={open}
+        />
+      ),
     },
     {
       key: 'message',
@@ -2281,16 +2464,7 @@ function ValidationPanel({
   const messageProblem = problemAt('messageNeeded')
   /** A change of the form's inputs, which name their pointer in the draft, as a change of the copy. */
   const changeCopy: ChangeHandler = (pointer, value) => onChange(pointer.slice(base.length), value)
-  // The focus on a path inside the validation comes after the panel's own focus on its first box.
-  useEffect(() => {
-    if (root === null || focusPath === null) {
-      return
-    }
-    const target = fieldElement(root, focusPath)
-    target?.scrollIntoView?.({ block: 'center' })
-    target?.querySelector<HTMLElement>(focusableInput)?.focus()
-    onFocused()
-  }, [root, focusPath, onFocused])
+  useFocusPath(root, focusPath, onFocused)
 
   const body = (
     <Flex vertical gap="middle" ref={setRoot}>

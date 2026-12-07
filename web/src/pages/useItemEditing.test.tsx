@@ -187,4 +187,14 @@ describe('useLabelWords', () => {
   it('reads an empty text while the names load', () => {
     expect(wordsIn('en', {}, false)('shop.title')).toBe('')
   })
+
+  it('tells the problems check which item it checks', () => {
+    const problems = vi.fn(() => [] as string[])
+    const { result } = renderHook(() => useItemEditing<Item>({ items, newItem: () => ({}), problems, put: () => {} }))
+
+    act(() => result.current.openEdit(0))
+    act(() => void result.current.done())
+
+    expect(problems).toHaveBeenCalledWith(items[0], 0)
+  })
 })
