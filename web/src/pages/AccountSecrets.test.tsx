@@ -7,6 +7,7 @@ import { designTokensFor } from '../platform/designTokens'
 import { addOwnSecret, changeOwnSecret, fetchOwnSecrets, removeOwnSecret, type OwnSecret } from '../platform/ownSecrets'
 import { TextProvider } from '../platform/TextProvider'
 import { dialogBox, dialogFooter, formMessages, hasFieldError } from '../test/antd'
+import { expectSmallTable, headingRowOf } from '../test/smallTable'
 import { text } from '../test/texts'
 import { AccountPage } from './AccountPage'
 import { PlatformContext, type Platform } from './context'
@@ -83,19 +84,21 @@ afterEach(() => {
 })
 
 describe('AccountSecrets', () => {
-  it('shows the table as loading with the toolbar kept, then the rows with no part of a value', async () => {
+  it('shows the table as loading with Add on the heading row, then the rows with no part of a value', async () => {
     let finish: (rows: OwnSecret[]) => void = () => {}
     vi.mocked(fetchOwnSecrets).mockReturnValue(new Promise((resolve) => (finish = resolve)))
     renderSecrets()
 
-    const add = await addButton()
-    expect(add.closest('[aria-busy]')).toHaveAttribute('aria-busy', 'true')
-    expect(screen.getByRole('heading', { name: text('shell.account.secrets.title') })).toBeInTheDocument()
+    const region = await screen.findByRole('region', { name: text('shell.account.secrets.title') })
+    expect(region.querySelector('[aria-busy]')).toHaveAttribute('aria-busy', 'true')
+    const add = within(headingRowOf(region)).getByRole('button', { name: text('shell.account.secrets.add') })
 
     finish(secrets)
 
     expect(await screen.findByText('OPENAI_KEY')).toBeInTheDocument()
-    expect(add.closest('[aria-busy]')).toHaveAttribute('aria-busy', 'false')
+    expect(region.querySelector('[aria-busy]')).toHaveAttribute('aria-busy', 'false')
+    expect(within(headingRowOf(region)).getByRole('button', { name: text('shell.account.secrets.add') })).toBe(add)
+    expectSmallTable(region)
     expect(screen.getByText('GITHUB_TOKEN')).toBeInTheDocument()
     const headers = screen.getAllByRole('columnheader').map((header) => header.textContent)
     expect(headers).toEqual(expect.arrayContaining([text('shell.account.secrets.name')]))
@@ -113,14 +116,18 @@ describe('AccountSecrets', () => {
     expect(await screen.findByText(text('shell.account.secrets.empty'))).toBeInTheDocument()
   })
 
-  it('shows the failure inside the table and keeps the toolbar after a failed load', async () => {
+  it('shows the failure inside the table and keeps Add on the heading row after a failed load', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.mocked(fetchOwnSecrets).mockRejectedValue(new Error('down'))
     renderSecrets()
 
     const failure = await screen.findByTestId('secrets-error')
     expect(failure).toHaveTextContent(text('shell.account.secrets.loadFailed'))
-    expect(await addButton()).toBeInTheDocument()
+    const region = screen.getByRole('region', { name: text('shell.account.secrets.title') })
+    expect(
+      within(headingRowOf(region)).getByRole('button', { name: text('shell.account.secrets.add') }),
+    ).toBeInTheDocument()
+    expectSmallTable(region)
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
     warn.mockRestore()
   })

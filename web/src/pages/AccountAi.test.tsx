@@ -14,6 +14,7 @@ import {
 import { fetchOwnSecrets, type OwnSecret } from '../platform/ownSecrets'
 import { TextProvider } from '../platform/TextProvider'
 import { dialogBox, dialogFooter, formMessages, hasFieldError } from '../test/antd'
+import { expectSmallTable, headingRowOf } from '../test/smallTable'
 import { text } from '../test/texts'
 import { AccountPage } from './AccountPage'
 import { PlatformContext, type Platform } from './context'
@@ -125,19 +126,21 @@ afterEach(() => {
 })
 
 describe('AccountAi', () => {
-  it('shows the table as loading with the toolbar kept, then the rows with every column', async () => {
+  it('shows the table as loading with Add on the heading row, then the rows with every column', async () => {
     let done: (rows: OwnAiConnection[]) => void = () => {}
     vi.mocked(fetchOwnAiConnections).mockReturnValue(new Promise((resolve) => (done = resolve)))
     renderAi()
 
-    const add = await addButton()
-    expect(add.closest('[aria-busy]')).toHaveAttribute('aria-busy', 'true')
-    expect(screen.getByRole('heading', { name: text('shell.account.ai.title') })).toBeInTheDocument()
+    const region = await screen.findByRole('region', { name: text('shell.account.ai.title') })
+    expect(region.querySelector('[aria-busy]')).toHaveAttribute('aria-busy', 'true')
+    const add = within(headingRowOf(region)).getByRole('button', { name: text('shell.account.ai.add') })
 
     done(connections)
 
     expect(await screen.findByText('Claude work')).toBeInTheDocument()
-    expect(add.closest('[aria-busy]')).toHaveAttribute('aria-busy', 'false')
+    expect(region.querySelector('[aria-busy]')).toHaveAttribute('aria-busy', 'false')
+    expect(within(headingRowOf(region)).getByRole('button', { name: text('shell.account.ai.add') })).toBe(add)
+    expectSmallTable(region)
     const headers = screen.getAllByRole('columnheader').map((header) => header.textContent)
     expect(headers).toEqual(
       expect.arrayContaining(
@@ -163,13 +166,15 @@ describe('AccountAi', () => {
     expect(await screen.findByText(text('shell.account.ai.empty'))).toBeInTheDocument()
   })
 
-  it('shows the failure inside the table and keeps the toolbar after a failed load', async () => {
+  it('shows the failure inside the table and keeps Add on the heading row after a failed load', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.mocked(fetchOwnAiConnections).mockRejectedValue(new Error('down'))
     renderAi()
 
     expect(await screen.findByTestId('ai-connections-error')).toHaveTextContent(text('shell.account.ai.loadFailed'))
-    expect(await addButton()).toBeInTheDocument()
+    const region = screen.getByRole('region', { name: text('shell.account.ai.title') })
+    expect(within(headingRowOf(region)).getByRole('button', { name: text('shell.account.ai.add') })).toBeInTheDocument()
+    expectSmallTable(region)
     expect(screen.queryByRole('table')).not.toBeInTheDocument()
     warn.mockRestore()
   })
@@ -274,17 +279,17 @@ describe('AccountAi', () => {
     await waitFor(() => expect(fetchOwnAiConnections).toHaveBeenCalledTimes(2))
   })
 
-  it('keeps the table address names in the Name link, and Cancel clears only connection', async () => {
-    renderAi('/account?tab=ai&ai.sort=name')
+  it("keeps the address's other parameters in the Name link, and Cancel clears only connection", async () => {
+    renderAi('/account?tab=ai&other=1')
     const link = await screen.findByRole('link', { name: 'Claude work' })
-    expect(link).toHaveAttribute('href', `/account?tab=ai&ai.sort=name&connection=${connections[0].id}`)
+    expect(link).toHaveAttribute('href', `/account?tab=ai&other=1&connection=${connections[0].id}`)
 
     await userEvent.click(link)
     const dialog = await screen.findByRole('dialog')
     await userEvent.click(within(dialogFooter(dialog)).getByRole('button', { name: text('shell.account.ai.cancel') }))
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
-    expect(location()).toBe('/account?tab=ai&ai.sort=name')
+    expect(location()).toBe('/account?tab=ai&other=1')
     expect(changeOwnAiConnection).not.toHaveBeenCalled()
   })
 

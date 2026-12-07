@@ -6,6 +6,7 @@ import { designTokensFor } from '../platform/designTokens'
 import platformEnglish from '../../../src/Axis.Presentation/Texts/en.json'
 import { TextProvider } from '../platform/TextProvider'
 import type { TenantConnectedApp, TenantOutsideClients } from '../platform/tenantOutsideClients'
+import { expectSmallTable } from '../test/smallTable'
 import { text } from '../test/texts'
 import { ConnectedAppsTab } from './ConnectedAppsTab'
 import { PlatformContext, type Platform } from './context'
@@ -283,14 +284,17 @@ describe('ConnectedAppsTab', () => {
     expect(within(unnamed).getAllByText('—')).toHaveLength(2)
   })
 
-  it('narrows the apps by a filter on Name in the address, and hides the other apps', async () => {
-    const other: TenantConnectedApp = { clientId: 'claude/cli', name: 'Terminal helper', lastUsedAt: null, people: [] }
-    stubServer({ apps: [() => json({ items: [draftHelper, other] })] })
-    const filter = encodeURIComponent(JSON.stringify({ all: [{ field: 'name', op: 'eq', value: 'Draft helper' }] }))
-    renderTab(none, `/users?connectedApps.filter=${filter}`)
+  it('shows Apps with consent as a part under a rule, with a level-two heading and a small table', async () => {
+    stubServer({ apps: [() => json({ items: [draftHelper] })] })
+    renderTab(none)
 
-    expect(await screen.findByText('claude/desktop')).toBeVisible()
-    expect(screen.queryByText('claude/cli')).not.toBeInTheDocument()
+    const region = await screen.findByRole('region', { name: text('shell.users.connectedApps.apps') })
+    expect(
+      within(region).getByRole('heading', { level: 2, name: text('shell.users.connectedApps.apps') }),
+    ).toBeVisible()
+    expect(screen.getAllByRole('separator')).toHaveLength(1)
+    expect(region.previousElementSibling).toHaveAttribute('role', 'separator')
+    expectSmallTable(region)
   })
 
   it('says that no app has consent when the list is empty', async () => {

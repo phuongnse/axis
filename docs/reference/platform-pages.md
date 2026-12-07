@@ -41,8 +41,8 @@ of a brokered provider, and the page shows the sessions only.
   with nothing changed.
 - **The last authenticator stays.** Remove is off on a person's only authenticator, because every
   account needs one, see [accounts](user-administration.md#accounts).
-- **The table.** _(planned, #5985)_ The Authenticators table has no view controls, no header sort and no paging, so it
-  has no Filter. It keeps its rows in their natural order.
+- **The table.** The Authenticators table has no view controls, no header sort and no paging, so it has no Filter. It
+  keeps its rows in their natural order.
 
 ### Sessions
 
@@ -52,16 +52,16 @@ sign-in first. A signed-out visit shows the sign-in prompt, because the list cal
 - **Rows.** A row shows Signed in and Last active, in the current locale. A This session `StatusTag` in `neutral` sits in
   the row's Signed in cell and marks the session in use now. The row has no End action, because the person ends it
   with Sign out, which also ends the identity provider's session.
-- **The table.** _(planned, #5985)_ The sessions table has no view controls, no header sort and no paging, so it has
-  no Filter. Its rows keep the newest sign-in first.
+- **The table.** The sessions table has no view controls, no header sort and no paging, so it has no Filter. Its rows
+  keep the newest sign-in first.
 - **Ending sessions.** Every other row has End as a row action (`DELETE /api/me/sessions/{id}`). End all
   other sessions (`DELETE /api/me/sessions`) is disabled when no other session exists. After a `204` or
   a `403`, the page loads the list again, and any other answer shows an error message.
 - **End as an icon**. A session's End is an icon button in the destructive tone, see
   [row actions](tables.md#tables).
-- **The tables' actions.** _(planned, #5985)_ Authenticators' Add is the main action, on the right of the Authenticators
-  heading row. End all other sessions is a secondary action in the destructive tone, on the right of the sessions
-  heading row, see [tables](tables.md#tables). Both tables fill the width of the tab.
+- **The tables' actions.** Authenticators' Add is the main action, on the right of the Authenticators heading row. End
+  all other sessions is a secondary action in the destructive tone, on the right of the sessions heading row, and it
+  shows once the list has loaded. Both tables fill the width of the tab, see [tables](tables.md#tables).
 - **Sign in again.** When `endAllowed` is `false`, both kinds of button are disabled, and a message
   with a Sign in again button shows. The button goes to
   `/api/auth/sign-in?returnUrl=%2Faccount&reauthenticate=true`, so the person signs in again and
@@ -129,7 +129,7 @@ host, see [a person's own key](model-bindings.md#a-persons-own-key) and
   platform table loads and fails alike, and it does not unmount the table with
   `SectionPart`'s `message`. Its `emptyText` is "No secrets yet." A failed load shows "Your secrets could not be
   loaded." in place of the rows.
-- **Heading.** _(planned, #5985)_ "Add secret…" is the main action, on the right of the Secrets heading row. The table
+- **Heading.** "Add secret…" is the main action, on the right of the Secrets heading row. The table
   has no view controls, so it has no Filter and no paging, see [tables](tables.md#tables).
 - **Columns.** Name is plain text and never a link, because a secret is write-only and cannot be opened to view
   its value. Last used shows `EventTime` when the secret was used, so a person can spot unused or unexpected use, and
@@ -172,7 +172,7 @@ that talks to a person's AI, so there is one connection system. A connection nam
 - **One table.** An `AxisTable` fills the width of the tab. It takes `loading` and `failure` as the Secrets table
   does, and its `emptyText` is "No AI connections yet." A failed load shows "Your AI connections could not be loaded."
   in place of the rows.
-- **Heading.** _(planned, #5985)_ "Add connection…" is the main action, on the right of the AI connections heading
+- **Heading.** "Add connection…" is the main action, on the right of the AI connections heading
   row. The table has no view controls, so it has no Filter and no paging.
 - **Columns.** Name is a real link to `/account?tab=ai&connection=<id>`, which keeps the address's other parameters. A
   plain click opens Edit in place and Ctrl+click opens a new tab, see [tables](tables.md#tables) ("Opening a row").
@@ -445,7 +445,7 @@ answer is `200`. So a user who is not an administrator, a preview tenant, or a t
 client does not see it. A `403` or `404` is not logged. Any other failure is logged as a warning. Its texts are
 `shell.users.packageRunners.*`.
 
-- **The list.** _(planned, #5985)_ One `AxisTable` with no view controls, as the Hosts table has. "Add runner…" is the
+- **The list.** One small `AxisTable` with no view controls, no header sort and no paging. "Add runner…" is the
   section's main action, on its heading row.
 - **Columns.** Name shows as plain text, because a runner has no page of its own. Packages shows each package's `id`,
   with its `version` muted, one package to a line. Last call shows the time through `EventTime`. An empty Packages
@@ -487,8 +487,8 @@ tenant with no directory row. A `403` or `404` is not logged, and any other fail
 `shell.users.connectedApps.*`.
 
 - **Mode.** A choice of "All", "Allow list" or "None" shows the stored mode. Each option has its own help.
-- **The table.** _(planned, #5985)_ The table of apps with consent has no view controls, no header sort and no paging,
-  so it has no Filter. The tab's form and its table sit in `SectionParts`, as the other tabbed platform pages do.
+- **The parts.** The tab's form is a part with no heading. The table of apps with consent is a part headed "Apps with
+  consent", with a rule above it. The table has no view controls, no header sort and no paging, so it has no Filter.
 - **Client IDs.** Under "Allow list", an editable list of client IDs shows. A typed ID is added with Enter. The tab keeps
   the list when another mode is chosen and sends it under every mode, because the server stores it under every mode.
 - **Trusted domains.** Under "All", an editable list of the domains from which the identity provider may read an MCP

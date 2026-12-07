@@ -1,5 +1,4 @@
 import { Form, Input, Modal, Select, Typography } from 'antd'
-import dayjs from 'dayjs'
 import { useEffect, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router'
 import { AxisAlert } from '../platform/AxisAlert'
@@ -26,22 +25,9 @@ import {
 import { fetchOwnSecrets, type OwnSecret } from '../platform/ownSecrets'
 import { SectionPart, SectionParts } from '../platform/SectionParts'
 import { StatusTag } from '../platform/StatusTag'
-import { recordPageSize } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
-import { useTableView } from '../platform/useTableView'
 import { usePlatform } from './context'
-
-const noParameters: string[] = []
-
-const connectionFields = [
-  { name: 'name', type: 'text' },
-  { name: 'provider', type: 'enum' },
-  { name: 'endpoint', type: 'text' },
-  { name: 'secretName', type: 'text' },
-  { name: 'lastUsedAt', type: 'date' },
-  { name: 'updatedAt', type: 'date' },
-] as const
 
 /** The tab's own query names: `tab` is the account page's, `connection` opens the Edit dialog of one connection. */
 const tabName = 'tab'
@@ -50,10 +36,6 @@ const connectionName = 'connection'
 const providerTextKeys: Record<AiProviderKind, string> = {
   anthropic: 'shell.account.ai.providerAnthropic',
   'openai-compatible': 'shell.account.ai.providerOpenAiCompatible',
-}
-
-function dateOf(value: string | null): string | null {
-  return value ? dayjs(value).format('YYYY-MM-DD') : null
 }
 
 /** Whether the text is empty or an absolute `http://` or `https://` address. */
@@ -70,10 +52,11 @@ function isHttpAddress(value: string): boolean {
 }
 
 /**
- * The account page's AI tab: one table of the person's AI connections with Name, Provider, Endpoint, Secret, Last used
- * and Updated. The table loads and fails inside itself, so the toolbar stays. Add connection… opens a dialog. A
- * connection's Name is a link to `/account?tab=ai&connection=<id>` that keeps the table's own address names, and a plain
- * click opens Edit in place while Ctrl+click opens a new tab, so a row has no Edit icon and Remove alone as an action.
+ * The account page's AI tab: one small table of the person's AI connections with Name, Provider, Endpoint, Secret, Last
+ * used and Updated. The table loads and fails inside itself, so Add connection… stays on the heading row, and it opens
+ * a dialog. A connection's Name is a link to `/account?tab=ai&connection=<id>` that keeps the address's other
+ * parameters. A plain click opens Edit in place while Ctrl+click opens a new tab, so a row has no Edit icon and Remove
+ * alone as an action.
  * A connection that names a secret the person has since removed shows a Missing tag by the name, and when the secrets
  * do not load, no tag shows. An address whose `connection` is not in the list opens no dialog. Closing or saving Edit
  * clears `connection` from the address. Remove asks first and leaves the secret. See
@@ -89,7 +72,6 @@ export function AccountAi() {
   const [reload, setReload] = useState(0)
   const [adding, setAdding] = useState(false)
   const [removing, setRemoving] = useState<OwnAiConnection>()
-  const view = useTableView(connectionFields, recordPageSize, noParameters, false, true, false, 'ai.')
 
   useEffect(() => {
     const controller = new AbortController()
@@ -146,10 +128,14 @@ export function AccountAi() {
       <SectionPart
         testName="ai-connections"
         heading={{ title: t('shell.account.ai.title'), line: t('shell.account.ai.line') }}
+        action={
+          <AxisButton role="main" data-testid="ai-connections-add" onClick={() => setAdding(true)}>
+            {t('shell.account.ai.add')}
+          </AxisButton>
+        }
       >
         <AxisTable<OwnAiConnection>
           rowKey={(connection) => connection.id}
-          view={{ query: view.view, onChange: view.setView, paging: false }}
           loading={connections === undefined}
           dataSource={Array.isArray(connections) ? connections : []}
           failure={
@@ -158,13 +144,6 @@ export function AccountAi() {
             ) : undefined
           }
           emptyText={t('shell.account.ai.empty')}
-          toolbar={{
-            main: (
-              <AxisButton role="main" data-testid="ai-connections-add" onClick={() => setAdding(true)}>
-                {t('shell.account.ai.add')}
-              </AxisButton>
-            ),
-          }}
           columns={[
             {
               key: 'name',
@@ -175,25 +154,18 @@ export function AccountAi() {
                   {connection.name}
                 </Link>
               ),
-              filter: { kind: 'text', value: (connection) => connection.name },
             },
             {
               key: 'provider',
               kind: 'fixed',
               title: t('shell.account.ai.provider'),
               render: (_value, connection) => t(providerTextKeys[connection.provider]),
-              filter: {
-                kind: 'enum',
-                value: (connection) => connection.provider,
-                options: aiProviderKinds.map((kind) => ({ value: kind, label: t(providerTextKeys[kind]) })),
-              },
             },
             {
               key: 'endpoint',
               kind: 'freeText',
               title: t('shell.account.ai.endpoint'),
               render: (_value, connection) => connection.endpoint ?? <EmptyDash />,
-              filter: { kind: 'text', value: (connection) => connection.endpoint },
             },
             {
               key: 'secretName',
@@ -213,7 +185,6 @@ export function AccountAi() {
                     )}
                   </>
                 ),
-              filter: { kind: 'text', value: (connection) => connection.secretName },
             },
             {
               key: 'lastUsedAt',
@@ -221,7 +192,6 @@ export function AccountAi() {
               title: t('shell.account.ai.lastUsed'),
               render: (_value, connection) =>
                 connection.lastUsedAt ? <EventTime value={connection.lastUsedAt} /> : <EmptyDash />,
-              filter: { kind: 'date', value: (connection) => dateOf(connection.lastUsedAt) },
             },
             {
               key: 'updatedAt',
@@ -229,7 +199,6 @@ export function AccountAi() {
               title: t('shell.account.ai.updated'),
               render: (_value, connection) =>
                 formatValue({ name: 'updatedAt', type: 'date-time' }, connection.updatedAt, {}, { locale, text: t }),
-              filter: { kind: 'date', value: (connection) => dateOf(connection.updatedAt) },
             },
           ]}
           rowActions={{
