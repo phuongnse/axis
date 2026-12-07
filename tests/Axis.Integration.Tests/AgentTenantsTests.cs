@@ -97,7 +97,11 @@ public sealed class AgentTenantsTests(PostgreSqlFixture database) : IClassFixtur
     }
 
     // The built-in planning step would claim the planning rows these tests list, so they run with no step.
-    private static void WithoutSteps(IServiceCollection services) => services.RemoveAll<IAuthoringStep>();
+    private static void WithoutSteps(IServiceCollection services)
+    {
+        AgentTestHost.WithoutMove(services);
+        services.RemoveAll<IAuthoringStep>();
+    }
 
     // The rows go in as the superuser of the container, which names the database through the connection string.
     private static async Task InsertRequestAsync(string connectionString, Guid id, string state) =>

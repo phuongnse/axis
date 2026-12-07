@@ -20,7 +20,7 @@ namespace Axis.Agent.Engine;
 /// with no retry, because the revision and not the claim fences the document. Any other failure after the claim leaves it to lapse, as the old loop does. A request is
 /// not claimed when its <c>wait</c> has not come due. That is also how a usage limit pauses a request: a runner <c>limit</c> goes to the engine in <c>actionFinished</c>, with the
 /// step written as <c>limited</c>, and the engine asks for a <c>wait</c> until the reset, see <c>docs/reference/authoring-request-engine.md#what-the-engine-adds</c>. The
-/// first turn at the reset sends <c>tick</c> and carries on. Axis sends no <c>held</c> or <c>released</c>, which hold a whole request for a person. A commit finishes an action before the claim is freed, so an action that is still started when a turn lists the
+/// first turn at the reset sends <c>tick</c> and carries on. Axis never holds a request for a person, so it sends <c>held</c> and <c>released</c> only to ask the engine for the action of a moved request, see below. A commit finishes an action before the claim is freed, so an action that is still started when a turn lists the
 /// request, which has no live claim, lost its lease. The turn then sends <c>actionLost</c>, writes the step of the action as <c>interrupted</c> and carries out the action
 /// that the engine asks for next, in the same claim. An author whose sign-in ended, see <c>docs/reference/authoring-requests.md#acting-for-the-author</c>, stops the request:
 /// the turn sends <c>stopped</c> with <c>tokenEnded</c> and writes the step as <c>tokenEnded</c>, and the commit ends the request <c>failed</c> and erases its refresh token.

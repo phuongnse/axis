@@ -147,6 +147,59 @@ public sealed class OpenRequestMoveTests(PostgreSqlFixture database, NexKitEngin
         Assert.Equal($"2|true|{draft}|true", columns);
     }
 
+    [Theory]
+    [InlineData("reviewing", "review")]
+    [InlineData("fixing", "fix")]
+    public async Task A_moved_request_in_a_model_state_is_claimed_by_the_next_turn_which_asks_the_engine_for_its_state_s_action_and_writes_that_step(string state, string step)
+    {
+        await using var host = await BuildAsync();
+        var id = await InsertRequestAsync(host.ConnectionString, state, Plan, Guid.NewGuid(), round: 1, tokens: 500);
+        Assert.Equal((1, 0), await host.Move.MoveAsync("a", CancellationToken));
+        var stepsBefore = await StepKindsAsync(host.ConnectionString, id);
+
+        var claimed = await host.Turn.RunTurnAsync("a", CancellationToken);
+
+        Assert.True(claimed);
+        Assert.True((await host.Store.ReadEngineStateAsync("a", id, CancellationToken))!.Revision > 1);
+        Assert.StartsWith(stepsBefore + "," + step + ":", await StepKindsAsync(host.ConnectionString, id), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task A_moved_checking_request_is_claimed_by_the_next_turn_which_starts_the_engine_s_check_of_the_draft()
+    {
+        await using var host = await BuildAsync();
+        var id = await InsertRequestAsync(host.ConnectionString, "checking", Plan, Guid.NewGuid(), round: 1, tokens: 500);
+        Assert.Equal((1, 0), await host.Move.MoveAsync("a", CancellationToken));
+
+        var claimed = await host.Turn.RunTurnAsync("a", CancellationToken);
+
+        Assert.True(claimed);
+        var document = JsonNode.Parse((await host.Store.ReadEngineStateAsync("a", id, CancellationToken))!.Document!)!;
+        Assert.Equal(("checking", "runChecks", true), (document["state"]!.GetValue<string>(), document["pending"]![0]!["kind"]!.GetValue<string>(), document["pending"]![0]!["started"]!.GetValue<bool>()));
+        Assert.Contains("held-moved", document["recentEvents"]!.AsArray().Select(recorded => recorded!.GetValue<string>()));
+    }
+
+    [Fact]
+    public async Task A_moved_ready_request_that_asked_for_auto_accept_is_claimed_by_the_next_turn_which_checks_the_draft_again_and_a_ready_one_that_did_not_is_left_alone()
+    {
+        await using var host = await BuildAsync();
+        var asked = await InsertRequestAsync(host.ConnectionString, "ready", Plan, Guid.NewGuid(), round: 1, tokens: 500, autoAccept: true);
+        var waiting = await InsertRequestAsync(host.ConnectionString, "ready", Plan, Guid.NewGuid(), round: 1, tokens: 500);
+        Assert.Equal((2, 0), await host.Move.MoveAsync("a", CancellationToken));
+        var waitingBefore = await host.Store.ReadEngineStateAsync("a", waiting, CancellationToken);
+
+        var claimed = await host.Turn.RunTurnAsync("a", CancellationToken);
+
+        Assert.True(claimed);
+        // The engine takes the review that the turn requests as a new round of checks, which it asks for first.
+        var document = JsonNode.Parse((await host.Store.ReadEngineStateAsync("a", asked, CancellationToken))!.Document!)!;
+        Assert.Equal(("checking", "runChecks"), (document["state"]!.GetValue<string>(), document["pending"]![0]!["kind"]!.GetValue<string>()));
+        Assert.Contains("requested-review-moved", document["recentEvents"]!.AsArray().Select(recorded => recorded!.GetValue<string>()));
+        // The author's accept is still what the other waits for: the turn neither claimed it nor wrote a step row.
+        Assert.Equal(waitingBefore, await host.Store.ReadEngineStateAsync("a", waiting, CancellationToken));
+        Assert.Equal("accept:conflict", await StepKindsAsync(host.ConnectionString, waiting));
+    }
+
     [Fact]
     public async Task A_request_whose_document_cannot_be_built_keeps_none_in_the_first_turn_while_the_others_move_and_a_request_sent_later_is_not_moved_by_the_second_turn()
     {
@@ -245,14 +298,14 @@ public sealed class OpenRequestMoveTests(PostgreSqlFixture database, NexKitEngin
     }
 
     // The row goes in as the superuser of the container, with one accept step that ended in a conflict.
-    private static async Task<Guid> InsertRequestAsync(string connectionString, string state, string plan, Guid draft, int round, long tokens)
+    private static async Task<Guid> InsertRequestAsync(string connectionString, string state, string plan, Guid draft, int round, long tokens, bool autoAccept = false)
     {
         var id = Guid.NewGuid();
         await PostgreSqlServer.AdminScalarAsync(
             connectionString,
             $"""
-            INSERT INTO axis.authoring_requests (id, application_id, author, text, state, plan, draft_id, round, tokens)
-            VALUES ('{id}', '{Guid.NewGuid()}', 'author-1', 'Add a field.', '{state}', '{plan}'::jsonb, '{draft}', {round}, {tokens})
+            INSERT INTO axis.authoring_requests (id, application_id, author, text, state, plan, draft_id, round, tokens, auto_accept)
+            VALUES ('{id}', '{Guid.NewGuid()}', 'author-1', 'Add a field.', '{state}', '{plan}'::jsonb, '{draft}', {round}, {tokens}, {(autoAccept ? "true" : "false")})
             """,
             CancellationToken);
         await PostgreSqlServer.AdminScalarAsync(

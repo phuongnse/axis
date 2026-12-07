@@ -1,5 +1,5 @@
 // Smoke test for the authoring eval's local stack, see docs/reference/model-bindings.md#the-authoring-eval: starts
-// PostgreSQL and Keycloak in Docker and the built server, publisher and agent host, with the agent host replaying
+// PostgreSQL, Keycloak and NexKit's engine in Docker and the built server, publisher and agent host, with the agent host replaying
 // scripted answers, so no model provider is called. It creates a tenant from the built-in approvals application. As the
 // tenant's signed-in author it reads the application's authoring requests, which answers 200, and without the session,
 // which answers 401. It sends an authoring request and sees it reach its plan, which the agent host makes through the
