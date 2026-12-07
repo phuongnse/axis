@@ -18,7 +18,7 @@ import {
   addListItem,
   addMapping,
   chooseValueSource,
-  closeEntityField,
+  doneEntityField,
   confirmPublish,
   createResource,
   deleteResource,
@@ -95,7 +95,7 @@ test.describe('the author builds the asset management application with Studio on
 
   async function save(page: Page, answers: [field: string, choice: TextKey][] = []) {
     // The save is not made from inside an open field.
-    await closeEntityField(page)
+    await doneEntityField(page)
     // A save with a migration posts one changes call, and a save without one patches the resource.
     const answer = page.waitForResponse(
       (response) => {
@@ -450,7 +450,7 @@ test.describe('the author builds the asset management application with Studio on
       await page.getByTestId('studio-field-/fields/0/maxLength').getByRole('spinbutton').fill('100')
       await pick(page, 'studio-field-/fields/0/label', `${camel}.name`, `${camel}.name`)
 
-      await closeEntityField(page)
+      await doneEntityField(page)
       await pick(page, 'studio-field-/displayField', 'name')
       await save(page, [
         ['name', 'shell.studio.entity.migration.skip'],
@@ -614,7 +614,7 @@ test.describe('the author builds the asset management application with Studio on
     await pick(page, 'studio-field-/fields/12/target', 'Software')
     await pick(page, 'studio-field-/fields/12/label', 'asset.software', 'asset.software')
 
-    await closeEntityField(page)
+    await doneEntityField(page)
     await pick(page, 'studio-field-/displayField', 'name')
     await save(page, [
       ['name', 'shell.studio.entity.migration.skip'],

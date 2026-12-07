@@ -309,29 +309,44 @@ export async function waitForExpressions(page: Page) {
   // An item's dialog is drawn outside the editor, so its expression editors are looked for in the dialog too.
   await expect(
     page.locator(
-      '[data-testid="studio-editor"] [aria-busy="true"], [role="dialog"] [aria-busy="true"]',
+      '[data-testid="studio-editor"] [aria-busy="true"], [role="dialog"] [aria-busy="true"], [data-testid="studio-field-panel"] [aria-busy="true"]',
     ),
   ).toHaveCount(0);
 }
 
-/** The dialog of the open field drawer, found by what it holds, as its name is the field's name and changes when the name does. */
+/**
+ * The side panel of the open field, found by its test id, as its name is the field's name in the draft and changes when
+ * Done puts a rename.
+ */
 function fieldDrawer(page: Page): Locator {
-  return page
-    .getByRole("dialog")
-    .filter({ has: page.getByTestId("studio-field-drawer") });
+  return page.getByTestId("studio-field-panel");
+}
+
+/** Waits until the side panel named `name` shows in the shell's right column. */
+async function waitForFieldPanel(page: Page, name: string) {
+  await expect(
+    page.getByRole("complementary", { name, exact: true }),
+  ).toBeVisible();
 }
 
 /**
- * Closes the field drawer of the open entity, when one is open, by its Close button, and waits until it is gone, see
- * docs/reference/entity-designer.md#field-drawer.
+ * Finishes the field panel of the open entity, when one is open, and waits until it is gone. Done puts the field's held
+ * edits into the draft, so every step that reads the draft, saves or opens another field comes after it. A read-only
+ * panel has no Done, so it is closed by Close, see docs/reference/entity-designer.md#field-drawer.
  */
-export async function closeEntityField(page: Page) {
+export async function doneEntityField(page: Page) {
   const drawer = page.getByTestId("studio-field-drawer");
   await expect(async () => {
     if (await drawer.isVisible()) {
-      await fieldDrawer(page)
-        .getByRole("button", { name: text("shell.studio.close"), exact: true })
-        .click({ timeout: 2_000 });
+      const done = fieldDrawer(page).getByRole("button", {
+        name: text("shell.sidePanel.done"),
+        exact: true,
+      });
+      const close = fieldDrawer(page).getByRole("button", {
+        name: text("shell.sidePanel.close"),
+        exact: true,
+      });
+      await ((await done.count()) > 0 ? done : close).click({ timeout: 2_000 });
     }
     await expect(drawer).toBeHidden({ timeout: 2_000 });
   }).toPass({ timeout: 10_000 });
@@ -345,7 +360,7 @@ export async function openEntityField(
   page: Page,
   index: number,
 ): Promise<Locator> {
-  await closeEntityField(page);
+  await doneEntityField(page);
   const link = page
     .getByTestId(`studio-field-/fields/${index}`)
     .locator("[data-field-name]")
@@ -353,7 +368,7 @@ export async function openEntityField(
     .first();
   const name = (await link.textContent())!.trim();
   await link.click();
-  await waitForDialog(page, name);
+  await waitForFieldPanel(page, name);
   return fieldDrawer(page);
 }
 
@@ -369,7 +384,7 @@ export async function openEntityFieldByAddress(
   const url = new URL(page.url());
   url.searchParams.set("field", name);
   await page.goto(url.toString());
-  await waitForDialog(page, name);
+  await waitForFieldPanel(page, name);
   return fieldDrawer(page);
 }
 
@@ -384,7 +399,7 @@ export async function answerLeave(
   kind: string,
   answer: LeaveAnswer,
 ) {
-  await closeEntityField(page);
+  await doneEntityField(page);
   await kindEntry(page, kind).click();
   await waitForDialog(page, text("shell.studio.leave.title"));
   await confirmDialog(page, text(answer));
@@ -405,7 +420,7 @@ export async function addEntityField(
   page: Page,
   index: number,
 ): Promise<Locator> {
-  await closeEntityField(page);
+  await doneEntityField(page);
   await page
     .getByRole("button", {
       name: text("shell.studio.entity.addField"),
@@ -413,7 +428,7 @@ export async function addEntityField(
     })
     .click();
   await expect(page.getByTestId(`studio-field-/fields/${index}`)).toBeVisible();
-  await waitForDialog(page, text("shell.studio.entity.unnamedField"));
+  await waitForFieldPanel(page, text("shell.studio.entity.unnamedField"));
   return fieldDrawer(page);
 }
 
@@ -442,7 +457,7 @@ export async function entityFieldAction(
   index: number,
   action: EntityFieldAction,
 ) {
-  await closeEntityField(page);
+  await doneEntityField(page);
   await page
     .getByTestId(`studio-field-/fields/${index}`)
     .getByRole("button", { name: text(action), exact: true })
@@ -487,7 +502,7 @@ export async function widgetRowAction(
  * with the alert's text. It closes an open field first, so the save is not made from inside one.
  */
 export async function saveResource(page: Page) {
-  await closeEntityField(page);
+  await doneEntityField(page);
   await page
     .getByRole("button", { name: text("shell.studio.save"), exact: true })
     .click();

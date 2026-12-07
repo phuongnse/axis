@@ -11,7 +11,7 @@ import {
   addEntityField,
   addListItem,
   addListRow,
-  closeEntityField,
+  doneEntityField,
   createResource,
   doneListItem,
   grantIn,
@@ -66,7 +66,7 @@ test.describe('the tutorial builds a first application in Studio', () => {
   }
 
   async function save(page: Page, answers: [field: string, choice: string][] = []) {
-    await closeEntityField(page)
+    await doneEntityField(page)
     // A save without a migration patches the resource, and a save with one posts one changes call.
     const answer = page.waitForResponse(
       (response) => {
@@ -199,7 +199,7 @@ test.describe('the tutorial builds a first application in Studio', () => {
     await status.getByRole('textbox').fill("'draft'")
     await pick(page, 'studio-field-/fields/2/label', 'expense.status', 'expense.status')
 
-    await closeEntityField(page)
+    await doneEntityField(page)
     await pick(page, 'studio-field-/displayField', 'name')
     // The expense has no records yet, so the required name leaves its nulls as they are.
     const diagnostics = await save(page, [['name', 'Leave nulls']])

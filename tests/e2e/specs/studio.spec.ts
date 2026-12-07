@@ -9,7 +9,7 @@ import { openSelect, pickOption } from '../select'
 import { e2eApp, purchaseRequests } from '../server-settings'
 import { useSession } from '../sessions'
 import {
-  closeEntityField,
+  doneEntityField,
   openEntityField,
   openFormTab,
   openKind,
@@ -139,7 +139,7 @@ test.describe('Studio on a copy of its own', () => {
     await page.goto(`${server.url}/studio?app=PurchaseRequests&resource=${entity.id}`)
     await openEntityField(page, index)
     await page.getByTestId(`studio-field-/fields/${index}/maxLength`).getByRole('spinbutton').fill(String(next))
-    await closeEntityField(page)
+    await doneEntityField(page)
     await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
     // This is the first write on a fresh server. It compiles the sample with its modules, which can take longer than the
     // default wait on a busy machine.
@@ -408,7 +408,7 @@ test.describe('Studio on a copy of its own', () => {
       await page.goto(`${restarted.url}/studio?app=PurchaseRequests&resource=${supplier.id}`)
       await openEntityField(page, 1)
       await page.getByTestId('studio-field-/fields/1/maxLength').getByRole('spinbutton').fill(String(next))
-      await closeEntityField(page)
+      await doneEntityField(page)
       await page.getByRole('button', { name: text('shell.studio.save'), exact: true }).click()
       await expect(page.getByTestId('studio-saved')).toBeVisible()
 

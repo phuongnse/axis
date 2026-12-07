@@ -9,7 +9,7 @@ import { useSession } from '../sessions'
 import {
   answerLeave,
   chooseValueSource,
-  closeEntityField,
+  doneEntityField,
   openEntityFieldByAddress,
   openKind,
   openTab,
@@ -69,7 +69,7 @@ test('an author opens a field by its address, changes its value source, stays wh
     // Closing the drawer with a draft does not ask, but a move to another kind does, and Stay keeps the draft.
     await chooseValueSource(page, 'shell.studio.field.entity.fields.valueSource.sequence')
     await pickOption(page.getByTestId('studio-field-/fields/1/sequence').getByRole('combobox'), 'OrderNumber')
-    await closeEntityField(page)
+    await doneEntityField(page)
     await expect(page).not.toHaveURL(/[?&]field=/)
     await answerLeave(page, 'sequence', 'shell.studio.leave.stay')
     await expect(page).toHaveURL(new RegExp(`[?&]resource=${orderId}(&|$)`))

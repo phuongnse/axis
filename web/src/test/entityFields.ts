@@ -30,11 +30,24 @@ function entityFieldLink(row: HTMLElement): HTMLElement {
   return row.querySelector<HTMLElement>('[data-field-name] :is(a, button)')!
 }
 
-/** Makes field `index` ready to edit: clicks its name in the Fields table and returns the field drawer's dialog. */
+/** Makes field `index` ready to edit: clicks its name in the Fields table and returns the field's side panel. */
 export async function openEntityField(index: number): Promise<HTMLElement> {
   await userEvent.click(entityFieldLink(await entityFieldRow(index)))
-  return (await screen.findByTestId('studio-field-drawer')).closest('[role="dialog"]') as HTMLElement
+  return (await screen.findByTestId('studio-field-drawer')).closest('aside') as HTMLElement
 }
+
+/** Clicks `action`, a button of the open field panel's bar, and waits until the panel is gone. */
+async function finishEntityField(action: 'shell.sidePanel.done' | 'shell.sidePanel.cancel'): Promise<void> {
+  const panel = (await screen.findByTestId('studio-field-drawer')).closest('aside') as HTMLElement
+  await userEvent.click(within(panel).getByRole('button', { name: text(action) }))
+  await waitFor(() => expect(screen.queryByTestId('studio-field-drawer')).toBeNull())
+}
+
+/** Clicks Done in the open field panel, which puts the held edits into the draft, and waits until the panel closes. */
+export const doneEntityField = () => finishEntityField('shell.sidePanel.done')
+
+/** Clicks Cancel in the open field panel, which drops the held edits, and waits until the panel closes. */
+export const cancelEntityField = () => finishEntityField('shell.sidePanel.cancel')
 
 /** The name of each field in the Fields table, in order, read from the link in each row's name cell. */
 export function entityFieldNames(): string[] {

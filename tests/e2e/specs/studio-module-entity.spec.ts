@@ -10,7 +10,7 @@ import { e2eApp, leaveRequests } from "../server-settings";
 import { useSession } from "../sessions";
 import {
   addEntityField,
-  closeEntityField,
+  doneEntityField,
   openKind,
   openModuleResource,
 } from "../studio-resources";
@@ -67,7 +67,7 @@ test.describe("Studio edits a module entity as a layer", () => {
       .getByTestId("studio-field-/fields/5/name")
       .getByRole("textbox")
       .fill("costCentre");
-    await closeEntityField(page);
+    await doneEntityField(page);
     await page.getByTestId("studio-save").click();
 
     await expect(page.getByTestId("studio-saved")).toBeVisible();
@@ -105,7 +105,7 @@ test.describe("Studio edits a module entity as a layer", () => {
       .getByTestId("studio-field-/fields/5/name")
       .getByRole("textbox")
       .fill("costCentre");
-    await closeEntityField(page);
+    await doneEntityField(page);
     await page.getByTestId("studio-save").click();
 
     await expect(page.getByTestId("studio-saved")).toBeVisible();

@@ -10,7 +10,7 @@ import { useSession } from '../sessions'
 import {
   addEntityField,
   chooseValueSource,
-  closeEntityField,
+  doneEntityField,
   createResource,
   deleteResource,
   openEntityField,
@@ -54,7 +54,7 @@ test.describe('Studio creates a resource from a starter', () => {
   }
 
   async function save(page: Page) {
-    await closeEntityField(page)
+    await doneEntityField(page)
     const answer = page.waitForResponse(
       (response) =>
         response.request().method() === 'PATCH' && response.url().includes('/api/studio/apps/PurchaseRequests/resources/'),
@@ -275,7 +275,7 @@ test.describe('Studio creates a resource from a starter', () => {
     await addField(page, 3, 'code', 'text')
     await page.getByTestId('studio-field-/fields/3/searchable').getByRole('switch', { name: text('shell.studio.field.entity.fields.searchable'), exact: true }).click()
 
-    await closeEntityField(page)
+    await doneEntityField(page)
     await page.getByRole('button', { name: text('shell.studio.entity.addIndex'), exact: true }).click()
     await pickOptions(page.getByTestId('studio-field-/indexes/0/fields').getByRole('combobox'), ['stage', 'count'])
     await page.getByTestId('studio-field-/indexes/0/unique').getByRole('checkbox', { name: text('shell.studio.field.entity.indexes.unique'), exact: true }).check()
