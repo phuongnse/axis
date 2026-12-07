@@ -231,9 +231,19 @@ test.describe('Studio on a copy of its own', () => {
       const handle = rows.nth(1).getByRole('button', { name: text('shell.table.dragToReorder'), exact: true })
       await expect(handle).toBeEnabled()
       await handle.focus()
+      // The drag library measures the rows after the pick up, and a key pressed before that moves nothing. Each step waits
+      // for the announcement of the one before it.
+      const announced = (key: 'shell.table.reorderPickedUp' | 'shell.table.reorderOver' | 'shell.table.reorderDropped') => {
+        const position = key === 'shell.table.reorderPickedUp' ? 2 : 1
+        const heard = text(key, { name: 'titleGiven', position, count: 2 })
+        return expect(page.getByRole('status').filter({ hasText: heard })).toBeVisible()
+      }
       await page.keyboard.press('Space')
+      await announced('shell.table.reorderPickedUp')
       await page.keyboard.press('ArrowUp')
+      await announced('shell.table.reorderOver')
       await page.keyboard.press('Space')
+      await announced('shell.table.reorderDropped')
       await expect(rows.nth(0).getByRole('link')).toHaveText('titleGiven')
 
       // Delete the validation that was there before, and save.
