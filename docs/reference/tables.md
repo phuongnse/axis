@@ -21,16 +21,15 @@ be kept right.
   arrives, as [D159](../decisions/d159-pages-show-related-lists-boards-and-calendars-forms-take-context-and-drafts-and-each-site-has-its-brand.md)
   says. `AxisTable` shows Columns when a view is passed and the table has more than one column. A table that
   edits a draft keeps paging off, and a table whose rows an author orders by hand has no header sort.
-- **A small table has no view controls.** _(planned, #5985)_ A small table has no `useTableView`, so it has no
-  Search, Filter, Columns, Views or Refresh. It has no header sort and no paging. Its rows keep their natural
-  order, as [list order](actions-and-controls.md#list-order) says.
-- **A small table's actions sit on its heading row.** _(planned, #5985)_ No table inside a heading draws a toolbar
-  that is empty on the left. A small table in a `SectionPart` or an `AxisFieldGroup` puts its actions on the right
-  of that heading row, drawn by `TitleRowActions`. The part's `action` prop gives them, or a nested widget gives them
-  through `HeadingAction`. `PartBoundary` stops a dialog's table from reaching a heading outside the dialog. A growing
-  table, and a standalone small table with a title on its toolbar, keeps its actions on that toolbar. A small table
-  outside any heading keeps its actions on its toolbar, as [lists of objects](studio-resource-form.md#lists-of-objects)
-  says.
+- **A small table has no view controls.** A small table has no `useTableView`, so it has no Search, Filter, Columns,
+  Views or Refresh. It has no header sort and no paging. Its rows keep their natural order, as [list
+  order](actions-and-controls.md#list-order) says.
+- **A small table's actions sit on its heading row.** No table inside a heading draws a toolbar that is empty on the
+  left. A small table in a `SectionPart` or an `AxisFieldGroup` puts its actions on the right of that heading row, drawn
+  by `TitleRowActions`. The part's `action` prop gives them, or a nested widget gives them through `HeadingAction`.
+  `PartBoundary` stops a dialog's table from reaching a heading outside the dialog. A growing table, and a standalone
+  small table with a title on its toolbar, keeps its actions on that toolbar. A small table outside any heading keeps
+  its actions on its toolbar, as [lists of objects](studio-resource-form.md#lists-of-objects) says.
 - **One table.** The `table` widget and the tables of Studio, the console and the
   users page are all drawn by one shared table, `AxisTable` in `web/src/platform/`, on Ant Design's
   table, and the shared-widgets check refuses an import of `Table` from `antd` anywhere but
