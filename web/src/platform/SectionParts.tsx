@@ -3,6 +3,7 @@ import { Children, createContext, Fragment, isValidElement, useContext, useId, u
 import { TitleRowActions } from './AxisButton'
 import { ContentInsetContext } from './contentInsetContext'
 import { FoldButton } from './FoldButton'
+import { HeadingActionSlot } from './headingActionSlot'
 import { useDesignTokens } from './themeMode'
 
 /** Whether the part that reads it draws a `borderSubtle` rule above itself. */
@@ -103,18 +104,16 @@ export function SectionPart({
    */
   fold?: { open: boolean; onToggle: () => void; title: string }
   /**
-   * On the right of the heading, such as a list's Add, drawn through `TitleRowActions`. A function child draws the slot in
-   * its place, and draws its own action through `TitleRowActions`.
-   * Proposed: a small table with no view controls inside a `SectionPart` also places its actions here instead of on an
-   * empty-left table toolbar, see #5698.
+   * On the right of the heading, such as a list's Add, drawn through `TitleRowActions`.
+   * Proposed: a small table with no view controls inside a `SectionPart` also places its actions here (directly via
+   * `action` or from a descendant through `HeadingAction`) instead of on an empty-left table toolbar, see #5698.
    */
   action?: ReactNode
   /** Sets `aria-busy` on the part while its body loads. */
   busy?: boolean
   /** A message about the whole part, of any kind, drawn first in its body, see docs/reference/actions-and-controls.md#messages. */
   message?: ReactNode
-  /** A function child gets a slot on the right of the heading, for a list that draws its own Add… into it. */
-  children: ReactNode | ((actionSlot: HTMLElement | null) => ReactNode)
+  children: ReactNode
 }) {
   const { colour, spacing } = useDesignTokens()
   const ruled = useContext(RuleAbove)
@@ -125,8 +124,10 @@ export function SectionPart({
   const dataTestId = testId ?? `studio-section-${testName}`
   const drawn = (
     <RuleAbove.Provider value={false}>
-      <MessageBlock>{message}</MessageBlock>
-      {typeof children === 'function' ? children(slot) : children}
+      <HeadingActionSlot.Provider value={heading === undefined ? null : slot}>
+        <MessageBlock>{message}</MessageBlock>
+        {children}
+      </HeadingActionSlot.Provider>
     </RuleAbove.Provider>
   )
   // A closed fold draws none of its body, so what is inside it loads nothing.
@@ -178,15 +179,10 @@ export function SectionPart({
           ) : (
             headingBlock
           )}
-          {typeof children === 'function' ? (
-            <div ref={setSlot} style={{ flexShrink: 0 }} />
+          {action !== null && action !== undefined ? (
+            <TitleRowActions>{action}</TitleRowActions>
           ) : (
-            action !== null &&
-            action !== undefined && (
-              <div style={{ flexShrink: 0 }}>
-                <TitleRowActions>{action}</TitleRowActions>
-              </div>
-            )
+            <div ref={setSlot} style={{ flexShrink: 0 }} />
           )}
         </Flex>
         {body}

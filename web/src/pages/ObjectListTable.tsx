@@ -1,8 +1,9 @@
 import { Flex, Modal } from 'antd'
-import { useEffect, useRef, type ReactNode } from 'react'
-import { createPortal } from 'react-dom'
-import { AxisButton, TitleRowActions } from '../platform/AxisButton'
+import { useContext, useEffect, useRef, type ReactNode } from 'react'
+import { AxisButton } from '../platform/AxisButton'
 import { AxisTable, type AxisColumn, type ColumnKind } from '../platform/AxisTable'
+import { HeadingAction } from '../platform/HeadingAction'
+import { HeadingActionSlot } from '../platform/headingActionSlot'
 import { useFocusFirstError } from '../platform/focusFirstError'
 import { PartBoundary } from '../platform/SectionParts'
 import { useText } from '../platform/texts'
@@ -68,7 +69,6 @@ export function ObjectListTable({
   onDone,
   onCancel,
   firstCellMark,
-  actionSlot,
   testId,
 }: {
   /** The JSON Pointer of the list. */
@@ -95,15 +95,11 @@ export function ObjectListTable({
   onCancel?: () => void
   /** What the first cell of row `index` shows after its link, such as a layer's tag. */
   firstCellMark?: (index: number) => ReactNode
-  /**
-   * Proposed: when the list sits inside a `SectionPart` heading, its Add… button renders into the heading's action slot
-   * instead of an empty-left table toolbar, see #5698.
-   */
-  actionSlot?: HTMLElement | null
   testId?: string
 }) {
   const t = useText()
   const { size } = useDesignTokens()
+  const headingSlot = useContext(HeadingActionSlot)
   const bodyRef = useRef<HTMLDivElement>(null)
   const named = (text: string) => text.replace('{name}', itemName)
   const { editing, shownProblems, failedDone, openAdd, openEdit, change, done, cancel } = useItemEditing<Item>({
@@ -166,14 +162,14 @@ export function ObjectListTable({
 
   return (
     <>
-      {actionSlot && createPortal(<TitleRowActions>{addButton}</TitleRowActions>, actionSlot)}
+      <HeadingAction>{addButton}</HeadingAction>
       <AxisTable<Row>
         testId={testId}
         rowKey={(row) => row.key}
         columns={tableColumns}
         dataSource={rows}
         emptyText={t('shell.table.empty')}
-        toolbar={actionSlot === undefined ? { main: addButton } : undefined}
+        toolbar={headingSlot === null ? { main: addButton } : undefined}
         rowActions={{
           configured: 1,
           actions: (row) => [

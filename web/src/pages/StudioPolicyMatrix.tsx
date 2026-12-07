@@ -1,10 +1,10 @@
 import { Checkbox, Flex, Select, Typography } from 'antd'
 import { AxisAlert } from '../platform/AxisAlert'
-import { AxisActionRow, AxisButton, TitleRowActions } from '../platform/AxisButton'
+import { AxisActionRow, AxisButton } from '../platform/AxisButton'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { AxisField } from '../platform/AxisField'
+import { HeadingAction } from '../platform/HeadingAction'
 import { StatusTag } from '../platform/StatusTag'
 import { AxisFieldGroup } from '../platform/AxisFieldGroup'
 import { AxisTable, type AxisColumn, RowActions } from '../platform/AxisTable'
@@ -239,28 +239,23 @@ function GrantPanel({
       testId="studio-matrix-grants"
       heading={{ title: fillText(t('shell.studio.matrix.grants'), { role: role.name, target: target.name }) }}
     >
-      {(actionSlot) => (
-        <>
-          {!role.editable && cell.grants.length === 0 && <EmptyState text={t('shell.studio.matrix.noGrants')} />}
-          <Flex vertical gap="small">
-            {readOnlyGrants.map((grant) => (
-              <ReadOnlyGrant key={`${grant.policyId}/${grant.index}`} grant={grant} policyAddressOf={policyAddressOf} />
-            ))}
-            {role.editable && (
-              <OwnGrants
-                application={application}
-                role={role}
-                target={target}
-                names={names}
-                saved={saved}
-                othersShown={readOnlyGrants.length > 0}
-                actionSlot={actionSlot}
-                onWritten={onWritten}
-              />
-            )}
-          </Flex>
-        </>
-      )}
+      {!role.editable && cell.grants.length === 0 && <EmptyState text={t('shell.studio.matrix.noGrants')} />}
+      <Flex vertical gap="small">
+        {readOnlyGrants.map((grant) => (
+          <ReadOnlyGrant key={`${grant.policyId}/${grant.index}`} grant={grant} policyAddressOf={policyAddressOf} />
+        ))}
+        {role.editable && (
+          <OwnGrants
+            application={application}
+            role={role}
+            target={target}
+            names={names}
+            saved={saved}
+            othersShown={readOnlyGrants.length > 0}
+            onWritten={onWritten}
+          />
+        )}
+      </Flex>
     </SectionPart>
   )
 }
@@ -344,7 +339,6 @@ function OwnGrants({
   names,
   saved,
   othersShown,
-  actionSlot,
   onWritten,
 }: {
   application: string
@@ -353,8 +347,6 @@ function OwnGrants({
   names: StudioNames | null
   saved: boolean
   othersShown: boolean
-  /** The title row's slot of the grants panel, where Add grant is drawn as a secondary button. */
-  actionSlot: HTMLElement | null
   onWritten: (diagnostics: StudioDiagnostic[], created?: StudioResourceItem) => void
 }) {
   const t = useText()
@@ -580,16 +572,11 @@ function OwnGrants({
         )
       })}
       {/* Add grant is a secondary button on the grants panel's title row, see docs/reference/shell.md#layout. */}
-      {actionSlot &&
-        createPortal(
-          // The row wraps the button where the portal is made, as context follows the React tree (see ObjectListTable).
-          <TitleRowActions>
-            <AxisButton role="secondary" onClick={() => edit('/grants', [...grants, newGrant(target, grants)])}>
-              {t('shell.studio.matrix.addGrant')}
-            </AxisButton>
-          </TitleRowActions>,
-          actionSlot,
-        )}
+      <HeadingAction>
+        <AxisButton role="secondary" onClick={() => edit('/grants', [...grants, newGrant(target, grants)])}>
+          {t('shell.studio.matrix.addGrant')}
+        </AxisButton>
+      </HeadingAction>
       <AxisActionRow>
         <AxisButton role="finish" disabled={!changed || saving || reconnecting} onClick={check}>
           {t('shell.studio.matrix.save')}

@@ -25,7 +25,6 @@ import {
 } from '../platform/studio'
 import { PlatformContext } from './context'
 import { useStudioConnection } from '../platform/studioConnection'
-import type { FilterKind } from '../platform/tableFilterModel'
 import { useText } from '../platform/texts'
 import { useDesignTokens } from '../platform/themeMode'
 import { useUnsavedChanges } from '../platform/unsavedChanges'
@@ -225,13 +224,6 @@ function Points({ values }: { values: string[] }) {
   )
 }
 
-/** What a contract column filters on: its kind and how a row gives the value, with null for a cell that shows none. */
-interface ContractFilter<T> {
-  kind: FilterKind
-  value: (row: T) => string | number | null
-  options?: { value: string; label: string }[]
-}
-
 /**
  * Proposed: small table of a module contract has no view controls and puts its action (`main`) on `SectionPart`'s title
  * row, see #5698.
@@ -246,15 +238,12 @@ function ContractTable<T extends object>({
 }: {
   testId: string
   title: string
-  prefix?: string
   rows: T[]
   columns: {
     key: string
     title: string
     render: (row: T, index: number) => React.ReactNode
-    filter?: ContractFilter<T>
   }[]
-  keep?: (row: T) => boolean
   main?: React.ReactNode
   rowActions?: (row: T, index: number) => AxisAction[] | null
 }) {
@@ -721,9 +710,7 @@ export function StudioModuleContract({
         <ContractTable
           testId="studio-contract-states"
           title={t('shell.studio.contract.states')}
-          prefix="states."
           rows={view.states}
-          keep={(row) => !savedStates.has(row.name)}
           main={
             hasLifecycle ? (
               <AxisButton
@@ -753,22 +740,16 @@ export function StudioModuleContract({
             {
               key: 'name',
               title: t('shell.studio.contract.state'),
-              filter: { kind: 'text', value: (row) => row.name },
               render: (row) => <RowName name={row.name} added={isAdded(statesList, row.name, savedStates)} />,
             },
             {
               key: 'marks',
               title: t('shell.studio.contract.lifecycle'),
-              filter: { kind: 'text', value: (row) => marks(row).join(', ') || null },
               render: (row) => list.format(marks(row)),
             },
             {
               key: 'point',
               title: t('shell.studio.contract.point'),
-              filter: {
-                kind: 'text',
-                value: (row) => (isAdded(statesList, row.name, savedStates) ? null : row.points.join(', ') || null),
-              },
               render: (row) => (isAdded(statesList, row.name, savedStates) ? null : <Points values={row.points} />),
             },
           ]}
@@ -776,9 +757,7 @@ export function StudioModuleContract({
         <ContractTable
           testId="studio-contract-transitions"
           title={t('shell.studio.contract.transitions')}
-          prefix="transitions."
           rows={view.transitions}
-          keep={(row) => !savedTransitions.has(row.name)}
           main={
             hasLifecycle ? (
               <AxisButton
@@ -808,34 +787,26 @@ export function StudioModuleContract({
             {
               key: 'name',
               title: t('shell.studio.contract.name'),
-              filter: { kind: 'text', value: (row) => row.name },
               render: (row) => <RowName name={row.name} added={isAdded(transitionsList, row.name, savedTransitions)} />,
             },
             {
               key: 'from',
               title: t('shell.studio.contract.from'),
-              filter: { kind: 'text', value: (row) => row.from.join(', ') || null },
               render: (row) => list.format(row.from),
             },
             {
               key: 'to',
               title: t('shell.studio.contract.to'),
-              filter: { kind: 'text', value: (row) => row.to || null },
               render: (row) => row.to,
             },
             {
               key: 'guard',
               title: t('shell.studio.contract.guard'),
-              filter: { kind: 'text', value: (row) => row.guard || null },
               render: (row) => row.guard ?? noGuard,
             },
             {
               key: 'point',
               title: t('shell.studio.contract.point'),
-              filter: {
-                kind: 'text',
-                value: (row) => (isAdded(transitionsList, row.name, savedTransitions) ? null : row.point || null),
-              },
               render: (row) =>
                 isAdded(transitionsList, row.name, savedTransitions) ? null : <Point value={row.point} />,
             },
@@ -852,31 +823,26 @@ export function StudioModuleContract({
         <ContractTable
           testId="studio-contract-validations"
           title={t('shell.studio.contract.validations')}
-          prefix="validations."
           rows={view.validations}
           columns={[
             {
               key: 'name',
               title: t('shell.studio.contract.name'),
-              filter: { kind: 'text', value: (row) => row.name || null },
               render: (row) => row.name,
             },
             {
               key: 'field',
               title: t('shell.studio.contract.field'),
-              filter: { kind: 'text', value: (row) => row.field || null },
               render: (row) => row.field,
             },
             {
               key: 'expression',
               title: t('shell.studio.contract.expression'),
-              filter: { kind: 'text', value: (row) => row.expression || null },
               render: (row) => row.expression,
             },
             {
               key: 'point',
               title: t('shell.studio.contract.point'),
-              filter: { kind: 'text', value: (row) => row.point || null },
               render: (row) => <Point value={row.point} />,
             },
           ]}
@@ -884,31 +850,26 @@ export function StudioModuleContract({
         <ContractTable
           testId="studio-contract-effects"
           title={t('shell.studio.contract.effects')}
-          prefix="effects."
           rows={view.effects}
           columns={[
             {
               key: 'name',
               title: t('shell.studio.contract.name'),
-              filter: { kind: 'text', value: (row) => row.name || null },
               render: (row) => row.name,
             },
             {
               key: 'on',
               title: t('shell.studio.contract.on'),
-              filter: { kind: 'text', value: (row) => row.on || null },
               render: (row) => row.on,
             },
             {
               key: 'creates',
               title: t('shell.studio.contract.creates'),
-              filter: { kind: 'text', value: (row) => row.entity || null },
               render: (row) => row.entity,
             },
             {
               key: 'point',
               title: t('shell.studio.contract.point'),
-              filter: { kind: 'text', value: (row) => row.point || null },
               render: (row) => <Point value={row.point} />,
             },
           ]}
@@ -916,45 +877,32 @@ export function StudioModuleContract({
         <ContractTable
           testId="studio-contract-ceiling"
           title={t('shell.studio.contract.ceiling')}
-          prefix="ceiling."
           rows={view.ceiling}
           columns={[
             {
               key: 'slot',
               title: t('shell.studio.contract.slot'),
-              filter: {
-                kind: 'enum',
-                value: (row) => row.slot,
-                options: [...new Set(view.ceiling.map((row) => row.slot))].map((slot) => ({
-                  value: slot,
-                  label: slot === 'others' ? t('shell.studio.contract.others') : slot,
-                })),
-              },
               render: (row) => (row.slot === 'others' ? t('shell.studio.contract.others') : row.slot),
             },
             {
               key: 'actions',
               title: t('shell.studio.moduleGrants.actions'),
-              filter: { kind: 'text', value: (row) => row.actions.join(', ') || null },
               render: (row) => list.format(row.actions),
             },
             {
               key: 'fields',
               title: t('shell.studio.moduleGrants.fields'),
-              filter: { kind: 'text', value: (row) => row.fields.join(', ') || null },
               render: (row) =>
                 row.fields.length === 0 ? t('shell.studio.moduleGrants.allFields') : list.format(row.fields),
             },
             {
               key: 'filter',
               title: t('shell.studio.moduleGrants.filter'),
-              filter: { kind: 'text', value: (row) => row.filter || null },
               render: (row) => row.filter,
             },
             {
               key: 'point',
               title: t('shell.studio.contract.point'),
-              filter: { kind: 'text', value: (row) => row.point || null },
               render: (row) => <Point value={row.point} />,
             },
           ]}

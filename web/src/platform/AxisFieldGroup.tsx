@@ -1,7 +1,8 @@
-import { useId, type ReactNode } from 'react'
+import { useId, useState, type ReactNode } from 'react'
 import { TitleRowActions } from './AxisButton'
 import { FieldHelp } from './AxisField'
 import { FoldButton } from './FoldButton'
+import { HeadingActionSlot } from './headingActionSlot'
 import { requiredMark } from './requiredMark'
 import { useDesignTokens } from './themeMode'
 import { visuallyHidden } from './visuallyHidden'
@@ -50,6 +51,7 @@ export function AxisFieldGroup({
   const errorId = `${useId()}-error`
   const titleId = useId()
   const bodyId = useId()
+  const [slot, setSlot] = useState<HTMLElement | null>(null)
   const hasAction = action !== null && action !== undefined
   const legendStyle = { fontWeight: 500, color: colour.textMuted, padding: 0 }
   const described = [error === undefined ? undefined : errorId, help === '' ? undefined : helpId].filter(
@@ -68,6 +70,7 @@ export function AxisFieldGroup({
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'flex-start',
+          gap: spacing.sm,
           width: '100%',
         }}
       >
@@ -103,14 +106,17 @@ export function AxisFieldGroup({
             </FieldHelp>
           )}
         </span>
-        {hasAction && <TitleRowActions>{action}</TitleRowActions>}
+        {hasAction ? <TitleRowActions>{action}</TitleRowActions> : <span ref={setSlot} style={{ flexShrink: 0 }} />}
       </legend>
-      {fold === undefined ? (
-        children
-      ) : (
-        // A closed group draws none of its fields, so they are not in the document until it opens.
-        <div id={bodyId}>{fold.open && children}</div>
-      )}
+      {/* Proposed: provide the same HeadingActionSlot as SectionPart so nested small tables place Add… here, see #5698. */}
+      <HeadingActionSlot.Provider value={hasAction ? null : slot}>
+        {fold === undefined ? (
+          children
+        ) : (
+          // A closed group draws none of its fields, so they are not in the document until it opens.
+          <div id={bodyId}>{fold.open && children}</div>
+        )}
+      </HeadingActionSlot.Provider>
       {error !== undefined && (
         <div id={errorId} style={{ color: colour.dangerText }}>
           {error}

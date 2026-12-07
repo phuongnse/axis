@@ -8,6 +8,7 @@ import { AxisField } from '../platform/AxisField'
 import { AxisForm } from '../platform/AxisForm'
 import { AxisTable } from '../platform/AxisTable'
 import { FilledText } from '../platform/FilledText'
+import { SectionPart, SectionParts } from '../platform/SectionParts'
 import { useText } from '../platform/texts'
 import {
   fetchConnectedApps,
@@ -146,126 +147,137 @@ export function ConnectedAppsTab({ initial }: { initial: TenantOutsideClients })
   }
 
   return (
-    <Flex vertical gap="middle" data-testid="connected-apps">
-      <AxisForm
-        message={
-          notice && (
-            <AxisAlert
-              data-testid="connected-apps-notice"
-              kind={notice === 'saved' ? 'success' : 'error'}
-              message={t(`shell.users.connectedApps.${notice}`)}
-            />
-          )
-        }
-      >
-        <AxisChoiceField
-          label={t('shell.users.connectedApps.mode')}
-          help={t('shell.users.connectedApps.modeHelp')}
-          value={mode}
-          onChange={(value) => {
-            const next = modes.find((candidate) => candidate === value)
-            if (next) {
-              setMode(next)
+    <div data-testid="connected-apps">
+      <SectionParts>
+        <SectionPart testName="outside-clients">
+          <AxisForm
+            message={
+              notice && (
+                <AxisAlert
+                  data-testid="connected-apps-notice"
+                  kind={notice === 'saved' ? 'success' : 'error'}
+                  message={t(`shell.users.connectedApps.${notice}`)}
+                />
+              )
             }
-          }}
-          options={modes.map((value) => ({
-            value,
-            label: t(`shell.users.connectedApps.${value}`),
-            help: t(`shell.users.connectedApps.${value}Help`),
-          }))}
-        />
-        {mode === 'allowList' && (
-          <AxisField label={t('shell.users.connectedApps.clients')} help={t('shell.users.connectedApps.clientsHelp')}>
-            {tagsSelect(clients, setClients)}
-          </AxisField>
-        )}
-        {mode === 'all' && (
-          <AxisField label={t('shell.users.connectedApps.domains')} help={t('shell.users.connectedApps.domainsHelp')}>
-            {tagsSelect(domains, setDomains)}
-          </AxisField>
-        )}
-        <div>
-          <AxisButton role="finish" loading={busy} onClick={() => void save()}>
-            {t('shell.users.connectedApps.save')}
-          </AxisButton>
-        </div>
-      </AxisForm>
-      <Typography.Title level={3}>{t('shell.users.connectedApps.apps')}</Typography.Title>
-      {/* Proposed: small table with no view controls, see #5698. */}
-      <AxisTable<TenantConnectedApp>
-        testId="connected-apps-list"
-        rowKey={(app) => app.clientId}
-        loading={apps === undefined && !appsFailed}
-        dataSource={apps ?? []}
-        emptyText={t('shell.users.connectedApps.empty')}
-        failure={
-          appsFailed ? (
-            <AxisAlert
-              data-testid="connected-apps-load-error"
-              kind="error"
-              message={t('shell.users.connectedApps.loadFailed')}
+          >
+            <AxisChoiceField
+              label={t('shell.users.connectedApps.mode')}
+              help={t('shell.users.connectedApps.modeHelp')}
+              value={mode}
+              onChange={(value) => {
+                const next = modes.find((candidate) => candidate === value)
+                if (next) {
+                  setMode(next)
+                }
+              }}
+              options={modes.map((value) => ({
+                value,
+                label: t(`shell.users.connectedApps.${value}`),
+                help: t(`shell.users.connectedApps.${value}Help`),
+              }))}
             />
-          ) : undefined
-        }
-        below={
-          revokeNotice && (
-            <AxisAlert
-              data-testid="connected-apps-revoke-notice"
-              kind="error"
-              message={t(`shell.users.connectedApps.${revokeNotice}`)}
-            />
-          )
-        }
-        rowActions={{
-          configured: 1,
-          actions: (app) => [
-            {
-              key: 'revoke',
-              labelKey: 'shell.users.connectedApps.revoke',
-              meaning: 'revoke',
-              onClick: () => {
-                setRevokeNotice(undefined)
-                setPending(app)
+            {mode === 'allowList' && (
+              <AxisField
+                label={t('shell.users.connectedApps.clients')}
+                help={t('shell.users.connectedApps.clientsHelp')}
+              >
+                {tagsSelect(clients, setClients)}
+              </AxisField>
+            )}
+            {mode === 'all' && (
+              <AxisField
+                label={t('shell.users.connectedApps.domains')}
+                help={t('shell.users.connectedApps.domainsHelp')}
+              >
+                {tagsSelect(domains, setDomains)}
+              </AxisField>
+            )}
+            <div>
+              <AxisButton role="finish" loading={busy} onClick={() => void save()}>
+                {t('shell.users.connectedApps.save')}
+              </AxisButton>
+            </div>
+          </AxisForm>
+        </SectionPart>
+        {/* Proposed: small table in SectionPart with no view controls, matching every other tabbed small table, see #5698. */}
+        <SectionPart testName="connected-apps-list" heading={{ title: t('shell.users.connectedApps.apps') }}>
+          <AxisTable<TenantConnectedApp>
+            testId="connected-apps-list"
+            rowKey={(app) => app.clientId}
+            loading={apps === undefined && !appsFailed}
+            dataSource={apps ?? []}
+            emptyText={t('shell.users.connectedApps.empty')}
+            failure={
+              appsFailed ? (
+                <AxisAlert
+                  data-testid="connected-apps-load-error"
+                  kind="error"
+                  message={t('shell.users.connectedApps.loadFailed')}
+                />
+              ) : undefined
+            }
+            below={
+              revokeNotice && (
+                <AxisAlert
+                  data-testid="connected-apps-revoke-notice"
+                  kind="error"
+                  message={t(`shell.users.connectedApps.${revokeNotice}`)}
+                />
+              )
+            }
+            rowActions={{
+              configured: 1,
+              actions: (app) => [
+                {
+                  key: 'revoke',
+                  labelKey: 'shell.users.connectedApps.revoke',
+                  meaning: 'revoke',
+                  onClick: () => {
+                    setRevokeNotice(undefined)
+                    setPending(app)
+                  },
+                },
+              ],
+            }}
+            columns={[
+              {
+                key: 'name',
+                kind: 'freeText',
+                title: t('shell.users.connectedApps.name'),
+                render: (_value, app) => app.name,
               },
-            },
-          ],
-        }}
-        columns={[
-          {
-            key: 'name',
-            kind: 'freeText',
-            title: t('shell.users.connectedApps.name'),
-            render: (_value, app) => app.name,
-          },
-          {
-            key: 'clientId',
-            kind: 'freeText',
-            title: t('shell.users.connectedApps.clientId'),
-            render: (_value, app) => app.clientId,
-          },
-          {
-            key: 'people',
-            kind: 'freeText',
-            title: t('shell.users.connectedApps.people'),
-            render: (_value, app) => (
-              <Flex vertical>
-                {app.people.map((person) => (
-                  <Flex key={person.userId} vertical>
-                    <span>{person.displayName}</span>
-                    {person.email && <Typography.Text type="secondary">{person.email}</Typography.Text>}
+              {
+                key: 'clientId',
+                kind: 'freeText',
+                title: t('shell.users.connectedApps.clientId'),
+                render: (_value, app) => app.clientId,
+              },
+              {
+                key: 'people',
+                kind: 'freeText',
+                title: t('shell.users.connectedApps.people'),
+                render: (_value, app) => (
+                  <Flex vertical>
+                    {app.people.map((person) => (
+                      <Flex key={person.userId} vertical>
+                        <span>{person.displayName}</span>
+                        {person.email && <Typography.Text type="secondary">{person.email}</Typography.Text>}
+                      </Flex>
+                    ))}
                   </Flex>
-                ))}
-              </Flex>
-            ),
-          },
-          {
-            key: 'lastUsedAt',
-            kind: 'fixed',
-            title: t('shell.users.connectedApps.lastUsedAt'),
-            render: (_value, app) => (app.lastUsedAt ? new Date(app.lastUsedAt).toLocaleString(locale) : null),
-          },
-        ]}
-      />
+                ),
+              },
+              {
+                key: 'lastUsedAt',
+                kind: 'fixed',
+                title: t('shell.users.connectedApps.lastUsedAt'),
+                render: (_value, app) => (app.lastUsedAt ? new Date(app.lastUsedAt).toLocaleString(locale) : null),
+              },
+            ]}
+          />
+        </SectionPart>
+      </SectionParts>
       <Modal
         open={pending !== null}
         width={size.dialog.small}
@@ -289,6 +301,6 @@ export function ConnectedAppsTab({ initial }: { initial: TenantOutsideClients })
           />
         )}
       </Modal>
-    </Flex>
+    </div>
   )
 }
