@@ -1894,9 +1894,9 @@ const Validations = memo(function Validations({
   })
 
   // What the handlers below read when they are pressed, so they stay the same between draws.
-  const latest = useRef({ list, onChange, searchParams, setSearchParams })
+  const latest = useRef({ list, onChange, searchParams, setSearchParams, openIndex: null as number | null })
   useLayoutEffect(() => {
-    latest.current = { list, onChange, searchParams, setSearchParams }
+    latest.current = { list, onChange, searchParams, setSearchParams, openIndex: editing?.index ?? null }
   })
   // The name of the open panel that the address holds, as this component last wrote it or followed it.
   const written = useRef<string | null | undefined>(undefined)
@@ -1983,11 +1983,13 @@ const Validations = memo(function Validations({
 
   const moveRow = useCallback(
     (index: number, offset: number) => {
-      const { list: current, onChange: change } = latest.current
+      const { list: current, onChange: change, openIndex: open } = latest.current
       const next = [...(current ?? [])]
       ;[next[index], next[index + offset]] = [next[index + offset], next[index]]
       change('/validations', next)
-      moveTo(index + offset)
+      // The open panel follows its own row only: a swap of two other rows leaves it on its validation.
+      if (open === index) moveTo(index + offset)
+      else if (open === index + offset) moveTo(index)
     },
     // `moveTo` only sets state, so the handler may keep the first one.
     // eslint-disable-next-line react-hooks/exhaustive-deps

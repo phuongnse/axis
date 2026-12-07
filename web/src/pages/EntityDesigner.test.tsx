@@ -2538,6 +2538,24 @@ describe('EntityDesigner', () => {
       expect(within(validationPanel()).getByRole('textbox', { name: labelOf('validations.name') })).toHaveValue('first')
       expect(validationNames()).toEqual(['second', 'first'])
     })
+
+    it('leaves the open panel on its validation when another row moves, so Done does not overwrite a neighbour', async () => {
+      const rows = ['a', 'b', 'c'].map((name) => ({
+        name,
+        expression: 'total > 0',
+        message: { textKey: 'validation.total' },
+      }))
+      const { content } = renderAddressed(entity({ validations: rows }))
+
+      await openValidation(2)
+      await itemAction('/validations/0', 'Move down')
+      expect(content().validations).toEqual([rows[1], rows[0], rows[2]])
+      expect(within(validationPanel()).getByRole('textbox', { name: labelOf('validations.name') })).toHaveValue('c')
+
+      await userEvent.click(within(validationPanel()).getByRole('button', { name: text('shell.sidePanel.done') }))
+
+      expect(content().validations).toEqual([rows[1], rows[0], rows[2]])
+    })
   })
 
   describe('a read-only designer', () => {
