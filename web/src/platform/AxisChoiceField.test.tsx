@@ -196,3 +196,62 @@ describe('AxisChoiceField', () => {
     expect(border(/Neither/)).not.toBe('')
   })
 })
+
+function renderHeld(field: React.ReactNode) {
+  return render(
+    <ThemeModeProvider initialMode="light">
+      <ConfigProvider theme={{ token: { motion: false } }}>
+        <TextProvider catalogs={catalogs} development={false}>
+          {field}
+        </TextProvider>
+      </ConfigProvider>
+    </ThemeModeProvider>,
+  )
+}
+
+describe('AxisChoiceField look', () => {
+  it('draws each option help in the one field help size and colour', () => {
+    renderHeld(<AxisChoiceField label="Size" help="Pick one." value="small" onChange={vi.fn()} options={options} />)
+
+    expect(screen.getByText('Up to ten people.')).toHaveStyle({
+      fontSize: '12px',
+      color: designTokensFor('light').colour.textMuted,
+    })
+  })
+
+  it('hides its label from the eye and keeps the radio group named by it', () => {
+    renderHeld(
+      <AxisChoiceField label="Size" help="Pick one." value="small" onChange={vi.fn()} options={options} hideLabel />,
+    )
+
+    expect(screen.getByRole('radiogroup', { name: 'Size' })).toBeInTheDocument()
+    expect(screen.getByText('Size')).toHaveStyle({ position: 'absolute', width: '1px' })
+  })
+
+  it('draws an option detail only while its option is chosen, outside the radio label', () => {
+    const withDetail = [
+      { value: 'small', label: 'Small', help: '', detail: <span>Up to ten seats</span> },
+      { value: 'large', label: 'Large', help: '', detail: <span>Ten seats or more</span> },
+    ]
+    const { rerender } = renderHeld(
+      <AxisChoiceField label="Size" help="Pick one." value="small" onChange={vi.fn()} options={withDetail} />,
+    )
+
+    expect(screen.getByText('Up to ten seats')).toBeVisible()
+    expect(screen.queryByText('Ten seats or more')).toBeNull()
+    expect(screen.getByText('Up to ten seats').closest('label')).toBeNull()
+
+    rerender(
+      <ThemeModeProvider initialMode="light">
+        <ConfigProvider theme={{ token: { motion: false } }}>
+          <TextProvider catalogs={catalogs} development={false}>
+            <AxisChoiceField label="Size" help="Pick one." value="large" onChange={vi.fn()} options={withDetail} />
+          </TextProvider>
+        </ConfigProvider>
+      </ThemeModeProvider>,
+    )
+
+    expect(screen.queryByText('Up to ten seats')).toBeNull()
+    expect(screen.getByText('Ten seats or more')).toBeVisible()
+  })
+})

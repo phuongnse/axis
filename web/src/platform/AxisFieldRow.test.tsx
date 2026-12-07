@@ -60,6 +60,34 @@ describe('AxisFieldRow', () => {
     expect(row.style.flexDirection).toBe('column')
   })
 
+  it('draws fields that have no help of their own, so the pair takes one help and their boxes line up', () => {
+    stubWindowWidth(1280)
+    render(
+      <ThemeModeProvider initialMode="light">
+        <ConfigProvider theme={{ token: { motion: false } }}>
+          <TextProvider catalogs={catalogs} development={false}>
+            <Form layout="vertical" requiredMark={requiredMark}>
+              <AxisFieldRow title="Length" help="The fewest and the most characters.">
+                <AxisField label="Minimum" help="" name="min">
+                  <Input />
+                </AxisField>
+                <AxisField label="Maximum" help="" name="max">
+                  <Input />
+                </AxisField>
+              </AxisFieldRow>
+            </Form>
+          </TextProvider>
+        </ConfigProvider>
+      </ThemeModeProvider>,
+    )
+
+    expect(screen.getByRole('textbox', { name: 'Minimum' })).not.toHaveAccessibleDescription()
+    expect(screen.getByRole('textbox', { name: 'Maximum' })).not.toHaveAccessibleDescription()
+    expect(screen.getByRole('group', { name: 'Length' })).toHaveAccessibleDescription(
+      'The fewest and the most characters.',
+    )
+  })
+
   it('requires help', () => {
     expect(
       // @ts-expect-error Every platform field group has help.

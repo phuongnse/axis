@@ -1,5 +1,5 @@
 import { Form, type FormItemProps } from 'antd'
-import { cloneElement, forwardRef, useId, type ReactElement, type ReactNode, type Ref } from 'react'
+import { cloneElement, forwardRef, useId, type CSSProperties, type ReactElement, type ReactNode, type Ref } from 'react'
 import { Announcement } from './Announcement'
 import { fieldClass, fieldInputClass } from './antTheme'
 import { hasOwnWidth } from './ownWidth'
@@ -8,6 +8,7 @@ import { useDesignTokens } from './themeMode'
 import { visuallyHidden } from './visuallyHidden'
 
 type FieldInput = ReactElement<{
+  children?: ReactNode
   id?: string
   'aria-describedby'?: string
   'aria-invalid'?: boolean
@@ -43,6 +44,8 @@ type FormFieldProps = {
   /** A field in a form is marked required by its `requiredMessage`, the one way to mark it. */
   required?: never
   hideLabel?: never
+  /** Only for a checkbox, see {@link AxisField}'s `labelAfter`. */
+  labelAfter?: boolean
   /** The input, such as an `Input` or a `Select`. Ant Design's form gives it its value and its change handler. */
   children: FieldInput
 }
@@ -68,6 +71,11 @@ type OwnFieldProps = {
   required?: boolean
   /** Hides the label from the eye while it still names the input, for a control in a table cell whose row and column name it. */
   hideLabel?: boolean
+  /**
+   * For a checkbox alone: the label is the box's own text, on the box's right, and the help sits under it, indented to
+   * the label. The box names itself, and the required mark follows the label. Without it, a field's label is above its input.
+   */
+  labelAfter?: boolean
   /** The input, such as an `Input` or a `Select`. The caller gives it its `value` and its change handler. */
   children: FieldInput
 }
@@ -91,7 +99,8 @@ function isEmpty(value: unknown): boolean {
 
 /**
  * A field of a platform screen: its label, its help, its input and its error, in the form widget's field look. The
- * label sits above the help, the help above the input and the error under it. The help describes the input. Its
+ * label sits above the help, the help above the input and the error under it. The one exception is a checkbox with
+ * `labelAfter`, whose label is on the box's right and whose help sits under that label. The help describes the input. Its
  * two modes differ in who holds the value:
  *
  * - With a `name`, the field belongs inside a vertical form that takes the shared `requiredMark`, and Ant Design's form
@@ -143,11 +152,37 @@ function statusItemProps(
   }
 }
 
+/**
+ * A checkbox's label, drawn as the box's own text, so the box names itself. The required mark follows it. `hideLabel`
+ * hides it from the eye and keeps it naming the box.
+ */
+function boxLabel(input: FieldInput, label: string, required: boolean, hideLabel: boolean): FieldInput {
+  const text = requiredMark(label, { required })
+  return cloneElement(input, { children: hideLabel ? <span style={visuallyHidden}>{text}</span> : text })
+}
+
+/** The indent of a checkbox's help: its 16px box and the 8px `paddingXS` gap between the box and its label. */
+const boxIndent = 24
+
 /** A field the caller holds the value of: a label tied to the input, then the help and the input. */
-function OwnField({ label, help, error, required, hideLabel, children }: OwnFieldProps) {
+function OwnField({ label, help, error, required, hideLabel, labelAfter, children }: OwnFieldProps) {
   const { colour } = useDesignTokens()
   const ownId = useId()
   const id = children.props.id ?? ownId
+  if (labelAfter === true) {
+    return (
+      <div className={fieldClass}>
+        <HelpedInput
+          help={help}
+          input={boxLabel(children, label, required === true, hideLabel === true)}
+          id={id}
+          error={error}
+          labelAfter
+          {...(required === true ? { 'aria-required': true } : {})}
+        />
+      </div>
+    )
+  }
   return (
     <div className={fieldClass}>
       <label
@@ -181,16 +216,21 @@ function FormField({
   getValueFromEvent,
   initialValue,
   status,
+  labelAfter,
   children,
 }: FormFieldProps) {
   const { colour } = useDesignTokens()
+  const required = requiredMessage !== undefined
+  const input = labelAfter === true ? boxLabel(children, label, required, false) : children
   return (
     // The theme keeps no margin below the field. The form gives the gap, see docs/reference/shared-widgets.md#the-rule.
     <Form.Item
       className={fieldClass}
       name={name}
-      label={<span style={{ fontWeight: 500, color: colour.textMuted }}>{label}</span>}
-      required={requiredMessage !== undefined}
+      label={
+        labelAfter === true ? undefined : <span style={{ fontWeight: 500, color: colour.textMuted }}>{label}</span>
+      }
+      required={required}
       valuePropName={valuePropName}
       getValueFromEvent={getValueFromEvent}
       initialValue={initialValue}
@@ -212,8 +252,28 @@ function FormField({
       {...statusItemProps(status)}
     >
       {/* Ant Design gives the one child of a named item its value, its change handler and its accessibility props. */}
-      <HelpedInput help={help} input={children} onChange={children.props.onChange} status={status} />
+      <HelpedInput
+        help={help}
+        input={input}
+        onChange={children.props.onChange}
+        status={status}
+        labelAfter={labelAfter}
+      />
     </Form.Item>
+  )
+}
+
+/**
+ * A field's help, the one help line of a platform field: 12px in `textMuted` on a 20px line. Every help of a field, a
+ * field group, a choice's option and a record form's field draws it, so its size and colour are one look, see
+ * docs/reference/actions-and-controls.md#fields. `style` adds the space around it, which the field gives.
+ */
+export function FieldHelp({ id, children, style }: { id?: string; children: ReactNode; style?: CSSProperties }) {
+  const { colour } = useDesignTokens()
+  return (
+    <div id={id} style={{ fontSize: 12, lineHeight: '20px', color: colour.textMuted, ...style }}>
+      {children}
+    </div>
   )
 }
 
@@ -223,6 +283,8 @@ type HelpedInputProps = {
   status?: AxisFieldStatus
   /** The message under the input, which marks the input as in error. */
   error?: string
+  /** A checkbox's help goes under the input, indented to its label, see {@link AxisField}'s `labelAfter`. */
+  labelAfter?: boolean
   id?: string
   'aria-describedby'?: string
   'aria-required'?: boolean
@@ -242,7 +304,7 @@ function FieldInputFrame({ own, children }: { own: boolean; children: ReactNode 
  * hidden, see docs/reference/shared-widgets.md#the-rule.
  */
 const HelpedInput = forwardRef(function HelpedInput(
-  { help, input, status, error, 'aria-describedby': described, ...control }: HelpedInputProps,
+  { help, input, status, error, labelAfter, 'aria-describedby': described, ...control }: HelpedInputProps,
   ref: Ref<unknown>,
 ) {
   const { spacing, colour } = useDesignTokens()
@@ -253,23 +315,24 @@ const HelpedInput = forwardRef(function HelpedInput(
     (id) => id !== undefined,
   )
   const describedBy = joined.length === 0 ? undefined : joined.join(' ')
+  // The label has 8px of padding below it, so this pulls the help 4px under it. A checkbox's label is its own text, so its
+  // help has no pull, and it sits under the box's label.
+  const helpLine =
+    help === '' ? undefined : (
+      <FieldHelp
+        id={helpId}
+        style={
+          labelAfter === true
+            ? { paddingInlineStart: boxIndent, marginBottom: spacing.xs }
+            : { marginTop: -4, marginBottom: spacing.xs }
+        }
+      >
+        {help}
+      </FieldHelp>
+    )
   return (
     <>
-      {help !== '' && (
-        // The label has 8px of padding below it, so this pulls the help 4px under it.
-        <div
-          id={helpId}
-          style={{
-            fontSize: 12,
-            lineHeight: '20px',
-            color: colour.textMuted,
-            marginTop: -4,
-            marginBottom: spacing.xs,
-          }}
-        >
-          {help}
-        </div>
-      )}
+      {labelAfter !== true && helpLine}
       <FieldInputFrame own={hasOwnWidth(input.type)}>
         {cloneElement(input, {
           ...control,
@@ -280,6 +343,7 @@ const HelpedInput = forwardRef(function HelpedInput(
           ...(error === undefined ? {} : { 'aria-invalid': true, status: 'error' }),
         } as object)}
       </FieldInputFrame>
+      {labelAfter === true && helpLine}
       {error !== undefined && (
         <div id={errorId} style={{ color: colour.dangerText }}>
           {error}
