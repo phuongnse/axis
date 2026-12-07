@@ -87,7 +87,8 @@ export function studioHistoryAddress(application: string, revision?: string): st
 }
 
 /** The parts of an entity's page that open in a side panel, each named in the address by one parameter. */
-export type StudioItemPart = 'field' | 'validation' | 'index'
+export const studioItemParts = ['field', 'validation', 'index'] as const
+export type StudioItemPart = (typeof studioItemParts)[number]
 
 /**
  * The address's parameters with the side panel of one part of the page open, `&field=<name>`, `&validation=<name>` or
@@ -100,7 +101,7 @@ export function withStudioItem(
   open: { part: StudioItemPart; name: string | null } | null,
 ): URLSearchParams {
   const next = new URLSearchParams(params)
-  for (const part of ['field', 'validation', 'index'] as const) {
+  for (const part of studioItemParts) {
     next.delete(part)
   }
   if (open !== null && open.name !== null) {

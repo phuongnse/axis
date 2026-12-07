@@ -231,3 +231,22 @@ export function changeFieldType(field: Record<string, unknown>, type: string): R
   }
   return next
 }
+
+/** What is wrong with the name of an item of an entity's list, named by the text that says it. */
+export type NameProblem = 'nameNeeded' | 'namePattern' | 'nameTaken'
+
+/**
+ * The first thing wrong with `name`: none, a pattern it does not fit, or a name that another item of the list has, ignoring
+ * letter case. `others` are the names of the list's other items, not the item's own. A `pattern` of `undefined` skips that
+ * check, as where no schema is loaded. Fields, validations and indexes share it, see docs/reference/entity-designer.md.
+ */
+export function nameProblem(name: string, others: readonly string[], pattern: RegExp | undefined): NameProblem | null {
+  if (name === '') {
+    return 'nameNeeded'
+  }
+  if (pattern !== undefined && !pattern.test(name)) {
+    return 'namePattern'
+  }
+  const lower = name.toLowerCase()
+  return others.some((other) => other.toLowerCase() === lower) ? 'nameTaken' : null
+}

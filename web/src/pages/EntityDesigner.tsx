@@ -14,7 +14,6 @@ import {
   type ContextType,
 } from 'react'
 import { Link, useSearchParams } from 'react-router'
-import { InPlaceLink } from '../platform/InPlaceLink'
 import { ItemPanel } from '../platform/ItemPanel'
 import { AxisCheckboxField } from '../platform/AxisCheckboxField'
 import { AxisChoiceField } from '../platform/AxisChoiceField'
@@ -32,6 +31,7 @@ import {
   editableSettings,
   fieldSettings,
   fieldTypes,
+  nameProblem,
   valueSourceOf,
   valueSourcesOf,
   withValueSource,
@@ -53,6 +53,8 @@ import { takenValidationName } from './entityDesignerPaths'
 import { LabelTexts } from './LabelTexts'
 import { LabelTextsContext, useHeldTexts, useLabelWords } from './labelTextsContext'
 import { useItemEditing } from './useItemEditing'
+import { PartNameCell } from './PartNameCell'
+import { focusableInput, useFocusPath, useStudioPartAddress } from './useStudioPartAddress'
 import { type DesignerLayer, LayerMarkTag, RemovedRows } from './LayerMarkViews'
 import { PlatformContext } from './context'
 import { Expression } from './ProcessFields'
@@ -104,6 +106,11 @@ function text(value: unknown): string {
 }
 
 /** A placeholder for what the designer cannot show, which points to the JSON view. */
+/** The names of the items of a list other than the one at `index`, or of all of them for a new item (`null`). */
+function otherNames(entries: readonly Content[], index: number | null): string[] {
+  return entries.flatMap((entry, position) => (position === index ? [] : [text(entry.name)]))
+}
+
 function JsonOnly() {
   const t = useText()
   return <span data-testid="studio-json-only">{t('shell.studio.editInJson')}</span>
@@ -767,7 +774,17 @@ const Fields = memo(function Fields({
       title: t('shell.studio.entity.fieldName'),
       filter: { kind: 'text', value: ({ field }) => text(isContent(field) ? field.name : undefined) || null },
       searchText: ({ field }) => text(isContent(field) ? field.name : undefined),
-      render: (_, { field, index }) => <NameCell index={index} field={field} layer={layer} onOpen={openDrawer} />,
+      render: (_, { field, index }) => (
+        <PartNameCell
+          part="field"
+          list="/fields"
+          index={index}
+          name={text(isContent(field) ? field.name : undefined)}
+          unnamed={t('shell.studio.entity.unnamedField')}
+          layer={layer}
+          onOpen={openDrawer}
+        />
+      ),
     },
     {
       key: 'label',
@@ -894,45 +911,6 @@ const Fields = memo(function Fields({
 })
 
 /**
- * The name of a field's row as a real link to the field's side panel, `&field=<name>`, with the mark of a customization
- * layer. A plain click opens the panel in place. A Ctrl, Meta, Shift or Alt click goes to the browser, which opens a new
- * tab. A field with no name has no address, so it is a subtle button. A read-only designer turns its buttons off, but its
- * name still opens the panel, see docs/reference/entity-designer.md#fields and #field-drawer.
- */
-const NameCell = memo(function NameCell({
-  index,
-  field,
-  layer,
-  onOpen,
-}: {
-  index: number
-  field: unknown
-  layer: DesignerLayer | undefined
-  onOpen: (index: number) => void
-}) {
-  const t = useText()
-  const name = text(isContent(field) ? field.name : undefined)
-  return (
-    <Flex gap="small" align="center" wrap data-field-name>
-      {name === '' ? (
-        // `disabled={false}` keeps it on in a read-only designer, whose ConfigProvider turns off every other button.
-        <AxisButton role="subtle" size="small" disabled={false} onClick={() => onOpen(index)}>
-          {t('shell.studio.entity.unnamedField')}
-        </AxisButton>
-      ) : (
-        <InPlaceLink
-          address={(current) => withStudioItem(current, { part: 'field', name })}
-          onOpen={() => onOpen(index)}
-        >
-          {name}
-        </InPlaceLink>
-      )}
-      {layer && <LayerMarkTag layer={layer} list="/fields" index={index} name={name} />}
-    </Flex>
-  )
-})
-
-/**
  * A field's label as the Label cell shows it: the draft's text in the author's language, else English. It is '' where
  * the field has no label or no text, see docs/reference/entity-designer.md#fields.
  */
@@ -991,9 +969,6 @@ const SourceCell = memo(function SourceCell({ field }: { field: unknown }) {
   const t = useText()
   return isContent(field) ? t(`shell.studio.field.entity.fields.valueSource.${valueSourceOf(field)}`) : <EmptyDash />
 })
-
-/** The inputs that take focus in a drawer's field, in the order a path's element is searched for one. */
-const focusableInput = 'input, textarea, [contenteditable="true"]'
 
 /**
  * Moves focus to the input of the field at `path`, scrolled to, or to the panel when the path shows no input, see
@@ -1825,9 +1800,6 @@ const Indexes = memo(function Indexes({
   onChange: ChangeHandler
 }) {
   const t = useText()
-  const [searchParams, setSearchParams] = useSearchParams()
-  const addressed = searchParams.get('index')
-  const claimed = searchParams.get('field') ?? searchParams.get('validation')
   const labelWords = useLabelWords()
   const list = indexes === undefined ? [] : Array.isArray(indexes) ? indexes : undefined
   const entries = useMemo(
@@ -1840,17 +1812,8 @@ const Indexes = memo(function Indexes({
     items: entries,
     newItem: newIndex,
     problems: (copy, index): IndexProblem[] => {
-      const name = text(copy.name)
-      const found: IndexProblem[] = []
-      if (name === '') {
-        found.push('nameNeeded')
-      } else if (namePattern !== undefined && !namePattern.test(name)) {
-        found.push('namePattern')
-      } else if (
-        entries.some((other, position) => position !== index && text(other.name).toLowerCase() === name.toLowerCase())
-      ) {
-        found.push('nameTaken')
-      }
+      const problem = nameProblem(text(copy.name), otherNames(entries, index), namePattern)
+      const found: IndexProblem[] = problem === null ? [] : [problem]
       if (!Array.isArray(copy.fields) || copy.fields.length === 0) {
         found.push('fieldsNeeded')
       }
@@ -1867,32 +1830,22 @@ const Indexes = memo(function Indexes({
     onChange('/indexes', next.length === 0 ? undefined : next)
   }
 
-  // What the handlers below read when they are pressed, so they stay the same between draws.
-  const latest = useRef({ searchParams, setSearchParams })
-  useLayoutEffect(() => {
-    latest.current = { searchParams, setSearchParams }
+  const {
+    write: writeAddress,
+    focusPath,
+    clearFocusPath,
+  } = useStudioPartAddress({
+    part: 'index',
+    entries: list === undefined ? undefined : entries,
+    path,
+    follow: (index) => openEdit(index),
+    dismiss: cancel,
   })
-  // The name of the open panel that the address holds, as this component last wrote it or followed it.
-  const written = useRef<string | null | undefined>(undefined)
-  // The path inside the index that the panel focuses once it has opened.
-  const [focusPath, setFocusPath] = useState<string | null>(null)
-  const handledPath = useRef<string | null | undefined>(undefined)
-  const clearFocusPath = useCallback(() => setFocusPath(null), [])
   // The row whose name takes focus once its panel has closed, set by Cancel and Close and not by a removal or by Back.
   const returnFocus = useRef<number | null>(null)
 
   // An open index past the end of the list, as after an Undo or an edit of the JSON, shows no panel.
   const shown = editing !== null && (editing.index === null || editing.index < entries.length) ? editing : null
-
-  /** Writes the open index's name as `index` into the address, or none for no name, and remembers it. */
-  const writeAddress = useCallback((name: string | null, replace: boolean) => {
-    const { searchParams: current, setSearchParams: set } = latest.current
-    written.current = name
-    const next = withStudioItem(current, name === null ? null : { part: 'index', name })
-    if (next.toString() !== current.toString()) {
-      set(next, { replace, preventScrollReset: true })
-    }
-  }, [])
 
   const open = (index: number) => {
     openEdit(index)
@@ -1907,49 +1860,6 @@ const Indexes = memo(function Indexes({
     cancel()
     writeAddress(null, false)
   }
-
-  // The panel follows an address that changed from outside, such as Back, a link or a reload. A name that no index has is
-  // dropped with a replace, so it opens nothing and leaves no history entry.
-  useEffect(() => {
-    if (list === undefined || addressed === written.current) {
-      return
-    }
-    written.current = addressed
-    const index = addressed === null ? -1 : entries.findIndex((entry) => text(entry.name) === addressed)
-    if (index !== -1) {
-      openEdit(index)
-      return
-    }
-    cancel()
-    if (addressed !== null) {
-      writeAddress(null, true)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the hook's functions change on each draw, and only the address is followed.
-  }, [addressed, list, entries])
-
-  // Only one item is open at a time, so an address that gains a field or a validation closes the panel.
-  useEffect(() => {
-    if (claimed !== null) {
-      cancel()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a change of the address closes the panel.
-  }, [claimed])
-
-  // A path inside an index opens that index's panel at the setting, once for each path.
-  useEffect(() => {
-    if (list === undefined || path === handledPath.current) {
-      return
-    }
-    handledPath.current = path
-    const match = path ? /^\/indexes\/(\d+)\/.+/.exec(path) : null
-    if (path && match && Number(match[1]) < entries.length) {
-      const index = Number(match[1])
-      openEdit(index)
-      writeAddress(text(entries[index].name) || null, true)
-      setFocusPath(path)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a path is followed once, as it arrives.
-  }, [path, list])
 
   const panelOpen = shown !== null
   // Focus returns to the row's name once its panel has closed, see docs/reference/entity-designer.md#indexes.
@@ -2001,27 +1911,17 @@ const Indexes = memo(function Indexes({
       key: 'name',
       kind: 'freeText',
       title: t('shell.studio.entity.indexName'),
-      render: (_, { index, item }) => {
-        const name = text(item.name)
-        return (
-          <Flex gap="small" align="center" wrap data-field-name>
-            {name === '' ? (
-              // `disabled={false}` keeps it on in a read-only designer, whose ConfigProvider turns off every other button.
-              <AxisButton role="subtle" size="small" disabled={false} onClick={() => open(index)}>
-                {unnamed}
-              </AxisButton>
-            ) : (
-              <InPlaceLink
-                address={(current) => withStudioItem(current, { part: 'index', name })}
-                onOpen={() => open(index)}
-              >
-                {name}
-              </InPlaceLink>
-            )}
-            {layer && <LayerMarkTag layer={layer} list="/indexes" index={index} name={name} />}
-          </Flex>
-        )
-      },
+      render: (_, { index, item }) => (
+        <PartNameCell
+          part="index"
+          list="/indexes"
+          index={index}
+          name={text(item.name)}
+          unnamed={unnamed}
+          layer={layer}
+          onOpen={open}
+        />
+      ),
     },
     {
       key: 'fields',
@@ -2184,16 +2084,7 @@ function IndexPanel({
   const problemAt = (...names: IndexProblem[]) => names.find((problem) => problems.includes(problem))
   const nameProblem = problemAt('nameNeeded', 'namePattern', 'nameTaken')
   const fieldsProblem = problemAt('fieldsNeeded')
-  // The focus on a path inside the index comes after the panel's own focus on its first box.
-  useEffect(() => {
-    if (root === null || focusPath === null) {
-      return
-    }
-    const target = fieldElement(root, focusPath)
-    target?.scrollIntoView?.({ block: 'center' })
-    target?.querySelector<HTMLElement>(focusableInput)?.focus()
-    onFocused()
-  }, [root, focusPath, onFocused])
+  useFocusPath(root, focusPath, onFocused)
 
   return (
     <ItemPanel
@@ -2295,9 +2186,6 @@ const Validations = memo(function Validations({
   onChange: ChangeHandler
 }) {
   const t = useText()
-  const [searchParams, setSearchParams] = useSearchParams()
-  const addressed = searchParams.get('validation')
-  const claimed = searchParams.get('field') ?? searchParams.get('index')
   const names = useContext(StudioNamesContext)
   const locale = useContext(PlatformContext)?.current.locale ?? 'en'
   const labels = useContext(LabelTextsContext)
@@ -2325,17 +2213,8 @@ const Validations = memo(function Validations({
     items: entries,
     newItem: newValidation,
     problems: (copy, index): ValidationProblem[] => {
-      const name = text(copy.name)
-      const found: ValidationProblem[] = []
-      if (name === '') {
-        found.push('nameNeeded')
-      } else if (namePattern !== undefined && !namePattern.test(name)) {
-        found.push('namePattern')
-      } else if (
-        entries.some((other, position) => position !== index && text(other.name).toLowerCase() === name.toLowerCase())
-      ) {
-        found.push('nameTaken')
-      }
+      const problem = nameProblem(text(copy.name), otherNames(entries, index), namePattern)
+      const found: ValidationProblem[] = problem === null ? [] : [problem]
       if (messageWords(isContent(copy.message) ? text(copy.message.textKey) : '').trim() === '') {
         found.push('messageNeeded')
       }
@@ -2348,30 +2227,30 @@ const Validations = memo(function Validations({
   })
 
   // What the handlers below read when they are pressed, so they stay the same between draws.
-  const latest = useRef({ list, onChange, searchParams, setSearchParams, openIndex: null as number | null })
+  const latest = useRef({ list, onChange, openIndex: null as number | null })
   useLayoutEffect(() => {
-    latest.current = { list, onChange, searchParams, setSearchParams, openIndex: editing?.index ?? null }
+    latest.current = { list, onChange, openIndex: editing?.index ?? null }
   })
-  // The name of the open panel that the address holds, as this component last wrote it or followed it.
-  const written = useRef<string | null | undefined>(undefined)
-  // The path inside the validation that the panel focuses once it has opened.
-  const [focusPath, setFocusPath] = useState<string | null>(null)
-  const handledPath = useRef<string | null | undefined>(undefined)
-  const clearFocusPath = useCallback(() => setFocusPath(null), [])
+  const {
+    write: writeAddress,
+    focusPath,
+    clearFocusPath,
+  } = useStudioPartAddress({
+    part: 'validation',
+    entries: list === undefined ? undefined : entries,
+    path,
+    follow: (index) => {
+      heldTexts.drop()
+      openEdit(index)
+    },
+    dismiss: cancel,
+    // The name that an earlier validation has too is the editor's, which opens the JSON view there.
+    opensPath: (at) => !takenValidationName({ validations: list }, at),
+  })
 
   // An open index past the end of the list, as after an Undo or an edit of the JSON, shows no panel.
   const openIndex = editing === null ? null : editing.index
   const shown = editing !== null && (openIndex === null || openIndex < entries.length) ? editing : null
-
-  /** Writes the open validation's name as `validation` into the address, or none for no name, and remembers it. */
-  const writeAddress = useCallback((name: string | null, replace: boolean) => {
-    const { searchParams: current, setSearchParams: set } = latest.current
-    written.current = name
-    const next = withStudioItem(current, name === null ? null : { part: 'validation', name })
-    if (next.toString() !== current.toString()) {
-      set(next, { replace, preventScrollReset: true })
-    }
-  }, [])
 
   const open = (index: number) => {
     // The texts that the item left open held are not the next item's.
@@ -2388,52 +2267,6 @@ const Validations = memo(function Validations({
     cancel()
     writeAddress(null, false)
   }
-
-  // The panel follows an address that changed from outside, such as Back, a link or a reload. A name that no validation
-  // has is dropped with a replace, so it opens nothing and leaves no history entry.
-  useEffect(() => {
-    if (list === undefined || addressed === written.current) {
-      return
-    }
-    written.current = addressed
-    const index = addressed === null ? -1 : entries.findIndex((entry) => text(entry.name) === addressed)
-    if (index !== -1) {
-      heldTexts.drop()
-      openEdit(index)
-      return
-    }
-    cancel()
-    if (addressed !== null) {
-      writeAddress(null, true)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- the hook's functions change on each draw, and only the address is followed.
-  }, [addressed, list, entries])
-
-  // Only one item is open at a time, so an address that gains a field or an index closes the panel.
-  useEffect(() => {
-    if (claimed !== null) {
-      cancel()
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- only a change of the address closes the panel.
-  }, [claimed])
-
-  // A path inside a validation opens that validation's panel at the setting, once for each path. The name that an earlier
-  // validation has too is the editor's, which opens the JSON view there.
-  useEffect(() => {
-    if (list === undefined || path === handledPath.current) {
-      return
-    }
-    handledPath.current = path
-    const match = path ? /^\/validations\/(\d+)\/.+/.exec(path) : null
-    if (path && match && Number(match[1]) < entries.length && !takenValidationName({ validations: list }, path)) {
-      const index = Number(match[1])
-      heldTexts.drop()
-      openEdit(index)
-      writeAddress(text(entries[index].name) || null, true)
-      setFocusPath(path)
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- a path is followed once, as it arrives.
-  }, [path, list])
 
   const moveRow = useCallback(
     (index: number, offset: number) => {
@@ -2477,27 +2310,17 @@ const Validations = memo(function Validations({
       key: 'name',
       kind: 'freeText',
       title: t('shell.studio.field.entity.validations.name'),
-      render: (_, { index, validation }) => {
-        const name = text(isContent(validation) ? validation.name : undefined)
-        return (
-          <Flex gap="small" align="center" wrap>
-            {name === '' ? (
-              // `disabled={false}` keeps it on in a read-only designer, whose ConfigProvider turns off every other button.
-              <AxisButton role="subtle" size="small" disabled={false} onClick={() => open(index)}>
-                {t('shell.studio.entity.unnamedValidation')}
-              </AxisButton>
-            ) : (
-              <InPlaceLink
-                address={(current) => withStudioItem(current, { part: 'validation', name })}
-                onOpen={() => open(index)}
-              >
-                {name}
-              </InPlaceLink>
-            )}
-            {layer && <LayerMarkTag layer={layer} list="/validations" index={index} name={name} />}
-          </Flex>
-        )
-      },
+      render: (_, { index, validation }) => (
+        <PartNameCell
+          part="validation"
+          list="/validations"
+          index={index}
+          name={text(isContent(validation) ? validation.name : undefined)}
+          unnamed={t('shell.studio.entity.unnamedValidation')}
+          layer={layer}
+          onOpen={open}
+        />
+      ),
     },
     {
       key: 'message',
@@ -2676,16 +2499,7 @@ function ValidationPanel({
   const messageProblem = problemAt('messageNeeded')
   /** A change of the form's inputs, which name their pointer in the draft, as a change of the copy. */
   const changeCopy: ChangeHandler = (pointer, value) => onChange(pointer.slice(base.length), value)
-  // The focus on a path inside the validation comes after the panel's own focus on its first box.
-  useEffect(() => {
-    if (root === null || focusPath === null) {
-      return
-    }
-    const target = fieldElement(root, focusPath)
-    target?.scrollIntoView?.({ block: 'center' })
-    target?.querySelector<HTMLElement>(focusableInput)?.focus()
-    onFocused()
-  }, [root, focusPath, onFocused])
+  useFocusPath(root, focusPath, onFocused)
 
   const body = (
     <Flex vertical gap="middle" ref={setRoot}>

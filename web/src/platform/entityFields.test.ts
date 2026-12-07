@@ -7,6 +7,7 @@ import {
   fieldSettingNames,
   fieldSettings,
   fieldTypes,
+  nameProblem,
   valueSourceOf,
   valueSourcesOf,
   withValueSource,
@@ -329,5 +330,20 @@ describe('changeFieldType', () => {
 
   it('sets the type of a field that has none', () => {
     expect(changeFieldType({ name: 'Code' }, 'text')).toEqual({ name: 'Code', type: 'text' })
+  })
+})
+
+describe('nameProblem', () => {
+  const pattern = /^[a-z][A-Za-z0-9]*$/
+
+  it('names the first problem, in the order of the docs', () => {
+    expect(nameProblem('', ['a'], pattern)).toBe('nameNeeded')
+    expect(nameProblem('1a', ['1a'], pattern)).toBe('namePattern')
+    expect(nameProblem('byA', ['BYa'], pattern)).toBe('nameTaken')
+    expect(nameProblem('byB', ['byA'], pattern)).toBeNull()
+  })
+
+  it('skips the pattern where there is none', () => {
+    expect(nameProblem('1 a', [], undefined)).toBeNull()
   })
 })
