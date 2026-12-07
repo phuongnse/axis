@@ -265,7 +265,8 @@ public sealed class AgentRequestLeaseTests(PostgreSqlFixture database) : IClassF
         builder.Logging.AddProvider(logs);
         builder.Services.AddSingleton(_options);
         builder.Services.AddAxisAgent(builder.Configuration, builder.Environment);
-        // The test steps take the place of the built-in one.
+        // The test steps take the place of the built-in one, and the old loop's tests run without the move of open requests.
+        AgentTestHost.WithoutMove(builder.Services);
         builder.Services.RemoveAll<IAuthoringStep>();
         foreach (var step in steps)
         {

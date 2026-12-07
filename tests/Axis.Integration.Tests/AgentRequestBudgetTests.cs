@@ -139,6 +139,8 @@ public sealed class AgentRequestBudgetTests(KeycloakFixture keycloak, PostgreSql
             new LogCollector(),
             services =>
             {
+                // The old loop claims only a request without a document, so these tests run without the move of open requests.
+                AgentTestHost.WithoutMove(services);
                 services.AddSingleton(_options);
                 services.AddSingleton(script);
                 services.AddHttpClient(AuthorMcpClient.HttpClientName).ConfigurePrimaryHttpMessageHandler(() => server);

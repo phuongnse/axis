@@ -1,4 +1,4 @@
-// The local stack of the authoring eval: PostgreSQL and Keycloak in Docker, and the built server, publisher and agent
+// The local stack of the authoring eval: PostgreSQL, Keycloak and NexKit's engine in Docker, and the built server, publisher and agent
 // host on free ports, with tenants read from the tenant directory. `createTenant` gives a case its own tenant with a
 // signed-in author and the case's starting application, see docs/reference/model-bindings.md#the-authoring-eval and
 // docs/reference/authoring-requests.md#the-agent-host. The agent host uses a named model binding, or replays an
@@ -269,10 +269,10 @@ export async function startTunnelProxy(httpsPort) {
  * The settings of the agent host that reads the tenant directory and calls each tenant's MCP server through the proxy at
  * `proxyUrl`, trusting the run's authority in `trustDir` next to the system's roots. The model side is agentEnvironment, with
  * `binding` or `answersFile`. The agent host runs in Testing, see the header of this file.
- * @param {{ healthUrl: string, platform: string, secretKey: string, proxyUrl: string, trustDir: string, binding?: string, answersFile?: string }} options
+ * @param {{ healthUrl: string, platform: string, secretKey: string, proxyUrl: string, trustDir: string, engineUrl?: string, binding?: string, answersFile?: string }} options
  * @returns {Record<string, string>}
  */
-export function agentHostSettings({ healthUrl, platform, secretKey, proxyUrl, trustDir, binding, answersFile }) {
+export function agentHostSettings({ healthUrl, platform, secretKey, proxyUrl, trustDir, engineUrl, binding, answersFile }) {
   return {
     DOTNET_ENVIRONMENT: 'Testing',
     Health__Urls: healthUrl,
@@ -283,6 +283,7 @@ export function agentHostSettings({ healthUrl, platform, secretKey, proxyUrl, tr
     HTTPS_PROXY: proxyUrl,
     https_proxy: proxyUrl,
     SSL_CERT_DIR: `${trustDir}:${systemCertDir()}`,
+    ...(engineUrl ? { Ai__EngineUrl: engineUrl } : {}),
     ...agentEnvironment({ binding, answersFile }),
   }
 }
@@ -503,6 +504,19 @@ export async function startStack({ binding, answersFile } = {}) {
       `Keycloak did not answer after 240 seconds\n${spawnSync('docker', ['logs', keycloak], { encoding: 'utf8' }).stdout}`,
     )
 
+    // 2b. NexKit's engine, which the agent host calls for every authoring request, see docs/reference/authoring-request-engine.md#the-calls.
+    // It runs from the listed image with the limits of the Compose service engine, and answers describe once it is up.
+    const engine = `axis-ai-eval-engine-${suffix}`
+    containers.push(engine)
+    run('docker', ['run', '-d', '--name', engine, '--read-only', '--tmpfs', '/tmp', '--cap-drop', 'ALL', '-p', '127.0.0.1::8080', listedImage(root, 'ghcr.io/phuongnse/nexkit-engine')])
+    const engineUrl = `http://127.0.0.1:${run('docker', ['port', engine, '8080/tcp']).split('\n')[0].split(':').pop().trim()}`
+    await waitUntil(
+      async () =>
+        (await send(`${engineUrl}/describe`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"protocol":1}' })).status === 200 ? true : undefined,
+      60,
+      `NexKit's engine did not answer describe after 60 seconds\n${spawnSync('docker', ['logs', engine], { encoding: 'utf8' }).stderr}`,
+    )
+
     // 3. The server, which reads tenants from the tenant directory and serves a new tenant after its next refresh.
     // It also serves https with a certificate for every tenant host, signed by an authority that only this run trusts.
     const tls = issueTenantCertificate(folder)
@@ -530,6 +544,7 @@ export async function startStack({ binding, answersFile } = {}) {
       settings: {
         ...hostSettings,
         ASPNETCORE_ENVIRONMENT: 'Testing',
+        Ai__EngineUrl: engineUrl,
         ASPNETCORE_URLS: `http://127.0.0.1:${serverPort};https://127.0.0.1:${httpsPort}`,
         Kestrel__Certificates__Default__Path: join(tls.serverDir, 'server.crt'),
         Kestrel__Certificates__Default__KeyPath: join(tls.serverDir, 'server.key'),
@@ -574,6 +589,7 @@ export async function startStack({ binding, answersFile } = {}) {
         secretKey,
         proxyUrl: proxy.url,
         trustDir: tls.trustDir,
+        engineUrl,
         binding,
         answersFile,
       }),

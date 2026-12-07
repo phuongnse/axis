@@ -368,7 +368,7 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
     }
 
     // The client reaches the server of the factory through a handler that records the tools it calls. Without a script, the host calls the model of its binding, which a
-    // test reaches through `configure`. A test may give the host its own lease. A test that stops a request in fixing and asserts
+    // test reaches through `configure`. A test may give the host its own lease, and `moveOpenRequests` keeps the move of open requests that the old loop's tests leave out. A test that stops a request in fixing and asserts
     // its exact steps leaves out the fix step, so the host does not claim the request again. A test may leave out other steps by the name of their class.
     internal static WebApplication BuildAgent(
         AuthoringRealm realm,
@@ -378,7 +378,8 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
         bool fixing = true,
         IReadOnlyCollection<string>? without = null,
         AuthoringLoopOptions? options = null,
-        Action<IServiceCollection>? configure = null)
+        Action<IServiceCollection>? configure = null,
+        bool moveOpenRequests = false)
     {
         List<string> left = [.. without ?? []];
         if (!fixing)
@@ -398,6 +399,12 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
             new LogCollector(),
             services =>
             {
+                // The old loop claims only a request without a document, so its tests run without the move, unless a test is about the move.
+                if (!moveOpenRequests)
+                {
+                    AgentTestHost.WithoutMove(services);
+                }
+
                 services.AddSingleton(options ?? _options);
                 if (script is not null)
                 {
