@@ -1,12 +1,16 @@
-import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import path from 'node:path'
-import { expect, test } from '../test'
-import { startServer } from '../activate'
-import { e2eApp } from '../server-settings'
-import { pickOption } from '../select'
-import { useSession } from '../sessions'
+import { randomUUID } from "node:crypto";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import path from "node:path";
+import type { TestInfo } from "@playwright/test";
+import { expect, test } from "../test";
+import { startServer } from "../activate";
+import { confirmDialog } from "../dialogs";
+import { e2eApp } from "../server-settings";
+import { pickOption } from "../select";
+import { useSession } from "../sessions";
+import { text } from "../texts";
 import {
+  addEntityField,
   answerLeave,
   chooseValueSource,
   doneEntityField,
@@ -14,79 +18,207 @@ import {
   openKind,
   openTab,
   saveResource,
-} from '../studio-resources'
+} from "../studio-resources";
 
-// The journey starts its own server and walks through the whole path of a field's value source.
-test.setTimeout(180_000)
-
-// A throwaway application with the entity Order, whose `reference` text field is the second field, and a sequence
-// OrderNumber. The journey does not publish, so the committed samples are not changed.
-test('an author opens a field by its address, changes its value source, stays when asked before leaving and finds the entity on Used by', async ({
-  page,
-}, testInfo) => {
-  const name = `FieldJourney${Date.now().toString(36)}`
-  const folder = testInfo.outputPath(name)
-  const orderId = randomUUID()
-  const sequenceId = randomUUID()
-  await rm(folder, { recursive: true, force: true })
-  await mkdir(path.join(folder, 'entities'), { recursive: true })
-  await mkdir(path.join(folder, 'sequences'), { recursive: true })
+// A throwaway application with the entity Order, whose `reference` text field is the second field, a sequence
+// OrderNumber and its English and Vietnamese texts. The journeys do not publish, so the committed samples are not changed.
+async function createApp(testInfo: TestInfo) {
+  const name = `FieldJourney${Date.now().toString(36)}`;
+  const folder = testInfo.outputPath(name);
+  const orderId = randomUUID();
+  const sequenceId = randomUUID();
+  await rm(folder, { recursive: true, force: true });
+  await mkdir(path.join(folder, "entities"), { recursive: true });
+  await mkdir(path.join(folder, "sequences"), { recursive: true });
+  await mkdir(path.join(folder, "texts"), { recursive: true });
   await writeFile(
-    path.join(folder, 'application.json'),
-    JSON.stringify({ id: randomUUID(), kind: 'application', name, formatVersion: 1 }),
-  )
+    path.join(folder, "application.json"),
+    JSON.stringify({
+      id: randomUUID(),
+      kind: "application",
+      name,
+      formatVersion: 1,
+    }),
+  );
   await writeFile(
-    path.join(folder, 'entities', 'order.json'),
+    path.join(folder, "entities", "order.json"),
     JSON.stringify({
       id: orderId,
-      kind: 'entity',
-      name: 'Order',
+      kind: "entity",
+      name: "Order",
       formatVersion: 1,
       fields: [
-        { name: 'title', type: 'text' },
-        { name: 'reference', type: 'text', maxLength: 20, default: 'NEW' },
+        { name: "title", type: "text" },
+        { name: "reference", type: "text", maxLength: 20, default: "NEW" },
       ],
     }),
-  )
+  );
+  // The label texts of a new field need the languages of the application, which its texts folder holds.
+  for (const locale of ["en", "vi"]) {
+    await writeFile(
+      path.join(folder, "texts", `${locale}.json`),
+      JSON.stringify({
+        id: randomUUID(),
+        kind: "text",
+        name: `Texts${locale}`,
+        formatVersion: 1,
+        locale,
+        texts: {},
+      }),
+    );
+  }
   await writeFile(
-    path.join(folder, 'sequences', 'order-number.json'),
-    JSON.stringify({ id: sequenceId, kind: 'sequence', name: 'OrderNumber', formatVersion: 1, format: 'ORD-{yyyy}-{n:5}' }),
-  )
+    path.join(folder, "sequences", "order-number.json"),
+    JSON.stringify({
+      id: sequenceId,
+      kind: "sequence",
+      name: "OrderNumber",
+      formatVersion: 1,
+      format: "ORD-{yyyy}-{n:5}",
+    }),
+  );
+  return { name, folder, orderId, sequenceId };
+}
 
-  const server = await startServer({ ActivateOnStartup__0: e2eApp, Studio__Folders__0: folder })
+// The journey starts its own server and walks through the whole path of a field's value source.
+test.setTimeout(180_000);
+
+test("an author opens a field by its address, changes its value source, stays when asked before leaving and finds the entity on Used by", async ({
+  page,
+}, testInfo) => {
+  const { name, folder, orderId, sequenceId } = await createApp(testInfo);
+
+  const server = await startServer({
+    ActivateOnStartup__0: e2eApp,
+    Studio__Folders__0: folder,
+  });
   try {
-    await useSession(page, 'author')
-    await page.goto(`${server.url}/studio?app=${name}`)
-    await openKind(page, 'entity')
-    await page.getByTestId(`studio-resource-${orderId}`).click()
-    await expect(page.getByTestId('studio-entity-designer')).toBeVisible()
+    await useSession(page, "author");
+    await page.goto(`${server.url}/studio?app=${name}`);
+    await openKind(page, "entity");
+    await page.getByTestId(`studio-resource-${orderId}`).click();
+    await expect(page.getByTestId("studio-entity-designer")).toBeVisible();
 
     // The address opens the field's drawer, which holds the field's name.
-    const drawer = await openEntityFieldByAddress(page, 'reference')
-    await expect(page).toHaveURL(/[?&]field=reference(&|$)/)
-    await expect(drawer.getByTestId('studio-field-/fields/1/name').getByRole('textbox')).toHaveValue('reference')
+    const drawer = await openEntityFieldByAddress(page, "reference");
+    await expect(page).toHaveURL(/[?&]field=reference(&|$)/);
+    await expect(
+      drawer.getByTestId("studio-field-/fields/1/name").getByRole("textbox"),
+    ).toHaveValue("reference");
 
     // Closing the drawer with a draft does not ask, but a move to another kind does, and Stay keeps the draft.
-    await chooseValueSource(page, 'shell.studio.field.entity.fields.valueSource.sequence')
-    await pickOption(page.getByTestId('studio-field-/fields/1/sequence').getByRole('combobox'), 'OrderNumber')
-    await doneEntityField(page)
-    await expect(page).not.toHaveURL(/[?&]field=/)
-    await answerLeave(page, 'sequence', 'shell.studio.leave.stay')
-    await expect(page).toHaveURL(new RegExp(`[?&]resource=${orderId}(&|$)`))
+    await chooseValueSource(
+      page,
+      "shell.studio.field.entity.fields.valueSource.sequence",
+    );
+    await pickOption(
+      page.getByTestId("studio-field-/fields/1/sequence").getByRole("combobox"),
+      "OrderNumber",
+    );
+    await doneEntityField(page);
+    await expect(page).not.toHaveURL(/[?&]field=/);
+    await answerLeave(page, "sequence", "shell.studio.leave.stay");
+    await expect(page).toHaveURL(new RegExp(`[?&]resource=${orderId}(&|$)`));
 
     // The saved file names the sequence, and the switch dropped the default.
-    await saveResource(page)
-    const saved = JSON.parse(await readFile(path.join(folder, 'entities', 'order.json'), 'utf8')) as {
-      fields: unknown[]
-    }
-    expect(saved.fields[1]).toEqual({ name: 'reference', type: 'text', maxLength: 20, sequence: 'OrderNumber' })
+    await saveResource(page);
+    const saved = JSON.parse(
+      await readFile(path.join(folder, "entities", "order.json"), "utf8"),
+    ) as {
+      fields: unknown[];
+    };
+    expect(saved.fields[1]).toEqual({
+      name: "reference",
+      type: "text",
+      maxLength: 20,
+      sequence: "OrderNumber",
+    });
 
     // The sequence's Used by tab lists the entity that now refers to it.
-    await openKind(page, 'sequence')
-    await page.getByTestId(`studio-resource-${sequenceId}`).click()
-    await openTab(page, 'shell.studio.usedBy')
-    await expect(page.getByTestId('studio-used-by').getByRole('link', { name: 'Order', exact: true })).toBeVisible()
+    await openKind(page, "sequence");
+    await page.getByTestId(`studio-resource-${sequenceId}`).click();
+    await openTab(page, "shell.studio.usedBy");
+    await expect(
+      page
+        .getByTestId("studio-used-by")
+        .getByRole("link", { name: "Order", exact: true }),
+    ).toBeVisible();
   } finally {
-    await server.stop()
+    await server.stop();
   }
-})
+});
+
+// Add field opens New field in the side panel and adds no row. The name follows the label until it is typed by hand, and
+// Add field in the panel puts the field and its label texts into the draft, see docs/reference/entity-designer.md#field-drawer.
+test("an author adds a field from its label in the New field panel, and a cancelled new field leaves no row and no text", async ({
+  page,
+}, testInfo) => {
+  const { name, folder, orderId } = await createApp(testInfo);
+
+  const server = await startServer({
+    ActivateOnStartup__0: e2eApp,
+    Studio__Folders__0: folder,
+  });
+  try {
+    await useSession(page, "author");
+    await page.goto(`${server.url}/studio?app=${name}`);
+    await openKind(page, "entity");
+    await page.getByTestId(`studio-resource-${orderId}`).click();
+    await expect(page.getByTestId("studio-entity-designer")).toBeVisible();
+
+    // The panel adds no row until its Add field, and its name follows the label.
+    await addEntityField(page, 2);
+    await expect(page.getByTestId("studio-field-/fields/2")).toHaveCount(0);
+    await page
+      .getByTestId("studio-field-/fields/2/label")
+      .getByRole("textbox")
+      .fill("Amount with tax");
+    await expect(
+      page.getByTestId("studio-field-/fields/2/name").getByRole("textbox"),
+    ).toHaveValue("amountWithTax");
+    await doneEntityField(page);
+    await expect(
+      page.getByTestId("studio-field-/fields/2").locator("[data-field-name]"),
+    ).toContainText("amountWithTax");
+
+    // Cancel on a second new field asks, since it holds a label, and Discard leaves no row and no text.
+    await addEntityField(page, 3);
+    await page
+      .getByTestId("studio-field-/fields/3/label")
+      .getByRole("textbox")
+      .fill("Discarded words");
+    const panel = page.getByTestId("studio-field-panel");
+    await panel
+      .getByRole("button", {
+        name: text("shell.sidePanel.cancel"),
+        exact: true,
+      })
+      .click();
+    await confirmDialog(page, text("shell.sidePanel.discard"));
+    await expect(panel).toHaveCount(0);
+    await expect(page.getByTestId("studio-field-/fields/3")).toHaveCount(0);
+
+    await saveResource(page);
+    const saved = JSON.parse(
+      await readFile(path.join(folder, "entities", "order.json"), "utf8"),
+    ) as {
+      fields: { name: string }[];
+    };
+    expect(saved.fields).toHaveLength(3);
+    expect(saved.fields[2].name).toBe("amountWithTax");
+
+    const texts = path.join(folder, "texts");
+    const files = await readdir(texts).catch(() => []);
+    const contents = await Promise.all(
+      files.map((file) => readFile(path.join(texts, file), "utf8")),
+    );
+    expect(
+      contents.some((content) => content.includes("Amount with tax")),
+    ).toBe(true);
+    expect(
+      contents.some((content) => content.includes("Discarded words")),
+    ).toBe(false);
+  } finally {
+    await server.stop();
+  }
+});

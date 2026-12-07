@@ -519,6 +519,9 @@ function stubResource(item: StudioResourceItem, content: unknown) {
         diagnostics: [],
       })
     }
+    if (input.startsWith(`${folder}/texts/`) && init?.method === 'PUT') {
+      return json({ resources: [], diagnostics: [] })
+    }
     if (input === url) {
       return json({ ...item, content })
     }
@@ -531,6 +534,14 @@ function stubResource(item: StudioResourceItem, content: unknown) {
 /** The search of the address, as the test reads it. */
 function AddressSearch() {
   return <output data-testid="address">{useLocation().search}</output>
+}
+
+/** The Label box of the New field panel, once the names have loaded and the box is on. */
+async function newFieldLabelBox(): Promise<HTMLElement> {
+  const panel = await addEntityField()
+  return within(await within(panel).findByTestId(/^studio-field-\/fields\/\d+\/label$/)).findByRole('textbox', {
+    name: languageName('en', 'en'),
+  })
 }
 
 function renderResource(
@@ -2390,13 +2401,17 @@ describe('StudioEditor for an entity', () => {
 
   it('adds a field', async () => {
     const { fetchMock } = stubResource(designedItem, designed)
-    renderResource(designedItem)
+    renderResource(designedItem, siteNames)
 
-    await addEntityField()
+    await userEvent.type(await newFieldLabelBox(), 'Memo')
+    await doneEntityField()
     await userEvent.click(screen.getByRole('button', { name: text('shell.studio.save') }))
 
     await screen.findByTestId('studio-saved')
-    expect(sentFields(fetchMock)).toEqual([...designed.fields, { name: '', type: 'text' }])
+    expect(sentFields(fetchMock)).toEqual([
+      ...designed.fields,
+      { name: 'memo', type: 'text', label: { textKey: expect.stringMatching(/\.fields\.3\.label$/) } },
+    ])
   })
 
   it('removes a field and, on Drop data, saves the entity and a dropField migration in one changes call', async () => {
@@ -2444,9 +2459,10 @@ describe('StudioEditor for an entity', () => {
 
   it('saves one patch and no changes call for a field added in the same session and then renamed', async () => {
     const { fetchMock } = stubResource(designedItem, designed)
-    renderResource(designedItem)
+    renderResource(designedItem, siteNames)
 
-    await addEntityField()
+    await userEvent.type(await newFieldLabelBox(), 'Notes')
+    await doneEntityField()
     await openEntityField(3)
     await userEvent.type(within(screen.getByTestId('studio-field-/fields/3/name')).getByRole('textbox'), 'ab')
     await userEvent.clear(within(screen.getByTestId('studio-field-/fields/3/name')).getByRole('textbox'))

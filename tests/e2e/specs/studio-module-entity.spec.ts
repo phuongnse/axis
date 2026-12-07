@@ -63,6 +63,11 @@ test.describe("Studio edits a module entity as a layer", () => {
     await expect(page.getByTestId("studio-save")).toBeDisabled();
 
     await addEntityField(page, 5);
+    // The module editor keeps no label texts, so the label is a key, and a key of the module's own texts passes.
+    await page
+      .getByTestId("studio-field-/fields/5/label")
+      .getByRole("textbox")
+      .fill("organization.department.name");
     await page
       .getByTestId("studio-field-/fields/5/name")
       .getByRole("textbox")
@@ -101,6 +106,11 @@ test.describe("Studio edits a module entity as a layer", () => {
     await expect(page.getByTestId("studio-entity-designer")).toBeVisible();
 
     await addEntityField(page, 5);
+    // The module editor keeps no label texts, so the label is a key, and a key of the module's own texts passes.
+    await page
+      .getByTestId("studio-field-/fields/5/label")
+      .getByRole("textbox")
+      .fill("organization.department.name");
     await page
       .getByTestId("studio-field-/fields/5/name")
       .getByRole("textbox")

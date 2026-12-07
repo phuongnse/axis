@@ -82,26 +82,30 @@ A field's settings open in its drawer, titled by the field's name, or "Unnamed f
   [one side panel frame](shell.md#layout). The panel is titled by the field's name, or "Unnamed field" while it has
   none. From the top it holds the migration warning, then the groups General, the type's settings, Value,
   Validations, and Search and privacy, see [the drawer and its groups](#the-drawer-and-its-groups).
-- **Adding** _(planned, #5049)_. Add field opens a new field in the panel, titled "New field". The panel holds a text
+- **Adding.** Add field opens a new field in the panel, titled "New field". The panel holds a text
   field with no name and adds nothing yet. Its action bar holds Cancel and Add field. Add field in the panel puts the
-  field at the end of the table and closes the panel. Cancel and Close add nothing.
-- **Held edits** _(planned, #5049)_. The panel holds what is typed, the settings and the label texts alike, until its
+  field at the end of the table and closes the panel. Cancel and Close add nothing. A new field's inputs have the
+  pointer of the row it will take, the last, and a new field adds nothing to the address.
+- **Held edits.** The panel holds what is typed, the settings and the label texts alike, until its
   main action puts it into the draft: Done for an open field, Add field for a new one. Cancel, Close and opening
-  another item drop what is held, so the page shows none of it. The panel asks first when that would drop typed text.
-  Done and Add field put the edits in the draft, and Save writes them.
+  another item drop what is held, so the page shows none of it. Cancel and Close ask first when that would drop typed
+  text, as [A side panel's actions](shell.md#layout) says. Done and Add field put the edits in the draft, and Save writes them.
 - **Checks** _(planned, #5049)_. Done and Add field check the label and the name before anything goes into the draft.
   The label needs words in at least one language, or the panel shows "Enter a label." under its boxes. The name must
   be there, or "Enter a name." shows. It starts with a letter and has only letters and digits, or "A name starts with
   a letter and has only letters and digits." shows. No other field of the entity may have it, ignoring letter case,
   or "Another field has this name." shows. The pattern is the one in the schema that Studio loads. The panel stays
   open while one is wrong, and the focus goes to the first box in error. Nothing is checked while a person types.
-- **Names follow labels** _(planned, #5049)_. A new field's name follows its label until the name is changed by hand.
+- **Names follow labels.** A new field's name follows its label until the name is changed by hand.
   The label's words lose their marks, "đ" reads as "d", and the words are joined in camel case, so "Ngày giao hàng"
-  becomes `ngayGiaoHang` and "Amount with tax" becomes `amountWithTax`. An existing field keeps its name when its
-  label changes.
+  becomes `ngayGiaoHang` and "Amount with tax" becomes `amountWithTax`. The words are the label's in the author's
+  language, else in English. An existing field keeps its name when its label changes. A label typed as a text key,
+  as in the module editor, which keeps no label texts, sets no name.
 - **Focus.** A focus path, such as a diagnostic's, goes to its own setting. Done, Cancel and Close close the panel and
-  return the focus to the field's name in the table, and a read-only panel takes the focus itself.
-- **Focus on Label** _(planned, #5049)_. The panel opens with the focus on Label, its first box, whether a field opens
+  return the focus to the field's name in the table, and Add field in the panel returns it to the new row's name.
+  Cancel and Close on a new field, which has no row, return it to Add field on the table's toolbar. A read-only panel
+  takes the focus itself.
+- **Focus on Label.** The panel opens with the focus on Label, its first box, whether a field opens
   from the table, from another item in the open panel, or as a new field.
 - **One panel at a time** _(planned, #5049)_. Opening a field closes a validation's or an index's panel, and the other
   way round.

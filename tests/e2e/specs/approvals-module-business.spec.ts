@@ -41,6 +41,8 @@ test.describe('the second business changes the module', () => {
     await expect(page.getByTestId('studio-entity-designer')).toBeVisible()
 
     await addEntityField(page, 16)
+    // The module editor keeps no label texts, so the label is a key, and a key of the module's own texts passes.
+    await page.getByTestId('studio-field-/fields/16/label').getByRole('textbox').fill('approvals.request.title')
     await page.getByTestId('studio-field-/fields/16/name').getByRole('textbox').fill('costCenter')
     await doneEntityField(page)
     await page.getByTestId('studio-save').click()
