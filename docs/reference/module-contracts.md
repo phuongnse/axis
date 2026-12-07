@@ -510,10 +510,10 @@ transitions through a layer, and relaxes and restores points.
   tag of its module, as other kinds' lists do. A contract
   opens with a notice that only added states and transitions can be edited, and shows the lifecycle as
   a state diagram, then the core validations, the effects and the ceilings, each with its named point.
-- **The tables.** _(planned, #5985)_ Each of these tables is a small table, with no view controls, no header sort and
+- **The tables.** Each of these tables is a small table, with no view controls, no header sort and
   no paging, so it has no Filter. Every row shows, so an author sees each state, transition, validation, effect and
   ceiling of the draft, see [tables](tables.md#tables).
-- **Add state and Add transition on the headings.** _(planned, #5985)_ Add state and Add transition sit on the right of the
+- **Add state and Add transition on the headings.** Add state and Add transition sit on the right of the
   States and Transitions headings, in the main role, see [tables](tables.md#tables).
 - **Added states and transitions.** **Add state** and **Add transition** each open a dialog. A contract with a lifecycle shows each table with its
   empty message when it has no rows, so its Add button stays reachable. A state takes a

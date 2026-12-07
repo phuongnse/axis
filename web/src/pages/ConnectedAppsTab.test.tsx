@@ -141,6 +141,14 @@ describe('ConnectedAppsTab', () => {
     expect(noClients).toHaveAccessibleDescription(text('shell.users.connectedApps.noneHelp'))
   })
 
+  it('keeps the apps list in a part with the test id connected-apps-list, under its heading', () => {
+    renderTab(none)
+
+    const list = screen.getByTestId('connected-apps-list')
+    expect(within(list).getByRole('heading', { name: text('shell.users.connectedApps.apps') })).toBeVisible()
+    expect(within(list).getByRole('table')).toBeVisible()
+  })
+
   it('sends both values, then reads them again and shows what the server stored', async () => {
     const user = userEvent.setup()
     const fetchMock = stubServer({

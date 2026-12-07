@@ -207,7 +207,10 @@ test.describe('Studio on a copy of its own', () => {
       await expect(rows).toHaveCount(1)
 
       // Add: nothing reaches the table until Add validation in the panel, and an empty Field leaves the dash.
-      await table.getByRole('button', { name: addValidation, exact: true }).click()
+      await page
+        .getByTestId('studio-section-validations')
+        .getByRole('button', { name: addValidation, exact: true })
+        .click()
       await expect(panel).toBeVisible()
       await nameBox.fill('titleGiven')
       await page.getByTestId('studio-field-/validations/1/expression').getByRole('textbox').fill('title is not null')

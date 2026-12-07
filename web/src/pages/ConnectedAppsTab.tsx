@@ -201,7 +201,7 @@ export function ConnectedAppsTab({ initial }: { initial: TenantOutsideClients })
             </div>
           </AxisForm>
         </SectionPart>
-        <SectionPart testName="connected-apps-list" heading={{ title: t('shell.users.connectedApps.apps') }}>
+        <SectionPart testId="connected-apps-list" heading={{ title: t('shell.users.connectedApps.apps') }}>
           <AxisTable<TenantConnectedApp>
             rowKey={(app) => app.clientId}
             loading={apps === undefined && !appsFailed}

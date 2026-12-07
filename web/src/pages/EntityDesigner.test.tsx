@@ -47,6 +47,7 @@ import {
   openEntityField,
 } from '../test/entityFields'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
+import { expectSmallTable } from '../test/smallTable'
 import { text, type TextKey } from '../test/texts'
 import { EntityDesigner } from './EntityDesigner'
 import { ExpressionCheckContext } from './expressionCheckContext'
@@ -1525,7 +1526,7 @@ describe('EntityDesigner', () => {
     ])
   })
 
-  it('puts Add validation on the toolbar of the Validations table in the main role', () => {
+  it('puts Add validation on the right of the Validations heading row in the main role, and the table has no view controls', () => {
     renderDesigner(
       entity({
         validations: [
@@ -1534,12 +1535,20 @@ describe('EntityDesigner', () => {
       }),
     )
 
-    const addValidation = within(screen.getByTestId('studio-section-validations')).getByRole('button', {
-      name: text('shell.studio.entity.addValidation'),
+    const section = screen.getByTestId('studio-section-validations')
+    const heading = within(section).getByRole('heading', {
+      name: text('shell.studio.section.entity.validations'),
+      level: 2,
     })
-    expect(screen.getByTestId('studio-field-/validations')).toContainElement(addValidation)
+    const addValidation = within(section).getByRole('button', { name: text('shell.studio.entity.addValidation') })
+    // The heading's block and the button sit side by side in the heading row, above the table.
+    expect(heading.parentElement!.parentElement!).toContainElement(addValidation)
+    const table = screen.getByTestId('studio-field-/validations')
+    expect(table).not.toContainElement(addValidation)
     expect(follows(screen.getByTestId('studio-field-/validations/0'), addValidation)).toBe(false)
     expect(buttonVariant(addValidation)).toBe('outlined')
+    expect(within(table).queryByTestId('axis-table-actions')).toBeNull()
+    expectSmallTable(table)
   })
 
   it('gives each section validation Move up, Move down and a trash Remove as icon buttons, with no Actions menu', () => {
@@ -2945,7 +2954,11 @@ describe('EntityDesigner', () => {
       renderDesigner(entity({ validations }), vi.fn(), names, true)
 
       const table = within(screen.getByTestId('studio-field-/validations'))
-      expect(table.queryByRole('button', { name: text('shell.studio.entity.addValidation') })).toBeNull()
+      expect(
+        within(screen.getByTestId('studio-section-validations')).queryByRole('button', {
+          name: text('shell.studio.entity.addValidation'),
+        }),
+      ).toBeNull()
       expect(table.queryByRole('button', { name: text('shell.table.dragToReorder') })).toBeNull()
       for (const name of ['Move up', 'Move down', 'Remove validation']) {
         expect(table.queryByRole('button', { name })).toBeNull()
@@ -4030,13 +4043,22 @@ describe('the Indexes table and its panel', () => {
     ).toBeInTheDocument()
   })
 
-  it('puts Add index on the toolbar of the table in the main role, and Move up, Move down and Delete on each row', async () => {
+  it('puts Add index on the right of the Indexes heading row in the main role, and Move up, Move down and Delete on each row', async () => {
     renderIndexes(entity({ fields, indexes: [byStage, byTotal] }))
 
-    const section = within(screen.getByTestId('studio-section-indexes'))
-    const add = section.getByRole('button', { name: text('shell.studio.entity.addIndex') })
+    const section = screen.getByTestId('studio-section-indexes')
+    const heading = within(section).getByRole('heading', {
+      name: text('shell.studio.section.entity.indexes'),
+      level: 2,
+    })
+    const add = within(section).getByRole('button', { name: text('shell.studio.entity.addIndex') })
+    // The heading's block and the button sit side by side in the heading row, above the table.
+    expect(heading.parentElement!.parentElement!).toContainElement(add)
     expect(buttonVariant(add)).toBe('outlined')
-    expect(screen.getByTestId('studio-field-/indexes')).toContainElement(add)
+    const table = screen.getByTestId('studio-field-/indexes')
+    expect(table).not.toContainElement(add)
+    expect(within(table).queryByTestId('axis-table-actions')).toBeNull()
+    expectSmallTable(table)
     for (const pointer of ['/indexes/0', '/indexes/1']) {
       const row = within(await screen.findByTestId(`studio-field-${pointer}`))
       expect(

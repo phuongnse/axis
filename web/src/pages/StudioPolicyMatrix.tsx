@@ -1,8 +1,7 @@
 import { Checkbox, Flex, Select, Typography } from 'antd'
 import { AxisAlert } from '../platform/AxisAlert'
-import { AxisActionRow, AxisButton, TitleRowActions } from '../platform/AxisButton'
+import { AxisActionRow, AxisButton } from '../platform/AxisButton'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
 import { Link } from 'react-router'
 import { AxisField } from '../platform/AxisField'
 import { StatusTag } from '../platform/StatusTag'
@@ -10,6 +9,7 @@ import { AxisFieldGroup } from '../platform/AxisFieldGroup'
 import { AxisTable, type AxisColumn, RowActions } from '../platform/AxisTable'
 import { EmptyState } from '../platform/EmptyState'
 import { fillText } from '../platform/fillText'
+import { HeadingAction } from '../platform/HeadingAction'
 import { diffPatch, setAt } from '../platform/jsonPatch'
 import { SectionPart } from '../platform/SectionParts'
 import { kindSingular } from '../platform/studioKinds'
@@ -29,9 +29,7 @@ import {
   type StudioResourceItem,
 } from '../platform/studio'
 import { useStudioConnection } from '../platform/studioConnection'
-import { recordPageSize } from '../platform/tableQuery'
 import { useText } from '../platform/texts'
-import { useTableView } from '../platform/useTableView'
 import { ExpressionField } from './ExpressionField'
 import { useFieldTexts } from './fieldTexts'
 import { newGrant, newPolicy, ownGrantIndexes, targetActions } from './policyMatrixDraft'
@@ -51,9 +49,6 @@ function matrixId(matrix: object): number {
   return id
 }
 
-/** The matrix keeps no data source parameter in the address, only its view. */
-const noParameters: string[] = []
-
 /** The cell a person selected: the role's row and the target's column, by index. */
 interface Selection {
   role: string
@@ -68,8 +63,8 @@ interface Selection {
  * that entity. A row that cannot be edited shows
  * why. In an editable row the cell's own grants, the ones in the role's `<Role>Access` policy, can be edited and
  * saved, which calls `onWritten` with the folder's diagnostics and, when the save created the policy, its item. The
- * table has a Filter on the Role and on every target, kept in the address as `matrix.filter`, and shows every role on
- * one page, see [the policy matrix](docs/reference/studio.md#policy-matrix).
+ * table is a small one: it has no view controls, no header sort and no paging, and shows every role in its natural order,
+ * see [the policy matrix](docs/reference/studio.md#policy-matrix) and docs/reference/tables.md#tables.
  */
 export function StudioPolicyMatrixTable({
   application,
@@ -91,15 +86,6 @@ export function StudioPolicyMatrixTable({
   const target = selection === undefined ? undefined : matrix.targets[selection.index]
   const cell = selection === undefined ? undefined : role?.cells[selection.index]
 
-  const fields = useMemo(
-    () => [
-      { name: 'role', type: 'text' as const },
-      ...matrix.targets.map((item) => ({ name: `${item.kind}-${item.name}`, type: 'text' as const })),
-    ],
-    [matrix.targets],
-  )
-  const { view, setView } = useTableView(fields, recordPageSize, noParameters, false, true, false, 'matrix.')
-
   const columns: AxisColumn<StudioMatrixRole>[] = [
     {
       key: 'role',
@@ -107,7 +93,6 @@ export function StudioPolicyMatrixTable({
       title: t('shell.studio.matrix.role'),
       fixed: 'left',
       render: (_, row) => <RoleHeader role={row} />,
-      filter: { kind: 'text', value: (row) => row.name },
     },
     ...matrix.targets.map((item, index) => {
       const kind = kindSingular(item.kind, t)
@@ -122,15 +107,6 @@ export function StudioPolicyMatrixTable({
             </Typography.Text>
           </Flex>
         ),
-        filter: {
-          kind: 'text' as const,
-          title: fillText(t(item.module ? 'shell.studio.matrix.grantTargetFrom' : 'shell.studio.matrix.grantTarget'), {
-            kind,
-            name: item.name,
-            module: item.module ?? '',
-          }),
-          value: (row: StudioMatrixRole) => row.cells[index]?.actions.join(', ') || null,
-        },
         render: (_: unknown, row: StudioMatrixRole) => (
           <MatrixCell
             role={row}
@@ -152,7 +128,6 @@ export function StudioPolicyMatrixTable({
         rowKey={(row) => row.id}
         dataSource={matrix.roles}
         columns={columns}
-        view={{ query: view, onChange: setView, paging: false }}
         emptyText={t('shell.table.empty')}
       />
       {role && target && cell && (
@@ -263,28 +238,23 @@ function GrantPanel({
       testId="studio-matrix-grants"
       heading={{ title: fillText(t('shell.studio.matrix.grants'), { role: role.name, target: target.name }) }}
     >
-      {(actionSlot) => (
-        <>
-          {!role.editable && cell.grants.length === 0 && <EmptyState text={t('shell.studio.matrix.noGrants')} />}
-          <Flex vertical gap="small">
-            {readOnlyGrants.map((grant) => (
-              <ReadOnlyGrant key={`${grant.policyId}/${grant.index}`} grant={grant} policyAddressOf={policyAddressOf} />
-            ))}
-            {role.editable && (
-              <OwnGrants
-                application={application}
-                role={role}
-                target={target}
-                names={names}
-                saved={saved}
-                othersShown={readOnlyGrants.length > 0}
-                actionSlot={actionSlot}
-                onWritten={onWritten}
-              />
-            )}
-          </Flex>
-        </>
-      )}
+      {!role.editable && cell.grants.length === 0 && <EmptyState text={t('shell.studio.matrix.noGrants')} />}
+      <Flex vertical gap="small">
+        {readOnlyGrants.map((grant) => (
+          <ReadOnlyGrant key={`${grant.policyId}/${grant.index}`} grant={grant} policyAddressOf={policyAddressOf} />
+        ))}
+        {role.editable && (
+          <OwnGrants
+            application={application}
+            role={role}
+            target={target}
+            names={names}
+            saved={saved}
+            othersShown={readOnlyGrants.length > 0}
+            onWritten={onWritten}
+          />
+        )}
+      </Flex>
     </SectionPart>
   )
 }
@@ -358,7 +328,8 @@ function stringsOf(value: unknown): string[] {
  * one patch with the version the policy was loaded at, or creates the policy when the role has none. Save is on while
  * a grant has no ticked action. A click then shows what to fix under that grant's actions, focuses its first box and
  * sends nothing, see docs/reference/actions-and-controls.md#fields. A save that succeeds and Reload clear that check.
- * Add grant is drawn in the panel's title row through `actionSlot`, as a secondary button, see docs/reference/shell.md#layout.
+ * Add grant is drawn on the grants panel's heading row through `HeadingAction`, as a secondary button, see
+ * docs/reference/shell.md#layout.
  * It says the role has no own grant only when the cell shows no grant at all, see docs/reference/studio.md#policy-matrix.
  */
 function OwnGrants({
@@ -368,7 +339,6 @@ function OwnGrants({
   names,
   saved,
   othersShown,
-  actionSlot,
   onWritten,
 }: {
   application: string
@@ -377,8 +347,6 @@ function OwnGrants({
   names: StudioNames | null
   saved: boolean
   othersShown: boolean
-  /** The title row's slot of the grants panel, where Add grant is drawn as a secondary button. */
-  actionSlot: HTMLElement | null
   onWritten: (diagnostics: StudioDiagnostic[], created?: StudioResourceItem) => void
 }) {
   const t = useText()
@@ -603,17 +571,12 @@ function OwnGrants({
           </Flex>
         )
       })}
-      {/* Add grant is a secondary button on the grants panel's title row, see docs/reference/shell.md#layout. */}
-      {actionSlot &&
-        createPortal(
-          // The row wraps the button where the portal is made, as context follows the React tree (see ObjectListTable).
-          <TitleRowActions>
-            <AxisButton role="secondary" onClick={() => edit('/grants', [...grants, newGrant(target, grants)])}>
-              {t('shell.studio.matrix.addGrant')}
-            </AxisButton>
-          </TitleRowActions>,
-          actionSlot,
-        )}
+      {/* Add grant is a secondary button on the grants panel's heading row, see docs/reference/shell.md#layout. */}
+      <HeadingAction>
+        <AxisButton role="secondary" onClick={() => edit('/grants', [...grants, newGrant(target, grants)])}>
+          {t('shell.studio.matrix.addGrant')}
+        </AxisButton>
+      </HeadingAction>
       <AxisActionRow>
         <AxisButton role="finish" disabled={!changed || saving || reconnecting} onClick={check}>
           {t('shell.studio.matrix.save')}

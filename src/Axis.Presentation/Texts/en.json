@@ -2636,7 +2636,6 @@
   "shell.studio.matrix.role": "Role",
   "shell.studio.matrix.targetFrom": "{kind}, from {module}",
   "shell.studio.matrix.grantTarget": "{kind} {name}",
-  "shell.studio.matrix.grantTargetFrom": "{kind} {name}, from {module}",
   "shell.studio.matrix.missingEntityRead": "Needs read on {entity}",
   "shell.studio.matrix.readOnly": "Read-only",
   "shell.studio.matrix.reason.accessPolicyShared": "This role's access policy {policy} also names other roles, so change its grants in that policy.",

@@ -8,6 +8,7 @@ import { packageStarter } from '../platform/packageStarters'
 import { TextProvider } from '../platform/TextProvider'
 import { ThemeModeProvider } from '../platform/theme'
 import { chooseOption, formItem, hasFieldError } from '../test/antd'
+import { expectSmallTable } from '../test/smallTable'
 import { StudioNewPackage } from './StudioNewPackage'
 import { StudioPackages } from './StudioPackages'
 import { text } from '../test/texts'
@@ -93,6 +94,15 @@ describe('StudioPackages', () => {
         .map((cell) => cell.textContent),
     ).toEqual(['broken', 'broken', '—', '—'])
     expect(within(table).getAllByTestId(/^studio-package-/)).toHaveLength(2)
+  })
+
+  it('shows every package as a small table, with no view controls, header sort or pager', async () => {
+    stubPackages()
+    renderInRouter(<StudioPackages application="Shop" folderRevision={0} />)
+
+    const table = await screen.findByTestId('studio-packages')
+    await within(table).findByTestId('studio-package-tools')
+    expectSmallTable(table)
   })
 
   it('shows the empty text for an application with no package', async () => {

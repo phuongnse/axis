@@ -3,6 +3,7 @@ import { Children, createContext, Fragment, isValidElement, useContext, useId, u
 import { TitleRowActions } from './AxisButton'
 import { ContentInsetContext } from './contentInsetContext'
 import { FoldButton } from './FoldButton'
+import { HeadingActionSlot } from './headingActionSlot'
 import { useDesignTokens } from './themeMode'
 
 /** Whether the part that reads it draws a `borderSubtle` rule above itself. */
@@ -11,12 +12,15 @@ const RuleAbove = createContext(false)
 /**
  * A boundary that a part draws no rule across, such as a tile or a drawer's or a dialog's body: a part inside it draws no
  * rule above itself. It gives no page inset either, so what is inside reads 0 from `ContentInsetContext`, see
- * docs/reference/shell.md#layout.
+ * docs/reference/shell.md#layout. It resets `HeadingActionSlot` too, so a `HeadingAction` inside it never reaches a heading
+ * outside it.
  */
 export function PartBoundary({ children }: { children: ReactNode }) {
   return (
     <RuleAbove.Provider value={false}>
-      <ContentInsetContext.Provider value={0}>{children}</ContentInsetContext.Provider>
+      <ContentInsetContext.Provider value={0}>
+        <HeadingActionSlot.Provider value={null}>{children}</HeadingActionSlot.Provider>
+      </ContentInsetContext.Provider>
     </RuleAbove.Provider>
   )
 }
@@ -77,10 +81,12 @@ type SectionPartName = { testName: string; testId?: undefined } | { testId: stri
 
 /**
  * A part of a page or a Studio section, see docs/reference/shell.md#layout and docs/reference/studio-resource-form.md#sections:
- * an optional heading, its optional line and a slot for an action on the right of the heading, with no panel. A part with no
+ * an optional heading, its optional line and an action on the right of the heading, with no panel. A part with no
  * heading is its fields alone. Its `message`, if it has one, is drawn first in its body, under the heading and above the
  * content, see docs/reference/actions-and-controls.md#messages. It draws the `borderSubtle` rule above itself when
  * `SectionParts` says a part comes before it.
+ * A part with a heading and no `action` gives a `HeadingAction` inside it that heading row to draw on. A part with an `action`
+ * of its own, or with no heading, gives none, and neither does a `PartBoundary` inside it.
  * Its action is drawn through `TitleRowActions`, so each button keeps its role: a section's Add is a secondary button with its
  * border, and a `main` action keeps its border too, see docs/reference/actions-and-controls.md#buttons. Its rule reaches past the shell's content inset to the
  * page area's edges, and stays inside where the inset is 0, see docs/reference/shell.md#layout ('Parts a rule apart').
@@ -103,16 +109,15 @@ export function SectionPart({
    */
   fold?: { open: boolean; onToggle: () => void; title: string }
   /**
-   * On the right of the heading, such as a list's Add, drawn through `TitleRowActions`. A function child draws the slot in
-   * its place, and draws its own action through `TitleRowActions`.
+   * On the right of the heading, such as a list's Add, drawn through `TitleRowActions`. Without it, a `HeadingAction` inside
+   * the part draws on the heading row.
    */
   action?: ReactNode
   /** Sets `aria-busy` on the part while its body loads. */
   busy?: boolean
   /** A message about the whole part, of any kind, drawn first in its body, see docs/reference/actions-and-controls.md#messages. */
   message?: ReactNode
-  /** A function child gets a slot on the right of the heading, for a list that draws its own Add… into it. */
-  children: ReactNode | ((actionSlot: HTMLElement | null) => ReactNode)
+  children: ReactNode
 }) {
   const { colour, spacing } = useDesignTokens()
   const ruled = useContext(RuleAbove)
@@ -121,10 +126,14 @@ export function SectionPart({
   const bodyId = useId()
   const [slot, setSlot] = useState<HTMLElement | null>(null)
   const dataTestId = testId ?? `studio-section-${testName}`
+  const hasAction = action !== null && action !== undefined
   const drawn = (
     <RuleAbove.Provider value={false}>
-      <MessageBlock>{message}</MessageBlock>
-      {typeof children === 'function' ? children(slot) : children}
+      {/* The part's own heading row only, and only while its caller passes no `action`. */}
+      <HeadingActionSlot.Provider value={heading !== undefined && !hasAction ? slot : null}>
+        <MessageBlock>{message}</MessageBlock>
+        {children}
+      </HeadingActionSlot.Provider>
     </RuleAbove.Provider>
   )
   // A closed fold draws none of its body, so what is inside it loads nothing.
@@ -176,11 +185,7 @@ export function SectionPart({
           ) : (
             headingBlock
           )}
-          {typeof children === 'function' ? (
-            <div ref={setSlot} />
-          ) : (
-            action !== null && action !== undefined && <TitleRowActions>{action}</TitleRowActions>
-          )}
+          {hasAction ? <TitleRowActions>{action}</TitleRowActions> : <div ref={setSlot} />}
         </Flex>
         {body}
       </section>
