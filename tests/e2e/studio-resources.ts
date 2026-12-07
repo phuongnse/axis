@@ -611,8 +611,8 @@ export async function saveResource(page: Page) {
 }
 
 /**
- * Opens the dialog that adds an item to a list of objects, by the list's Add…, such as Add module…, on the list's table
- * toolbar, and returns the dialog. `list` is the list's JSON Pointer. The fields of the new item sit at the pointer after
+ * Opens the dialog that adds an item to a list of objects, by the list's Add…, such as Add module…, on the list's title
+ * row, and returns the dialog. `list` is the list's JSON Pointer. The fields of the new item sit at the pointer after
  * the last row.
  */
 export async function addListItem(page: Page, list: string): Promise<Locator> {

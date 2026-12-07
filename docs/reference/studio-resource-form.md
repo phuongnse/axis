@@ -19,7 +19,7 @@ with no heading. A property that no section names goes to a last section with no
 
 - **One field in a section.** A section that holds one field names it in its heading, so the field has
   no label of its own. A section that holds one object shows the object's fields itself.
-- **One list in a section.** _(planned, #5985)_ A section that holds one list of objects puts the list's Add… on the
+- **One list in a section.** A section that holds one list of objects puts the list's Add… on the
   section's heading, as [lists of objects](#lists-of-objects) says.
 - **One rhythm.** There is `spacing-md` on each side of the rule.
 - **One shared part.** The section is `SectionPart`, in `SectionParts`, one shared part that the generic form
@@ -81,9 +81,9 @@ rows apart. Add, or Add row in a dialog, of a list of plain values or a map sits
 [buttons](actions-and-controls.md#buttons). Each row's Remove is its row action, see
 [tables](tables.md#tables). A field in `readOnlyNames` shows none of them.
 
-- **Where the Add sits.** _(planned, #5985)_ A list of objects is a small table, so its Add… sits on the section's heading
-  row, in the main role, through `HeadingAction`. Outside any section heading, the Add… stays on the table's toolbar,
-  see [tables](tables.md#tables).
+- **Where the Add sits.** A list of objects is a small table, so its Add… sits on the right of the heading row of the
+  section or field group that holds it, in the main role, through `HeadingAction`. Outside any such heading, and inside
+  the item dialog, the Add… stays on the table's toolbar, see [tables](tables.md#tables).
 
 - **A cell shows content, never a bare count.** A cell shows the value, Yes or No, a label's text, a
   nested list's items one to a line, or a map's entries as `key: value`. A label shows its text in the

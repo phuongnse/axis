@@ -131,7 +131,8 @@ function Sections({
         const itemSchema = singleSchema?.type === 'array' ? singleSchema.items : undefined
         const items = single === undefined ? undefined : (value[single] as unknown)
         const itemResolved = itemSchema === undefined ? undefined : resolveSchema(itemSchema, schema)
-        // A list of objects is a table with its own Add… on its toolbar, so its heading has none, see ObjectList.
+        // A list of objects puts its own Add… on this heading through HeadingAction, so the section passes no action,
+        // see ObjectListTable.
         const objectList = itemResolved !== undefined && isObjectList(itemResolved)
         const fieldsIn = () => (
           <Flex vertical gap="small">
