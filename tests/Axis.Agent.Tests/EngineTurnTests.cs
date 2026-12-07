@@ -5,7 +5,8 @@ namespace Axis.Agent.Tests;
 
 /// <summary>
 /// The engine turn finds the action that a lapsed lease lost: a pending action that the turn carries out and that is marked as started, see
-/// <c>docs/reference/authoring-request-engine.md#events</c>. The turn never starts such an action itself, so <see cref="EngineTurn.NextAction"/> skips it.
+/// <c>docs/reference/authoring-request-engine.md#events</c>. The turn never starts such an action itself, so <see cref="EngineTurn.NextAction"/> skips it. A <c>wait</c> that a
+/// usage limit asks for is next only from its reset, see <c>docs/reference/authoring-request-engine.md#what-the-engine-adds</c>.
 /// </summary>
 public sealed class EngineTurnTests
 {
@@ -51,6 +52,24 @@ public sealed class EngineTurnTests
         Assert.Null(EngineTurn.LostAction(Document(Action("a2.1", "createParts", started: true))));
         Assert.Null(EngineTurn.LostAction(Document(new JsonObject { ["kind"] = "runAgent", ["started"] = true })));
         Assert.Null(EngineTurn.LostAction(new JsonObject()));
+    }
+
+    [Fact]
+    public void A_wait_for_a_usage_limit_is_the_next_action_only_from_its_reset()
+    {
+        var reset = _now.AddHours(2);
+        var document = Document(new JsonObject { ["id"] = "a12.1", ["kind"] = "wait", ["wait"] = "w12.1", ["until"] = reset.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture) });
+
+        Assert.Null(EngineTurn.NextAction(document, reset.AddSeconds(-1)));
+        Assert.Equal("a12.1", (string?)EngineTurn.NextAction(document, reset)?["id"]);
+        Assert.Equal("a12.1", (string?)EngineTurn.NextAction(document, reset.AddMinutes(5))?["id"]);
+        Assert.Null(EngineTurn.LostAction(document));
+    }
+
+    [Fact]
+    public void A_wait_without_a_time_is_never_due()
+    {
+        Assert.Null(EngineTurn.NextAction(Document(Action("a12.1", "wait", started: null)), _now));
     }
 
     private static JsonObject Action(string id, string kind, bool? started)

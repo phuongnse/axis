@@ -10,7 +10,7 @@ import { ShellAsideContext } from './shellAsideContext'
  * or, when none is, the newest. A claim that is `closable` also ends the other claims that have `onEnded`, which closes
  * their panels, so the old one does not come back when the new one closes. A claim with no `onEnded`, such as a panel
  * with no close button, does not show and comes back when the claim that hid it ends.
- * The column is outside the content area's padding, so what it holds, a side panel's included, reads an inset of 0.
+ * The column is outside the content area's padding, so what it holds reads an inset of 0, and a `SidePanel`'s body gives its own `spacing-sm` padding.
  * At narrow width the column stacks under the content, see docs/reference/shell.md#layout.
  */
 export function ShellAside({
