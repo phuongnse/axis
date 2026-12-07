@@ -108,7 +108,7 @@ The bundle budget keeps the SPA's first load small. The main bundle is the entry
 | `assets/StudioPageDesign-*.js`    | The page designer's canvas and palette, loaded when the Design tab opens                  |
 | `assets/StudioFormDesign-*.js`    | The form designer's Design tab, loaded when it first opens                                |
 | `assets/StudioProcessDesign-*.js` | The process designer's Design tab, loaded when it first opens                             |
-| `assets/DragAndDrop-*.js`         | The drag and drop library `@dnd-kit`, which the three designers share                     |
+| `assets/DragAndDrop-*.js`         | The drag and drop library `@dnd-kit`, which the designers and a table's reordering share  |
 | `assets/ProcessLayout-*.js`       | The graph layout library `elkjs`, loaded when a page first draws a process or a lifecycle |
 
 [`scripts/check-bundle.mjs`](../scripts/check-bundle.mjs) runs after the SPA build. It prints the
