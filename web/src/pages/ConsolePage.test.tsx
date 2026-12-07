@@ -14,6 +14,7 @@ import type {
 import { TextProvider } from '../platform/TextProvider'
 import { cards, optionTexts, tagOf } from '../test/antd'
 import { expectTitleAloneInBand } from '../test/pageBand'
+import { expectNoViewControls } from '../test/smallTable'
 import { clickInDialog, dialog, pick } from '../test/tableFilter'
 import { PlatformContext, type Platform } from './context'
 import { ConsolePage } from './ConsolePage'
@@ -319,14 +320,15 @@ describe('ConsolePage', () => {
     expect(within(view).queryByRole('button', { name: text('shell.studio.openInStudio') })).toBeNull()
   })
 
-  it('narrows the tenant applications by a filter in the address, and hides the others', async () => {
+  it('shows every application in a small table with no view controls, and ignores a filter in an old address', async () => {
     const filter = encodeURIComponent(JSON.stringify({ all: [{ field: 'application', op: 'eq', value: 'Travel' }] }))
     stubServer(tenantAndFailedWork)
     renderPage(`/console?applications.filter=${filter}`)
 
-    const view = await screen.findByTestId('console-tenant')
-    expect(await within(view).findByText('Travel')).toBeVisible()
-    expect(within(view).queryByText('Purchasing')).not.toBeInTheDocument()
+    const applications = await screen.findByTestId('console-tenant-applications')
+    expect(await within(applications).findByText('Travel')).toBeVisible()
+    expect(within(applications).getByText('Purchasing')).toBeVisible()
+    expectNoViewControls(applications)
   })
 
   it('labels a read-only tenant', async () => {
