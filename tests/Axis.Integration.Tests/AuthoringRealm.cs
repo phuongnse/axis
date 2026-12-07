@@ -13,6 +13,7 @@ using Axis.Tenancy.Realms;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
+using Npgsql;
 
 namespace Axis.Integration.Tests;
 
@@ -80,6 +81,39 @@ internal sealed class AuthoringRealm(
     internal static async Task ClearEngineStateAsync(string schemaConnection, object id) =>
         await PostgreSqlServer.AdminScalarAsync(
             schemaConnection, $"UPDATE axis.authoring_requests SET engine_state = NULL, engine_revision = 0 WHERE id = '{id}' RETURNING 1", TestContext.Current.CancellationToken);
+
+    /// <summary>
+    /// Plays one of Studio's change routes on a request that has no engine state document, in SQL, as the routes' row path did before they answered 409 for such a request, see
+    /// <c>docs/reference/authoring-requests.md#routes</c>: <c>approve</c> moves it to <c>working</c> and sets <c>approved_at</c>, <c>change-plan</c> moves it back to <c>planning</c>
+    /// and keeps the comment as a <c>planChange</c> step, and <c>request-changes</c> moves it to <c>working</c> with round 0, no claim and the comment as a <c>changeRequest</c> step.
+    /// It is a seam for the tests of the old loop, which run requests that have no document, until that loop is removed.
+    /// </summary>
+    internal static async Task PlayChangeWithoutDocumentAsync(string schemaConnection, Guid id, string route, string? comment = null)
+    {
+        var cancellationToken = TestContext.Current.CancellationToken;
+        var (set, step) = route switch
+        {
+            "approve" => ("state = 'working', approved_at = now()", null),
+            "change-plan" => ("state = 'planning'", "planChange"),
+            "request-changes" => ("state = 'working', round = 0, claimed_by = NULL, claimed_until = NULL", "changeRequest"),
+            _ => throw new ArgumentException($"The route '{route}' has no row path.", nameof(route)),
+        };
+        await using var connection = new NpgsqlConnection(schemaConnection);
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+        await using (var update = new NpgsqlCommand($"UPDATE axis.authoring_requests SET {set} WHERE id = @id AND engine_state IS NULL", connection, transaction))
+        {
+            update.Parameters.AddWithValue("id", id);
+            Assert.Equal(1, await update.ExecuteNonQueryAsync(cancellationToken));
+        }
+
+        if (step is not null)
+        {
+            await AuthoringRequestEngineCommits.InsertStepAsync(connection, transaction, id, new EngineStepRow(step, InputSummary: comment), cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+    }
 
     public async Task InitializeAsync()
     {

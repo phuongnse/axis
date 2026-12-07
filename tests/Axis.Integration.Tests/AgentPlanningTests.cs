@@ -188,9 +188,7 @@ public sealed class AgentPlanningTests(KeycloakFixture keycloak, PostgreSqlFixtu
         await using var host = BuildAgent(_realm, script, new RecordingHandler(_realm.Factory.Server.CreateHandler()));
         await host.StartAsync(CancellationToken);
         await WaitForAsync(() => StateAsync(id), state => state == "awaitingApproval", "The host did not write the first plan.");
-        using var changed = await StudioPublishTests.SendAsync(
-            client, HttpMethod.Post, $"{Url}/{id}/change-plan", Host, """{ "comment": "Also add it to the form." }""");
-        Assert.Equal(HttpStatusCode.OK, changed.StatusCode);
+        await AuthoringRealm.PlayChangeWithoutDocumentAsync(_realm.SchemaConnection, id, "change-plan", "Also add it to the form.");
         await WaitForAsync(
             async () => (State: await StateAsync(id), Plan: await PlanAsync(id)),
             value => value.State == "awaitingApproval" && value.Plan == "The second plan.",

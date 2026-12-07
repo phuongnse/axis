@@ -220,7 +220,8 @@ When the agent host moves to the engine, each request that is not `accepted`, `d
 document built from its row and its steps, in one transaction for each request. It keeps its state, round, tokens and
 draft, so no author loses a request or restarts it.
 A request that already has a document is skipped, so a second run changes nothing. A request whose document cannot be
-built, for example because it would pass the size limit, keeps none and stays as it was, and the other requests still move.
+built, for example because it would pass the size limit, keeps none and stays as it was, and the other requests still move. Studio's approve, change plan, request changes, retry and drop
+routes answer `409` for such a request, see [routes](authoring-requests.md#routes).
 
 The agent host's engine turn runs the move before its first turn for each tenant, once for each process. A move that
 throws, for example because the database refuses the read, makes that turn do nothing and is tried again on the next turn.

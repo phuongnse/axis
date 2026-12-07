@@ -181,7 +181,7 @@ public sealed class AgentAcceptingTests(KeycloakFixture keycloak, PostgreSqlFixt
     }
 
     [Fact]
-    public async Task An_awaitingApproval_request_that_asked_for_auto_accept_is_never_claimed_and_only_the_authors_approve_sends_it_to_working()
+    public async Task An_awaitingApproval_request_that_asked_for_auto_accept_is_never_claimed_and_only_its_approval_makes_it_claimable_as_working()
     {
         using var client = await _realm.SignInAsync();
         using var sent = await StudioPublishTests.SendAsync(client, HttpMethod.Post, Url, Host, SendWithAutoAccept);
@@ -199,8 +199,7 @@ public sealed class AgentAcceptingTests(KeycloakFixture keycloak, PostgreSqlFixt
         Assert.Empty(await store.ListNeedingWorkAsync(Tenant, CancellationToken));
         Assert.Equal("awaitingApproval", await StateAsync(id));
 
-        using var approve = await StudioPublishTests.SendAsync(client, HttpMethod.Post, $"{Url}/{id}/approve", Host);
-        Assert.Equal(HttpStatusCode.OK, approve.StatusCode);
+        await AuthoringRealm.PlayChangeWithoutDocumentAsync(_realm.SchemaConnection, id, "approve");
         Assert.Equal("working", await StateAsync(id));
 
         var claimed = await store.ClaimAsync(Tenant, AuthoringRequestStore.StatesNeedingWork.ToArray(), "probe", _lease, CancellationToken);

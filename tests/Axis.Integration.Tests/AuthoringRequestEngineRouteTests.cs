@@ -19,7 +19,7 @@ namespace Axis.Integration.Tests;
 /// <summary>
 /// Studio's approve, change-plan, request-changes, retry and drop routes send NexKit's engine events for a request that has a state document, and commit the
 /// engine's next document, the derived columns, the step row and the audit record in one transaction, on the pinned engine and real PostgreSQL, see
-/// <c>docs/reference/authoring-requests.md#routes</c>. A request without a document moves as before. The send itself steps the engine and stores a started document, or
+/// <c>docs/reference/authoring-requests.md#routes</c>. A request without a document answers 409 and nothing is written. The send itself steps the engine and stores a started document, or
 /// answers 503 and stores nothing.
 /// </summary>
 public sealed class AuthoringRequestEngineRouteTests(PostgreSqlFixture database, NexKitEngineFixture engine) : IClassFixture<PostgreSqlFixture>
@@ -200,7 +200,7 @@ public sealed class AuthoringRequestEngineRouteTests(PostgreSqlFixture database,
     }
 
     [Fact]
-    public async Task A_request_without_a_document_moves_as_before_and_its_engine_state_stays_null()
+    public async Task Each_change_route_on_a_request_without_a_document_answers_409_and_writes_nothing()
     {
         using var folder = StudioPublishTests.NewFolder();
         var connectionString = await database.CreateDatabaseAsync("engine_routes_no_document", CancellationToken);
@@ -208,33 +208,47 @@ public sealed class AuthoringRequestEngineRouteTests(PostgreSqlFixture database,
         using var author = factory.CreateClient().SignedInAs("author");
         var approved = await StoreAsync(author, connectionString, "awaitingApproval", document: false);
         var changed = await StoreAsync(author, connectionString, "awaitingApproval", document: false);
+        var requested = await StoreAsync(author, connectionString, "ready", draft: Guid.NewGuid(), document: false);
+        var retried = await StoreAsync(author, connectionString, "ready", draft: Guid.NewGuid(), document: false);
+        var dropped = await StoreAsync(author, connectionString, "ready", draft: Guid.NewGuid(), document: false);
+        // Retry needs a failed accept with a conflict. The other ready requests have no accept, so only the missing document refuses them.
+        using var accept = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{retried}/accept", Host);
+        Assert.Equal(HttpStatusCode.Accepted, accept.StatusCode);
+        await PostgreSqlServer.AdminScalarAsync(
+            connectionString,
+            """UPDATE axis.publish_requests SET status = 'failed', finished_at = now(), diagnostics = '[{"code":"AXC0377"}]' RETURNING 1""",
+            CancellationToken);
 
-        using var approve = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{approved}/approve", Host);
-        using var changePlan = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{changed}/change-plan", Host, Comment);
-
-        Assert.Equal(HttpStatusCode.OK, approve.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, changePlan.StatusCode);
-        Assert.Equal("working", await StateAsync(connectionString, approved));
-        Assert.Equal(1L, await ScalarAsync(connectionString, $"SELECT count(*) FROM axis.authoring_requests WHERE id = '{approved}' AND approved_at IS NOT NULL"));
-        Assert.Equal("planning", await StateAsync(connectionString, changed));
-        Assert.Equal("planChange:Also add it to the form.", await StepsAsync(connectionString, changed));
-
-        using var dropApproved = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{approved}/drop", Host);
-        using var dropChanged = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{changed}/drop", Host);
-
-        Assert.Equal(HttpStatusCode.OK, dropApproved.StatusCode);
-        Assert.Equal(HttpStatusCode.OK, dropChanged.StatusCode);
-        foreach (var id in new[] { approved, changed })
+        var titles = new HashSet<string?>();
+        foreach (var (id, route) in new[] { (approved, "approve"), (changed, "change-plan"), (requested, "request-changes"), (retried, "retry"), (dropped, "drop") })
         {
-            Assert.Equal("dropped", await StateAsync(connectionString, id));
-            Assert.Equal(1L, await ScalarAsync(connectionString, $"SELECT count(*) FROM axis.authoring_requests WHERE id = '{id}' AND finished_at IS NOT NULL AND refresh_token IS NULL"));
+            var before = await SnapshotAsync(connectionString, id);
+            var auditBefore = await CountAuditAsync(connectionString, AuditActions.AuthoringRequestApproved) + await CountAuditAsync(connectionString, AuditActions.AuthoringRequestDropped);
+
+            using var response = await StudioPublishTests.SendAsync(author, HttpMethod.Post, $"{Url}/{id}/{route}", Host, Comment);
+
+            Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+            using var problem = await ProblemAssert.HasTypeAsync(response, ProblemTypes.StateConflict, CancellationToken);
+            titles.Add(problem.RootElement.GetProperty("title").GetString());
+            Assert.Equal(before, await SnapshotAsync(connectionString, id));
             Assert.Null(await DocumentAsync(connectionString, id));
             Assert.Equal(0L, await RevisionAsync(connectionString, id));
+            Assert.Equal("", await StepsAsync(connectionString, id));
+            Assert.Equal(
+                auditBefore,
+                await CountAuditAsync(connectionString, AuditActions.AuthoringRequestApproved) + await CountAuditAsync(connectionString, AuditActions.AuthoringRequestDropped));
         }
 
-        Assert.Equal(1L, await CountAuditAsync(connectionString, AuditActions.AuthoringRequestApproved));
-        Assert.Equal(2L, await CountAuditAsync(connectionString, AuditActions.AuthoringRequestDropped));
+        // One fixed title for all five routes. The lint rule keeps the wording itself out of tests.
+        Assert.NotNull(Assert.Single(titles));
     }
+
+    // What a change route may touch on the row, as one string.
+    private static async Task<string?> SnapshotAsync(string connectionString, string id) =>
+        await StringAsync(
+            connectionString,
+            $"SELECT state || '|' || round || '|' || coalesce(draft_id::text, '') || '|' || (approved_at IS NULL) || '|' || (finished_at IS NULL) || '|' || (refresh_token IS NOT NULL) "
+            + $"FROM axis.authoring_requests WHERE id = '{id}'");
 
     [Fact]
     public async Task An_engine_that_cannot_be_reached_gets_503_and_the_row_the_document_and_the_steps_stay_as_they_were()
@@ -316,7 +330,7 @@ public sealed class AuthoringRequestEngineRouteTests(PostgreSqlFixture database,
 
     // The engine retries only an item that failed, and the document of a failed item holds the person's need, as its conformance cases show. The request's
     // column stays ready with its draft, which is what the route checks, so the test reaches the engine's retry without the agent host's turns.
-    private static void Stopped(JsonObject document)
+    internal static void Stopped(JsonObject document)
     {
         document["state"] = "failed";
         document["attention"] = new JsonObject { ["reason"] = "failed", ["ref"] = null, ["text"] = "The agent stopped." };
@@ -339,7 +353,7 @@ public sealed class AuthoringRequestEngineRouteTests(PostgreSqlFixture database,
     }
 
     // Sends a request as the author, which stores it in planning with the send's started document, then plays the agent host: it sets the state and, with a document, the
-    // engine's document at revision 1, as the move of an open request writes it. Without a document, it takes the send's one away.
+    // engine's document at revision 1, as the move of an open request writes it. Without a document, it takes the send's one away, as a request whose document could not be built has none.
     private static async Task<string> StoreAsync(
         HttpClient author,
         string connectionString,
@@ -353,22 +367,41 @@ public sealed class AuthoringRequestEngineRouteTests(PostgreSqlFixture database,
         Assert.Equal(HttpStatusCode.Accepted, sent.StatusCode);
         using var body = await StudioPublishTests.ReadAsync(sent);
         var id = body.RootElement.GetProperty("id").GetString()!;
-        var set = $"state = '{state}', plan = '{Plan}'::jsonb, draft_id = {(draft is { } d ? $"'{d}'" : "NULL")}";
         if (document)
         {
-            var built = EngineStateDocument.FromRequest(new AuthoringRequestToMove(Guid.Parse(id), state, draft, Plan, 0, 0, false, acceptConflicts));
-            shape?.Invoke(built);
-            var text = built.ToJsonString();
-            set += $", engine_state = '{text.Replace("'", "''", StringComparison.Ordinal)}'::jsonb, engine_revision = 1";
+            await StoreDocumentAsync(connectionString, id, state, draft, acceptConflicts: acceptConflicts, shape: shape);
         }
-
-        await PostgreSqlServer.AdminScalarAsync(connectionString, $"UPDATE axis.authoring_requests SET {set} WHERE id = '{id}' RETURNING 1", CancellationToken);
-        if (!document)
+        else
         {
+            await PostgreSqlServer.AdminScalarAsync(
+                connectionString,
+                $"UPDATE axis.authoring_requests SET state = '{state}', plan = '{Plan}'::jsonb, draft_id = {(draft is { } d ? $"'{d}'" : "NULL")} WHERE id = '{id}' RETURNING 1",
+                CancellationToken);
             await AuthoringRealm.ClearEngineStateAsync(connectionString, id);
         }
 
         return id;
+    }
+
+    // Plays the agent host's move of an open request: sets the state, the plan, the draft and the round, and stores the engine's document at revision 1 as
+    // EngineStateDocument.FromRequest builds it, after the given shape. Shared by the route tests of this class and of AuthoringRequestTests.
+    internal static async Task StoreDocumentAsync(
+        string connectionString,
+        string id,
+        string state,
+        Guid? draft = null,
+        int round = 0,
+        int acceptConflicts = 0,
+        Action<JsonObject>? shape = null)
+    {
+        var built = EngineStateDocument.FromRequest(new AuthoringRequestToMove(Guid.Parse(id), state, draft, Plan, round, 0, false, acceptConflicts));
+        shape?.Invoke(built);
+        var text = built.ToJsonString().Replace("'", "''", StringComparison.Ordinal);
+        await PostgreSqlServer.AdminScalarAsync(
+            connectionString,
+            $"UPDATE axis.authoring_requests SET state = '{state}', plan = '{Plan}'::jsonb, draft_id = {(draft is { } d ? $"'{d}'" : "NULL")}, round = {round}, "
+            + $"engine_state = '{text}'::jsonb, engine_revision = 1 WHERE id = '{id}' RETURNING 1",
+            CancellationToken);
     }
 
     // The engine's next document, revision + 1 and the state column that the document derives, written together.
