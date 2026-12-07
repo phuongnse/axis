@@ -319,20 +319,23 @@ test.describe('Studio creates a resource from a starter', () => {
     await addEntityIndex(page, 'bySecond', ['second', 'first'])
     expect(await names()).toEqual(['byFirst', 'bySecond'])
 
-    // An open index holds its edits until Done.
+    // An open index holds its edits until Done. With its panel open the table is narrow, so Unique folds under the name.
     const open = await openEntityIndex(page, 'byFirst')
     await open.getByRole('checkbox', { name: text('shell.studio.field.entity.indexes.unique'), exact: true }).check()
-    await expect(rows.filter({ hasText: 'byFirst' }).getByRole('cell').nth(3)).toHaveText(text('shell.table.no'))
+    await expect(rows.filter({ hasText: 'byFirst' })).toContainText(`${text('shell.studio.entity.unique')}: ${text('shell.table.no')}`)
     await open.getByRole('button', { name: text('shell.sidePanel.done'), exact: true }).click()
     await expect(open).toBeHidden()
-    await expect(rows.filter({ hasText: 'byFirst' }).getByRole('cell').nth(3)).toHaveText(text('shell.table.yes'))
+    await expect(rows.filter({ hasText: 'byFirst' })).toContainText(text('shell.table.yes'))
 
     // The keyboard drag puts bySecond first.
     const handle = rows.filter({ hasText: 'bySecond' }).getByRole('button', { name: text('shell.table.dragToReorder'), exact: true })
     await expect(handle).toBeEnabled()
     await handle.focus()
     await page.keyboard.press('Space')
+    // The drag library listens for the arrow keys only once the row is picked up.
+    await expect(handle).toHaveAttribute('aria-pressed', 'true')
     await page.keyboard.press('ArrowUp')
+    await expect(page.getByRole('status').filter({ hasText: /position 1 of 2/ })).toBeAttached()
     await page.keyboard.press('Space')
     await expect.poll(names).toEqual(['bySecond', 'byFirst'])
 
