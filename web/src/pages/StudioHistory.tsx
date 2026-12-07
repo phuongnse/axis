@@ -318,7 +318,7 @@ export function StudioRevisionPage({
       <PageLayout title={revision.summary} line={t('shell.studio.revision.kind')}>
         <SectionParts>
           <SectionPart testName="facts">
-            <TermList terms={facts} />
+            <TermList row terms={facts} />
           </SectionPart>
           <SectionPart testName="changes">
             <StudioChanges files={loaded.resources} resources={resources} />

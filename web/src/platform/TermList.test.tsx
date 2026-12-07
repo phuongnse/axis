@@ -20,11 +20,12 @@ describe('TermList', () => {
       expect(dd.tagName).toBe('DD')
       expect(dt.parentElement).toBe(dd.parentElement)
       expect(dt.parentElement).toHaveStyle({ gridColumn: 'span 12' })
+      expect(dd).toHaveStyle({ overflowWrap: 'anywhere' })
       expect(dt.compareDocumentPosition(dd) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     }
   })
 
-  it('draws every fact in one wrapping line with row, each value on one line', () => {
+  it('draws every fact in one wrapping line with row, each fact as wide as its content', () => {
     const { container } = render(<TermList terms={facts} row />)
 
     const list = container.querySelector('dl')!
@@ -32,9 +33,29 @@ describe('TermList', () => {
     expect(list.children).toHaveLength(3)
     for (const fact of Array.from(list.children)) {
       expect(fact.querySelector('dt')).not.toBeNull()
-      expect(fact.querySelector('dd')).toHaveStyle({ whiteSpace: 'nowrap' })
+      expect(fact.querySelector('dd')).toHaveStyle({ overflowWrap: 'anywhere' })
+      expect(fact).toHaveStyle({ flex: '0 1 auto', minWidth: '0px' })
       expect((fact as HTMLElement).style.gridColumn).toBe('')
     }
+    expect(list.querySelector('dd')).not.toHaveStyle({ whiteSpace: 'nowrap' })
+  })
+
+  it('gives a full fact a line of its own in the same strip, after the short facts', () => {
+    const { container } = render(
+      <TermList
+        row
+        terms={[
+          { key: 'stage', term: 'Stage', value: 'Approval step' },
+          { key: 'remarks', term: 'Remarks', value: 'Adds a step to approve requests.', full: true },
+        ]}
+      />,
+    )
+
+    const list = container.querySelector('dl')!
+    expect(list.children).toHaveLength(2)
+    expect(screen.getByText('Stage').parentElement).toHaveStyle({ flex: '0 1 auto' })
+    expect(screen.getByText('Remarks').parentElement).toHaveStyle({ flex: '1 0 100%', minWidth: '0px' })
+    expect(screen.getByText('Remarks').parentElement!.parentElement).toBe(list)
   })
 
   it('spans a fact over its width in twelfths, and the whole row at narrow width', () => {

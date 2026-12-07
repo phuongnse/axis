@@ -197,6 +197,13 @@ describe('StudioReleasePage', () => {
     expect(fact('Published').getByText(time('2026-05-02T10:00:00Z'))).toBeInTheDocument()
     expect(fact('Published by').getByText('Author User')).toBeInTheDocument()
     expect(fact('Note').getByText('Third note')).toBeInTheDocument()
+    expect(within(screen.getByTestId('studio-section-facts')).getAllByRole('term')[0].closest('dl')).toHaveStyle({
+      display: 'flex',
+      flexWrap: 'wrap',
+    })
+    expect(screen.getByText(text('shell.studio.releases.note'), { selector: 'dt' }).parentElement).toHaveStyle({
+      flex: '1 0 100%',
+    })
 
     const points = section('Relaxed points').getAllByTestId('studio-release-relaxed-point')
     expect(section('Relaxed points').getByText('Department budgets')).toBeInTheDocument()

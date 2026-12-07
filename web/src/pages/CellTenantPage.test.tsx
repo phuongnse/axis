@@ -278,6 +278,7 @@ describe('CellTenantPage', () => {
     renderPage('/tenants/acme')
 
     const details = await screen.findByTestId('cell-tenant')
+    expect(within(details).getAllByRole('term')[0].closest('dl')).toHaveStyle({ display: 'flex', flexWrap: 'wrap' })
     expect(details).not.toHaveTextContent(text('shell.cell.tenants.status'))
     expect(details).toHaveTextContent('crm')
     expect(details).toHaveTextContent('acme.example.com and portal.acme.test')
@@ -674,6 +675,7 @@ describe('CellTenantPage', () => {
     renderPage('/tenants/gone')
 
     const details = await screen.findByTestId('cell-tenant-deleted')
+    expect(within(details).getAllByRole('term')[0].closest('dl')).toHaveStyle({ display: 'flex', flexWrap: 'wrap' })
     expect(statusTag(text('shell.cell.tenant.deleted'))).toHaveAttribute('data-tone', 'muted')
     expect(within(screen.getByTestId('page-actions')).queryByRole('button')).not.toBeInTheDocument()
     expect(details).toHaveTextContent(
